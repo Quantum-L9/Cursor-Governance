@@ -8,6 +8,7 @@ RETIRED_TENX_LAUNCHAGENT_LABELS=(
   com.tenx.cursor-governance
   com.tenx.chat-export
   com.tenx.learning-processor
+  com.cursor.graphiti-tunnel
 )
 
 retire_leftover_tenx_launchagents() {

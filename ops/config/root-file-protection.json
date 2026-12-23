@@ -234,6 +234,26 @@
       "path": "Dockerfile",
       "tier": "canonical",
       "rule": "additive_only"
+    },
+    {
+      "path": "product-topology.yaml",
+      "tier": "managed",
+      "rule": "managed"
+    },
+    {
+      "path": "repository-spec.yaml",
+      "tier": "managed",
+      "rule": "managed"
+    },
+    {
+      "path": "workflow-spec.yaml",
+      "tier": "managed",
+      "rule": "managed"
+    },
+    {
+      "path": "semantics.lock.yaml",
+      "tier": "regenerable",
+      "rule": "regenerable"
     }
   ],
   "pin_bump": {

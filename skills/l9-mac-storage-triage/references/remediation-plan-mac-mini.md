@@ -72,7 +72,7 @@ Proposed policy (not executed):
 1. Keep the last **7 days** of `YYYY-MM-DD_HH-MM-SS` folders.
 2. Delete older snapshot dirs only.
 3. Leave `scripts/`, current `*.log`, and the live launchd job intact.
-4. Add retention to `export_chats.sh` so this does not recur.
+4. Unload the retired `com.tenx.chat-export` job so this does not recur (`ops/scripts/lib/retire_leftover_launchagents.sh`). The export script is retired.
 
 Expected reclaim on the order of **~100 GiB** if 7-day keep is accepted. **Requires a separate explicit yes.** This is residue of a live pipeline, not a user document tree, but it is still guarded until that yes.
 

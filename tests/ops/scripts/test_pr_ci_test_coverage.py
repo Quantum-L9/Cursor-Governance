@@ -185,7 +185,9 @@ def collected_test_files(root: Path = REPO) -> set[str]:
     contract = root / "ops" / "config" / "python-contract.json"
     if contract.exists():
         for suite in json.loads(contract.read_text(encoding="utf-8")).get("suites", []):
-            if suite.get("kind") != "pytest" or suite.get("id") == "repo-root":
+            # The repo-root suite and its shards (ops/pytest_shard.py) collect
+            # "." under the pytest configuration read above, not every test file.
+            if suite.get("kind") != "pytest" or suite.get("id") == "repo-root" or "shard" in suite:
                 continue
             for owned in suite.get("owned_paths", []):
                 universe |= {p for p in tracked if _under(p, owned) and is_test_file(p)}

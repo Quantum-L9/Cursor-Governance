@@ -523,7 +523,7 @@ def test_only_manus_start_envelope_is_health_only() -> None:
     assert start["provenance_required"] is True
 
 
-def test_shared_contract_retires_startup_hydration_not_on_demand_owner() -> None:
+def test_shared_contract_binds_one_bounded_startup_hydrate_and_the_on_demand_owner() -> None:
     contract = (REPOSITORY / "environment/agents/SURFACE_BOOTSTRAP_CONTRACT.md").read_text(
         encoding="utf-8"
     )
@@ -531,11 +531,12 @@ def test_shared_contract_retires_startup_hydration_not_on_demand_owner() -> None
         0
     ]
     assert (
-        "| Session memory health-only | `sessionStart` | `SessionStart` via "
-        "`memory_prefetch.py` (health only) |"
+        "| Session memory health and bounded resume | `sessionStart` | `SessionStart` via "
+        "`memory_prefetch.py` |"
     ) in events
     assert "Session hydrate" not in events
-    assert "CANONICAL_LAW §8.9" in events
+    assert "one bounded hydrate" in events
+    assert "CANONICAL_LAW §8.22" in events
     assert "not a repository-write" in events
     honesty = contract.split("## Hydration honesty\n", 1)[1].split("## Close\n", 1)[0]
     assert "### Retired SessionStart hydration description" in honesty

@@ -53,7 +53,7 @@ Legacy projection kept in place: [references/plan-workflow.md](references/plan-w
 
 ## Activation / Reject
 
-**Activate** only when the user explicitly invokes `/l9-plan` — to plan a `make campaign`, a Program Lock or PE+autonomy work, or to change this pack's schema, validator or renderers. It is not routed ambiently. `/l9-plan` resolves to this skill (`skills/l9-plan/SKILL.md`); `commands/_archived/l9-plan.md` is a historical donor and is not the runtime source. Who may run the campaign it plans is no longer restricted: any agent instructed to use Program Execution may (CL16, `PROGRAM_EXECUTION_INVOCATION_UNRESTRICTED_V1`). Invocation does not authorize planning, mutation, or publication. Planning itself grants no execution authority.
+**Activate** only when the user explicitly invokes `/l9-plan` — to plan a `make campaign`, a Program Lock or PE+autonomy work, or to change this pack's schema, validator or renderers. It is not routed ambiently. `/l9-plan` resolves to this skill (`skills/l9-plan/SKILL.md`); the old command wrapper is deleted. Who may run the campaign it plans is no longer restricted: any agent instructed to use Program Execution may (CL16, `PROGRAM_EXECUTION_INVOCATION_UNRESTRICTED_V1`). Invocation does not authorize planning, mutation, or publication. Planning itself grants no execution authority.
 
 **Reject** ordinary Cursor Plan mode / Build-button plans — use `l9-plan-simple`. Reject when the user only wants to execute an already-settled plan, the change is a trivial fully-specified one-liner, or a more specific domain Skill already owns the planning contract.
 

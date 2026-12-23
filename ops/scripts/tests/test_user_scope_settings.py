@@ -124,11 +124,15 @@ class UserScopeSettingsTests(unittest.TestCase):
         # PostToolUse on Bash) are observers that keep the session record in l9-state behind
         # L9_SESSION_STATE, default off, and never block — 2026-12-21
         # (CAMPAIGN-STATE-CONVERGENCE WP4, FO-4/FO-5).
-        self.assertEqual(len(commands), 31, "every L9 hook registration must reach user scope")
+        # cto_wakeup_state.py (UserPromptSubmit, PostToolUse on ReadNotifications) is an
+        # observer: a CTO wake-up turn gets State's current view as context; it never
+        # blocks or rewrites — 2026-12-21 (FO-30).
+        self.assertEqual(len(commands), 33, "every L9 hook registration must reach user scope")
         self.assertEqual(sum("--class gate" in c for c in commands), 6)
-        self.assertEqual(sum("--class observer" in c for c in commands), 25)
+        self.assertEqual(sum("--class observer" in c for c in commands), 27)
         names = {c.rsplit(" ", 1)[-1].rstrip("'") for c in commands}
-        self.assertEqual(len(names), 27, "twenty-seven distinct hook scripts")
+        self.assertEqual(len(names), 28, "twenty-eight distinct hook scripts")
+        self.assertIn("cto_wakeup_state.py", names)
         self.assertIn("session_state_start.py", names)
         self.assertIn("session_state_hook.py", names)
         self.assertIn("plan_memory_prefetch_wrap.py", names)

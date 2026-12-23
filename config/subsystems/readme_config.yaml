@@ -30,10 +30,10 @@ subsystems:
     purpose: Activate governance, hydrate Graphiti, and deny mid-execution publish.
   ops_graphiti:
     path: ops/graphiti
-    title: Graphiti memory client
+    title: Session hydration and close
     tier: operations
-    description: Graphiti CLI, hydration, and memory-bank policy.
-    purpose: One episodic resume store via inject / PICKUP.
+    description: Session hydration and close, transcript archive and redaction, namespace registry, gate library.
+    purpose: Session lifecycle over the canonical memory control plane (ops/memory).
   ops_scripts:
     path: ops/scripts
     title: Governance scripts

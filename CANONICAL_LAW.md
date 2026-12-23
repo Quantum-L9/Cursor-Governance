@@ -3168,3 +3168,45 @@ when done." Decision record: ADR-0060.
 
 SSOT: this section; ADR-0060; `ops/autonomy/first_publication_gate.py`;
 `ops/autonomy/pr_fleet.py`; `skills/l9-pr-remediation/`.
+
+<!-- LEGACY_PROVIDER_AND_BROKER_RETIRED_V1 -->
+## 8.26 Direct provider residue and capability broker removed (2026-12-22) — supersedes the §8 table row naming `intelligence/context-memory/show_context_graphiti.py`, and every clause that treats the provider compose file, a provider tunnel or the capability broker as present in this repository
+
+The earlier text stays on disk. §8.2 item 4 ("Do not restore") now also covers:
+the provider compose and config files, the provider tunnel hook and LaunchAgent
+installer, the memory-bank template, the `make graphiti-health` alias, and the
+never-shipped capability broker with its client, identity handler, probe,
+archive and make targets. None of them has a stub, a flag or a compatibility
+alias. The canonical Memory control plane (`ops/memory`, §8.2–§8.10), session
+hydration and close (`ops/graphiti/hydration`), and the Infisical secret plane
+(§14) are unchanged. This section removes files from this repository only: it
+stops, changes and authorizes nothing on any host. The operator-owned Infisical
+inventory row for the provider bearer is not touched.
+
+Evidence: `reports/legacy-retirement/retirement-receipt.json`. Operating form:
+`AGENTS.md` `LEGACY_PROVIDER_AND_BROKER_RETIRED_V1`.
+
+<!-- HISTORICAL_INTELLIGENCE_RETIRED_V1 -->
+## 8.27 Historical transcripts are preserved but not tracked; the old learning machinery is removed (2026-12-22) — supersedes the §8 table rows naming `intelligence/context-memory/`, the §8 "except `install_export_job.sh`" clause, and the §9 "permanent, active signal corpus" and "Active mining scripts (do not archive)" text
+
+The earlier text stays on disk. Operator directive 2026-12-22: "Preserve the
+knowledge. Evict the baggage."
+
+1. **Preserved, not tracked.** Six chat transcripts, eleven session cache files
+   and four machine-written learning logs stay on disk and are ignored by Git.
+   Do not delete them and do not track them again. Their paths are in
+   `ssot_untracked_history_paths` (`ops/scripts/lib/ssot_machine_local_keep.sh`);
+   `/ff` keeps them when a clone catches up. Checksums, the recovery revision
+   and the restore command are in the receipt below. Git history is not
+   rewritten.
+2. **Removed.** The chat-export and learning-processor stubs, the Suite-6
+   context extractor, their status documents and the generated
+   `learning/graphiti-episodes/` copies. Do not restore them. The scripts §9
+   lists as active mining scripts do not exist.
+3. **Where things live now.** New closed-chat words go to S3
+   (`CHAT_TRANSCRIPT_S3_ARCHIVE_V1`, unchanged). Lessons live in
+   `learning/failures/learned-lessons-corpus.md` and canonical Memory. CI
+   intelligence is a separate pipeline and is unchanged.
+4. Session caches are not a resume fallback.
+
+Evidence: `reports/historical-intelligence-retirement/retirement-receipt.json`.

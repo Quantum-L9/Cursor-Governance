@@ -43,10 +43,6 @@ GOVERNANCE_LABEL_PREFIXES = (
 )
 
 
-def _ssot() -> Path:
-    return Path(os.path.expanduser("~/.cursor-governance")).resolve()
-
-
 def _flatten(value: object) -> list[str]:
     if value is None:
         return []

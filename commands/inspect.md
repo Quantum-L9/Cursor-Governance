@@ -25,8 +25,8 @@ Read-only: classify → orient → structure → compliance → impact → route
 1. Load and execute the canonical DAG. Follow each node's action exactly.
 2. Auto-chain `/ynp`.
 
-The former `l9-inspect` Skill wrapper is archived under
-`skills/_archived/l9-inspect/`; the DAG always carried the protocol.
+The former `l9-inspect` Skill wrapper is retired and deleted; the DAG always
+carried the protocol.
 DAG lifecycle changes are owned by skill `l9-dag-authoring`.
 
 ## FORBIDDEN

@@ -62,7 +62,6 @@ One outer budget shared by every child call of a single prefetch.
 
 - `ops/hooks/before-shell-execution-gate.sh`
 - `ops/hooks/before_mcp_code_graph_gate.sh`
-- `ops/hooks/ensure_graphiti_tunnel.sh`
 - `ops/hooks/graphiti-gate-edits.sh`
 - `ops/hooks/graphiti-gate-shell.sh`
 - `ops/hooks/graphiti-gate-subagent.sh`
@@ -75,9 +74,7 @@ One outer budget shared by every child call of a single prefetch.
 - `ops/hooks/l4-local-execution-gate-shell.sh`
 - `ops/hooks/lifecycle-subagent-start.sh`
 - `ops/hooks/lifecycle-subagent-stop.sh`
-- `ops/hooks/plan-kernel-execute-gate.sh`
 - `ops/hooks/pr_gate_failure_shell.sh`
-- `ops/hooks/pre-tool-use-code-graph-gate.sh`
 - `ops/hooks/pre_tool_use_code_graph_gate.sh`
 - `ops/hooks/session_end_governance_backup.sh`
 

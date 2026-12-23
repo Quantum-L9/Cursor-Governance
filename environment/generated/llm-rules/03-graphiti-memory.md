@@ -6,7 +6,7 @@ description: Agent memory SSOT (canonical l9-graphite-memory control plane) — 
 
 **Graphiti memory gate hooks ≠ consumer-repo ADR-002 Gate hub** — this rule is Cursor episodic memory only.
 
-**Updated: 2026-08-06** *(resume-SSOT wording superseded 2026-09-06)* — Local `memory-bank/` is **deprecated/archival** (see `ops/graphiti/MEMORY_BANK_POLICY.md`). Hooks and `/end-session` do not read or write it.
+**Updated: 2026-08-06** *(resume-SSOT wording superseded 2026-09-06)* — Local `memory-bank/` is **deprecated/archival** (see `docs/MEMORY_PIPELINE_MAP.md`). Hooks and `/end-session` do not read or write it.
 
 **Updated: 2026-08-07** — **One agent episodic memory** (ADR-0005). CLI + MCP are transports to the same store — not two SSOTs. Product/domain stores (Odoo ORM, consumer-app graph matching/enrichment, Gate/CEG) are **out of band** and must never be treated as Cursor agent resume memory.
 
@@ -32,6 +32,8 @@ description: Agent memory SSOT (canonical l9-graphite-memory control plane) — 
 
 **Updated: 2026-12-12 (MEMORY_ON_DEFAULTS_V1)** — Memory is ON in code (CANONICAL_LAW MEMORY_ON_DEFAULTS_V1; supersedes "Cursor now; Claude once its session-start envelope admits hydrate" above). The four automatic switches are on unless set to exactly `0`, so Cursor runs them without a governed env; Claude SessionStart now hydrates and injects the same bounded resume, and Claude `UserPromptSubmit` runs the planning-prompt prefetch.
 
+
+**Updated: 2026-12-22 (LEGACY_PROVIDER_AND_BROKER_RETIRED_V1)** — The remaining direct-provider residue is removed: the provider compose and config files, the SSH tunnel hook and LaunchAgent installer, the memory-bank template and policy file, the GATES-002 soak runbook and the `make graphiti-health` alias (use `make memory-readiness`). `ops/graphiti/` keeps session hydration and close, the group registry and the gate library. Receipt: `reports/legacy-retirement/retirement-receipt.json`.
 
 ## Retrieval authority (canonical order)
 

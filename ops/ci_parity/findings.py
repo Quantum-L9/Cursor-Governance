@@ -205,6 +205,59 @@ def parse_ruff(text: str, repo_root: Path, scanned: Sequence[str] = ()) -> list[
     ]
 
 
+#: LSP DiagnosticSeverity (1 Error, 2 Warning, 3 Information, 4 Hint).
+_LSP_SEVERITY = {1: "error", 2: "warning"}
+#: The LSP's own explicit-incompleteness diagnostic (l9_debt_lsp, ADR-LSP).
+L9_LSP_INCOMPLETE = "l9.analysis.incomplete"
+#: Lines of one diagnostic range kept as related locations, so an edit inside
+#: a flagged span (a whole ``try`` statement) still surfaces it.
+_LSP_SPAN_CAP = 50
+
+
+def parse_l9_debt_lsp(
+    text: str, repo_root: Path, scanned: Sequence[str] = ()
+) -> tuple[list[Finding], list[str]]:
+    """Findings and incompleteness notices from ``l9-debt-lsp-check`` JSON.
+
+    The client relays the real language server's ``publishDiagnostics``; this
+    only maps them to the edit-time finding shape. Anything short of a
+    complete publication (timeout, unsupported, unreadable, server
+    unavailable, or the server's own ``l9.analysis.incomplete``) is a notice,
+    never silence, so an incomplete analysis is not read as clean.
+    """
+    data = json.loads(text or "{}")
+    findings: list[Finding] = []
+    notices: list[str] = []
+    for entry in data.get("files") or []:
+        path = normalize_path(str(entry.get("path") or ""), repo_root, scanned)
+        status = entry.get("status")
+        if status != "published":
+            notices.append(f"{path}: {status}: {entry.get('reason') or 'no analysis'}")
+            continue
+        for diagnostic in entry.get("diagnostics") or []:
+            code = str(diagnostic.get("code") or "l9-debt-lsp")
+            message = str(diagnostic.get("message") or "")
+            if code == L9_LSP_INCOMPLETE:
+                notices.append(f"{path}: {message[:300]}")
+                continue
+            span = diagnostic.get("range") or {}
+            start = int((span.get("start") or {}).get("line") or 0) + 1
+            end = int((span.get("end") or {}).get("line") or 0) + 1
+            end = min(max(end, start), start + _LSP_SPAN_CAP)
+            findings.append(
+                Finding(
+                    tool="l9-debt-lsp",
+                    rule=code,
+                    severity=_LSP_SEVERITY.get(int(diagnostic.get("severity") or 3), "note"),
+                    path=path,
+                    line=start,
+                    message=message[:300],
+                    related=tuple((path, line) for line in range(start + 1, end + 1)),
+                )
+            )
+    return findings, notices
+
+
 _HUNK = re.compile(r"^@@ -\d+(?:,\d+)? \+(?P<start>\d+)(?:,(?P<count>\d+))? @@")
 
 

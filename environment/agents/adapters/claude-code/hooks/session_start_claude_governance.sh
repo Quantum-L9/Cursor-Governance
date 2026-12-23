@@ -1085,7 +1085,6 @@ emit_operating_plane_projection() {
 # --- Capability plane readiness (authenticated; never a secret) -------------
 # Graphiti over HTTPS (CLI + MCP). Distinct reasons: connect vs 401 vs 403
 # allowlist. Empty hydrate is honest; memory never gates repository writes.
-# Capability broker retired 2026-08-29 (never shipped; not probed).
 emit_capability_readiness() {
   local py="$1"
   local receipt="$HOME/.l9/claude/readiness-receipt.json"
@@ -1112,7 +1111,6 @@ print("primary_blocker=" + str(notes.get("memory_control_plane_status") or "none
 ' 2>/dev/null || true)"
   [ -n "$parsed" ] || return 0
   say "--- capability plane readiness ---"
-  say "capability_broker=retired (never shipped; not probed)"
   while IFS= read -r line || [ -n "$line" ]; do
     [ -n "$line" ] && say "$line"
   done <<< "$parsed"

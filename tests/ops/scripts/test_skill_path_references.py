@@ -42,7 +42,7 @@ PACKS = sorted(
 
 def test_the_sweep_sees_the_repository_packs() -> None:
     names = {p.name for p in PACKS}
-    assert {"l9-skill-compiler", "l9-repo-birth", "l9-wire-skill-into-repo"} <= names
+    assert {"l9-skill-compiler", "l9-repo-birth", "l9-wire-into-repo"} <= names
 
 
 @pytest.mark.parametrize("pack", PACKS, ids=lambda p: p.relative_to(SKILLS).as_posix())

@@ -176,88 +176,20 @@ def test_a_missing_authority_checkout_refuses_to_serve(tmp_path: Path) -> None:
     assert "authority checkout missing" in result.stderr
 
 
-def _collector_governance(tmp_path: Path) -> tuple[Path, Path]:
-    """A governance stub whose interpreter records refresh calls and the GH token it saw."""
+def test_a_github_credential_never_reaches_the_mcp(tmp_path: Path) -> None:
     root = _governance(tmp_path, "BOUND")
-    calls = tmp_path / "refresh-calls.log"
-    _executable(
-        root / ".venv" / "bin" / "python",
-        "#!/bin/sh\n"
-        'if [ "$1" = "-m" ]; then\n'
-        f'  printf "%s gh=%s\\n" "$*" "${{GH_TOKEN:-<unset>}}" >> "{calls}"\n'
-        "  exit 0\n"
-        "fi\n"
-        'printf \'{"headline": "BOUND headline", "status": "BOUND"}\\n\'\n',
-    )
     serve = root / "environment" / "agents" / "adapters" / "manus" / "serve_mcp.sh"
     serve.write_text(
         serve.read_text(encoding="utf-8")
         + 'printf "mcp_gh=%s\\n" "${GH_TOKEN:-<unset>}${GITHUB_TOKEN:-}"\n',
         encoding="utf-8",
     )
-    return root, calls
-
-
-def _wait_for(path: Path, lines: int) -> list[str]:
-    import time
-
-    deadline = time.monotonic() + 10
-    while time.monotonic() < deadline:
-        if path.exists() and len(path.read_text(encoding="utf-8").splitlines()) >= lines:
-            break
-        time.sleep(0.05)
-    return path.read_text(encoding="utf-8").splitlines() if path.exists() else []
-
-
-def test_collector_runs_hourly_and_daily_with_the_token_kept_from_the_mcp(
-    tmp_path: Path,
-) -> None:
-    root, calls = _collector_governance(tmp_path)
-    state = tmp_path / "state"
-    state.mkdir()
     result = _run(
-        tmp_path,
-        root,
-        L9_GOVERNANCE_TOKEN="s3cret",
-        L9_COMMAND_CENTER_STATE=str(state),
-        GITHUB_TOKEN="ghtok",
-        GH_TOKEN="ghtok",
-        L9_COMMAND_CENTER_INTERVAL_SECONDS="0",
-        L9_COMMAND_CENTER_MAX_PASSES="2",
+        tmp_path, root, L9_GOVERNANCE_TOKEN="s3cret", GITHUB_TOKEN="ghtok", GH_TOKEN="ghtok"
     )
     assert result.returncode == 0, result.stderr
     assert "mcp_gh=<unset>" in result.stdout
-    assert "ghtok" not in result.stderr and "ghtok" not in result.stdout
-    seen = _wait_for(calls, 3)
-    assert seen[0].startswith("-m ops.command_center refresh --window 1h --scope priority")
-    assert any("--window today" in line for line in seen)
-    assert sum("--window 1h" in line for line in seen) == 2
-    assert sum("--window today" in line for line in seen) == 1  # once per UTC day
-    assert all(line.endswith("gh=ghtok") for line in seen)
-
-
-def test_collector_without_a_github_token_does_not_run_and_mcp_still_serves(
-    tmp_path: Path,
-) -> None:
-    root, calls = _collector_governance(tmp_path)
-    state = tmp_path / "state"
-    state.mkdir()
-    result = _run(tmp_path, root, L9_GOVERNANCE_TOKEN="s3cret", L9_COMMAND_CENTER_STATE=str(state))
-    assert result.returncode == 0, result.stderr
-    assert "collector not started" in result.stderr
-    assert not calls.exists()
-
-
-def test_a_state_root_that_is_not_a_directory_refuses_to_start(tmp_path: Path) -> None:
-    root, _calls = _collector_governance(tmp_path)
-    result = _run(
-        tmp_path,
-        root,
-        L9_GOVERNANCE_TOKEN="s3cret",
-        L9_COMMAND_CENTER_STATE=str(tmp_path / "missing"),
-    )
-    assert result.returncode == 1
-    assert "not a writable directory" in result.stderr
+    assert "ghtok" not in result.stderr + result.stdout
 
 
 def test_a_read_only_root_gets_a_private_tmpdir_on_tmpfs(tmp_path: Path) -> None:

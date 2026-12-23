@@ -449,15 +449,6 @@ def handle_post_tool_use(event: dict[str, Any]) -> None:
         )
 
 
-def handle_execute_gate(event: dict[str, Any]) -> int:
-    permission, message = execute_verdict(event)
-    payload: dict[str, Any] = {"permission": permission}
-    if message:
-        payload["user_message"] = message
-    print(json.dumps(payload))
-    return 0
-
-
 def _self_test() -> int:
     checker = _load_checker()
     root = repo_root()
@@ -633,8 +624,6 @@ def main() -> int:
         event: dict[str, Any] = json.loads(raw) if raw.strip() else {}
     except json.JSONDecodeError:
         event = {}
-    if "--execute-gate" in sys.argv:
-        return handle_execute_gate(event)
     handle_post_tool_use(event)
     return 0
 

@@ -98,6 +98,7 @@ from ops.memory.namespace_context import (  # noqa: E402
 from ops.memory.runtime_binding import resolve_runtime_binding  # noqa: E402
 from ops.memory.session_contracts import ContinuationCapsuleV2, session_task_objective  # noqa: E402
 from ops.memory.session_state import read_session_state  # noqa: E402
+from ops.memory.state_session import read_close  # noqa: E402
 
 PHASE_A_BUDGET = 8.0
 TOTAL_BUDGET = 30.0
@@ -106,6 +107,35 @@ DISTILL_MIN_BUDGET = 3.0
 
 STATUS_CLOSED_CANONICALLY = _latches.STATUS_CLOSED_CANONICALLY
 STATUS_CLOSE_INCOMPLETE = _latches.STATUS_CLOSE_INCOMPLETE
+STATUS_STATE_OWNED = _latches.STATUS_STATE_OWNED
+#: Cutover switch for State-owned session close (State–Memory Integration M4).
+#: Off by default; it takes effect only together with ``L9_CTO_STATE_BACKEND`` and
+#: ``L9_SESSION_STATE`` (the hooks that keep the session record, CC-44), and is
+#: turned on only once State continuity is qualified (CTO ANSWER CC-22).
+STATE_SESSION_CLOSE_ENV = "L9_MEMORY_STATE_SESSION_CLOSE"
+STATE_BACKEND_ENV = "L9_CTO_STATE_BACKEND"
+SESSION_STATE_ENV = "L9_SESSION_STATE"
+
+
+def state_owns_close(env: Any = None) -> bool:
+    """Whether this session's close belongs to State (qualified State scope)."""
+
+    source = os.environ if env is None else env
+    on = {"1", "on", "true", "yes"}
+    return str(source.get(STATE_SESSION_CLOSE_ENV) or "").strip().lower() == "1" and all(
+        str(source.get(name) or "").strip().lower() in on
+        for name in (STATE_BACKEND_ENV, SESSION_STATE_ENV)
+    )
+
+
+#: Why State does not show the close, by ``ops.memory.state_session`` status.
+_STATE_CLOSE_FAILURES = {
+    "unrecorded": ("state_session_unrecorded", "State holds no record of this session"),
+    "not_ended": ("state_session_not_ended", "State's session record does not show it ended"),
+    "unavailable": ("state_unavailable", "State could not be read"),
+}
+
+
 #: Why a close without a resolvable HEAD stays incomplete (MEM-G4).
 HEAD_UNRESOLVED_REASON = "head unresolved; continuation not written"
 STATUS_CLOSE_CONFLICTED = _latches.STATUS_CLOSE_CONFLICTED
@@ -550,8 +580,18 @@ def close_session(
     surface: str = DEFAULT_CLOSE_SURFACE,
     handoff: dict[str, Any] | None = None,
     publication: str | None = None,
+    state_session_ref: str | None = None,
 ) -> dict[str, Any]:
     """Canonical close. Fail-open to hooks; never raises. Never writes a provider.
+
+    In a qualified State scope (:func:`state_owns_close`) the session's close is
+    State's: no continuation capsule is admitted and ``memory.close`` is not
+    called. State's session record is read for a recorded close
+    (``ops.memory.state_session``), unless ``state_session_ref`` already names it
+    (a ``state:`` locator); the receipt keeps the locator whole and reports
+    ``state_owned``. When State does not show the close it is ``close_incomplete``
+    with the reason, and nothing falls back to a Memory capsule. Knowledge capture
+    (agent writes, the governance handoff) is separate and unaffected.
 
     ``handoff`` + ``publication``: the post-publish close. The capsule carries
     the agent's comprehensive brief (``l9.session_handoff.v1``) losslessly, its
@@ -624,6 +664,46 @@ def close_session(
 
     if already_closed(project, session_id, head_hash, strict=bool(publication)) and not dry_run:
         report["status"] = "idempotent_skip"
+        return report
+
+    if state_owns_close():
+        # State–Memory Integration M4: the operational continuation is State's.
+        # No capsule, no memory.close, no Memory call; never a fake close.
+        failure_class, why, detail = "", "", ""
+        if not (state_session_ref and str(state_session_ref).strip()):
+            recorded = read_close(session_id, wait=total_budget / 2)
+            state_session_ref = recorded.locator
+            if state_session_ref is None:
+                failure_class, why = _STATE_CLOSE_FAILURES[recorded.status]
+                detail = f" ({recorded.detail})" if recorded.detail else ""
+        if state_session_ref:
+            report["status"] = STATUS_STATE_OWNED
+            report["state_session_ref"] = str(state_session_ref)
+            _persist_obligation(
+                project,
+                session_id,
+                report,
+                status=STATUS_STATE_OWNED,
+                dry_run=dry_run,
+                state_session_ref=str(state_session_ref),
+            )
+            return report
+        reason_text = (
+            f"State owns this session's close but {why}{detail}; "
+            "no Memory capsule was written in its place"
+        )
+        report["warnings"].append(reason_text)
+        report["status"] = STATUS_CLOSE_INCOMPLETE
+        report["incomplete_reason"] = reason_text
+        _persist_obligation(
+            project,
+            session_id,
+            report,
+            status=STATUS_CLOSE_INCOMPLETE,
+            dry_run=dry_run,
+            failure_class=failure_class,
+            last_error_code=failure_class.upper(),
+        )
         return report
 
     context = resolve_namespace_context(project)

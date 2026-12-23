@@ -45,6 +45,13 @@ PIN_SCHEMA = "l9.release-core-pin/v1"
 EXIT_OK = 0
 EXIT_REFUSED = 1
 EXIT_TRANSPORT = 3
+EXIT_RUN_FAILED = 4
+EXIT_RUN_PENDING = 5
+
+#: The factory's release schedule names each run ``release: <target>``
+#: (l9-repo-template release-schedule.yml ``run-name``). A run so named for a
+#: different target is never this dispatch's run.
+_RUN_NAME_PREFIX = "release: "
 
 _SHA = re.compile(r"^[0-9a-f]{40}$")
 _SLUG = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
@@ -224,8 +231,23 @@ def _gh(*args: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(["gh", *args], text=True, capture_output=True, check=False)  # noqa: S603
 
 
-def dispatch(pin: dict[str, str], slug: str, *, attempts: int = 10, wait: float = 3.0) -> str:
-    """workflow_dispatch the factory's release schedule for ``slug``; return the run URL."""
+def _run_names_other_target(run: dict[str, Any], slug: str) -> bool:
+    """True when the run's name says it releases a repository other than ``slug``."""
+    title = str(run.get("display_title") or "").strip().lower()
+    if not title.startswith(_RUN_NAME_PREFIX):
+        return False
+    target = title[len(_RUN_NAME_PREFIX) :].strip()
+    return target not in {slug.lower(), slug.lower().split("/", 1)[1]}
+
+
+def dispatch(
+    pin: dict[str, str], slug: str, *, attempts: int = 10, wait: float = 3.0
+) -> dict[str, Any]:
+    """workflow_dispatch the factory's release schedule for ``slug``; return its run.
+
+    The run is ``{"html_url": ..., "id": ...}``. ``id`` is absent when GitHub has
+    not listed the run yet; ``html_url`` is then the workflow's run listing.
+    """
     core, workflow, ref = pin["runner_repository"], pin["runner_workflow"], pin["runner_ref"]
     started = datetime.now(UTC) - timedelta(seconds=30)
     proc = _gh(
@@ -258,12 +280,57 @@ def dispatch(pin: dict[str, str], slug: str, *, attempts: int = 10, wait: float 
         if runs.returncode == 0:
             for run in _runs(runs.stdout):
                 created = _timestamp(str(run.get("created_at", "")))
-                if created is not None and created >= started and run.get("head_branch") == ref:
-                    return str(run.get("html_url"))
+                if created is None or created < started or run.get("head_branch") != ref:
+                    continue
+                if _run_names_other_target(run, slug):
+                    continue
+                return {"html_url": str(run.get("html_url")), "id": run.get("id")}
         if attempt + 1 < attempts:
             time.sleep(wait)
     print(f"l9 release: dispatched; the run is not listed yet: {listing}", file=sys.stderr)
-    return listing
+    return {"html_url": listing}
+
+
+def wait_timeout() -> float:
+    """Seconds ``--wait`` follows a dispatched run (``L9_RELEASE_WAIT_S``, default 9000)."""
+    try:
+        value = float(os.environ.get("L9_RELEASE_WAIT_S", "9000"))
+    except ValueError:
+        return 9000.0
+    return value if value >= 0 else 9000.0
+
+
+def wait_for_run(pin: dict[str, str], run: dict[str, Any], *, poll: float = 30.0) -> int:
+    """Follow the dispatched run to its conclusion; a green exit means the run succeeded."""
+    core, run_id = pin["runner_repository"], run.get("id")
+    if run_id is None:
+        raise Refused(
+            EXIT_TRANSPORT,
+            f"the dispatched run was never listed, so its result cannot be read: {run['html_url']}",
+        )
+    deadline = time.monotonic() + wait_timeout()
+    while True:
+        proc = _gh("api", "--method", "GET", f"repos/{core}/actions/runs/{run_id}")
+        if proc.returncode == 0:
+            try:
+                state = json.loads(proc.stdout or "{}")
+            except ValueError:
+                state = {}
+            if isinstance(state, dict) and state.get("status") == "completed":
+                conclusion = str(state.get("conclusion"))
+                if conclusion == "success":
+                    print(f"l9 release: run succeeded: {run['html_url']}")
+                    return EXIT_OK
+                print(f"l9 release: run concluded {conclusion}: {run['html_url']}", file=sys.stderr)
+                return EXIT_RUN_FAILED
+        if time.monotonic() >= deadline:
+            print(
+                f"l9 release: run still in progress after {wait_timeout():.0f}s; "
+                f"not a success: {run['html_url']}",
+                file=sys.stderr,
+            )
+            return EXIT_RUN_PENDING
+        time.sleep(poll)
 
 
 def _runs(text: str) -> list[dict[str, Any]]:
@@ -283,16 +350,23 @@ def _timestamp(text: str) -> datetime | None:
 
 
 def execute(
-    workspace: Path, *, dry_run: bool, dispatch_run: bool, pin_path: Path = PIN_PATH
+    workspace: Path,
+    *,
+    dry_run: bool,
+    dispatch_run: bool,
+    wait_run: bool = False,
+    pin_path: Path = PIN_PATH,
 ) -> int:
     if dry_run and dispatch_run:
         raise Refused(EXIT_REFUSED, "DRY_RUN=1 and DISPATCH=1 are exclusive; choose one")
+    if wait_run and not dispatch_run:
+        raise Refused(EXIT_REFUSED, "WAIT=1 follows a dispatched run; use it with DISPATCH=1")
     pin = load_pin(pin_path)
     slug = origin_slug(workspace)
     if dispatch_run:
-        url = dispatch(pin, slug)
-        print(f"l9 release: dispatched {pin['runner_workflow']} for {slug}: {url}")
-        return EXIT_OK
+        run = dispatch(pin, slug)
+        print(f"l9 release: dispatched {pin['runner_workflow']} for {slug}: {run['html_url']}")
+        return wait_for_run(pin, run) if wait_run else EXIT_OK
     core = materialize_core(pin)
     code = run_engine(core, pin, workspace, slug, "plan")
     if code != EXIT_OK or not dry_run:
@@ -326,6 +400,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--workspace", required=True)
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--dispatch", action="store_true")
+    parser.add_argument(
+        "--wait", action="store_true", help="with --dispatch: follow the run to its conclusion"
+    )
     parser.add_argument("--pin", type=Path, default=PIN_PATH, help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
     try:
@@ -333,6 +410,7 @@ def main(argv: list[str] | None = None) -> int:
             Path(args.workspace).resolve(),
             dry_run=args.dry_run,
             dispatch_run=args.dispatch,
+            wait_run=args.wait,
             pin_path=args.pin,
         )
     except Refused as exc:

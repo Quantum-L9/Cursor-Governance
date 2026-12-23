@@ -1,0 +1,476 @@
+# Repository-owned operating rules, compiled into AGENTS.md and CLAUDE.md.
+# Edit this file, never the compiled documents. A rule states an instruction, or names the
+# file that owns it (topic + authority). Remove a rule when it stops applying: git keeps history.
+#
+# CANDIDATE: until the root documents are activated from this file, the committed AGENTS.md
+# governs and this file has no authority.
+schema: l9.operating-rules/v1
+sections:
+  - {id: authority, title: Authority and scope}
+  - {id: work, title: Doing the work}
+  - {id: safety, title: Safety limits}
+  - {id: isolation, title: Branches and worktrees}
+  - {id: publish, title: Publishing}
+  - {id: merge, title: Pull requests and merging}
+  - {id: environment, title: Tools and environment}
+  - {id: secrets, title: Secrets and GitHub access}
+  - {id: memory, title: Memory}
+  - {id: activation, title: Session activation and wiring}
+  - {id: change, title: Changing this repository}
+  - {id: planning, title: "Plans, campaigns and issues"}
+rules:
+  # --- authority
+  - id: authority-order
+    section: authority
+    documents: [CLAUDE.md]
+    statement: >-
+      Authority, highest first: `Quantum-L9/.github`, `CANONICAL_LAW.md`,
+      `ops/autonomy/surface_profile.yaml`, `AGENTS.md`, `skills/`. `AGENTS.md` holds the full rule
+      set; this file is the part that must always load.
+    authority: AGENTS.md
+  - id: read-the-owner
+    section: authority
+    documents: [AGENTS.md, CLAUDE.md]
+    statement: >-
+      These documents do not repeat law. When a rule names an owner, read that file before relying
+      on it, and check its later dated sections: a later section can supersede an earlier one.
+    authority: rules/01-authority-chain.mdc
+  - id: workspace-law
+    section: authority
+    documents: [AGENTS.md, CLAUDE.md]
+    topic: Workspace law, trust, memory and publication rules
+    authority: CANONICAL_LAW.md
+  - id: autonomy-profile
+    section: authority
+    documents: [AGENTS.md, CLAUDE.md]
+    statement: >-
+      What an agent may do without asking depends on its exact surface name, such as `claude-code`.
+      A variant spelling can leave the session without standing authority.
+    authority: ops/autonomy/surface_profile.yaml
+  - id: no-invented-authority
+    section: authority
+    documents: [AGENTS.md]
+    statement: >-
+      A contract an agent invents has no authority. Propose the change in the file that owns the
+      subject.
+    authority: rules/01-authority-chain.mdc
+  - id: repository-scope
+    section: authority
+    documents: [AGENTS.md]
+    statement: >-
+      Product code does not belong here, and a consumer repository keeps its own rules in its own
+      `.cursor/rules/`.
+  - id: archived-content
+    section: authority
+    documents: [AGENTS.md, CLAUDE.md]
+    statement: >-
+      Do not act on anything under an `_archived` directory unless asked for history. Once nothing
+      reads a retired file, delete it: Git history is the archive. Prefer a source over its
+      generated copy.
+  - id: identity-coordinates
+    section: authority
+    documents: [AGENTS.md]
+    topic: Actor and surface identity, which is defined by Quantum-L9/.github and only bound here
+    authority: rules/64-canonical-identity-authority.mdc
+  # --- work
+  - id: decide-what-evidence-decides
+    section: work
+    documents: [AGENTS.md, CLAUDE.md]
+    statement: >-
+      Decide and execute what evidence, law, an accepted plan or recorded operator direction already
+      settles, without asking for approval again. Escalate only the smallest unresolved material
+      decision, and continue independent work meanwhile.
+    authority: rules/09-execute-as-instructed.mdc
+  - id: diagnose-first
+    section: work
+    documents: [AGENTS.md]
+    topic: Diagnosing before executing
+    authority: "CANONICAL_LAW.md#11. Diagnose-First Execution Discipline"
+  - id: failures-are-evidence
+    section: work
+    documents: [AGENTS.md, CLAUDE.md]
+    statement: >-
+      Treat every failure as evidence: reproduce it, compare it with unmodified `main`, then repair
+      the cause. Never skip, weaken or delete a check to get a pass. "Pre-existing" does not close a
+      failure.
+    authority: rules/95-test-fix-policy.mdc
+  - id: finish-found-defects
+    section: work
+    documents: [AGENTS.md]
+    topic: Fixing or recording every defect found, and not leaving committed work unpublished
+    authority: rules/42-no-abandoned-work.mdc
+  - id: parallel-research
+    section: work
+    documents: [AGENTS.md]
+    topic: Running independent research as concurrent subagents, and the concurrency limits
+    authority: rules/07-max-velocity-research.mdc
+  - id: skill-routing
+    section: work
+    documents: [AGENTS.md]
+    topic: How a prompt is routed to a skill on each surface
+    authority: rules/23-l9-skill-routing.mdc
+  # --- safety
+  - id: never-waived
+    section: safety
+    documents: [AGENTS.md, CLAUDE.md]
+    statement: >-
+      Never force-push, hard-reset, merge with `--admin`, bypass commit verification or expose a
+      secret.
+    authority: ops/autonomy/surface_profile.yaml#secrets_exfil
+  - id: destructive-git
+    section: safety
+    documents: [AGENTS.md, CLAUDE.md]
+    statement: >-
+      Before any destructive command, list its exact targets and prove they are recoverable or
+      disposable. An unresolved variable or an unknown target means stop.
+    authority: rules/54-context-sensitive-git-guardrails.mdc
+  - id: servers-and-deploys
+    section: safety
+    documents: [AGENTS.md, CLAUDE.md]
+    statement: >-
+      Do not deploy, or change the C1 server or any Docker or environment file, without explicit
+      operator approval.
+    authority: rules/93-c1-server-protection.mdc
+  # --- isolation
+  - id: one-writer-per-worktree
+    section: isolation
+    documents: [AGENTS.md]
+    statement: >-
+      One mutating agent uses one dedicated worktree. Start a task with
+      `ops/scripts/agent_worktree_start.sh`, or use `ops/scripts/worktree_add_wired.sh` for an
+      existing branch. Raw `git worktree add` is denied. Never set `L9_WORKTREE_ADD_AUTHORIZED`
+      yourself: only those scripts may.
+    authority: rules/49-shared-worktree-isolation.mdc
+  - id: branch-from-main
+    section: isolation
+    documents: [AGENTS.md]
+    statement: >-
+      Branch from fetched `origin/main`. Stacking on an open pull request is opt-in with
+      `PR_STACK=auto`. Never reuse a branch name after its pull request merges. Split mixed work
+      into sibling branches cut from the same base, never into one that deletes and one that
+      restores.
+    authority: rules/53-pr-overlap-guardrail.mdc
+  - id: commit-your-own-paths
+    section: isolation
+    documents: [AGENTS.md, CLAUDE.md]
+    statement: >-
+      Commit your finished work locally without asking, staging only paths you wrote, by name.
+    authority: rules/99-no-auto-commit.mdc
+  - id: dirty-file-report
+    section: isolation
+    documents: [AGENTS.md]
+    statement: >-
+      To answer which files are dirty, run `ops/scripts/session_end_dirt_close.py --status`, not raw
+      `git status`.
+    authority: "rules/49-shared-worktree-isolation.mdc#session_end_dirt_close.py --status"
+  - id: catch-up
+    section: isolation
+    documents: [AGENTS.md]
+    statement: >-
+      Catch a governance clone up only with `/ff`. Session start compares the clone with GitHub and
+      never updates it.
+    authority: rules/55-ff-only-ssot-sync.mdc
+  # --- publish
+  - id: one-publish-path
+    section: publish
+    documents: [AGENTS.md, CLAUDE.md]
+    statement: >-
+      Publish finished work with `ops/autonomy/l4_local.py begin --contract-id <id>`, then
+      `authorize-release`, then `PR_REMEDIATE=0 make pr`, each as its own command. From a consumer
+      repository use `l9 pr`.
+    authority: rules/88-l4-local-autonomy.mdc
+  - id: no-raw-first-publication
+    section: publish
+    documents: [AGENTS.md, CLAUDE.md]
+    statement: >-
+      Never open a pull request with a raw `git push`, `gh pr create`, `make push` or an MCP write
+      tool. A plain push may only advance a branch that already has an open pull request, and only
+      with files that pull request covers or that conflict with no other open one. If that cannot
+      be checked, the push is refused.
+    authority: "CANONICAL_LAW.md#6.2.24 In-place, conflict-free PR remediation"
+  - id: child-remediate
+    section: publish
+    documents: [AGENTS.md]
+    statement: A coding agent launched by a CTO session publishes with `PR_REMEDIATE=1 make pr` instead.
+    authority: "rules/48-make-pr-remediation.mdc#CTO swarm children publish with remediation on"
+  - id: gate-only-diagnosis
+    section: publish
+    documents: [AGENTS.md, CLAUDE.md]
+    statement: >-
+      `OPEN_PR=0 make pr` runs the gate without publishing. The gate may format files and refresh
+      generated ones first, but validation never repairs. Fix what it reports, authorize the new
+      tree, and run it once more.
+    authority: "rules/88-l4-local-autonomy.mdc"
+  - id: commit-hook
+    section: publish
+    documents: [AGENTS.md]
+    statement: >-
+      Do not run `pre-commit install`. `ops/scripts/install_commit_hook.sh` is the one supported
+      commit hook, and it is optional.
+    authority: ops/scripts/install_commit_hook.sh
+  - id: hook-modified-files
+    section: publish
+    documents: [AGENTS.md]
+    topic: Reading "files were modified by this hook", which names a time window and not the writer
+    authority: "rules/48-make-pr-remediation.mdc#Gate dirtiness semantics"
+  - id: pr-overlap
+    section: publish
+    documents: [AGENTS.md]
+    topic: Overlap with other open pull requests, stacking, and regenerating files after a merge
+    authority: rules/53-pr-overlap-guardrail.mdc
+  - id: pr-report
+    section: publish
+    documents: [AGENTS.md]
+    topic: Writing the pull request's title and problem, and reporting what was published
+    authority: "rules/48-make-pr-remediation.mdc#Report what the publish shipped"
+  - id: full-suite-is-ci
+    section: publish
+    documents: [AGENTS.md]
+    statement: >-
+      Run the tests that own your change. The whole suite is CI's: report it as not run, never as
+      passed.
+    authority: "rules/88-l4-local-autonomy.mdc#full suite NOT RUN"
+  # --- merge
+  - id: merge-on-request
+    section: merge
+    documents: [AGENTS.md, CLAUDE.md]
+    statement: >-
+      `make pr` and campaigns never merge. Merge only when the operator asks or types
+      `/l9-pr-remediation`, and only through `ops/autonomy/stack_safe_merge.py --run`.
+      `ops/config/merge-authority.json` says whether recorded authorization is also required.
+    authority: "CANONICAL_LAW.md#6.2.16 Merge-authority kill switch"
+  - id: remediation
+    section: merge
+    documents: [AGENTS.md]
+    topic: Reviewing, repairing and merging open pull requests
+    authority: skills/l9-pr-remediation/SKILL.md
+  - id: fix-on-the-owning-pr
+    section: merge
+    documents: [AGENTS.md]
+    statement: >-
+      Put a remediation fix on the pull request it repairs. Open a stacked one only when the fix
+      conflicts with another open pull request.
+    authority: "CANONICAL_LAW.md#6.2.24 In-place, conflict-free PR remediation"
+  - id: pr-sprawl
+    section: merge
+    documents: [AGENTS.md]
+    topic: Keeping one pull request per lane
+    authority: "CANONICAL_LAW.md#6.2.20 Pull-request sprawl is avoided and prevented"
+  - id: required-audit-holds
+    section: merge
+    documents: [AGENTS.md]
+    statement: >-
+      Where a change requires an audit, a missing, stale or unresolved verdict for the same head
+      blocks the merge. A change that needs none says so explicitly.
+    authority: skills/l9-pr-remediation/SKILL.md#hold_merge
+  - id: auditor-tests
+    section: merge
+    documents: [AGENTS.md]
+    statement: >-
+      An auditor never pushes to the builder's branch. Publish the tests as your own pull request
+      stacked on it with `PR_STACK=auto PR_REMEDIATE=0 make pr`. Fixtures must never look like
+      secrets, because scanners read history: use markers such as `FAKE-NOT-A-SECRET-1`.
+    authority: "ops/autonomy/first_publication_gate.py#AUD-SUCC-RETIRE"
+  # --- environment
+  - id: locked-interpreter
+    section: environment
+    documents: [AGENTS.md]
+    statement: >-
+      Run governance scripts with `$HOME/.cursor-governance/.venv/bin/python` or a make target.
+      `No module named 'yaml'` means the wrong interpreter. Repair the environment with `make venv`;
+      do not install past `uv.lock` or regenerate it to fix an interpreter fault.
+    authority: ops/scripts/ensure_uv_environment.sh
+  - id: tool-versions
+    section: environment
+    documents: [AGENTS.md]
+    statement: >-
+      Tool versions follow Quantum-L9/l9-ci-core's toolchain lock. Change them there first, never
+      here first.
+    authority: "ops/scripts/run_pr_security.sh#toolchain-lock.json"
+  - id: makefile-generated
+    section: environment
+    documents: [AGENTS.md, CLAUDE.md]
+    statement: >-
+      Never edit the root `Makefile`. Core generates it; repository targets live in `Repo.mk` and
+      `ops/make/`. `make capabilities` lists them.
+    authority: Repo.mk
+  - id: bounded-test-list
+    section: environment
+    documents: [AGENTS.md]
+    statement: Keep `REPO_TEST_FAST_PATHS` a literal list of test paths, because Core rejects anything unbounded.
+    authority: Repo.mk#REPO_TEST_FAST_PATHS
+  - id: ci-ownership
+    section: environment
+    documents: [AGENTS.md]
+    topic: Which CI job owns each pull-request test and scan
+    authority: docs/campaigns/ci/CI-DEDUP-CG.md
+  - id: formatter-ownership
+    section: environment
+    documents: [AGENTS.md, CLAUDE.md]
+    topic: Which formatter owns each language; use no other
+    authority: environment/ide/policy.json
+  # --- secrets
+  - id: bind-secrets
+    section: secrets
+    documents: [AGENTS.md, CLAUDE.md]
+    statement: >-
+      Bind a credential by name with `ops/secrets/capability_bind.py`. Never print, export, paste or
+      commit a value, and never ask for one in chat.
+    authority: skills/l9-secrets/SKILL.md
+  - id: secret-store
+    section: secrets
+    documents: [AGENTS.md]
+    statement: >-
+      Infisical project `cursor-governance` is the only place a secret is added. A name listed there
+      may be bound only when the task needs it. AWS is only Cursor's bootstrap.
+    authority: "CANONICAL_LAW.md#14.1 Secret store"
+  - id: github-access
+    section: secrets
+    documents: [AGENTS.md, CLAUDE.md]
+    statement: >-
+      Use `gh api` REST. Do not judge access by `gh auth status`, and do not ask the operator to click
+      through GitHub when the API can do it.
+    authority: rules/62-github-openclaw-authority.mdc
+  # --- memory
+  - id: use-memory
+    section: memory
+    documents: [AGENTS.md, CLAUDE.md]
+    statement: >-
+      Memory is on. Before non-trivial work run
+      `python -m ops.memory.cli hydrate "<task>" --workspace <repo>`, and check what it returns
+      against the code. Never recreate `memory-bank/`.
+    authority: "CANONICAL_LAW.md#8.22 Memory ON"
+  - id: write-memory
+    section: memory
+    documents: [AGENTS.md]
+    statement: >-
+      Record a durable lesson or decision with `memory.write_agent`, one fact per record. Report an
+      unavailable memory server as a gap; do not route around it.
+    authority: rules/03-graphiti-memory.mdc
+  - id: memory-is-not-permission
+    section: memory
+    documents: [AGENTS.md]
+    statement: No memory lock, receipt or hydration grants or withholds permission to change a repository.
+    authority: rules/98-graphiti-memory-gate.mdc
+  - id: memory-pipeline
+    section: memory
+    documents: [AGENTS.md]
+    topic: Session hydrate and close, hook limits and repair
+    authority: docs/MEMORY_PIPELINE_MAP.md
+  - id: memory-release
+    section: memory
+    documents: [AGENTS.md]
+    statement: The bound memory release is whatever `ops/config/memory-binding.json` says. Never pin it by hand.
+    authority: ops/config/memory-binding.json
+  # --- activation
+  - id: one-activation-path
+    section: activation
+    documents: [AGENTS.md, CLAUDE.md]
+    statement: >-
+      SessionStart is the only activation path. Run it by hand with
+      `make -C "$HOME/.cursor-governance" start WS="$(pwd)"`. Do not add another.
+    authority: ops/hooks/session_start_bootstrap.sh
+  - id: session-receipts
+    section: activation
+    documents: [AGENTS.md, CLAUDE.md]
+    statement: >-
+      Read this session's state with `python3 ops/scripts/claude_bootstrap_receipt.py` and
+      `python3 ops/scripts/governance_refresh_receipt.py`. A missing receipt never means ready. In
+      `make claude-env`, only the `RUNTIME:` line shows what this session loaded.
+    authority: ops/scripts/claude_bootstrap_receipt.py
+  - id: surface-bootstrap
+    section: activation
+    documents: [AGENTS.md]
+    topic: What each surface runs at session start and end
+    authority: environment/agents/SURFACE_BOOTSTRAP_CONTRACT.md
+  - id: wiring-law
+    section: activation
+    documents: [AGENTS.md]
+    topic: Required and forbidden links, and the governance root
+    authority: "CANONICAL_LAW.md#Required symlinks"
+  - id: wiring-repair
+    section: activation
+    documents: [AGENTS.md]
+    statement: >-
+      Session start repairs links itself; `/wire` is the last resort. Do not wire a worktree or second
+      clone of this repository like a consumer.
+    authority: commands/wire.md
+  - id: degraded-mode
+    section: activation
+    documents: [AGENTS.md, CLAUDE.md]
+    topic: What still works when a capability is unavailable
+    authority: docs/DEGRADED_MODE_CONTRACT.md
+  # --- change
+  - id: root-files
+    section: change
+    documents: [AGENTS.md, CLAUDE.md]
+    statement: >-
+      Check a root file's tier before editing it. An `additive_only` file accepts only additions
+      unless a commit carries the `ALLOW-ROOT-DELETION` marker with its reason. Register any new root
+      file.
+    authority: ops/config/root-file-protection.json
+  - id: shared-capability-first
+    section: change
+    documents: [AGENTS.md]
+    statement: Build a shared capability in `ops/` and wrap it for each surface. Never implement it inside one adapter.
+    authority: "CANONICAL_LAW.md#2.1 Cursor-primary capability ownership"
+  - id: restoring-retired-files
+    section: change
+    documents: [AGENTS.md]
+    statement: >-
+      Before restoring a retired file, read the commit that retired it. Prefer fixing the stale
+      reference.
+  - id: high-risk-files
+    section: change
+    documents: [AGENTS.md]
+    statement: >-
+      Take extra care with `CANONICAL_LAW.md`, the governance path resolver, the backup script and the
+      session-start hook: every governed workspace depends on them.
+  - id: generated-files
+    section: change
+    documents: [AGENTS.md]
+    statement: Never edit a generated file by hand. Change its source and run `ops/scripts/sync_generated_artifacts.py`.
+    authority: ops/scripts/sync_generated_artifacts.py
+  - id: root-documents
+    section: change
+    documents: [AGENTS.md]
+    topic: Refreshing repository documentation after a change
+    authority: skills/l9-update-agent-docs/SKILL.md
+  - id: task-queue
+    section: change
+    documents: [AGENTS.md]
+    statement: "`TODO.md` is the agent task queue. Do not recreate a `WIP/` directory."
+    authority: TODO.md
+  # --- planning
+  - id: ordinary-plans
+    section: planning
+    documents: [AGENTS.md]
+    topic: Ordinary plans and what happens after Build
+    authority: skills/l9-plan-simple/SKILL.md
+  - id: campaign-plans
+    section: planning
+    documents: [AGENTS.md]
+    topic: Program Execution campaign plans
+    authority: skills/l9-plan/SKILL.md
+  - id: run-campaigns
+    section: planning
+    documents: [AGENTS.md]
+    statement: >-
+      Any agent instructed to may run `make campaign`. Running one grants no new authority, and it
+      publishes its own pull request.
+    authority: "CANONICAL_LAW.md#explicit operator invocation retired"
+  - id: plans-store
+    section: planning
+    documents: [AGENTS.md]
+    statement: "Cursor plans live in `docs/plans/`, reached through `~/.cursor/plans`. Never replace that link with a directory."
+    authority: "CANONICAL_LAW.md#Cursor plans store"
+  - id: plan-audits
+    section: planning
+    documents: [AGENTS.md]
+    statement: "`/l9-pipeline-audit` audits and archives plans. `/l9-audit-plans` only refines leftover todos and moves no file."
+    authority: skills/l9-audit-plans/SKILL.md
+  - id: issues
+    section: planning
+    documents: [AGENTS.md]
+    topic: Verifying, fixing and closing GitHub issues
+    authority: skills/l9-issue-remediation/SKILL.md
