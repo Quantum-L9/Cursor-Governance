@@ -6,7 +6,7 @@
 | Local mediated agent actions and subordinate leases | root `autonomy/` |
 | Claude Code internal worker lanes | `environment/program-execution/peer_execution/autonomy/` |
 | Agent and memory identity | `environment/agents/agent_registry.yaml` |
-| Graphiti transport | `ops/graphiti/` |
+| Session hydration and close, namespace registry | `ops/graphiti/` |
 | Generated-data processing and delivery | `environment/agents/generated-data/` |
 | Host translation, lifecycle evidence, routing, remote actions | this layer |
 

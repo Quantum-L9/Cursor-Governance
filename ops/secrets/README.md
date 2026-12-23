@@ -36,7 +36,7 @@ environment; Cursor / operator from the profile seeded by the AWS login seed. Se
 | `capability_bind.py` | In-process Infisical bind as the machine identity (never export; `source=aws` is a fault) |
 | `operator_only_iam.py` | Infisical IAM for `operator_only_keys`: `--check` / `--apply` give every `operator_only_iam.hosted_identity_names` identity a forbid privilege; `--probe` / `--self-probe` prove it by HTTP status |
 | `vault_mcp_bridge.py` + `vault-mcp-bridges.json` | stdio bridge for remote MCP servers whose key is bound from Infisical (Context7) |
-| `capability_exec.py` + `capability-exec.json` | Registered child-process runs needing one vault secret in their own env (Semgrep Pro dry-run); fixed argv, output scrubbed (AGENTS.md CI_PARITY_HOSTED_CLAUDE_V1) |
+| `capability_exec.py` + `capability-exec.json` | Registered child-process runs needing one vault secret in their own env (Semgrep Pro dry-run; the CI Debt LSP's telemetry delivery); fixed argv, output scrubbed (AGENTS.md CI_PARITY_HOSTED_CLAUDE_V1) |
 | `infisical-cursor-governance.yaml` | Infisical project inventory (IDs + env key names, no values). `memory_prod_secret_refs` names the Memory project's prod secrets and is outside the bind gate |
 | `register_box_secrets.sh` | Operator-run (macOS Terminal, bash 3.2) upload of the L9 box's durable credentials: host keys/tokens to this project, `SPLITWISELY_*` to the SplitWisely project, decided by name; idempotent, read-back verified, writes nothing to the box or to git |
 | `l9-render-env` | Runs **on the box as root** from a oneshot unit: renders a project's prod secrets into a `0600` systemd `EnvironmentFile` on tmpfs, optionally stripping a namespace prefix. curl + jq only, no CLI, no interactive login, fail-closed |
@@ -47,15 +47,10 @@ environment; Cursor / operator from the profile seeded by the AWS login seed. Se
 | `resolve_secret.py` | Resolve `secret_id#json_key` (`--check` never prints values). **Operator only** |
 | `capabilities.yaml` | Capability registry — maps capability ids to already-registered refs. Not a second inventory |
 | `capability_registry.py` | Loader for `capabilities.yaml` |
-| `capability_client.py` | **Model-side.** Reports capabilities as UNAVAILABLE (broker retired). Has no value-returning call at all |
-| `capability_broker.py` | **Retired stub.** Implementation: `_archived/capability-broker/` |
-| `broker_identity.py` | **Retired stub.** Same archive |
-| `probe_broker.py` | **Retired stub.** Same archive |
 | `surface_trust.py` | The one place that decides model-controlled vs trusted-operator |
-| `bootstrap_agent_env.sh` | Shared capability bootstrap for every surface; denies `--export` on model surfaces |
+| `bootstrap_agent_env.sh` | Shared raw-export gate for every surface; denies `--export` on model surfaces |
 | `hydrate_infisical.py` | Provider layer + **trusted-operator** CLI |
 | `validate_capability_contract.py` | Regression barrier: fails the build on reintroduced secrets |
-| `_archived/capability-broker/` | Never-shipped broker implementation (`git mv`, not a live server) |
 
 ## Box credentials
 `register_box_secrets.sh` runs on the operator's machine, reads the durable
@@ -182,7 +177,7 @@ scrollback.
 ## Architecture
 
 ```text
-agent surface ──(named capability)──▶ capability_client ──▶ UNAVAILABLE (broker retired)
+agent surface ──(credential name)──▶ capability_bind.py ──▶ bound in-process, never printed
 Infisical remains the secret SSOT on the trusted-operator side of the boundary.
 ```
 
@@ -204,9 +199,7 @@ model can spawn cannot promote itself.
 ## Commands
 
 ```bash
-make capability-check REQUIRE=sonar.read_issues,graphiti.query   # status only (UNAVAILABLE)
 make capability-contract-validate                                # regression barrier
-# capability-broker-preflight / broker-serve — retired (exit 2)
 make secrets-check NAME=GITHUB_TOKEN          # Infisical bind check (legacy ref accepted)
 make secrets-aws-sync                          # AWS → local registry (Cursor bootstrap / operator)
 make secrets-aws-check REF='openclaw-igorbot/github#token'   # AWS check (Cursor bootstrap / operator)

@@ -120,11 +120,21 @@ class UserScopeSettingsTests(unittest.TestCase):
         # plan_memory_prefetch_wrap.py (UserPromptSubmit) is an observer: the shared
         # planning-prompt memory prefetch, default ON on Claude as on Cursor —
         # 2026-12-11 (MEM-ON, CANONICAL_LAW MEMORY_ON_V1 item 1).
-        self.assertEqual(len(commands), 27, "every L9 hook registration must reach user scope")
+        # session_state_start.py (SessionStart) and session_state_hook.py (Stop, SessionEnd,
+        # PostToolUse on Bash) are observers that keep the session record in l9-state behind
+        # L9_SESSION_STATE, default off, and never block — 2026-12-21
+        # (CAMPAIGN-STATE-CONVERGENCE WP4, FO-4/FO-5).
+        # cto_wakeup_state.py (UserPromptSubmit, PostToolUse on ReadNotifications) is an
+        # observer: a CTO wake-up turn gets State's current view as context; it never
+        # blocks or rewrites — 2026-12-21 (FO-30).
+        self.assertEqual(len(commands), 33, "every L9 hook registration must reach user scope")
         self.assertEqual(sum("--class gate" in c for c in commands), 6)
-        self.assertEqual(sum("--class observer" in c for c in commands), 21)
+        self.assertEqual(sum("--class observer" in c for c in commands), 27)
         names = {c.rsplit(" ", 1)[-1].rstrip("'") for c in commands}
-        self.assertEqual(len(names), 25, "twenty-five distinct hook scripts")
+        self.assertEqual(len(names), 28, "twenty-eight distinct hook scripts")
+        self.assertIn("cto_wakeup_state.py", names)
+        self.assertIn("session_state_start.py", names)
+        self.assertIn("session_state_hook.py", names)
         self.assertIn("plan_memory_prefetch_wrap.py", names)
         self.assertIn("coding_agent_scope_backstop_wrap.py", names)
         self.assertIn("hook_timeout_posttool.py", names)
@@ -146,8 +156,10 @@ class UserScopeSettingsTests(unittest.TestCase):
                 "memory_writeback.py",
                 "governance_handoff_writeback.py",
                 "coding_agent_scope_backstop_wrap.py",
+                "session_state_hook.py",
             ],
-            "both post-publish handoff hooks and the CTO scope backstop reach user scope",
+            "both post-publish handoff hooks, the CTO scope backstop and the session-state "
+            "observer reach user scope",
         )
 
     def test_managed_keys_are_all_present(self) -> None:

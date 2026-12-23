@@ -12,8 +12,8 @@ they are now separated, and only two of them live here:
                             (:func:`fetch_names`, :func:`fetch_values`)
     operator CLI            optional manual resolution for a human
                             (``--surface operator --export ...``)
-    agent capability layer  NOT HERE — ops/secrets/capability_client.py, which
-                            has no value-returning path at all
+    agent bind layer        NOT HERE — ops/secrets/capability_bind.py, which
+                            binds a name in-process and never prints a value
 
 The agent-facing layer is a different module on purpose. LLM-facing code cannot
 import a value path from here by accident, because every value path is behind
@@ -146,7 +146,7 @@ def _provider_unavailable(required: list[str]) -> int:
     _err(
         "no Infisical operator credentials in this shell "
         "(INFISICAL_CLIENT_ID / INFISICAL_CLIENT_SECRET). Agent surfaces do not use "
-        "this path at all — they request named capabilities; see capability_client.py"
+        "this path at all — they bind a named credential; see capability_bind.py"
     )
     for name in required:
         print(f"{name}: PROVIDER_UNAVAILABLE")

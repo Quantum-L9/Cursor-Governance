@@ -427,9 +427,9 @@ def test_skill_self_test_stamp_contract_is_executed(tmp_path: Path) -> None:
 def test_explicit_campaign_entry_is_the_skill_not_the_archived_command() -> None:
     skill = (SKILL / "SKILL.md").read_text(encoding="utf-8")
     assert "disable-model-invocation: true" in skill
-    assert "commands/_archived/l9-plan.md" in skill
+    assert "skills/l9-plan/SKILL.md" in skill
     assert not (REPO / "commands" / "l9-plan.md").exists()
-    assert (REPO / "commands" / "_archived" / "l9-plan.md").is_file()
+    assert not (REPO / "commands" / "_archived" / "l9-plan.md").exists()
     manifest = (REPO / "skills" / "AUTONOMY_MANIFEST.yaml").read_text(encoding="utf-8")
     assert "never ambient routing" in manifest or "explicit /l9-plan only" in manifest
     assert "operator's own words" not in manifest.split("name: l9-plan", 1)[-1][:800]

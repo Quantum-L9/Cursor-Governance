@@ -62,10 +62,60 @@ def _plan(registry: dict, name: str) -> cx.Plan:
     return cx.plan(name, {"output": str(cache / "out.sarif"), "repo": "o/r"}, str(cache), registry)
 
 
-def test_real_registry_has_only_the_dry_run_semgrep_entry() -> None:
+def test_real_registry_has_only_the_reviewed_entries() -> None:
     reg = cx.load_registry()
-    assert set(reg) == {"semgrep-pro"}
+    assert set(reg) == {"semgrep-pro", "ci-debt-lsp-telemetry"}
     assert "--dry-run" in reg["semgrep-pro"]["argv"]
+    delivery = reg["ci-debt-lsp-telemetry"]
+    assert delivery["argv"] == ["{contracts}", "--state-root", "{state_root}", "telemetry-deliver"]
+    assert (delivery["secret"], delivery["env"]) == (
+        "L9_INTELLIGENCE_INGRESS_TOKEN",
+        "L9_TELEMETRY_AUTH_TOKEN",
+    )
+
+
+def test_the_telemetry_entry_runs_only_the_pinned_lsp_command(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(cx, "CACHE_ROOT", tmp_path)
+    monkeypatch.setattr(cx, "TOOL_ROOT", tmp_path / "tools")
+    pinned = tmp_path / "tools" / "l9-debt-lsp-check" / "rev" / "bin" / "l9-debt-lsp-contracts"
+    pinned.parent.mkdir(parents=True)
+    pinned.write_text("#!/bin/sh\n")
+    entry = "ci-debt-lsp-telemetry"
+    good = {"contracts": str(pinned), "state_root": str(tmp_path)}
+    plan = cx.plan(entry, good, str(tmp_path), cx.load_registry())
+    assert plan.argv == [str(pinned), "--state-root", str(tmp_path), "telemetry-deliver"]
+
+    outside = tmp_path / "l9-debt-lsp-contracts"
+    outside.write_text("#!/bin/sh\n")
+    sibling = pinned.with_name("python")
+    sibling.write_text("#!/bin/sh\n")
+    link = pinned.with_name("linked") / "l9-debt-lsp-contracts"
+    link.parent.mkdir()
+    link.symlink_to("/bin/sh")
+    for contracts in (outside, sibling, link, pinned.with_name("absent")):
+        with pytest.raises(cx.ExecError, match="pinned"):
+            cx.plan(entry, {**good, "contracts": str(contracts)}, str(tmp_path), cx.load_registry())
+    with pytest.raises(cx.ExecError, match="must exist"):
+        missing = {**good, "state_root": str(tmp_path / "absent")}
+        cx.plan(entry, missing, str(tmp_path), cx.load_registry())
+
+
+def test_an_entry_passes_only_transport_variables_through(
+    registry: dict, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("SSL_CERT_FILE", "/ca.crt")
+    monkeypatch.setenv("UNRELATED_SECRET", "should-not-reach-the-child")
+    monkeypatch.delenv("HTTPS_PROXY", raising=False)
+    assert "SSL_CERT_FILE" not in _plan(registry, "quiet").env, "only an entry that asks"
+    registry["quiet"]["pass_env"] = ["HTTPS_PROXY", "SSL_CERT_FILE"]
+    env = _plan(registry, "quiet").env
+    assert env["SSL_CERT_FILE"] == "/ca.crt"
+    assert "HTTPS_PROXY" not in env and "UNRELATED_SECRET" not in env
+    registry["quiet"]["pass_env"] = ["UNRELATED_SECRET"]
+    with pytest.raises(cx.ExecError, match="transport"):
+        _plan(registry, "quiet")
 
 
 def test_child_env_is_built_from_nothing_plus_the_one_secret(

@@ -1,0 +1,6 @@
+{
+  "schema": "l9.ci-parity.tool-pin/v1",
+  "description": "The l9-ci-debt-lsp release Cursor-Governance installs. ops/ci_parity/tools.yaml reads it (pin:). Core's binding engine moves version and revision (.l9/bindings.yaml id ci-debt-lsp); never edit them by hand.",
+  "version": "1.3.1",
+  "revision": "f8677438c0435f9ce53c52994d28df4f267338be"
+}

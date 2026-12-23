@@ -11,7 +11,7 @@ recognition_rule: rules/02-slash-commands.mdc
 # L9 Cursor Commands — Index
 
 **Skills are the SSOT.** Thin `commands/*.md` wrappers whose only job was
-delegating to one skill pack are **retired** under `commands/_archived/`.
+delegating to one skill pack are **retired** and deleted.
 Invoke the skill directly (Cursor plugin / Claude Code `~/.claude/skills/` symlink).
 
 Machine registry: [`COMMANDS_MANIFEST.yaml`](COMMANDS_MANIFEST.yaml) — **24** live
@@ -67,7 +67,7 @@ Examples — full list: `skills/` + `ops/generated/skill-registry.json`.
 | `l9-repo-sync` | `/ff` retired — invoke skill or `make ff` |
 | `l9-end-session` | skill name (force-retry close) |
 | `l9-forge` | skill name |
-| `l9-ci-ops`, `l9-setting-up-ci`, `l9-cli-optimization` | archived under `skills/_archived/`; `/ci` and `/ci-policy` retired; no successor skill |
+| `l9-ci-ops`, `l9-setting-up-ci`, `l9-cli-optimization` | retired and deleted; `/ci` and `/ci-policy` retired; no successor skill |
 | `l9-graphiti-memory` | `/mem` retired |
 
 Claude Code: every registered skill is symlinked under `~/.claude/skills/` and
@@ -90,4 +90,4 @@ Cursor: skills load via the `l9-governance` plugin; attach or route per
 | `l9-governance` plugin | Skill + rule activation |
 
 If a retired slash is typed: resolve the matching **`skills/<name>/SKILL.md`**
-from the registry — do not read `commands/_archived/`.
+from the registry. The retired wrapper files no longer exist.

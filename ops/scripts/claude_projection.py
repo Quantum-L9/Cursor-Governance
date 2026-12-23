@@ -363,6 +363,28 @@ def installed_plugin_names() -> str | None:
     return proc.stdout if proc.returncode == 0 else None
 
 
+def project_local_lsp(root: Path, check: bool) -> dict[str, Any]:
+    """Reconcile the locally rendered native LSP plugins (plugins.desired.json
+    ``local_lsp``). The reconciler is ops/ci_parity/lsp_plugin.py; this only
+    calls it. It reports, never raises: a failure here must not stop the other
+    plugins converging."""
+    script = root / "ops" / "ci_parity" / "lsp_plugin.py"
+    if not script.is_file():
+        return {"status": "skipped", "reason": "reconciler missing"}
+    argv = [sys.executable, str(script), "ensure", "--json"]
+    if check:
+        argv.append("--check")
+    try:
+        proc = subprocess.run(argv, capture_output=True, text=True, timeout=600)
+    except (OSError, subprocess.SubprocessError) as exc:
+        return {"status": "error", "reason": str(exc)[:300]}
+    try:
+        report = json.loads(proc.stdout.strip().splitlines()[-1])
+    except (IndexError, ValueError):
+        return {"status": "error", "reason": (proc.stderr or proc.stdout)[-300:]}
+    return report if isinstance(report, dict) else {"status": "error"}
+
+
 def project_plugins(root: Path, workspace: Path, check: bool) -> DomainOutcome:
     """Declarative-first plugin convergence.
 
@@ -394,6 +416,8 @@ def project_plugins(root: Path, workspace: Path, check: bool) -> DomainOutcome:
         outcome.status = "skipped"
         outcome.detail["reason"] = "claude CLI unavailable"
         return outcome
+
+    outcome.detail["local_lsp"] = project_local_lsp(root, check)
 
     stamp = Path.home() / ".claude" / "plugins" / f".l9-plugin-desired-hash-{workspace_class}"
     want_hash = plugin_desired_hash(marketplaces, plugins)

@@ -62,8 +62,7 @@ Thumbs.db
 # ── Stateful Graphiti / runtime isolation ────────────────────────────────────
 # Keep dynamic execution state out of the SSOT clone so guarded auto-sync stays
 # fast-forward-clean and never collides with these per-machine/per-run files.
-# NOTE: memory-bank/ (per-project scaffold) is ignored; ops/graphiti/memory-bank-template/
-# is the tracked source and is intentionally NOT matched by this pattern.
+# memory-bank/ (retired per-project scaffold) is ignored.
 memory-bank/
 .workflow_state_*.json
 *.fallback.log
@@ -101,6 +100,9 @@ reports/*
 !reports/repo-index/**
 !reports/wip-eviction/
 !reports/wip-eviction/**
+# Exception: reports/archive-retirement/ holds the CG-ARCHIVE-RETIREMENT-01 receipt.
+!reports/archive-retirement/
+!reports/archive-retirement/**
 # Exception: published reports (ops/reports/publish.py) ride the PR —
 # reports/gmp/ (GMP executor) and reports/end-session/{session,governance}-handoff/
 # (post-publish handoff Stop hooks).
@@ -108,6 +110,40 @@ reports/*
 !reports/gmp/**
 !reports/end-session/
 !reports/end-session/**
+# Exception: reports/legacy-retirement/ holds the revision-bound legacy retirement receipt.
+!reports/legacy-retirement/
+!reports/legacy-retirement/**
+
+# Exception: reports/historical-intelligence-retirement/ holds the CG-HISTORICAL-INTELLIGENCE-RETIREMENT-01 receipt.
+!reports/historical-intelligence-retirement/
+!reports/historical-intelligence-retirement/**
+
+# ── Preserved history: kept on disk, not tracked (CANONICAL_LAW §8.27) ───────
+# Chat transcripts, session caches and retired learning output. Do not delete
+# them. Same list as ssot_untracked_history_paths in
+# ops/scripts/lib/ssot_machine_local_keep.sh; checksums and the restore command
+# are in the receipt above.
+/intelligence/context-memory/sessions/2026-02-10-20.json
+/intelligence/context-memory/sessions/2026-02-15-15.json
+/intelligence/context-memory/sessions/2026-02-15-18.json
+/intelligence/context-memory/sessions/2026-03-01-14.json
+/intelligence/context-memory/sessions/2026-03-16-14.json
+/intelligence/context-memory/sessions/2026-03-16-15.json
+/intelligence/context-memory/sessions/2026-03-26-16.json
+/intelligence/context-memory/sessions/2026-03-26-19.json
+/intelligence/context-memory/sessions/2026-03-27-00.json
+/intelligence/context-memory/sessions/2026-04-07-09.json
+/intelligence/context-memory/sessions/index.json
+/intelligence/meta-learning/meta-learning-log.md
+/learning/failures/formal_lessons_pending.json
+/learning/failures/lessons_review_log.jsonl
+/learning/failures/reasoning_insights.md
+/workflows/Dags-Harvest/DAG-Harvest-1.md
+/workflows/Dags-Harvest/DAG-Harvest-2.md
+/workflows/Dags-Harvest/DAG-Harvest-3.md
+/workflows/Dags-Harvest/DAG-Harvest-4.md
+/workflows/Dags-Harvest/DAG-Harvest-5.md
+/workflows/Dags-Harvest/DAG-Harvest-6-MAKE DAGS.md
 
 # ── Bounded-autonomy durable state (per-consumer-workspace, never committed) ──
 # environment/claude-code/autonomy/ writes campaign state, leases, and locks

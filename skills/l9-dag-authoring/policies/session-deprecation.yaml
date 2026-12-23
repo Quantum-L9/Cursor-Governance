@@ -34,8 +34,8 @@ catalog:
   - dag_id: wire-v1
     source_path: workflows/dags/wire_dag.py
     disposition: ABSORB_INTO_SKILL
-    domain_owner: l9-governance-wiring
-    proof_path: skills/_archived/l9-governance-wiring/references/wire-executor.md
+    domain_owner: l9-wire-into-repo
+    proof_path: skills/l9-wire-into-repo/SKILL.md
   - dag_id: test-pipeline-v1
     source_path: workflows/dags/test_pipeline_dag.py
     disposition: ABSORB_INTO_SKILL

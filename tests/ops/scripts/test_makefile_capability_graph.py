@@ -528,3 +528,62 @@ def test_one_owner_synchronizes_the_locked_environment() -> None:
     assert "seal_artifact_provenance" not in body, (
         "the sync owner already seals the memory artifact"
     )
+
+
+_LEGACY_RETIRED_PATHS = (
+    "ops/secrets/capability_broker.py",
+    "ops/secrets/capability_client.py",
+    "ops/secrets/broker_identity.py",
+    "ops/secrets/probe_broker.py",
+    "ops/secrets/_archived/capability-broker",
+    "ops/graphiti/docker-compose.yml",
+    "ops/graphiti/config-docker-neo4j.yaml",
+    "ops/graphiti/DEPLOY.md",
+    "ops/graphiti/REUSE_MATRIX.md",
+    "ops/graphiti/MEMORY_BANK_POLICY.md",
+    "ops/graphiti/GATES-002-ACTIVATION.md",
+    "ops/graphiti/docs",
+    "ops/graphiti/memory-bank-template",
+    "ops/hooks/ensure_graphiti_tunnel.sh",
+    "intelligence/context-memory/show_context_graphiti.py",
+)
+_LEGACY_RETIRED_MAKE_TARGETS = frozenset(
+    {"capability-check", "capability-broker-preflight", "broker-serve", "graphiti-health"}
+)
+_LEGACY_LIVE_PATHS = (
+    "ops/memory/cli.py",
+    "ops/graphiti/hydration/close_session.py",
+    "ops/graphiti/hydration/archive_transcript.py",
+    "ops/graphiti/hydration/redaction.py",
+    "ops/graphiti/hydration/pickup_write.py",
+    "ops/graphiti/group_registry.yaml",
+    "ops/graphiti/graphiti_gate_lib.py",
+    "ops/secrets/capability_bind.py",
+    "ops/secrets/capabilities.yaml",
+    "ops/secrets/surface_trust.py",
+    "ops/secrets/bootstrap_agent_env.sh",
+)
+
+
+def test_legacy_provider_and_broker_are_retired() -> None:
+    present = [rel for rel in _LEGACY_RETIRED_PATHS if (ROOT / rel).exists()]
+    assert not present, f"retired provider or broker files reappeared: {present}"
+
+    registered: set[str] = set()
+    for fragment in sorted(MAKE_DIR.glob("*.mk")):
+        registered.update(_assignment_targets(fragment))
+        registered.update(_rule_owners(fragment))
+    registered.update(_assignment_targets(REPO_MK))
+    assert not (registered & _LEGACY_RETIRED_MAKE_TARGETS), "retired Make targets must stay absent"
+
+    # The retirement must not take the live planes with it.
+    missing = [rel for rel in _LEGACY_LIVE_PATHS if not (ROOT / rel).exists()]
+    assert not missing, f"live Memory or secret-plane files are gone: {missing}"
+
+    bootstrap = _read("ops/secrets/bootstrap_agent_env.sh")
+    assert "capability_client" not in bootstrap
+    assert "DENIED: raw secret export is prohibited" in bootstrap
+
+    assert "<!-- LEGACY_PROVIDER_AND_BROKER_RETIRED_V1 -->" in _read("AGENTS.md")
+    assert "<!-- LEGACY_PROVIDER_AND_BROKER_RETIRED_V1 -->" in _read("CANONICAL_LAW.md")
+    assert (ROOT / "reports" / "legacy-retirement" / "retirement-receipt.json").is_file()

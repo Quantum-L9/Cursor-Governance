@@ -1,0 +1,90 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "l9/session-state/v1",
+  "title": "L9 agent session aggregate (l9-state payload) v1",
+  "description": "The StateRecord payload of one agent session (object_id \"session\" in scope l9.session/<session id>), kept by the Claude Code hooks when L9_SESSION_STATE is on (ops/autonomy/session_state.py): SessionStart creates or adopts it (clearing any close), Stop refreshes it, SessionEnd refreshes it and records the close (ended_at, end_reason), and PostToolUse on Bash appends each push the session provably made (make pr or git push), newest last, bounded. next_action, unfinished_work and decisions are optional continuation content, carried forward by every hook and filled when known. A successor takes the session over by reading this record instead of the transcript. Meaning is Cursor-Governance's; it grants no permission and is never copied into memory.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "kind",
+    "grants_permission",
+    "session",
+    "actor",
+    "surface",
+    "repositories",
+    "objective",
+    "owned_prs",
+    "holds",
+    "blockers",
+    "pushes",
+    "started_at",
+    "updated_at"
+  ],
+  "$defs": {
+    "pr": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["repo", "number"],
+      "properties": {
+        "repo": { "type": "string" },
+        "number": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "push": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "repository", "branch", "head_sha", "base", "pr", "exit_status", "at"],
+      "properties": {
+        "kind": { "enum": ["make-pr", "git-push"] },
+        "repository": { "type": "string" },
+        "branch": { "type": "string", "minLength": 1 },
+        "head_sha": { "type": "string", "pattern": "^[0-9a-f]{40,64}$" },
+        "base": { "type": "string" },
+        "pr": { "oneOf": [{ "$ref": "#/$defs/pr" }, { "type": "null" }] },
+        "exit_status": { "const": 0 },
+        "at": { "type": "string", "minLength": 1 }
+      }
+    }
+  },
+  "properties": {
+    "kind": { "const": "l9.session" },
+    "grants_permission": { "const": false },
+    "session": { "type": "string", "minLength": 1 },
+    "actor": { "type": "string" },
+    "surface": { "type": "string" },
+    "repositories": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+    "objective": { "type": "string", "maxLength": 500 },
+    "owned_prs": { "type": "array", "maxItems": 100, "items": { "$ref": "#/$defs/pr" } },
+    "holds": { "type": "array", "items": {} },
+    "blockers": { "type": "array", "items": {} },
+    "pushes": { "type": "array", "maxItems": 50, "items": { "$ref": "#/$defs/push" } },
+    "started_at": { "type": "string", "minLength": 1 },
+    "updated_at": { "type": "string", "minLength": 1 },
+    "ended_at": {
+      "description": "Set by SessionEnd; null while the session is open, and cleared when SessionStart adopts it again. A record without it is a close that did not complete.",
+      "type": ["string", "null"]
+    },
+    "end_reason": {
+      "description": "The SessionEnd hook's reason (clear, logout, prompt_input_exit, other, ...); null while open.",
+      "type": ["string", "null"],
+      "maxLength": 200
+    },
+    "next_action": {
+      "description": "The next step a successor should take. Optional; filled when known.",
+      "type": "string",
+      "maxLength": 500
+    },
+    "unfinished_work": {
+      "description": "Work the session started and did not finish. Optional; filled when known.",
+      "type": "array",
+      "maxItems": 50,
+      "items": { "type": "string", "minLength": 1, "maxLength": 500 }
+    },
+    "decisions": {
+      "description": "Decisions the session made or relied on, one line each. Optional; filled when known.",
+      "type": "array",
+      "maxItems": 50,
+      "items": { "type": "string", "minLength": 1, "maxLength": 500 }
+    }
+  }
+}

@@ -99,7 +99,7 @@ RUN git config --system --add safe.directory "${L9_AUTHORITY_ROOT}" \
     && install -d -o l9 -g l9 -m 0750 /var/lib/l9/command-center \
     && install -d -o l9 -g l9 -m 0700 /var/lib/l9/scratch
 
-USER l9
+USER 10001:10001
 
 EXPOSE 8787
 

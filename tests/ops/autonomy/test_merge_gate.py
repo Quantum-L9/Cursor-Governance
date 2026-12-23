@@ -1561,6 +1561,9 @@ def ff_repo(tmp_path: Path) -> Path:
     _ff_git(tmp_path, "init", "-q", "-b", "main", str(work))
     _ff_git(work, "config", "user.email", "ff@example.invalid")
     _ff_git(work, "config", "user.name", "FF Test")
+    # Hermetic: a host that signs every commit through an external signer makes this
+    # fixture depend on that signer, which fails intermittently under a parallel run.
+    _ff_git(work, "config", "commit.gpgsign", "false")
     _ff_git(work, "remote", "add", "origin", str(remote))
     base = _ff_commit(work, "base.txt")
     _ff_git(work, "push", "-q", "origin", f"{base}:refs/heads/main")

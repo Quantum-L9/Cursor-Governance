@@ -145,20 +145,19 @@ invent a fourth personality.
 
 | Meaning | Cursor event | Claude event |
 |---|---|---|
-| Session memory health-only | `sessionStart` | `SessionStart` via `memory_prefetch.py` (health only) |
+| Session memory health and bounded resume | `sessionStart` | `SessionStart` via `memory_prefetch.py` |
 | Session close | `sessionEnd` | `Stop` |
 | Skill route | `beforeSubmitPrompt` | `UserPromptSubmit` |
 | L4 / merge | `beforeShellExecution` | `PreToolUse` Bash/GitHub |
-| Tree kernels | skipped | `make pr` latch |
 
 Cursor-only and Claude-only event names stay downstream. Shared lifecycle
 semantics stay in `ops/`.
 
-CANONICAL_LAW §8.9 supersedes automatic SessionStart hydration on both surfaces:
-startup makes a bounded health call, not a hydrate, search, conflict read,
-session-packet compile or resume-content injection. Retrieval is explicit and
-on demand through the canonical memory owner; it is not a repository-write
-precondition. This table consumes that law and does not claim new peer runtime
+CANONICAL_LAW §8.22 and §8.23 turned SessionStart hydration on for both surfaces:
+startup makes one bounded health call, then one bounded hydrate, and injects the
+result as advisory resume context. A failed or empty hydrate never blocks the
+session. Further retrieval is on demand through the canonical memory owner, and
+is not a repository-write precondition. This table consumes that law and does not claim new peer runtime
 changes or native-client admission.
 
 ## Hydration honesty
