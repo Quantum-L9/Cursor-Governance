@@ -16,6 +16,9 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[3]
+# The caller's repository, workflow and governance root (run_pr_gate.sh exports the
+# last): a test that inherits them judges the caller instead of its own fixture.
+CALLERS_OWN = ("GIT_", "GITHUB_", "GOV", "GLOBAL_COMMANDS", "L9_", "PR_", "WS")
 RETIRED = ("_archived/", "_archive/", "archive/", "archived/", "docs/")
 
 
@@ -41,12 +44,14 @@ def governance(tmp_path_factory: pytest.TempPathFactory) -> Path:
 def test_shell(name: str, governance: Path, tmp_path: Path) -> None:
     (tmp_path / ".cursor-governance").symlink_to(governance)
     environment = {
-        key: value for key, value in os.environ.items() if not key.startswith(("GIT_", "GITHUB_"))
+        key: value for key, value in os.environ.items() if not key.startswith(CALLERS_OWN)
     }
     environment |= {
         # As the nightly runs them. Outside CI, ensure_uv_environment.sh first asks
         # `uv sync --help`, which the stub uv of its own test counts as a sync.
         "CI": "true",
+        # A machine without Cursor: its wiring checks would want Cursor's hooks installed.
+        "L9_GOVERNANCE_SURFACE": "claude-code",
         "HOME": str(tmp_path),
         "GIT_CONFIG_GLOBAL": str(tmp_path / ".gitconfig"),
         "PATH": f"{Path(sys.executable).parent}:{os.environ['PATH']}",
