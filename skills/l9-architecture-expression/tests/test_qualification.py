@@ -237,6 +237,23 @@ class TestStates(QualificationCase):
         self.assertNotIn("assurance_boundary", report)
         self.assertNotIn("status", report)
 
+    def test_fields_other_products_read(self) -> None:
+        # IdeaOS binds a handoff to these. A change here needs a new version in the schema name.
+        report = self.qualify(self.specimen().write())
+        self.assertEqual(report["schema"], "l9.arch-expression.compiler-qualification-local/v1")
+        for name in ("outcome", "pack_digest", "for_review", "awaiting_realization", "compiler"):
+            self.assertIn(name, report)
+        self.assertEqual(set(report["skill"]), {"name", "version"})
+        states = report["qualification"]
+        self.assertLessEqual(
+            {"source_sha256", "omission_inventory_reconciled"}, set(states["donor_fidelity"])
+        )
+        self.assertIn("capture_revision", states["canonical_authority"])
+        self.assertIn("recorded", states["independent_architectural_review"])
+        self.assertLessEqual(
+            {"code", "stages", "owner", "detail", "repair"}, set(report["findings"][0])
+        )
+
     def test_qualifying_writes_nothing_into_the_pack_or_the_skill(self) -> None:
         made = self.specimen().write()
         before = (Q.tree_digest(made.pack), sorted(p for p in SKILL.rglob("*")))
@@ -297,6 +314,31 @@ class TestCompilerInputs(QualificationCase):
                 place(made.pack / S.SOURCE)
                 finding = self.assert_repair(self.qualify(made), "UNREADABLE_COMPILER_INPUT")
                 self.assertEqual(finding["artifact"], f"{S.SOURCE}/contracts/Ghost.yaml")
+
+    def test_link_anywhere_in_the_pack(self) -> None:
+        for kind in ("node", "concept"):
+            with self.subTest(kind):
+                made = getattr(S, kind)(
+                    self.base / kind, self.authority.first, self.authority.root
+                ).write()
+                outside = self.base / "outside.txt"
+                outside.write_text("can change without the pack changing")
+                (made.pack / "sources/attachment.txt").symlink_to(outside)
+                finding = self.assert_repair(self.qualify(made), "LINK_IN_PACK")
+                self.assertEqual(finding["artifact"], "sources/attachment.txt")
+
+    def test_pack_digest_covers_every_file(self) -> None:
+        # Regression: a cache directory was skipped, so its files could change unnoticed.
+        made = self.specimen().write()
+        before = self.qualify(made)["pack_digest"]
+        for name in ("__pycache__/note.txt", ".hidden", "README.md"):
+            with self.subTest(name):
+                extra = made.pack / name
+                extra.parent.mkdir(exist_ok=True)
+                extra.write_text("something")
+                after = self.qualify(made)["pack_digest"]
+                self.assertNotEqual(after, before)
+                before = after
 
     def test_paths_that_are_not_plain(self) -> None:
         for path in ("contracts/../contracts/TallyRequest.yaml", "/etc/hosts", "../capture.yaml"):
@@ -960,6 +1002,7 @@ class TestArchitectureDecision(QualificationCase):
         self.assertTrue(record["states_acceptance"])
         if (SKILL.parent / "l9-global-architect").is_dir():
             self.assertEqual(record["owner_validation"], "passed", report["findings"])
+            self.assertEqual(record["owner_validation_scope"], "decision_document_only")
         self.assertEqual([f["code"] for f in report["findings"]], ["COMPILER_NOT_SUPPLIED"])
 
     def test_constraint_gar_set_but_the_capture_lost(self) -> None:

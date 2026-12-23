@@ -374,6 +374,21 @@ def check_inputs(pack: Pack, baseline: Source | None) -> list[Finding]:
         for key in sorted(cut)
     ]
     contents = pack.contents
+    base = contents.base if contents else None
+    findings += [
+        Finding(
+            "LINK_IN_PACK",
+            (SEMANTIC,),
+            "expression",
+            "a symbolic link can change what the pack says without changing the pack",
+            path.relative_to(pack.root).as_posix(),
+            step=6,
+            repair="replace it with the file itself",
+        )
+        for path in sorted(pack.root.rglob("*"))
+        # Links among the compiler's inputs are reported as such below.
+        if path.is_symlink() and not (base and path.is_relative_to(base))
+    ]
     if contents is None:
         return findings
     findings += [

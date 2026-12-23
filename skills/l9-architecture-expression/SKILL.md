@@ -8,7 +8,7 @@ metadata:
   tags: [l9, architecture-expression, semantic-specification, traceability, compiler-input]
   owner: igor_beylin
   status: active
-  version: "1.3.0"
+  version: "1.3.1"
   updated: "2026-12-23"
 ---
 

@@ -121,10 +121,11 @@ class Qualification:
         return stage in self.ran and not any(stage in f.stages for f in self.findings)
 
 
-def tree_digest(root: Path, pattern: str = "*") -> str:
+def tree_digest(root: Path, *, caches: bool = True) -> str:
+    """Identify a tree by every file in it. Only the compiler's own bytecode is ever left out."""
     digest = hashlib.sha256()
-    for path in sorted(p for p in root.rglob(pattern) if p.is_file()):
-        if "__pycache__" not in path.parts:
+    for path in sorted(p for p in root.rglob("*") if p.is_file()):
+        if caches or "__pycache__" not in path.parts:
             name = path.relative_to(root).as_posix()
             digest.update(f"{name}\0{hashlib.sha256(path.read_bytes()).hexdigest()}\n".encode())
     return "sha256:" + digest.hexdigest()
@@ -168,7 +169,7 @@ def select_compiler(args: argparse.Namespace) -> dict[str, Any] | None:
         "modified": None
         if changes is None
         else any("__pycache__" not in change for change in changes.splitlines()),
-        "source_digest": tree_digest(root / "src"),
+        "source_digest": tree_digest(root / "src", caches=False),
         "version": facts["compiler_version"],
         "authority_revision": facts["authority_revision"],
     }
@@ -345,6 +346,8 @@ def judge_architecture(
             command = [sys.executable, "-B", str(validator), str(path)]
             done = subprocess.run(command, capture_output=True, text=True)
             record["owner_validation"] = "passed" if done.returncode == 0 else "refused"
+            # GAR can also check a decision against its brief. This stage never sees the brief.
+            record["owner_validation_scope"] = "decision_document_only"
             if done.returncode != 0:
                 fail("ARCHITECTURE_DECISION_INVALID", (done.stdout + done.stderr).strip()[-300:])
         accepted = decision.get("status") == "ACCEPTED"

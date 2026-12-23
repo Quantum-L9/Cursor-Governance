@@ -15,12 +15,14 @@ The capture validator proves that a pack is faithful to its donor. It does not r
 
 `outcome` is `QUALIFIED_FOR_COMPILATION` only when the first four hold. `EXPRESSION_ONLY` is the good result for a pack with no product to compile: a concept, or a governed workflow that belongs to no product. `REPAIR_REQUIRED` exits 2. `BLOCKED_ON_OWNER` and `NOT_RUN` exit 3.
 
+The report is a contract: other products read its fields. Adding a field is safe. Renaming one, or changing what a value means, needs a new version in `schema`.
+
 ## Inputs
 
 - `--compiler-root`: an unmodified git checkout of `Quantum-L9/l9-semantic-compiler-engine` (default `L9_SEMANTIC_COMPILER_SRC`). An exported tree or an edited one cannot qualify anything, because its answers are not that compiler's. The report records its commit and a digest of its source.
 - `--authority-root`: a `Quantum-L9/.github` checkout that contains the commit the compiler pins (default `L9_AUTHORITY_ROOT`). The compiler refuses every other commit, so bind the capture to that one, or to one where every ledger has the same bytes.
 - `--reference-donor`, `--omission-review`: as for the capture validator.
-- `--architecture-decision`: GAR's own document, `l9.gar.product-architecture-decision/v3` or `l9.gar.receipt/v2`. It is read and never rewritten. Where GAR's validator is installed beside this skill, it is run.
+- `--architecture-decision`: GAR's own document, `l9.gar.product-architecture-decision/v3` or `l9.gar.receipt/v2`. It is read and never rewritten. Where GAR's validator is installed beside this skill, it is run on the document alone. It can also compare a decision with its brief, which this stage never sees; whoever holds the brief must run that check, and `owner_validation_scope` says so.
 - `--baseline`: the current source root of the product a pack changes, outside the pack.
 - `--target-binding`: needed only when the topology declares no single target and the catalog offers several.
 - `--conformance-root`, `--conformance-revision`: needed only when the topology declares conformance profiles.
@@ -33,7 +35,7 @@ Python needs PyYAML and jsonschema, which the compiler itself requires. Without 
 
 Put the native roots together in one directory of the pack, under their native names: `product-topology.yaml`, `repository-spec.yaml`, `workflow-spec.yaml`. A product needs all three; the compiler refuses it otherwise, so a product with no elaborate process still states how one request moves through it. One pack holds one source root. Every other file the compiler should read is declared in the RepositorySpec under `source_surfaces.authoritative`, with a `coordinate` when something refers to it. List all of them in `capture.yaml`. The tool finds compiler inputs on disk as well, so an unlisted one is a finding.
 
-Each input is plain YAML at a plain relative path. A symbolic link, a duplicate key, an absolute or `..` path, or another format is a finding, because the compiler could read a value there that nobody traced. A file of another format may stay only when it is byte for byte the baseline's.
+Each input is plain YAML at a plain relative path. A symbolic link, a duplicate key, an absolute or `..` path, or another format is a finding, because the compiler could read a value there that nobody traced. A file of another format may stay only when it is byte for byte the baseline's. No symbolic link may appear anywhere else in the pack either. `pack_digest` covers every file in it.
 
 Not every concern is a product. A concept, a policy, a decision record or a standalone workflow needs no topology, and none may be added to satisfy a tool.
 
