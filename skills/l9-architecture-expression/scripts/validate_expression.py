@@ -556,7 +556,9 @@ def audit(root, reference_donor=None, omission_review=None):
                     )
     for ap in artifact_paths - expression_paths:
         fail("ORPHAN_ARTIFACT", f"artifact {ap} has no traced claim")
-    known = {"capture.yaml", "README.md", str(donor.get("path")), *map(str, artifact_paths)}
+    known = {"capture.yaml", "README.md", *map(str, artifact_paths)}
+    if donor.get("accessibility") == "bundled":  # only then is the path read as the donor
+        known.add(str(donor.get("path")))
     present = sorted(p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file())
     unlisted = [p for p in present if p not in known and not p.startswith("sources/")]
     if unlisted:
