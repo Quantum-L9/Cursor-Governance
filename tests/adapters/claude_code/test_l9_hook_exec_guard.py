@@ -351,17 +351,33 @@ SETTINGS = (
 )
 
 
-def _registered_gates() -> dict[str, float]:
-    """Every registered gate and its shortest host timeout (60 s when none is declared)."""
-    gates: dict[str, float] = {}
+def _gate_registrations() -> list[tuple[str, dict[str, object]]]:
+    """Every ``--class gate`` registration in both settings files, by hook name."""
+    found = []
     for path in SETTINGS:
         hooks = json.loads(path.read_text(encoding="utf-8"))["hooks"]
         for registered in (h for event in hooks.values() for e in event for h in e["hooks"]):
-            found = re.search(r"--class gate ([\w.-]+)", registered["command"])
-            if found:
-                timeout = float(registered.get("timeout", 60))
-                gates[found[1]] = min(timeout, gates.get(found[1], timeout))
+            gate = re.search(r"--class gate ([\w.-]+)", registered["command"])
+            if gate:
+                found.append((gate[1], registered))
+    return found
+
+
+def _registered_gates() -> dict[str, float]:
+    """Every registered gate and its shortest host timeout (60 s when none is declared)."""
+    gates: dict[str, float] = {}
+    for name, registered in _gate_registrations():
+        timeout = float(str(registered.get("timeout", 60)))
+        gates[name] = min(timeout, gates.get(name, timeout))
     return gates
+
+
+def test_the_host_blocks_when_any_registered_gate_fails() -> None:
+    """Unset, a gate the host kills, cannot start or sees exit 1 lets the tool run unjudged."""
+    registrations = _gate_registrations()
+    assert {MERGE_GATE, GATE, CODING_GATE} <= {name for name, _ in registrations}
+    unguarded = [name for name, hook in registrations if hook.get("onFailure") != "block"]
+    assert unguarded == []
 
 
 def _venv_waits(tmp_path: Path, hooks: dict[str, str], env: dict[str, str]) -> dict[str, str]:
