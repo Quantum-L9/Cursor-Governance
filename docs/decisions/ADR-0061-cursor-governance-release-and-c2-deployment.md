@@ -160,3 +160,16 @@ the Deployment decision and settle both "Still to land" items above.
    protected run.
 6. Set `L9_GOVERNANCE_MCP_HOSTED=1` and qualify end to end.
 7. Remove the old host's units through l9-deploy.
+
+## Amendment (2026-12-22) — the container runs the governance MCP only
+
+Command Center is its own service, deployed from `Quantum-L9/l9-command-center`
+(ADR-0062 amendment 2026-12-22). This supersedes the parts of the 2026-12-20 amendment
+that put it in this container:
+
+- the container no longer runs the collector or serves the page. The `Dockerfile` still
+  installs `gh` and creates the old mount point, both now unused: that file is add-only,
+  so removing them needs a human `ALLOW-ROOT-DELETION`;
+- `scratch` is the only persistent volume;
+- `cursor-governance-runtime` needs only `L9_GOVERNANCE_TOKEN`. Nothing here reads a
+  GitHub token, and the entrypoint still unsets one if it is delivered.

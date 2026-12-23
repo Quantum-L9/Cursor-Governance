@@ -1,0 +1,323 @@
+{
+  "schema": "l9.cursor-governance.historical-intelligence-retirement/v1",
+  "campaign": "CG-HISTORICAL-INTELLIGENCE-RETIREMENT-01",
+  "status": "RETIRED",
+  "retired_at": "2026-12-22",
+  "source_repository": "Quantum-L9/Cursor-Governance",
+  "recovery_revision": "d0a4c15fc320b22f8fc7b8978a4e3edc4ffe6693",
+  "recovery_note": "Every path below exists, byte for byte, at recovery_revision on main. No history was rewritten.",
+  "restore_command": "git restore --source=d0a4c15fc320b22f8fc7b8978a4e3edc4ffe6693 --worktree -- <path>",
+  "precedent": "reports/archive-retirement/retirement-receipt.json",
+  "preserved_untracked": {
+    "what": "6 Cursor chat transcripts, 11 session cache files, 4 machine-written learning logs",
+    "state": "kept on disk, ignored by .gitignore, no longer tracked",
+    "clone_protection": "skills/l9-repo-sync/scripts/ff.sh with ssot_untracked_history_paths in ops/scripts/lib/ssot_machine_local_keep.sh (pull request 2311)",
+    "lessons_harvested_to": "learning/failures/learned-lessons-corpus.md",
+    "files": [
+      {
+        "path": "intelligence/context-memory/sessions/2026-02-10-20.json",
+        "bytes": 852,
+        "sha256": "957df6483851985d544e83a90db0e6e5e467e990bb0b2c9c7fdeec3b9c1120c8"
+      },
+      {
+        "path": "intelligence/context-memory/sessions/2026-02-15-15.json",
+        "bytes": 847,
+        "sha256": "944c067577fb16035541af550bf30a173d812f2f40d1e6eb72b1f4b142134bf5"
+      },
+      {
+        "path": "intelligence/context-memory/sessions/2026-02-15-18.json",
+        "bytes": 847,
+        "sha256": "97ae55ef7e168a8776e42f85c5c0d414dc27e995157d82a6acd136e65b2c41e5"
+      },
+      {
+        "path": "intelligence/context-memory/sessions/2026-03-01-14.json",
+        "bytes": 847,
+        "sha256": "c6e4acd250b3ca64b3b8c9baf7f6c778ea397b8da2be7b612143a99dc1e86cbf"
+      },
+      {
+        "path": "intelligence/context-memory/sessions/2026-03-16-14.json",
+        "bytes": 939,
+        "sha256": "f7c703e93a68e98c5324571d2f3656bc9b4492eb02d3f462246e915a0463b857"
+      },
+      {
+        "path": "intelligence/context-memory/sessions/2026-03-16-15.json",
+        "bytes": 939,
+        "sha256": "9aaf4947e23e726914af083525b73b0ab72e1c77d39ad7830b0613d5ffc6b51d"
+      },
+      {
+        "path": "intelligence/context-memory/sessions/2026-03-26-16.json",
+        "bytes": 939,
+        "sha256": "9b6d50c14bb1a01ccd09780e7abdcb5a06a571deb4106f87f42dcc0fc354b1f8"
+      },
+      {
+        "path": "intelligence/context-memory/sessions/2026-03-26-19.json",
+        "bytes": 912,
+        "sha256": "1d7f123f15d2364205e8fad5b105595afbb54c41db15611ae235d9f601a0d421"
+      },
+      {
+        "path": "intelligence/context-memory/sessions/2026-03-27-00.json",
+        "bytes": 939,
+        "sha256": "662984b2c96673be6933523e7c0c455b90830ab42949205c4daab6b9b7677b3d"
+      },
+      {
+        "path": "intelligence/context-memory/sessions/2026-04-07-09.json",
+        "bytes": 939,
+        "sha256": "0fb6b816eb2e57e4a37d853199c4aa505f3e269a5556d2bb3804aa751e610ed1"
+      },
+      {
+        "path": "intelligence/context-memory/sessions/index.json",
+        "bytes": 2937,
+        "sha256": "2d432db25fc36f75be94d853613e8ff72bae7d7cedbd2d690e7734696ed14caa"
+      },
+      {
+        "path": "intelligence/meta-learning/meta-learning-log.md",
+        "bytes": 53229,
+        "sha256": "3224450598691428da3c1fa5c2b846299d274c2ea8e77005d63c517320f88040"
+      },
+      {
+        "path": "workflows/Dags-Harvest/DAG-Harvest-1.md",
+        "bytes": 103615,
+        "sha256": "9f4b5c8d926f8ff7dee5ab421fb6f5c12247ee4a764d447cf761c01a32c151dc"
+      },
+      {
+        "path": "workflows/Dags-Harvest/DAG-Harvest-2.md",
+        "bytes": 47170,
+        "sha256": "00cbad32e79487b0b49e5a58d5855b12ac2d09cb60d0558fa648c1d5bfc2410e"
+      },
+      {
+        "path": "workflows/Dags-Harvest/DAG-Harvest-3.md",
+        "bytes": 25411,
+        "sha256": "b28d118cdbeae05858e66293467502c706788a1f6908b310839a8d973951d51b"
+      },
+      {
+        "path": "workflows/Dags-Harvest/DAG-Harvest-4.md",
+        "bytes": 15739,
+        "sha256": "d8048964d26d711fa231f4f672ac6b00c46b8235c3d29e9f19897103cfddf0bc"
+      },
+      {
+        "path": "workflows/Dags-Harvest/DAG-Harvest-5.md",
+        "bytes": 18729,
+        "sha256": "17ac3d010dfd1d99e33e9391c6313bf0e1fe382478ae50eee3289301cf1dfa77"
+      },
+      {
+        "path": "workflows/Dags-Harvest/DAG-Harvest-6-MAKE DAGS.md",
+        "bytes": 3799,
+        "sha256": "4da6751f76b06731826ded1f0f9b1964e5267b8d6f8fec965c539b0711198082"
+      },
+      {
+        "path": "learning/failures/formal_lessons_pending.json",
+        "bytes": 9285,
+        "sha256": "6eaa1b9f5233cb84088671247462ba742b8113485de34e0043e40f0fa0425fe8"
+      },
+      {
+        "path": "learning/failures/lessons_review_log.jsonl",
+        "bytes": 18315,
+        "sha256": "9d45ce71f6362888c0c1987df88ba2fb44e55abe355247c8452cef1af4fb0bdb"
+      },
+      {
+        "path": "learning/failures/reasoning_insights.md",
+        "bytes": 46860,
+        "sha256": "fbc5d1618c2ba6cebc0edc3475a7c36f953161d7b8503c11cdeaf96b74d5c785"
+      }
+    ]
+  },
+  "removed": [
+    {
+      "path": "ops/scripts/export_chats.sh",
+      "bytes": 336,
+      "sha256": "c8a95a8638cf7bdc7322ad082a389fde7333b56b8dd150d3b01c1f333a4ec5db",
+      "reason": "exit-0 stub; replaced by sessionEnd S3 archival"
+    },
+    {
+      "path": "ops/scripts/parse_chat_exports.py",
+      "bytes": 498,
+      "sha256": "a72cfb8162e3694a5152e07f4a4e5d952b0bc0baac11d78f93848ced8996ea5c",
+      "reason": "message-only stub; replaced by sessionEnd S3 archival"
+    },
+    {
+      "path": "ops/scripts/install_export_job.sh",
+      "bytes": 323,
+      "sha256": "058c94b377a2e0af156912341435e644b9857b74ca332b2167d0682054d05ef4",
+      "reason": "stub; the LaunchAgent label is retired by ops/scripts/lib/retire_leftover_launchagents.sh"
+    },
+    {
+      "path": "ops/scripts/process_learnings.sh",
+      "bytes": 284,
+      "sha256": "3f242b437236ac3c1cf44baa56b1ec4e2154fe50e961f7ed0d18a4986e7a6918",
+      "reason": "exit-0 stub of the retired learning processor"
+    },
+    {
+      "path": "ops/scripts/process_context.sh",
+      "bytes": 354,
+      "sha256": "2d711c454cf95f256d18610aef9574bded4b93212fa13b9e2e8679781419e98a",
+      "reason": "exit-0 stub of the Suite-6 context extractor; replaced by canonical memory hydrate"
+    },
+    {
+      "path": "ops/scripts/RETIRED_export_chats_and_learning_processor.md",
+      "bytes": 1835,
+      "sha256": "36458bf0556f982e3c9a4f58d30e8ffdbfe7fcc031ec23d3dcf73961ba593e44",
+      "reason": "tombstone; its content is held by CANONICAL_LAW.md CHAT_TRANSCRIPT_S3_ARCHIVE_V1 and section 8.27"
+    },
+    {
+      "path": "ops/scripts/operational-oversight.py",
+      "bytes": 13384,
+      "sha256": "933abeeda9751ed0a1c2b93be9a2950b74d15f0d8d71ac350941174883b18093",
+      "reason": "no caller; read Suite-6 metrics files that do not exist"
+    },
+    {
+      "path": "ops/scripts/verify-setup-alignment.sh",
+      "bytes": 4667,
+      "sha256": "88817fb38852f8b9070134a63667e145de4ab618191094ae67ea2d0a50af23b4",
+      "reason": "only caller was operational-oversight.py; required scripts that do not exist"
+    },
+    {
+      "path": "ops/scripts/transform_learning_to_episodes.py",
+      "bytes": 7505,
+      "sha256": "4af16692ef8862d4ecac8ad60e05e87c197f5a0f0dfa2db0b764cca4fe6ad390",
+      "reason": "no caller; its ingestion target was deleted"
+    },
+    {
+      "path": "ops/LEARNING_SYSTEM_STATUS.md",
+      "bytes": 6561,
+      "sha256": "78a243eacbb0db6f886efa967937c667c9d127c84dd083c5123aeebf31dd6f28",
+      "reason": "described the retired learning processor as fully operational"
+    },
+    {
+      "path": "ops/LEARNING_SYSTEM_QUICK_REFERENCE.md",
+      "bytes": 1543,
+      "sha256": "28196fdee88fff2ff69a867af3bc5ba1d6e4a123c8e92773152aa26abb939803",
+      "reason": "operating guide for the retired learning processor"
+    },
+    {
+      "path": "ops/memory-aggregator.md",
+      "bytes": 843,
+      "sha256": "40aae1f54f11ab5628008dc46bc1be038f1ad97ed79a2d560d8c56debe73c52c",
+      "reason": "described memory_aggregator.py, which does not exist"
+    },
+    {
+      "path": "ops/operational-oversight.md",
+      "bytes": 3968,
+      "sha256": "2ac6c05b06706466094f59024fd3db0e44eaeaca521b911abd40bde125256c43",
+      "reason": "described operational-oversight.py and absent data sources"
+    },
+    {
+      "path": "ops/governance-dashboard.md",
+      "bytes": 885,
+      "sha256": "252ec5c0b058b3139f9cecf69be1a2331dab1938a73632d719003cc2f3580e2e",
+      "reason": "Suite-6 dashboard design over absent data sources"
+    },
+    {
+      "path": "ops/manifest.json",
+      "bytes": 358,
+      "sha256": "d445d538bfd9bf7a6e66cc8e2ea854a24edbaa884bf697c9e9fd97a964b633d6",
+      "reason": "Suite-6 manifest naming absent log files; no reader"
+    },
+    {
+      "path": "intelligence/intelligence-manifest.json",
+      "bytes": 506,
+      "sha256": "0ed9d745714845a9d5d33dd3896a679bb6ce2d3e20c4b519d0e0efa7102a29aa",
+      "reason": "Suite-6 manifest; no reader"
+    },
+    {
+      "path": "intelligence/adaptive-reasoning.md",
+      "bytes": 1654,
+      "sha256": "e29841af1d1e819d350175646652a14b6c94e42608c8a0fdf908b8fb5b857f7b",
+      "reason": "Suite-6 design marked not implemented; replaced by l9-structured-reasoning"
+    },
+    {
+      "path": "intelligence/system-reflection.md",
+      "bytes": 993,
+      "sha256": "b681c307cde3f2b96d10ac58fcb558b4a5810d509d9033bef2af3a588979254a",
+      "reason": "Suite-6 design over absent data sources"
+    },
+    {
+      "path": "intelligence/context-memory/README.md",
+      "bytes": 1222,
+      "sha256": "6ac2c5d9f87aa3a2738dd7eeb6d4dec34e56a31b388e6ada7b2bf9150b004b14",
+      "reason": "retired Suite-6 path; replaced by ops/memory/README.md"
+    },
+    {
+      "path": "intelligence/context-memory/INSTALLATION.md",
+      "bytes": 1030,
+      "sha256": "25f44652693511e9635484f9a351945882480329d1f6945c5616806bd3ba0e54",
+      "reason": "retired Suite-6 path; replaced by ops/memory/README.md"
+    },
+    {
+      "path": "intelligence/context-memory/CRITICAL_FIX_NOTES.md",
+      "bytes": 491,
+      "sha256": "ca872b10d82065af50415e4fa488bb1f6edb91600c6583cf866d8d434e8af18a",
+      "reason": "obsolete 2025 notes on the sqlite export format"
+    },
+    {
+      "path": "learning/graphiti-episodes/audit-log.episodes.json",
+      "bytes": 10769,
+      "sha256": "1acfee661c6a89cb6e21de2327c320fbe09ac42d861eea216f58d70d4998f007",
+      "reason": "generated copy of learning/; every line is in its source file or is a superseded version or header held in Git history"
+    },
+    {
+      "path": "learning/graphiti-episodes/manifest.json",
+      "bytes": 372,
+      "sha256": "37c913a33c21a4b543551a28808fec643d524aba73c20169721b8b799a57e303",
+      "reason": "generated copy of learning/; every line is in its source file or is a superseded version or header held in Git history"
+    },
+    {
+      "path": "learning/graphiti-episodes/quick-fixes.episodes.json",
+      "bytes": 5450,
+      "sha256": "eed9f05ba73a5d93c34aa4cfce6bcd2b32d06cb51077644e3c14abc5302f143c",
+      "reason": "generated copy of learning/; every line is in its source file or is a superseded version or header held in Git history"
+    },
+    {
+      "path": "learning/graphiti-episodes/repeated-mistakes.episodes.json",
+      "bytes": 10509,
+      "sha256": "717ce205ff2f557553b92e971d8eed9692be1a380f3d7d7d89b189c97208fc6d",
+      "reason": "generated copy of learning/; every line is in its source file or is a superseded version or header held in Git history"
+    },
+    {
+      "path": "learning/graphiti-episodes/solutions.episodes.json",
+      "bytes": 5022,
+      "sha256": "690f92011ed2306a1e77d3fda4e34e8ae32860a6d407bf3461035dacde511c13",
+      "reason": "generated copy of learning/; every line is in its source file or is a superseded version or header held in Git history"
+    },
+    {
+      "path": "learning/graphiti-episodes/violations.episodes.json",
+      "bytes": 6115,
+      "sha256": "58c85e95f1db2dab1f414d8f4f47df98fe3788fe35cd3abfa2c157da3307ac6f",
+      "reason": "generated copy of learning/; every line is in its source file or is a superseded version or header held in Git history"
+    }
+  ],
+  "kept_tracked": [
+    {
+      "path": "docs/roadmap/cog-rebirth/cog-semantic-rebirth-campaign-v0.5/sources/conversation.jsonl",
+      "reason": "campaign evidence bound by SHA256SUMS.txt and capture.yaml"
+    },
+    {
+      "path": "docs/roadmap/cog-rebirth/cog-semantic-rebirth-campaign-v0.6/sources/conversation.jsonl",
+      "reason": "campaign evidence bound by SHA256SUMS.txt and capture.yaml"
+    }
+  ],
+  "preserved_systems": [
+    "ops/graphiti/hydration/archive_transcript.py",
+    "ops/hooks/graphiti-session-end.sh",
+    "ops/memory/",
+    "ops/scripts/lib/retire_leftover_launchagents.sh"
+  ],
+  "left_in_place": [
+    {
+      "path": "execution-governance/_archived/",
+      "reason": "owned by COMMAND-CENTER-EVICTION-01"
+    },
+    {
+      "path": "ops/feedback_loop_config.yaml",
+      "reason": "no reader found, but outside this campaign's approved list"
+    },
+    {
+      "path": "filetree.md",
+      "reason": "generated index, already stale on main"
+    },
+    {
+      "path": "ops/scripts/validate_commit_verification_contract.py (Dags-Harvest skip)",
+      "reason": "still needed: the transcripts remain on disk"
+    }
+  ],
+  "outside_repository": "Enrichment.Inference.Engine setup-new-workspace.yaml names process_context.sh and process_learnings.sh. Not changed here."
+}
