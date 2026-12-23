@@ -1,0 +1,52 @@
+schema: l9.repository-semantics/v1
+repository:
+  id: disposable/tally-node
+  status: candidate
+product_binding:
+  product_ref: disposable.tally-node
+  topology:
+    schema_ref: l9.product-topology/v1
+    source_path: product-topology.yaml
+    revision_ref: disposable.tally-node/product-topology@1
+    digest: sha256:0
+  exact_binding_required: true
+  stale_topology_binding_policy: fail_closed
+ownership:
+  owns: [repository_scoped_semantics]
+  does_not_own: [product_semantics]
+authority_order: [global_admitted_l9_semantics, exact_bound_product_topology, repository_spec]
+source_surfaces:
+  authoritative:
+    product:
+    - {path: product-topology.yaml, semantic_role: product_contract}
+    domain:
+    - {path: workflow-spec.yaml, semantic_role: governed_workflow}
+    - {path: contracts/TallyRequest.yaml, semantic_role: operation_contract, coordinate: 'urn:disposable:tally:TallyRequest:1.0', digest: 'sha256:0'}
+    - {path: contracts/TallyResult.yaml, semantic_role: operation_contract, coordinate: 'urn:disposable:tally:TallyResult:1.0', digest: 'sha256:0'}
+    conformance:
+    - {path: conformance/invariants.yaml, semantic_role: invariant_catalog, coordinate: 'urn:disposable:tally:invariants'}
+    - {path: conformance/fixture-cases.yaml, semantic_role: conformance_fixture_cases, coordinate: 'urn:disposable:tally:fixtures:1.0'}
+    - {path: conformance/harness-surface.yaml, semantic_role: conformance_harness_surface, coordinate: 'urn:disposable:tally:harness-surface:1.0'}
+repository_structure:
+  semantic_roots: [contracts/]
+  implementation_roots: [src/]
+  conformance_harness_roots: [src/disposable_tally_harness/]
+  conformance_driver: disposable_tally_harness.driver:create_driver
+packaging:
+  distribution_name: disposable-tally-node
+  import_package: disposable_tally
+  version: 0.1.0
+  requires_python: '>=3.12'
+  runtime_dependencies: []
+  build_system:
+    backend: setuptools.build_meta
+    requires: [setuptools>=75]
+    package_dir: {'': src}
+    packages: [disposable_tally]
+projection_compilation:
+  status: declared
+provenance:
+  current_revision: disposable.tally-node/repository-spec@1
+unknowns:
+  material: []
+  non_material: []

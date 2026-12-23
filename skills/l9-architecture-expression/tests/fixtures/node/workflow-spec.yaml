@@ -1,0 +1,63 @@
+schema: l9.workflow-spec/v1
+workflow:
+  id: disposable.tally-node.workflow/sum
+  name: tally-sum
+  version: 1
+  status: candidate
+  semantic_owner: disposable.tally-node
+  calculus_ref: l9.workflow-calculus/global@1
+purpose:
+  statement: Check every entry, then sum the entries that were admitted.
+authority:
+  may: [sum_admitted_entries]
+  may_not: [store_entries]
+inputs:
+  required:
+    request: {contract: 'urn:disposable:tally:TallyRequest:1.0'}
+preconditions: [the caller is authorized by Gate]
+state_machine:
+  initial_state: received
+  terminal_states:
+    success: [summed]
+    non_success: [rejected]
+  states:
+    received: {class: pending}
+    checked: {class: executing}
+    summed: {class: terminal_success}
+    rejected: {class: terminal_non_success}
+passes:
+- ordinal: 0
+  id: check_entries
+  operation: check_every_entry_is_a_whole_number
+  from_state: received
+  to_state: checked
+  consumes: [request]
+  produces: [admitted_entries]
+  success_transition: sum_entries
+  failure_conditions: [entry_not_a_whole_number]
+- ordinal: 1
+  id: sum_entries
+  operation: sum_admitted_entries
+  from_state: checked
+  to_state: summed
+  consumes: [admitted_entries]
+  produces: [tally_result]
+  success_transition: summed
+transitions:
+  entry_not_a_whole_number: {from: received, to: rejected, guard: entry_not_a_whole_number}
+failure_semantics:
+  outcomes:
+    summed: {when: every entry was admitted and the total was returned}
+    rejected: {when: any entry is not a whole number}
+recovery:
+  rule: No state is kept, so a failed request is sent again by the caller.
+outputs:
+  tally_result: {contract: 'urn:disposable:tally:TallyResult:1.0'}
+receipts: {}
+validation:
+  acceptance: [TALLY-SUM-001, TALLY-REJECT-001]
+provenance:
+  current_revision: disposable.tally-node/workflow-spec@1
+unknowns:
+  material: []
+  non_material: []

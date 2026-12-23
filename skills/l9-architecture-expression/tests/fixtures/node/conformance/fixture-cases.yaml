@@ -1,0 +1,59 @@
+schema: l9.fixture-ir/v1
+interface_surface:
+  actions:
+  - action_ref: tally.sum
+    request_contract_ref: urn:disposable:tally:TallyRequest:1.0
+    result_contract_ref: urn:disposable:tally:TallyResult:1.0
+    effect_class: pure
+  problem_contract_refs: []
+  setup_ports: []
+  forbidden_actions: []
+  harness_controls: []
+  harness_observations: []
+law_index:
+- law_ref: TALLY-SUM-001
+  law_kind: product_invariant
+  statement: The total is the sum of the entries.
+  verification_class: fixture_replay
+  source: {artifact: 'urn:disposable:tally:invariants', revision: disposable.tally/invariants@1, digest: 'sha256:0'}
+- law_ref: TALLY-REJECT-001
+  law_kind: product_invariant
+  statement: Entries that are not whole numbers are rejected as a result, and nothing is raised.
+  verification_class: fixture_replay
+  source: {artifact: 'urn:disposable:tally:invariants', revision: disposable.tally/invariants@1, digest: 'sha256:0'}
+fixture_cases:
+- id: tally.sums_whole_numbers
+  disposition: executable
+  source_law_refs: [TALLY-SUM-001]
+  given: {steps: []}
+  when:
+    mode: sequence
+    steps:
+    - {id: sum, operation: tally.sum, request: {entries: [2, 3, 5]}}
+  expect:
+    observations: []
+    assertions:
+    - id: total
+      law_ref: TALLY-SUM-001
+      target: {kind: step, ref: sum, path: total}
+      predicate: equals
+      operand: 10
+  provenance: {derived_from: owner_authored_case}
+- id: tally.rejects_a_word
+  disposition: executable
+  source_law_refs: [TALLY-REJECT-001]
+  given: {steps: []}
+  when:
+    mode: sequence
+    steps:
+    - {id: sum, operation: tally.sum, request: {entries: [2, three]}}
+  expect:
+    observations: []
+    assertions:
+    - id: outcome
+      law_ref: TALLY-REJECT-001
+      target: {kind: step, ref: sum, path: outcome}
+      predicate: equals
+      operand: rejected
+  provenance: {derived_from: owner_authored_case}
+unresolved: []

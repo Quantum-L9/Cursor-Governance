@@ -61,6 +61,21 @@ independent_reconstruction:
   comparison_ref: null
 ```
 
+### Optional `realization` block
+
+Read only by `scripts/qualify_compiler_input.py`; the capture validator ignores it.
+
+```yaml
+realization:
+  intent: software              # software|none; native roots already imply software
+  non_executable_claims:        # accepted, but meant for people and not for the compiler
+    - {claim_id: C007, reason: "naming rationale only"}
+  baseline_changes:             # existing product: each meaning an accepted claim removes or changes
+    - {artifact: product-topology.yaml, pointer: /requirements/hard_constraints/2, claim_id: C011}
+```
+
+In a file the compiler reads, a `non_semantic_pointers` reason must start with a checkable class: `canonical:`, `derived:`, `unknown:`, `baseline:` or `coordinate:`. See [compiler-input-qualification.md](compiler-input-qualification.md). Elsewhere, free-text reasons stay valid.
+
 The YAML example is illustrative; no fictional hash or revision is admissible. Local capture keys have **no authority** beyond enabling a mechanical evidence audit.
 
 ## Original donor boundary and machine check
