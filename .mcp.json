@@ -7,6 +7,13 @@
       "args": [
         "context7"
       ]
+    },
+    "l9-command-center": {
+      "type": "stdio",
+      "command": "${HOME}/.cursor-governance/ops/secrets/run_vault_mcp_bridge.sh",
+      "args": [
+        "l9-command-center"
+      ]
     }
   }
 }

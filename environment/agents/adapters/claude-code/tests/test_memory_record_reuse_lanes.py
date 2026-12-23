@@ -19,7 +19,8 @@ This module asserts durable invariants with no git-history relativity:
     at main b082b426, which merged #1832). Any other added, removed or moved
     permission fails here; a later authorized permission change updates these
     pins in the same pull request (PERM-GH-MAKEPR, #1835, added its three make
-    pr forms);
+    pr forms; COMMAND-CENTER-EVICTION-01, 2026-12-22, added the two read-only
+    l9-command-center tools);
 (c) the hook-principal prohibition is intact: HOOK_FORBIDDEN_OPERATIONS still
     holds record_reuse and every hook envelope refuses it.
 
@@ -239,6 +240,8 @@ PINNED_ALLOW = frozenset(
         "mcp__github__subscribe_pr_activity",
         "mcp__github__unsubscribe_pr_activity",
         "mcp__github__update_pull_request",
+        "mcp__l9-command-center__command_center_read",
+        "mcp__l9-command-center__command_center_status",
         "mcp__plugin_context7_context7__query-docs",
         "mcp__plugin_context7_context7__resolve-library-id",
     }
