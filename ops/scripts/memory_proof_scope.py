@@ -10,8 +10,10 @@ changes, plus nightly".
 Writes ``run=true`` or ``run=false`` to ``$GITHUB_OUTPUT``. ``false`` needs a
 comparison that worked and touched nothing below; anything else, an unreadable base
 or lock included, is ``true``. ``COVERED`` holds every repository module the proof
-imports (``tests/ops/scripts/test_memory_proof_scope.py`` derives them and fails
-when one is missing) and the files those modules read.
+imports and every tracked file those modules name in a literal;
+``tests/ops/scripts/test_memory_proof_scope.py`` derives both and fails when one is
+missing. A file named any other way (``session_git_excludes.sh``, ``.python-version``)
+is here by hand.
 """
 
 from __future__ import annotations
@@ -35,10 +37,13 @@ COVERED = (
     "ops/autonomy/session_debt.py",
     "ops/autonomy/session_state.py",
     "ops/scripts/lib/__init__.py",
-    "ops/scripts/lib/session_git_excludes.py",
+    "ops/scripts/lib/session_git_excludes.*",
     "ops/scripts/lib/workspace_roots.py",
     "environment/agents/tools/render_principals.py",
-    # Files the modules above read.
+    # Files the modules above read, and the Python uv runs them with.
+    ".python-version",
+    "environment/agents/adapters/claude-code/account/memory-oauth-connector.yaml",
+    "ops/scripts/ensure_uv_environment.sh",
     "ops/config/memory-*",
     "ops/config/state-binding.json",
     "environment/agents/agent_registry.yaml",

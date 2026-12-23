@@ -64,8 +64,9 @@ def replaced(text: str, old: str, new: str) -> str:
 
 
 def test_memory_code_runs_it_and_other_code_does_not(repo: Path) -> None:
-    commit(repo, {"ops/memory/cli.py": "x = 1\n"})
-    assert decision(repo) == "run=true"
+    for name in ("ops/memory/cli.py", "ops/scripts/lib/session_git_excludes.sh", ".python-version"):
+        commit(repo, {name: "x = 1\n"})
+        assert decision(repo) == "run=true", name
     commit(repo, {"ops/autonomy/merge_gate.py": "x = 1\n", "docs/memory.md": "x\n"})
     assert decision(repo) == "run=false"
 
@@ -128,7 +129,28 @@ def _imports(path: Path) -> set[Path]:
     return found
 
 
-def test_every_module_the_proof_imports_is_covered() -> None:
+#: Named by the proof's modules and not covered, with the reason.
+NOT_READ = {
+    "CANONICAL_LAW.md": "a marker: only its presence says where the repository root is",
+}
+
+
+def _named_files(path: Path, tracked: dict[str, list[str]]) -> set[str]:
+    """The tracked files a string literal of *path* names, by whole path or by tail."""
+    found = set()
+    for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+        if not (isinstance(node, ast.Constant) and isinstance(node.value, str)):
+            continue
+        tail = node.value.lstrip("/")
+        if "." in tail and not any(character.isspace() for character in tail):
+            names = tracked.get(tail.rsplit("/", 1)[-1], [])
+            matches = [n for n in names if n == tail or n.endswith(f"/{tail}")]
+            if len(matches) == 1:
+                found.add(matches[0])
+    return found
+
+
+def test_every_module_the_proof_imports_and_file_it_names_is_covered() -> None:
     todo = [
         ROOT / "tests/ops/memory/test_cross_repo_lifecycle.py",
         ROOT / "tests/ops/memory/conftest.py",
@@ -141,9 +163,18 @@ def test_every_module_the_proof_imports_is_covered() -> None:
         if path not in seen:
             seen.add(path)
             todo += _imports(path)
-    names = sorted(str(path.relative_to(ROOT)) for path in seen)
+    names = {str(path.relative_to(ROOT)) for path in seen}
     assert len(names) > 20, "the derivation found nearly nothing; it is broken"
-    missing = [n for n in names if not any(fnmatch.fnmatchcase(n, p) for p in scope.COVERED)]
+    tracked: dict[str, list[str]] = {}
+    for name in git(ROOT, "ls-files").splitlines():
+        tracked.setdefault(name.rsplit("/", 1)[-1], []).append(name)
+    # The root conftest.py names the test files it ignores, which it does not read.
+    data = set().union(*(_named_files(p, tracked) for p in seen - {ROOT / "conftest.py"}))
+    assert "environment/agents/agent_registry.yaml" in data
+    names |= data - set(scope.PINS) - set(NOT_READ)
+    missing = [
+        n for n in sorted(names) if not any(fnmatch.fnmatchcase(n, p) for p in scope.COVERED)
+    ]
     assert not missing, f"add to COVERED in ops/scripts/memory_proof_scope.py: {missing}"
     for pattern in scope.COVERED:
         assert git(ROOT, "ls-files", "--", pattern), f"{pattern} matches no file"
@@ -184,4 +215,10 @@ def test_only_a_decided_no_skips_the_proof() -> None:
     proof = WORKFLOW["jobs"]["proof"]
     assert proof["needs"] == "scope"
     assert proof["if"] == "${{ !cancelled() && needs.scope.outputs.run != 'false' }}"
-    assert "github.event_name" in WORKFLOW["concurrency"]["group"]
+
+
+def test_a_later_push_never_cancels_the_proof_of_an_earlier_one() -> None:
+    """The later one may touch nothing the proof covers, and then proves nothing."""
+    concurrency = WORKFLOW["concurrency"]
+    assert concurrency["group"].endswith("${{ github.event.pull_request.number || github.run_id }}")
+    assert concurrency["cancel-in-progress"] == "${{ github.event_name == 'pull_request' }}"
