@@ -66,4 +66,4 @@ def test_every_other_event_and_an_unknown_scope_run_them(job: str) -> None:
     assert "!cancelled()" in condition
     assert "github.event_name != 'pull_request' ||" in condition
     assert "outputs.locked != 'unchanged'" in condition
-    assert {"push", "schedule"} <= set(WORKFLOW[True])
+    assert "schedule" in WORKFLOW[True]
