@@ -1,4 +1,11 @@
-# Memory cross-repo proof — required, never skippable (audit P2-02 / P1-01).
+# Memory cross-repo proof (audit P2-02 / P1-01).
+#
+# When it runs: on a pull request or a push to main that changes what it covers, and
+# nightly on main. Founder decision, 2026-12-22: "run it only when memory code or its
+# pinned version changes, plus nightly". That narrows the audit's rule "required,
+# never skippable", which ran it on every revision. ops/scripts/memory_proof_scope.py
+# decides, and a change it cannot determine runs the proof. A run that starts still
+# may not skip: a missing runtime or credential fails it, as below.
 #
 # Proves this Cursor-Governance head against the EXACT memory runtime the
 # binding manifest names (ops/config/memory-binding.json, source.ref):
@@ -51,20 +58,23 @@
 name: Memory Cross-Repo Proof
 
 on:
-  # No paths filter, deliberately: a required context that never reports
-  # leaves the PR blocked forever (see l9-lint-test.yml).
+  # No paths filter: the lock is judged by its memory pins, not by its path.
   pull_request:
   push:
     branches:
       - main
+  schedule:
+    - cron: "52 4 * * *" # nightly, 04:52 UTC
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: memory-cross-repo-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # Only a pull request supersedes its own run. A push is compared with the tip before
+  # it, so the next push may cover nothing here and would not prove this one.
+  group: memory-cross-repo-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   PYTHON_VERSION: "3.12"
@@ -73,8 +83,42 @@ env:
   MEMORY_PROOF_ADVISORY: "false"
 
 jobs:
+  scope:
+    name: Does the change touch what the proof covers?
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.scope.outputs.run }}
+    steps:
+      - name: Checkout the revision and its first parent
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 2
+      - name: Decide
+        id: scope
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          case "${EVENT_NAME}" in
+            # The first parent of GitHub's merge commit is the base it merged into.
+            pull_request) base="HEAD^1" ;;
+            # A direct push can hold several commits: compare with the previous tip.
+            push)
+              base="${BEFORE}"
+              git fetch --quiet --no-tags --depth=1 origin "${BEFORE}" || true ;;
+            *)
+              echo "run=true" >> "$GITHUB_OUTPUT"
+              echo "Memory lifecycle proof: runs; ${EVENT_NAME} always does" | tee -a "$GITHUB_STEP_SUMMARY"
+              exit 0 ;;
+          esac
+          python3 ops/scripts/memory_proof_scope.py "${base}"
+
   proof:
     name: Exact-head memory lifecycle proof
+    needs: scope
+    if: ${{ !cancelled() && needs.scope.outputs.run != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     permissions:
