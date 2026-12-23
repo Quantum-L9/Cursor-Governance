@@ -55,6 +55,7 @@ whose outcome is unknown (the transport failed after the request left) is reconc
 from __future__ import annotations
 
 import asyncio
+import functools
 import hashlib
 import json
 import os
@@ -856,6 +857,24 @@ class BackendChoice:
         return self.store
 
 
+@functools.lru_cache(maxsize=4)
+def _shared_port(tenant: str, _environment: str) -> StatePort:
+    """One live port per process, tenant and environment.
+
+    Opening a port binds two credentials and imports the client (about 2.5 s); the launch gate
+    needs State twice for one decision. Only the connection is reused: every read still goes to
+    State. The digest covers the whole environment, because that selects the Gate, the signing key
+    and the host identity: any change opens a new port. A failure raises, so it is never
+    remembered.
+    """
+    return GateStatePort(tenant)
+
+
+def _live_port(tenant: str) -> StatePort:
+    environment = json.dumps(sorted(os.environ.items()))
+    return _shared_port(tenant, hashlib.sha256(environment.encode("utf-8", "replace")).hexdigest())
+
+
 def _state_first(
     source: Mapping[str, str],
     port_factory: Callable[[str], StatePort] | None,
@@ -867,7 +886,7 @@ def _state_first(
         return None
     tenant = str(source.get(TENANT_ENV) or DEFAULT_TENANT).strip() or DEFAULT_TENANT
     try:
-        port = (port_factory or GateStatePort)(tenant)
+        port = (port_factory or _live_port)(tenant)
     except StateUnavailable as exc:
         skipped.append(("state", f"unavailable: {exc}"))
         return None

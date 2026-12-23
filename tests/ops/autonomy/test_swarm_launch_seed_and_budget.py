@@ -10,6 +10,7 @@ Spec: docs/campaigns/FACTORY-RELIABILITY-01/lanes/SWARM-LAUNCH.md.
 
 from __future__ import annotations
 
+import fcntl
 import hashlib
 import importlib.util
 import json
@@ -377,3 +378,192 @@ def test_the_spec_refusal_names_the_expected_spec_file_form(tmp_path: Path) -> N
     )
     (tmp_path / "ok").mkdir()
     assert _launch_spec(tmp_path / "ok", fixed)["brief"]["kind"] == "builder"
+
+
+def _slow_ledger_gate(
+    tmp_path: Path, authority: str, seconds: float, hook_age: float | None = 0.0
+) -> dict[str, object]:
+    """Run main() with a ledger whose reads take ``seconds``; shortened deadlines.
+
+    ``hook_age``: how long the hook had already been running (the launcher's venv wait).
+    """
+    script = tmp_path / "slow_ledger.py"
+    gate = str(ROOT / "ops" / "autonomy" / "swarm_role_gate.py")
+    script.write_text(
+        "import importlib.util, sys, time, types\n"
+        f"spec = importlib.util.spec_from_file_location('g', {gate!r})\n"
+        "g = importlib.util.module_from_spec(spec); spec.loader.exec_module(g)\n"
+        "g.WATCHDOG_S, g.LEDGER_WATCHDOG_S = 1.0, 3.0\n"
+        "class LedgerError(Exception): pass\n"
+        "ledger = types.SimpleNamespace(LedgerError=LedgerError,\n"
+        f"    ledger_authority=lambda ws: {authority!r})\n"
+        "def evaluate(*a, **k):\n"
+        "    g._allow_state_ledger_time(ledger, None)\n"
+        f"    time.sleep({seconds!r})\n"
+        "    return 'decided'\n"
+        "g.evaluate = evaluate\n"
+        f"raise SystemExit(g.main({hook_age!r}))\n",
+        encoding="utf-8",
+    )
+    event = {"tool_name": PREFIX + "create_session", "session_id": "s", "tool_input": {}}
+    done = subprocess.run(
+        [sys.executable, str(script)],
+        input=json.dumps(event),
+        capture_output=True,
+        text=True,
+        timeout=30,
+        env={**os.environ, "PYTHONPATH": str(ROOT / "ops" / "autonomy")},
+    )
+    assert done.returncode == 0, (done.returncode, done.stderr)
+    assert len(done.stdout.splitlines()) == 1, done.stdout
+    return json.loads(done.stdout)["hookSpecificOutput"]
+
+
+def test_a_state_held_ledger_gets_time_to_decide(tmp_path: Path) -> None:
+    decision = _slow_ledger_gate(tmp_path, "state", 1.6)
+    assert decision["permissionDecisionReason"] == "decided"
+
+
+def test_a_state_held_ledger_that_misses_its_deadline_is_still_denied(tmp_path: Path) -> None:
+    decision = _slow_ledger_gate(tmp_path, "state", 20.0)
+    assert decision["permissionDecision"] == "deny"
+    assert "did not decide within 3s" in str(decision["permissionDecisionReason"])
+
+
+def test_a_git_held_ledger_keeps_the_short_deadline(tmp_path: Path) -> None:
+    decision = _slow_ledger_gate(tmp_path, "git", 20.0)
+    assert "did not decide within 1s" in str(decision["permissionDecisionReason"])
+
+
+def test_time_spent_before_the_gate_started_counts_against_the_deadline(tmp_path: Path) -> None:
+    """The host's timeout covers the launcher's venv wait, so the gate must count it too."""
+    began = time.monotonic()
+    late = _slow_ledger_gate(tmp_path, "state", 20.0, hook_age=2.0)  # 1 s of 3 s is left
+    assert "did not decide within 3s" in str(late["permissionDecisionReason"])
+    spent = _slow_ledger_gate(tmp_path, "git", 20.0, hook_age=30.0)  # nothing is left
+    assert "did not decide within 3s" in str(spent["permissionDecisionReason"])
+    assert time.monotonic() - began < 2 * 3.0  # counting from main() would need 3 s + 1 s more
+
+
+def test_an_unknown_hook_start_never_extends_the_deadline(tmp_path: Path) -> None:
+    decision = _slow_ledger_gate(tmp_path, "state", 20.0, hook_age=None)
+    assert "did not decide within 1s" in str(decision["permissionDecisionReason"])
+
+
+@pytest.mark.skipif(not Path("/proc/self/stat").is_file(), reason="process age needs Linux /proc")
+def test_the_hook_age_includes_the_wait_for_the_venv_lock(tmp_path: Path) -> None:
+    """The real lock helper waits, then execs the interpreter: the age keeps the wait."""
+    lock = tmp_path / "uv-environment.lock"
+    lock.touch()
+    probe = tmp_path / "age.py"
+    probe.write_text(
+        "import sys\n"
+        f"sys.path.insert(0, {str(ROOT / 'ops' / 'autonomy')!r})\n"
+        "import swarm_role_gate\n"
+        "print(swarm_role_gate.hook_age_s())\n",
+        encoding="utf-8",
+    )
+    helper = str(ROOT / "ops" / "scripts" / "uv_environment_lock.py")
+    command = [sys.executable, helper, "exec-shared", "--lock", str(lock), "--wait", "10", "--"]
+    with lock.open() as held:
+        fcntl.flock(held, fcntl.LOCK_EX)
+        running = subprocess.Popen(
+            [*command, sys.executable, str(probe)], stdout=subprocess.PIPE, text=True
+        )
+        time.sleep(1.5)
+        assert running.poll() is None, "the helper did not wait for the held lock"
+        fcntl.flock(held, fcntl.LOCK_UN)
+        out, _ = running.communicate(timeout=20)
+    assert 1.4 <= float(out) < 15, out
+
+
+@pytest.mark.skipif(not Path("/proc/self/stat").is_file(), reason="process age needs Linux /proc")
+def test_the_registered_entry_point_passes_the_hook_age(tmp_path: Path) -> None:
+    """Run as the wrapper runs it (``runpy``, ``__main__``) in a process that looks 1000 s old."""
+    script = tmp_path / "aged.py"
+    gate = str(ROOT / "ops" / "autonomy" / "swarm_role_gate.py")
+    script.write_text(
+        "import runpy, time\n"
+        "real = time.clock_gettime\n"
+        "time.clock_gettime = lambda clock: real(clock) + 1000\n"
+        f"runpy.run_path({gate!r}, run_name='__main__')\n",
+        encoding="utf-8",
+    )
+    running = subprocess.Popen(
+        [sys.executable, str(script)],
+        stdin=subprocess.PIPE,  # held open and empty: only the watchdog can answer
+        stdout=subprocess.PIPE,
+        text=True,
+        env={**os.environ, "PYTHONPATH": str(ROOT / "ops" / "autonomy")},
+    )
+    assert running.stdin and running.stdout
+    try:
+        answer = json.loads(running.stdout.readline())["hookSpecificOutput"]
+    finally:
+        running.stdin.close()
+        running.wait(timeout=20)
+        running.stdout.close()
+    assert answer["permissionDecision"] == "deny"
+    assert "did not decide within 11s" in answer["permissionDecisionReason"]
+
+
+def test_an_impossible_process_age_is_unknown_never_negative(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A negative age would push the deadline past the host's kill, so it must read as unknown."""
+    gate = _this_checkouts("swarm_role_gate")
+
+    def age(start_ticks: int, now: float) -> float | None:
+        stat_text = "7 (a) b) S " + "0 " * 18 + f"{start_ticks} 0"
+        fake = type("Stat", (), {"read_text": lambda self, encoding: stat_text})
+        with monkeypatch.context() as patch:
+            patch.setattr(gate, "Path", lambda _name: fake())
+            patch.setattr(gate.time, "CLOCK_BOOTTIME", 7, raising=False)
+            patch.setattr(gate.time, "clock_gettime", lambda _clock: now, raising=False)
+            return gate.hook_age_s()
+
+    hertz = os.sysconf("SC_CLK_TCK")
+    assert age(10 * hertz, 12.5) == 2.5
+    assert age(10 * hertz, 9.0) is None  # started in the future
+    assert age(0, 9.0) is None  # a host that reports no start time
+
+
+def test_the_ledger_check_asks_for_the_state_deadline(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The wiring: a dispatch judged against a State-held ledger extends the watchdog first."""
+    gate = _this_checkouts("swarm_role_gate")
+    import cto_campaign  # noqa: PLC0415
+
+    order: list[object] = []
+    target = {"workspace": tmp_path, "kind": "LAUNCH", "recipient": "new"}
+    monkeypatch.setattr(gate, "ledger_dispatch_target", lambda *a: target)
+    monkeypatch.setattr(gate, "_target_ids", lambda *a: ("L-1", "X-1"))
+    monkeypatch.setattr(gate, "_arm_watchdog", lambda *a: order.append(a))
+    monkeypatch.setattr(gate, "_timer", object())
+    monkeypatch.setattr(gate, "_hook_started_at", 5.0)
+    monkeypatch.setattr(cto_campaign, "ledger_authority", lambda ws: "state")
+    monkeypatch.setattr(
+        cto_campaign, "ledger_gate_denial", lambda *a, **k: order.append("judged") or "no"
+    )
+    assert gate._ledger_dispatch_reason("create_session", {}, "s") == "no"
+    assert order == [(gate.LEDGER_WATCHDOG_S, 5.0), "judged"]
+
+
+def test_the_ledger_deadline_ends_before_the_host_kills_the_hook() -> None:
+    """A killed hook runs the tool unjudged, so the gate must answer first, with room to start."""
+    spec = importlib.util.spec_from_file_location(
+        "_gate_deadlines", ROOT / "ops" / "autonomy" / "swarm_role_gate.py"
+    )
+    assert spec and spec.loader
+    gate = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(gate)
+    template = ROOT / "environment" / "agents" / "adapters" / "claude-code"
+    settings = json.loads((template / "settings.template.json").read_text(encoding="utf-8"))
+    timeouts = [
+        hook["timeout"]
+        for entry in settings["hooks"]["PreToolUse"]
+        for hook in entry["hooks"]
+        if "swarm_role_gate" in hook["command"]
+    ]
+    assert timeouts and gate.WATCHDOG_S < gate.LEDGER_WATCHDOG_S <= min(timeouts) - 3
