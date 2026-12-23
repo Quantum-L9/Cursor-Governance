@@ -71,9 +71,10 @@ permissions:
   contents: read
 
 concurrency:
-  # The event is part of the group, so a push to main never cancels the nightly run.
-  group: memory-cross-repo-${{ github.event_name }}-${{ github.ref }}
-  cancel-in-progress: true
+  # Only a pull request supersedes its own run. A push is compared with the tip before
+  # it, so the next push may cover nothing here and would not prove this one.
+  group: memory-cross-repo-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   PYTHON_VERSION: "3.12"
