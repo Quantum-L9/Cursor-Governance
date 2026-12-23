@@ -22,7 +22,7 @@ expertise_model:
     - the runner releases the tip of main, so a change ships only after it is merged to main
     - the runner accepts any repository that carries .l9/release.json and is not archived, retired or superseded
     - a repository is deployed only by its own release, and only to the host its .l9/deployment.yaml declares
-    - a dispatch is preceded by a passing DRY_RUN trial at the same main tip, on Python 3.12 inside a container
+    - a version is released only after a passing DRY_RUN trial of it, on Python 3.12 inside a container
     - the version comes from the declared version authority, is strict SemVer, and is strictly greater than every existing tag
     - a release needs a dated `## X.Y.Z - YYYY-MM-DD` changelog section at the released commit
     - a repository that is not enrolled, or is held on a receipt gate, keeps its own release workflow
@@ -30,13 +30,13 @@ expertise_model:
     - one instruction from the operator covers the release until it is verified
   invariants:
     - never push, move, delete or recreate a tag, and never create a GitHub Release by hand
-    - never DISPATCH without a passing DRY_RUN=1 trial at the same main tip
+    - never DISPATCH, or merge a version bump, without a passing DRY_RUN=1 trial of that version
     - never run the trial on the host Python; Docker unavailable is BLOCKED
     - never work around a failed precondition by editing the registry or writing .l9/release.json
     - never approve an environment, and never repeat a run before its failure is diagnosed
     - never release a repository to a host it does not declare
     - never report RELEASE_VERIFIED unless both verifiers exit 0
-    - never report DEPLOY_VERIFIED unless DEPLOY_RESULT exits 0
+    - never report DEPLOY_VERIFIED unless DEPLOY_RESULT prints DEPLOYED
   authority_hierarchy:
     - operator instruction naming the repository
     - Core's release engine and runner at the revision releases run at
@@ -67,7 +67,7 @@ expertise_model:
     - name: deployed_to_the_wrong_host
       prevention: precondition (d) compares the operator's host with the declared one before anything is released
     - name: untested_dispatch
-      prevention: DISPATCH=1 only after a passing DRY_RUN=1 trial at the same main tip, run in the docker_sandbox image whose Python comes from Core's toolchain lock (3.12.14) and quoted in the report
+      prevention: DISPATCH=1 only after a passing DRY_RUN=1 trial of the version, run in the docker_sandbox image whose Python comes from Core's toolchain lock (3.12.14) and quoted in the report
     - name: hand_published_release
       prevention: the skill carries no tag-push or Release-creation path; the runner owns both
     - name: result_reported_early

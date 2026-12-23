@@ -64,9 +64,8 @@ FAKE_GH = textwrap.dedent(
     served = state / "served.json"
     if served.exists():  # GitHub as one test describes it: path -> its answers, in turn
         answers = json.loads(served.read_text())
-        turns = answers.get(args[3], [404])
-        if "page=2" in args:
-            turns = [{{}}]
+        path = args[3] + ("#2" if "page=2" in args else "")
+        turns = answers.get(path, [{{}}] if path.endswith("#2") else [404])
         answer = turns.pop(0) if len(turns) > 1 else turns[0]
         served.write_text(json.dumps(answers))
         if isinstance(answer, int):
@@ -442,6 +441,7 @@ def test_wait_without_dispatch_is_refused(env: dict[str, Path]) -> None:
 # ---------------------------------------------------------------------------
 DEPLOY = "Quantum-L9/l9-deploy"
 DEPLOY_RUNS = f"repos/{DEPLOY}/actions/workflows/deploy-dispatch.yml/runs"
+ROLLBACK_RUNS = f"repos/{DEPLOY}/actions/workflows/rollback.yml/runs"
 TAG_REF = "repos/acme/widget/git/ref/tags/v1.2.3"
 TAG_RUNS = "repos/acme/widget/actions/runs"
 CONTRACT = "repos/acme/widget/contents/.l9/deployment.yaml"
@@ -449,6 +449,10 @@ COMMIT = "c" * 40
 IMAGE = "ghcr.io/acme/widget@sha256:" + "d" * 64
 #: What l9-deploy's deploy-dispatch.yml `run-name` renders for this release.
 DEPLOY_TITLE = "deploy: acme/widget refs/tags/v1.2.3 to production"
+NEXT_TITLE = DEPLOY_TITLE.replace("v1.2.3", "v1.2.4")
+STAGING_TITLE = DEPLOY_TITLE.replace("production", "staging")
+#: The title of a deploy run from before l9-deploy named its runs.
+UNTITLED = "l9.release.requested.v2"
 
 
 def _receipt(**changes: Any) -> dict[str, Any]:
@@ -464,10 +468,11 @@ def _receipt(**changes: Any) -> dict[str, Any]:
     return {
         "schema": "l9.deployment-receipt/v1",
         "status": "PASS",
+        "project_id": "widget",
         "environment": "production",
         "source_commit_sha": COMMIT,
         "image_ref": IMAGE,
-        "completed_at": "2026-12-23T01:00:00Z",
+        "completed_at": "2026-12-01T05:00:00Z",
         "steps": [
             {"step_id": "configure", "details": configure},
             {"step_id": "health", "details": health},
@@ -476,10 +481,10 @@ def _receipt(**changes: Any) -> dict[str, Any]:
     }
 
 
-def _failed_receipt(error: str) -> dict[str, Any]:
+def _failed_receipt(error: str, **outcome: Any) -> dict[str, Any]:
     steps = [
         {"step_id": "configure", "details": {"target": "10.0.0.2:22"}},
-        {"step_id": "transaction-failure", "details": {"error": error}},
+        {"step_id": "transaction-failure", "details": {"error": error, **outcome}},
     ]
     return _receipt(status="FAIL", steps=steps)
 
@@ -499,16 +504,32 @@ def _artifact(receipt: dict[str, Any], *, tampered: bool = False) -> str:
     return packed.getvalue().hex()
 
 
-def _deploy_run(run_id: int = 7, **changes: Any) -> dict[str, Any]:
+def _deploy_run(
+    run_id: int = 7,
+    *receipts: dict[str, Any] | str,
+    hour: int = 5,
+    job: dict[str, Any] | None = None,
+    **changes: Any,
+) -> dict[str, Any]:
+    """One l9-deploy run whose work on its host ended at ``hour``, with what it left."""
+    passed = _receipt(completed_at=f"2026-12-01T{hour:02d}:00:00Z")
+    host_job = {"conclusion": "success", "started_at": f"2026-12-01T{hour - 1:02d}:50:00Z"}
     return {
         "id": run_id,
         "display_title": DEPLOY_TITLE,
         "status": "completed",
         "conclusion": "success",
-        "run_started_at": f"2026-12-23T00:{run_id:02d}:00Z",
+        "updated_at": f"2026-12-01T{hour:02d}:01:00Z",
         "html_url": f"https://github.com/{DEPLOY}/actions/runs/{run_id}",
+        "receipts": receipts or (passed,),
+        "job": {"name": "deploy", **host_job, **(job or {})},
         **changes,
     }
+
+
+def _rollback(title: str = "Rollback", **changes: Any) -> dict[str, Any]:
+    job = {"name": "rollback", **changes.pop("job", {})}
+    return _deploy_run(8, display_title=title, job=job, **{"hour": 6, **changes}) | {"receipts": ()}
 
 
 def _tag_run(**changes: Any) -> dict[str, Any]:
@@ -526,32 +547,32 @@ def _tag_run(**changes: Any) -> dict[str, Any]:
 
 
 def _serve(
-    env: dict[str, Path],
-    *,
-    runs: list[Any] | None = None,
-    receipts: list[str] | None = None,
-    **answers: Any,
+    env: dict[str, Path], *deploys: Any, rollbacks: tuple[Any, ...] = (), **answers: Any
 ) -> None:
-    """GitHub for one deploy of acme/widget v1.2.3. A list of answers is given in turn."""
-    listed = runs if runs is not None else [_deploy_run()]
-    kept = receipts if receipts is not None else [_artifact(_receipt())]
-    artifacts = [
-        {"id": index, "name": "deployment-receipts-7", "created_at": f"2026-12-23T0{index}:00:00Z"}
-        for index in range(len(kept))
-    ]
-    served = {
+    """GitHub for acme/widget v1.2.3 and l9-deploy's runs. A list of answers is given in turn."""
+    served: dict[str, list[Any]] = {
         TAG_REF: [{"object": {"type": "commit", "sha": COMMIT}}],
         CONTRACT: [{"type": "file"}],
-        DEPLOY_RUNS: [{"workflow_runs": listed}],
         TAG_RUNS: [{"workflow_runs": [_tag_run()]}],
-        f"repos/{DEPLOY}/actions/runs/7/artifacts": [{"artifacts": artifacts}],
-        **{
-            f"repos/{DEPLOY}/actions/artifacts/{index}/zip": [content]
-            for index, content in enumerate(kept)
-        },
-        **answers,
+        DEPLOY_RUNS: [{"workflow_runs": list(deploys)}],
+        ROLLBACK_RUNS: [{"workflow_runs": list(rollbacks)}],
     }
-    (env["state"] / "served.json").write_text(json.dumps(served), encoding="utf-8")
+    for run in (*deploys, *rollbacks):
+        path = f"repos/{DEPLOY}/actions/runs/{run['id']}"
+        validate = {"name": "validate", "conclusion": "success"}
+        served[f"{path}/jobs"] = [{"jobs": [validate, run["job"]]}]
+        artifacts = []
+        for index, receipt in enumerate(run["receipts"]):
+            artifact = {
+                "id": f"{run['id']}{index}",
+                "name": f"deployment-receipts-{run['id']}",
+                "created_at": f"2026-12-01T0{index}:00:00Z",
+            }
+            packed = receipt if isinstance(receipt, str) else _artifact(receipt)
+            served[f"repos/{DEPLOY}/actions/artifacts/{artifact['id']}/zip"] = [packed]
+            artifacts.append(artifact)
+        served[f"{path}/artifacts"] = [{"artifacts": artifacts}]
+    (env["state"] / "served.json").write_text(json.dumps({**served, **answers}), encoding="utf-8")
 
 
 def _deploy_result(env: dict[str, Path], capsys, *flags: str) -> tuple[int, str]:
@@ -564,6 +585,7 @@ def test_deploy_result_reports_the_release_its_host_runs(env: dict[str, Path], c
     tag_object = "7" * 40
     _serve(
         env,
+        _deploy_run(),
         **{
             TAG_REF: [{"object": {"type": "tag", "sha": tag_object}}],
             f"repos/acme/widget/git/tags/{tag_object}": [
@@ -578,7 +600,7 @@ def test_deploy_result_reports_the_release_its_host_runs(env: dict[str, Path], c
         "  host     10.0.0.2:22 (widget.example.test)",
         "  version  1.2.3",
         f"  image    {IMAGE}",
-        "  checked  2026-12-23T01:00:00Z",
+        "  checked  2026-12-01T05:00:00Z",
         f"  run      https://github.com/{DEPLOY}/actions/runs/7",
     ]
     assert not _engine_calls(env["log"])
@@ -588,7 +610,7 @@ def test_deploy_result_reports_the_release_its_host_runs(env: dict[str, Path], c
 
 def test_deploy_result_says_when_a_product_reports_no_version(env: dict[str, Path], capsys) -> None:
     unnamed = {"status": "NOT_COMPARED", "reason": "the contract names no version_field"}
-    _serve(env, receipts=[_artifact(_receipt(health={"version": None, "version_check": unnamed}))])
+    _serve(env, _deploy_run(7, _receipt(health={"version": None, "version_check": unnamed})))
     code, said = _deploy_result(env, capsys)
     assert code == l9_release.EXIT_OK
     assert "version  not reported (not compared: the contract names no version_field)" in said
@@ -622,61 +644,155 @@ def test_deploy_result_says_when_a_product_reports_no_version(env: dict[str, Pat
 def test_a_receipt_that_does_not_prove_the_release_is_not_a_success(
     env: dict[str, Path], capsys, receipt: dict[str, Any], reason: str
 ) -> None:
-    _serve(env, receipts=[_artifact(receipt)])
+    _serve(env, _deploy_run(7, receipt))
     code, said = _deploy_result(env, capsys)
     assert code == l9_release.EXIT_RUN_FAILED
     assert "DEPLOY NOT VERIFIED: acme/widget v1.2.3 to production" in said and reason in said
 
 
-def test_a_green_run_with_a_failed_receipt_and_a_red_run_with_a_passed_one_both_fail(
-    env: dict[str, Path], capsys
+def test_a_failed_deploy_says_what_it_left_on_the_host(env: dict[str, Path], capsys) -> None:
+    kept = {"status": "KEPT", "reason": "the target did not answer"}
+    not_restored = {"status": "FAIL", "error": "ansible exited 2"}
+    restored = {"status": "PASS", "restored_image_ref": "old@sha256:1"}
+    for outcome, line in (
+        ({"rollback": restored}, "  rollback PASS\n"),
+        ({"rollback": not_restored}, "  rollback FAIL (ansible exited 2)\n"),
+        ({"rollback": None, "candidate_container": kept}, "KEPT (the target did not answer)\n"),
+    ):
+        _serve(env, _deploy_run(7, _failed_receipt("HTTP Error 502", **outcome)))
+        code, said = _deploy_result(env, capsys)
+        assert code == l9_release.EXIT_RUN_FAILED and "HTTP Error 502" in said
+        assert line in said and ("rollback" in said) == bool(outcome["rollback"]), said
+
+
+@pytest.mark.parametrize(
+    ("run", "reason"),
+    [
+        (
+            _deploy_run(conclusion="failure"),
+            "the deploy run ended in failure, although its receipt passed",
+        ),
+        (
+            _deploy_run(conclusion="failure", job={"conclusion": "skipped"}),
+            "never reached the host",
+        ),
+        (_deploy_run(conclusion="failure", job={"name": "authorize"}), "never reached the host"),
+        (
+            _deploy_run(conclusion="cancelled", receipts=()),
+            "ended in cancelled and left no receipt, so what its host runs is unknown",
+        ),
+        # The last attempt left no receipt. The one there is from the attempt before it.
+        (
+            _deploy_run(conclusion="failure", job={"started_at": "2026-12-01T06:00:00Z"}),
+            "left no receipt, so what its host runs is unknown",
+        ),
+    ],
+)
+def test_a_run_that_did_not_finish_its_work_is_not_a_success(
+    env: dict[str, Path], capsys, run: dict[str, Any], reason: str
 ) -> None:
-    _serve(env, runs=[_deploy_run(conclusion="failure")])
+    _serve(env, run)
     code, said = _deploy_result(env, capsys)
-    assert code == l9_release.EXIT_RUN_FAILED and "the deploy run ended in failure" in said
-    _serve(env, receipts=[])
-    code, said = _deploy_result(env, capsys)
-    assert code == l9_release.EXIT_RUN_FAILED and "before it reached the host" in said
+    assert code == l9_release.EXIT_RUN_FAILED
+    assert reason in said and "/actions/runs/7" in said
 
 
 def test_a_rerun_is_judged_by_its_newest_receipt(env: dict[str, Path], capsys) -> None:
-    failed, passed = _artifact(_failed_receipt("ssh timed out")), _artifact(_receipt())
-    _serve(env, receipts=[failed, passed])
+    failed, passed = _failed_receipt("ssh timed out"), _receipt()
+    _serve(env, _deploy_run(7, failed, passed))
     assert _deploy_result(env, capsys)[0] == l9_release.EXIT_OK
-    _serve(env, receipts=[passed, failed])
+    _serve(env, _deploy_run(7, passed, failed))
     code, said = _deploy_result(env, capsys)
     assert code == l9_release.EXIT_RUN_FAILED and "ssh timed out" in said
 
 
+def test_a_second_request_that_never_reached_the_host_changes_nothing(
+    env: dict[str, Path], capsys
+) -> None:
+    refused = _deploy_run(9, hour=6, conclusion="failure", job={"conclusion": "skipped"})
+    _serve(env, refused, _deploy_run())
+    code, said = _deploy_result(env, capsys)
+    assert code == l9_release.EXIT_OK and "/actions/runs/7" in said
+
+
 def test_a_receipt_that_does_not_match_its_digest_is_refused(env: dict[str, Path], capsys) -> None:
-    _serve(env, receipts=[_artifact(_failed_receipt("ssh timed out"), tampered=True)])
+    _serve(env, _deploy_run(7, _artifact(_failed_receipt("ssh timed out"), tampered=True)))
     code, said = _deploy_result(env, capsys)
     assert code == l9_release.EXIT_RUN_FAILED
     assert "its digest does not match its content" in said
 
 
-def test_a_release_replaced_on_its_host_is_not_reported_as_running(
-    env: dict[str, Path], capsys
+_LATER = _receipt(completed_at="2026-12-01T06:00:00Z")
+_EARLIER = _receipt(completed_at="2026-12-01T04:00:00Z")
+_NEXT = {"display_title": NEXT_TITLE, "hour": 6}
+_OLD = {"display_title": UNTITLED, "hour": 6}
+
+
+@pytest.mark.parametrize(
+    ("other", "verdict"),
+    [
+        (_deploy_run(9, **_NEXT), "failed"),
+        # It was requested first and reached the host last.
+        (_deploy_run(3, **_NEXT), "failed"),
+        (_deploy_run(9, **_NEXT, status="in_progress", conclusion=None), "pending"),
+        (_deploy_run(9, **{**_NEXT, "hour": 4}), "deployed"),
+        (_deploy_run(9, **_NEXT, conclusion="failure", job={"conclusion": "skipped"}), "deployed"),
+        (_deploy_run(9, **_NEXT, conclusion="failure", receipts=()), "failed"),
+        # Its last attempt left no receipt; the one there is from before ours.
+        (_deploy_run(9, _EARLIER, **_NEXT, conclusion="failure"), "failed"),
+        # It left the host before ours and only its later jobs ended after.
+        (
+            _deploy_run(9, _EARLIER, **_NEXT, job={"started_at": "2026-12-01T03:50:00Z"}),
+            "deployed",
+        ),
+        (_deploy_run(9, display_title=NEXT_TITLE.replace("widget", "two"), hour=6), "deployed"),
+        (_deploy_run(9, display_title=NEXT_TITLE.replace("production", "s"), hour=6), "deployed"),
+        # An older, untitled run that was started again is known only by its receipt.
+        (_deploy_run(3, _LATER, **_OLD), "failed"),
+        (_deploy_run(3, _LATER | {"project_id": "two"}, **_OLD), "deployed"),
+        (_deploy_run(3, _LATER | {"environment": "staging"}, **_OLD), "deployed"),
+        (_deploy_run(3, **_OLD, receipts=()), "failed"),
+        (_deploy_run(3, **_OLD, status="queued", conclusion=None), "pending"),
+        # A rollback, before and after l9-deploy names the deploy it undoes.
+        (_rollback(), "failed"),
+        (_rollback("rollback: deploy run 7 in production"), "failed"),
+        (_rollback("rollback: deploy run 77 in production"), "deployed"),
+        (_rollback(status="in_progress", conclusion=None), "pending"),
+        (_rollback(hour=4), "deployed"),
+        (_rollback(conclusion="failure", job={"conclusion": "skipped"}), "deployed"),
+    ],
+)
+def test_a_release_is_running_only_if_nothing_changed_its_host_since(
+    env: dict[str, Path], capsys, other: dict[str, Any], verdict: str
 ) -> None:
-    later = _deploy_run(9, display_title="deploy: acme/widget refs/tags/v1.2.4 to production")
-    elsewhere = [
-        _deploy_run(10, display_title="deploy: acme/widget refs/tags/v1.2.4 to staging"),
-        _deploy_run(11, display_title="deploy: acme/widget-two refs/tags/v9.0.0 to production"),
-    ]
-    _serve(env, runs=[*elsewhere, _deploy_run()])
-    assert _deploy_result(env, capsys)[0] == l9_release.EXIT_OK
-    _serve(env, runs=[*elsewhere, later, _deploy_run()])
+    if other["job"]["name"] == "rollback":
+        _serve(env, _deploy_run(), rollbacks=(other,))
+    else:
+        _serve(env, _deploy_run(), other)
     code, said = _deploy_result(env, capsys)
-    assert code == l9_release.EXIT_RUN_FAILED
-    assert "a later deploy was started after it" in said and "/actions/runs/9" in said
-    # An older run that was started again put its release back on the host.
-    restarted = _deploy_run(
-        3,
-        display_title="deploy: acme/widget refs/tags/v1.2.2 to production",
-        run_started_at="2026-12-23T00:59:00Z",
-    )
-    _serve(env, runs=[_deploy_run(), restarted])
-    assert _deploy_result(env, capsys)[0] == l9_release.EXIT_RUN_FAILED
+    expected = {
+        "deployed": l9_release.EXIT_OK,
+        "pending": l9_release.EXIT_RUN_PENDING,
+        "failed": l9_release.EXIT_RUN_FAILED,
+    }[verdict]
+    assert code == expected, said
+    assert (other["html_url"] in said) == (verdict != "deployed")
+
+
+def test_a_run_is_found_wherever_github_lists_it(env: dict[str, Path], capsys) -> None:
+    """A run that is started again keeps the place of its first request."""
+    ours, older = _deploy_run(), _deploy_run(3, **_NEXT)
+    elsewhere = {"display_title": "deploy: acme/two refs/tags/v9.0.0 to production"}
+    _serve(env, ours, older)
+    served = json.loads((env["state"] / "served.json").read_text())
+    for listed, expected in (
+        (([elsewhere] * 100, [ours]), l9_release.EXIT_OK),
+        (([ours, *[elsewhere] * 99], [older]), l9_release.EXIT_RUN_FAILED),
+    ):
+        served[DEPLOY_RUNS], served[f"{DEPLOY_RUNS}#2"] = ([{"workflow_runs": p}] for p in listed)
+        (env["state"] / "served.json").write_text(json.dumps(served))
+        code, said = _deploy_result(env, capsys)
+        assert code == expected, said
 
 
 @pytest.mark.parametrize(
@@ -690,19 +806,40 @@ def test_a_release_replaced_on_its_host_is_not_reported_as_running(
             "no deploy requested yet",
         ),
         ([_tag_run(conclusion="failure")], "failed", "Release on the tag ended in failure"),
-        ([_tag_run()], "failed", f"no {DEPLOY} run is titled for it"),
+        ([_tag_run()], "failed", f"no {DEPLOY} run names it"),
         # A failed run that was started again and passed no longer speaks for its workflow.
-        ([_tag_run(), _tag_run(conclusion="failure")], "failed", "run is titled for it"),
+        ([_tag_run(), _tag_run(conclusion="failure")], "failed", "run names it"),
     ],
 )
 def test_a_release_with_no_deploy_run_says_what_its_tag_did(
     env: dict[str, Path], capsys, tag_runs: list[dict[str, Any]], code: str, reason: str
 ) -> None:
-    untitled = _deploy_run(display_title="l9.release.requested.v2")
-    _serve(env, runs=[untitled], **{TAG_RUNS: [{"workflow_runs": tag_runs}]})
+    _serve(env, _deploy_run(display_title=UNTITLED), **{TAG_RUNS: [{"workflow_runs": tag_runs}]})
     expected = {"pending": l9_release.EXIT_RUN_PENDING, "failed": l9_release.EXIT_RUN_FAILED}[code]
     got, said = _deploy_result(env, capsys)
     assert (got, reason in said) == (expected, True), said
+
+
+@pytest.mark.parametrize(
+    ("staging", "code", "reason"),
+    [
+        ({"status": "in_progress", "conclusion": None}, "pending", "staging deploy is still"),
+        ({"updated_at": datetime.now(UTC).isoformat()}, "pending", "no promotion yet"),
+        ({}, "failed", "nothing promoted it"),
+        ({"conclusion": "failure"}, "failed", "its staging deploy ended in failure"),
+    ],
+)
+def test_a_product_that_starts_in_staging_is_followed_through_it(
+    env: dict[str, Path], capsys, staging: dict[str, Any], code: str, reason: str
+) -> None:
+    """Its tag's workflows are long finished while staging runs, so they do not decide."""
+    run = _deploy_run(6, display_title=STAGING_TITLE, **staging)
+    _serve(env, run)
+    expected = {"pending": l9_release.EXIT_RUN_PENDING, "failed": l9_release.EXIT_RUN_FAILED}[code]
+    got, said = _deploy_result(env, capsys)
+    assert (got, reason in said, run["html_url"] in said) == (expected, True, True), said
+    _serve(env, run, _deploy_run())
+    assert _deploy_result(env, capsys)[0] == l9_release.EXIT_OK
 
 
 def test_waiting_follows_a_release_until_its_deploy_is_proven(
@@ -711,6 +848,7 @@ def test_waiting_follows_a_release_until_its_deploy_is_proven(
     monkeypatch.setattr(l9_release.time, "sleep", lambda seconds: None)
     _serve(
         env,
+        _deploy_run(),
         **{
             DEPLOY_RUNS: [
                 {"workflow_runs": []},  # the image is still building
@@ -729,7 +867,7 @@ def test_a_deploy_that_outlasts_the_wait_is_pending_not_a_success(
     env: dict[str, Path], monkeypatch, capsys
 ) -> None:
     monkeypatch.setenv("L9_RELEASE_WAIT_S", "0")
-    _serve(env, runs=[_deploy_run(status="in_progress", conclusion=None)])
+    _serve(env, _deploy_run(status="in_progress", conclusion=None))
     code, said = _deploy_result(env, capsys, "--wait")
     assert code == l9_release.EXIT_RUN_PENDING
     assert "DEPLOY PENDING: acme/widget v1.2.3 to production" in said
@@ -738,29 +876,39 @@ def test_a_deploy_that_outlasts_the_wait_is_pending_not_a_success(
 def test_an_unreadable_deploy_is_a_transport_failure_not_a_verdict(
     env: dict[str, Path], capsys
 ) -> None:
-    for unreadable in (DEPLOY_RUNS, CONTRACT, TAG_REF, f"repos/{DEPLOY}/actions/artifacts/0/zip"):
-        _serve(env, **{unreadable: [502]})
+    run = f"repos/{DEPLOY}/actions/runs/7"
+    receipt = f"repos/{DEPLOY}/actions/artifacts/70/zip"
+    everything = (DEPLOY_RUNS, ROLLBACK_RUNS, CONTRACT, TAG_REF)
+    for unreadable in (*everything, f"{run}/jobs", f"{run}/artifacts", receipt):
+        _serve(env, _deploy_run(), **{unreadable: [502]})
         code, said = _deploy_result(env, capsys)
         assert code == l9_release.EXIT_TRANSPORT, unreadable
         assert "VERIFIED" not in said and "DEPLOYED" not in said
+    _serve(env, _deploy_run(updated_at=None))
+    code, said = _deploy_result(env, capsys)
+    assert code == l9_release.EXIT_TRANSPORT and "/actions/runs/7 has no updated_at" in said
 
 
 def test_only_a_released_product_with_a_declared_host_has_a_deploy_result(
     env: dict[str, Path], capsys
 ) -> None:
-    _serve(env, **{CONTRACT: [404]})
+    _serve(env, _deploy_run(), **{CONTRACT: [404]})
     code, said = _deploy_result(env, capsys)
     assert code == l9_release.EXIT_REFUSED and "declares no host" in said
-    _serve(env, **{TAG_REF: [404]})
+    _serve(env, _deploy_run(), **{TAG_REF: [404]})
     code, said = _deploy_result(env, capsys)
     assert code == l9_release.EXIT_REFUSED and "acme/widget has no tag v1.2.3" in said
     for flags in (
+        ("--deploy-result", ""),
+        ("--deploy-result", "", "--wait"),
+        ("--deploy-result", "", "--dispatch"),
         ("--deploy-result", "main"),
         ("--deploy-result", "v1.2.3/../x"),
         ("--deploy-result", "v1.2.3", "--environment", "c1"),
         ("--deploy-result", "v1.2.3", "--dispatch"),
     ):
         assert _run(env, *flags) == l9_release.EXIT_REFUSED, flags
+    assert not _engine_calls(env["log"]), "an empty tag is not a plan"
 
 
 # ---------------------------------------------------------------------------
@@ -781,6 +929,8 @@ def test_only_a_released_product_with_a_declared_host_has_a_deploy_result(
             ("DEPLOY_RESULT=v1.2.3", "DEPLOY_ENV=staging"),
             ['--deploy-result "v1.2.3" --environment "staging"'],
         ),
+        # Given but empty, it is refused by the front door instead of running a plan.
+        (("DEPLOY_RESULT=",), ['--deploy-result "" --environment "production"']),
     ],
 )
 def test_make_target_routes_to_the_front_door(args: tuple[str, ...], flags: list[str]) -> None:

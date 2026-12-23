@@ -532,6 +532,10 @@ claude_routing:
     - on c1
     - on c2
     - to production
+    - running in production
+    - live in production
+    - redeploy
+    - deploy it
     positive_signals:
     - /l9-release-publication
     - release
@@ -560,13 +564,22 @@ claude_routing:
     - deployed to c2
     - running on c1
     - running on c2
+    - running in production
+    - live on c1
+    - live on c2
+    - live in production
     negative_signals:
     - release notes
     - changelog draft
     - kubernetes
     - odoo
     - odoo.sh
+    - ib-odoo_19
+    - plasticos
     - vercel
+    - who may deploy
+    - who can deploy
+    - roll back the
     - rebind memory release
     - npm publish
     - release the lock

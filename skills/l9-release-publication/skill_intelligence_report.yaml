@@ -40,7 +40,7 @@ skill_intelligence_report:
     - condition: the change to release is on a branch or an open pull request
       judgment: the runner releases only main's tip
       action: stop and report precondition (c); release after the merge
-    - condition: the DRY_RUN=1 trial exits non-zero, ran at another commit, or cannot run because Docker or the sandbox image is unavailable
+    - condition: the DRY_RUN=1 trial exits non-zero, is missing for this version, or cannot run because Docker or the sandbox image is unavailable
       judgment: a dispatch would publish an unproven build, and the host interpreter is not the runner's Python 3.12
       action: report the trial output or BLOCKED; do not dispatch and never fall back to the host Python
     - condition: the plan refuses the version as not ahead of an existing tag, or finds no dated changelog section
@@ -63,7 +63,7 @@ skill_intelligence_report:
     - inference never supplies a version, tag or SHA
   invariants:
     - no tag pushed, moved or recreated and no Release created by the agent
-    - no dispatch without a passing DRY_RUN=1 trial at the same main tip
+    - no dispatch, and no merge of a version bump, without a passing DRY_RUN=1 trial of that version
     - no trial on the host interpreter
     - no environment approval by the agent, and no repeat before the failure is diagnosed
     - no release to a host the repository does not declare

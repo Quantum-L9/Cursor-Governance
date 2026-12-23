@@ -382,11 +382,17 @@ def test_skill_keeps_the_post_runner_verifiers():
 
 
 def test_trial_run_is_mandatory_before_dispatch_and_quoted():
-    """Addendum (a): no DISPATCH=1 or tag without a passing DRY_RUN=1 at the same main tip."""
+    """Addendum (a): no version is dispatched, or its bump merged, before a passing DRY_RUN=1.
+
+    A trial outlasts the time between two merges to a busy `main`, so it is bound to the
+    version and not to `main`'s tip. The runner repeats the phases at the commit it releases.
+    """
     assert "**Trial run (mandatory).**" in SKILL
-    assert (
-        "No `DISPATCH=1`, and no tag, without a passing trial run at the same `main` tip" in SKILL
-    )
+    step = " ".join(_section("Sequence (enrolled repository)").split())
+    assert "No `DISPATCH=1`, and no merge of a version bump, without a passing trial" in step
+    assert "Any later commit to the pull request needs a new trial." in step
+    assert "Other merges to `main` meanwhile do not void the trial." in step
+    assert "same `main` tip" not in SKILL and "<main tip>" not in SKILL
     assert "its output is quoted in the report" in SKILL
     assert FENCES.index("DRY_RUN=1") < FENCES.index("DISPATCH=1")
 
@@ -484,7 +490,8 @@ def test_a_deploy_is_reported_only_from_its_result():
     sequence = _section("Sequence (enrolled repository)")
     assert 'make -C "$GOV" release WS="$WS" DEPLOY_RESULT=<tag> WAIT=1' in FENCES
     assert FENCES.index("DISPATCH=1") < FENCES.index("DEPLOY_RESULT=")
-    assert "Report `DEPLOY_VERIFIED` only on that exit 0" in sequence
+    # An older clone knows no DEPLOY_RESULT and runs a plan instead, which also exits 0.
+    assert "Report `DEPLOY_VERIFIED` only when it prints `DEPLOYED:`" in sequence
     assert "say nothing about the host" in sequence
     assert "Compare the host with the one the operator named" in sequence
 
@@ -540,7 +547,11 @@ def _route(prompt: str):
         "deploy the release of l9-command-center to C2",
         "redeploy l9-state to C1",
         "is Cursor-Governance 4.0.2 running on C2?",
+        "is v4.0.2 live in production?",
         "was Gate 1.3.3 deployed to C2?",
+        "redeploy l9-command-center",
+        "publish a new version of l9-state and deploy it",
+        "release and deploy l9-state to C1 and roll back if it fails",
         # the memory route scores on the repository's name
         "deploy l9-graphiti-memory to C1",
         "release and deploy l9-graphiti-memory to C1",
@@ -567,6 +578,10 @@ def test_release_requests_route_to_this_skill(prompt):
         "deploy the memory host",
         "deploy the api to production on kubernetes",
         "deploy the odoo module to production",
+        "deploy IB-Odoo_19 to production",
+        "deploy the plasticos module to production",
+        "who may deploy to production?",
+        "roll back the deploy to C2",
         "deploy the website to production on vercel",
         "use harvest to deploy the files",
         "the deploy to C2 failed in CI, investigate",

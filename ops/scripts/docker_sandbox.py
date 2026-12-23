@@ -66,7 +66,7 @@ EXCLUDED_TOOLS = {
 # l9-release-publication) fails a phase that passes in the real release. python3
 # is for scripts run with only /usr/bin on PATH: the image's own Python is in
 # /usr/local/bin and stays the one PATH finds first.
-SYSTEM_PACKAGES = ("curl", "gh", "git", "jq", "make", "python3")
+SYSTEM_PACKAGES = ("curl", "gh", "git", "jq", "make", "nodejs", "procps", "python3")
 PACKAGES_LABEL = "org.l9.system-packages"
 
 # Trust-bundle discovery order: the variables a hosted session exports for its

@@ -112,19 +112,19 @@ why that route applies.
     reason there. That reason means stop.
 - **(b) Enrollment: the repository carries a valid `.l9/release.json` on `main`.**
   - It conforms to Core's `l9.release/v1` (`tools/l9_release/release.schema.json`).
-  - The document is closed. Four fields are required: `adapter` (`python-uv` or
-    `node-npm`), `version_authority`, `changelog` and `major_tag`;
+  - The document is closed. Five fields are required: `schema`, `adapter` (`python-uv`
+    or `node-npm`), `version_authority`, `changelog` and `major_tag`;
     `package_digest_path` is optional. An unknown field, another schema or a
     mismatched authority fails closed.
   - Check presence with `git cat-file -e origin/main:.l9/release.json`. The engine's
-    `plan` validates the contents, and `refused: no .l9/release.json` means the
-    repository is not enrolled.
+    `plan` validates the contents. Its `no .l9/release.json; this repository does not
+    release` means the repository is not enrolled, and it exits 0 all the same.
 - **(c) What ships is `main`'s tip.**
   - The runner releases the tip of `main` at run time, never a branch, a PR head or a
     local commit, so the change must be merged to `main` first.
-  - Read the tip with `git ls-remote origin refs/heads/main`. Run the trial from a
-    checkout whose `HEAD` is exactly that commit.
-  - Dispatch right after the version bump merges, so the tag lands on the bump commit.
+  - Read the tip with `git ls-remote origin refs/heads/main`.
+  - Dispatch right after the version bump merges. Whatever merges before the runner
+    reads the tip ships in the same version.
 - **(d) Where it runs is the host the repository declares.**
   - Read `targets` in `.l9/deployment.yaml` on `main`: `server.address` and
     `ingress.hostnames` of the environment name the one host. C2 is `10.90.20.10`
@@ -143,7 +143,8 @@ why that route applies.
   - `pyproject.toml` `[project].version` (static) for `python-uv`;
   - `package.json` `version` for `node-npm`.
 
-  It is a consistency assertion, not a choice. A mismatch is refused.
+  A nested layout names the file's path, for example `service/pyproject.toml`. It is a
+  consistency assertion, not a choice. A mismatch is refused.
 - **Version grammar.** Strict SemVer core `MAJOR.MINOR.PATCH`, with no leading zeros
   and no prerelease or build metadata. The exact tag is `vX.Y.Z`; the major tag is
   `vX`.
@@ -151,10 +152,10 @@ why that route applies.
   than every existing `vX.Y.Z` tag, otherwise the release is refused. Report the
   refusal; never change a version to get past one.
 - **Next version.** When `main`'s version is already released and `main` has changed
-  since its tag, prepare the next one in a pull request: the bump and its changelog
-  section, nothing else. A number the operator named wins. Otherwise the changes since
-  the last tag decide it: breaking is major, a feature is minor, anything else is
-  patch. Say which number you chose and why.
+  since its tag, prepare the next one in a pull request: the bump, its lockfile and its
+  changelog section, nothing else. A number the operator named wins. Otherwise the
+  changes since the last tag decide it: breaking is major, a feature is minor, anything
+  else is patch. Say which number you chose and why.
 - **Dated changelog.** Whenever work is pending, the file named by `changelog` must
   carry a dated section for the version at the released commit: `## X.Y.Z - YYYY-MM-DD`
   (`## [X.Y.Z] - YYYY-MM-DD` is also accepted). The Release notes come from that
@@ -176,8 +177,10 @@ publication finishes only what is missing:
 The policy around those side effects:
 
 - An exact tag that already exists **at another commit** means that version is taken. It
-  is not an error and not a reason to move the tag. The plan's `reason` says whether
-  there is nothing to release or an unfinished publication is resumed at that commit.
+  is not an error and not a reason to move the tag.
+- A publication that stopped after its tag, while `main` moved on, is finished at the
+  tagged commit once releases run at a Core that has l9-ci-core#754. An older Core
+  leaves it unfinished and its run still ends green. Step 7 tells the two apart.
 - The engine creates the exact tag create-only and never replaces an existing asset.
 - A major tag at the same version is held. A major tag ahead of this version refuses
   the release.
@@ -203,8 +206,8 @@ revision:
 - **Base:** the official `python:<version>-slim`, pinned by registry digest.
 - **Python version:** read from Core's own toolchain lock
   (`.github/actions/install-consumer-ci/toolchain-lock.json`, `"python": "3.12.14"`).
-- **Tools:** it carries `curl`, `gh`, `git`, `jq`, `make` and a system `python3`
-  (`SYSTEM_PACKAGES`). The trial adds `uv` at the version Core's runner installs
+- **Tools:** it carries `curl`, `gh`, `git`, `jq`, `make`, `node`, `ps` and a system
+  `python3` (`SYSTEM_PACKAGES`). The trial adds `uv` at the version Core's runner installs
   (`astral-sh/setup-uv` `version: "0.13.8"`, the same value as the lock's `"uv"`) for
   the `python-uv` adapter. The make-v1 phases' stamped `uv.toml` refuses any other uv.
 - **A phase that fails only because the image lacks a command** says nothing about the
@@ -216,8 +219,8 @@ If `docker_sandbox.py ensure` fails, or Docker is unavailable on the surface, re
 
 ## Sequence (enrolled repository)
 
-1. **Bind the target.** Check out the repository at `main`'s tip (precondition (c)) and
-   record that commit.
+1. **Bind the target.** Check out the repository at `main`'s tip (precondition (c)), or
+   at the head of the pull request that carries the version bump, and record that commit.
 2. **Check enrollment and the host** with preconditions (a), (b) and (d). Stop on the
    first failure and report it, or take the legacy route where it applies.
 3. **Plan.** `make -C "$GOV" release WS=<checkout>` (`l9 release`) runs the engine's
@@ -237,10 +240,14 @@ If `docker_sandbox.py ensure` fails, or Docker is unavailable on the surface, re
    - It must exit 0, and its output is quoted in the report.
    - Its `Quantum-L9/l9-ci-core@<revision>` lines must name the revision releases run
      at. A trial that announces the recorded fallback did not qualify this release.
-   - No `DISPATCH=1`, and no tag, without a passing trial run at the same `main` tip. If
-     `main` moves after the trial, run the trial again.
-   - A bump you merge yourself is tried at its pull request's head, up to date with
-     `main`, before the merge: the merge may start the release (step 5).
+   - No `DISPATCH=1`, and no merge of a version bump, without a passing trial of that
+     version: the merge may start the release (step 5).
+   - Try a bump at its pull request's head, with `main` merged in when the trial starts.
+     Try a bump that is already on `main` at `main`'s tip. Any later commit to the pull
+     request needs a new trial.
+   - Other merges to `main` meanwhile do not void the trial. The runner repeats the phases
+     at the exact commit it releases and publishes nothing when one fails, so such a merge
+     can cost the run, never a bad release. List them in the report.
 5. **Dispatch (authorized).** Dispatch only on the operator's order for this repository
    (Authority 1): `make -C "$GOV" release WS=<checkout> DISPATCH=1 WAIT=1`.
    - `stack_safe_merge.py --run` already asks for the release when it merges a version
@@ -266,10 +273,12 @@ If `docker_sandbox.py ensure` fails, or Docker is unavailable on the surface, re
 7. **Verify exactly, after the runner.**
    - The engine's `publish` ends with its own `verify`: it re-downloads every asset,
      checks `SHA256SUMS`, and checks that the exact tag peels to the commit.
-   - Confirm it on the host with `scripts/verify_release_tag.py --remote <owner/name>
-     --tag <tag> --kind any --peeled-commit <main tip> --require-remote`.
+   - `<commit>` is the one the release run's plan printed. It is the bump's merge commit
+     or a later one on `main`.
+   - Confirm it from here with `scripts/verify_release_tag.py --remote <owner/name>
+     --tag <tag> --kind any --peeled-commit <commit> --require-remote`.
    - Then run `scripts/verify_github_release.py --remote <owner/name> --tag <tag>
-     --peeled-commit <main tip>`, adding `--major-tag <vN>` when `major_tag` is true.
+     --peeled-commit <commit>`, adding `--major-tag <vN>` when `major_tag` is true.
    - Report `RELEASE_VERIFIED` only when both exit 0.
 8. **Prove the deploy**, when the repository carries `.l9/deployment.yaml`:
    `make -C "$GOV" release WS=<checkout> DEPLOY_RESULT=<tag> WAIT=1`.
@@ -280,9 +289,11 @@ If `docker_sandbox.py ensure` fails, or Docker is unavailable on the surface, re
      where the contract names a version field, the service reports this version. It
      prints the host, version, image and run. Compare the host with the one the operator
      named.
-   - Report `DEPLOY_VERIFIED` only on that exit 0. Until then it is `DEPLOY_REQUESTED`,
-     never deployed.
-   - `DEPLOY NOT VERIFIED` names what failed and the run. Go to Repeating safely.
+   - Report `DEPLOY_VERIFIED` only when it prints `DEPLOYED:`. Until then it is
+     `DEPLOY_REQUESTED`, never deployed.
+   - `DEPLOY NOT VERIFIED` names what failed and the run. A later deploy or a rollback of
+     the same product counts too: the host may no longer run this release. Go to
+     Repeating safely.
    - This skill runs no host command and sends no deploy request of its own.
 9. **Close out.** Report the trial output, the run URL, the tag, the Release URL and the
    commit, and for a deploy its host, version, image and run. If there is a release
@@ -296,7 +307,7 @@ not answer, a timeout, a lost runner. A limit the operator set, such as "once on
 
 | What stopped | Repeat | Why it is safe |
 |---|---|---|
-| The release run | `l9 release DISPATCH=1 WAIT=1` | The engine finishes only what is missing and never moves an exact tag or replaces an asset |
+| The release run | `l9 release DISPATCH=1 WAIT=1` | The engine never moves an exact tag or replaces an asset, and adds only what is missing (Existing release and major-tag policy) |
 | The tag's own workflow, when `DEPLOY_RESULT` says no deploy was requested | re-run its failed job: `gh api -X POST repos/<owner>/<name>/actions/runs/<id>/rerun-failed-jobs` | The tag does not move, so the same commit is built again |
 | The deploy run | re-run its failed job: `gh api -X POST repos/Quantum-L9/l9-deploy/actions/runs/<id>/rerun-failed-jobs` | The jobs that passed keep their result, so the same request, plan and image are deployed |
 
@@ -306,7 +317,10 @@ not answer, a timeout, a lost runner. A limit the operator set, such as "once on
 - A cause in the code, the contract or the host's setup is repaired through a pull
   request in the repository that owns it. A changed product needs its next version.
 - The same cause twice: stop and report it, with the run URL and the failing step.
-- A failed deploy leaves the previous release running, or nothing on a first deploy.
+- What a failed deploy left on the host is in its receipt, and `DEPLOY_RESULT` prints it.
+  `rollback PASS`: the previous release is back and answers its health check. `cleanup
+  PASS`: a first deploy was stopped, so nothing runs. Another value, or neither line:
+  nobody has shown what the host runs. Put that first in the report.
 
 ## Legacy repository workflows
 
@@ -346,8 +360,7 @@ workflow, stop and report that it cannot release yet.
 - The operator named a host the repository does not declare (precondition (d)).
 - A version that is not monotonic, a version authority that does not match, or a
   missing dated changelog section.
-- A trial run that did not exit 0, or one run at a different commit than the one being
-  dispatched.
+- A trial run that did not exit 0, or none for the version being released (step 4).
 - Docker or the sandbox image unavailable: **BLOCKED**, with no host-Python fallback.
 - No operator order for this repository: no dispatch.
 - A job GitHub holds for an approval: a human step; report it.
@@ -365,11 +378,11 @@ container.
 ```bash
 GOV="$HOME/.cursor-governance"; GOV_PY="$GOV/.venv/bin/python"  # locked venv
 SKILL_DIR="$GOV/skills/l9-release-publication"
-WS=<absolute path of a checkout at main's tip>
+WS=<absolute path of a checkout at the commit step 1 bound>
 WS_GIT="$(git -C "$WS" rev-parse --path-format=absolute --git-common-dir)"  # outside $WS for a worktree
 CORE_REV="$("$GOV_PY" "$GOV/ops/scripts/l9_release.py" --core-revision)"  # the Core releases run
 
-# (c) main's tip, and the checkout is at it
+# (c) main's tip, and the commit the checkout is at
 git -C "$WS" ls-remote origin refs/heads/main
 git -C "$WS" rev-parse HEAD
 # (b) the declaration is on main
@@ -396,12 +409,12 @@ docker run --rm --network host -v "$WS:$WS" -v "$WS_GIT:$WS_GIT" -v "$GOV:$GOV:r
    && pip install --quiet --root-user-action=ignore --disable-pip-version-check uv==0.13.8 \
    && make release PYTHON=python3 WS="$0" DRY_RUN=1' "$WS"
 
-# Dispatch, only on the operator's order and after the trial passed at this same main tip
+# Dispatch, only on the operator's order and after this version's trial passed
 make -C "$GOV" release WS="$WS" DISPATCH=1 WAIT=1
 
 # After the runner
-"$GOV_PY" "$SKILL_DIR/scripts/verify_release_tag.py" --remote <owner/name> --tag <tag> --kind any --peeled-commit <sha> --require-remote
-"$GOV_PY" "$SKILL_DIR/scripts/verify_github_release.py" --remote <owner/name> --tag <tag> --peeled-commit <sha> [--major-tag <vN>]
+"$GOV_PY" "$SKILL_DIR/scripts/verify_release_tag.py" --remote <owner/name> --tag <tag> --kind any --peeled-commit <commit> --require-remote
+"$GOV_PY" "$SKILL_DIR/scripts/verify_github_release.py" --remote <owner/name> --tag <tag> --peeled-commit <commit> [--major-tag <vN>]
 
 # After the tag workflow: is that release running on its host?
 make -C "$GOV" release WS="$WS" DEPLOY_RESULT=<tag> WAIT=1
@@ -415,7 +428,7 @@ Notes on the trial command:
   CA bundle is mounted only when the surface has one.
 - `GH_TOKEN` passes through from the environment, and git inside the container uses it to
   read the private factory repository. Never paste a token.
-- The `node-npm` adapter needs Node, which the sandbox image does not carry. Report
+- The `node-npm` adapter needs `npm`, which the sandbox image does not carry. Report
   BLOCKED rather than building on the host.
 
 Exit codes:

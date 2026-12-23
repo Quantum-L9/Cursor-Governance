@@ -66,9 +66,14 @@ _RUNNER_CALL = re.compile(
     re.MULTILINE,
 )
 
-#: Where every released product is deployed from, and what each of its runs leaves.
+#: Where every released product is deployed from, and the workflows there that change
+#: what a host runs. Each does its work on the host in one job.
 DEPLOY_REPOSITORY = "Quantum-L9/l9-deploy"
 DEPLOY_WORKFLOW = "deploy-dispatch.yml"
+ROLLBACK_WORKFLOW = "rollback.yml"
+_HOST_JOBS = frozenset({"deploy", "rollback"})
+#: A rollback's title names the deploy run it undoes.
+_ROLLBACK_TITLE = re.compile(r"^rollback: deploy run (?P<run>\d+)\b")
 DEPLOY_CONTRACT = ".l9/deployment.yaml"
 DEPLOY_ENVIRONMENTS = ("production", "staging")
 #: A tag whose own workflows finished this long ago without a deploy run asked for none.
@@ -440,31 +445,48 @@ def deploy_title(slug: str, tag: str, environment: str) -> str:
     return f"deploy: {slug} refs/tags/{tag} to {environment}"
 
 
-def _deploy_runs(slug: str, tag: str, environment: str) -> list[dict[str, Any]]:
-    """This product's deploy runs to ``environment``, the last started first.
+def _title(run: dict[str, Any]) -> str:
+    return str(run.get("display_title") or "").strip().lower()
 
-    The list reaches back to the newest run for ``tag`` and is empty when there is
-    none. A re-run counts as a start.
+
+def _at(document: dict[str, Any], key: str) -> datetime:
+    at = _timestamp(str(document.get(key) or ""))
+    if at is None:
+        raise Refused(EXIT_TRANSPORT, f"{document.get('html_url') or 'a receipt'} has no {key}")
+    return at
+
+
+def _host_runs(workflow: str) -> list[dict[str, Any]]:
+    """The runs of one l9-deploy workflow, the last requested first (at most a thousand).
+
+    All of them are read because an old run that is started again keeps its old place.
     """
-    path = f"repos/{DEPLOY_REPOSITORY}/actions/workflows/{DEPLOY_WORKFLOW}/runs"
-    wanted = deploy_title(slug, tag, environment).lower()
-    product, target = f"deploy: {slug} ".lower(), f" to {environment}"
-    seen: list[dict[str, Any]] = []
-    for page in range(1, 6):
+    path = f"repos/{DEPLOY_REPOSITORY}/actions/workflows/{workflow}/runs"
+    found: list[dict[str, Any]] = []
+    for page in range(1, 11):
         runs = _items(_api(path, per_page="100", page=str(page)), "workflow_runs")
-        for run in runs:
-            title = str(run.get("display_title") or "").strip().lower()
-            if title.startswith(product) and title.endswith(target):
-                seen.append({**run, "for_tag": title == wanted})
-        if any(run["for_tag"] for run in seen):
-            return sorted(seen, key=lambda run: str(run.get("run_started_at") or ""), reverse=True)
+        found += runs
         if len(runs) < 100:
             break
-    return []
+    return found
 
 
-def _not_requested(slug: str, tag: str) -> tuple[int, str]:
-    """What the tag's own workflows say while l9-deploy has no run for it."""
+def _not_requested(
+    slug: str, tag: str, environment: str, deploys: list[dict[str, Any]]
+) -> tuple[int, str]:
+    """What came before the deploy of ``tag`` while l9-deploy has no run for it."""
+    staging = deploy_title(slug, tag, "staging").lower()
+    staged = next((run for run in deploys if _title(run) == staging), None)
+    if staged is not None and environment != "staging":
+        # A contract that starts in staging is promoted from there.
+        url, conclusion = staged["html_url"], staged.get("conclusion")
+        if staged.get("status") != "completed":
+            return EXIT_RUN_PENDING, f"its staging deploy is still running: {url}"
+        if conclusion != "success":
+            return EXIT_RUN_FAILED, f"its staging deploy ended in {conclusion}: {url}"
+        if datetime.now(UTC) - _at(staged, "updated_at") <= DEPLOY_REQUEST_GRACE:
+            return EXIT_RUN_PENDING, f"its staging deploy passed, no promotion yet: {url}"
+        return EXIT_RUN_FAILED, f"its staging deploy passed, but nothing promoted it: {url}"
     latest: dict[Any, dict[str, Any]] = {}
     listed = _api(f"repos/{slug}/actions/runs", branch=tag, per_page="50")
     for run in _items(listed, "workflow_runs"):
@@ -480,17 +502,18 @@ def _not_requested(slug: str, tag: str) -> tuple[int, str]:
                 f"no deploy was requested, and {run.get('name')} on the tag ended in "
                 f"{run.get('conclusion')}: {run['html_url']}",
             )
-    finished = [at for run in latest.values() if (at := _timestamp(str(run.get("updated_at"))))]
-    if finished and datetime.now(UTC) - max(finished) > DEPLOY_REQUEST_GRACE:
+    ended = [_at(run, "updated_at") for run in latest.values()]
+    if ended and datetime.now(UTC) - max(ended) > DEPLOY_REQUEST_GRACE:
         return (
             EXIT_RUN_FAILED,
-            f"no {DEPLOY_REPOSITORY} run is titled for it, and the tag's workflows are finished",
+            f"the tag's workflows are finished, and no {DEPLOY_REPOSITORY} run names it "
+            "(runs from before 2026-12-23 name no release)",
         )
     return EXIT_RUN_PENDING, "no deploy requested yet"
 
 
 def deploy_receipt(run_id: Any) -> dict[str, Any] | None:
-    """The newest receipt a deploy run left, or None when it never reached the host.
+    """The newest receipt a deploy run left, or None.
 
     A re-run leaves a second artifact under the same name. The receipt is addressed
     by its own digest, which is recomputed here.
@@ -524,6 +547,61 @@ def deploy_receipt(run_id: Any) -> dict[str, Any] | None:
     return dict(receipt)
 
 
+def host_visit(run: dict[str, Any]) -> tuple[bool, dict[str, Any] | None]:
+    """Whether the last attempt of a finished run worked on a host, and the receipt it left.
+
+    An earlier attempt's receipt says nothing about the last one, so it is not returned.
+    """
+    path = f"repos/{DEPLOY_REPOSITORY}/actions/runs/{run['id']}/jobs"
+    jobs = _items(_api(path, per_page="100"), "jobs")
+    job = next((job for job in jobs if job.get("name") in _HOST_JOBS), None)
+    if job is None or job.get("conclusion") == "skipped":
+        return False, None
+    receipt = deploy_receipt(run["id"])
+    if receipt is not None and _at(receipt, "completed_at") < _at(job, "started_at"):
+        return True, None
+    return True, receipt
+
+
+def _changed_since(
+    run: dict[str, Any], receipt: dict[str, Any], slug: str, deploys: list[dict[str, Any]]
+) -> tuple[int, str] | None:
+    """The run that may have changed the host after ``run`` deployed to it, or None.
+
+    A run counts unless something proves it does not: its title names another product,
+    environment or deploy, it ended before, it never reached a host, or its receipt says so.
+    """
+    environment, ended = receipt.get("environment"), _at(receipt, "completed_at")
+    product, target = f"deploy: {slug} ".lower(), f" to {environment}"
+    for other in [*deploys, *_host_runs(ROLLBACK_WORKFLOW)]:
+        title, url = _title(other), other.get("html_url")
+        if undone := _ROLLBACK_TITLE.match(title):
+            names_another = undone["run"] != str(run["id"])
+        else:
+            names_another = title.startswith("deploy: ") and not (
+                title.startswith(product) and title.endswith(target)
+            )
+        if other is run or names_another:
+            continue
+        if other.get("status") != "completed":
+            return EXIT_RUN_PENDING, f"a run that may change its host is not finished: {url}"
+        if _at(other, "updated_at") <= ended:
+            continue
+        reached, theirs = host_visit(other)
+        if not reached or (
+            theirs is not None
+            and (
+                theirs.get("project_id") != receipt.get("project_id")
+                or theirs.get("environment") != environment
+                or _at(theirs, "completed_at") <= ended
+            )
+        ):
+            continue
+        said = f"a later run may have changed its host ({other.get('display_title')})"
+        return EXIT_RUN_FAILED, f"{said}: {url}"
+    return None
+
+
 def _receipt_verdict(
     receipt: dict[str, Any], commit: str, environment: str
 ) -> tuple[list[str], list[str]]:
@@ -536,9 +614,9 @@ def _receipt_verdict(
         problems.append(f"the receipt is for commit {receipt.get('source_commit_sha')}")
     if receipt.get("environment") != environment:
         problems.append(f"the receipt is for {receipt.get('environment')}")
+    failure = steps.get("transaction-failure", {})
     if receipt.get("status") != "PASS":
-        failure = steps.get("transaction-failure", {}).get("error")
-        problems.append(str(failure or f"the receipt says {receipt.get('status')}"))
+        problems.append(str(failure.get("error") or f"the receipt says {receipt.get('status')}"))
     elif container.get("state") != "running" or container.get("image") != receipt.get("image_ref"):
         problems.append("the receipt does not show the released image running")
     elif compared.get("status") not in {"PASS", "NOT_COMPARED"}:
@@ -555,31 +633,45 @@ def _receipt_verdict(
         f"image    {receipt.get('image_ref')}",
         f"checked  {receipt.get('completed_at')}",
     ]
+    # What a failed deploy left behind. Anything but PASS can mean the product is down.
+    for label, key in (("rollback", "rollback"), ("cleanup ", "candidate_container")):
+        if outcome := failure.get(key):
+            why = outcome.get("error") or outcome.get("reason")
+            facts.append(f"{label} {outcome.get('status')}" + (f" ({why})" if why else ""))
     return problems, facts
 
 
 def deploy_state(slug: str, tag: str, commit: str, environment: str) -> tuple[int, str]:
     """One look at the deploy of ``tag``: an exit code and what it rests on."""
-    runs = _deploy_runs(slug, tag, environment)
-    run = next((run for run in runs if run["for_tag"]), None)
-    if run is None:
-        return _not_requested(slug, tag)
-    url, conclusion = str(run.get("html_url")), run.get("conclusion")
-    if run.get("status") != "completed":
-        return EXIT_RUN_PENDING, f"still running: {url}"
-    receipt = deploy_receipt(run.get("id"))
+    deploys = _host_runs(DEPLOY_WORKFLOW)
+    wanted = deploy_title(slug, tag, environment).lower()
+    own = [run for run in deploys if _title(run) == wanted]
+    if not own:
+        return _not_requested(slug, tag, environment, deploys)
+    for run in own:
+        if run.get("status") != "completed":
+            return EXIT_RUN_PENDING, f"still running: {run['html_url']}"
+    own.sort(key=lambda run: _at(run, "updated_at"), reverse=True)
+    for run in own:
+        reached, receipt = host_visit(run)
+        if reached:
+            break
+    else:
+        run = own[0]
+    url, conclusion = run["html_url"], run.get("conclusion")
     if receipt is None:
-        return EXIT_RUN_FAILED, f"it ended in {conclusion} before it reached the host: {url}"
+        left = "left no receipt, so what its host runs is unknown"
+        what = left if reached else "never reached the host"
+        return EXIT_RUN_FAILED, f"it ended in {conclusion} and {what}: {url}"
     problems, facts = _receipt_verdict(receipt, commit, environment)
     if conclusion != "success":
-        problems.append(f"the deploy run ended in {conclusion}")
-    if runs[0] is not run:
-        problems.append(
-            f"a later deploy was started after it ({runs[0].get('display_title')}): "
-            f"{runs[0].get('html_url')}"
-        )
-    lines = [*problems, *facts, f"run      {url}"]
-    return EXIT_RUN_FAILED if problems else EXIT_OK, "\n  ".join(lines)
+        passed = "" if problems else ", although its receipt passed"
+        problems.append(f"the deploy run ended in {conclusion}{passed}")
+    code = EXIT_RUN_FAILED if problems else EXIT_OK
+    if not problems and (since := _changed_since(run, receipt, slug, deploys)):
+        code, change = since
+        problems.append(change)
+    return code, "\n  ".join([*problems, *facts, f"run      {url}"])
 
 
 def deploy_result(
@@ -635,17 +727,17 @@ def execute(
     dry_run: bool,
     dispatch_run: bool,
     wait_run: bool = False,
-    deploy_tag: str = "",
+    deploy_tag: str | None = None,
     environment: str = DEPLOY_ENVIRONMENTS[0],
     pin_path: Path = PIN_PATH,
 ) -> int:
-    if sum((dry_run, dispatch_run, bool(deploy_tag))) > 1:
+    if sum((dry_run, dispatch_run, deploy_tag is not None)) > 1:
         raise Refused(
             EXIT_REFUSED, "DRY_RUN=1, DISPATCH=1 and DEPLOY_RESULT are exclusive; choose one"
         )
-    if wait_run and not (dispatch_run or deploy_tag):
+    if wait_run and not dispatch_run and deploy_tag is None:
         raise Refused(EXIT_REFUSED, "WAIT=1 follows a run; use it with DISPATCH=1 or DEPLOY_RESULT")
-    if deploy_tag:
+    if deploy_tag is not None:
         return deploy_result(origin_slug(workspace), deploy_tag, environment, wait_run=wait_run)
     pin = load_pin(pin_path)
     slug = origin_slug(workspace)
@@ -688,7 +780,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--dispatch", action="store_true")
     parser.add_argument(
-        "--deploy-result", default="", metavar="TAG", help="report whether TAG runs on its host"
+        "--deploy-result", metavar="TAG", help="report whether TAG runs on its host"
     )
     parser.add_argument("--environment", default=DEPLOY_ENVIRONMENTS[0])
     parser.add_argument(

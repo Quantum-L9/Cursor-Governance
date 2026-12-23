@@ -19,12 +19,12 @@ L9_TARGETS += \
 DRY_RUN ?= 0
 DISPATCH ?= 0
 WAIT ?= 0
-DEPLOY_RESULT ?=
 DEPLOY_ENV ?= production
+# DEPLOY_RESULT has no default: given but empty, it is refused instead of planning.
 release:
 	$(PYTHON) ops/scripts/l9_release.py \
 		--workspace "$(WS)" \
 		$(if $(filter 1,$(DRY_RUN)),--dry-run,) \
 		$(if $(filter 1,$(DISPATCH)),--dispatch,) \
 		$(if $(filter 1,$(WAIT)),--wait,) \
-		$(if $(DEPLOY_RESULT),--deploy-result "$(DEPLOY_RESULT)" --environment "$(DEPLOY_ENV)",)
+		$(if $(filter-out undefined,$(origin DEPLOY_RESULT)),--deploy-result "$(DEPLOY_RESULT)" --environment "$(DEPLOY_ENV)",)

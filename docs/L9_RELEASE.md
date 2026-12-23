@@ -76,15 +76,20 @@ builds the image and asks `Quantum-L9/l9-deploy` to deploy it. That workflow end
 GitHub accepts the request, so it says nothing about the host. `DEPLOY_RESULT` prints one
 of:
 
-- `DEPLOYED` (exit 0): the deploy run succeeded, it is the last one started for that
-  product and environment, and its receipt shows the tag's commit, the released image
-  running and, where the contract names a version field, this version reported by the
-  service.
-- `DEPLOY PENDING` (exit 5): the tag workflow or the deploy is still running.
-- `DEPLOY NOT VERIFIED` (exit 4): what failed, and the run.
+- `DEPLOYED` (exit 0): the tag's last deploy succeeded, and its receipt shows the tag's
+  commit, the released image running and, where the contract names a version field, this
+  version reported by the service. No later run can have changed that host.
+- `DEPLOY PENDING` (exit 5): the tag workflow, a staging deploy before it, the deploy, or
+  another run that may change the host is not finished.
+- `DEPLOY NOT VERIFIED` (exit 4): what failed, what it left on the host, and the run.
 
-l9-deploy titles its runs since Quantum-L9/l9-deploy#190. Older runs all share one
-generic title and cannot be looked up by tag.
+A later deploy or rollback counts as a change unless something proves otherwise: its title
+names another product, environment or deploy, its job on the host never ran, or its receipt
+is for another product or older. When that cannot be read, the answer is not `DEPLOYED`.
+
+An empty `DEPLOY_RESULT=` is refused. l9-deploy titles its runs since
+Quantum-L9/l9-deploy#190. Older runs all share one generic title and cannot be looked up by
+tag.
 
 ## Publication
 
