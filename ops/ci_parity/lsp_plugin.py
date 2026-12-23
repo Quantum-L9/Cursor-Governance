@@ -280,6 +280,8 @@ def ensure(*, apply: bool, env: Mapping[str, str] | None = None) -> dict[str, An
     if apply:
         pack = defense_pack.ensure(if_stale=True, loaded=loaded, env=source)
         report["defense_pack"] = defense_pack.describe(pack)
+        # The native server spools here too, and no edit-time lane runs for it.
+        defense_pack.start_delivery(loaded)
     lsp_env = defense_pack.lsp_env(loaded, source)
     if lsp_env:
         # Claude Code copies a plugin and re-copies it only when its version

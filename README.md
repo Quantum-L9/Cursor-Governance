@@ -89,7 +89,7 @@ make -C "$HOME/.cursor-governance" start WS="$(pwd)"
 hold supporting docs, in-progress notes, and legacy scaffolding; treat
 `CANONICAL_LAW.md` and `skills/*/SKILL.md` as the sources of truth over any
 directory listing, including this one. The former nested `operations/ops/`
-tree was merged into top-level `ops/` (see `ops/operational-oversight.md`).
+tree was merged into top-level `ops/`.
 
 ## 🔗 Access Methods
 

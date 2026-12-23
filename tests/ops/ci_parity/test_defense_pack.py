@@ -126,12 +126,17 @@ def test_newest_tag_follows_semantic_version_order() -> None:
 
 def test_newest_release_is_trusted_installed_activated_then_checked(world, loaded) -> None:
     record = world(["defense-v0.1.0", "defense-v0.2.0"])
-    assert FakeLsp.calls == ["trust", "install-pack", "activate-pack"]
+    assert FakeLsp.calls == [
+        "trust",
+        "install-pack",
+        "activate-pack",
+        "telemetry-policy-apply",
+    ]
     assert (record["status"], record["pack_id"]) == ("active", "pack_defense-v0.2.0")
     assert dp.read_record(loaded) == record
     assert "active" in dp.describe(record)
-    world(["defense-v0.2.0"])  # same release: nothing is installed again
-    assert len(FakeLsp.calls) == 3
+    world(["defense-v0.2.0"])  # same release: nothing is installed or applied again
+    assert len(FakeLsp.calls) == 4
 
 
 def test_an_experimental_release_does_not_reach_a_machine_that_follows_stable(
@@ -168,6 +173,22 @@ def test_a_machine_follows_the_channels_it_is_told_to(world) -> None:
     record = world(["defense-v0.1.0", "defense-v0.2.0"], channels="stable, experimental")
     assert (record["tag"], record["channel"]) == ("defense-v0.2.0", "experimental")
     assert FakeLsp.active == "pack_defense-v0.2.0"
+
+
+@pytest.mark.parametrize(
+    ("env", "followed"),
+    [
+        ({}, ("stable",)),
+        ({"CLAUDE_CODE_REMOTE": "false"}, ("stable",)),
+        ({"CLAUDE_CODE_REMOTE": "true"}, ("experimental", "shadow", "stable")),
+        ({"CLAUDE_CODE_REMOTE": "true", dp.CHANNELS_ENV: "stable"}, ("stable",)),
+    ],
+    ids=["another machine", "not hosted", "hosted Claude Code", "hosted, told otherwise"],
+)
+def test_only_hosted_claude_code_takes_experimental_packs_unasked(
+    env: dict[str, str], followed: tuple[str, ...]
+) -> None:
+    assert dp.accepted_channels(env) == followed
 
 
 def test_an_unknown_channel_name_is_a_fault_not_a_wildcard(world) -> None:
