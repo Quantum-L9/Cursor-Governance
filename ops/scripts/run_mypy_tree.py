@@ -32,7 +32,14 @@ from mypy.options import Options
 
 FOUND = re.compile(r"^Found (\d+) errors? in \d+ files? \(checked (\d+) source files?\)$")
 CLEAN = re.compile(r"^Success: no issues found in (\d+) source files?$")
-FLAGS = ("--explicit-package-bases", "--show-error-codes", "--ignore-missing-imports")
+#: Silent imports: an error counts once, in the group that names its file, and never
+#: against a change that only imports that file.
+FLAGS = (
+    "--explicit-package-bases",
+    "--show-error-codes",
+    "--ignore-missing-imports",
+    "--follow-imports=silent",
+)
 
 
 def git(*arguments: str) -> list[str]:

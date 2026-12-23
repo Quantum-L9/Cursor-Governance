@@ -69,6 +69,19 @@ def test_changed_judges_only_the_files_the_revision_changes(repo: Path) -> None:
     assert run(repo, "--changed")[0] == 0
 
 
+def test_an_error_in_an_imported_file_is_not_charged_to_the_change(repo: Path) -> None:
+    write(repo, "lib.py", WRONG)
+    commit(repo)
+    write(repo, "new.py", "import lib\n\nprint(lib.x)\n")
+    commit(repo)
+    code, output = run(repo, "--changed")
+    assert code == 0, output
+    assert "mypy: 0 error(s) in 1 changed file(s)" in output
+    code, output = run(repo)
+    assert code == 1
+    assert "mypy: 1 error(s) in 2 tracked file(s)" in output
+
+
 def test_a_run_that_stops_is_not_reported_as_clean(repo: Path) -> None:
     write(repo, "broken.py", "def f(:\n")
     commit(repo)

@@ -127,7 +127,7 @@ jobs:
         run: uv run --frozen --no-build ruff format --check .
       - name: mypy
         # Advisory: continue-on-error, and the count is an annotation and a line in
-        # the job summary. The whole tree nightly and on demand (2845 errors in 2152
+        # the job summary. The whole tree nightly and on demand (2749 errors in 2152
         # files, 58 s on 2026-12-23), the files a change touches everywhere else.
         # `mypy .` checked nothing: it stops at the first repeated module name, and
         # continue-on-error hid that. The script says how it avoids it, and exits 2
