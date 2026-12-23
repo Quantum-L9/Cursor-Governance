@@ -145,8 +145,8 @@ class HookExecFailClosedTests(unittest.TestCase):
     def test_gate_blocks_while_a_venv_install_outlasts_its_wait(self) -> None:
         """The real reader against a held lock: block in time, and say to retry.
 
-        merge_gate_wrap.py has the shortest registered timeout (5 s). An environment
-        that asks for a longer wait must not stretch it.
+        The shortest registered gate timeout is 5 s. An environment that asks for a
+        longer wait must not stretch it.
         """
         self._materialize_governance()
         self._install_interpreter()

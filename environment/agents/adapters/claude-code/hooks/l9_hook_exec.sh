@@ -445,7 +445,7 @@ cannot_run() {
 #   SCOPE   Only SessionStart hooks refresh. This launcher is the choke point
 #           for UserPromptSubmit, PreToolUse, PostToolUse and Stop as well
 #           (SURFACE_BOOTSTRAP_CONTRACT), and a network fetch plus forced
-#           checkout before every 5 s gate spends the gate's budget and can
+#           checkout before every gate spends the gate's budget and can
 #           change the governance revision mid-session. Non-SessionStart
 #           invocations perform no fetch, no checkout and no receipt write.
 #
@@ -790,12 +790,14 @@ fi
 # shellcheck source=/dev/null
 . "$GOV_DIR/ops/scripts/lib/venv_ready.sh"
 #
-# The host kills a hook at its registered timeout and then runs the tool unjudged,
-# so a gate must stop waiting, and block, before that. Every gate waits at most
-# GATE_VENV_WAIT_S: merge_gate_wrap.py's 5 s registration is the tightest, and it
-# matches the same tools as the other gates, so a longer wait in those would only
-# delay a call it has already blocked. The swarm gate alone guards tools no other
-# gate matches; its deadline counts this wait, so it can afford 10 s of its 15 s.
+# The host kills a hook at its registered timeout. It then runs the tool unjudged,
+# or, where the registration sets onFailure "block", refuses it without the reason.
+# So a gate must stop waiting, and block, before that. Every gate waits at most
+# GATE_VENV_WAIT_S, which fits the two tightest: context7_stack_pretool.py has 5 s
+# in all, and local_execution_gate_wrap.py may need 12 s of its 15 s to decide.
+# Gates on one tool run together and one block refuses the call, so a longer wait in
+# the others would gain nothing. The swarm gate alone guards tools no other gate
+# matches; its deadline counts this wait, so it can afford 10 s of its 15 s.
 # test_l9_hook_exec_guard.py checks these waits against every registered timeout.
 # A gate never reads L9_VENV_READY_WAIT_S, which could stretch the wait past the
 # kill. Observers keep the shared default (empty).

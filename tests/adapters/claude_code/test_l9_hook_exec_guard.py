@@ -343,7 +343,8 @@ def test_real_memory_gate_evaluates_an_extension_session(monkeypatch) -> None:
 
 
 #: Seconds a gate keeps, after its longest venv wait, for the launcher, interpreter
-#: start and its own decision. The slowest merge gate in 1053 runs took 1.2 s in all.
+#: start and its own decision. The tightest gate, context7_stack_pretool.py (5 s), took
+#: 2.1 s in all at load average 65 on 2026-12-23; the merge gate took over 5 s there.
 GATE_ROOM_S = 3
 SETTINGS = (
     ROOT / "environment/agents/adapters/claude-code/settings.template.json",
