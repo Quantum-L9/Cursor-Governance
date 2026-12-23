@@ -2450,6 +2450,10 @@
       "sha256": "d83d25ca5b82e31354757097c89e7bde47e4ed8851d147c2030fda8d416c9c7d"
     },
     {
+      "path": "scripts/tests/test_layout_validators.py",
+      "sha256": "56aebdc7edb6578b1eca88f88fa24e0a7073be3bb94b68f3b0e70fa4218a20b2"
+    },
+    {
       "path": "scripts/tests/test_lazy_materialization.py",
       "sha256": "58876b5ce81f852038a44169a2c40f19e127500d32cce728aa026200d31dd87c"
     },
