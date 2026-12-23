@@ -50,6 +50,7 @@ from __future__ import annotations
 import argparse
 import contextlib
 import contextvars
+import copy
 import fcntl
 import hashlib
 import json
@@ -5029,7 +5030,10 @@ def _read_state_ledger(
 
 
 def _state_ledger_parts(found: Mapping[str, Any]) -> tuple[dict[str, Any], dict[str, str]]:
-    payload = found["payload"]
+    # The caller edits the document in place and State compares the write with ``found``. A
+    # shared object would make the two equal, so an edit that leaves the item's markdown alone
+    # (an authorization, a dispatch attempt) would read as "unchanged" and never be written.
+    payload = copy.deepcopy(found["payload"])
     document = _validate_ledger(payload.get("ledger"))
     items = {str(k): str(v) for k, v in (payload.get("items") or {}).items()}
     return document, items
