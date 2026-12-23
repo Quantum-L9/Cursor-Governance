@@ -83,6 +83,12 @@ GATE_SITE = {
 }
 # Gates that restate another row: a derived AND, and the unknowns listed one by one.
 RESTATED = {"source_product_topology_valid", "unresolved_hard_semantic_gaps_empty"}
+# A closure refusal at one of these stages is a summary of the named check's own error.
+DETAILED = {
+    "implementation": "implementation_lowering",
+    "node": "node_build",
+    "package": "package_build",
+}
 CONTRACT_GATES = {
     "capability_closure_resolved",
     "required_ports_resolved",
@@ -543,8 +549,6 @@ class Attribution:
             self.closure(diagnostics.get("refusals") or [], code, detail)
         elif code.endswith("LOWERING_UNAVAILABLE"):
             self.gap(f"{check}: {detail} {shown(diagnostics)}", root)
-        elif check == "implementation_lowering" and "conformance_closure" in self.refusing:
-            return  # the closure row reports the same lowering, with its stage
         elif check == "target_binding":
             self.fail(
                 "TARGET_BINDING_UNRESOLVED", "foundation", detail, TOPOLOGY, "/product/kind", step=4
@@ -552,8 +556,13 @@ class Attribution:
         elif code.endswith(("REVISION_MISMATCH", "lock_unverified")):
             self.fail("AUTHORITY_CHECKOUT_REJECTED", "operator", detail, step=4)
         else:
-            field = str(diagnostics.get("field") or row.get("coordinate") or "")
-            pointer = "/" + field.replace(".", "/") if field and (root or "." in field) else field
+            unresolved = [e.get("field") for e in entries(diagnostics.get("unresolved"))]
+            fields = (diagnostics.get("field"), *unresolved, row.get("coordinate"))
+            field = next((str(f) for f in fields if f), "")
+            dotted = "." in field and ":" not in field and not field.startswith("/")
+            pointer = "/" + field.replace(".", "/") if dotted or (field and root) else field
+            if check == "implementation_lowering":
+                root = TOPOLOGY
             detail = f"{detail} {shown(diagnostics)}".strip()
             self.fail(code, "expression", detail, root or REPOSITORY, pointer)
 
@@ -644,10 +653,8 @@ class Attribution:
             stage, code, field, detail = (
                 str(refusal.get(k)) for k in ("stage", "code", "field", "detail")
             )
-            restated = stage == "product_gate" or (
-                self.gates and code.endswith("UNSATISFIED_PRECONDITION")
-            )
-            if restated or (stage == "node" and "node_build" in self.refusing):
+            restated = self.gates and code.endswith("UNSATISFIED_PRECONDITION")
+            if stage == "product_gate" or restated or DETAILED.get(stage) in self.refusing:
                 continue  # those rows carry the same refusal with more detail
             detail = reasons.get(field, detail)
             if unsupported or code.endswith("LOWERING_UNAVAILABLE"):

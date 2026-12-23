@@ -43,12 +43,14 @@ CATALOG = "contracts/compiler-core.yaml"
 # The passes whose own documentation says how an author writes the surface they read.
 AUTHORED = (
     "declared_sources",
+    "distribution_plan",
     "driver_factory",
     "fixture_lowering",
     "harness_roots",
     "harness_surface",
     "local_call_table",
     "node_distribution",
+    "python_dependency",
     "workflow_lowering",
 )
 GIT_ENV = {
@@ -270,8 +272,10 @@ def product(root: Path, checks: Checks, args: argparse.Namespace) -> None:
     if implementation is None:
         return
     checks.rows[-1]["blockers"] = plain(implementation.blockers)
-    if kind == "node" and not implementation.blockers:
-        # The closure reports only that the node build refused; the error itself names the field.
+    if implementation.blockers:
+        return
+    # The closure says only that a build refused. The build's own error names the field.
+    if kind == "node":
         checks.run(
             "node_build",
             lambda: compiler.compile_node(
@@ -282,6 +286,10 @@ def product(root: Path, checks: Checks, args: argparse.Namespace) -> None:
                 topology_path=paths["topology_path"],
                 workflow_path=paths["workflow_path"],
             ),
+        )
+    elif hasattr(compiler, "compile_package"):
+        checks.run(
+            "package_build", lambda: compiler.compile_package(build, implementation, **lowering)
         )
 
 
@@ -362,6 +370,8 @@ class StandIns:
             return
         if not all(part.isidentifier() for part in name.split(".")):
             return
+        if name == (self.repository.get("packaging") or {}).get("import_package"):
+            return  # the package's own file: generated for a dependency, added for a node
         base = f"{import_root.strip('/')}/{name.replace('.', '/')}"
         if not (self.root / base / "__init__.py").exists():
             self.add(f"{base}.py", symbol)

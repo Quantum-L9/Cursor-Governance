@@ -270,11 +270,34 @@ class TestNativeQualification(unittest.TestCase):
                 said = " ".join(f["detail"] for f in report["findings"])
                 self.assertNotIn("a realization blocker leaves no", said)
 
-    def test_packaging_the_build_needs_is_reported_by_field(self) -> None:
-        made = self.specimen("node").edit(REPOSITORY, lambda d: d["packaging"].pop("build_system"))
-        report = self.qualify(made.write())
-        self.assertIn("packaging.build_system", json.dumps(report["findings"]))
-        self.assertEqual(report["outcome"], "REPAIR_REQUIRED")
+    def test_build_refusals_name_the_field(self) -> None:
+        def extra(document: dict[str, Any]) -> None:
+            surface = document["interfaces"]["public_programmatic_surfaces"][0]
+            surface["effect_class"] = "pure"
+
+        cases = {
+            "node packaging": ("node", REPOSITORY, lambda d: d["packaging"].pop("build_system")),
+            "dependency packaging": (
+                "dependency",
+                REPOSITORY,
+                lambda d: d["packaging"].pop("requires_python"),
+            ),
+            "surface": ("dependency", TOPOLOGY, extra),
+        }
+        named = {
+            "node packaging": "packaging.build_system",
+            "dependency packaging": "requires_python",
+            "surface": "effect_class",
+        }
+        for why, (kind, name, change) in cases.items():
+            if kind == "dependency" and not self.lowers_workflows:
+                continue  # this compiler cannot build a dependency; its gap is asserted elsewhere
+            with self.subTest(why):
+                made = getattr(self.make, kind)(self.base / why, self.revision, Path(AUTHORITY))
+                report = self.qualify(made.edit(name, change).write())
+                said = json.dumps([f["detail"] for f in report["findings"]])
+                self.assertIn(named[why], said)
+                self.assertEqual(report["outcome"], "REPAIR_REQUIRED")
 
     def test_target_the_topology_declares_is_the_target_that_is_judged(self) -> None:
         wrong = {"target_binding_refs": ["l9.binding/python-dependency-package@1"]}
