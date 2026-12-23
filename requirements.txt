@@ -47,7 +47,7 @@ pytest-cov==7.1.0
 # --- CI-only pytest plugins (neither SDK nor core pins these) -----------------
 #   Consumed by the canonical suite runner's ci profile (-n auto / --timeout=300).
 #   Locked into uv.lock so CI installs them from the lockfile, not floating pip.
-pytest-xdist==3.8.0
+pytest-xdist==3.9.0
 pytest-timeout==2.4.0
 pre-commit==4.4.0
 

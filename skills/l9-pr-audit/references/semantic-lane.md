@@ -67,6 +67,17 @@ probes, and judging the PR against what the requester asked for, are the lane's 
   It does not grant remediation, mutation, convergence, or merge. A standalone audit pack that
   is not shipped beside `l9-pr-remediation` cannot select the review-thread transport.
 - **No secret values** in any field; give the locator only.
+- **Nothing of this machine in public text.** A finding's title, `expected`, `observed`,
+  `closure_condition`, closing procedure and evidence become a PR comment. Name repository files,
+  commands and test records there, never a scratch script, the run directory or a sibling
+  checkout; `finalize --check --lane` refuses a path that exists only here, and the assembler
+  refuses one in a parent finding. Describe what a
+  scratch harness did instead of where it is, and name another repository as `owner/repo@sha path`.
+- **Shell forms the safety hooks refuse.** They read a command before it runs and refuse one they
+  cannot read, so a refused probe costs a retry. Write commands and paths out: no command, flag or
+  argument list held in a variable or array, no `$(cat file)` or `$(echo ...)` in a command, no
+  `rm` of a variable or wildcard path. Put a long probe in a script file under your scratch folder
+  and run the file.
 - **Exact heads.** Judge the `head_sha` in the snapshot. If the head moved, stop: the parent re-collects.
 
 ## What every PR record must contain
@@ -76,7 +87,7 @@ probes, and judging the PR against what the requester asked for, are the lane's 
 | `scope_fidelity` | **Every** changed file, one disposition each. `SCOPE_EXTENSION` must be named by a finding's `implementation_surfaces`. The assembler refuses a missing file. |
 | `ci` | Every failing check with causality from its job log. Set `finding_id` when a finding explains it; only linked failures enter `failed_check_evidence`. |
 | `review_threads` | Every thread, resolved or not, with a semantic disposition proven on the head. UI state is evidence, not closure. |
-| `validation_runs` | Exact `tested_revision` (40-hex) or `UPSTREAM` for out-of-repo checks. Run the command with `scripts/run_tests.py` and cite the record it prints in `test_run`, with `command` equal to the record's `command` and `result` its `result`; the assembler refuses a mismatch and, once the receipt pins the record, projects it as executed evidence. An entry without `test_run` is lane-reported: a claimed `PASS` stays prose until the complete verification-run receipt binds the head, and is recorded `NOT_EXECUTED` without it. |
+| `validation_runs` | Exact `tested_revision` (40-hex) or `UPSTREAM` for out-of-repo checks. A merged tree has no commit: cite its record's `tree_sha`. `UPSTREAM` is valid here only; an evidence record about something outside the repository has `revision: null`. Run the command with `scripts/run_tests.py` and cite the record it prints in `test_run`, with `command` equal to the record's `command` and `result` its `result`; the assembler refuses a mismatch and, once the receipt pins the record, projects it as executed evidence. An entry without `test_run` is lane-reported: a claimed `PASS` stays prose until the complete verification-run receipt binds the head, and is recorded `NOT_EXECUTED` without it. |
 | `objective_source` | Where the requester's ask came from: `ISSUE` (linked by "Closes #N"; required when the snapshot lists linked issues, unless an `ORIGINAL_PROMPT` or `USER` ask outranks it), `ORIGINAL_PROMPT`, `USER`, or `PR_BODY` when only the author's own description exists (recorded as a gap). |
 | `requirements` | The requester's ask broken into checkable requirements, each `MET`, `PARTIAL`, `NOT_MET` or `UNKNOWN` with evidence on the head. `PARTIAL`/`NOT_MET` must name a `COMPLETENESS` or `SCOPE` finding. This is the completeness verdict; there is no separate one. See "Linking a requirement gap to its root cause" below. |
 | `probes` | The six probes below, each `DONE` (with the command, input or locator and what it showed), `NOT_APPLICABLE` (with why), or `NOT_DONE` (with why). Omit a probe `[RUN]/derived-probes.json` lists for the PR: the census already rules it out and the assembler records it `NOT_APPLICABLE` with that fact. Any other omitted probe is recorded `NOT_DONE`. A `NOT_DONE` probe withholds READY and is recorded as a gap. A `DONE` sentence is prose: it projects PASS only once the verification-run receipt is complete, and then as `lane-reported` — the receipt does not re-run it. |
@@ -116,9 +127,11 @@ pair, another lane or the reproduction script, reads the record and runs nothing
 `prepare --warm` may already have run them. Cite the printed path in `validation_runs[].test_run`.
 `--fresh` re-runs a pair you suspect is flaky and keeps both records. At most
 `L9_PR_AUDIT_TEST_SLOTS` commands (default: the CPU count) execute at once across every lane of
-the run; a caller waits for a free slot and a cached record takes none. Never run the suite on a
-`git archive` copy of your own when run_tests.py can run it: that is the repeated work this
-removes.
+the run; a caller waits for a free slot and a cached record takes none. The slots hold only what goes
+through run_tests.py, so run any script of yours that takes more than a few seconds through it
+too, whatever it is. Never run the suite on a `git archive` copy of your own when run_tests.py can
+run it: that is the repeated work this removes. It refuses the planned run of a tree CI already
+tested (`ci_owned`) unless you pass `--fresh`.
 
 Under the `quick` profile (`lanes.plan.json` `profile`), `test_selection.<pr>.files` is the
 floor: the head's recorded runs must cover every selected path (naming it or a directory above
@@ -250,9 +263,34 @@ hand. Verification re-checks only what can change a merge decision:
    identity is self-declared: the plan assigns no verifier (`verifier_lane` is null there), and the
    receipt's digests are plain sha256, checked by `finalize` and by the assembler against later
    edits, not keyed to whoever wrote them. The exclusion holds for an honest verifier.
-3. `verify` re-collects the heads and rebuilds each census ledger. A byte-identical rebuild
-   re-observes every mechanical row the census seeded (changed files, CI failures, review
-   threads). It then checks the verdicts and writes the receipt and `uncovered.json`.
+3. `verify` re-collects the heads and rebuilds each census ledger, without the review threads
+   this run wrote (the created rows of `runs/threads/*.posted.json`; a thread it only found open
+   stays in, and so does its own open thread for a finding the audit has withdrawn). A byte-identical rebuild re-observes every mechanical row the census seeded (changed
+   files, CI failures, review threads). A PR that is no longer open is not rebuilt: its final head,
+   and whether it merged, decide. It then checks the verdicts and writes the receipt and
+   `uncovered.json`.
+
+   | `census` | Meaning | Attests the PR |
+   |---|---|---|
+   | `REBUILT_IDENTICAL` | open, head unmoved, same ledger | yes |
+   | `SETTLED` | merged at the audited head | yes |
+   | `SETTLED_CLOSED` | closed at the audited head without merging | no: `U-SETTLED-<n>`, which adds no convergence block of its own |
+   | `SETTLED_MOVED` | merged or closed at another head | no: `U-SETTLED-<n>`, as above |
+   | `DIFFERS` | something else changed on the PR since the freeze | no: `U-RECEIPT` |
+   | `STALE` | the head moved | no: `U-RECEIPT`; the PR needs its lane on the new head |
+
+   The `merged_tree` probe tested an open PR with other PRs' audited heads, so what became of them
+   can withhold its attestation too. `U-RECEIPT` then names the other PR:
+
+   | The other PR is… | Withholds the PR when the other one is |
+   |---|---|
+   | a stack parent, direct or further down | `STALE`, `SETTLED_CLOSED` or `SETTLED_MOVED`: the PR contains a head that is gone |
+   | any other PR of its `stack_group`: a stacked child, an overlap partner, or one connected through them | merged at another head (`SETTLED_MOVED`): the base now holds content nobody tested with the PR |
+
+   An overlap partner that is `STALE` withholds nothing: the base has not changed, and the partner
+   is not READY itself, so it owes the test against this PR on its new head. One closed without
+   merging changes nothing on the base. A PR that already merged at its audited head keeps its
+   verdict whatever happens to the others.
 
 The receipt it writes has this shape:
 
@@ -265,6 +303,8 @@ The receipt it writes has this shape:
   "head_by_pr": {"1": "<40-hex frozen head>", "2": "<40-hex frozen head>"},
   "census": {"1": "REBUILT_IDENTICAL", "2": "STALE"},
   "verdicts": {"F-2-1": {"verdict": "REPRODUCED", "verifier_lane": "checker", "head_sha": "<40-hex>"}},
+  "settled": [{"pr": 3, "state": "closed", "merged": true, "head_sha": "<40-hex>"}],
+  "own_threads": {"<comment id left out of the rebuild>": "F-2-1 on #2"},
   "missing_verdicts": ["<blocking finding ids without a REPRODUCED or NOT_REPRODUCED verdict>"],
   "stale": [{"pr": 2, "reason": "re-collected head ... is not the frozen head ..."}],
   "rejected": [{"where": "verify-x.json verifications[0]", "finding_id": "F-1-1", "reason": "lane x judged PR [1]; it cannot verify it"}]
@@ -273,16 +313,16 @@ The receipt it writes has this shape:
 
 The assembler reads only `runs/verification/receipt.json` (another `runs/*/receipt.json` is not
 this verification) and only schema v2; a v1 receipt is refused with the repair `re-run
-run_audit.py verify`. The receipt is complete when it binds the frozen heads, every census is
-`REBUILT_IDENTICAL`, nothing is missing or stale, and the assembler's own count of
-undecided blockers in `lanes/verify-*.json` agrees (a blocker the receipt omits is a gap); a
-receipt without its `judgment_sha256` / `verify_sha256` digests is refused. A complete
-receipt attests exactly that: the heads, the census, and an independent verdict on every
-blocker. It re-runs no lane probe or validation command; those project `PASS` labelled
-`lane-reported`. Otherwise probes and validation runs
-record `NOT_EXECUTED`, the VERIFICATION pass says `verification not executed`, nothing is
-stamped `SURVIVED`, READY is withheld, and `U-RECEIPT` names the gap and blocks readiness and
-convergence. Rows a lane decided (surface dispositions, probes, requirements, domains) are lane
+run_audit.py verify`. A receipt that does not bind the frozen heads, or lacks its
+`judgment_sha256` / `verify_sha256` digests, attests no PR. `finalize` also refuses one when a
+finding of its `own_threads` has left the audit since. A bound one attests a PR when its `census`
+value and the PRs it was tested with do (above), each of its merge-blocking findings has a decided verdict that
+is not stale, and the assembler's own count of undecided blockers in `lanes/verify-*.json` agrees
+(a blocker the receipt omits is a gap). It attests exactly that: the head, the census, and an
+independent verdict on each blocker. It re-runs no lane probe or validation command; those project
+`PASS` labelled `lane-reported`. For a PR it does not attest, probes and validation runs record
+`NOT_EXECUTED`, nothing is stamped `SURVIVED`, READY is withheld, and `U-RECEIPT` lists the PR and
+the gap and blocks convergence; the other PRs keep their verdicts. Rows a lane decided (surface dispositions, probes, requirements, domains) are lane
 evidence, validated structurally; they are not re-observed by a second agent.
 
 ## Cross-verification
