@@ -49,6 +49,9 @@ FAKE_ENGINE = textwrap.dedent(
     """
 )
 
+#: Seconds between two looks. Subprocesses sleep too, but far shorter.
+POLL = 30.0
+
 FAKE_GH = textwrap.dedent(
     """\
     #!{python}
@@ -73,7 +76,9 @@ FAKE_GH = textwrap.dedent(
             last = max((job["run_attempt"] for job in answer["jobs"]), default=0)
             answer = {{"jobs": [j for j in answer["jobs"] if j["run_attempt"] == last]}}
         if isinstance(answer, int):
-            print(f"gh: unavailable (HTTP {{answer}})", file=sys.stderr)
+            answer = {{"refused": f"unavailable (HTTP {{answer}})"}}
+        if "refused" in answer:
+            print("gh: " + answer["refused"], file=sys.stderr)
             sys.exit(1)
         if isinstance(answer, str):
             sys.stdout.buffer.write(bytes.fromhex(answer))
@@ -96,6 +101,9 @@ FAKE_GH = textwrap.dedent(
         print(json.dumps({{"workflow_runs": runs}}))
         sys.exit(0)
     if "GET" in args and args[3].endswith("/actions/runs/42"):
+        if os.environ.get("FAKE_GH_DENY_RUN"):
+            print("gh: Not Found (HTTP 404)", file=sys.stderr)
+            sys.exit(1)
         print(json.dumps({{"status": "completed",
                           "conclusion": os.environ.get("FAKE_GH_CONCLUSION", "success")}}))
         sys.exit(0)
@@ -436,6 +444,18 @@ def test_wait_reports_a_failed_run_as_failure(env: dict[str, Path], monkeypatch)
     assert _run(env, "--dispatch", "--wait") == l9_release.EXIT_RUN_FAILED
 
 
+def test_wait_ends_when_github_refuses_to_show_the_run(
+    env: dict[str, Path], monkeypatch, capsys
+) -> None:
+    waits: list[float] = []
+    monkeypatch.setattr(l9_release.time, "sleep", waits.append)
+    monkeypatch.setenv("L9_RELEASE_WAIT_S", "5")
+    monkeypatch.setenv("FAKE_GH_DENY_RUN", "1")
+    assert _run(env, "--dispatch", "--wait") == l9_release.EXIT_TRANSPORT
+    assert POLL not in waits
+    assert "cannot follow the run https://github.com/" in capsys.readouterr().err
+
+
 def test_wait_without_dispatch_is_refused(env: dict[str, Path]) -> None:
     assert _run(env, "--wait") == l9_release.EXIT_REFUSED
 
@@ -657,6 +677,10 @@ def test_deploy_result_says_when_a_product_reports_no_version(env: dict[str, Pat
         ),
         (
             _receipt(health={"container": None, "version_check": None}),
+            "the receipt does not show the released image running",
+        ),
+        (
+            _receipt(image_ref=None, health={"container": {"image": None, "state": "running"}}),
             "the receipt does not show the released image running",
         ),
         (
@@ -925,6 +949,45 @@ def test_waiting_follows_a_release_until_its_deploy_is_proven(
     )
     code, said = _deploy_result(env, capsys, "--wait")
     assert code == l9_release.EXIT_OK, said
+    assert said.count("unavailable (HTTP 502); looking again") == 1
+
+
+@pytest.mark.parametrize(
+    ("refused", "code"),
+    [
+        ("Resource not accessible (HTTP 403)", l9_release.EXIT_TRANSPORT),
+        ("Not Found (HTTP 404)", l9_release.EXIT_TRANSPORT),
+        ("Bad credentials (HTTP 401)", l9_release.EXIT_TRANSPORT),
+        # These pass, so the wait goes on until GitHub answers again.
+        ("API rate limit exceeded (HTTP 403)", l9_release.EXIT_OK),
+        ("Bad Gateway (HTTP 502)", l9_release.EXIT_OK),
+    ],
+)
+def test_waiting_ends_when_github_refuses_the_read(
+    env: dict[str, Path], monkeypatch, capsys, refused: str, code: int
+) -> None:
+    waits: list[float] = []
+    monkeypatch.setattr(l9_release.time, "sleep", waits.append)
+    answers = [{"refused": refused}] * 3 + [{"workflow_runs": [_deploy_run()]}]
+    _serve(env, _deploy_run(), **{DEPLOY_RUNS: answers})
+    got, said = _deploy_result(env, capsys, "--wait")
+    assert (got, waits.count(POLL)) == (code, 3 if code == l9_release.EXIT_OK else 0)
+    # Said once, however often it is asked again.
+    assert said.count(refused) == 1
+
+
+def test_an_expired_receipt_is_gone_not_a_deploy_that_did_nothing(
+    env: dict[str, Path], capsys
+) -> None:
+    gone = {"id": 70, "name": "deployment-receipts-7", "expired": True}
+    _serve(
+        env,
+        _deploy_run(),
+        **{f"repos/{DEPLOY}/actions/runs/7/artifacts": [{"artifacts": [gone]}]},
+    )
+    code, said = _deploy_result(env, capsys)
+    assert code == l9_release.EXIT_RUN_FAILED
+    assert "GitHub no longer keeps the receipt of run 7" in said and "/actions/runs/7" in said
 
 
 def test_a_deploy_that_outlasts_the_wait_is_pending_not_a_success(

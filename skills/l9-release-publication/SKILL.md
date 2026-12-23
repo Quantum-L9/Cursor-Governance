@@ -292,8 +292,9 @@ If `docker_sandbox.py ensure` fails, or Docker is unavailable on the surface, re
      tag's image at the time shown as `checked`, that the service reported this version
      where the contract names a version field, and that no later deploy or rollback can
      have changed it. It reads no host itself: a container that stopped since does not
-     show. It prints the host, version, image and run.
-     Compare the host with the one the operator named.
+     show. It prints the host, version, image, that time and the run.
+     Compare the host with the one the operator named, and report the time with the
+     verdict.
    - Report `DEPLOY_VERIFIED` only when it prints `DEPLOYED:`. Until then it is
      `DEPLOY_REQUESTED`, never deployed.
    - `DEPLOY NOT VERIFIED` names what failed and the run. A later deploy of the same

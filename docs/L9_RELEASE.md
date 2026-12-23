@@ -12,7 +12,8 @@ l9 release                 # Core engine `plan` (read-only): what would be relea
 l9 release DRY_RUN=1       # `plan` + reproducible `build`, locally; publishes nothing
 l9 release DISPATCH=1      # dispatch the factory's release schedule for this repository
 l9 release DISPATCH=1 WAIT=1          # ...and follow that run to its conclusion
-l9 release DEPLOY_RESULT=v1.2.3 [WAIT=1] [DEPLOY_ENV=staging]   # does it run on its host?
+# did its deploy run it on its host, unchanged since?
+l9 release DEPLOY_RESULT=v1.2.3 [WAIT=1] [DEPLOY_ENV=staging]
 make -C "$HOME/.cursor-governance" release WS="$PWD" [DRY_RUN=1] [DISPATCH=1] [WAIT=1]
 ```
 
@@ -88,6 +89,10 @@ A later deploy or rollback counts as a change unless something proves otherwise:
 names another product, environment or deploy, its job on the host ran in none of its
 attempts, or its receipt is for another product or older. A rollback leaves no such receipt.
 When that cannot be read, the answer is not `DEPLOYED`.
+
+`WAIT=1` asks again after a read that got lost, and says so. A read that GitHub refuses
+(401, 403 or 404) ends the wait at once with exit 3. GitHub deletes receipts after a while;
+from then on the deploy cannot be proven, and the command says that instead.
 
 An empty `DEPLOY_RESULT=` is refused. l9-deploy titles its runs since
 Quantum-L9/l9-deploy#190. Older runs all share one generic title and cannot be looked up by

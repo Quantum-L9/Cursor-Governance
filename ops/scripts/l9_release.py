@@ -116,9 +116,16 @@ _ENGINE_ENV_DROP = frozenset(
 
 
 class Refused(Exception):
-    def __init__(self, code: int, message: str) -> None:
+    def __init__(self, code: int, message: str, *, final: bool = False) -> None:
         super().__init__(message)
         self.code = code
+        #: Asking again gets the same answer.
+        self.final = final
+
+
+def _said_no(said: str) -> bool:
+    """Whether GitHub refused a read for good. A rate limit is a 403 that passes."""
+    return bool(re.search(r"HTTP 40[134]\b", said)) and "rate limit" not in said.lower()
 
 
 def load_pin(path: Path = PIN_PATH) -> dict[str, str]:
@@ -398,6 +405,8 @@ def wait_for_run(pin: dict[str, str], run: dict[str, Any], *, poll: float = 30.0
                     return EXIT_OK
                 print(f"l9 release: run concluded {conclusion}: {run['html_url']}", file=sys.stderr)
                 return EXIT_RUN_FAILED
+        elif _said_no(said := (proc.stderr or proc.stdout).strip()):
+            raise Refused(EXIT_TRANSPORT, f"cannot follow the run {run['html_url']}: {said}")
         if time.monotonic() >= deadline:
             print(
                 f"l9 release: run still in progress after {wait_timeout():.0f}s; "
@@ -416,7 +425,7 @@ def _api(path: str, *, absent: str = "", **query: str) -> dict[str, Any]:
         said = (proc.stderr or proc.stdout).strip()
         if absent and "HTTP 404" in said:
             raise Refused(EXIT_REFUSED, absent)
-        raise Refused(EXIT_TRANSPORT, f"cannot read {path}: {said}")
+        raise Refused(EXIT_TRANSPORT, f"cannot read {path}: {said}", final=_said_no(said))
     try:
         document = json.loads(proc.stdout)
     except ValueError as exc:
@@ -525,17 +534,21 @@ def deploy_receipt(run_id: Any) -> dict[str, Any] | None:
     """
     name = f"deployment-receipts-{run_id}"
     listed = _api(f"repos/{DEPLOY_REPOSITORY}/actions/runs/{run_id}/artifacts", per_page="100")
-    kept = [
-        a for a in _items(listed, "artifacts") if a.get("name") == name and not a.get("expired")
-    ]
-    if not kept:
+    left = [a for a in _items(listed, "artifacts") if a.get("name") == name]
+    if not left:
         return None
-    newest = max(kept, key=lambda artifact: str(artifact.get("created_at") or ""))
+    newest = max(left, key=lambda artifact: str(artifact.get("created_at") or ""))
+    if newest.get("expired"):
+        raise Refused(
+            EXIT_RUN_FAILED,
+            f"GitHub no longer keeps the receipt of run {run_id}, so nothing shows what its host "
+            f"runs: https://github.com/{DEPLOY_REPOSITORY}/actions/runs/{run_id}",
+        )
     path = f"repos/{DEPLOY_REPOSITORY}/actions/artifacts/{newest['id']}/zip"
     proc = subprocess.run(["gh", "api", "--method", "GET", path], capture_output=True, check=False)  # noqa: S603, S607
     if proc.returncode != 0:
         said = proc.stderr.decode(errors="replace").strip()
-        raise Refused(EXIT_TRANSPORT, f"cannot download {path}: {said}")
+        raise Refused(EXIT_TRANSPORT, f"cannot download {path}: {said}", final=_said_no(said))
     try:
         with zipfile.ZipFile(io.BytesIO(proc.stdout)) as archive:
             pointer = json.loads(archive.read("latest/deployment.json"))
@@ -627,6 +640,7 @@ def _receipt_verdict(
     steps = {step.get("step_id"): step.get("details") or {} for step in _items(receipt, "steps")}
     health = steps.get("health", {})
     container, compared = health.get("container") or {}, health.get("version_check") or {}
+    image = receipt.get("image_ref")
     problems = []
     if receipt.get("source_commit_sha") != commit:
         problems.append(f"the receipt is for commit {receipt.get('source_commit_sha')}")
@@ -635,7 +649,7 @@ def _receipt_verdict(
     failure = steps.get("transaction-failure", {})
     if receipt.get("status") != "PASS":
         problems.append(str(failure.get("error") or f"the receipt says {receipt.get('status')}"))
-    elif container.get("state") != "running" or container.get("image") != receipt.get("image_ref"):
+    elif not image or container.get("state") != "running" or container.get("image") != image:
         problems.append("the receipt does not show the released image running")
     elif compared.get("status") not in {"PASS", "NOT_COMPARED"}:
         problems.append("the receipt does not show the version check")
@@ -649,7 +663,7 @@ def _receipt_verdict(
     facts = [
         f"host     {configured.get('target') or 'not reached'}" + (f" ({names})" if names else ""),
         f"version  {version}",
-        f"image    {receipt.get('image_ref')}",
+        f"image    {image}",
         f"checked  {receipt.get('completed_at')}",
     ]
     # What a failed deploy left behind. Anything but PASS can mean the product is down.
@@ -702,15 +716,19 @@ def deploy_result(
     commit = tag_commit(slug, tag)
     absent = f"{slug} {tag} declares no host ({DEPLOY_CONTRACT} is absent): nothing deploys it"
     _api(f"repos/{slug}/contents/{DEPLOY_CONTRACT}", absent=absent, ref=tag)
-    deadline = time.monotonic() + wait_timeout()
+    deadline, lost = time.monotonic() + wait_timeout(), ""
     while True:
         try:
             code, detail = deploy_state(slug, tag, commit, environment)
         except Refused as exc:
-            # A read that failed says nothing about the deploy: look again while waiting.
-            if exc.code != EXIT_TRANSPORT or not wait_run or time.monotonic() >= deadline:
+            # A read that got lost says nothing about the deploy: look again while waiting.
+            again = wait_run and exc.code == EXIT_TRANSPORT and not exc.final
+            if not again or time.monotonic() >= deadline:
                 raise
             code, detail = EXIT_RUN_PENDING, str(exc)
+            if detail != lost:
+                lost = detail
+                print(f"l9 release: {lost}; looking again", file=sys.stderr)
         if code != EXIT_RUN_PENDING or not wait_run or time.monotonic() >= deadline:
             break
         time.sleep(poll)
@@ -799,7 +817,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--dispatch", action="store_true")
     parser.add_argument(
-        "--deploy-result", metavar="TAG", help="report whether TAG runs on its host"
+        "--deploy-result",
+        metavar="TAG",
+        help="report whether TAG's deploy ran it on its host, unchanged since",
     )
     parser.add_argument("--environment", default=DEPLOY_ENVIRONMENTS[0])
     parser.add_argument(

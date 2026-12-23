@@ -560,8 +560,7 @@ claude_routing:
     - deploy
     - redeploy
     - ship
-    - deployed to c1
-    - deployed to c2
+    - deployed
     - running on c1
     - running on c2
     - running in production
@@ -579,6 +578,11 @@ claude_routing:
     - vercel
     - who may deploy
     - who can deploy
+    - adr
+    - root cause
+    - security audit
+    - production incident
+    - postmortem
     - roll back the
     - rebind memory release
     - npm publish

@@ -1,5 +1,5 @@
 {
-  "generation_id": "be7e1cdb4e1f3b513c35aa6c560701e685218c63148a155558138d941c7c8762",
+  "generation_id": "137bba38f15887d89aafb27d9dd2e51baf46be162388cf7f3fd52720a9ed4676",
   "generator": "ops/scripts/build_claude_skill_registry.py",
   "regenerate": "make claude-skill-registry",
   "routing": {
@@ -389,6 +389,11 @@
           "vercel",
           "who may deploy",
           "who can deploy",
+          "adr",
+          "root cause",
+          "security audit",
+          "production incident",
+          "postmortem",
           "roll back the",
           "rebind memory release",
           "npm publish",
@@ -430,8 +435,7 @@
           "deploy",
           "redeploy",
           "ship",
-          "deployed to c1",
-          "deployed to c2",
+          "deployed",
           "running on c1",
           "running on c2",
           "running in production",
@@ -1458,7 +1462,7 @@
       "path": "skills/l9-release-publication",
       "reason": "releases an L9 repository through Core's release runner via make release and proves it runs on the host it declares \u2014 checks the preconditions (enrolled by .l9/release.json, merged to main, the declared host), passes a mandatory DRY_RUN=1 trial in a Python 3.12 container, then DISPATCH=1, verifies the tag and Release and reads the deploy with DEPLOY_RESULT, routing a non-enrolled or receipt-gated repository to its own workflow; never tags, creates a Release or runs a host command itself; irreversible, so explicit only, hint_allowed so a release or deploy prompt surfaces Read/attach; disable-model-invocation",
       "skill_md": "skills/l9-release-publication/SKILL.md",
-      "skill_sha256": "2f19041b7ac54669751eed8a9a70c7678747b1317611c44ebbec15de4121b708",
+      "skill_sha256": "f1735f5c147a5c22eaed07c285d3b0a4720da7b4c543ff4be1479fa0416ba130",
       "user_invocable": true,
       "when_to_use": ""
     },
@@ -1646,6 +1650,6 @@
     }
   ],
   "source": "skills/AUTONOMY_MANIFEST.yaml",
-  "source_manifest_sha256": "c7712c5af8ba399466a23ff7494dfd58461450ccd8cce4b991968a3758a39ee4",
-  "source_skill_corpus_sha256": "35896e6840a33e75697fcaefe7f014697a57c62c54144dc9e1ef95229c6c382b"
+  "source_manifest_sha256": "8f6331c569d1183537e12251252571504e8a873902336aaa47bf472475326437",
+  "source_skill_corpus_sha256": "288ea8166f21653bc2a031d8926203f91112722ee50192caec029d4537f7c966"
 }

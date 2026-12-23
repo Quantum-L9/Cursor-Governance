@@ -11,7 +11,8 @@ L9_TARGETS += \
 #   l9 release DISPATCH=1      # dispatch the factory release schedule (calls Core's runner)
 #   l9 release DISPATCH=1 WAIT=1   # ...and follow that run; non-zero unless it succeeds
 #   l9 release DEPLOY_RESULT=v1.2.3 [WAIT=1] [DEPLOY_ENV=staging]
-#                              # is that release running on its host? non-zero unless proven
+#                              # did its deploy run it on its host, unchanged since?
+#                              # non-zero unless proven
 #   make -C "$$HOME/.cursor-governance" release WS="$$(pwd)" [DRY_RUN=1] [DISPATCH=1]
 #
 # Cursor-Governance never tags or publishes: publication is Core's runner.

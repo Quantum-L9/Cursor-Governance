@@ -591,6 +591,13 @@ def test_release_requests_route_to_this_skill(prompt):
         "do not deploy it",
         "don't deploy it yet",
         "how do I deploy it with docker compose?",
+        # another skill's work that mentions a deploy or a release in passing
+        "write an ADR about how we deploy to c2",
+        "write an ADR about how we release and deploy to c2",
+        "root cause analysis: why did the deploy to c2 break memory",
+        "run a security audit of how we deploy to c2",
+        "production incident: the deploy to c2 took the gate down",
+        "write a postmortem for the release we deployed to c2",
     ],
 )
 def test_non_release_prompts_do_not_route_here(prompt):
