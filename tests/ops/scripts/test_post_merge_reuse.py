@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import copy
 import importlib.util
+import os
 import subprocess
+import sys
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -25,6 +27,9 @@ REPO = "Quantum-L9/Cursor-Governance"
 LANDED, BASE, HEAD, MERGE = "a" * 40, "b" * 40, "c" * 40, "d" * 40
 NAME = "governance-self-check"
 SKIPPED = next(iter(reuse.NEVER_AT_MERGE[NAME]))
+IDENTITY = ("-c", "user.name=t", "-c", "user.email=t@example.invalid")
+#: A line only generate_rules_manifest.py knows it writes: no changed path maps to it.
+HEADER = "# Cursor governance rules manifest"
 
 
 def _world() -> dict[str, Any]:
@@ -155,6 +160,7 @@ def test_each_check_runs_after_a_merge_unless_it_is_proven() -> None:
     assert POST[True] == {"push": {"branches": ["main"]}}
     jobs = dict(POST["jobs"])
     outputs = jobs.pop("decide")["outputs"]
+    jobs.pop("generated-artifacts")
     assert set(jobs) == set(outputs) == set(reuse.CHECKS)
     for name, job in jobs.items():
         assert outputs[name] == f"${{{{ steps.reuse.outputs.{name} }}}}"
@@ -198,6 +204,51 @@ def test_the_caller_grants_what_the_check_asks_for(name: str) -> None:
     text = (WORKFLOWS / f"{name}.yml").read_text(encoding="utf-8")
     if "secrets.GH_TOKEN" in text:
         assert "GH_TOKEN" in POST["jobs"][name]["secrets"]
+
+
+@pytest.mark.parametrize("name", reuse.CHECKS)
+def test_a_step_that_reads_the_event_is_declared(name: str) -> None:
+    """F-2323-1: a step that is narrower on a pull request passed as proof of the push."""
+    reads_event = {
+        step["name"]
+        for job in _load(name)["jobs"].values()
+        for step in job["steps"]
+        if any(token in str(step) for token in ("github.event", "github.base_ref"))
+        and step["name"] not in reuse.NEVER_AT_MERGE[name]
+    }
+    assert reads_event == set(reuse.DIFFERS_ON_A_PULL_REQUEST.get(name, {}))
+
+
+def test_the_whole_generated_tree_is_checked_when_the_self_check_is_skipped(
+    tmp_path: Path,
+) -> None:
+    job = POST["jobs"]["generated-artifacts"]
+    wanted = "${{ !cancelled() && needs.decide.outputs.governance-self-check == 'proven' }}"
+    assert job["if"] == wanted
+    (step,) = [s for s in job["steps"] if s.get("name") == "Regenerate and compare"]
+
+    clone = tmp_path / "clone"
+    subprocess.run(["git", "clone", "-q", str(ROOT), str(clone)], check=True)
+    script = step["run"].replace("python3 -m pip install", ": pip install")
+
+    def run() -> subprocess.CompletedProcess[str]:
+        environment = {
+            "PATH": f"{Path(sys.executable).parent}:{os.environ['PATH']}",
+            "HOME": str(tmp_path),
+        }
+        return subprocess.run(
+            ["bash", "-c", script], cwd=clone, env=environment, capture_output=True, text=True
+        )
+
+    assert run().returncode == 0
+    generator = clone / "ops" / "scripts" / "generate_rules_manifest.py"
+    text = generator.read_text(encoding="utf-8")
+    assert HEADER in text
+    generator.write_text(text.replace(HEADER, HEADER + " (edited)"), encoding="utf-8")
+    subprocess.run(["git", "-C", str(clone), *IDENTITY, "commit", "-qam", "x"], check=True)
+    stale = run()
+    assert stale.returncode != 0
+    assert "rules/RULES-MANIFEST.md" in stale.stdout
 
 
 def test_the_whole_tree_self_check_still_runs_nightly() -> None:

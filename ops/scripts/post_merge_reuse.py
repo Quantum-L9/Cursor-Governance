@@ -43,6 +43,26 @@ NEVER_AT_MERGE: dict[str, frozenset[str]] = {
     "supply-chain": frozenset(),
 }
 CHECKS = tuple(NEVER_AT_MERGE)
+#: Workflow file stem -> the steps that do something else on a pull request than on a
+#: push, and why a pass there still counts. A test finds every such step.
+DIFFERS_ON_A_PULL_REQUEST: dict[str, dict[str, str]] = {
+    "governance-self-check": {
+        "Generated-artifact drift (deterministic content, not mtime)": (
+            "narrower there; post-merge.yml generated-artifacts runs the whole form"
+        ),
+        "Scope the Claude Code adapter suite": (
+            "when it narrows, it skips the suite's step, and a skipped step is not proven"
+        ),
+        "Repository documentation obligations (advisory pilot)": (
+            "stricter there: only the records a change touches can fail it"
+        ),
+    },
+    "memory-cross-repo": {
+        "Decide": "when it says no, the proof job is skipped, and a skipped job is not proven",
+        "Decide whether the proof can run (GH_TOKEN present, else fail; Dependabot fails as "
+        "declared NOT_RUN)": "a pull request without the credential fails it",
+    },
+}
 TESTED = re.compile(r"Tested revision ([0-9a-f]{40})")
 Api = Callable[[str], Any]
 

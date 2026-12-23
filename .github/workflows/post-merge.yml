@@ -10,6 +10,11 @@
 # reported as passed; the evidence is in `decide`'s summary. If `decide` fails, all of
 # them run. Each check is the pull request's own workflow, called here.
 #
+# One step of governance-self-check is narrower on a pull request: it regenerates only
+# what the changed paths map to, so sibling pull requests do not collide. A pass there
+# says nothing about the rest of the tree, so `generated-artifacts` runs the whole form
+# whenever that check is skipped (F-2323-1).
+#
 # Not here: CodeQL, which no pull request runs; L9 Lint and Test, whose pull request
 # run leaves ruff and the lock check to Core, so it proves nothing about them (19 s);
 # and the workflows whose push trigger already has a paths filter.
@@ -47,6 +52,29 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 ops/scripts/post_merge_reuse.py
+
+  generated-artifacts:
+    name: Generated artifacts, whole tree
+    needs: decide
+    if: ${{ !cancelled() && needs.decide.outputs.governance-self-check == 'proven' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version-file: .python-version
+      - name: Regenerate and compare
+        run: |
+          set -euo pipefail
+          python3 -m pip install --quiet --only-binary=:all: pyyaml==6.0.3
+          python3 ops/scripts/sync_generated_artifacts.py --force --check --json
+          if ! git diff --exit-code --stat; then
+            echo "::error::generated artifacts are stale on main; regenerate with 'python3 ops/scripts/sync_generated_artifacts.py --force' and commit"
+            exit 1
+          fi
 
   claude-preservation:
     needs: decide
