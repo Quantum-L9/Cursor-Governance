@@ -1,10 +1,10 @@
 [project]
 name = "cursor-governance"
-version = "4.0.0"
+version = "4.0.2"
 description = "L9 Governance — rules, skills, commands, and activation automation for Quantum-L9 coding workspaces"
 readme = "README.md"
 requires-python = ">=3.12"
-license = { text = "Proprietary" }
+license = "LicenseRef-Proprietary"
 authors = [{ name = "Igor Beylin" }]
 
 # Derived from actual imports in ops/graphiti/*.py and workflows/dags/*.py — not
@@ -25,6 +25,8 @@ dependencies = [
     # ops/secrets/broker_identity.py verifies ES256 session assertions against the
     # issuer JWKS. Explicit rather than adding PyJWT: the broker checks exactly the
     # claims the capability contract names, and pins alg itself.
+    # 2026-12-22: the broker and broker_identity.py are removed (ops/secrets/RETIRED.md).
+    # The pin stays for ops/ci_parity/defense_pack_trust.py.
     "cryptography>=42,<51",
     # Canonical memory control plane (ops/config/memory-binding.json).
     # v3.0.1: exact pin of the published wheel. The lock hash is
@@ -259,8 +261,18 @@ pythonpath = [
 addopts = "--import-mode=importlib --ignore=workflows/dags/test_pipeline_dag.py --ignore=skills/l9-cli-optimization/scripts/self_test.py --ignore=skills/l9-plan/scripts/self_test.py --ignore=skills/l9-repository-renovation/scripts/self_test.py --ignore=skills/l9-structured-reasoning/scripts/self_test.py --ignore=skills/l9-intelligence-harvest/scripts/self_test.py"
 
 [build-system]
-requires = ["setuptools>=68"]
+# >=77: `project.license` is an SPDX expression (PEP 639), which setuptools
+# understands from v77.0.0.
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
+
+# Core's release engine (.l9/release.json, adapter python-uv) builds one sdist
+# and one wheel for each release. The repository is not an importable package
+# ([tool.uv] package = false), so the distribution declares no packages.
+# Without this, setuptools' flat-layout auto-discovery refuses the many top-level
+# directories, and the 4.0.0 build failed (l9-repo-template run 50977947523).
+[tool.setuptools]
+packages = []
 
 # Cursor Pyright / basedpyright. This clone's `.cursor-commands` symlink points at
 # the full ~/.cursor-governance tree; without include/exclude the language server

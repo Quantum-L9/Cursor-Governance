@@ -7,13 +7,20 @@ Wiring only. Every trust decision is made by the LSP's own
 key to the LSP's trust registry, and calls those commands.
 
 1. The newest ``defense-v*`` tag of ``Quantum-L9/l9-ci-debt-intelligence``
-   (public) by semantic version, over plain git and release-asset HTTPS. The
-   GitHub API is not used: a hosted session's API access is limited to the
-   repositories attached to it, and this one usually is not.
+   (public) by semantic version, on a channel this machine follows, over plain
+   git and release-asset HTTPS. The channel is the one the publisher wrote in
+   the release's ``publication-manifest.json`` (``experimental``, ``shadow`` or
+   ``stable``). A machine follows ``stable``; hosted Claude Code follows all
+   three, so a new pack is proven there before it reaches any other machine.
+   ``L9_DEFENSE_PACK_CHANNELS`` (comma separated) overrides both. The GitHub API is
+   not used: a hosted session's API access is limited to the repositories
+   attached to it, and this one usually is not.
 2. The key ``L9_DEFENSE_PACK_PUBLIC_KEY_PEM``, bound in process through
    ``ops/secrets/capability_bind.py`` and never printed. It is bound only when
    there is a pack to install.
 3. ``install-pack``, ``activate-pack``, then ``active-pack`` as the check.
+4. The organization's telemetry policy, while that pack is the active one
+   (``lsp_telemetry.py``): what the pack prevents is reported back.
 
 Fail-open: with no published pack, or on any failure, the LSP keeps the pack it
 had (or its packaged SDK baseline rules) and one line says so. A release this
@@ -22,6 +29,7 @@ module already activated is not activated again, so an operator's
 
     defense_pack.py ensure [--if-stale]   provision now; prints one line
     defense_pack.py start                 print the last result, refresh detached
+    defense_pack.py deliver               send the LSP's queued events now
 
 State root: ``L9_DEBT_LSP_STATE_ROOT`` when set, otherwise the LSP's own
 default. The native plugin and the edit-time lane get the same one.
@@ -30,6 +38,7 @@ default. The native plugin and the edit-time lane get the same one.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import fcntl
 import json
 import os
@@ -48,6 +57,7 @@ for _path in (HERE, GOV / "ops" / "secrets"):
     if str(_path) not in sys.path:
         sys.path.insert(0, str(_path))
 
+import lsp_telemetry  # noqa: E402
 import manifest  # noqa: E402
 
 TOOL = "l9-debt-lsp-check"
@@ -60,6 +70,16 @@ MANIFEST_ASSET = "publication-manifest.json"
 RECORD = "defense-pack.json"
 STALE_AFTER = 6 * 3600
 TIMEOUT = 60
+CHANNELS_ENV = "L9_DEFENSE_PACK_CHANNELS"
+#: The publisher's channels (l9-ci-debt-intelligence publish-defense-pack.yml).
+CHANNELS = ("experimental", "shadow", "stable")
+DEFAULT_CHANNELS = ("stable",)
+#: Hosted Claude Code (founder decision, 2026-12-23). Its containers are
+#: discarded after a session, and a pack's rules show a note without blocking.
+HOSTED_CHANNELS = CHANNELS
+#: Releases read, newest first, before giving up on finding one on a followed
+#: channel. Bounds the manifest downloads of one refresh.
+MAX_CANDIDATES = 5
 _TAG = re.compile(
     r"defense-v(?P<core>\d+\.\d+\.\d+)(?:-(?P<pre>[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?"
 )
@@ -86,9 +106,27 @@ def version_key(tag: str) -> tuple[Any, ...] | None:
     return (core, 0, pre)
 
 
-def newest_tag(tags: list[str]) -> str | None:
+def newest_first(tags: list[str]) -> list[str]:
     known = [tag for tag in tags if version_key(tag) is not None]
-    return max(known, key=lambda tag: version_key(tag) or ()) if known else None
+    return sorted(known, key=lambda tag: version_key(tag) or (), reverse=True)
+
+
+def newest_tag(tags: list[str]) -> str | None:
+    ordered = newest_first(tags)
+    return ordered[0] if ordered else None
+
+
+def accepted_channels(env: Mapping[str, str]) -> tuple[str, ...]:
+    """The channels this machine follows; an unknown name is a fault, not a wildcard."""
+    raw = env.get(CHANNELS_ENV, "")
+    names = tuple(dict.fromkeys(part.strip() for part in raw.split(",") if part.strip()))
+    if not names:
+        hosted = env.get("CLAUDE_CODE_REMOTE") == "true"
+        return HOSTED_CHANNELS if hosted else DEFAULT_CHANNELS
+    unknown = sorted(name for name in names if name not in CHANNELS)
+    if unknown:
+        raise PackUnavailable(f"{CHANNELS_ENV} names an unknown channel: {', '.join(unknown)}")
+    return names
 
 
 def published_tags() -> list[str]:
@@ -249,34 +287,82 @@ def lsp_env(loaded: manifest.Manifest, env: Mapping[str, str] | None = None) -> 
 
 
 def _provision(lsp: Lsp, previous: Mapping[str, Any], env: Mapping[str, str]) -> dict[str, Any]:
-    tag = newest_tag(published_tags())
+    tags = newest_first(published_tags())
     active = lsp.active_pack()
-    if tag is None:
+    if not tags:
         return {"status": "none_published", "active_pack": active}
+    channels = accepted_channels(env)
     same_root = previous.get("state_root") == str(lsp.state_root)
     done = str(previous.get("pack_id") or "")
-    if same_root and previous.get("tag") == tag and done and lsp.installed(done):
-        status = "active" if active == done else "held"
-        return {"status": status, "tag": tag, "pack_id": done, "active_pack": active}
     with tempfile.TemporaryDirectory(prefix="l9-defense-pack-") as tmp:
-        published = Path(tmp) / MANIFEST_ASSET
-        download(tag, MANIFEST_ASSET, published)
-        try:
-            document = json.loads(published.read_text(encoding="utf-8"))
-            name, pack_id = str(document["archive_name"]), str(document["pack_id"])
-        except (OSError, ValueError, KeyError, TypeError) as exc:
-            raise PackUnavailable(f"{tag}: {MANIFEST_ASSET} is malformed") from exc
-        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._+-]*\.tar\.gz", name):
-            raise PackUnavailable(f"{tag}: refusing archive name in {MANIFEST_ASSET}")
-        archive = Path(tmp) / name
-        download(tag, name, archive)
-        lsp.trust(publisher_key(env))
-        lsp.contracts("install-pack", "--manifest", str(published), "--archive", str(archive))
-    lsp.contracts("activate-pack", "--pack-id", pack_id)
-    active = lsp.active_pack()
-    if active != pack_id:
-        raise PackUnavailable(f"{tag}: active-pack does not report the activated pack")
-    return {"status": "active", "tag": tag, "pack_id": pack_id, "active_pack": active}
+        for index, tag in enumerate(tags[:MAX_CANDIDATES]):
+            followed = previous.get("channel") in channels
+            if (
+                same_root
+                and previous.get("tag") == tag
+                and followed
+                and done
+                and lsp.installed(done)
+            ):
+                status = "active" if active == done else "held"
+                return {
+                    "status": status,
+                    "tag": tag,
+                    "pack_id": done,
+                    "channel": previous["channel"],
+                    "active_pack": active,
+                }
+            published = Path(tmp) / str(index) / MANIFEST_ASSET
+            published.parent.mkdir()
+            download(tag, MANIFEST_ASSET, published)
+            try:
+                document = json.loads(published.read_text(encoding="utf-8"))
+                name, pack_id = str(document["archive_name"]), str(document["pack_id"])
+                channel = document.get("channel")
+            except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+                raise PackUnavailable(f"{tag}: {MANIFEST_ASSET} is malformed") from exc
+            if channel not in channels:
+                # Another channel's release, or one that names no channel: not
+                # for this machine. An older release may be.
+                continue
+            if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._+-]*\.tar\.gz", name):
+                raise PackUnavailable(f"{tag}: refusing archive name in {MANIFEST_ASSET}")
+            archive = published.parent / name
+            download(tag, name, archive)
+            lsp.trust(publisher_key(env))
+            lsp.contracts("install-pack", "--manifest", str(published), "--archive", str(archive))
+            lsp.contracts("activate-pack", "--pack-id", pack_id)
+            active = lsp.active_pack()
+            if active != pack_id:
+                raise PackUnavailable(f"{tag}: active-pack does not report the activated pack")
+            return {
+                "status": "active",
+                "tag": tag,
+                "pack_id": pack_id,
+                "channel": channel,
+                "active_pack": active,
+                # A pack was just installed, perhaps into an emptied state
+                # root: what was applied for the previous one no longer counts.
+                "telemetry": None,
+            }
+    return {
+        "status": "none_on_channel",
+        "channels": list(channels),
+        "newest_tag": tags[0],
+        "active_pack": active,
+    }
+
+
+def _reconcile_telemetry(lsp: Lsp, record: dict[str, Any]) -> None:
+    """Consent follows the pack; a fault here never changes the pack's result."""
+    try:
+        applied = lsp_telemetry.reconcile(lsp, record)
+    except (PackUnavailable, OSError, ValueError) as exc:
+        reason = str(exc) if isinstance(exc, PackUnavailable) else type(exc).__name__
+        record["telemetry_fault"] = reason
+        return
+    if applied is not None:
+        record["telemetry"] = applied
 
 
 def ensure(
@@ -297,13 +383,16 @@ def ensure(
         if if_stale and not stale(previous, source):
             return previous
         record: dict[str, Any] = {
-            k: previous[k] for k in ("state_root", "tag", "pack_id") if k in previous
+            k: previous[k]
+            for k in ("state_root", "tag", "pack_id", "channel", "telemetry")
+            if k in previous
         }
         try:
             lsp = Lsp(client, source)
             if record.get("state_root") != str(lsp.state_root):
                 record = {"state_root": str(lsp.state_root)}
             record.update(_provision(lsp, previous, source))
+            _reconcile_telemetry(lsp, record)
         except (PackUnavailable, OSError) as exc:
             reason = str(exc) if isinstance(exc, PackUnavailable) else type(exc).__name__
             record.update(status="unavailable", reason=reason)
@@ -312,11 +401,17 @@ def ensure(
     return record
 
 
+def _describe_telemetry(record: Mapping[str, Any]) -> str:
+    if record.get("telemetry_fault"):
+        return f"; WARN telemetry policy not applied: {record['telemetry_fault']}"
+    return "; what it flags is reported to CI intelligence" if lsp_telemetry.granted(record) else ""
+
+
 def describe(record: Mapping[str, Any]) -> str:
     status = record.get("status")
     pack = f"{record.get('tag')} ({str(record.get('pack_id'))[:17]})"
     if status == "active":
-        return f"defense-pack: {pack} active"
+        return f"defense-pack: {pack} active" + _describe_telemetry(record)
     if status == "held":
         return f"defense-pack: {pack} was deactivated on this machine; left as is"
     if status == "none_published":
@@ -324,18 +419,30 @@ def describe(record: Mapping[str, Any]) -> str:
         return "defense-pack: none published yet; " + (
             f"{str(kept)[:17]} stays active" if kept else "the LSP runs its SDK baseline rules only"
         )
+    if status == "none_on_channel":
+        kept = record.get("active_pack")
+        followed = ", ".join(str(name) for name in record.get("channels") or [])
+        return (
+            f"defense-pack: none published on {followed} "
+            f"(newest release {record.get('newest_tag')} is on another channel); "
+            + (
+                f"{str(kept)[:17]} stays active"
+                if kept
+                else "the LSP runs its SDK baseline rules only"
+            )
+        )
     if status == "unavailable":
         return f"defense-pack: WARN not provisioned: {record.get('reason')}; continuing without it"
     return "defense-pack: not checked yet"
 
 
-def start(loaded: manifest.Manifest) -> None:
-    """Refresh in a detached worker, so no session or edit ever waits on it."""
+def _detach(loaded: manifest.Manifest, log_name: str, *args: str) -> None:
+    """Run one of this file's commands detached, so no session or edit waits on it."""
     if loaded.resolve(TOOL) is None:
         return
-    with (loaded.install_root / "defense-pack.log").open("w") as log:
+    with (loaded.install_root / log_name).open("w") as log:
         subprocess.Popen(
-            [sys.executable, str(HERE / "defense_pack.py"), "ensure", "--if-stale"],
+            [sys.executable, str(HERE / "defense_pack.py"), *args],
             stdin=subprocess.DEVNULL,
             stdout=log,
             stderr=log,
@@ -343,11 +450,34 @@ def start(loaded: manifest.Manifest) -> None:
         )
 
 
+def start(loaded: manifest.Manifest) -> None:
+    """Refresh the pack in a detached worker."""
+    _detach(loaded, "defense-pack.log", "ensure", "--if-stale")
+
+
+def start_delivery(loaded: manifest.Manifest) -> None:
+    """Send the LSP's queued events in a detached worker, when it is time to look."""
+    with contextlib.suppress(OSError):
+        if lsp_telemetry.due(loaded, read_record(loaded)):
+            _detach(loaded, "lsp-telemetry.log", "deliver")
+
+
+def deliver(loaded: manifest.Manifest) -> dict[str, Any]:
+    """Send one batch of the LSP's queued events; returns the record."""
+    record = read_record(loaded)
+    client, root = loaded.resolve(TOOL), record.get("state_root")
+    if client is None or not root or not lsp_telemetry.granted(record):
+        return {"status": "off"}
+    lsp = Lsp(client, {STATE_ROOT_ENV: str(root)})
+    return lsp_telemetry.deliver(lsp, loaded)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("ensure").add_argument("--if-stale", action="store_true")
     commands.add_parser("start")
+    commands.add_parser("deliver")
     args = parser.parse_args(argv)
     if manifest.disabled():
         return 0
@@ -355,10 +485,17 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "ensure":
         print(describe(ensure(if_stale=args.if_stale, loaded=loaded)))
         return 0
+    if args.command == "deliver":
+        print(f"lsp-telemetry: {deliver(loaded)['status']}")
+        return 0
     record = read_record(loaded)
     print(describe(record))
     if stale(record):
         start(loaded)
+    fault = lsp_telemetry.describe(lsp_telemetry.read_record(loaded))
+    if fault and lsp_telemetry.granted(record):
+        print(fault)
+    start_delivery(loaded)
     return 0
 
 

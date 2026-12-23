@@ -3,10 +3,9 @@
 These are the regression barrier for the capability architecture. They assert
 *negative* security properties — that a secret cannot be obtained.
 
-The capability-broker experiment never shipped. Broker-side tests live with the
-archived implementation under ops/secrets/_archived/capability-broker/tests/
-and are not collected. Live tests prove the model-facing plane still refuses
-secrets and reports UNAVAILABLE.
+The capability-broker experiment never shipped and its implementation is removed
+(reports/legacy-retirement/retirement-receipt.json). These tests prove the
+model-facing plane still refuses secrets.
 
 No network and no real credentials.
 """
@@ -15,7 +14,6 @@ from __future__ import annotations
 
 import importlib
 import json
-import os
 import re
 import subprocess
 import sys
@@ -29,7 +27,6 @@ if str(SECRETS_DIR) not in sys.path:
     sys.path.insert(0, str(SECRETS_DIR))
 
 cb = importlib.import_module("capability_bind")
-import capability_client as cc  # noqa: E402
 import surface_trust  # noqa: E402
 import validate_capability_contract as vcc  # noqa: E402
 from capability_registry import load_registry  # noqa: E402
@@ -105,20 +102,6 @@ def test_value_path_is_guarded_against_direct_import() -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_client_exposes_no_secret_returning_api() -> None:
-    for forbidden in ("get_secret", "resolve_secret", "export_secret", "secret_value", "hydrate"):
-        assert not hasattr(cc, forbidden), f"capability_client exposes {forbidden}"
-    assert not hasattr(cc.CapabilityClient, "get_secret")
-
-
-def test_retired_broker_stub_serves_no_secret_route() -> None:
-    """Live capability_broker.py is a refuse stub, not a server."""
-    source = (SECRETS_DIR / "capability_broker.py").read_text(encoding="utf-8")
-    assert "never shipped" in source
-    for route in ("/secret/", "/resolve-secret", "/print-secret", "/export"):
-        assert f'self.path == "{route}"' not in source
-
-
 def test_capability_registry_declares_no_secret_values() -> None:
     registry = load_registry()
     raw = (SECRETS_DIR / "capabilities.yaml").read_text(encoding="utf-8")
@@ -151,33 +134,6 @@ def test_repository_scoped_params_are_not_caller_supplied() -> None:
 # ---------------------------------------------------------------------------
 # §18 — failure semantics: an outage is never a pass
 # ---------------------------------------------------------------------------
-
-
-def test_retired_broker_is_unavailable_and_never_enabled() -> None:
-    env = {"L9_GOVERNANCE_SURFACE": "claude-code", "CLAUDECODE": "1"}
-    client = cc.CapabilityClient(env=env)
-    status = client.status("sonar.read_issues")
-    assert status.status == cc.UNAVAILABLE
-    assert status.status != cc.ENABLED
-    assert "retired" in status.detail
-
-
-def test_required_capability_check_is_nonzero_when_not_enabled() -> None:
-    result = subprocess.run(  # noqa: S603
-        [
-            sys.executable,
-            str(SECRETS_DIR / "capability_client.py"),
-            "--check",
-            "--require",
-            "sonar.read_issues",
-        ],
-        capture_output=True,
-        text=True,
-        cwd=REPO_ROOT,
-        timeout=120,
-        env={**os.environ, "L9_CAPABILITY_BROKER_URL": ""},
-    )
-    assert result.returncode == 1
 
 
 def test_advisory_capabilities_declare_degrade_semantics() -> None:

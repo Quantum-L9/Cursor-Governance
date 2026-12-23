@@ -61,6 +61,13 @@ REQUIRED_LOCK_KEYS = ("python", "pip", "ruff", "mypy", "pytest", "pre-commit")
 EXCLUDED_TOOLS = {
     "biome": "not a Python distribution; Core installs it from install-biome's checksum lock"
 }
+# Debian packages added to the Python base: commands GitHub's runner carries and
+# repositories' make phases call. Without one, a release trial (skill
+# l9-release-publication) fails a phase that passes in the real release. python3
+# is for scripts run with only /usr/bin on PATH: the image's own Python is in
+# /usr/local/bin and stays the one PATH finds first.
+SYSTEM_PACKAGES = ("curl", "gh", "git", "jq", "make", "nodejs", "procps", "python3")
+PACKAGES_LABEL = "org.l9.system-packages"
 
 # Trust-bundle discovery order: the variables a hosted session exports for its
 # TLS-intercepting proxy. Nothing is assumed about where the file lives.
@@ -158,7 +165,7 @@ def render_dockerfile(
     lines = [
         f"FROM {base_image}",
         "RUN apt-get update \\",
-        " && apt-get install -y --no-install-recommends git make \\",
+        f" && apt-get install -y --no-install-recommends {' '.join(SYSTEM_PACKAGES)} \\",
         " && rm -rf /var/lib/apt/lists/*",
         f"RUN {ca_mount}--mount=type=bind,source=requirements-consumer-ci.txt,"
         "target=/tmp/l9/requirements.txt \\",
@@ -176,7 +183,7 @@ def render_dockerfile(
         ]
     lines.append(
         f'LABEL org.l9.core-repo="{CORE_REPO}" org.l9.core-sha="{core_sha}" '
-        f'org.l9.base-image="{base_image}"'
+        f'org.l9.base-image="{base_image}" {PACKAGES_LABEL}="{" ".join(SYSTEM_PACKAGES)}"'
     )
     return "\n".join(lines) + "\n"
 
@@ -539,6 +546,23 @@ def image_id(ref: str) -> str | None:
     return proc.stdout.strip() if proc.returncode == 0 else None
 
 
+def image_label(ref: str, name: str) -> str:
+    """The image's label, empty when it has none under that name."""
+    query = f'{{{{index .Config.Labels "{name}"}}}}'
+    return run(["docker", "image", "inspect", "--format", query, ref], timeout=20).stdout.strip()
+
+
+def current_image(tag: str) -> str | None:
+    """The image under ``tag``, unless it was built with other system packages.
+
+    The tag names only the Core commit, so an older image would keep being reused.
+    """
+    built = image_id(tag)
+    if built and image_label(built, PACKAGES_LABEL) == " ".join(SYSTEM_PACKAGES):
+        return built
+    return None
+
+
 def build_image(
     tag: str,
     core_sha: str,
@@ -618,7 +642,7 @@ def ensure(core_ref: str, with_semgrep: bool) -> dict:
     STATE_DIR.mkdir(parents=True, exist_ok=True)
     with (STATE_DIR / "lock").open("w") as handle:
         fcntl.flock(handle, fcntl.LOCK_EX)
-        receipt = {
+        receipt: dict = {
             "schema": RECEIPT_SCHEMA,
             "started_at": now(),
             "core_repo": CORE_REPO,
@@ -634,7 +658,7 @@ def ensure(core_ref: str, with_semgrep: bool) -> dict:
             runner = ensure_runner()
             ca = session_ca()
             tag = image_tag(core_sha, with_semgrep)
-            built = image_id(tag) or build_image(
+            built = current_image(tag) or build_image(
                 tag, core_sha, lock, requirements, with_semgrep=with_semgrep, ca=ca
             )
             observed = probe_versions(built)
@@ -648,16 +672,7 @@ def ensure(core_ref: str, with_semgrep: bool) -> dict:
                 toolchain_lock_sha256=hashlib.sha256(lock_text.encode()).hexdigest(),
                 image_tag=tag,
                 image_id=built,
-                base_image=run(
-                    [
-                        "docker",
-                        "image",
-                        "inspect",
-                        "--format",
-                        '{{index .Config.Labels "org.l9.base-image"}}',
-                        built,
-                    ]
-                ).stdout.strip(),
+                base_image=image_label(built, "org.l9.base-image"),
                 with_semgrep=with_semgrep,
                 excluded_tools=EXCLUDED_TOOLS,
                 observed_versions=observed,

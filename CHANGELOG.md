@@ -5,6 +5,38 @@ All notable changes to this repo are documented here. Format loosely follows
 file existed (2026-07-19) are not reconstructed — see `git log` for that
 history instead of trusting a backfilled entry here.
 
+## [4.0.2] - 2026-12-23
+
+### Fixed
+- **The C2 deployment contract declares its persistent-volume directory**
+  (`/srv/l9/data/cursor-governance/scratch`) owned by uid/gid 10001, through
+  l9-deploy's ADR-0014 host prerequisites. Docker had created it owned by root,
+  so the v4.0.1 container exited 1 with "L9_CONTAINER_SCRATCH is not a writable
+  directory" and the startup probe failed (l9-deploy Deploy Dispatch
+  51056984557).
+
+### Removed
+- **The Command Center application, its two MCP tools, its page routes and its
+  `command-center` volume** leave the governance service (#2319); the Command
+  Center is its own hosted service, and agents read it there (#2314, #2317).
+  Scratch is the deployment's only persistent volume.
+
+### Changed
+- The hosted Claude Code CI Debt LSP follows every defense-pack channel and
+  reports what its pack flags (#2307, #2315, #2320); ci-debt-lsp binding 1.3.1
+  (#2318). The release front door reports its own run's result (#2313).
+- Retired legacy configuration, wiring, archives, the direct Graphiti provider
+  residue and the capability broker (#2301, #2302, #2303, #2305, #2309, #2312).
+- See `git log v4.0.1..v4.0.2` for every commit.
+
+## [4.0.1] - 2026-12-22
+
+### Fixed
+- **The governance MCP image runs as numeric `USER 10001:10001`** (#2296), the
+  uid its `useradd` creates. The C2 deploy of v4.0.0 (l9-deploy run
+  51022289937) refused the named user `l9`, because a non-root deployment
+  profile needs a uid it can verify. No other change since `v4.0.0`.
+
 ## [4.0.0] - 2026-12-21
 
 Version `3.2.0` was prepared on 2026-12-18 but never tagged; the operator
@@ -71,6 +103,16 @@ governance MCP image deploys through l9-deploy, to C2 (`.l9/deployment.yaml`).
   closed against their fixing PRs in the CG-RELEASE-READINESS triage.
 
 ## [Unreleased]
+
+### Removed
+- **Eleven retired archive directories (571 files, 1.45 MB)**
+  (CG-ARCHIVE-RETIREMENT-01): 13 skill packs under `skills/_archived/`, all of
+  `commands/_archived/`, and the Suite-6 archives under `foundation/`,
+  `environment/`, `telemetry/`, `rules/`, `workflows/`, `learning/failures/`,
+  `ops/scripts/` and `skills/l9-audit-plans/scripts/`. This supersedes the
+  earlier "corpus stays (TODO C2)" note for
+  `foundation/security/_archived/`: those hash sidecars are deleted. Record
+  and recovery revision: `reports/archive-retirement/retirement-receipt.json`.
 
 ### Fixed
 - **Manus session start now binds its machine prerequisites (adapter):** the

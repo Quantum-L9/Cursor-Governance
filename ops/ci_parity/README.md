@@ -33,6 +33,8 @@ context. It never blocks. Cursor never invokes any of it.
 | `expect_fail_fixtures.json` | Consumer-repository data for `fixtures.py`: fixture roots and per-file rule ids |
 | `run.py` | `--file PATH...`: the fast lanes on edited files |
 | `lsp_plugin.py` | `ensure [--check]`: the native L9 LSP plugin on local Claude terminals (below) |
+| `defense_pack.py` | `ensure`, `start`, `deliver`: the LSP's defense pack, and sending back what it flags (below) |
+| `lsp_telemetry.py` | When the LSP may report, and when its queue is sent; called by `defense_pack.py` |
 | `sonar_status.py` | Read-only SonarCloud PR quality gate + issues (never a scanner run) |
 | `lanes/yamllint.yaml` | yamllint config for the lane |
 
@@ -95,6 +97,16 @@ verifies the signature, checksums and compatibility; nothing here does.
   (`session_deps_cloud.sh`, detached), `lsp_plugin.py ensure` on local
   terminals, and the `l9-debt-lsp` lane when the last check is over six hours
   old (detached, so it serves the next edit).
+- **Channel.** A release is on the channel its `publication-manifest.json`
+  names: `experimental`, `shadow` or `stable`. A machine follows `stable`.
+  Hosted Claude Code (`CLAUDE_CODE_REMOTE=true`) follows all three (founder
+  decision, 2026-12-23), so a new pack is proven there first.
+  `L9_DEFENSE_PACK_CHANNELS` overrides both, comma separated (for example
+  `stable`). The newest release on a followed channel is
+  installed, reading at most five releases newest first; a newer release on
+  another channel is passed over and one line says so. An unknown channel name
+  is reported as a fault and nothing is installed. Retirements do not reach a
+  machine yet: the publisher's retirement ledger has no published location.
 - **One state root.** `L9_DEBT_LSP_STATE_ROOT` when set, otherwise the LSP's own
   default. The lane and the plugin's `.lsp.json` both receive it.
 - **Fail-open.** No published pack, no network, an unbound key or a refused pack
@@ -105,6 +117,38 @@ verifies the signature, checksums and compatibility; nothing here does.
   session's API access covers only the repositories attached to it.
 
 The last result is `~/.local/share/l9-ci-parity/defense-pack.json`.
+
+## Reporting what the pack flags (`lsp_telemetry.py`)
+
+A pack is only worth keeping if what it catches is counted. The LSP can queue an
+event for each diagnostic it shows and send the queue to CI intelligence; this
+step decides when, and the LSP does the rest. Founder decision D4 of
+CI-INTELLIGENCE-LOOP-CONVERGENCE-01 (2026-12-22): organization-controlled, on
+every surface where this package installs the LSP.
+
+- **Only with a published pack.** `ops/config/ci-debt-lsp-telemetry-policy.json`
+  is applied (`telemetry-policy-apply`) while the active pack is the one
+  `defense_pack.py` installed from a release, and withdrawn after a rollback or
+  a deactivation. The server reports what it shows with or without a pack, and
+  an event naming no published pack can never become an outcome: it would only
+  pollute an append-only corpus. Until a pack is published, nothing is
+  configured and nothing is queued.
+- **What leaves the machine.** Pack, rule and finding ids, an installation and a
+  session pseudonym. Never source, paths, repository names or a developer's
+  identity: the LSP refuses to queue an event that carries them.
+- **Sending.** A detached worker (`defense_pack.py deliver`) sends one batch,
+  after an edit the LSP checked or at session start, at most once every two
+  minutes. The bearer `L9_INTELLIGENCE_INGRESS_TOKEN` reaches only that command,
+  through `ops/secrets/capability_exec.py`. While it is unbound nothing is sent
+  and the events stay queued. A failed delivery prints one `WARN` line at the
+  next session start (`lsp-telemetry.json` holds the last result).
+- **Turning it off.** For everyone: set `mode` to `disabled` and `consent` to
+  `organization_disabled` in the policy file. On one machine: apply your own
+  policy with `l9-debt-lsp-contracts telemetry-policy-apply`; it stands until
+  the organization's policy or the installed pack changes.
+- **Limit.** Cursor has no install path for the LSP here. A machine where a
+  local Claude terminal provisioned it shares one state root with Cursor's
+  extension, and so one policy; a machine that runs only Cursor is not covered.
 
 ## Native plugin on local terminals (`lsp_plugin.py`)
 

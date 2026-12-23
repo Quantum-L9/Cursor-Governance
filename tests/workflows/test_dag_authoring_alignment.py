@@ -30,12 +30,9 @@ from validate_session_dag_source import validate as validate_session  # noqa: E4
 DAG_AUTHORING_SOURCE = REPO_ROOT / "workflows" / "dags" / "dag_authoring_dag.py"
 DISCOVERY_BOUNDARY = REPO_ROOT / "workflows" / "dags" / "__init__.py"
 PACKAGE_INIT = REPO_ROOT / "workflows" / "__init__.py"
-# The `/dag-authoring` wrapper was retired to `commands/_archived/` when the
-# skill became the live surface (`skills/l9-dag-authoring/`); it is absent from
-# `commands/COMMANDS_MANIFEST.yaml`, the enabled-command SSOT. The trigger-shape
-# invariant below still applies to the archived wrapper, so pin it there rather
-# than at the path the retirement removed.
-COMMAND = REPO_ROOT / "commands" / "_archived" / "dag-authoring.md"
+# The `/dag-authoring` wrapper is retired and deleted (2026-12-22); the skill
+# (`skills/l9-dag-authoring/`) is the live surface. The trigger-shape validator
+# is still exercised below against a synthetic command file.
 
 
 # --------------------------------------------------------------------------
@@ -277,12 +274,6 @@ def test_discovery_boundary_still_registers_every_session_dag():
 # --------------------------------------------------------------------------
 # Command binding stays a thin trigger
 # --------------------------------------------------------------------------
-
-
-def test_command_trigger_uses_canonical_path():
-    result = validate_command(COMMAND, "dag-authoring-v1")
-    assert result["status"] == "PASS", result["errors"]
-    assert result["line_count"] <= 80
 
 
 def test_command_trigger_rejects_stale_cursor_commands_path(tmp_path):

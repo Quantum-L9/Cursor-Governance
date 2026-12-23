@@ -21,7 +21,6 @@ TOOL_MODULES = (
     "validate_artifact",
     "commands",
     "diff",
-    "command_center",
 )
 
 _ADAPTER_DIR = Path(__file__).resolve().parent.parent

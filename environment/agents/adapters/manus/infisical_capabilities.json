@@ -5,7 +5,7 @@
     "generator": "render_infisical_capabilities.py",
     "source": "ops/secrets/capabilities.yaml",
     "source_schema_version": "1.0.0",
-    "source_sha256": "40522cd6a0c3fd80e5fe631a80ac977c2e0ee809d72731470a2a0989d29e9b30",
+    "source_sha256": "285584c418a0306fb880dd781882ee680ab1113f13ba347ab81456375dec7e04",
     "surface": "manus",
     "trust_class": "model-controlled",
     "renderer_module": "capability_source.py"

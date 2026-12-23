@@ -102,7 +102,7 @@ tiers:
   - skill: l9-bounded-autonomy
     reason: parallel Tasks and background PR-poll under an explicit authorization packet — high blast radius, explicit only
   - skill: l9-release-publication
-    reason: releases an L9 repository through Core's release runner via make release — checks the runner preconditions (current registry member, .l9/release.json, merged to main), passes a mandatory DRY_RUN=1 trial in a Python 3.12 container, then DISPATCH=1 and verifies the tag and Release, routing a non-enrolled or receipt-gated repository to its own workflow; never tags or creates a Release itself; irreversible, so explicit only, hint_allowed so a release prompt surfaces Read/attach; disable-model-invocation
+    reason: releases an L9 repository through Core's release runner via make release and proves it runs on the host it declares — checks the preconditions (enrolled by .l9/release.json, merged to main, the declared host), passes a mandatory DRY_RUN=1 trial in a Python 3.12 container, then DISPATCH=1, verifies the tag and Release and reads the deploy with DEPLOY_RESULT, routing a non-enrolled or receipt-gated repository to its own workflow; never tags, creates a Release or runs a host command itself; irreversible, so explicit only, hint_allowed so a release or deploy prompt surfaces Read/attach; disable-model-invocation
   - skill: l9-memory-consumer-rebind
     reason: pins a consumer onto one published memory release and publishes that pin through make pr — high blast radius, explicit only, hint_allowed so a matching rebind prompt surfaces Read/attach; hydrate, host deploy, retag, and live MCP cutover stay out
   - skill: l9-e2e-blocker-resolution
@@ -146,8 +146,6 @@ tiers:
   - skill: l9-strategic-plan
     reason: 'UNTRIAGED — auto-registered by sync_generated_artifacts as the safe default when this pack appeared on disk with no tier. No one has decided whether it should be auto_invoke. Resolve via l9-wire-into-repo (Skill targets): give it a real reason here, or move it to tiers.auto_invoke.'
   do_not_migrate_to_skills:
-  - item: commands/_archived/violation.md
-    reason: violation handling belongs in always-applied rules or hooks, not optional skill context
   - item: commands/mem.md
     reason: memory plumbing belongs in MCP/client workflow documentation, not a model-selected skill
   - item: commands/start-session.md
@@ -156,34 +154,10 @@ tiers:
     reason: repo-specific Emma wiring; omit from GlobalCommands
   - item: commands/workflow executors/
     reason: obsolete duplicate executor folder; prefer Cursor-native skill instructions and optional skill-local scripts only when needed
-  - item: commands/_archived/dora/
-    reason: retired DORA command corpus; excluded from live command discovery and never auto-reactivated
-  - item: skills/_archived/l9-pr-analysis/
-    reason: superseded by skills/l9-pr-remediation/; archived out of live skills/ discovery — never auto-invoke or reconcile
-  - item: skills/_archived/l9-pr-remediation-deprecated/
-    reason: superseded by skills/l9-pr-remediation/; archived out of live skills/ discovery — never auto-invoke or reconcile
-  - item: skills/_archived/l9-update-command/
-    reason: superseded by skills/l9-dag-authoring/ (COMMAND_BIND operation); archived out of live skills/ discovery — never auto-invoke or reconcile
-  - item: skills/_archived/l9-inspect/
-    reason: Skill wrapper retired; the capability runs from workflows/dags/inspect_dag.py via /inspect — archived out of live skills/ discovery, never auto-invoke or reconcile
-  - item: skills/_archived/l9-harvest-pipeline/
-    reason: Skill wrapper retired; the capability runs from workflows/dags/harvest_deploy_dag.py and workflows/use_harvest_executor.py via /harvest and /use-harvest — archived out of live skills/ discovery, never auto-invoke or reconcile
-  - item: skills/_archived/l9-plan-audit/
-    reason: superseded by skills/l9-pipeline-audit/; archived out of live skills/ discovery — never auto-invoke or reconcile
-  - item: skills/_archived/l9-governance-wiring/
-    reason: superseded by skills/l9-wire-into-repo/ for generic repository wiring; specialized governance operations belong to their narrower owners (skills/l9-governance-symlinks/ for workspace binding) — archived out of live skills/ discovery, never auto-invoke or reconcile
-  - item: skills/_archived/l9-wire-skill-into-repo/
-    reason: superseded by skills/l9-wire-into-repo/; archived out of live skills/ discovery — never auto-invoke or reconcile
   - item: skills/_archived/l9-pe-campaign-activate/
     reason: superseded as the campaign front door by make campaign (PROGRAM_EXECUTION_REGISTERED_STAGE_V1) and l9-plan's campaign-source.v2 renderer (PROGRAM_EXECUTION_PLANNER_V1); its scripts remain Program Execution's compile library, read by path from environment/program-execution/scripts/run_campaign.py — archived out of live skills/ discovery, never auto-invoke or reconcile
   - item: skills/_archived/l9-pe-nuggets/
     reason: Program Execution nugget extraction is a library of the registered campaign runner (read by path from run_campaign.py), not a skill; archived out of live skills/ discovery — never auto-invoke or reconcile
-  - item: skills/_archived/l9-setting-up-ci/
-    reason: CI bootstrap procedure predates consumer-owned l9-lint-test.yml; archived out of live skills/ discovery — never auto-invoke or reconcile. No successor skill.
-  - item: skills/_archived/l9-ci-ops/
-    reason: PlasticOS ci.yml and make push triage retired; archived out of live skills/ discovery — never auto-invoke or reconcile. No successor skill.
-  - item: skills/_archived/l9-cli-optimization/
-    reason: explicit-only latent-capability pack archived without extraction to l9-tools; never auto-invoke or reconcile. No successor skill.
 reasoning_routing:
   purpose: Which l9-structured-reasoning reference applies to which task class.
   sources:
@@ -530,6 +504,9 @@ claude_routing:
     negative_signals:
     - release l9-graphiti-memory
     - release of l9-graphiti-memory
+    - deploy l9-graphiti-memory
+    - redeploy l9-graphiti-memory
+    - ship l9-graphiti-memory
     - memory consumer rebind
     - published memory wheel
     - pin l9-graphite-memory release
@@ -574,7 +551,15 @@ claude_routing:
     negative_signals:
     - release notes
     - changelog draft
-    - deploy the release
+    - kubernetes
+    - odoo
+    - odoo.sh
+    - ib-odoo_19
+    - plasticos
+    - vercel
+    - who may deploy
+    - who can deploy
+    - roll back the
     - rebind memory release
     - npm publish
     - release the lock
@@ -590,6 +575,161 @@ claude_routing:
     - investigate
     - red
     - ci
+    supporting: []
+  - id: release_and_deploy
+    primary: l9-release-publication
+    signal_weight: 8
+    priority: 1
+    hint_allowed: true
+    required_any:
+    - and deploy it
+    positive_signals:
+    - release
+    - releasing
+    negative_signals:
+    - release notes
+    - changelog draft
+    - kubernetes
+    - odoo
+    - odoo.sh
+    - ib-odoo_19
+    - plasticos
+    - vercel
+    - who may deploy
+    - who can deploy
+    - adr
+    - root cause
+    - security audit
+    - production incident
+    - postmortem
+    - roll back the
+    - rebind memory release
+    - npm publish
+    - release the lock
+    - release the phase lock
+    - phase lock
+    - l4 release
+    - release job
+    - release workflow
+    - release run failed
+    - failed
+    - failing
+    - debug
+    - investigate
+    - red
+    - ci
+    - do not deploy
+    - don't deploy
+    - dont deploy
+    supporting: []
+  - id: release_deploy
+    primary: l9-release-publication
+    signal_weight: 8
+    priority: -1
+    hint_allowed: true
+    required_any:
+    - to c1
+    - to c2
+    - on c1
+    - on c2
+    - to production
+    - running in production
+    - live in production
+    - redeploy
+    - and deploy it
+    positive_signals:
+    - deploy
+    - redeploy
+    - ship
+    - running on c1
+    - running on c2
+    - running in production
+    - live on c1
+    - live on c2
+    - live in production
+    negative_signals:
+    - release notes
+    - changelog draft
+    - kubernetes
+    - odoo
+    - odoo.sh
+    - ib-odoo_19
+    - plasticos
+    - vercel
+    - who may deploy
+    - who can deploy
+    - adr
+    - root cause
+    - security audit
+    - production incident
+    - postmortem
+    - roll back the
+    - rebind memory release
+    - npm publish
+    - release the lock
+    - release the phase lock
+    - phase lock
+    - l4 release
+    - release job
+    - release workflow
+    - release run failed
+    - failed
+    - failing
+    - debug
+    - investigate
+    - red
+    - ci
+    - do not deploy
+    - don't deploy
+    - dont deploy
+    supporting: []
+  - id: release_deployed
+    primary: l9-release-publication
+    signal_weight: 8
+    priority: -1
+    hint_allowed: true
+    required_any:
+    - to c1
+    - to c2
+    - on c1
+    - on c2
+    positive_signals:
+    - deployed
+    negative_signals:
+    - release notes
+    - changelog draft
+    - kubernetes
+    - odoo
+    - odoo.sh
+    - ib-odoo_19
+    - plasticos
+    - vercel
+    - who may deploy
+    - who can deploy
+    - adr
+    - root cause
+    - security audit
+    - production incident
+    - postmortem
+    - roll back the
+    - rebind memory release
+    - npm publish
+    - release the lock
+    - release the phase lock
+    - phase lock
+    - l4 release
+    - release job
+    - release workflow
+    - release run failed
+    - failed
+    - failing
+    - debug
+    - investigate
+    - red
+    - ci
+    - do not deploy
+    - don't deploy
+    - dont deploy
     supporting: []
   - id: memory_consumer_rebind
     primary: l9-memory-consumer-rebind

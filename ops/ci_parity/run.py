@@ -41,6 +41,8 @@ import manifest  # noqa: E402
 
 YAMLLINT_CONFIG = HERE / "lanes" / "yamllint.yaml"
 FILE_MODE_TIMEOUT = 8
+#: A lane may declare its own budget (`timeout:` in tools.yaml) when its tool
+#: cannot answer inside FILE_MODE_TIMEOUT; it must stay below the hook's own.
 #: Findings printed per edit; the hook's context stays short.
 PRINT_CAP = 20
 
@@ -94,6 +96,16 @@ def _run(
         timeout=ctx.timeout,
         check=False,
     )
+
+
+def lane_timeout(lane: manifest.Lane, default: int) -> int:
+    """The lane's declared budget in seconds, else ``default``."""
+    value = lane.extra.get("timeout")
+    if value is None:
+        return default
+    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+        raise ValueError(f"lane {lane.name}: timeout must be a positive integer")
+    return value
 
 
 class WeightedSemaphore:
@@ -191,6 +203,8 @@ def _lane_l9_debt_lsp(
         ctx,
         defense_pack.lsp_env(ctx.loaded),
     )
+    # The server spooled what it just showed; a detached worker sends it.
+    defense_pack.start_delivery(ctx.loaded)
     found, notices = fnd.parse_l9_debt_lsp(proc.stdout, ctx.scan_dir, files)
     ctx.notices.extend(f"{lane.name}: {notice}" for notice in notices)
     return found
@@ -313,7 +327,8 @@ def run_lane(ctx: Context, lane: manifest.Lane, sem: WeightedSemaphore) -> dict[
             notice=f"{lane.name}: delivered natively by the {native} plugin",
         )
         return record
-    ctx = replace(ctx, notices=[])  # per lane: lanes run concurrently
+    # per lane: lanes run concurrently, each inside its own budget
+    ctx = replace(ctx, notices=[], timeout=lane_timeout(lane, ctx.timeout))
     weight = sem.acquire(lane.weight)
     try:
         found = LANES[lane.name](ctx, lane, binary, files)

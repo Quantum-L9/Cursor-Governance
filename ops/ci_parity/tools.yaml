@@ -212,6 +212,11 @@ lanes:
     # installed (Claude Code gives each extension to one server). Cursor never
     # runs this observer; it uses the extension.
     skip_when_native: l9-debt-lsp
+    # The headless client starts the real server, then Semgrep, per edit: about
+    # 6 s cold in a hosted container, past FILE_MODE_TIMEOUT (8 s) once the
+    # other lanes share the CPU, so every edit reported "timed out" and no
+    # diagnosis reached the agent. Its own budget stays under the hook's.
+    timeout: 15
   # Retired 2026-12-03 (docs/decisions/ADR-0057-ci-parity-retired-from-pr-path.md):
   # codeql, semgrep-l9, semgrep-pro and osv-scanner. CodeQL and Semgrep run in Core's
   # nightly sink; Semgrep also runs on changed files in the make pr security

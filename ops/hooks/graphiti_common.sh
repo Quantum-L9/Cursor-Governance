@@ -71,14 +71,3 @@ graphiti_state_file() {
   local dir="${L9_MEMORY_SESSION_STATE_DIR:-$HOME/.cursor/l9-memory-session-state}"
   echo "$dir/${conv}.json"
 }
-
-# Deprecated 2026-08-06: memory-bank scaffolding removed from session hooks.
-# Resume SSOT is the canonical memory control plane. Kept as a no-op so
-# leftover callers cannot reintroduce T0 silently.
-graphiti_scaffold_memory_bank() {
-  if [ -z "${GRAPHITI_SCAFFOLD_MEMORY_BANK_WARNED:-}" ]; then
-    echo "WARN: graphiti_scaffold_memory_bank is deprecated (no-op); memory-bank removed from session hooks" >&2
-    export GRAPHITI_SCAFFOLD_MEMORY_BANK_WARNED=1
-  fi
-  return 0
-}

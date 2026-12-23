@@ -13,7 +13,6 @@ from __future__ import annotations
 
 import argparse
 import hmac
-import importlib
 import importlib.util
 import json
 import os
@@ -92,13 +91,6 @@ DENIED_PARTS = {".git", ".venv", "__pycache__", "ops/secrets", "ops/vendor"}
 READABLE_SUFFIXES = {".json", ".md", ".mdc", ".py", ".sh", ".toml", ".txt", ".yaml", ".yml"}
 
 
-#: Tools that return operational intelligence. Without a bearer token they are
-#: refused unless the operator opts in on a loopback bind (ADR-0062 amendment).
-COMMAND_CENTER_TOOLS = frozenset({"command_center_status", "command_center_read"})
-COMMAND_CENTER_LOCAL_OPT_IN = "L9_COMMAND_CENTER_LOCAL_UNAUTHENTICATED"
-LOOPBACK_HOSTS = frozenset({"127.0.0.1", "::1", "localhost"})
-
-
 class ToolInputError(ValueError):
     """A caller supplied invalid tool input."""
 
@@ -153,7 +145,6 @@ class GovernanceMcpService:
         bootstrap_enabled: bool = False,
         bootstrap_apply_enabled: bool = False,
         memory_lifecycle_enabled: bool = False,
-        command_center_enabled: bool = False,
     ) -> None:
         self.governance_root = governance_root.resolve()
         if not (self.governance_root / "CANONICAL_LAW.md").is_file():
@@ -162,10 +153,6 @@ class GovernanceMcpService:
         self.bootstrap_enabled = bootstrap_enabled
         self.bootstrap_apply_enabled = bootstrap_apply_enabled
         self.memory_lifecycle_enabled = memory_lifecycle_enabled
-        # Command center intelligence is served only behind a bearer token, or on
-        # loopback under the explicit local opt-in (fail closed; see
-        # GovernanceMcpHttpServer and COMMAND_CENTER_LOCAL_OPT_IN).
-        self.command_center_enabled = command_center_enabled
         self._tool_context = RuntimeContext(
             self.governance_root,
             self.adapter_root,
@@ -732,11 +719,6 @@ class GovernanceMcpService:
                 return _text_content(self.memory_lifecycle_start(arguments))
             if name == "memory_lifecycle_close":
                 return _text_content(self.memory_lifecycle_close(arguments))
-            if name in COMMAND_CENTER_TOOLS and not self.command_center_enabled:
-                raise ToolInputError(
-                    f"{name} requires a bearer-protected MCP deployment "
-                    f"(or {COMMAND_CENTER_LOCAL_OPT_IN}=1 on a loopback bind)"
-                )
             spec = self.tool_registry.get(name)
             if spec is not None:
                 result = spec.handler(self._tool_context, arguments)
@@ -815,44 +797,7 @@ class GovernanceMcpRequestHandler(BaseHTTPRequestHandler):
                 HTTPStatus.OK, {"status": "ok", "server": SERVER_NAME, "version": SERVER_VERSION}
             )
             return
-        dashboard = self.server.dashboard()
-        if dashboard is not None and path in dashboard.ROUTES:
-            self._serve_dashboard(dashboard)
-            return
         self._send_json(HTTPStatus.NOT_FOUND, {"error": "not found"})
-
-    def _serve_dashboard(self, dashboard: Any) -> None:
-        """The command center dashboard on the MCP port (single-container C2 shape).
-
-        Served only where the command center tools are (bearer-protected, or the
-        loopback opt-in), and only to a request carrying the token as Bearer or as
-        the Basic-auth password. It reads the published snapshot; it never collects.
-        """
-        if not self.server.service.command_center_enabled:
-            self._send_json(HTTPStatus.NOT_FOUND, {"error": "not found"})
-            return
-        if not dashboard.authorized(
-            self.headers.get("Authorization", ""), self.server.bearer_token
-        ):
-            body = json.dumps({"error": "authentication required"}).encode("utf-8")
-            self.send_response(HTTPStatus.UNAUTHORIZED)
-            self.send_header("WWW-Authenticate", dashboard.REALM)
-            self.send_header("Content-Type", "application/json; charset=utf-8")
-            self.send_header("Content-Length", str(len(body)))
-            self.send_header("Cache-Control", "no-store")
-            self.end_headers()
-            self.wfile.write(body)
-            return
-        status, body, content_type = dashboard.route(self.path)
-        self.send_response(status)
-        self.send_header("Content-Type", content_type)
-        self.send_header("Content-Length", str(len(body)))
-        self.send_header("Content-Security-Policy", dashboard.CSP)
-        self.send_header("X-Content-Type-Options", "nosniff")
-        self.send_header("Referrer-Policy", "no-referrer")
-        self.send_header("Cache-Control", "no-store")
-        self.end_headers()
-        self.wfile.write(body)
 
     def do_POST(self) -> None:  # noqa: N802
         if urlparse(self.path).path != "/mcp":
@@ -942,23 +887,8 @@ class GovernanceMcpHttpServer(ThreadingHTTPServer):
         super().__init__(server_address, GovernanceMcpRequestHandler)
         self.service = service
         self.bearer_token = bearer_token
-        if bearer_token or (
-            os.environ.get(COMMAND_CENTER_LOCAL_OPT_IN) == "1"
-            and str(server_address[0]) in LOOPBACK_HOSTS
-        ):
-            service.command_center_enabled = True
         self._sessions: dict[str, None] = {}
         self._sessions_lock = Lock()
-
-    def dashboard(self) -> Any:
-        """``ops.command_center.server`` from the governance root, or None if absent."""
-        root = str(self.service.governance_root)
-        if root not in sys.path:
-            sys.path.insert(0, root)
-        try:
-            return importlib.import_module("ops.command_center.server")
-        except ImportError:
-            return None
 
     def open_session(self) -> str:
         """Issue a session id for one ``initialize``; the oldest is dropped past the bound."""

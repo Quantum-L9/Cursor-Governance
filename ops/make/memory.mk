@@ -1,5 +1,4 @@
 L9_TARGETS += \
-	graphiti-health \
 	memory-binding \
 	memory-readiness \
 	memory-egress-check \
@@ -9,9 +8,6 @@ L9_TARGETS += \
 # ---------------------------------------------------------------------------
 # Memory control plane
 # ---------------------------------------------------------------------------
-# Compatibility alias. The retired provider client is absent from current
-# main; readiness is the canonical R0..R9 memory health signal.
-graphiti-health: memory-readiness
 memory-binding:
 	PYTHONPATH="$(CURDIR)" \
 		$(PYTHON) -m ops.memory.diagnostics \

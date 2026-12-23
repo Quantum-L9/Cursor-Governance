@@ -25,6 +25,36 @@ ssot_is_machine_local_keep() {
   return 1
 }
 
+# Historical chat transcripts, session caches and learning output that main stops
+# tracking (CG-HISTORICAL-INTELLIGENCE-RETIREMENT-01). Git deletes a clean
+# tracked file from the worktree when the catch-up target no longer tracks it,
+# so /ff copies these aside first and writes them back. One path per line.
+ssot_untracked_history_paths() {
+  cat <<'PATHS'
+intelligence/context-memory/sessions/2026-02-10-20.json
+intelligence/context-memory/sessions/2026-02-15-15.json
+intelligence/context-memory/sessions/2026-02-15-18.json
+intelligence/context-memory/sessions/2026-03-01-14.json
+intelligence/context-memory/sessions/2026-03-16-14.json
+intelligence/context-memory/sessions/2026-03-16-15.json
+intelligence/context-memory/sessions/2026-03-26-16.json
+intelligence/context-memory/sessions/2026-03-26-19.json
+intelligence/context-memory/sessions/2026-03-27-00.json
+intelligence/context-memory/sessions/2026-04-07-09.json
+intelligence/context-memory/sessions/index.json
+intelligence/meta-learning/meta-learning-log.md
+learning/failures/formal_lessons_pending.json
+learning/failures/lessons_review_log.jsonl
+learning/failures/reasoning_insights.md
+workflows/Dags-Harvest/DAG-Harvest-1.md
+workflows/Dags-Harvest/DAG-Harvest-2.md
+workflows/Dags-Harvest/DAG-Harvest-3.md
+workflows/Dags-Harvest/DAG-Harvest-4.md
+workflows/Dags-Harvest/DAG-Harvest-5.md
+workflows/Dags-Harvest/DAG-Harvest-6-MAKE DAGS.md
+PATHS
+}
+
 # Carry keep-list from a just-moved bak (or any donor) onto dest.
 # .venv is moved (do not duplicate). Secret files are copied (bak keeps a copy).
 # Dest wins if the path already exists. Never prints file contents.

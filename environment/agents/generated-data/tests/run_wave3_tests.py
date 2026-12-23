@@ -10,9 +10,25 @@ from typing import Any
 TEST_FILE = Path(__file__).resolve()
 BASE = TEST_FILE.parents[1]
 
+#: (directory, discover pattern) pairs this runner executes. Root pytest ignores
+#: this whole tree, so a test file no entry names runs nowhere: Core's nightly
+#: receipt counted 38 such tests as undeclared missing (run 51031810112). The
+#: top-level file is matched by name so discover does not re-run the directories.
+#: tests/ops/scripts/test_wave3_runner_coverage.py fails on an unnamed file.
+SUITES: list[tuple[Path, str]] = [
+    (BASE / "tests" / "conformance", "test_*.py"),
+    (BASE / "tests" / "routing", "test_*.py"),
+    (BASE / "tests" / "negative", "test_*.py"),
+    (BASE / "tests" / "golden", "test_*.py"),
+    (BASE / "tests" / "instantiation", "test_*.py"),
+    (BASE / "tests" / "integration", "test_*.py"),
+    (BASE / "tests", "test_ingest_memory_candidate.py"),
+]
+
 
 def run_suite(
     directory: Path,
+    pattern: str = "test_*.py",
 ) -> dict[str, Any]:
     command = [
         sys.executable,
@@ -22,7 +38,7 @@ def run_suite(
         "-s",
         str(directory),
         "-p",
-        "test_*.py",
+        pattern,
         "-v",
     ]
     completed = subprocess.run(
@@ -48,13 +64,7 @@ def main() -> int:
         action="store_true",
     )
     args = parser.parse_args()
-    suites = [
-        BASE / "tests" / "conformance",
-        BASE / "tests" / "routing",
-        BASE / "tests" / "negative",
-        BASE / "tests" / "golden",
-    ]
-    results = [run_suite(directory) for directory in suites]
+    results = [run_suite(directory, pattern) for directory, pattern in SUITES]
     if args.json:
         print(
             json.dumps(

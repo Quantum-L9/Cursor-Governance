@@ -42,8 +42,8 @@ keeps it out of production configuration.
 ## Capability broker (retired)
 
 The capability-broker experiment never shipped. Credential-bearing MCP servers
-that pointed at `${L9_CAPABILITY_BROKER_URL}/mcp` are removed. Archived docs
-and code: `ops/secrets/_archived/capability-broker/`.
+that pointed at `${L9_CAPABILITY_BROKER_URL}/mcp` are removed, and so is the broker
+implementation (`ops/secrets/RETIRED.md`).
 
 Do not paste `SONAR_TOKEN`, `SEMGREP_APP_TOKEN`, `INFISICAL_CLIENT_SECRET`, or
 any memory credential into a model-controlled environment to work around that.

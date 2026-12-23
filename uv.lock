@@ -521,7 +521,7 @@ wheels = [
 
 [[package]]
 name = "cursor-governance"
-version = "4.0.0"
+version = "4.0.2"
 source = { virtual = "." }
 dependencies = [
     { name = "constellation-node-sdk" },
