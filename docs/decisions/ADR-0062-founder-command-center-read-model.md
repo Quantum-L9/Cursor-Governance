@@ -183,3 +183,22 @@ The read-model and non-authority rules (items 1–3, 5 and 7) are unchanged.
 
 The residual gap "hosted deployment" above is now the go-live steps in the
 ADR-0061 amendment.
+
+## Amendment (2026-12-22) — the application moved to its own service
+
+Founder direction, COMMAND-CENTER-EVICTION-01: Cursor-Governance governs agents. It is
+not the application server for what agents consume.
+
+- **Owner.** `Quantum-L9/l9-command-center` owns the collector, the snapshots, the page,
+  the read API, the two agent tools and their release. This supersedes decision 1 and
+  the 2026-12-20 amendment above. The truth rules carried over unchanged; that
+  repository's ADR-0001 records them.
+- **Agents.** `command_center_status` and `command_center_read` are served at
+  `https://command-center.quantumaipartners.com/mcp` with the same names and arguments.
+  Cursor and Claude Code connect through the `l9-command-center` bridge
+  (`ops/secrets/vault-mcp-bridges.json`), so a governance MCP outage does not affect them.
+- **What stays here.** One read-only client, `ops/command_center_client.py`, behind
+  `make cc-status`, `cc-read` and `cc-export`, and the bridge entry.
+- **What left.** `ops/command_center/`, its schema and tests, the governance MCP's two
+  tools and page routes, and the governance container's collector, snapshot volume and
+  settings. Measurements: `docs/command-center/eviction-measurements.md`.

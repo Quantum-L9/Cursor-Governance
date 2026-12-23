@@ -144,10 +144,6 @@ def partition_ledger_rels(workspace: Path, rels: list[str]) -> tuple[list[str], 
     return present, absent
 
 
-def existing_ledger_rels(workspace: Path, rels: list[str]) -> list[str]:
-    return partition_ledger_rels(workspace, rels)[0]
-
-
 def _nul_joined(rels: list[str]) -> str:
     return "".join(f"{rel}\0" for rel in rels)
 

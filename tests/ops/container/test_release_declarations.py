@@ -103,18 +103,25 @@ def test_a_non_root_profile_runs_the_image_as_the_numeric_uid_it_creates() -> No
     assert uid == created.group(1), f"USER uid {uid} is not the created uid"
 
 
-def test_the_command_center_state_and_scratch_are_persistent_volumes() -> None:
+def test_scratch_is_the_only_persistent_volume() -> None:
     profile = _profile()
     environment = profile["runtime"]["environment"]
     mounts = {v["name"]: v["mount_path"] for v in profile["storage"]["persistent_volumes"]}
-    assert mounts["command-center"] == environment["L9_COMMAND_CENTER_STATE"]
-    assert mounts["scratch"] == environment["L9_CONTAINER_SCRATCH"]
+    assert mounts == {"scratch": environment["L9_CONTAINER_SCRATCH"]}
     dockerfile = (REPOSITORY / "Dockerfile").read_text(encoding="utf-8")
     for path in mounts.values():
         assert path in dockerfile, path  # the image creates each mount point for user l9
     # A cold start re-derives every historical admission; the budget must cover it.
     startup = profile["health"]["startup"]
     assert startup["attempts"] * startup["interval_seconds"] >= 240
+
+
+def test_the_command_center_application_left_this_release() -> None:
+    """Quantum-L9/l9-command-center owns the collector, the page and the snapshots."""
+    entrypoint = ENTRYPOINT.read_text(encoding="utf-8").lower()
+    assert "command_center" not in entrypoint and "command-center" not in entrypoint
+    assert not any("COMMAND_CENTER" in name for name in _profile()["runtime"]["environment"])
+    assert not (REPOSITORY / "ops" / "command_center").exists()
 
 
 def test_the_image_takes_its_authority_revision_from_the_tree_lock() -> None:

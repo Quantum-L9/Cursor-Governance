@@ -26,7 +26,7 @@ Decision: `ESCALATE_TO_BOUNDED_LLM`. Nearest capability token: `governance` on `
 | `l9-governance-symlinks` | No. Symlink wiring. |
 | `l9-incident-response` | No. Production SEV triage and postmortems. |
 | `l9-chat-extraction` | No. It sends a lesson to memory. This pack does not. |
-| `commands/_archived/violation.md` | Not live. The slash command stays archived. |
-| `skills/_archived/l9-governance-wiring` | Not live. Its replacements do not record a violation. |
+| `commands/violation.md` | Retired and deleted. The slash command does not return. |
+| `l9-governance-wiring` | Retired and deleted. Its replacements do not record a violation. |
 
 No live skill owns "record a governance breach and keep the brief in one pack".

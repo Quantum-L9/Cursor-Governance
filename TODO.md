@@ -46,7 +46,6 @@ Roadmap: `docs/roadmap/planner/02-meta-planner-and-operator-alignment-v2.md`. Ea
 - [ ] Promote `ops/ui-operator/cartridges/vercel-project-settings-stub.yaml` to a filled v1 cartridge after approval.
 - [ ] `intelligence/reasoning/reasoning-snapshot-generator.py` — keep, needs a fix.
 - [ ] `intelligence/reasoning/cursor-native-reasoning.md` — compare with `l9-structured-reasoning` before editing or deleting.
-- [ ] `workflows/Dags-Harvest/DAG-Harvest-5.md` — startup references, verify.
 - [ ] Markdownlint MD024: duplicate `### Diagnose` / `### Converge` in `skills/l9-issue-remediation/SKILL.md` and `skills/l9-pr-remediation/SKILL.md`. MD029 step 7 in `commands/l9-issue-remediation.md`. Same pattern in both packs' `references/`.
 - [ ] mypy, advisory since 2026-07-28: `workflows/gmp_executor.py`, `workflows/dags/inspect_dag.py`, `workflows/harvest_deploy.py`, `workflows/nodes/{validate,report}.py`, `workflows/state.py` reducer redefinition.
 - [ ] `tools.validation.validate_external_code` — deferred gap.

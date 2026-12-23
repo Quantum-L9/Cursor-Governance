@@ -464,6 +464,8 @@
       "mcp__claude_ai_L9-Memory__write_agent",
       "mcp__context7__resolve-library-id",
       "mcp__context7__query-docs",
+      "mcp__l9-command-center__command_center_status",
+      "mcp__l9-command-center__command_center_read",
       "mcp__plugin_context7_context7__resolve-library-id",
       "mcp__plugin_context7_context7__query-docs"
     ],
@@ -500,7 +502,6 @@
     "L9_AUTONOMY_AUTHORITY": "A4_CAMPAIGN_BOUNDED_EXTERNAL_WRITE",
     "L9_AUTONOMY_MATURITY": "M4_ASSURANCE_GOVERNED",
     "L9_AUTONOMY_PROFILE": "pr-convergence",
-    "L9_AUTONOMY_REMEDIATION_SKILL": "l9-pr-remediation",
     "L9_AUTONOMY_MAX_PARALLEL": "480",
     "L9_AUTONOMY_MAX_MUTATION_LANES": "128",
     "L9_AUTONOMY_STATE_DIR": "~/.l9/autonomy",

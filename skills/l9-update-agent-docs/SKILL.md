@@ -74,6 +74,11 @@ Machine authority:
 - `ops/config/root-file-protection.json` remains the canonical mutation-protection contract. Repo Docs reads and resolves its rule at runtime; it must not copy `additive_only` or other guard semantics into a second authority.
 - `l9-intelligence-harvest` owns semantic discovery and qualification. The compiler consumes canonical `harvest.json`; it never copies Harvest reasoning or mutates the donor through Harvest.
 - `l9-update-agent-docs` owns the root `filetree.md` inventory (`scripts/doc_filetree.py`) and README compilation (`scripts/generate_module_readmes.py` over `readme_model.py`, `source_facts.py`, `readme_evidence.py`, `readme_renderers.py`, `readme_quality.py`). `filetree.md` is generated or refreshed first and is the sole automatic README membership authority. It does not call an LLM, execute source, or import the donor repo. `readme-pipeline-v1` remains an optional sequencer that calls the repo re-export.
+- `l9-semantic-compiler-engine` owns every root document listed in `.l9/repo-contracts.json`
+  `compiled_documents`. This skill checks each listed digest (`scripts/compiled_docs.py`), fails
+  the receipt on a mismatch, and never writes, refreshes or `--full`-recompiles a listed
+  document. To change one, edit its declared source and run `l9-semantic-compiler repo-contracts`.
+  A repository without that list is unaffected.
 - `l9-architecture-decision-records` owns ADR authoring.
 - `l9-update-agent-docs` owns deterministic ADR-catalog compilation and routes
   active record defects to `l9-architecture-decision-records`; it never writes,

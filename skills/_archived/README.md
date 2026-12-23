@@ -22,17 +22,14 @@ under their own lifecycle contract.
 
 ## Contents
 
-| Pack | Superseded by |
+| Pack | Why it is still here |
 |---|---|
-| `l9-governance-wiring/` | `skills/l9-wire-into-repo/` (generic wiring); `skills/l9-governance-symlinks/` (workspace binding) |
-| `l9-harvest-pipeline/` | Skill wrapper retired — `workflows/dags/harvest_deploy_dag.py` + `workflows/use_harvest_executor.py` via `/harvest`, `/use-harvest` |
-| `l9-inspect/` | Skill wrapper retired — `workflows/dags/inspect_dag.py` via `/inspect` |
-| `l9-plan-audit/` | `skills/l9-pipeline-audit/` |
-| `l9-pr-analysis/` | `skills/l9-pr-remediation/` |
-| `l9-pr-remediation-deprecated/` | `skills/l9-pr-remediation/` |
-| `l9-structured-reasoning-deprecated/` | `skills/l9-structured-reasoning/` |
-| `l9-update-command/` | `skills/l9-dag-authoring/` (COMMAND_BIND operation) |
-| `l9-wire-skill-into-repo/` | `skills/l9-wire-into-repo/` |
+| `l9-pe-campaign-activate/` | Program Execution's compile library, read by path from `environment/program-execution/scripts/run_campaign.py`. Not a skill. |
+| `l9-pe-nuggets/` | Program Execution nugget extraction, read by path from `run_campaign.py`. Not a skill. |
 
-Every directory under `skills/_archived/` must appear in this table. Rows are
-sourced from `AUTONOMY_MANIFEST.yaml` `do_not_migrate_to_skills`.
+Every directory under `skills/_archived/` must appear in this table.
+
+Thirteen retired packs were deleted on 2026-12-22 (CG-ARCHIVE-RETIREMENT-01).
+Their names, successors and recovery revision are in
+`reports/archive-retirement/retirement-receipt.json`. A newly retired pack may
+still be moved here first; delete it once nothing reads it.

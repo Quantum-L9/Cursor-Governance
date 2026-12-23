@@ -1,0 +1,118 @@
+schema: l9.repository-semantics/v1
+repository:
+  id: Quantum-L9/Cursor-Governance
+  name: Cursor-Governance
+  canonical_repository: Quantum-L9/Cursor-Governance
+  status: candidate
+identity:
+  repo: Quantum-L9/Cursor-Governance
+  class: l9.repository-class/l9@1
+  semantic_owner: Quantum-L9/Cursor-Governance
+product_binding:
+  product_ref: l9.cursor-governance
+  topology:
+    schema_ref: l9.product-topology/v1
+    source_path: product-topology.yaml
+    revision_ref: l9.cursor-governance.root/product-topology@0.1.0
+    digest: sha256:3113528ad6eeb8739c0372031b9a41f9d65042de90d2c29eb1c9f97f679ea295
+  exact_binding_required: true
+  stale_topology_binding_policy: fail_closed
+  rules:
+  - repository_spec_must_not_restate_product_semantics_as_independent_authority
+  - product_topology_remains_authoritative_for_product_meaning
+mission:
+  summary: Canonical governance source for Quantum-L9 coding agents, skills, rules, program execution and workspace
+    wiring.
+  repository_responsibility: Hold the operating plane that every governed coding workspace mounts, and narrow organization
+    law without copying it.
+ownership:
+  owns:
+  - agent_operating_rules
+  - skills_and_commands
+  - session_activation
+  - workspace_wiring
+  - publication_path
+  - program_execution
+  does_not_own:
+  - organization_semantics_and_policy
+  - canonical_identity
+  - conformance_semantics
+  - ci_execution_semantics
+  - durable_memory_authority
+  - semantic_compilation
+authority_order:
+- Quantum-L9/.github
+- CANONICAL_LAW.md
+- ops/autonomy/surface_profile.yaml
+- AGENTS.md
+- skills
+source_surfaces:
+  authoritative:
+    product:
+    - path: product-topology.yaml
+      semantic_role: product_contract
+      authority_source: product_semantic_owner
+    repository:
+    - path: repository-spec.yaml
+      semantic_role: repository_contract
+      authority_source: repository_owner
+    - path: workflow-spec.yaml
+      semantic_role: repository_workflow_contract
+    governance:
+    - path: CANONICAL_LAW.md
+      semantic_role: repository_constitution
+    - path: docs/agent-contract/operating-rules.yaml
+      semantic_role: compiled_operating_rules
+    - path: docs/agent-contract/README.md
+      semantic_role: compiled_document_prose
+    - path: docs/agent-contract/ARCHITECTURE.md
+      semantic_role: compiled_document_prose
+  derived:
+  - README.md
+  - AGENTS.md
+  - CLAUDE.md
+  - ARCHITECTURE.md
+  - llm.txt
+  rules: []
+repository_structure:
+  semantic_roots:
+  - rules/
+  - skills/
+  - commands/
+  implementation_roots:
+  - ops/
+  - environment/
+  validation_roots:
+  - tests/
+  fixture_roots: []
+  documentation_roots:
+  - docs/
+  generated_roots:
+  - generated/
+  rules: []
+commands:
+  validate: make validate
+  repository_execution:
+    contract: .l9/repo-workflow.json
+    facade: make-v2
+    facade_source: Quantum-L9/l9-ci-core tools/l9_repo reconcile
+    implementation: Repo.mk
+    phases:
+      setup: repo-setup
+      validate: repo-validate
+      check: repo-check
+      test-fast: repo-test-fast
+      test: repo-test
+projection_compilation: {}
+provenance:
+  semantic_owner: Quantum-L9/Cursor-Governance
+  repository: Quantum-L9/Cursor-Governance
+  source_repository: Quantum-L9/Cursor-Governance
+  source_revision: a1366ffe8385cafd6462fd2dea3d0a7c8d6364c7
+  current_revision: l9.cursor-governance.root/repository-spec@0.1.0
+unknowns:
+  material: []
+  non_material: []
+  policy:
+    material_unknowns_block_admission: true
+    unknowns_must_not_be_inferred: true

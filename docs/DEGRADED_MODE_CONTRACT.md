@@ -3,9 +3,9 @@
 **Findings:** mobile bootstrap audit B-09, B-10; capability-broker retirement 2026-08-29
 **Status:** in force on every model-controlled surface
 
-The capability-broker experiment **never shipped**. `capability_client.py`
-reports every registered capability `UNAVAILABLE`. That is not a
-misconfiguration and not an outage, and no environment field will change it.
+The capability-broker experiment **never shipped** and its implementation is
+removed. That is not a misconfiguration and not an outage, and no environment
+field will change it.
 This document says exactly what remains valid.
 
 ## <a id="hosted-surface-identity"></a>Why: the broker is gone, not waiting
@@ -25,7 +25,7 @@ Canonical memory is package-owned `l9-graphite-memory` (stdio MCP +
 not repaired by pasting `GRAPHITI_MCP_URL` or a bearer. Cursor on this machine
 does not hold a provider tunnel as the front door.
 
-Archived implementation: `ops/secrets/_archived/capability-broker/RETIRED.md`.
+Retirement record: `ops/secrets/RETIRED.md`.
 
 ## What IS valid
 

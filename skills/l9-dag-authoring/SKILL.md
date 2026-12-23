@@ -152,7 +152,7 @@ command was the required deliverable.
 
 This Skill absorbs the former `l9-update-command` capability for **thin
 command-to-graph binding** (`COMMAND_BIND`, reachable as `/dag-authoring
---bind-command`). That pack is archived under `skills/_archived/l9-update-command/`.
+--bind-command`). That pack is retired and deleted.
 It does not absorb the domain behavior of GMP, skill compilation, maintenance,
 verification, harvesting, or any other workflow that merely happens to use a graph.
 

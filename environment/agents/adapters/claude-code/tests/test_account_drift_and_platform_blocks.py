@@ -235,15 +235,15 @@ class NetworkPostureTests(unittest.TestCase):
 class PlatformBlockTests(unittest.TestCase):
     """Hosted Claude Code no longer probes the retired capability broker.
 
-    Identity/reachability classification for the retired broker lives under
-    ops/secrets/_archived/capability-broker/tests/. This adapter must not
-    re-introduce that probe as a SessionStart or install health check.
+    The broker implementation is removed (ops/secrets/RETIRED.md). This adapter
+    must not re-introduce a broker probe as a SessionStart or install health
+    check.
     """
 
     def test_session_start_does_not_invoke_probe_broker(self) -> None:
         src = (ADAPTER / "hooks" / "session_start_claude_governance.sh").read_text(encoding="utf-8")
         self.assertNotIn("probe_broker.py", src)
-        self.assertIn("capability_broker=retired", src)
+        self.assertNotIn("capability_broker", src)
 
     def test_install_does_not_probe_the_broker(self) -> None:
         src = (ADAPTER / "install.sh").read_text(encoding="utf-8")
