@@ -18,8 +18,10 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: supply-chain-${{ github.ref }}
-  cancel-in-progress: true
+  # Only a pull request supersedes its own run: after a merge, post-merge.yml may skip
+  # this check for the next push, which then does not prove the earlier one.
+  group: supply-chain-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read

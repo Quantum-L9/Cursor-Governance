@@ -184,8 +184,12 @@ def test_a_called_check_names_what_it_tested_and_cannot_cancel_another(name: str
     triggers = workflow[True]
     assert "workflow_call" in triggers and "pull_request" in triggers
     assert "push" not in triggers, "it would run twice on a merge"
-    group = workflow["concurrency"]["group"]
-    assert group.startswith(name), f"{group}: github.workflow is the caller's in a called workflow"
+    # github.workflow is the caller's in a called workflow, so the name is literal. And a
+    # later push never cancels an earlier one's check, which it may not run itself.
+    assert workflow["concurrency"] == {
+        "group": name + "-${{ github.event.pull_request.number || github.run_id }}",
+        "cancel-in-progress": "${{ github.event_name == 'pull_request' }}",
+    }
     steps = {s.get("name") for job in workflow["jobs"].values() for s in job["steps"]}
     assert reuse.NEVER_AT_MERGE[name] <= steps, "a step it excuses was renamed"
 
