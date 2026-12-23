@@ -1,6 +1,6 @@
 # Cursor governance rules manifest
 
-Generated: `2026-12-23T10:49:32Z`. Source: `rules/*.mdc`.
+Generated: `2026-12-23T11:30:47Z`. Source: `rules/*.mdc`.
 
 ## Counts
 
@@ -33,7 +33,7 @@ Generated: `2026-12-23T10:49:32Z`. Source: `rules/*.mdc`.
 | `22-context7-auto-invoke.mdc` | `l9.rule.22.context7.auto.invoke` | global | git | always | 91 | `8a089dbb14ea` |
 | `23-l9-skill-routing.mdc` | `l9.rule.skill-routing` | global | governance | always | 82 | `02847ef31093` |
 | `30-framework-react.mdc` | `l9.rule.30.framework.react` | global | typescript | agent_requested | 145 | `935829c0a8d1` |
-| `40-domain-autonomy.mdc` | `l9.rule.40.domain.autonomy` | global | security | agent_requested | 195 | `668b43b168d4` |
+| `40-domain-autonomy.mdc` | `l9.rule.40.domain.autonomy` | global | security | agent_requested | 195 | `f0bd617dbf3d` |
 | `41-graph-engine-architecture.mdc` | `l9.rule.41.graph.engine.architecture` | global | security | agent_requested | 104 | `db87e22cdb8a` |
 | `42-no-abandoned-work.mdc` | `l9.rule.42.no.abandoned.work` | global | git | always | 119 | `037b3e195576` |
 | `43-lang-postgresql.mdc` | `l9.rule.43.lang.postgresql` | global | security | agent_requested | 54 | `3a3ff21bfdec` |
@@ -79,7 +79,7 @@ Generated: `2026-12-23T10:49:32Z`. Source: `rules/*.mdc`.
 | `90-protected-core.mdc` | `l9.rule.90.protected.core` | global | governance | always | 106 | `0e67f1cc2c17` |
 | `91-existing-code-source-of-truth.mdc` | `l9.rule.91.existing.code.source.of.truth` | global | general | always | 70 | `5043e3374dca` |
 | `92-learned-lessons.mdc` | `l9.rule.learned.lessons` | global | general | always | 30 | `a90cefaa4b6d` |
-| `93-c1-server-protection.mdc` | `l9.rule.93.c1.server.protection` | global | git | always | 116 | `c263b6449b25` |
+| `93-c1-server-protection.mdc` | `l9.rule.93.c1.server.protection` | global | git | always | 119 | `c29d3e078300` |
 | `94-deployment-prohibition.mdc` | `l9.rule.94.deployment.prohibition` | global | deployment | always | 31 | `0a55b4b825a2` |
 | `95-test-fix-policy.mdc` | `l9.rule.testing.integrity` | global | testing | always | 57 | `cbf9a0e89a3d` |
 | `96-multi-agent-main-bound-execution.mdc` | `l9.rule.96.multi.agent.main.bound.execution` | global | git | always | 137 | `e9eba2c13f98` |

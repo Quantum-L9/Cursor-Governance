@@ -185,10 +185,10 @@ AUDIT PacketEnvelope with:
 CANONICAL_LAW §6.2.25. For a product that `Quantum-L9/l9-deploy` deploys, the operator's
 chat instruction naming the product and the host, once the agent has recorded it, is the
 confirmation and the approval asked for above. It covers safe repeats of the same
-release, unless the operator set a limit. The release trial is the dry run. When a deploy
-fails, l9-deploy puts the previous release back, or stops the new container when there
-was none. The recorded instruction says who approved and when, and l9-deploy's receipt
-what ran and when: together they are the audit record. Every other operation in this rule
-keeps its escalation.
+release, unless the operator set a limit. The release trial, or the receipt gate where
+the skill names one, is the dry run. When a deploy fails, l9-deploy puts the previous
+release back, or stops the new container when there was none. The recorded instruction
+says who approved and when, and l9-deploy's receipt what ran and when: together they are
+the audit record. Every other operation in this rule keeps its escalation.
 
 <!-- generated-from: rules/40-domain-autonomy.mdc; do-not-edit -->

@@ -1,8 +1,8 @@
 $schema: l9.cursor-rules-manifest/v2
-generated_utc: '2026-12-23T10:49:32Z'
+generated_utc: '2026-12-23T11:30:47Z'
 generator: ops/scripts/generate_rules_manifest.py
 rules_directory: rules
-source_tree_digest: sha256:f7f0ee0243afb9005b8edf419ea0affcd27afea312a9ba865203ce2dfa7e4e50
+source_tree_digest: sha256:ddee08710612d9a69fe71e0a4063a1ac723686f8bc6652920b869c7d3cf322c3
 summary:
   total_mdc_files: 68
   always_apply_true: 36
@@ -370,7 +370,7 @@ rules:
   first_heading: Autonomous Agent & Autonomy Domain Rules
   has_yaml_frontmatter: true
   line_count: 195
-  content_digest: sha256:668b43b168d4c5fbdd80ee8d1e81834fee21db0d7332c91dc6adc15f20b4ac0b
+  content_digest: sha256:f0bd617dbf3d5dc9a4c9dfdff071eb12a66ad3d35597bb429aa384b0709340e2
   authority: canonical_global
   context_cost: moderate
   deprecated: false
@@ -1452,8 +1452,8 @@ rules:
   globs: null
   first_heading: C1 Server Protection Rules
   has_yaml_frontmatter: true
-  line_count: 116
-  content_digest: sha256:c263b6449b2597bbce828130629dd9329b0b53a42497a3f1d1cee4e6bb962578
+  line_count: 119
+  content_digest: sha256:c29d3e0783005609c4d70bc1103e8bb5b9b3b51bba38ba98553d85d6e8a4d248
   authority: canonical_global
   context_cost: moderate
   deprecated: false
