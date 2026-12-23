@@ -72,7 +72,7 @@ DEPLOY_REPOSITORY = "Quantum-L9/l9-deploy"
 DEPLOY_WORKFLOW = "deploy-dispatch.yml"
 ROLLBACK_WORKFLOW = "rollback.yml"
 _HOST_JOBS = frozenset({"deploy", "rollback"})
-#: A rollback's title names the deploy run it undoes.
+#: Since Quantum-L9/l9-deploy#195 a rollback's title names the deploy run it undoes.
 _ROLLBACK_TITLE = re.compile(r"^rollback: deploy run (?P<run>\d+)\b")
 DEPLOY_CONTRACT = ".l9/deployment.yaml"
 DEPLOY_ENVIRONMENTS = ("production", "staging")
@@ -456,19 +456,24 @@ def _at(document: dict[str, Any], key: str) -> datetime:
     return at
 
 
+def _listed(path: str, key: str, **query: str) -> list[dict[str, Any]]:
+    """Everything GitHub lists at ``path``, at most a thousand items."""
+    found: list[dict[str, Any]] = []
+    for page in range(1, 11):
+        items = _items(_api(path, per_page="100", page=str(page), **query), key)
+        found += items
+        if len(items) < 100:
+            break
+    return found
+
+
 def _host_runs(workflow: str) -> list[dict[str, Any]]:
-    """The runs of one l9-deploy workflow, the last requested first (at most a thousand).
+    """The runs of one l9-deploy workflow, the last requested first.
 
     All of them are read because an old run that is started again keeps its old place.
     """
     path = f"repos/{DEPLOY_REPOSITORY}/actions/workflows/{workflow}/runs"
-    found: list[dict[str, Any]] = []
-    for page in range(1, 11):
-        runs = _items(_api(path, per_page="100", page=str(page)), "workflow_runs")
-        found += runs
-        if len(runs) < 100:
-            break
-    return found
+    return _listed(path, "workflow_runs")
 
 
 def _not_requested(
@@ -483,7 +488,7 @@ def _not_requested(
         if staged.get("status") != "completed":
             return EXIT_RUN_PENDING, f"its staging deploy is still running: {url}"
         if conclusion != "success":
-            return EXIT_RUN_FAILED, f"its staging deploy ended in {conclusion}: {url}"
+            return EXIT_RUN_FAILED, f"its staging run ended in {conclusion}: {url}"
         if datetime.now(UTC) - _at(staged, "updated_at") <= DEPLOY_REQUEST_GRACE:
             return EXIT_RUN_PENDING, f"its staging deploy passed, no promotion yet: {url}"
         return EXIT_RUN_FAILED, f"its staging deploy passed, but nothing promoted it: {url}"
@@ -507,7 +512,7 @@ def _not_requested(
         return (
             EXIT_RUN_FAILED,
             f"the tag's workflows are finished, and no {DEPLOY_REPOSITORY} run names it "
-            "(runs from before 2026-12-23 name no release)",
+            f"(runs from before {DEPLOY_REPOSITORY}#190 name no release)",
         )
     return EXIT_RUN_PENDING, "no deploy requested yet"
 
@@ -548,17 +553,28 @@ def deploy_receipt(run_id: Any) -> dict[str, Any] | None:
 
 
 def host_visit(run: dict[str, Any]) -> tuple[bool, dict[str, Any] | None]:
-    """Whether the last attempt of a finished run worked on a host, and the receipt it left.
+    """Whether a finished run worked on a host, and the receipt its last visit left.
 
-    An earlier attempt's receipt says nothing about the last one, so it is not returned.
+    Every attempt counts: a run that is started again and stops before its host job has
+    not undone what an earlier attempt did. The receipt of an earlier visit says nothing
+    about the last one, so it is not returned.
     """
     path = f"repos/{DEPLOY_REPOSITORY}/actions/runs/{run['id']}/jobs"
-    jobs = _items(_api(path, per_page="100"), "jobs")
-    job = next((job for job in jobs if job.get("name") in _HOST_JOBS), None)
-    if job is None or job.get("conclusion") == "skipped":
-        return False, None
+    jobs = _listed(path, "jobs", filter="all")
+    host_jobs = [job for job in jobs if job.get("name") in _HOST_JOBS]
+    visits = [
+        job
+        for job in host_jobs
+        if job.get("conclusion") != "skipped"
+        # Cancelled before a runner took it.
+        and (job.get("conclusion") != "cancelled" or job.get("steps"))
+    ]
+    if not visits:
+        # Jobs of other names only: nothing says that none of them worked on a host.
+        return bool(jobs) and not host_jobs, None
     receipt = deploy_receipt(run["id"])
-    if receipt is not None and _at(receipt, "completed_at") < _at(job, "started_at"):
+    last = max(_at(job, "started_at") for job in visits)
+    if receipt is not None and _at(receipt, "completed_at") < last:
         return True, None
     return True, receipt
 
@@ -621,7 +637,8 @@ def _receipt_verdict(
         problems.append("the receipt does not show the released image running")
     elif compared.get("status") not in {"PASS", "NOT_COMPARED"}:
         problems.append("the receipt does not show the version check")
-    configured = steps.get("configure", {})
+    # A repeated deploy checks the release its host already runs and configures nothing.
+    configured = steps.get("configure") or steps.get("already-promoted") or {}
     sites = _items(configured.get("variables") or {}, "l9_caddy_sites")
     names = ", ".join(str(site.get("hostname")) for site in sites)
     version = str(health.get("version") or "not reported")
@@ -660,7 +677,7 @@ def deploy_state(slug: str, tag: str, commit: str, environment: str) -> tuple[in
         run = own[0]
     url, conclusion = run["html_url"], run.get("conclusion")
     if receipt is None:
-        left = "left no receipt, so what its host runs is unknown"
+        left = "left no receipt to judge it by, so what its host runs is unknown"
         what = left if reached else "never reached the host"
         return EXIT_RUN_FAILED, f"it ended in {conclusion} and {what}: {url}"
     problems, facts = _receipt_verdict(receipt, commit, environment)

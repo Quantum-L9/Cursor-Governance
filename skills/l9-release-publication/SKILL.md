@@ -228,10 +228,12 @@ If `docker_sandbox.py ensure` fails, or Docker is unavailable on the surface, re
    - Read the version, the tag, the commit and each pending side effect.
    - Check the version authority, the monotonic version and the dated changelog
      section.
-   - "Nothing pending" means `main`'s version is already released. Prepare the next
-     version when `main` has changed since (Version authority and changelog), and
-     continue from its merge. Otherwise there is nothing to release: go to step 8 when
-     the operator asked for a deploy, or report that and stop.
+   - "Nothing pending" means `main`'s version is already released, or that its
+     publication stopped after the tag (Existing release and major-tag policy; step 7
+     tells the two apart). Prepare the next version when `main` has changed since
+     (Version authority and changelog), and continue from its merge. Otherwise there is
+     nothing to release: go to step 8 when the operator asked for a deploy, or report
+     that and stop.
 4. **Trial run (mandatory).** Run `make release DRY_RUN=1` inside the Python 3.12
    container (see Verification commands). This qualifies the release.
    - It runs `plan`, then `build`: the repository's make-v1 phases
@@ -245,9 +247,10 @@ If `docker_sandbox.py ensure` fails, or Docker is unavailable on the surface, re
    - Try a bump at its pull request's head, with `main` merged in when the trial starts.
      Try a bump that is already on `main` at `main`'s tip. Any later commit to the pull
      request needs a new trial.
-   - Other merges to `main` meanwhile do not void the trial. The runner repeats the phases
-     at the exact commit it releases and publishes nothing when one fails, so such a merge
-     can cost the run, never a bad release. List them in the report.
+   - Other merges to `main` meanwhile do not void the trial. At the exact commit it
+     releases, the runner repeats `setup`, `validate` and `check`, and `test` too unless
+     Core's nightly suite passed on that commit in the last 7 days. It publishes nothing
+     when one fails, so such a merge can cost the run. List them in the report.
 5. **Dispatch (authorized).** Dispatch only on the operator's order for this repository
    (Authority 1): `make -C "$GOV" release WS=<checkout> DISPATCH=1 WAIT=1`.
    - `stack_safe_merge.py --run` already asks for the release when it merges a version
@@ -285,15 +288,17 @@ If `docker_sandbox.py ensure` fails, or Docker is unavailable on the surface, re
    - The tag workflow ends when GitHub accepts its deploy request, so a green release
      run, a green tag workflow and `RELEASE_VERIFIED` say nothing about the host.
    - `DEPLOY_RESULT` finds the l9-deploy run for this tag, follows it and reads the
-     receipt it left. `DEPLOYED` (exit 0) means the host runs this tag's image and,
-     where the contract names a version field, the service reports this version. It
-     prints the host, version, image and run. Compare the host with the one the operator
-     named.
+     receipt it left. `DEPLOYED` (exit 0) means that l9-deploy saw the host run this
+     tag's image at the time shown as `checked`, that the service reported this version
+     where the contract names a version field, and that no later deploy or rollback can
+     have changed it. It reads no host itself: a container that stopped since does not
+     show. It prints the host, version, image and run.
+     Compare the host with the one the operator named.
    - Report `DEPLOY_VERIFIED` only when it prints `DEPLOYED:`. Until then it is
      `DEPLOY_REQUESTED`, never deployed.
-   - `DEPLOY NOT VERIFIED` names what failed and the run. A later deploy or a rollback of
-     the same product counts too: the host may no longer run this release. Go to
-     Repeating safely.
+   - `DEPLOY NOT VERIFIED` names what failed and the run. A later deploy of the same
+     product counts too, and so does a later rollback unless its title names another
+     deploy: the host may no longer run this release. Go to Repeating safely.
    - This skill runs no host command and sends no deploy request of its own.
 9. **Close out.** Report the trial output, the run URL, the tag, the Release URL and the
    commit, and for a deploy its host, version, image and run. If there is a release
@@ -309,7 +314,7 @@ not answer, a timeout, a lost runner. A limit the operator set, such as "once on
 |---|---|---|
 | The release run | `l9 release DISPATCH=1 WAIT=1` | The engine never moves an exact tag or replaces an asset, and adds only what is missing (Existing release and major-tag policy) |
 | The tag's own workflow, when `DEPLOY_RESULT` says no deploy was requested | re-run its failed job: `gh api -X POST repos/<owner>/<name>/actions/runs/<id>/rerun-failed-jobs` | The tag does not move, so the same commit is built again |
-| The deploy run | re-run its failed job: `gh api -X POST repos/Quantum-L9/l9-deploy/actions/runs/<id>/rerun-failed-jobs` | The jobs that passed keep their result, so the same request, plan and image are deployed |
+| The deploy run | re-run its failed job: `gh api -X POST repos/Quantum-L9/l9-deploy/actions/runs/<id>/rerun-failed-jobs` | The jobs that passed keep their result, so the request, plan and image stay the same. A release that is already live is never deployed over itself |
 
 - Re-run only the failed job of a deploy. Re-running every job makes a new plan, and a
   new request makes a new deploy.
@@ -320,7 +325,9 @@ not answer, a timeout, a lost runner. A limit the operator set, such as "once on
 - What a failed deploy left on the host is in its receipt, and `DEPLOY_RESULT` prints it.
   `rollback PASS`: the previous release is back and answers its health check. `cleanup
   PASS`: a first deploy was stopped, so nothing runs. Another value, or neither line:
-  nobody has shown what the host runs. Put that first in the report.
+  nobody has shown what the host runs. Put that first in the report. Only a deploy that
+  was refused because another one held the host's lock prints neither line and changed
+  nothing.
 
 ## Legacy repository workflows
 

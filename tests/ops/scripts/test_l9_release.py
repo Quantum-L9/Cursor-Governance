@@ -68,6 +68,10 @@ FAKE_GH = textwrap.dedent(
         turns = answers.get(path, [{{}}] if path.endswith("#2") else [404])
         answer = turns.pop(0) if len(turns) > 1 else turns[0]
         served.write_text(json.dumps(answers))
+        if path.endswith("/jobs") and "filter=all" not in args:
+            # Unless it is asked for all, GitHub lists the jobs of the last attempt only.
+            last = max((job["run_attempt"] for job in answer["jobs"]), default=0)
+            answer = {{"jobs": [j for j in answer["jobs"] if j["run_attempt"] == last]}}
         if isinstance(answer, int):
             print(f"gh: unavailable (HTTP {{answer}})", file=sys.stderr)
             sys.exit(1)
@@ -509,11 +513,21 @@ def _deploy_run(
     *receipts: dict[str, Any] | str,
     hour: int = 5,
     job: dict[str, Any] | None = None,
+    again: dict[str, Any] | None = None,
     **changes: Any,
 ) -> dict[str, Any]:
-    """One l9-deploy run whose work on its host ended at ``hour``, with what it left."""
+    """One l9-deploy run whose work on its host ended at ``hour``, with what it left.
+
+    ``again`` is how its host job differs in a second attempt.
+    """
     passed = _receipt(completed_at=f"2026-12-01T{hour:02d}:00:00Z")
-    host_job = {"conclusion": "success", "started_at": f"2026-12-01T{hour - 1:02d}:50:00Z"}
+    host_job = {
+        "name": "deploy",
+        "conclusion": "success",
+        "started_at": f"2026-12-01T{hour - 1:02d}:50:00Z",
+        **(job or {}),
+    }
+    attempts = [host_job] if again is None else [host_job, {**host_job, **again}]
     return {
         "id": run_id,
         "display_title": DEPLOY_TITLE,
@@ -522,7 +536,7 @@ def _deploy_run(
         "updated_at": f"2026-12-01T{hour:02d}:01:00Z",
         "html_url": f"https://github.com/{DEPLOY}/actions/runs/{run_id}",
         "receipts": receipts or (passed,),
-        "job": {"name": "deploy", **host_job, **(job or {})},
+        "attempts": attempts,
         **changes,
     }
 
@@ -559,8 +573,12 @@ def _serve(
     }
     for run in (*deploys, *rollbacks):
         path = f"repos/{DEPLOY}/actions/runs/{run['id']}"
-        validate = {"name": "validate", "conclusion": "success"}
-        served[f"{path}/jobs"] = [{"jobs": [validate, run["job"]]}]
+        jobs = [
+            {**job, "run_attempt": attempt}
+            for attempt, host_job in enumerate(run["attempts"], 1)
+            for job in ({"name": "validate", "conclusion": "success"}, host_job)
+        ]
+        served[f"{path}/jobs"] = [{"jobs": jobs}]
         artifacts = []
         for index, receipt in enumerate(run["receipts"]):
             artifact = {
@@ -606,6 +624,14 @@ def test_deploy_result_reports_the_release_its_host_runs(env: dict[str, Path], c
     assert not _engine_calls(env["log"])
     calls = [json.loads(line) for line in (env["state"] / "calls.log").read_text().splitlines()]
     assert all(call[:3] == ["api", "--method", "GET"] for call in calls), "it only reads"
+
+
+def test_a_repeated_deploy_still_names_its_host(env: dict[str, Path], capsys) -> None:
+    repeated = {"step_id": "already-promoted", "details": {"target": "10.0.0.2:22"}}
+    _serve(env, _deploy_run(7, _receipt(steps=[repeated, _receipt()["steps"][-1]])))
+    code, said = _deploy_result(env, capsys)
+    assert code == l9_release.EXIT_OK, said
+    assert "  host     10.0.0.2:22\n" in said
 
 
 def test_deploy_result_says_when_a_product_reports_no_version(env: dict[str, Path], capsys) -> None:
@@ -676,15 +702,29 @@ def test_a_failed_deploy_says_what_it_left_on_the_host(env: dict[str, Path], cap
             _deploy_run(conclusion="failure", job={"conclusion": "skipped"}),
             "never reached the host",
         ),
-        (_deploy_run(conclusion="failure", job={"name": "authorize"}), "never reached the host"),
+        # Its jobs have other names, so nothing says that it left its host alone.
+        (_deploy_run(conclusion="failure", job={"name": "release"}), "left no receipt to judge"),
+        (
+            _deploy_run(conclusion="cancelled", job={"conclusion": "cancelled", "steps": []}),
+            "never reached the host",
+        ),
+        # It is over, but the attempt that failed later casts doubt on the one that passed.
+        (
+            _deploy_run(conclusion="failure", again={"conclusion": "skipped"}),
+            "the deploy run ended in failure, although its receipt passed",
+        ),
+        (
+            _deploy_run(conclusion="failure", again={"started_at": "2026-12-01T06:00:00Z"}),
+            "left no receipt to judge it by, so what its host runs is unknown",
+        ),
         (
             _deploy_run(conclusion="cancelled", receipts=()),
-            "ended in cancelled and left no receipt, so what its host runs is unknown",
+            "ended in cancelled and left no receipt to judge it by, so what its host runs",
         ),
         # The last attempt left no receipt. The one there is from the attempt before it.
         (
             _deploy_run(conclusion="failure", job={"started_at": "2026-12-01T06:00:00Z"}),
-            "left no receipt, so what its host runs is unknown",
+            "left no receipt to judge it by, so what its host runs is unknown",
         ),
     ],
 )
@@ -726,6 +766,8 @@ _LATER = _receipt(completed_at="2026-12-01T06:00:00Z")
 _EARLIER = _receipt(completed_at="2026-12-01T04:00:00Z")
 _NEXT = {"display_title": NEXT_TITLE, "hour": 6}
 _OLD = {"display_title": UNTITLED, "hour": 6}
+#: Every job was run again, and the run stopped before it got to its host this time.
+_STOPPED = {"conclusion": "failure", "again": {"conclusion": "skipped"}}
 
 
 @pytest.mark.parametrize(
@@ -738,6 +780,24 @@ _OLD = {"display_title": UNTITLED, "hour": 6}
         (_deploy_run(9, **{**_NEXT, "hour": 4}), "deployed"),
         (_deploy_run(9, **_NEXT, conclusion="failure", job={"conclusion": "skipped"}), "deployed"),
         (_deploy_run(9, **_NEXT, conclusion="failure", receipts=()), "failed"),
+        (_deploy_run(9, _LATER | {"status": "FAIL"}, **_NEXT, **_STOPPED), "failed"),
+        (_deploy_run(9, **_NEXT, **_STOPPED, receipts=()), "failed"),
+        (_deploy_run(3, _LATER, **_OLD, **_STOPPED), "failed"),
+        (_deploy_run(9, **_NEXT, conclusion="failure", job={"name": "release"}), "failed"),
+        (
+            _deploy_run(
+                9, **_NEXT, conclusion="cancelled", job={"conclusion": "cancelled", "steps": []}
+            ),
+            "deployed",
+        ),
+        (
+            _deploy_run(
+                9, **_NEXT, conclusion="cancelled", job={"conclusion": "cancelled", "steps": [{}]}
+            ),
+            "failed",
+        ),
+        # It could not be started, so it has no job at all.
+        (_deploy_run(9, **_NEXT, conclusion="failure", attempts=[]), "deployed"),
         # Its last attempt left no receipt; the one there is from before ours.
         (_deploy_run(9, _EARLIER, **_NEXT, conclusion="failure"), "failed"),
         # It left the host before ours and only its later jobs ended after.
@@ -758,6 +818,8 @@ _OLD = {"display_title": UNTITLED, "hour": 6}
         (_rollback("rollback: deploy run 7 in production"), "failed"),
         (_rollback("rollback: deploy run 77 in production"), "deployed"),
         (_rollback(status="in_progress", conclusion=None), "pending"),
+        (_rollback(**_STOPPED), "failed"),
+        (_rollback("rollback: deploy run 7 in production", **_STOPPED), "failed"),
         (_rollback(hour=4), "deployed"),
         (_rollback(conclusion="failure", job={"conclusion": "skipped"}), "deployed"),
     ],
@@ -765,7 +827,7 @@ _OLD = {"display_title": UNTITLED, "hour": 6}
 def test_a_release_is_running_only_if_nothing_changed_its_host_since(
     env: dict[str, Path], capsys, other: dict[str, Any], verdict: str
 ) -> None:
-    if other["job"]["name"] == "rollback":
+    if "rollback" in other["display_title"].lower():
         _serve(env, _deploy_run(), rollbacks=(other,))
     else:
         _serve(env, _deploy_run(), other)
@@ -826,7 +888,7 @@ def test_a_release_with_no_deploy_run_says_what_its_tag_did(
         ({"status": "in_progress", "conclusion": None}, "pending", "staging deploy is still"),
         ({"updated_at": datetime.now(UTC).isoformat()}, "pending", "no promotion yet"),
         ({}, "failed", "nothing promoted it"),
-        ({"conclusion": "failure"}, "failed", "its staging deploy ended in failure"),
+        ({"conclusion": "failure"}, "failed", "its staging run ended in failure"),
     ],
 )
 def test_a_product_that_starts_in_staging_is_followed_through_it(

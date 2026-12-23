@@ -535,7 +535,7 @@ claude_routing:
     - running in production
     - live in production
     - redeploy
-    - deploy it
+    - and deploy it
     positive_signals:
     - /l9-release-publication
     - release

@@ -588,6 +588,9 @@ def test_release_requests_route_to_this_skill(prompt):
         "ssh to c1 and check the disk",
         "move CEG and EIE to C2",
         "add a deploy step to the workflow",
+        "do not deploy it",
+        "don't deploy it yet",
+        "how do I deploy it with docker compose?",
     ],
 )
 def test_non_release_prompts_do_not_route_here(prompt):
