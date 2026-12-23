@@ -10,9 +10,9 @@ key to the LSP's trust registry, and calls those commands.
    (public) by semantic version, on a channel this machine follows, over plain
    git and release-asset HTTPS. The channel is the one the publisher wrote in
    the release's ``publication-manifest.json`` (``experimental``, ``shadow`` or
-   ``stable``). A machine follows ``stable`` unless
-   ``L9_DEFENSE_PACK_CHANNELS`` names others (comma separated), so a pack
-   published as experimental does not reach every machine. The GitHub API is
+   ``stable``). A machine follows ``stable``; hosted Claude Code follows all
+   three, so a new pack is proven there before it reaches any other machine.
+   ``L9_DEFENSE_PACK_CHANNELS`` (comma separated) overrides both. The GitHub API is
    not used: a hosted session's API access is limited to the repositories
    attached to it, and this one usually is not.
 2. The key ``L9_DEFENSE_PACK_PUBLIC_KEY_PEM``, bound in process through
@@ -74,6 +74,9 @@ CHANNELS_ENV = "L9_DEFENSE_PACK_CHANNELS"
 #: The publisher's channels (l9-ci-debt-intelligence publish-defense-pack.yml).
 CHANNELS = ("experimental", "shadow", "stable")
 DEFAULT_CHANNELS = ("stable",)
+#: Hosted Claude Code (founder decision, 2026-12-23). Its containers are
+#: discarded after a session, and a pack's rules show a note without blocking.
+HOSTED_CHANNELS = CHANNELS
 #: Releases read, newest first, before giving up on finding one on a followed
 #: channel. Bounds the manifest downloads of one refresh.
 MAX_CANDIDATES = 5
@@ -118,7 +121,8 @@ def accepted_channels(env: Mapping[str, str]) -> tuple[str, ...]:
     raw = env.get(CHANNELS_ENV, "")
     names = tuple(dict.fromkeys(part.strip() for part in raw.split(",") if part.strip()))
     if not names:
-        return DEFAULT_CHANNELS
+        hosted = env.get("CLAUDE_CODE_REMOTE") == "true"
+        return HOSTED_CHANNELS if hosted else DEFAULT_CHANNELS
     unknown = sorted(name for name in names if name not in CHANNELS)
     if unknown:
         raise PackUnavailable(f"{CHANNELS_ENV} names an unknown channel: {', '.join(unknown)}")
