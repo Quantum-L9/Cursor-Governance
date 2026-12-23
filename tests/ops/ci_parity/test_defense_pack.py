@@ -175,6 +175,22 @@ def test_a_machine_follows_the_channels_it_is_told_to(world) -> None:
     assert FakeLsp.active == "pack_defense-v0.2.0"
 
 
+@pytest.mark.parametrize(
+    ("env", "followed"),
+    [
+        ({}, ("stable",)),
+        ({"CLAUDE_CODE_REMOTE": "false"}, ("stable",)),
+        ({"CLAUDE_CODE_REMOTE": "true"}, ("experimental", "shadow", "stable")),
+        ({"CLAUDE_CODE_REMOTE": "true", dp.CHANNELS_ENV: "stable"}, ("stable",)),
+    ],
+    ids=["another machine", "not hosted", "hosted Claude Code", "hosted, told otherwise"],
+)
+def test_only_hosted_claude_code_takes_experimental_packs_unasked(
+    env: dict[str, str], followed: tuple[str, ...]
+) -> None:
+    assert dp.accepted_channels(env) == followed
+
+
 def test_an_unknown_channel_name_is_a_fault_not_a_wildcard(world) -> None:
     record = world(["defense-v0.1.0"], channels="stable,nightly")
     assert record["status"] == "unavailable" and FakeLsp.calls == []
