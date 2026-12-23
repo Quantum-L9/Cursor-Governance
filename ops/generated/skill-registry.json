@@ -1,5 +1,5 @@
 {
-  "generation_id": "54c3e329aecba8447fa1d5a79b9f1a521b63d1a0753d36163225482a540d32e4",
+  "generation_id": "7ba099a61074fcdb9c7fe32b09926a4c882839810f9b8cb13ad14409e8bb4468",
   "generator": "ops/scripts/build_claude_skill_registry.py",
   "regenerate": "make claude-skill-registry",
   "routing": {
@@ -26,7 +26,8 @@
       "l9-secrets",
       "l9-code-graph-rag-mcp",
       "l9-architecture-decision-records",
-      "l9-monitoring-terminal-errors"
+      "l9-monitoring-terminal-errors",
+      "l9-architecture-expression"
     ],
     "purpose": "Cross-surface proactive skill routing for Claude Code (UserPromptSubmit) and Cursor (beforeSubmitPrompt + always-apply rule). High-confidence routes reinforce native skill selection while preserving model judgment, explicit-only boundaries, and narrow composition. Recommendation never grants mutation authority.\n",
     "routes": [
@@ -242,6 +243,26 @@
         "signal_weight": 8,
         "supporting": [
           "l9-prompt-engineering"
+        ]
+      },
+      {
+        "id": "architecture_expression",
+        "positive_signals": [
+          "in l9 semantics",
+          "architecture expression",
+          "semantic expression",
+          "expression pack",
+          "product topology",
+          "product-topology.yaml",
+          "repository-spec.yaml",
+          "workflow-spec.yaml",
+          "compiler input",
+          "semantic specification"
+        ],
+        "primary": "l9-architecture-expression",
+        "signal_weight": 8,
+        "supporting": [
+          "l9-structured-reasoning"
         ]
       },
       {
@@ -884,6 +905,19 @@
       "skill_sha256": "f352200d3cd68aac8040eb488279ba13b14b54ccb5eb4fd20d1f8297e3c914ab",
       "user_invocable": true,
       "when_to_use": "capturing a significant architecture/design decision, recording trade-offs, or creating an ADR"
+    },
+    {
+      "composition_role": "primary",
+      "description": "Express a converged architecture as traceable L9 semantic candidates and, when it is meant to become software, qualify those candidates as native Semantic Compiler input. Use when asked to \"express this chat in L9 semantics\", to build an architecture expression pack, to write a ProductTopology, RepositorySpec or WorkflowSpec from accepted decisions, or to audit what a specification lost from its conversation. Not for deciding architecture, compiling or admission.",
+      "disable_model_invocation": false,
+      "invocation": "model_allowed",
+      "name": "l9-architecture-expression",
+      "path": "skills/l9-architecture-expression",
+      "reason": "",
+      "skill_md": "skills/l9-architecture-expression/SKILL.md",
+      "skill_sha256": "1cbd463405eb711c725dbfbd4596364ec00c33b785867fc179c016252c81db99",
+      "user_invocable": true,
+      "when_to_use": "a converged architecture or chat must become traceable L9 semantic candidates, or a ProductTopology, RepositorySpec or WorkflowSpec must be written from accepted decisions and qualified as Semantic Compiler input \u2014 it writes candidate files only and mutates no repository or remote"
     },
     {
       "composition_role": "general",
@@ -1615,6 +1649,6 @@
     }
   ],
   "source": "skills/AUTONOMY_MANIFEST.yaml",
-  "source_manifest_sha256": "2ce059a47b10a4be926f065c116d42adea95d4e8bce1d3d5bfb89b9e69394409",
-  "source_skill_corpus_sha256": "adb2ba8fa7d8c75d422b27f729efb922d0d0395760263abbdd54b3cfc94ee501"
+  "source_manifest_sha256": "6a3305463305d77017356b8b5263268c19e02d13cc899ddb8aa2de4dc1e445e7",
+  "source_skill_corpus_sha256": "6e235e48875e327186f19b67f2f16f602b9103512efa0acb10b02248be317a94"
 }

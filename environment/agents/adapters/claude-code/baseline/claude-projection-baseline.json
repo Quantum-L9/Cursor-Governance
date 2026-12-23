@@ -1,8 +1,9 @@
 {
-  "canonical_skill_count": 58,
+  "canonical_skill_count": 59,
   "canonical_skills": [
     "l9-api-smoke-testing",
     "l9-architecture-decision-records",
+    "l9-architecture-expression",
     "l9-audit-plans",
     "l9-auditing-performance",
     "l9-auditing-security",
@@ -63,6 +64,7 @@
   "invocation": {
     "l9-api-smoke-testing": "model_allowed",
     "l9-architecture-decision-records": "model_allowed",
+    "l9-architecture-expression": "model_allowed",
     "l9-audit-plans": "explicit_only",
     "l9-auditing-performance": "model_allowed",
     "l9-auditing-security": "model_allowed",
@@ -123,6 +125,7 @@
   "route_definitions_sha256": {
     "adr": "sha256:4ce72547b0b201a61338e1ed8a47ec6f6f32e59b6a8b9255afc278b8917510e6",
     "api_smoke": "sha256:208674e16af051334d2f8ab431fc8a6300a139f087f620d49c8901afd7a789ce",
+    "architecture_expression": "sha256:5fb0069d17aa7e99251b22f4dcafc0cbc2b983f99113f6c5422943b5b7955e61",
     "audit_plans_shelf": "sha256:d2b22a5870f41c51dda6630deadf68707985407aad1a47654b1619d3b37a2319",
     "bounded_autonomy": "sha256:4be1400dc1223b05e26223446fb1864e146ccdfa3d94b2e95fd5f36a0b5b9aa8",
     "code_analysis": "sha256:ed8ad1ec4c14531b5026f95eb55d0cbef3bfe50c0aaa69f77d930f31644c8e0b",
@@ -159,6 +162,7 @@
   "routes": {
     "adr": "l9-architecture-decision-records",
     "api_smoke": "l9-api-smoke-testing",
+    "architecture_expression": "l9-architecture-expression",
     "audit_plans_shelf": "l9-audit-plans",
     "bounded_autonomy": "l9-bounded-autonomy",
     "code_analysis": "l9-code-analysis",
@@ -201,6 +205,7 @@
   "routing_primary_skills": [
     "l9-api-smoke-testing",
     "l9-architecture-decision-records",
+    "l9-architecture-expression",
     "l9-auditing-performance",
     "l9-auditing-security",
     "l9-code-analysis",

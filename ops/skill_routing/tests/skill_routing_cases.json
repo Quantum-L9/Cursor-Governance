@@ -114,6 +114,16 @@
       "expected_supporting": ["l9-structured-reasoning"]
     },
     {
+      "prompt": "Express this chat in L9 semantics",
+      "expected_primary": "l9-architecture-expression",
+      "expected_supporting": ["l9-structured-reasoning"]
+    },
+    {
+      "prompt": "Write product-topology.yaml and workflow-spec.yaml from the decisions we accepted",
+      "expected_primary": "l9-architecture-expression",
+      "expected_supporting": ["l9-structured-reasoning"]
+    },
+    {
       "prompt": "Fix the typo in README",
       "expected_primary": null
     },

@@ -77,6 +77,8 @@ tiers:
     use_when: a user correction, lesson, pattern, error, or decision should reach memory — rules/87-cursor-memory-kernel.mdc requires extracting a lesson immediately, not at session end
   - skill: l9-python-tdd-with-uv
     use_when: writing or running Python tests under uv — red-green-refactor, vertical slicing, or uv project setup
+  - skill: l9-architecture-expression
+    use_when: a converged architecture or chat must become traceable L9 semantic candidates, or a ProductTopology, RepositorySpec or WorkflowSpec must be written from accepted decisions and qualified as Semantic Compiler input — it writes candidate files only and mutates no repository or remote
   explicit_only:
   - skill: l9-plan
     reason: Program Execution campaign planner (PROGRAM_EXECUTION_PLANNER_V1) — renders a PLAN_DOCUMENT as a campaign-source.v2 that make campaign admits unchanged — and owner of the PLAN_DOCUMENT schema, validator and renderers that l9-plan-simple runs; explicit /l9-plan only, never ambient routing. Any agent instructed to use Program Execution may invoke an already planned campaign (CL16); that invocation does not authorize planning, mutation, or publication. The broad planning description would hijack l9-plan-simple routing — user-invoked only
@@ -204,6 +206,7 @@ claude_routing:
   - l9-code-graph-rag-mcp
   - l9-architecture-decision-records
   - l9-monitoring-terminal-errors
+  - l9-architecture-expression
   supporting_skills:
   - l9-structured-reasoning
   - l9-context7-docs
@@ -406,6 +409,22 @@ claude_routing:
     - compile a skill
     supporting:
     - l9-prompt-engineering
+  - id: architecture_expression
+    primary: l9-architecture-expression
+    signal_weight: 8
+    positive_signals:
+    - in l9 semantics
+    - architecture expression
+    - semantic expression
+    - expression pack
+    - product topology
+    - product-topology.yaml
+    - repository-spec.yaml
+    - workflow-spec.yaml
+    - compiler input
+    - semantic specification
+    supporting:
+    - l9-structured-reasoning
   - id: wire_into_repo
     primary: l9-wire-into-repo
     signal_weight: 8
