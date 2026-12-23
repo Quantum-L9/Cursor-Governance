@@ -11,6 +11,8 @@ from __future__ import annotations
 
 import hashlib
 import io
+import os
+import posixpath
 import re
 import subprocess
 import tarfile
@@ -20,7 +22,7 @@ from pathlib import Path
 from typing import Any
 
 import yaml
-from validate_expression import leaf_pointers, load_yaml, pointer_get, safe_member
+from validate_expression import load_yaml, pointer_get, safe_member
 
 ROOT_SCHEMAS = {
     "l9.product-topology/v1": "product-topology.yaml",
@@ -28,34 +30,44 @@ ROOT_SCHEMAS = {
     "l9.workflow-spec/v1": "workflow-spec.yaml",
 }
 TOPOLOGY, REPOSITORY, WORKFLOW = ROOT_SCHEMAS.values()
+CATALOG = "contracts/compiler-core.yaml"  # read by the compiler whenever it exists
+SEMANTIC, NATIVE = "semantic_expression", "compiler_input_compatibility"
+# Names a consumer will type or cite. Coining one binds other people, so it is shown first.
+PUBLIC_NAMES = ("/product/", "/interfaces/", "/capabilities/", "/contracts/", "/packaging/")
 # Choosing one of these is an architectural decision even when every option is canonical.
 CHOICES = ("/product/kind", "/product/archetype_ref", "/build/target_binding_refs/")
-CONTRACT_KEYS = re.compile(r"/(contracts|[a-z_]*contract_refs?)(/|$)")
-VERSIONED_REF = re.compile(r"^(l9\.[a-z0-9.-]+)/[A-Za-z0-9._-]+@[0-9A-Za-z.]+$")
-LAW_REF = re.compile(r"^L9-[A-Z0-9-]*[A-Z]-\d{3}$")
-# The C parser reads the same YAML several times faster and reports the same positions.
-FAST_LOADER = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
+CONTRACT_KEY = re.compile(r"(^|_)contracts?(_refs?)?$")
+SCOPED_REF = re.compile(r"^(l9\.[a-z0-9.-]+)/[A-Za-z0-9._/-]+(@[0-9A-Za-z.]+)?$")
+LAW_REF = re.compile(r"^[A-Z][A-Z0-9]*(-[A-Z0-9]+)*-\d{3}$")
+NAMING_KEY = re.compile(
+    r"(^|_)(id|name|version|revision|path|ref|package|coordinate|role|input|output)s?$"
+)
 STAND_IN = re.compile(
     r"^(tbd|todo|fixme|placeholder|xxx|to be (determined|decided|defined))\b", re.I
 )
+DECLARING_KEYS = ("id", "$id", "artifact_id", "coordinate", "port_ref", "adapter_ref")
 DESCRIPTIVE = {
-    "schema",
-    "id",
+    "$id",
+    "$schema",
     "coordinate",
+    "description",
+    "id",
+    "name",
+    "notes",
+    "owner",
+    "purpose",
     "ref",
     "revision",
-    "version",
-    "name",
-    "title",
-    "owner",
+    "schema",
     "semantic_owner",
-    "status",
-    "purpose",
-    "description",
-    "summary",
     "statement",
-    "notes",
+    "status",
+    "summary",
+    "title",
+    "version",
 }
+# The C parser reads the same YAML several times faster and reports the same positions.
+FAST_LOADER = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
 
 
 @dataclass
@@ -71,9 +83,12 @@ class Finding:
     step: int = 5
     repair: str = ""
     basis: str = "capture"
+    rule: dict[str, Any] | None = None
 
     def record(self) -> dict[str, Any]:
+        quoted = {"rule": self.rule} if self.rule else {}
         return {
+            **quoted,
             "code": self.code,
             "stages": list(self.stages),
             "owner": self.owner,
@@ -86,28 +101,35 @@ class Finding:
         }
 
 
+class PackError(ValueError):
+    """The pack cannot be read as one candidate source root."""
+
+
+def git(root: Path, *args: str) -> bytes | None:
+    """Git about ``root`` only: inherited GIT_* variables could answer for another repository."""
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    done = subprocess.run(["git", "-C", str(root), *args], capture_output=True, env=env)
+    return done.stdout if done.returncode == 0 else None
+
+
 @dataclass
 class Authority:
     """The Foundation ledgers at one exact commit, read from the git object store."""
 
-    root: Path
     revision: str
     blobs: dict[str, str] = field(default_factory=dict)
     documents: dict[str, Any] = field(default_factory=dict)
     raw: dict[str, bytes] = field(default_factory=dict)
     ids: set[str] = field(default_factory=set)
+    names: set[str] = field(default_factory=set)
 
     @classmethod
     def read(cls, root: Path, revision: str) -> Authority | None:
-        def git(*args: str) -> bytes | None:
-            done = subprocess.run(["git", "-C", str(root), *args], capture_output=True)
-            return done.stdout if done.returncode == 0 else None
-
-        listing = git("ls-tree", revision, "semantics/")
-        archive = git("archive", "--format=tar", revision, "semantics")
-        if listing is None or archive is None:
+        listing = git(root, "ls-tree", "-r", revision, "semantics/")
+        archive = git(root, "archive", "--format=tar", revision, "semantics")
+        if not listing or archive is None:
             return None
-        found = cls(root, revision)
+        found = cls(revision)
         for line in listing.decode().splitlines():
             meta, path = line.split("\t", 1)
             found.blobs[path] = meta.split()[2]
@@ -118,7 +140,12 @@ class Authority:
                     found.raw[member.name] = raw
                     found.documents[member.name] = yaml.load(raw, Loader=FAST_LOADER)
         for document in found.documents.values():
-            found.ids.update(identities(document))
+            for entry in mappings(document):
+                found.names.update(k for k in entry if isinstance(k, str))
+                found.ids.update(
+                    entry[k] for k in ("id", "artifact_id") if isinstance(entry.get(k), str)
+                )
+            found.names.update(v for _, v in leaves(document) if isinstance(v, str))
         return found
 
     def cited(self, citation: str) -> Any:
@@ -126,641 +153,27 @@ class Authority:
         path, _, pointer = citation.partition("#")
         return pointer_get(self.documents[path], pointer)
 
+    def supports(self, citation: str, value: Any) -> str | None:
+        """Why the citation does not establish ``value``, or None when it does."""
+        try:
+            cited = self.cited(citation)
+        except (KeyError, IndexError, ValueError, TypeError):
+            return f"{citation!r} names nothing at {self.revision[:12]}"
+        holds = value in cited if isinstance(cited, list) else value == cited
+        return None if holds else f"{citation} says {cited!r}"
 
-def identities(node: Any) -> Iterator[str]:
-    """Every id a document declares, wherever its ledger keeps them."""
-    if isinstance(node, dict):
+
+def leaves(node: Any, pointer: str = "") -> Iterator[tuple[str, Any]]:
+    """Every scalar and every empty container, with its JSON pointer."""
+    if isinstance(node, dict) and node:
         for key, value in node.items():
-            if key in ("id", "artifact_id", "coordinate") and isinstance(value, str):
-                yield value
-            if isinstance(key, str) and "/" in key:
-                yield key
-            yield from identities(value)
-    elif isinstance(node, list):
-        for item in node:
-            yield from identities(item)
-
-
-@dataclass
-class Pack:
-    """A candidate pack as the compiler would see it, joined to its capture record."""
-
-    root: Path
-    capture: dict[str, Any]
-    source: str
-    roots: dict[str, Any]
-    visible: dict[str, Any]
-
-    def rel(self, name: str) -> str:
-        return f"{self.source}/{name}" if self.source else name
-
-    @property
-    def claims(self) -> list[dict[str, Any]]:
-        return [c for c in self.capture.get("claims") or [] if isinstance(c, dict)]
-
-    @property
-    def artifacts(self) -> dict[str, dict[str, Any]]:
-        found = self.capture.get("artifacts") or []
-        return {a["path"]: a for a in found if isinstance(a, dict) and a.get("path")}
-
-    @property
-    def realization(self) -> dict[str, Any]:
-        block = self.capture.get("realization")
-        return block if isinstance(block, dict) else {}
-
-
-class PackError(ValueError):
-    """The pack cannot be read as one candidate source root."""
-
-
-def open_pack(root: Path) -> Pack:
-    capture = load_yaml(safe_member(root, "capture.yaml"))
-    if not isinstance(capture, dict):
-        raise PackError("capture.yaml must be a mapping")
-    found: dict[str, dict[str, Any]] = {}
-    for artifact in capture.get("artifacts") or []:
-        path = artifact.get("path") if isinstance(artifact, dict) else None
-        if not isinstance(path, str) or not path.endswith((".yaml", ".yml")):
-            continue
-        try:
-            document = load_yaml(safe_member(root, path))
-        except (OSError, ValueError, yaml.YAMLError):
-            continue  # the capture validator already reports an unreadable artifact
-        name = ROOT_SCHEMAS.get(document.get("schema")) if isinstance(document, dict) else None
-        if name or Path(path).name in ROOT_SCHEMAS.values():
-            # A root file with a wrong schema id is still that root; the compiler refuses it.
-            found.setdefault(str(Path(path).parent), {})[name or Path(path).name] = document
-            if name and Path(path).name != name:
-                raise PackError(f"{path} declares {document['schema']}; name it {name}")
-    if len(found) > 1:
-        raise PackError(f"one source root per pack; native roots found in {sorted(found)}")
-    where = next(iter(found), ".")
-    source = "" if where == "." else where
-    pack = Pack(root, capture, source, next(iter(found.values()), {}), {})
-    pack.visible = {pack.rel(name): document for name, document in pack.roots.items()}
-    for path in authoritative_paths(pack.roots.get(REPOSITORY)):
-        try:
-            pack.visible.setdefault(pack.rel(path), load_yaml(safe_member(root, pack.rel(path))))
-        except (OSError, ValueError, yaml.YAMLError):
-            continue  # the compiler names a missing or unreadable authoritative source
-    return pack
-
-
-def authoritative_paths(repository: Any) -> list[str]:
-    surfaces = (repository or {}).get("source_surfaces") if isinstance(repository, dict) else None
-    declared = (surfaces or {}).get("authoritative") if isinstance(surfaces, dict) else None
-    paths: list[str] = []
-
-    def walk(node: Any) -> None:
-        if isinstance(node, dict):
-            if isinstance(node.get("path"), str):
-                paths.append(node["path"])
-            for value in node.values():
-                walk(value)
-        elif isinstance(node, list):
-            for item in node:
-                walk(item)
-
-    walk(declared)
-    return list(dict.fromkeys(paths))
-
-
-SEMANTIC, NATIVE = "semantic_expression", "compiler_input_compatibility"
-
-
-def check_decisions(
-    pack: Pack, authority: Authority | None, baseline: Path | None
-) -> tuple[list[Finding], list[dict[str, str]]]:
-    """Every value the compiler reads was decided, or is excluded for a reason that holds."""
-    findings: list[Finding] = []
-    review: list[dict[str, str]] = []
-    evidence = Evidence.gather(pack, authority, baseline)
-    support: dict[tuple[str, str], set[str]] = {}
-    for claim in pack.claims:
-        for target in claim.get("expression") or []:
-            if isinstance(target, dict):
-                key = (str(target.get("path")), str(target.get("pointer")))
-                support.setdefault(key, set()).add(str(claim.get("disposition")))
-    for path, document in pack.visible.items():
-        artifact = pack.artifacts.get(path)
-        if artifact is None:
-            findings.append(
-                Finding(
-                    "UNCAPTURED_COMPILER_INPUT",
-                    (SEMANTIC,),
-                    "expression",
-                    "the compiler reads this file but the capture record does not list it",
-                    path,
-                    step=6,
-                    repair="add it to artifacts and trace its values to claims",
-                )
-            )
-            continue
-        excluded = {
-            str(item.get("pointer")): str(item.get("reason") or "")
-            for item in artifact.get("non_semantic_pointers") or []
-            if isinstance(item, dict)
-        }
-        for pointer in leaf_pointers(document):
-            dispositions = support.get((path, pointer), set())
-            if pointer == "/schema" or "converged" in dispositions:
-                continue
-            value = pointer_get(document, pointer)
-            if dispositions:
-                findings.append(
-                    Finding(
-                        "UNAUTHORIZED_DECISION",
-                        (SEMANTIC,),
-                        "expression",
-                        f"{value!r} rests only on {sorted(dispositions)} claims",
-                        path,
-                        pointer,
-                        step=3,
-                        repair="get it accepted, or remove it and record the open question",
-                    )
-                )
-                continue
-            if pointer not in excluded:
-                continue  # UNTRACED_OUTPUT is the capture validator's finding
-            problem = evidence.problem(path, pointer, value, excluded[pointer])
-            if problem:
-                findings.append(
-                    Finding(
-                        "FABRICATED_OR_UNPROVEN_VALUE",
-                        (SEMANTIC,),
-                        "expression",
-                        f"{value!r} is excluded from tracing, but {problem}",
-                        path,
-                        pointer,
-                        step=5,
-                        repair="trace it to an accepted claim, or give an exclusion that holds",
-                    )
-                )
-            elif not excluded[pointer].startswith(("derived:", "unknown:")):
-                review.append({"artifact": path, "pointer": pointer, "reason": excluded[pointer]})
-    return findings, review
-
-
-@dataclass
-class Evidence:
-    """The real bytes an exclusion from tracing is checked against."""
-
-    authority: Authority | None
-    baseline: dict[str, Any] | None
-    digests: set[str]
-
-    @classmethod
-    def gather(cls, pack: Pack, authority: Authority | None, baseline: Path | None) -> Evidence:
-        files = (p for p in pack.root.rglob("*") if p.is_file())
-        before = None
-        if baseline is not None:
-            before = {
-                pack.rel(p.relative_to(baseline).as_posix()): load_yaml(p)
-                for p in baseline.rglob("*.yaml")
-                if pack.rel(p.relative_to(baseline).as_posix()) in pack.visible
-            }
-        return cls(authority, before, {hashlib.sha256(p.read_bytes()).hexdigest() for p in files})
-
-    def problem(self, path: str, pointer: str, value: Any, reason: str) -> str | None:
-        """Why an exclusion does not hold, or None."""
-        if pointer.startswith(CHOICES):
-            return "choosing a kind, archetype or target binding is a decision and needs a claim"
-        kind, _, detail = reason.partition(":")
-        detail = detail.strip()
-        if kind == "canonical":
-            if self.authority is None:
-                return "no authority was supplied to check the citation"
-            try:
-                cited = self.authority.cited(detail)
-            except (KeyError, IndexError, ValueError, TypeError):
-                return f"{detail!r} names nothing at {self.authority.revision[:12]}"
-            holds = value in cited if isinstance(cited, list) else value == cited
-            return None if holds else f"{detail} says {cited!r}"
-        if kind == "derived":
-            known = str(value).removeprefix("sha256:") in self.digests
-            return None if known else "it is no pack file's digest"
-        if kind == "unknown":
-            declared = pointer.startswith("/unknowns/") or str(value).casefold() == "unknown"
-            return None if declared else "it states a value, not an unknown"
-        if kind == "baseline":
-            if self.baseline is None:
-                return "no baseline was supplied to compare with"
-            try:
-                before = pointer_get(self.baseline[path], pointer)
-            except (KeyError, IndexError, ValueError):
-                return "the baseline has no such value"
-            return None if before == value else f"the baseline says {before!r}"
-        if kind == "coordinate":
-            named = isinstance(value, int | str) and not isinstance(value, bool)
-            valid = named and not re.search(r"\s", str(value))
-            return None if valid else "it is not a name or version"
-        return (
-            "its reason has no checkable class (canonical, derived, unknown, baseline, coordinate)"
-        )
-
-
-def check_requirements(pack: Pack) -> list[Finding]:
-    """No accepted requirement stays in a file the compiler never opens."""
-    exempt = {
-        str(item.get("claim_id"))
-        for item in pack.realization.get("non_executable_claims") or []
-        if isinstance(item, dict) and str(item.get("reason") or "").strip()
-    }
-    return [
-        Finding(
-            "REQUIREMENT_NOT_COMPILER_VISIBLE",
-            (SEMANTIC,),
-            "expression",
-            f"accepted claim {claim.get('id')} ({claim.get('semantic_key')}) reaches no file the "
-            "compiler reads",
-            "capture.yaml",
-            step=5,
-            repair="express it in a root or an authoritative source, or list it with a reason "
-            "under realization.non_executable_claims",
-        )
-        for claim in pack.claims
-        if claim.get("material") is True
-        and claim.get("disposition") == "converged"
-        and claim.get("id") not in exempt
-        and not any(
-            isinstance(t, dict) and t.get("path") in pack.visible
-            for t in claim.get("expression") or []
-        )
-    ]
-
-
-def check_unknowns(pack: Pack) -> list[Finding]:
-    """Open questions survive into the roots, and the roots add none of their own."""
-    findings: list[Finding] = []
-    both = (SEMANTIC, NATIVE)
-    captured = {
-        str(u.get("id")): u for u in pack.capture.get("unknowns") or [] if isinstance(u, dict)
-    }
-    declared: dict[str, str] = {}
-    for name, document in pack.roots.items():
-        block = document.get("unknowns") if isinstance(document, dict) else None
-        block = block if isinstance(block, dict) else {}
-        listed = [*(block.get("material") or []), *(block.get("non_material") or [])]
-        for index, entry in enumerate(block.get("material") or []):
-            ident = str(entry.get("id")) if isinstance(entry, dict) else str(entry)
-            declared[ident] = pack.rel(name)
-            pointer = f"/unknowns/material/{index}"
-            findings.append(
-                Finding(
-                    "MATERIAL_UNKNOWN",
-                    both,
-                    "architecture",
-                    f"open question {ident}",
-                    pack.rel(name),
-                    pointer,
-                    step=3,
-                    repair="only an accepted decision closes it; do not fill in a value",
-                )
-            )
-            if ident not in captured:
-                findings.append(
-                    Finding(
-                        "UNKNOWN_NOT_CAPTURED",
-                        (SEMANTIC,),
-                        "expression",
-                        f"{ident} is not in the capture record's unknowns",
-                        pack.rel(name),
-                        pointer,
-                        step=6,
-                        repair="record its question, owner and resolution",
-                    )
-                )
-        for pointer in leaf_pointers(document):
-            value = pointer_get(document, pointer)
-            if not isinstance(value, str) or pointer.startswith("/unknowns/"):
-                continue
-            if STAND_IN.match(value.strip()):
-                findings.append(
-                    Finding(
-                        "PLACEHOLDER_VALUE",
-                        both,
-                        "expression",
-                        f"{value!r} stands in for a value",
-                        pack.rel(name),
-                        pointer,
-                        step=3,
-                        repair="state the open question instead",
-                    )
-                )
-            elif value.strip().casefold() == "unknown" and not listed:
-                findings.append(
-                    Finding(
-                        "UNKNOWN_ERASED",
-                        both,
-                        "expression",
-                        "the value is Unknown but the root lists no unknowns",
-                        pack.rel(name),
-                        pointer,
-                        step=3,
-                        repair="restore the open question in unknowns",
-                    )
-                )
-    findings.extend(
-        Finding(
-            "UNKNOWN_ERASED",
-            both,
-            "expression",
-            f"blocking unknown {ident} is in the capture record but in no root",
-            "capture.yaml",
-            step=5,
-            repair="carry it into unknowns.material of the root it affects",
-        )
-        for ident, unknown in captured.items()
-        if unknown.get("blocking") is True and ident not in declared and pack.roots
-    )
-    return findings
-
-
-def check_references(
-    pack: Pack, authority: Authority
-) -> tuple[list[Finding], list[dict[str, str]]]:
-    """References the compiler accepts unread: each must name something that exists.
-
-    A namespace with registered ids is a closed set, so a miss is a wrong reference. A
-    namespace nothing registers (global capabilities today) cannot be looked up by anyone,
-    so a miss there is reported for its owner and does not fail the pack.
-    """
-    findings: list[Finding] = []
-    unregistered: list[dict[str, str]] = []
-    local = {i for document in pack.visible.values() for i in identities(document)}
-    namespaces = {i.rsplit("/", 1)[0] for i in authority.ids if "/" in i}
-    for path, document in pack.visible.items():
-        for pointer in leaf_pointers(document):
-            value = pointer_get(document, pointer)
-            if not isinstance(value, str) or pointer == "/schema":
-                continue
-            match = VERSIONED_REF.match(value)
-            contract = bool(CONTRACT_KEYS.search(pointer)) and not re.search(r"\s", value)
-            if not (match or contract or LAW_REF.match(value)) or value in local | authority.ids:
-                continue
-            closed = contract or not match or match.group(1) in namespaces
-            if not closed:
-                unregistered.append({"artifact": path, "pointer": pointer, "ref": value})
-                continue
-            findings.append(
-                Finding(
-                    "UNRESOLVED_REFERENCE",
-                    (NATIVE,),
-                    "expression",
-                    f"{value} is declared neither in this pack nor in "
-                    f"Quantum-L9/.github@{authority.revision[:12]}",
-                    path,
-                    pointer,
-                    step=4,
-                    basis="authority",
-                    repair="use the registered id, or declare the contract in an authoritative "
-                    "source of this product",
-                )
-            )
-    return findings, unregistered
-
-
-def check_behavior(pack: Pack) -> list[Finding]:
-    """Contracts say something typed, and every public operation has an acceptance case."""
-    findings: list[Finding] = []
-    topology, repository = pack.roots.get(TOPOLOGY) or {}, pack.roots.get(REPOSITORY) or {}
-    operations = [str(entry.get("id")) for entry in public_operations(topology)]
-    exercised = {
-        str(pointer_get(document, pointer))
-        for path, document in pack.visible.items()
-        if isinstance(document, dict) and ("fixture_cases" in document or "witnesses" in document)
-        for pointer in leaf_pointers(document)
-        if pointer.endswith("/operation")
-    }
-    findings.extend(
-        Finding(
-            "OPERATION_WITHOUT_ACCEPTANCE_CASE",
-            (NATIVE,),
-            "expression",
-            f"no fixture case exercises {operation}",
-            pack.rel(TOPOLOGY),
-            "/interfaces",
-            step=5,
-            repair="add positive and adversarial cases from accepted decisions",
-        )
-        for operation in operations
-        if operation not in exercised
-    )
-    for path, document in pack.visible.items():
-        name = path.removeprefix(f"{pack.source}/") if pack.source else path
-        role = surface_role(repository, name)
-        if (
-            "contract" not in role
-            or name in ROOT_SCHEMAS.values()
-            or not isinstance(document, dict)
-        ):
-            continue
-        if not set(document) - DESCRIPTIVE:
-            findings.append(
-                Finding(
-                    "PROSE_ONLY_CONTRACT",
-                    (NATIVE,),
-                    "expression",
-                    "the contract declares only its identity and a description",
-                    path,
-                    step=5,
-                    repair="state its typed inputs, outputs, conditions and failures",
-                )
-            )
-    product = (topology.get("product") or {}).get("id")
-    binding = repository.get("product_binding")
-    workflow = (pack.roots.get(WORKFLOW) or {}).get("workflow")
-    for name, pointer, holder in (
-        (REPOSITORY, "/product_binding/product_ref", binding),
-        (WORKFLOW, "/workflow/product_ref", workflow),
-    ):
-        named = holder.get("product_ref") if isinstance(holder, dict) else None
-        if product and named and named != product:
-            findings.append(
-                Finding(
-                    "IDENTITY_MISMATCH",
-                    (NATIVE,),
-                    "expression",
-                    f"names product {named}; the topology is {product}",
-                    pack.rel(name),
-                    pointer,
-                    step=5,
-                    repair="name the product the topology identifies",
-                )
-            )
-    return findings
-
-
-def public_operations(topology: dict[str, Any]) -> list[dict[str, Any]]:
-    """What a consumer can call: Gate actions of a node, programmatic surfaces of a dependency."""
-    interfaces = topology.get("interfaces")
-    interfaces = interfaces if isinstance(interfaces, dict) else {}
-    groups = (interfaces.get("actions"), interfaces.get("public_programmatic_surfaces"))
-    return [entry for group in groups for entry in group or [] if isinstance(entry, dict)]
-
-
-def surface_role(repository: dict[str, Any], path: str) -> str:
-    surfaces = (repository.get("source_surfaces") or {}).get("authoritative") or {}
-    groups = surfaces.values() if isinstance(surfaces, dict) else [surfaces]
-    for entry in (e for group in groups if isinstance(group, list) for e in group):
-        if isinstance(entry, dict) and entry.get("path") == path:
-            return str(entry.get("semantic_role") or "")
-    return ""
-
-
-def atoms(node: Any, prefix: str = "") -> dict[tuple[str, str], str]:
-    """Leaf meaning keyed without list positions, so moving an item is not losing it."""
-    found: dict[tuple[str, str], str] = {}
-
-    def walk(value: Any, stable: str, pointer: str) -> None:
-        if isinstance(value, dict):
-            for key, item in value.items():
-                walk(item, f"{stable}/{key}", f"{pointer}/{key}")
-        elif isinstance(value, list):
-            for index, item in enumerate(value):
-                ident = next(
-                    (
-                        str(item[k])
-                        for k in ("id", "path", "port_ref", "adapter_ref", "ref")
-                        if isinstance(item, dict) and k in item
-                    ),
-                    "*",
-                )
-                walk(item, f"{stable}/[{ident}]", f"{pointer}/{index}")
-        else:
-            found[(stable, repr(value))] = pointer
-
-    walk(node, prefix, prefix)
-    return found
-
-
-def check_baseline(pack: Pack, baseline: Path) -> list[Finding]:
-    """An existing product keeps every meaning no accepted claim removed or changed."""
-    findings: list[Finding] = []
-    accepted = {
-        str(c.get("id"))
-        for c in pack.claims
-        if c.get("disposition") == "converged" and c.get("material")
-    }
-    accounted = [
-        (str(item.get("artifact")), str(item.get("pointer")))
-        for item in pack.realization.get("baseline_changes") or []
-        if isinstance(item, dict) and str(item.get("claim_id")) in accepted
-    ]
-    current = {n: load_yaml(baseline / n) for n in pack.roots if (baseline / n).is_file()}
-    # A new revision replaces the old label wherever it is cited; that is not lost meaning.
-    labels = {repr((d.get("provenance") or {}).get("current_revision")) for d in current.values()}
-    for name, before in current.items():
-        after = pack.roots[name]
-        kept = atoms(after)
-        for (stable, value), pointer in atoms(before).items():
-            derived = value in labels or value.strip("'").startswith("sha256:")
-            if (stable, value) in kept or derived:
-                continue
-            if any(
-                artifact == name and (pointer == p or pointer.startswith(f"{p}/"))
-                for artifact, p in accounted
-            ):
-                continue
-            findings.append(
-                Finding(
-                    "BASELINE_MEANING_LOST",
-                    (SEMANTIC,),
-                    "expression",
-                    f"the existing product states {value} at {pointer}; the candidate does not",
-                    pack.rel(name),
-                    pointer,
-                    step=3,
-                    basis="baseline",
-                    repair="restore it, or list it under realization.baseline_changes with the "
-                    "accepted claim that changes it",
-                )
-            )
-        old, new = ((d.get("provenance") or {}).get("current_revision") for d in (before, after))
-        if before != after and old == new:
-            findings.append(
-                Finding(
-                    "REVISION_NOT_ADVANCED",
-                    (NATIVE,),
-                    "expression",
-                    f"the content changed but the revision is still {old}",
-                    pack.rel(name),
-                    "/provenance/current_revision",
-                    step=6,
-                    repair="name a new revision",
-                )
-            )
-        identity = [(d.get("product") or {}).get("id") for d in (before, after)]
-        if name == TOPOLOGY and identity[0] != identity[1]:
-            findings.append(
-                Finding(
-                    "IDENTITY_MISMATCH",
-                    (SEMANTIC,),
-                    "expression",
-                    f"the baseline is {identity[0]}, the candidate is {identity[1]}",
-                    pack.rel(name),
-                    "/product/id",
-                    step=5,
-                    repair="keep the product identity",
-                )
-            )
-    return findings
-
-
-def rebind(root: Path) -> dict[str, Any]:
-    """Recompute digests the pack derives from its own files. Changes no other byte.
-
-    A digest is derived, so recomputing it decides nothing. Whether the changed file still
-    says what its claims say is a different question; those claims are returned for review.
-    """
-    pack = open_pack(root)
-    coordinates: dict[str, str] = {}
-    for document in pack.visible.values():
-        for entry in mappings(document):
-            if isinstance(entry.get("coordinate"), str) and isinstance(entry.get("path"), str):
-                coordinates[entry["coordinate"]] = entry["path"]
-    changed: dict[str, list[str]] = {}
-
-    def bind(path: str) -> bool:
-        target = safe_member(root, path)
-        text = target.read_text(encoding="utf-8")
-        edits = digest_edits(root, pack, path, text, coordinates)
-        for start, end, value, pointer in sorted(edits, reverse=True):
-            text = text[:start] + value + text[end:]
-            changed.setdefault(path, []).append(pointer)
-        if edits:
-            target.write_text(text, encoding="utf-8")
-        return bool(edits)
-
-    # A digest can name a file that itself holds digests, so repeat until nothing moves.
-    for _ in range(len(pack.visible) + 1):
-        if not any([bind(path) for path in pack.visible]):
-            break
+            token = str(key).replace("~", "~0").replace("/", "~1")
+            yield from leaves(value, f"{pointer}/{token}")
+    elif isinstance(node, list) and node:
+        for index, value in enumerate(node):
+            yield from leaves(value, f"{pointer}/{index}")
     else:
-        raise PackError("digest bindings form a cycle; no order satisfies them")
-    bind("capture.yaml")
-    touched = set(changed) - {"capture.yaml"}
-    return {
-        "rebound": {path: sorted(set(pointers)) for path, pointers in changed.items()},
-        "review_claims": sorted(
-            str(c.get("id"))
-            for c in pack.claims
-            if any(
-                isinstance(t, dict) and (t.get("path") in touched or stale(pack, t))
-                for t in c.get("expression") or []
-            )
-        ),
-    }
-
-
-def stale(pack: Pack, target: dict[str, Any]) -> bool:
-    """The capture record's digest for this artifact did not match its bytes before rebinding."""
-    artifact = pack.artifacts.get(str(target.get("path"))) or {}
-    try:
-        raw = safe_member(pack.root, str(target.get("path"))).read_bytes()
-    except (OSError, ValueError):
-        return True
-    return artifact.get("sha256") != hashlib.sha256(raw).hexdigest()
+        yield pointer or "/", node
 
 
 def mappings(node: Any) -> Iterator[dict[str, Any]]:
@@ -773,12 +186,882 @@ def mappings(node: Any) -> Iterator[dict[str, Any]]:
             yield from mappings(item)
 
 
+def table(node: Any, *keys: str) -> dict[str, Any]:
+    """The mapping at ``keys``; empty when a malformed document has none there."""
+    for key in keys:
+        node = node.get(key) if isinstance(node, dict) else None
+    return node if isinstance(node, dict) else {}
+
+
+def entries(node: Any) -> list[dict[str, Any]]:
+    return [e for e in node if isinstance(e, dict)] if isinstance(node, list) else []
+
+
+def accepted_claims(pack: Pack) -> set[str]:
+    return {
+        str(c.get("id"))
+        for c in pack.claims
+        if c.get("disposition") == "converged" and c.get("material") is True
+    }
+
+
+class Source:
+    """One source root, read exactly as the compiler would find it.
+
+    Anything the compiler could read differently from this skill is a problem, not a skip:
+    duplicate keys, links, unnormalized paths and formats whose values cannot be traced.
+    """
+
+    def __init__(self, base: Path) -> None:
+        self.base = base
+        self.roots: dict[str, Any] = {}
+        self.visible: dict[str, Any] = {}
+        self.opaque: set[str] = set()
+        self.problems: list[tuple[str, str]] = []
+        for path in sorted(base.rglob("*")):
+            if path.is_symlink():
+                self.problems.append((path.relative_to(base).as_posix(), "it is a symbolic link"))
+        for name in (*ROOT_SCHEMAS.values(), CATALOG):
+            if (base / name).is_file():
+                self.read(name)
+        self.roots = {n: self.visible.get(n) for n in ROOT_SCHEMAS.values() if (base / n).is_file()}
+        for path in self.declared():
+            self.locate(path)
+
+    def declared(self) -> list[str]:
+        surfaces = table(self.roots.get(REPOSITORY), "source_surfaces").get("authoritative")
+        return list(
+            dict.fromkeys(e["path"] for e in mappings(surfaces) if isinstance(e.get("path"), str))
+        )
+
+    def locate(self, path: str) -> None:
+        plain = path.rstrip("/")
+        if (
+            not plain
+            or plain.startswith("/")
+            or "\\" in plain
+            or posixpath.normpath(plain) != plain
+        ):
+            self.problems.append((path, "the path is not a plain relative path"))
+        elif plain.startswith("..") or not (self.base / plain).exists():
+            if plain.startswith(".."):
+                self.problems.append((path, "the path leaves the source root"))
+        elif (self.base / plain).is_dir():
+            for member in sorted(p for p in (self.base / plain).rglob("*") if p.is_file()):
+                self.read(member.relative_to(self.base).as_posix())
+        else:
+            self.read(plain)
+
+    def read(self, path: str) -> None:
+        if path in self.visible or path in self.opaque:
+            return
+        if not path.endswith((".yaml", ".yml")):
+            self.opaque.add(path)
+            return
+        try:
+            self.visible[path] = load_yaml(self.base / path)
+        except (OSError, ValueError, yaml.YAMLError) as exc:
+            self.problems.append((path, f"it does not read one way only: {exc}"))
+
+
+@dataclass
+class Pack:
+    """A candidate pack as the compiler would see it, joined to its capture record."""
+
+    root: Path
+    capture: dict[str, Any]
+    source: str
+    contents: Source | None
+
+    def rel(self, name: str) -> str:
+        return f"{self.source}/{name}" if self.source else name
+
+    @property
+    def roots(self) -> dict[str, Any]:
+        return self.contents.roots if self.contents else {}
+
+    @property
+    def visible(self) -> dict[str, Any]:
+        documents = self.contents.visible if self.contents else {}
+        return {self.rel(name): document for name, document in documents.items()}
+
+    @property
+    def topology(self) -> dict[str, Any]:
+        return table(self.roots.get(TOPOLOGY))
+
+    @property
+    def repository(self) -> dict[str, Any]:
+        return table(self.roots.get(REPOSITORY))
+
+    @property
+    def claims(self) -> list[dict[str, Any]]:
+        return entries(self.capture.get("claims"))
+
+    @property
+    def artifacts(self) -> dict[str, dict[str, Any]]:
+        return {str(a.get("path")): a for a in entries(self.capture.get("artifacts"))}
+
+    @property
+    def realization(self) -> dict[str, Any]:
+        return table(self.capture, "realization")
+
+
+def open_pack(root: Path) -> Pack:
+    capture = load_yaml(safe_member(root, "capture.yaml"))
+    if not isinstance(capture, dict):
+        raise PackError("capture.yaml must be a mapping")
+    homes = {
+        p.parent.relative_to(root).as_posix()
+        for name in ROOT_SCHEMAS.values()
+        for p in root.rglob(name)
+        if p.relative_to(root).parts[0] != "sources"  # donor material, never compiler input
+    }
+    for artifact in entries(capture.get("artifacts")):
+        path = str(artifact.get("path"))
+        if not path.endswith((".yaml", ".yml")):
+            continue
+        try:
+            document = load_yaml(safe_member(root, path))
+        except (OSError, ValueError, yaml.YAMLError):
+            continue  # the capture validator reports it, and so does Source when it is input
+        name = ROOT_SCHEMAS.get(str(table(document).get("schema")))
+        if name and Path(path).name != name:
+            raise PackError(f"{path} declares a native root schema; name it {name}")
+    if len(homes) > 1:
+        raise PackError(f"one source root per pack; native roots found in {sorted(homes)}")
+    if not homes:
+        return Pack(root, capture, "", None)
+    source = homes.pop()
+    source = "" if source == "." else source
+    return Pack(root, capture, source, Source(root / source))
+
+
+def check_inputs(pack: Pack, baseline: Source | None) -> list[Finding]:
+    """Everything the compiler reads is captured, and reads the same way here as there."""
+    cut = {k for e in mappings(pack.capture) for k in e if isinstance(k, str) and " " in k}
+    findings = [
+        Finding(
+            "CAPTURE_TEXT_CUT",
+            (SEMANTIC,),
+            "expression",
+            f"unquoted text was split at a comma or colon; {key!r} became a key",
+            "capture.yaml",
+            step=6,
+            repair="quote the whole sentence",
+        )
+        for key in sorted(cut)
+    ]
+    contents = pack.contents
+    if contents is None:
+        return findings
+    findings += [
+        Finding(
+            "UNREADABLE_COMPILER_INPUT",
+            (SEMANTIC, NATIVE),
+            "expression",
+            f"the compiler and this check may read it differently: {reason}",
+            pack.rel(path),
+            step=6,
+            repair="use one plain YAML file at a plain relative path",
+        )
+        for path, reason in contents.problems
+    ]
+    for path in sorted(contents.opaque):
+        before = baseline.base / path if baseline else None
+        unchanged = before and before.is_file()
+        if unchanged and before.read_bytes() == (contents.base / path).read_bytes():
+            continue
+        findings.append(
+            Finding(
+                "UNTRACEABLE_COMPILER_INPUT",
+                (SEMANTIC,),
+                "expression",
+                "the compiler reads this file, but its values cannot be traced to claims",
+                pack.rel(path),
+                step=6,
+                repair="express it as YAML; only an unchanged file of the baseline may stay",
+            )
+        )
+    findings.extend(
+        Finding(
+            "UNCAPTURED_COMPILER_INPUT",
+            (SEMANTIC,),
+            "expression",
+            "the compiler reads this file but the capture record does not list it",
+            path,
+            step=6,
+            repair="add it to artifacts and trace its values to claims",
+        )
+        for path in pack.visible
+        if path not in pack.artifacts
+    )
+    return findings
+
+
+class Review:
+    """What passed every check here and still deserves a person's eye."""
+
+    def __init__(self) -> None:
+        self.items: dict[str, list[Any]] = {
+            "public_names_the_author_coined": [],
+            "exclusions": [],
+            "claims_kept_from_the_compiler": [],
+            "empty_declarations": [],
+            "values_absent_from_their_evidence": [],
+            "open_questions": [],
+            "references_no_ledger_registers": [],
+            "operations_with_one_case": [],
+            "other_names": [],
+        }
+
+    def add(self, topic: str, item: Any) -> None:
+        self.items[topic].append(item)
+
+
+def check_decisions(
+    pack: Pack, authority: Authority | None, baseline: Source | None, review: Review
+) -> list[Finding]:
+    """Every value the compiler reads was decided, or is excluded for a reason that holds."""
+    findings: list[Finding] = []
+    evidence = Evidence(pack, authority, baseline)
+    support: dict[tuple[str, str], list[dict[str, Any]]] = {}
+    for claim in pack.claims:
+        for target in entries(claim.get("expression")):
+            key = (str(target.get("path")), str(target.get("pointer")))
+            support.setdefault(key, []).append(claim)
+
+    def fail(code: str, detail: str, path: str, pointer: str, step: int, repair: str) -> None:
+        findings.append(
+            Finding(code, (SEMANTIC,), "expression", detail, path, pointer, step, repair)
+        )
+
+    for path, document in pack.visible.items():
+        artifact = pack.artifacts.get(path)
+        if artifact is None:
+            continue
+        excluded = {
+            str(item.get("pointer")): str(item.get("reason") or "")
+            for item in entries(artifact.get("non_semantic_pointers"))
+        }
+        for pointer, value in leaves(document):
+            if pointer == "/schema":
+                continue
+            if isinstance(value, dict | list):
+                review.add("empty_declarations", {"artifact": path, "pointer": pointer})
+                continue
+            claims = support.get((path, pointer), [])
+            converged = [c for c in claims if c.get("disposition") == "converged"]
+            decided = [c for c in converged if c.get("decision_basis") != "canonical_binding"]
+            if decided:
+                if not any(evidence.quotes(claim, value) for claim in decided):
+                    item = {
+                        "artifact": path,
+                        "pointer": pointer,
+                        "claims": [c.get("id") for c in decided],
+                    }
+                    review.add("values_absent_from_their_evidence", item)
+            elif converged:
+                problem = evidence.canonical(converged, value)
+                if problem:
+                    fail(
+                        "CANONICAL_VALUE_UNPROVEN",
+                        f"{value!r} is claimed as canonical, but {problem}",
+                        path,
+                        pointer,
+                        4,
+                        "cite the ledger value under authority_refs, or get a user decision",
+                    )
+            elif claims:
+                states = sorted({str(c.get("disposition")) for c in claims})
+                fail(
+                    "UNAUTHORIZED_DECISION",
+                    f"{value!r} rests only on {states} claims",
+                    path,
+                    pointer,
+                    3,
+                    "get it accepted, or remove it and record the open question",
+                )
+            elif pointer in excluded:  # otherwise UNTRACED_OUTPUT, from the capture validator
+                problem = evidence.problem(path, pointer, value, excluded[pointer])
+                if problem:
+                    fail(
+                        "FABRICATED_OR_UNPROVEN_VALUE",
+                        f"{value!r} is excluded from tracing, but {problem}",
+                        path,
+                        pointer,
+                        5,
+                        "trace it to an accepted claim, or give an exclusion that holds",
+                    )
+                elif not excluded[pointer].startswith(("derived:", "unknown:")):
+                    item = {"artifact": path, "pointer": pointer, "value": value}
+                    if not excluded[pointer].startswith("coordinate:"):
+                        review.add("exclusions", {**item, "reason": excluded[pointer]})
+                    elif pointer.startswith(PUBLIC_NAMES) and value not in evidence.told:
+                        review.add("public_names_the_author_coined", item)
+                    else:
+                        review.add("other_names", item)
+    return findings
+
+
+class Evidence:
+    """The real bytes that a value's justification is checked against."""
+
+    def __init__(self, pack: Pack, authority: Authority | None, baseline: Source | None) -> None:
+        self.pack, self.authority = pack, authority
+        self.baseline = baseline.visible if baseline else None
+        self.told = " ".join(
+            str(e.get("quote")) for c in pack.claims for e in entries(c.get("evidence"))
+        )
+        files = (p for p in pack.root.rglob("*") if p.is_file())
+        self.names = declared_names(pack)
+        self.digests = {hashlib.sha256(p.read_bytes()).hexdigest() for p in files}
+
+    def quotes(self, claim: dict[str, Any], value: Any) -> bool:
+        stated = [claim.get("statement"), *(e.get("quote") for e in entries(claim.get("evidence")))]
+        return str(value).casefold() in " ".join(map(str, stated)).casefold()
+
+    def canonical(self, claims: list[dict[str, Any]], value: Any) -> str | None:
+        cited = [str(ref) for c in claims for ref in c.get("authority_refs") or []]
+        if self.authority is None:
+            return "no authority was supplied to check it"
+        if not cited:
+            return "its claim cites no ledger value"
+        problems = [self.authority.supports(ref, value) for ref in cited]
+        return None if None in problems else problems[0]
+
+    def problem(self, path: str, pointer: str, value: Any, reason: str) -> str | None:
+        """Why an exclusion does not hold, or None."""
+        if pointer.startswith(CHOICES):
+            return "choosing a kind, archetype or target binding is a decision and needs a claim"
+        kind, _, detail = reason.partition(":")
+        if kind == "canonical":
+            if self.authority is None:
+                return "no authority was supplied to check the citation"
+            return self.authority.supports(detail.strip(), value)
+        if kind == "derived":
+            known = str(value).removeprefix("sha256:") in self.digests
+            return None if known else "it is no pack file's digest"
+        if kind == "unknown":
+            listed = pointer.startswith(("/unknowns/", "/unresolved/"))
+            return None if listed else "only entries of an unknowns list are unknowns"
+        if kind == "baseline":
+            if self.baseline is None:
+                return "no baseline was supplied to compare with"
+            relative = path.removeprefix(f"{self.pack.source}/") if self.pack.source else path
+            before = dict(leaves(self.baseline.get(relative)))
+            if pointer not in before:
+                return "the baseline has no such value"
+            return None if before[pointer] == value else f"the baseline says {before[pointer]!r}"
+        if kind == "coordinate":
+            key = next(p for p in reversed(pointer.split("/")) if not p.isdigit())
+            named = isinstance(value, str) and not re.search(r"\s", value)
+            named = named or (key == "version" and isinstance(value, int | float))
+            valid = named and (NAMING_KEY.search(key) or value in self.names)
+            return None if valid else "it is not a name, reference, path or version"
+        return (
+            "its reason has no checkable class (canonical, derived, unknown, baseline, coordinate)"
+        )
+
+
+def check_requirements(pack: Pack, review: Review) -> list[Finding]:
+    """No accepted requirement stays in a file the compiler never opens."""
+    exempt = {
+        str(item.get("claim_id")): str(item.get("reason")).strip()
+        for item in entries(pack.realization.get("non_executable_claims"))
+        if str(item.get("reason") or "").strip()
+    }
+    findings = []
+    for claim in pack.claims:
+        if claim.get("material") is not True or claim.get("disposition") != "converged":
+            continue
+        if any(t.get("path") in pack.visible for t in entries(claim.get("expression"))):
+            continue
+        ident = str(claim.get("id"))
+        if ident in exempt:
+            item = {"claim": ident, "statement": claim.get("statement"), "reason": exempt[ident]}
+            review.add("claims_kept_from_the_compiler", item)
+            continue
+        findings.append(
+            Finding(
+                "REQUIREMENT_NOT_COMPILER_VISIBLE",
+                (SEMANTIC,),
+                "expression",
+                f"accepted claim {ident} ({claim.get('semantic_key')}) reaches no file the "
+                "compiler reads",
+                "capture.yaml",
+                step=5,
+                repair="express it in a root or an authoritative source, or list it with a "
+                "reason under realization.non_executable_claims",
+            )
+        )
+    return findings
+
+
+def check_unknowns(pack: Pack, review: Review) -> list[Finding]:
+    """Open questions survive into the roots, and the roots add none of their own."""
+    findings: list[Finding] = []
+    captured = {str(u.get("id")): u for u in entries(pack.capture.get("unknowns"))}
+    material: set[str] = set()
+    named: list[str] = []
+
+    def fail(code: str, owner: str, detail: str, path: str, pointer: str, repair: str) -> None:
+        findings.append(
+            Finding(code, (SEMANTIC, NATIVE), owner, detail, path, pointer or None, 3, repair)
+        )
+
+    def open_question(detail: str, path: str, pointer: str) -> None:
+        fail(
+            "MATERIAL_UNKNOWN",
+            "architecture",
+            detail,
+            path,
+            pointer,
+            "ask for the decision; do not fill in a value. When an accepted claim already postpones "
+            "it, link the two under realization.deferred_unknowns",
+        )
+
+    for name, document in pack.roots.items():
+        block = table(document).get("unknowns")
+        path = pack.rel(name)
+        if not isinstance(block, dict) or set(block) - {"material", "non_material"}:
+            if block is not None:
+                fail(
+                    "UNKNOWNS_MALFORMED",
+                    "expression",
+                    "unknowns must hold only the lists material and non_material",
+                    path,
+                    "/unknowns",
+                    "move every open question into one of the two lists",
+                )
+            continue
+        for group in ("material", "non_material"):
+            for index, entry in enumerate(block.get(group) or []):
+                ident = str(entry.get("id")) if isinstance(entry, dict) else str(entry)
+                pointer = f"/unknowns/{group}/{index}"
+                named.extend(str(value) for _, value in leaves(entry))
+                if group == "material":
+                    material.add(ident)
+                    open_question(f"open question {ident}", path, pointer)
+                if ident not in captured:
+                    fail(
+                        "UNKNOWN_NOT_CAPTURED",
+                        "expression",
+                        f"{ident} is not in the capture record's unknowns",
+                        path,
+                        pointer,
+                        "record its question, owner and resolution",
+                    )
+    accepted = accepted_claims(pack)
+    postponed = {
+        str(item.get("claim_id")): str(item.get("deferred_by"))
+        for item in entries(pack.realization.get("deferred_unknowns"))
+        if str(item.get("deferred_by")) in accepted
+    }
+    for claim in pack.claims:
+        ident = str(claim.get("id"))
+        if claim.get("material") is not True or claim.get("disposition") != "unknown":
+            continue
+        if ident in postponed:
+            item = {"claim": ident, "deferred_by": postponed[ident]}
+            review.add("open_questions", item)
+        elif pack.roots:
+            open_question(f"claim {ident} is material and unknown", "capture.yaml", "")
+    for ident, unknown in captured.items():
+        if unknown.get("blocking") is True and ident not in material and pack.roots:
+            fail(
+                "UNKNOWN_ERASED",
+                "expression",
+                f"blocking unknown {ident} is in the capture record but in no root",
+                "capture.yaml",
+                "",
+                "carry it into unknowns.material of the root it affects",
+            )
+        elif unknown.get("blocking") is not True:
+            review.add("open_questions", {"id": ident, "question": unknown.get("question")})
+    for path, document in pack.visible.items():
+        for index, case in enumerate(entries(table(document).get("fixture_cases"))):
+            if case.get("disposition") == "unresolved":
+                open_question(
+                    f"acceptance case {case.get('id')} is unresolved",
+                    path,
+                    f"/fixture_cases/{index}",
+                )
+        if table(document).get("unresolved"):
+            open_question("the acceptance document lists unresolved items", path, "/unresolved")
+        for pointer, value in leaves(document):
+            if not isinstance(value, str) or pointer.startswith(("/unknowns/", "/unresolved/")):
+                continue
+            if STAND_IN.match(value.strip()):
+                fail(
+                    "PLACEHOLDER_VALUE",
+                    "expression",
+                    f"{value!r} stands in for a value",
+                    path,
+                    pointer,
+                    "state the open question instead",
+                )
+            elif value.strip().casefold() == "unknown" and not any(pointer in n for n in named):
+                fail(
+                    "UNKNOWN_ERASED",
+                    "expression",
+                    "the value is Unknown, and no entry in unknowns names this pointer",
+                    path,
+                    pointer,
+                    "restore the open question in unknowns and name the pointer it leaves open",
+                )
+    return findings
+
+
+def declared_names(pack: Pack) -> set[str]:
+    """Every identity the pack itself declares."""
+    names = {
+        str(entry[key])
+        for document in pack.visible.values()
+        for entry in mappings(document)
+        for key in DECLARING_KEYS
+        if isinstance(entry.get(key), str)
+    }
+    provided = entries(table(pack.topology, "capabilities").get("provides"))
+    names |= {str(entry.get("capability_ref")) for entry in provided}
+    return names | set(pack.contents.visible if pack.contents else ())
+
+
+def check_references(pack: Pack, authority: Authority, review: Review) -> list[Finding]:
+    """References the compiler accepts unread: each must name something that exists.
+
+    A namespace with registered ids is a closed set, so a miss is a wrong reference. A
+    namespace nothing registers (global capabilities today) cannot be looked up by anyone,
+    so a miss there is reported for its owner and does not fail the pack.
+    """
+    findings: list[Finding] = []
+    known = declared_names(pack) | authority.ids | authority.names
+    namespaces = {i.rsplit("/", 1)[0] for i in authority.ids if "/" in i}
+    for path, document in pack.visible.items():
+        topology = path == pack.rel(TOPOLOGY)
+        for pointer, value in leaves(document):
+            if not isinstance(value, str) or pointer == "/schema" or value in known:
+                continue
+            key = next((p for p in reversed(pointer.split("/")) if not p.isdigit()), "")
+            contract = bool(CONTRACT_KEY.search(key)) or (
+                topology and pointer.startswith("/contracts/")
+            )
+            scoped = SCOPED_REF.match(value)
+            if not (contract or scoped or LAW_REF.match(value)):
+                continue
+            unregistered = scoped and not contract and scoped.group(1) not in namespaces
+            # A workflow alone has no RepositorySpec, so nowhere to declare a contract it cites.
+            foreign = not scoped and not pack.repository
+            if unregistered or foreign:
+                item = {"artifact": path, "pointer": pointer, "ref": value}
+                review.add("references_no_ledger_registers", item)
+                continue
+            findings.append(
+                Finding(
+                    "UNRESOLVED_REFERENCE",
+                    (NATIVE,),
+                    "expression",
+                    f"{value!r} is declared neither in this pack nor in "
+                    f"Quantum-L9/.github@{authority.revision[:12]}",
+                    path,
+                    pointer,
+                    4,
+                    "use the registered id, or declare it in an authoritative source of this "
+                    "product",
+                    "authority",
+                )
+            )
+    return findings
+
+
+def public_operations(topology: dict[str, Any]) -> list[dict[str, Any]]:
+    """What a consumer can call: Gate actions of a node, programmatic surfaces of a dependency."""
+    interfaces = table(topology, "interfaces")
+    groups = (interfaces.get("actions"), interfaces.get("public_programmatic_surfaces"))
+    return [entry for group in groups for entry in entries(group)]
+
+
+def check_behavior(pack: Pack, review: Review) -> list[Finding]:
+    """Contracts say something typed, and acceptance reaches every operation and rule."""
+    findings: list[Finding] = []
+
+    def fail(code: str, detail: str, path: str, pointer: str | None, repair: str) -> None:
+        findings.append(Finding(code, (NATIVE,), "expression", detail, path, pointer, 5, repair))
+
+    cases = [
+        case
+        for document in pack.visible.values()
+        for group in ("fixture_cases", "witnesses")
+        for case in entries(table(document).get(group))
+        if case.get("disposition") != "unresolved"
+    ]
+    exercised = [
+        {str(value) for pointer, value in leaves(case) if pointer.endswith("/operation")}
+        for case in cases
+    ]
+    for operation in public_operations(pack.topology):
+        ident = str(operation.get("id"))
+        count = sum(ident in names for names in exercised)
+        if count == 0:
+            fail(
+                "OPERATION_WITHOUT_ACCEPTANCE_CASE",
+                f"no fixture case exercises {ident}",
+                pack.rel(TOPOLOGY),
+                "/interfaces",
+                "add positive and adversarial cases from accepted decisions",
+            )
+        elif count == 1:
+            review.add("operations_with_one_case", ident)
+    cited = {
+        str(ref)
+        for case in cases
+        for ref in [*(case.get("source_law_refs") or []), *(case.get("cites") or [])]
+    }
+    for path, document in pack.visible.items():
+        for law in entries(table(document).get("invariants")):
+            if law.get("verification_class") == "fixture_replay" and law.get("id") not in cited:
+                fail(
+                    "RULE_WITHOUT_ACCEPTANCE_CASE",
+                    f"{law.get('id')} is to be proven by fixtures, and no case cites it",
+                    path,
+                    "/invariants",
+                    "add the case that would fail if the rule were broken",
+                )
+    surfaces = table(pack.repository, "source_surfaces").get("authoritative")
+    for entry in mappings(surfaces):
+        path = pack.rel(str(entry.get("path")))
+        document = table(pack.visible.get(path))
+        coordinate = entry.get("coordinate")
+        if not coordinate or not document:
+            continue
+        stated = document.get("id") or document.get("$id") or document.get("coordinate")
+        if stated and stated != coordinate:
+            fail(
+                "IDENTITY_MISMATCH",
+                f"the RepositorySpec calls it {coordinate}; the file calls itself {stated}",
+                path,
+                "/id",
+                "give both the same coordinate",
+            )
+        if "contract" in str(entry.get("semantic_role")) and not typed(document):
+            fail(
+                "PROSE_ONLY_CONTRACT",
+                "the contract declares nothing typed beyond its identity and a description",
+                path,
+                None,
+                "state its typed inputs, outputs, conditions and failures",
+            )
+    product = table(pack.topology, "product").get("id")
+    for name, *keys in (
+        (REPOSITORY, "product_binding", "product_ref"),
+        (WORKFLOW, "workflow", "product_ref"),
+        (TOPOLOGY, "identity", "dimensions", "product", "identity_ref"),
+    ):
+        stated = table(pack.roots.get(name), *keys[:-1]).get(keys[-1])
+        if product and stated and stated not in (product, "Unknown"):
+            fail(
+                "IDENTITY_MISMATCH",
+                f"names product {stated}; the topology is {product}",
+                pack.rel(name),
+                "/" + "/".join(keys),
+                "name the product the topology identifies",
+            )
+    return findings
+
+
+def typed(document: dict[str, Any]) -> bool:
+    """Whether a contract holds a structured value that is not a sentence."""
+    return any(
+        value not in ({}, [], None) and not (isinstance(value, str) and re.search(r"\s", value))
+        for key, content in document.items()
+        if key not in DESCRIPTIVE and isinstance(content, dict | list)
+        for _, value in leaves(content)
+    )
+
+
+def atoms(node: Any) -> dict[tuple[str, str], str]:
+    """Leaf meaning keyed without list positions, so moving an item is not losing it."""
+    found: dict[tuple[str, str], str] = {}
+
+    def walk(value: Any, stable: str, pointer: str) -> None:
+        if isinstance(value, dict) and value:
+            for key, item in value.items():
+                walk(item, f"{stable}/{key}", f"{pointer}/{key}")
+        elif isinstance(value, list) and value:
+            for index, item in enumerate(value):
+                keys = ("id", "path", "port_ref", "adapter_ref", "capability_ref", "ref")
+                ident = next((str(item[k]) for k in keys if k in table(item)), "*")
+                walk(item, f"{stable}/[{ident}]", f"{pointer}/{index}")
+        else:
+            found[(stable, repr(value))] = pointer
+
+    walk(node, "", "")
+    return found
+
+
+def check_baseline(pack: Pack, baseline: Source) -> list[Finding]:
+    """An existing product keeps every meaning no accepted claim removed or changed."""
+    if not baseline.roots or baseline.problems:
+        reason = baseline.problems or "it holds no native root"
+        return [
+            Finding(
+                "BASELINE_UNUSABLE",
+                (SEMANTIC,),
+                "operator",
+                f"the baseline cannot be compared: {reason}",
+                step=3,
+                repair="pass the existing product's current source root",
+            )
+        ]
+    findings: list[Finding] = []
+
+    def fail(code: str, detail: str, name: str, pointer: str, step: int, repair: str) -> None:
+        findings.append(
+            Finding(
+                code,
+                (SEMANTIC,),
+                "expression",
+                detail,
+                pack.rel(name),
+                pointer,
+                step,
+                repair,
+                "baseline",
+            )
+        )
+
+    accepted = accepted_claims(pack)
+    accounted = {
+        (str(item.get("artifact")), str(item.get("pointer")))
+        for item in entries(pack.realization.get("baseline_changes"))
+        if str(item.get("claim_id")) in accepted and str(item.get("pointer")).strip("/")
+    }
+    candidate = pack.contents.visible if pack.contents else {}
+    revisions = {
+        n: table(d, "provenance").get("current_revision") for n, d in baseline.roots.items()
+    }
+    # A new revision replaces the old label wherever it is cited; that is not lost meaning.
+    labels = {repr(label) for label in revisions.values() if label}
+    for name, before in baseline.visible.items():
+        kept = atoms(candidate.get(name))
+        for (stable, value), pointer in atoms(before).items():
+            if (stable, value) in kept or value in labels or value.startswith("'sha256:"):
+                continue
+            covered = (
+                artifact == name and (pointer == p or pointer.startswith(f"{p}/"))
+                for artifact, p in accounted
+            )
+            if not any(covered):
+                fail(
+                    "BASELINE_MEANING_LOST",
+                    f"the existing product states {value} at {pointer}; the candidate does not",
+                    name,
+                    pointer,
+                    3,
+                    "restore it, or list it under realization.baseline_changes with the accepted "
+                    "claim that changes it",
+                )
+    for name in baseline.opaque - set(pack.contents.opaque if pack.contents else ()):
+        fail(
+            "BASELINE_MEANING_LOST",
+            "the existing product reads this file; the candidate does not",
+            name,
+            "/",
+            3,
+            "keep the file, or express its content as YAML and account for each change",
+        )
+    for name, before in baseline.roots.items():
+        after = pack.roots.get(name)
+        if before != after and revisions[name] == table(after, "provenance").get(
+            "current_revision"
+        ):
+            fail(
+                "REVISION_NOT_ADVANCED",
+                f"the content changed but the revision is still {revisions[name]}",
+                name,
+                "/provenance/current_revision",
+                6,
+                "name a new revision",
+            )
+    old = table(baseline.roots.get(TOPOLOGY), "product").get("id")
+    new = table(pack.topology, "product").get("id")
+    if old != new:
+        fail(
+            "IDENTITY_MISMATCH",
+            f"the baseline is {old}, the candidate is {new}",
+            TOPOLOGY,
+            "/product/id",
+            5,
+            "keep the product identity",
+        )
+    return findings
+
+
+def rebind(root: Path) -> dict[str, Any]:
+    """Recompute digests the pack derives from its own files. Changes no other byte.
+
+    A digest is derived, so recomputing it decides nothing. Whether a file someone edited still
+    says what its claims say is a different question; those claims are returned for review.
+    """
+    pack = open_pack(root)
+    problems = pack.contents.problems if pack.contents else []
+    if problems:
+        raise PackError(f"correct these inputs before rebinding: {problems}")
+    coordinates = {
+        entry["coordinate"]: entry["path"]
+        for document in pack.visible.values()
+        for entry in mappings(document)
+        if isinstance(entry.get("coordinate"), str) and isinstance(entry.get("path"), str)
+    }
+    stale = {path for path, artifact in pack.artifacts.items() if not current(root, path, artifact)}
+    changed: dict[str, list[str]] = {}
+
+    def bind(path: str) -> bool:
+        target = safe_member(root, path)
+        raw = target.read_bytes()
+        text = raw.decode("utf-8")
+        edits = digest_edits(root, pack, path, text, coordinates)
+        for start, end, old, new, pointer in sorted(edits, reverse=True):
+            # Replace the digits only, so an anchor, tag or quote on the value survives.
+            text = text[:start] + text[start:end].replace(old, new, 1) + text[end:]
+            changed.setdefault(path, []).append(pointer)
+        if edits:
+            yaml.load(text, Loader=FAST_LOADER)
+            target.write_bytes(text.encode("utf-8"))
+        return bool(edits)
+
+    # A digest can name a file that itself holds digests, so repeat until nothing moves.
+    for _ in range(len(pack.visible) + 1):
+        if not any([bind(path) for path in pack.visible]):
+            break
+    else:
+        raise PackError("digest bindings form a cycle; no order satisfies them")
+    bind("capture.yaml")
+    return {
+        "rebound": {path: sorted(set(pointers)) for path, pointers in changed.items()},
+        "review_claims": sorted(
+            str(claim.get("id"))
+            for claim in pack.claims
+            if any(t.get("path") in stale for t in entries(claim.get("expression")))
+        ),
+    }
+
+
+def current(root: Path, path: str, artifact: dict[str, Any]) -> bool:
+    try:
+        raw = safe_member(root, path).read_bytes()
+    except (OSError, ValueError):
+        return False
+    return artifact.get("sha256") == hashlib.sha256(raw).hexdigest()
+
+
 def digest_edits(
     root: Path, pack: Pack, path: str, text: str, coordinates: dict[str, str]
-) -> list[tuple[int, int, str, str]]:
+) -> list[tuple[int, int, str, str, str]]:
     """Spans of ``path`` whose digest differs from the file it names."""
-    edits: list[tuple[int, int, str, str]] = []
+    edits: list[tuple[int, int, str, str, str]] = []
     capture = path == "capture.yaml"
+    # The parser does not count a byte-order mark, so positions start after it.
+    shift = 1 if text.startswith("\ufeff") else 0
 
     def walk(node: yaml.Node, pointer: str) -> None:
         if isinstance(node, yaml.SequenceNode):
@@ -790,32 +1073,26 @@ def digest_edits(
         for key, value in fields.items():
             walk(value, f"{pointer}/{key}")
         slot = fields.get("sha256" if capture else "digest")
-        if not isinstance(slot, yaml.ScalarNode):
-            return
+        keys = ("path", "source_path", "ref", "artifact")
         named = next(
-            (
-                fields[k].value
-                for k in ("path", "source_path", "ref", "artifact")
-                if isinstance(fields.get(k), yaml.ScalarNode)
-            ),
-            None,
+            (fields[k].value for k in keys if isinstance(fields.get(k), yaml.ScalarNode)), None
         )
+        if not isinstance(slot, yaml.ScalarNode) or not named:
+            return
         if capture:
-            relative = (
-                named if named in pack.artifacts and pointer.startswith("/artifacts/") else None
-            )
+            relative = named if pointer.startswith("/artifacts/") else ""
         else:
-            local = coordinates.get(str(named), named)
-            relative = pack.rel(str(local)) if local else None
+            relative = pack.rel(coordinates.get(named, named))
         try:
             raw = safe_member(root, relative).read_bytes()
-        except (OSError, ValueError, TypeError):
+        except (OSError, ValueError):
             return  # not a file of this pack: an external digest is evidence, never recomputed
         value = ("" if capture else "sha256:") + hashlib.sha256(raw).hexdigest()
-        if slot.value != value:
-            edits.append((slot.start_mark.index, slot.end_mark.index, value, pointer))
+        if slot.value and slot.value != value:
+            start, end = slot.start_mark.index + shift, slot.end_mark.index + shift
+            edits.append((start, end, slot.value, value, pointer))
 
-    composed = yaml.compose(text, Loader=FAST_LOADER)
+    composed = yaml.compose(text[shift:], Loader=FAST_LOADER)
     if composed is not None:
         walk(composed, "")
     return edits

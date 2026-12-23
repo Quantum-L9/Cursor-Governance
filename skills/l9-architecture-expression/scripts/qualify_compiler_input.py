@@ -36,9 +36,14 @@ from expression_fidelity import (  # noqa: E402
     SEMANTIC,
     TOPOLOGY,
     WORKFLOW,
+    Authority,
     Finding,
     Pack,
-    public_operations,
+    Review,
+    Source,
+    entries,
+    git,
+    table,
 )
 from validate_expression import audit, external_evidence_path  # noqa: E402
 
@@ -47,6 +52,7 @@ SKILL = Path(__file__).resolve().parents[1]
 BRIDGE = SKILL / "scripts" / "native_compiler_bridge.py"
 DONOR, AUTHORITY = "donor_fidelity", "canonical_authority"
 COMPILER = "Quantum-L9/l9-semantic-compiler-engine"
+STANDS_FOR_THE_COMPILER = re.compile(rf"(^|[/:]){re.escape(COMPILER)}(\.git)?/?$", re.I)
 FOUNDATION = "Quantum-L9/.github"
 # Where a failed native gate is repaired. The compiler decides the gate; this only routes it.
 GATE_SITE = {
@@ -67,27 +73,23 @@ GATE_SITE = {
     "product_relationships_resolved": (TOPOLOGY, "/relationships/products"),
     "provider_bindings_admissible": (TOPOLOGY, "/providers"),
     "admission_requirements_resolved": (TOPOLOGY, "/admission"),
-    "admission_authority_resolved": (TOPOLOGY, "/admission/authority_ref"),
+    "admission_authority_resolved": (TOPOLOGY, "/admission"),
     "conformance_requirements_resolved": (TOPOLOGY, "/conformance/required_classes"),
     "authority_boundaries_valid": (TOPOLOGY, "/boundary"),
     "state_boundary_resolved": (TOPOLOGY, "/state"),
     "repository_source_surfaces_resolved": (REPOSITORY, "/source_surfaces"),
     "repository_ledger_paths_resolved": (REPOSITORY, "/repository_structure"),
+    "repository_structure_realized": (REPOSITORY, "/repository_structure"),
 }
 # Gates that restate another row: a derived AND, and the unknowns listed one by one.
 RESTATED = {"source_product_topology_valid", "unresolved_hard_semantic_gaps_empty"}
-# Declared roots hold no code before realization, so this gate cannot judge a specification.
-AFTER_REALIZATION = "repository_structure_realized"
-HARNESS_CODE_RULE = (
-    "every_implementation_ref_names_existing_product_owned_code_and_is_verified_never_regenerated"
-)
 CONTRACT_GATES = {
     "capability_closure_resolved",
     "required_ports_resolved",
     "required_adapters_resolved",
 }
 # Residuals of native workflow lowering that a better specification removes. The others
-# (pass bodies, guard truth, outcome choice) are code the realization must supply.
+# (pass bodies, named guards, outcome choice) are code the realization must supply.
 WORKFLOW_DEFECTS = {
     "transition_rule": "a transition is prose, not {from, to, guard}",
     "signal_routing": "a declared failure or block signal leads nowhere",
@@ -102,6 +104,7 @@ class Qualification:
     def __init__(self) -> None:
         self.findings: list[Finding] = []
         self.pending: list[dict[str, Any]] = []
+        self.review = Review()
         self.ran: set[str] = set()
         self.evidence: dict[str, dict[str, Any]] = {}
 
@@ -110,11 +113,6 @@ class Qualification:
 
     def verified(self, stage: str) -> bool:
         return stage in self.ran and not any(stage in f.stages for f in self.findings)
-
-
-def git(root: Path, *args: str) -> str | None:
-    done = subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True)
-    return done.stdout.strip() if done.returncode == 0 else None
 
 
 def tree_digest(root: Path, pattern: str = "*") -> str:
@@ -131,12 +129,18 @@ def bridge(args: argparse.Namespace, copy: Path, *extra: str) -> dict[str, Any]:
     for flag in ("authority_root", "target_binding", "conformance_root", "conformance_revision"):
         if getattr(args, flag, None):
             command += [f"--{flag.replace('_', '-')}", str(getattr(args, flag))]
-    done = subprocess.run([*command, *extra], capture_output=True, text=True)
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    done = subprocess.run([*command, *extra], capture_output=True, text=True, env=env)
     if done.returncode != 0:
         lines = done.stderr.strip().splitlines()
         raise RuntimeError(f"the native checks did not run: {lines[-1] if lines else 'no output'}")
     facts: dict[str, Any] = json.loads(done.stdout)
     return facts
+
+
+def line(root: Path, *args: str) -> str | None:
+    answer = git(root, *args)
+    return answer.decode().strip() if answer is not None else None
 
 
 def select_compiler(args: argparse.Namespace) -> dict[str, Any] | None:
@@ -145,15 +149,20 @@ def select_compiler(args: argparse.Namespace) -> dict[str, Any] | None:
         return None
     root = Path(args.compiler_root).resolve()
     args.compiler_root = str(root)
-    facts = bridge(args, root, "--describe")
+    args.described = facts = bridge(args, root, "--describe")
     if Path(facts["loaded_from"]) != root / "src":
         raise RuntimeError(f"the compiler loaded from {facts['loaded_from']}, not {root}/src")
-    revision = git(root, "rev-parse", "HEAD") if (root / ".git").exists() else None
+    checkout = (root / ".git").exists()
+    changes = line(root, "status", "--porcelain", "--ignored", "--", "src") if checkout else None
     return {
         "repository": COMPILER,
-        "revision": revision,
-        "modified": bool(git(root, "status", "--porcelain", "--", "src")) if revision else None,
-        "source_digest": tree_digest(root / "src", "*.py"),
+        "origin_matches": checkout
+        and bool(STANDS_FOR_THE_COMPILER.search(line(root, "remote", "get-url", "origin") or "")),
+        "revision": line(root, "rev-parse", "HEAD") if checkout else None,
+        "modified": None
+        if changes is None
+        else any("__pycache__" not in change for change in changes.splitlines()),
+        "source_digest": tree_digest(root / "src"),
         "version": facts["compiler_version"],
         "authority_revision": facts["authority_revision"],
     }
@@ -206,7 +215,7 @@ def judge_donor(result: Qualification, args: argparse.Namespace) -> None:
 
 def judge_authority(
     result: Qualification, pack: Pack, args: argparse.Namespace, compiler: dict[str, Any] | None
-) -> fidelity.Authority | None:
+) -> Authority | None:
     """State 2: the capture's coordinates are real, exact, and what the compiler implements."""
 
     def fail(code: str, detail: str, repair: str, owner: str = "expression") -> None:
@@ -232,33 +241,45 @@ def judge_authority(
         return None
     root = Path(args.authority_root).resolve()
     args.authority_root = str(root)
-    canonical = pack.capture.get("canonical")
-    canonical = canonical if isinstance(canonical, dict) else {}
+    canonical = table(pack.capture, "canonical")
     revision = str(canonical.get("revision") or "")
     exact = re.fullmatch(r"[0-9a-f]{40}", revision)
-    bound = fidelity.Authority.read(root, revision) if exact else None
+    bound = Authority.read(root, revision) if exact else None
     pinned = compiler["authority_revision"] if compiler else revision
-    selected = bound if pinned == revision else fidelity.Authority.read(root, pinned)
+    selected = bound if pinned == revision else Authority.read(root, pinned)
     result.ran.add(AUTHORITY)
     evidence = result.evidence[AUTHORITY] = {
         "repository": FOUNDATION,
         "capture_revision": revision or None,
         "compiler_revision": compiler["authority_revision"] if compiler else None,
-        "checkout_head": git(root, "rev-parse", "HEAD"),
+        "checkout_head": line(root, "rev-parse", "HEAD"),
     }
+    if canonical.get("repository") != FOUNDATION:
+        fail(
+            "AUTHORITY_REPOSITORY_UNKNOWN",
+            f"the capture names {canonical.get('repository')!r}; the authority is {FOUNDATION}",
+            f"resolve the closure from {FOUNDATION}",
+        )
     if canonical.get("resolution") != "resolved":
         fail("AUTHORITY_UNRESOLVED", "the capture does not resolve its authority", "resolve it")
+    if not exact:
+        fail(
+            "AUTHORITY_REVISION_INEXACT",
+            f"{revision or 'nothing'} is not an exact commit",
+            "bind a full 40-character commit",
+        )
+        return selected
     if bound is None:
         fail(
             "AUTHORITY_REVISION_UNAVAILABLE",
-            f"{revision or 'no revision'} is not a commit in this checkout",
-            "bind an exact 40-character commit, and fetch it into the authority checkout",
+            f"{revision} is not a commit with ledgers in this checkout",
+            "fetch it into the authority checkout, or correct the capture if it does not exist",
+            "operator",
         )
         return selected
     by_artifact = {
         str(d.get("artifact_id")): p for p, d in bound.documents.items() if isinstance(d, dict)
     }
-    cited: set[str] = set()
     for source in canonical.get("sources") or []:
         entry = source if isinstance(source, dict) else {"ref": source}
         ref = str(entry.get("ref"))
@@ -266,7 +287,6 @@ def judge_authority(
         if path is None:
             fail("AUTHORITY_SOURCE_UNKNOWN", f"{ref} is no ledger at {revision[:12]}", "cite one")
             continue
-        cited.add(path)
         stated = str(entry.get("digest") or entry.get("sha256") or "").removeprefix("sha256:")
         if stated != hashlib.sha256(bound.raw[path]).hexdigest():
             fail(
@@ -282,13 +302,15 @@ def judge_authority(
             "operator",
         )
     elif selected is not bound:
-        moved = sorted(p for p in cited if bound.blobs.get(p) != selected.blobs.get(p))
-        evidence["cited_ledgers_identical"] = bool(cited) and not moved
-        if moved or not cited:
+        # Any ledger can change what a value means, so only an identical set is the same law.
+        names = bound.blobs.keys() | selected.blobs.keys()
+        moved = sorted(n for n in names if bound.blobs.get(n) != selected.blobs.get(n))
+        evidence["ledgers_identical"] = not moved
+        if moved:
             fail(
                 "STALE_AUTHORITY_BINDING",
                 f"the capture binds {revision[:12]} and the compiler implements {pinned[:12]}; "
-                f"cited ledgers that differ: {', '.join(moved) or 'none were cited'}",
+                f"{len(moved)} ledgers differ, first {', '.join(moved[:3])}",
                 f"re-resolve the closure at {pinned}",
             )
     return selected
@@ -320,13 +342,14 @@ def judge_architecture(
             if done.returncode != 0:
                 fail("ARCHITECTURE_DECISION_INVALID", (done.stdout + done.stderr).strip()[-300:])
         accepted = decision.get("status") == "ACCEPTED"
-        body = decision.get("architecture") or {}
-        stated = " ".join(" ".join(str(c.get("statement", "")).split()) for c in pack.claims)
+        body = table(decision, "architecture")
+        kept = [c for c in pack.claims if c.get("disposition") == "converged"]
+        stated = " ".join(" ".join(str(c.get("statement", "")).split()) for c in kept)
         for constraint in body.get("constraints") or []:
             if " ".join(str(constraint).split()) not in stated:
                 fail(
                     "ARCHITECTURE_CONSTRAINT_LOST",
-                    f"no claim states GAR's constraint: {constraint}",
+                    f"no accepted claim states GAR's constraint: {constraint}",
                     "expression",
                     artifact="capture.yaml",
                     repair="capture the constraint in GAR's words and express it",
@@ -340,37 +363,35 @@ def judge_architecture(
             )
     elif schema == "l9.gar.receipt/v2":
         # Its validator ships only with the GAR package that emitted it.
-        payload = decision.get("payload") or {}
-        accepted = (payload.get("convergence") or {}).get("status") == "CONVERGED"
+        accepted = table(decision, "payload", "convergence").get("status") == "CONVERGED"
     else:
         fail("ARCHITECTURE_DECISION_UNRECOGNIZED", f"{schema!r} is not a GAR document")
         return record
-    record["accepted"] = accepted
+    record["states_acceptance"] = accepted
     if not accepted:
         fail("ARCHITECTURE_NOT_ACCEPTED", "GAR has not accepted this architecture")
     return record
 
 
 def judge_expression(
-    result: Qualification,
-    pack: Pack,
-    args: argparse.Namespace,
-    authority: fidelity.Authority | None,
+    result: Qualification, pack: Pack, args: argparse.Namespace, authority: Authority | None
 ) -> None:
     """State 3: what the compiler would read is what was decided, no more and no less."""
-    baseline = Path(args.baseline).resolve() if args.baseline else None
-    findings, review = fidelity.check_decisions(pack, authority, baseline)
-    findings += fidelity.check_unknowns(pack)
+    baseline = None
+    if args.baseline:
+        root = Path(args.baseline).resolve()
+        if root.is_relative_to(args.pack) or args.pack.is_relative_to(root):
+            raise ValueError("--baseline must be the existing product's root, outside the pack")
+        baseline = Source(root)
+    result.findings += fidelity.check_inputs(pack, baseline)
+    result.findings += fidelity.check_decisions(pack, authority, baseline, result.review)
+    result.findings += fidelity.check_unknowns(pack, result.review)
     if pack.roots:
-        findings += fidelity.check_requirements(pack)
+        result.findings += fidelity.check_requirements(pack, result.review)
     if baseline:
-        findings += fidelity.check_baseline(pack, baseline)
-    result.findings += findings
+        result.findings += fidelity.check_baseline(pack, baseline)
     result.ran.add(SEMANTIC)
-    result.evidence[SEMANTIC] = {
-        "compiler_visible_files": sorted(pack.visible),
-        "exclusions_for_review": review,
-    }
+    result.evidence[SEMANTIC] = {"compiler_visible_files": sorted(pack.visible)}
 
 
 def judge_native(
@@ -378,44 +399,80 @@ def judge_native(
     pack: Pack,
     args: argparse.Namespace,
     compiler: dict[str, Any] | None,
-    authority: fidelity.Authority | None,
+    authority: Authority | None,
 ) -> None:
     """State 4: the selected compiler accepts this input for the target it would build."""
+
+    def stop(code: str, detail: str, repair: str) -> None:
+        result.add(code, NATIVE, "operator", detail, step=9, repair=repair)
+
     evidence = result.evidence.setdefault(NATIVE, {})
-    result.findings += fidelity.check_behavior(pack)
+    result.findings += fidelity.check_behavior(pack, result.review)
     if authority:
-        findings, unregistered = fidelity.check_references(pack, authority)
-        result.findings += findings
-        evidence["references_no_ledger_registers"] = unregistered
+        result.findings += fidelity.check_references(pack, authority, result.review)
     if compiler is None or authority is None:
-        result.add(
+        stop(
             "COMPILER_NOT_SUPPLIED" if compiler is None else "AUTHORITY_NOT_SUPPLIED",
-            NATIVE,
-            "operator",
             "the native checks did not run",
-            step=9,
-            repair="pass --compiler-root and --authority-root",
+            "pass --compiler-root and --authority-root",
         )
         return
+    if not compiler["origin_matches"] or compiler["modified"] is not False:
+        stop(
+            "COMPILER_IDENTITY_UNPROVEN",
+            f"--compiler-root is not an unmodified checkout of {COMPILER}, so its answers prove "
+            "nothing about that compiler",
+            "clone the compiler at the revision to be used and pass that checkout",
+        )
+    declared = table(pack.topology, "build").get("target_binding_refs")
+    declared = declared if isinstance(declared, list) else []
+    if args.target_binding and args.target_binding not in authority.ids:
+        stop(
+            "TARGET_BINDING_UNKNOWN",
+            f"--target-binding {args.target_binding} is not registered",
+            "name a binding the requirements command lists",
+        )
+        return
+    if args.target_binding and declared and args.target_binding not in declared:
+        stop(
+            "TARGET_BINDING_CONTRADICTED",
+            f"--target-binding {args.target_binding} is not one the topology declares: {declared}",
+            "drop the flag, or have the declared target changed by an accepted decision",
+        )
+        return
+    if len(declared) == 1:
+        args.target_binding = str(declared[0])
     with tempfile.TemporaryDirectory(prefix="l9-expression-") as scratch:
         copy = Path(scratch) / "source"
-        shutil.copytree(args.pack / pack.source, copy, ignore=shutil.ignore_patterns(".git"))
-        rows = bridge(args, copy)["checks"]
+        ignore = shutil.ignore_patterns(".git")
+        shutil.copytree(args.pack / pack.source, copy, ignore=ignore, symlinks=True)
+        facts = bridge(args, copy)
     result.ran.add(NATIVE)
+    evidence["target_binding"] = args.target_binding
     evidence["checks"] = [
-        {k: row[k] for k in ("check", "root", "status", "code") if row.get(k)} for row in rows
+        {k: row[k] for k in ("check", "root", "status", "code") if row.get(k)}
+        for row in facts["checks"]
     ]
-    Attribution(result, pack, rows).run()
+    result.pending += [
+        {"obligation": f"write {entry['coordinate']}", "detail": "declared, not in the pack"}
+        for entry in facts["stand_ins"]
+    ]
+    Attribution(result, pack, facts["checks"], args.described["gate_rules"]).run()
 
 
 class Attribution:
     """Name the owner and the repair site of every native refusal."""
 
-    def __init__(self, result: Qualification, pack: Pack, rows: list[dict[str, Any]]) -> None:
-        self.result, self.pack, self.rows = result, pack, rows
-        self.index_broken = any(
-            r["check"] == "contract_index" and r["status"] == "refused" for r in rows
-        )
+    def __init__(
+        self,
+        result: Qualification,
+        pack: Pack,
+        rows: list[dict[str, Any]],
+        rules: dict[str, dict[str, Any]],
+    ) -> None:
+        self.result, self.pack, self.rows, self.rules = result, pack, rows, rules
+        self.refusing = {r["check"] for r in rows if r["status"] == "refused"}
+        self.gates = [g for r in rows for g in r.get("failed_gates") or []]
 
     def fail(
         self, code: str, owner: str, detail: str, root: str = "", pointer: str = "", **more: Any
@@ -429,6 +486,17 @@ class Attribution:
             pointer=pointer or None,
             basis="native",
             **{"step": 5, **more},
+        )
+
+    def gap(self, detail: str, root: str = "", pointer: str = "") -> None:
+        self.fail(
+            "COMPILER_CAPABILITY_GAP",
+            "compiler",
+            detail,
+            root,
+            pointer,
+            step=9,
+            repair=f"select a {COMPILER} revision that supports this; do not change the pack",
         )
 
     def run(self) -> None:
@@ -455,27 +523,24 @@ class Attribution:
         code, detail = str(row.get("code") or check), str(row.get("detail") or "")
         named = {"topology": TOPOLOGY, "repository": REPOSITORY, "workflow": WORKFLOW}
         root = named.get(str(row.get("root")), WORKFLOW if check == "workflow_lowering" else "")
+        diagnostics = table(row.get("diagnostics"))
         if status == "unavailable":
-            self.fail(
-                "COMPILER_CAPABILITY_GAP",
-                "compiler",
-                f"workflow behavior is unchecked: {detail}",
-                root,
-                step=9,
-                repair=f"select a {COMPILER} revision that lowers workflows",
-            )
-        elif check == "implementation_lowering":
-            return  # the closure row reports the same lowering, with its stage
+            self.gap(f"workflow behavior is unchecked: {detail}", root)
         elif status == "crashed":
             self.fail(
                 "NATIVE_CHECK_CRASHED",
                 "expression",
-                f"{check} raised {code}: {detail}",
+                f"{check} raised {code}: {detail} at {row.get('at')}",
                 root,
-                repair="correct the malformed value; the compiler has no typed refusal for it",
+                repair="correct the malformed or missing value the quoted line reads; the "
+                "compiler has no typed refusal for it",
             )
         elif check == "conformance_closure":
-            self.closure(row, code, detail)
+            self.closure(diagnostics.get("refusals") or [], code, detail)
+        elif code.endswith("LOWERING_UNAVAILABLE"):
+            self.gap(f"{check}: {detail} {shown(diagnostics)}", root)
+        elif check == "implementation_lowering" and "conformance_closure" in self.refusing:
+            return  # the closure row reports the same lowering, with its stage
         elif check == "target_binding":
             self.fail(
                 "TARGET_BINDING_UNRESOLVED", "foundation", detail, TOPOLOGY, "/product/kind", step=4
@@ -483,16 +548,27 @@ class Attribution:
         elif code.endswith(("REVISION_MISMATCH", "lock_unverified")):
             self.fail("AUTHORITY_CHECKOUT_REJECTED", "operator", detail, step=4)
         else:
-            field = (row.get("diagnostics") or {}).get("field") or row.get("coordinate") or ""
-            pointer = "/" + str(field).replace(".", "/") if field and root else str(field)
+            field = str(diagnostics.get("field") or row.get("coordinate") or "")
+            pointer = "/" + field.replace(".", "/") if field and (root or "." in field) else field
+            detail = f"{detail} {shown(diagnostics)}".strip()
             self.fail(code, "expression", detail, root or REPOSITORY, pointer)
 
     def passed(self, row: dict[str, Any]) -> None:
         if row["check"] == "product_build":
+            for failure in row["root_failures"]:
+                reason, _, declared = failure.partition(":")
+                self.fail(
+                    "DECLARED_ROOT_UNREALIZABLE",
+                    "expression",
+                    f"{declared}: {reason}",
+                    REPOSITORY,
+                    "/repository_structure",
+                    repair="declare roots the product will really have, inside its repository",
+                )
             for gate in row["failed_gates"]:
-                self.gate(gate)
+                self.gate(gate, bool(row["root_failures"]))
         elif row["check"] == "conformance_closure":
-            if not (row["requirements"].get("conformance") or {}).get("required"):
+            if not table(row["requirements"], "conformance").get("required"):
                 self.fail(
                     "ACCEPTANCE_NOT_REQUIRED",
                     "expression",
@@ -505,12 +581,8 @@ class Attribution:
             for residual in row.get("residual_obligations") or []:
                 self.residual(residual)
 
-    def gate(self, gate: str) -> None:
-        if gate == AFTER_REALIZATION:
-            self.result.pending.append(
-                {"obligation": gate, "detail": "declared roots hold no code yet"}
-            )
-        elif gate.startswith("conformance_profile"):
+    def gate(self, gate: str, roots_reported: bool) -> None:
+        if gate.startswith("conformance_profile"):
             self.fail(
                 gate,
                 "operator",
@@ -519,84 +591,73 @@ class Attribution:
                 "/conformance/profile_refs",
                 repair="pass --conformance-root and --conformance-revision",
             )
-        elif gate not in RESTATED and not (self.index_broken and gate in CONTRACT_GATES):
+        elif gate in RESTATED or (gate == "repository_structure_realized" and roots_reported):
+            return
+        elif not ("contract_index" in self.refusing and gate in CONTRACT_GATES):
             site, pointer = GATE_SITE.get(gate, (TOPOLOGY, "/"))
-            self.fail(gate, "expression", "the native gate is false", site, pointer)
+            rule = self.rules.get(gate)
+            self.fail(
+                gate,
+                "expression",
+                "the native gate is false",
+                site,
+                pointer,
+                rule=rule,
+                repair=f"satisfy the quoted rule ({rule['source']}) with accepted decisions; it may "
+                "read other fields than this pointer"
+                if rule
+                else "read this gate in the compiler's source",
+            )
 
     def residual(self, residual: dict[str, Any]) -> None:
         kind = str(residual.get("kind"))
         parts = (f"{k}={v}" for k, v in sorted(residual.items()) if isinstance(v, str))
         detail = ", ".join(p for p in parts if not p.startswith("kind="))[:240]
-        if kind in WORKFLOW_DEFECTS:
+        guard = residual.get("text") or str(residual.get("subject_ref")).partition("#")[2]
+        prose = kind == "guard_predicate" and re.search(r"\s", str(guard).strip())
+        if kind in WORKFLOW_DEFECTS or prose:
+            reason = WORKFLOW_DEFECTS.get(kind, "a guard is a sentence, not a named condition")
             self.fail(
                 "WORKFLOW_NOT_EXECUTABLE",
                 "expression",
-                f"{WORKFLOW_DEFECTS[kind]}: {detail}",
+                f"{reason}: {detail}",
                 WORKFLOW,
                 repair="state it as typed states, transitions and names",
             )
         else:
             self.result.pending.append({"obligation": kind, "detail": detail})
 
-    def closure(self, row: dict[str, Any], code: str, detail: str) -> None:
-        refusals = (row.get("diagnostics") or {}).get("refusals")
-        if not refusals:
+    def closure(self, refusals: list[dict[str, Any]], code: str, detail: str) -> None:
+        if not refusals and not self.gates:
             self.fail(code, "expression", detail, TOPOLOGY, "/conformance")
         # When this compiler cannot realize the binding, its other complaints come from a path
         # it cannot finish. Acting on them would put false declarations into a sound pack.
-        unsupported = any(str(r.get("field")).startswith("l9.binding/") for r in refusals or [])
-        for refusal in refusals or []:
-            code, field, detail = (str(refusal.get(k)) for k in ("code", "field", "detail"))
-            if refusal.get("stage") == "product_gate":
-                continue  # the product_build and contract_index rows carry these
-            if self.awaits_code(code, field, detail):
-                self.result.pending.append({"obligation": f"{code}:{field}", "detail": detail})
-            elif unsupported:
-                self.fail(
-                    "COMPILER_CAPABILITY_GAP",
-                    "compiler",
-                    f"{field}: {detail}",
-                    TOPOLOGY,
-                    "/build",
-                    step=9,
-                    repair=f"select a {COMPILER} revision that realizes this binding",
-                )
+        unsupported = any(str(r.get("field")).startswith("l9.binding/") for r in refusals)
+        blockers = [b for row in self.rows for b in entries(row.get("blockers"))]
+        reasons = {str(b.get("obligation_ref")): str(b.get("reason")) for b in blockers}
+        same: dict[tuple[str, str], list[str]] = {}
+        for refusal in refusals:
+            stage, code, field, detail = (
+                str(refusal.get(k)) for k in ("stage", "code", "field", "detail")
+            )
+            restated = stage == "product_gate" or (
+                self.gates and code.endswith("UNSATISFIED_PRECONDITION")
+            )
+            if restated or (stage == "node" and "node_build" in self.refusing):
+                continue  # those rows carry the same refusal with more detail
+            detail = reasons.get(field, detail)
+            if unsupported or code.endswith("LOWERING_UNAVAILABLE"):
+                self.gap(f"{field}: {detail}", TOPOLOGY, "/build")
             else:
-                self.fail(code, "expression", f"{field}: {detail}", TOPOLOGY, "/conformance")
-
-    def awaits_code(self, code: str, field: str, detail: str) -> bool:
-        """True only when a refusal is about declared code that is not written yet.
-
-        Three native codes can mean that, and each is confirmed against the pack's own files:
-        when the named file is present, or the code is any other, the refusal is a defect.
-        """
-        base = self.pack.root / self.pack.source
-        if code == "driver_module_unresolved":
-            repository = self.pack.roots.get(REPOSITORY) or {}
-            structure = repository.get("repository_structure") or {}
-            module = str(structure.get("conformance_driver")).split(":")[0]
-            return not any(base.rglob(module.replace(".", "/") + ".py"))
-        declared: dict[str, str] = {}
-        for document in self.pack.visible.values():
-            for entry in fidelity.mappings(document):
-                for key in ("port_ref", "adapter_ref", "control_ref", "observation_ref"):
-                    if isinstance(entry.get("implementation_ref"), str) and entry.get(key):
-                        declared[str(entry[key])] = coordinate_path(entry)
-        if code == HARNESS_CODE_RULE:
-            named = set(detail.split()) & set(declared.values())
-            return bool(named) and not any((base / path).exists() for path in named)
-        if code != "implementation_not_realizable":
-            return False
-        topology = self.pack.roots.get(TOPOLOGY) or {}
-        for operation in public_operations(topology):
-            for port in (topology.get("ports") or {}).get("inbound") or []:
-                if port.get("capability_ref") == operation.get("capability_ref"):
-                    declared.setdefault(str(operation.get("id")), coordinate_path(port))
-        return field in declared and not (base / declared[field]).exists()
+                same.setdefault((code, detail), []).append(field)
+        for (code, detail), fields in same.items():
+            self.fail(
+                code, "expression", f"{', '.join(fields)}: {detail}", TOPOLOGY, "/conformance"
+            )
 
 
-def coordinate_path(entry: dict[str, Any]) -> str:
-    return str(entry.get("implementation_ref")).split("::")[0]
+def shown(diagnostics: dict[str, Any]) -> str:
+    return json.dumps(diagnostics, sort_keys=True)[:600] if diagnostics else ""
 
 
 def record_review(args: argparse.Namespace, digest: str) -> dict[str, Any]:
@@ -604,7 +665,7 @@ def record_review(args: argparse.Namespace, digest: str) -> dict[str, Any]:
     if not args.architecture_review:
         return {"recorded": False}
     path = external_evidence_path(args.pack, args.architecture_review)
-    review = json.loads(path.read_text(encoding="utf-8"))
+    review = table(json.loads(path.read_text(encoding="utf-8")))
     return {
         "recorded": review.get("pack_digest") == digest and bool(review.get("reviewer")),
         "reviewer": review.get("reviewer"),
@@ -671,10 +732,13 @@ def qualify(args: argparse.Namespace) -> dict[str, Any]:
         "architecture_decision": decision,
         "qualification": states,
         "findings": [f.record() for f in findings],
+        "for_review": {topic: items for topic, items in result.review.items.items() if items},
         "awaiting_realization": result.pending,
         "limits": "The states are separate and none proves another. This is not a compilation, "
-        "conformance, admission or authority receipt, and it cannot prove that a donor or a "
-        "reviewer is authentic.",
+        "conformance, admission or authority receipt. It checks that each value traces to an "
+        "accepted claim, not that the claim's words mean that value: a reviewer must read "
+        "for_review and the claims. It cannot prove that a donor, a GAR document or a reviewer "
+        "is authentic, or that unwritten code will do what it is declared to do.",
     }
 
 
@@ -688,7 +752,7 @@ def requirements(args: argparse.Namespace) -> dict[str, Any]:
     compiler = select_compiler(args)
     if compiler is None or not args.authority_root:
         raise RuntimeError("requirements need --compiler-root and --authority-root")
-    ledgers = fidelity.Authority.read(Path(args.authority_root), compiler["authority_revision"])
+    ledgers = Authority.read(Path(args.authority_root), compiler["authority_revision"])
     if ledgers is None:
         raise RuntimeError(f"{args.authority_root} lacks {compiler['authority_revision']}")
     read = ledgers.documents
@@ -719,9 +783,29 @@ def requirements(args: argparse.Namespace) -> dict[str, Any]:
         "product_kinds": described,
         "schemas": schemas,
         "workflow_calculus": read["semantics/workflow_calculus.yaml"],
-        "acceptance_fixtures": read["semantics/fixture_ir.schema.yaml"]["properties"],
-        "harness_surface": read["semantics/harness_surface.schema.yaml"]["properties"],
+        "acceptance_fixtures": {
+            **args.described["fixture_document"],
+            "schemas": {
+                document["artifact_id"]: {
+                    k: document[k] for k in ("properties", "semantic_rules") if k in document
+                }
+                for path, document in sorted(read.items())
+                if path.startswith(("semantics/fixture_ir", "semantics/harness_surface"))
+            },
+        },
+        "product_gates": args.described["gate_rules"],
+        "worked_examples": worked_examples(Path(args.compiler_root), args.kind),
     }
+
+
+def worked_examples(compiler_root: Path, kind: str | None) -> list[dict[str, Any]]:
+    """Source roots the compiler's own tests compile: a guide to shape, never to decisions."""
+    found = []
+    for path in sorted((compiler_root / "tests" / "specimens").glob(f"*/{TOPOLOGY}")):
+        product = table(yaml.load(path.read_bytes(), Loader=fidelity.FAST_LOADER), "product")
+        if kind in (None, product.get("kind")):
+            found.append({"path": str(path.parent), "kind": product.get("kind")})
+    return found
 
 
 def arguments() -> argparse.ArgumentParser:
@@ -752,23 +836,26 @@ def arguments() -> argparse.ArgumentParser:
 def main() -> int:
     args = arguments().parse_args()
     out = getattr(args, "out", None)
+    if out and any(
+        Path(out).resolve().is_relative_to(p) for p in (SKILL, Path(args.pack).resolve())
+    ):
+        print("--out must be outside the pack and the installed skill", file=sys.stderr)
+        return 3
     try:
         if args.command == "rebind":
             document = fidelity.rebind(Path(args.pack).resolve())
         elif args.command == "requirements":
             document = requirements(args)
-        elif out and Path(out).resolve().is_relative_to(Path(args.pack).resolve()):
-            raise ValueError("--out must be outside the pack it describes")
         else:
             document = qualify(args)
-    except (OSError, RuntimeError, ValueError, yaml.YAMLError) as exc:
-        print(json.dumps({"outcome": "NOT_RUN", "reason": str(exc)}, indent=2))
-        return 3
+    except Exception as exc:  # whatever stops this stage, it must never read as qualified
+        reason = f"{type(exc).__name__}: {exc}"
+        document = {"schema": REPORT, "outcome": "NOT_RUN", "reason": reason}
     text = json.dumps(document, indent=2, sort_keys=True, ensure_ascii=False, default=str)
     if out:
         Path(out).write_text(text + "\n", encoding="utf-8")
     print(text)
-    codes = {"REPAIR_REQUIRED": 2, "BLOCKED_ON_OWNER": 3}
+    codes = {"REPAIR_REQUIRED": 2, "BLOCKED_ON_OWNER": 3, "NOT_RUN": 3}
     return codes.get(str(document.get("outcome")), 0)
 
 

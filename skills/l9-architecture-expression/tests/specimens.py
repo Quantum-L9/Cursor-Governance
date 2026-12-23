@@ -3,6 +3,10 @@ and a change to an existing product. None describes a real or planned L9 product
 
 Each pack is complete: a donor in which the user decides every value, claims that trace
 every value to that donor, and digests bound by the skill's own ``rebind``.
+
+Run it to write one to disk, as a worked example or for a consumer's own tests:
+
+  specimens.py {node,dependency,workflow,concept} DIRECTORY AUTHORITY_ROOT AUTHORITY_REVISION
 """
 
 from __future__ import annotations
@@ -63,6 +67,8 @@ def as_dependency(files: dict[str, Any]) -> dict[str, Any]:
     topology["build"] = {"target_binding_refs": ["l9.binding/python-dependency-package@1"]}
     topology["conformance"]["required_classes"] = ["core"]
     del topology["conformance"]["harness_surface_ref"]
+    repository["packaging"]["runtime_dependencies"] = []
+    del repository["packaging"]["node_distribution"]
     structure = repository["repository_structure"]
     del structure["conformance_driver"], structure["conformance_harness_roots"]
     surfaces = repository["source_surfaces"]["authoritative"]
@@ -273,3 +279,10 @@ def change(base: Path, revision: str, ledgers: Path | None = None) -> tuple[Spec
         if unchanged and section not in ("schema", "product", "requirements", "conformance"):
             made.untraced[("product-topology.yaml", pointer)] = "baseline: unchanged"
     return made, baseline
+
+
+if __name__ == "__main__":
+    kind, directory, ledgers_root, commit = sys.argv[1:]
+    build = {"node": node, "dependency": dependency, "workflow": workflow, "concept": concept}[kind]
+    written = build(Path(directory), commit, Path(ledgers_root)).write()
+    print(json.dumps({"pack": str(written.pack), "reference_donor": str(written.donor)}))

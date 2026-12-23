@@ -17,18 +17,23 @@ The capture validator proves that a pack is faithful to its donor. It does not r
 
 ## Inputs
 
-- `--compiler-root`: a `Quantum-L9/l9-semantic-compiler-engine` checkout (default `L9_SEMANTIC_COMPILER_SRC`). The report records its commit and a digest of its source.
-- `--authority-root`: a `Quantum-L9/.github` checkout that contains the commit the compiler pins (default `L9_AUTHORITY_ROOT`). The compiler refuses every other commit, so bind the capture to that one, or to one where each cited ledger has the same bytes.
+- `--compiler-root`: an unmodified git checkout of `Quantum-L9/l9-semantic-compiler-engine` (default `L9_SEMANTIC_COMPILER_SRC`). An exported tree or an edited one cannot qualify anything, because its answers are not that compiler's. The report records its commit and a digest of its source.
+- `--authority-root`: a `Quantum-L9/.github` checkout that contains the commit the compiler pins (default `L9_AUTHORITY_ROOT`). The compiler refuses every other commit, so bind the capture to that one, or to one where every ledger has the same bytes.
 - `--reference-donor`, `--omission-review`: as for the capture validator.
 - `--architecture-decision`: GAR's own document, `l9.gar.product-architecture-decision/v3` or `l9.gar.receipt/v2`. It is read and never rewritten. Where GAR's validator is installed beside this skill, it is run.
-- `--baseline`: the current source root of the product a pack changes.
+- `--baseline`: the current source root of the product a pack changes, outside the pack.
+- `--target-binding`: needed only when the topology declares no single target and the catalog offers several.
 - `--conformance-root`, `--conformance-revision`: needed only when the topology declares conformance profiles.
 
 Python needs PyYAML and jsonschema, which the compiler itself requires. Without a compiler checkout, state 4 stays unverified and the outcome is blocked. Nothing else substitutes for it.
 
+`requirements` is the place to start writing. Besides the schemas it prints `product_gates`, each native gate quoted from the compiler's source with the values and helpers it reads, `acceptance_fixtures`, which says what the product writes in a fixture document and what the compiler derives, and `worked_examples`, the source roots the compiler's own tests compile. Copy shapes from those examples, never decisions.
+
 ## Source root
 
-Put the native roots together in one directory of the pack, under their native names: `product-topology.yaml`, `repository-spec.yaml`, `workflow-spec.yaml`. One pack holds one source root. Every other file the compiler should read is declared in the RepositorySpec under `source_surfaces.authoritative`, with a `coordinate` when something refers to it. List all of them in `capture.yaml`; an unlisted compiler input is a finding.
+Put the native roots together in one directory of the pack, under their native names: `product-topology.yaml`, `repository-spec.yaml`, `workflow-spec.yaml`. A product needs all three; the compiler refuses it otherwise, so a product with no elaborate process still states how one request moves through it. One pack holds one source root. Every other file the compiler should read is declared in the RepositorySpec under `source_surfaces.authoritative`, with a `coordinate` when something refers to it. List all of them in `capture.yaml`. The tool finds compiler inputs on disk as well, so an unlisted one is a finding.
+
+Each input is plain YAML at a plain relative path. A symbolic link, a duplicate key, an absolute or `..` path, or another format is a finding, because the compiler could read a value there that nobody traced. A file of another format may stay only when it is byte for byte the baseline's.
 
 Not every concern is a product. A concept, a policy, a decision record or a standalone workflow needs no topology, and none may be added to satisfy a tool.
 
@@ -49,9 +54,9 @@ Express what was decided where the compiler can act on it. `requirements` prints
 | Authorization limits | WorkflowSpec `authority`; ProductTopology `boundary` and `requirements` |
 | Lifecycle and admission | ProductTopology `lifecycle`, `admission` |
 | Acceptance | ProductTopology `conformance` plus fixture cases: at least one per operation, positive and adversarial |
-| Open question | `unknowns.material` of the root it affects |
+| Open question | `unknowns.material` of the root it affects. A value left `Unknown` names its pointer there |
 
-Prose in a typed field is not behavior. A contract that holds only its identity and a description, a transition written as a sentence, or a pass whose outputs are a paragraph is refused.
+Prose in a typed field is not behavior. A contract that holds only its identity and descriptions, a guard or transition written as a sentence, or a pass whose outputs are a paragraph is refused. Every rule to be proven by fixtures needs a case that cites it.
 
 ## Values that are not decisions
 
@@ -61,29 +66,48 @@ Every value the compiler reads is traced to a `converged` claim, or excluded wit
 |---|---|
 | `canonical: semantics/<ledger>.yaml#/<pointer>` | the ledger, at the compiler's pinned commit, has exactly this value there |
 | `derived:` | the value is the SHA-256 of a file in this pack |
-| `unknown:` | the value is `Unknown`, or sits under `/unknowns/` |
+| `unknown:` | the value sits under `/unknowns/` or `/unresolved/` |
 | `baseline:` | the existing product has the same value at the same pointer |
-| `coordinate:` | the value is a single name, path or version with no spaces |
+| `coordinate:` | the value is one word that names something: an id, name, role, path, version, input or output, or a reference to a name this pack declares |
 
-`canonical`, `baseline` and `coordinate` exclusions are listed in `exclusions_for_review`, because a legal value can still be one nobody chose. Kind, archetype and target binding can never be excluded. A value resting only on a `proposed` or `inference` claim is an unauthorized decision.
+A `converged` claim whose basis is `canonical_binding` needs the same citation, in its `authority_refs`. Kind, archetype and target binding can never be excluded. A value resting only on a `proposed` or `inference` claim is an unauthorized decision.
+
+Coin internal names freely. A name consumers will type or cite is different: use the donor's, ask for it, or expect it under `public_names_the_author_coined`. The import path of a public callable always needs a decision. When the structure forces a choice the donor never made, such as the order of an authority list, cite the ledger that fixes it or ask.
+
+## What only a reader can judge
+
+`for_review` never blocks. Read every topic in it before handoff.
+
+| Topic | Question to answer |
+|---|---|
+| `public_names_the_author_coined` | would the owner accept this name? |
+| `claims_kept_from_the_compiler` | is this requirement really meant only for people? |
+| `empty_declarations` | was "none" decided, or is it missing? |
+| `values_absent_from_their_evidence` | do the claim's words mean this value? |
+| `open_questions` | is it right that this does not block? |
+| `exclusions`, `other_names` | is a legal value here one that somebody chose? |
+| `references_no_ledger_registers` | does its owner know this reference? |
+| `operations_with_one_case` | which adversarial case is missing? |
 
 ## Finding owners
 
 | Owner | Meaning | Action |
 |---|---|---|
 | `expression` | this skill wrote it wrong | repair here, at the earliest artifact |
-| `architecture` | a decision is missing or not accepted | return it to GAR or the user |
+| `architecture` | a decision is missing or not accepted | return it to GAR or the user. If they postpone it, capture that as a claim and link it under `realization.deferred_unknowns` |
 | `foundation` | no admitted authority covers it | report to `Quantum-L9/.github` |
 | `compiler` | the selected revision lacks the capability | report, or select a revision that has it |
 | `operator` | an input was not supplied | supply it |
 
 When the compiler cannot realize the target binding, its other refusals come from a path it cannot finish. They are all assigned to the compiler, so that nobody adds false declarations to a sound pack.
 
+Declared code that is not written yet would also stop the compiler early and hide later defects. The disposable copy therefore gets a stand-in for exactly that code, every later check runs, and the code is listed under `awaiting_realization`. Whatever is still refused is about the specification. A stand-in proves nothing about the real code.
+
 ## Repair loop
 
-1. Take the first finding; they are ordered by `return_to_step`, earliest first.
+1. Take the first finding; they are ordered by `return_to_step`, earliest first. For a native gate read its `rule`: the pointer names the usual place, the rule names every field that counts.
 2. Correct the artifact it names. Do not edit a later file to hide an earlier fault.
-3. Run `rebind`. It recomputes only digests derived from the pack's own files, and lists in `review_claims` every claim that points into a changed file.
+3. Run `rebind`. It recomputes only digests derived from the pack's own files, and lists in `review_claims` every claim that points into a file edited since the last digest.
 4. Re-read those claims against the donor. A recomputed digest says the bytes match, not that they still mean what was decided.
 5. Validate the capture and qualify again. A gate can hide the next one, so repeat until no `expression` finding is left.
 
@@ -92,6 +116,7 @@ Stop as soon as a repair would need a decision the donor does not contain.
 ## Limits
 
 - The compiler does not resolve many references: `contracts.*`, `boundary` and `requirements` refs, pattern and law refs beyond the required set. This stage looks them up in the pinned ledgers and in the pack. Those findings carry `basis: authority`, not `native`.
-- A namespace that no ledger registers, global capabilities today, cannot be looked up by anyone. Such refs are listed in `references_no_ledger_registers` for their owner and do not fail the pack.
+- A namespace that no ledger registers, global capabilities today, cannot be looked up by anyone. Such refs are listed for review and do not fail the pack. A misspelled namespace looks the same, so read them.
+- Tracing proves that a claim points at a value, not that its words mean it. One broad claim could be linked to every value; `values_absent_from_their_evidence` shows where that may have happened.
 - An unknown that both the capture and the roots omit is invisible here. Only the blind omission review can find it.
 - Compiler revisions without workflow lowering cannot check workflow behavior. That is reported as the compiler's gap, and the pack is blocked rather than passed.

@@ -72,6 +72,8 @@ realization:
     - {claim_id: C007, reason: "naming rationale only"}
   baseline_changes:             # existing product: each meaning an accepted claim removes or changes
     - {artifact: product-topology.yaml, pointer: /requirements/hard_constraints/2, claim_id: C011}
+  deferred_unknowns:            # material unknown an accepted claim explicitly postpones
+    - {claim_id: C014, deferred_by: C015}
 ```
 
 In a file the compiler reads, a `non_semantic_pointers` reason must start with a checkable class: `canonical:`, `derived:`, `unknown:`, `baseline:` or `coordinate:`. See [compiler-input-qualification.md](compiler-input-qualification.md). Elsewhere, free-text reasons stay valid.
@@ -113,7 +115,12 @@ The separate review JSON uses **local**, not canonical, identifier `l9.arch-expr
 }
 ```
 
-In production the review array must include **every donor message in the original order**, including immaterial messages (`semantic_keys: []`; `evidence_quote: ""`). For every material message, enumerate each independent architectural observation as a semantic key (retain duplicates for multiple observations of the same key) and include one exact original-source quotation. This audit reconciles materiality, key inventories and verbatim quotes, flagging shared omissions when the reviewer notices what both candidate packs skipped. It does not prove the reviewer truly worked blind, that a semantic key captured all meanings, or that the original was complete. Reviewer independence and substantive fidelity require process evidence and human/agent judgment outside the script.
+In production the review array must include **every donor message in the original order**, including immaterial messages (`semantic_keys: []`; `evidence_quote: ""`). For every material message, enumerate each independent architectural observation as a semantic key (retain duplicates for multiple observations of the same key) and include one exact original-source quotation. Key names are compared exactly, and a blind reviewer cannot know the names a pack chose. Map them in two steps, and never let the first one see the pack:
+
+1. The reviewer writes a blind inventory in their own words. Keep that file unchanged and record its SHA-256.
+2. An adjudicator copies it, replaces each observation's key with the pack key that carries the same meaning, and names both the reviewer and the blind file's SHA-256 in `reviewer`. An observation no claim carries keeps its own key, so the gap stays visible. Give the mapped copy to `--omission-review`.
+
+This audit reconciles materiality, key inventories and verbatim quotes, flagging shared omissions when the reviewer notices what both candidate packs skipped. It does not prove the reviewer truly worked blind, that a semantic key captured all meanings, or that the original was complete. Reviewer independence and substantive fidelity require process evidence and human/agent judgment outside the script.
 
 ## Artifact placement
 

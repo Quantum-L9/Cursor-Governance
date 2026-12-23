@@ -3,7 +3,7 @@
 Needs two checkouts and is skipped without them, because pull-request CI here never fetches
 the compiler or the Foundation:
 
-  L9_SEMANTIC_COMPILER_SRC   a Quantum-L9/l9-semantic-compiler-engine checkout
+  L9_SEMANTIC_COMPILER_SRC   an unmodified Quantum-L9/l9-semantic-compiler-engine checkout
   L9_AUTHORITY_ROOT          a Quantum-L9/.github checkout holding the revision it pins
 
 Run it against every compiler revision this skill is said to support. A capability one
@@ -15,6 +15,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -64,10 +65,10 @@ class TestNativeQualification(unittest.TestCase):
     def specimen(self, kind: str) -> Any:
         return getattr(self.make, kind)(self.base, self.revision, Path(AUTHORITY))
 
-    def qualify(self, made: Any, *options: str) -> dict[str, Any]:
+    def qualify(self, made: Any, *options: str, **env: str) -> dict[str, Any]:
         command = [sys.executable, "-B", str(QUALIFIER), "qualify", str(made.pack)]
         command += ["--reference-donor", str(made.donor), *options]
-        done = subprocess.run(command, capture_output=True, text=True)
+        done = subprocess.run(command, capture_output=True, text=True, env={**os.environ, **env})
         self.assertTrue(done.stdout, done.stderr)
         report: dict[str, Any] = json.loads(done.stdout)
         codes = {"REPAIR_REQUIRED": 2, "BLOCKED_ON_OWNER": 3, "NOT_RUN": 3}
@@ -95,7 +96,15 @@ class TestNativeQualification(unittest.TestCase):
     def test_node(self) -> None:
         report = self.qualify(self.specimen("node").write())
         self.assert_sound(report, "QUALIFIED_FOR_COMPILATION")
-        self.assertTrue(report["awaiting_realization"])
+        # Code nobody wrote yet is listed, and was not allowed to stop the later checks.
+        self.assertIn(
+            "write src/disposable_tally_harness/driver.py::create_driver",
+            [entry["obligation"] for entry in report["awaiting_realization"]],
+        )
+        self.assertIn(
+            {"check": "conformance_closure", "status": "passed"},
+            report["qualification"]["compiler_input_compatibility"]["checks"],
+        )
 
     def test_dependency(self) -> None:
         self.assert_sound(
@@ -105,6 +114,9 @@ class TestNativeQualification(unittest.TestCase):
     def test_governed_workflow_has_checks_but_no_product_target(self) -> None:
         report = self.qualify(self.specimen("workflow").write())
         self.assert_sound(report, "EXPRESSION_ONLY")
+        # It cites contracts of a product that is not in this pack; a reader must confirm them.
+        cited = [e["ref"] for e in report["for_review"]["references_no_ledger_registers"]]
+        self.assertIn("urn:disposable:tally:TallyRequest:1.0", cited)
         self.assertFalse(report["qualification"]["compiler_input_compatibility"]["applicable"])
 
     def test_concept(self) -> None:
@@ -136,6 +148,8 @@ class TestNativeQualification(unittest.TestCase):
         path.write_text(path.read_text().replace("Sum the whole-number", "Sum any"))
         finding = self.assert_repair(made, "product_topology_exact_binding_current")
         self.assertEqual(finding["artifact"], f"{self.make.SOURCE}/{REPOSITORY}")
+        # The compiler's own source says which fields count; a bare "false" helps nobody.
+        self.assertIn("stale_topology_binding_policy", json.dumps(finding["rule"]))
         self.make.fidelity.rebind(made.pack)
         self.assert_sound(self.qualify(made), "QUALIFIED_FOR_COMPILATION")
 
@@ -201,6 +215,105 @@ class TestNativeQualification(unittest.TestCase):
                 owners = {f["owner"] for f in report["findings"]}
                 self.assertEqual("expression" not in owners, sound, report["findings"])
 
+    def test_unwritten_code_hides_no_later_defect(self) -> None:
+        # Regression: the compiler stops at the first refusal. An unwritten harness control was
+        # excused as "not written yet", and the broken fixture behind it was never reported.
+        control = {
+            "control_ref": "disposable.tally.control/clock",
+            "kind": "clock",
+            "contract_ref": "urn:disposable:tally:TallyRequest:1.0",
+        }
+        code = {"implementation_ref": "src/disposable_tally_harness/controls.py::clock"}
+
+        def retarget(document: dict[str, Any]) -> None:
+            document["interface_surface"]["harness_controls"].append(dict(control))
+            assertion = document["fixture_cases"][0]["expect"]["assertions"][0]
+            assertion["target"]["ref"] = "no_such_step"
+
+        made = self.specimen("node").edit(CASES, retarget)
+        made.edit(
+            "conformance/harness-surface.yaml",
+            lambda d: d["harness_controls"].append({**control, **code}),
+        )
+        report = self.qualify(made.write())
+        self.assertIn("no_such_step", " ".join(f["detail"] for f in report["findings"]))
+        self.assertEqual(report["outcome"], "REPAIR_REQUIRED")
+
+    def test_declared_code_that_no_repository_could_hold(self) -> None:
+        cases = {
+            "a port outside the repository": (
+                TOPOLOGY,
+                lambda d: d["ports"]["inbound"][0].update(implementation_ref="../../x.py::Y"),
+            ),
+            "a port with no implementation": (
+                TOPOLOGY,
+                lambda d: d["ports"]["inbound"][0].pop("implementation_ref"),
+            ),
+            "a root outside the repository": (
+                REPOSITORY,
+                lambda d: d["repository_structure"].update(implementation_roots=["../../x/"]),
+            ),
+            "a semantic root that is not in the pack": (
+                REPOSITORY,
+                lambda d: d["repository_structure"].update(semantic_roots=["no_such_place/"]),
+            ),
+            "a driver outside the harness roots": (
+                REPOSITORY,
+                lambda d: d["repository_structure"].update(conformance_driver="nowhere:create"),
+            ),
+        }
+        for why, (name, change) in cases.items():
+            with self.subTest(why):
+                made = self.make.node(self.base / why, self.revision, Path(AUTHORITY))
+                report = self.qualify(made.edit(name, change).write())
+                self.assertEqual(report["outcome"], "REPAIR_REQUIRED", report["findings"])
+                said = " ".join(f["detail"] for f in report["findings"])
+                self.assertNotIn("a realization blocker leaves no", said)
+
+    def test_packaging_the_build_needs_is_reported_by_field(self) -> None:
+        made = self.specimen("node").edit(REPOSITORY, lambda d: d["packaging"].pop("build_system"))
+        report = self.qualify(made.write())
+        self.assertIn("packaging.build_system", json.dumps(report["findings"]))
+        self.assertEqual(report["outcome"], "REPAIR_REQUIRED")
+
+    def test_target_the_topology_declares_is_the_target_that_is_judged(self) -> None:
+        wrong = {"target_binding_refs": ["l9.binding/python-dependency-package@1"]}
+        made = self.specimen("node").edit(TOPOLOGY, lambda d: d.update(build=wrong)).write()
+        self.assertEqual(self.qualify(made)["outcome"], "REPAIR_REQUIRED")
+        for flag, code in (
+            ("l9.binding/typo@1", "TARGET_BINDING_UNKNOWN"),
+            ("l9.binding/python-gate-node@1", "TARGET_BINDING_CONTRADICTED"),
+        ):
+            with self.subTest(flag):
+                found = self.qualify(made, "--target-binding", flag)["findings"]
+                self.assertIn((code, "operator"), [(f["code"], f["owner"]) for f in found])
+
+    def test_only_an_unmodified_checkout_of_the_compiler_can_qualify(self) -> None:
+        made = self.specimen("node").write()
+        exported, cloned = self.base / "exported", self.base / "cloned"
+        shutil.copytree(Path(COMPILER, "src"), exported / "src")
+        subprocess.run(["git", "clone", "-q", "--shared", COMPILER, str(cloned)], check=True)
+        origin = "https://github.com/Quantum-L9/l9-semantic-compiler-engine.git"
+        subprocess.run(
+            ["git", "-C", str(cloned), "remote", "set-url", "origin", origin], check=True
+        )
+        self.assert_sound(
+            self.qualify(made, "--compiler-root", str(cloned)), "QUALIFIED_FOR_COMPILATION"
+        )
+        with (cloned / "src/l9_semantic_compiler/product/compiler.py").open("a") as source:
+            source.write("# edited\n")
+        for root in (exported, cloned):
+            with self.subTest(root.name):
+                report = self.qualify(made, "--compiler-root", str(root))
+                self.assertIn("COMPILER_IDENTITY_UNPROVEN", [f["code"] for f in report["findings"]])
+                self.assertEqual(report["outcome"], "BLOCKED_ON_OWNER")
+
+    def test_inherited_git_variables_do_not_redirect_the_checks(self) -> None:
+        elsewhere = str(Path(AUTHORITY, ".git"))
+        report = self.qualify(self.specimen("node").write(), GIT_DIR=elsewhere)
+        self.assertEqual(report["compiler"], self.requirements["compiler"])
+        self.assert_sound(report, "QUALIFIED_FOR_COMPILATION")
+
     def test_malformed_value_the_compiler_cannot_refuse_is_still_caught(self) -> None:
         made = self.specimen("node").edit(TOPOLOGY, lambda d: d.update(conformance=None))
         report = self.qualify(made.write())
@@ -240,11 +353,23 @@ class TestNativeQualification(unittest.TestCase):
         self.assertEqual(given["required"], owned["required"])
         self.assertEqual(given["properties"], json.loads(json.dumps(owned["properties"])))
 
+    def test_requirements_say_how_to_pass_every_gate_and_show_accepted_roots(self) -> None:
+        for gate, stated in self.requirements["product_gates"].items():
+            self.assertTrue(stated["rule"] and stated["source"], gate)
+        self.assertIn("product_kind_resolved", self.requirements["product_gates"])
+        self.assertIn(
+            "fixture_cases", self.requirements["acceptance_fixtures"]["blocks_the_product_writes"]
+        )
+        for example in self.requirements["worked_examples"]:
+            self.assertTrue(Path(example["path"], TOPOLOGY).is_file())
+        self.assertTrue(self.requirements["worked_examples"])
+
     def test_authority_checkout_without_the_pinned_revision(self) -> None:
         empty = self.base / "empty"
         subprocess.run(["git", "init", "-q", str(empty)], check=True)
         report = self.qualify(self.specimen("node").write(), "--authority-root", str(empty))
-        self.assertEqual(report["outcome"], "REPAIR_REQUIRED")
+        self.assertEqual({f["owner"] for f in report["findings"]}, {"operator"})
+        self.assertEqual(report["outcome"], "BLOCKED_ON_OWNER")
         self.assertFalse(report["qualification"]["canonical_authority"]["verified"])
         self.assertFalse(report["qualification"]["compiler_input_compatibility"]["verified"])
 

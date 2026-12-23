@@ -82,6 +82,9 @@ GIT_ENV = {
 }
 DIGEST = re.compile(r"sha256:[0-9a-f]+")
 TOPOLOGY, REPOSITORY = "product-topology.yaml", "repository-spec.yaml"
+WORKFLOW, CASES = "workflow-spec.yaml", "conformance/fixture-cases.yaml"
+LAWS, REQUEST = "conformance/invariants.yaml", "contracts/TallyRequest.yaml"
+REQUEST_REF, GHOST = "urn:disposable:tally:TallyRequest:1.0", "urn:disposable:tally:Ghost:1.0"
 
 
 class Authority:
@@ -157,6 +160,12 @@ class QualificationCase(unittest.TestCase):
         matches = [f for f in report["findings"] if f["code"] == code]
         self.assertTrue(matches, [f["code"] for f in report["findings"]])
         return matches[0]
+
+    def assert_sound(self, report: dict[str, Any]) -> dict[str, Any]:
+        """Nothing is wrong except that no compiler was asked."""
+        self.assertEqual([f["code"] for f in report["findings"]], ["COMPILER_NOT_SUPPLIED"])
+        review: dict[str, Any] = report["for_review"]
+        return review
 
     def assert_repair(self, report: dict[str, Any], code: str) -> dict[str, Any]:
         finding = self.found(report, code)
@@ -234,13 +243,103 @@ class TestStates(QualificationCase):
         self.qualify(made)
         self.assertEqual(before, (Q.tree_digest(made.pack), sorted(p for p in SKILL.rglob("*"))))
 
-    def test_report_path_inside_the_pack_is_refused(self) -> None:
-        made = self.specimen().write()
-        argv = ["x", "qualify", str(made.pack), "--out", str(made.pack / "report.json")]
+    def run_command(self, *argv: str) -> tuple[int, str]:
         printed = io.StringIO()
-        with mock.patch.object(sys, "argv", argv), contextlib.redirect_stdout(printed):
-            self.assertEqual(Q.main(), 3)
-        self.assertEqual(json.loads(printed.getvalue())["outcome"], "NOT_RUN")
+        with (
+            mock.patch.object(sys, "argv", ["x", *argv]),
+            contextlib.redirect_stdout(printed),
+            contextlib.redirect_stderr(io.StringIO()),
+        ):
+            return Q.main(), printed.getvalue()
+
+    def test_report_path_inside_the_pack_or_the_skill_is_refused(self) -> None:
+        made = self.specimen().write()
+        for target in (made.pack / "report.json", SKILL / "report.json"):
+            code, _ = self.run_command("qualify", str(made.pack), "--out", str(target))
+            self.assertEqual((code, target.exists()), (3, False))
+
+    def test_whatever_stops_the_stage_is_reported_as_not_run(self) -> None:
+        made = self.specimen().write()
+        out = self.base / "report.json"
+        for broken in ("- a list\n", "schema: [\n", "artifacts: 7\nclaims: {a: 1}\n"):
+            with self.subTest(broken):
+                (made.pack / "capture.yaml").write_text(broken)
+                code, printed = self.run_command("qualify", str(made.pack), "--out", str(out))
+                self.assertIn(code, (2, 3))
+                self.assertEqual(json.loads(printed), json.loads(out.read_text()))
+
+
+class TestCompilerInputs(QualificationCase):
+    """The compiler reads the disk. What it can see, this stage must see the same way."""
+
+    def surface(self, made: Any, path: str) -> None:
+        entry = {"path": path, "semantic_role": "operation_contract", "coordinate": GHOST}
+        made.edit(
+            REPOSITORY, lambda d: d["source_surfaces"]["authoritative"]["domain"].append(entry)
+        )
+
+    def test_file_the_compiler_would_read_differently(self) -> None:
+        text = f"id: {GHOST}\nfields: {{a: {{type: integer}}}}\n"
+
+        def link(root: Path) -> None:
+            outside = self.base / "outside.yaml"
+            outside.write_text(text)
+            (root / "contracts/Ghost.yaml").symlink_to(outside)
+
+        def twice(root: Path) -> None:
+            (root / "contracts/Ghost.yaml").write_text(f"{text}fields: {{b: {{type: string}}}}\n")
+
+        for why, place in (("a link", link), ("a duplicate key", twice)):
+            with self.subTest(why):
+                made = S.node(self.base / why, self.authority.first, self.authority.root)
+                self.surface(made, "contracts/Ghost.yaml")
+                made.write()
+                place(made.pack / S.SOURCE)
+                finding = self.assert_repair(self.qualify(made), "UNREADABLE_COMPILER_INPUT")
+                self.assertEqual(finding["artifact"], f"{S.SOURCE}/contracts/Ghost.yaml")
+
+    def test_paths_that_are_not_plain(self) -> None:
+        for path in ("contracts/../contracts/TallyRequest.yaml", "/etc/hosts", "../capture.yaml"):
+            with self.subTest(path):
+                made = self.specimen().write()
+                self.surface(made, path)
+                document = yaml.safe_dump(made.files[REPOSITORY], sort_keys=False)
+                (made.pack / S.SOURCE / REPOSITORY).write_text(document)
+                self.assert_repair(self.qualify(made), "UNREADABLE_COMPILER_INPUT")
+
+    def test_files_nobody_captured(self) -> None:
+        cases = {
+            "inside a declared directory": ("more/anything.yaml", "more"),
+            "the catalog the compiler always reads": ("contracts/compiler-core.yaml", None),
+        }
+        for why, (file, declared) in cases.items():
+            with self.subTest(why):
+                made = S.node(self.base / file, self.authority.first, self.authority.root)
+                if declared:
+                    self.surface(made, declared)
+                made.write()
+                target = made.pack / S.SOURCE / file
+                target.parent.mkdir(exist_ok=True)
+                target.write_text("contracts: []\n")
+                finding = self.assert_repair(self.qualify(made), "UNCAPTURED_COMPILER_INPUT")
+                self.assertEqual(finding["artifact"], f"{S.SOURCE}/{file}")
+
+    def test_root_hidden_from_the_capture_is_still_judged(self) -> None:
+        def hide(capture: dict[str, Any]) -> None:
+            path = f"{S.SOURCE}/{TOPOLOGY}"
+            capture["artifacts"] = [a for a in capture["artifacts"] if a["path"] != path]
+
+        made = self.specimen().edit(TOPOLOGY, lambda d: d["purpose"].update(statement="TBD"))
+        report = self.qualify(made.write(hide))
+        self.assert_repair(report, "UNCAPTURED_COMPILER_INPUT")
+        self.assert_repair(report, "PLACEHOLDER_VALUE")
+
+    def test_format_whose_values_cannot_be_traced(self) -> None:
+        made = self.specimen()
+        self.surface(made, "contracts/ghost.json")
+        made.write()
+        (made.pack / S.SOURCE / "contracts/ghost.json").write_text('{"amount": 500}')
+        self.assert_repair(self.qualify(made), "UNTRACEABLE_COMPILER_INPUT")
 
 
 class TestDecisions(QualificationCase):
@@ -293,10 +392,63 @@ class TestDecisions(QualificationCase):
         made = self.specimen()
         reason = "canonical: semantics/product_kinds.yaml#/kinds/node/deployment_model"
         made.untraced[(TOPOLOGY, "/deployment/model")] = reason
-        report = self.qualify(made.write())
-        self.assertEqual([f["code"] for f in report["findings"]], ["COMPILER_NOT_SUPPLIED"])
-        listed = report["qualification"]["semantic_expression"]["exclusions_for_review"]
-        self.assertEqual([e["pointer"] for e in listed], ["/deployment/model"])
+        review = self.assert_sound(self.qualify(made.write()))
+        self.assertEqual([e["pointer"] for e in review["exclusions"]], ["/deployment/model"])
+
+    def test_behavior_is_never_a_coordinate(self) -> None:
+        for pointer in (
+            "/fixture_cases/0/expect/assertions/0/operand",
+            "/fixture_cases/0/expect/assertions/0/predicate",
+            "/fixture_cases/0/disposition",
+        ):
+            with self.subTest(pointer):
+                made = self.specimen()
+                made.untraced[(CASES, pointer)] = "coordinate: name"
+                report = self.qualify(made.write())
+                self.assert_repair(report, "FABRICATED_OR_UNPROVEN_VALUE")
+
+    def test_coined_names_pass_and_public_ones_are_shown_first(self) -> None:
+        made = self.specimen()
+        made.untraced[(TOPOLOGY, "/interfaces/actions/0/id")] = "coordinate: action name"
+        made.untraced[(CASES, "/fixture_cases/0/id")] = "coordinate: case name"
+        made.untraced[(CASES, "/fixture_cases/0/when/steps/0/operation")] = "coordinate: the action"
+        review = self.assert_sound(self.qualify(made.write()))
+        self.assertEqual(
+            [e["value"] for e in review["public_names_the_author_coined"]], ["tally.sum"]
+        )
+        self.assertEqual(len(review["other_names"]), 2)
+
+    def test_canonical_claim_needs_the_ledger_value(self) -> None:
+        good = "semantics/product_kinds.yaml#/kinds/node/deployment_model"
+        for refs, holds in (([], False), ([good], True), ([good.replace("node", "x")], False)):
+            with self.subTest(refs):
+
+                def bind(capture: dict[str, Any], cited: list[str] = refs) -> None:
+                    claim = next(
+                        c for c in capture["claims"] if c["semantic_key"].endswith("#deployment")
+                    )
+                    claim.update(decision_basis="canonical_binding", authority_refs=cited)
+
+                report = self.qualify(self.specimen().write(bind))
+                if holds:
+                    self.assert_sound(report)
+                else:
+                    self.assert_repair(report, "CANONICAL_VALUE_UNPROVEN")
+
+    def test_what_only_a_reader_can_judge_is_listed(self) -> None:
+        made = self.specimen().edit(WORKFLOW, lambda d: d.update(preconditions=[]))
+        review = self.assert_sound(self.qualify(made.write()))
+        self.assertIn("/preconditions", [e["pointer"] for e in review["empty_declarations"]])
+        self.assertIn(
+            "/deployment/model",
+            [e["pointer"] for e in review["values_absent_from_their_evidence"]],
+        )
+
+    def test_sentence_cut_into_a_key(self) -> None:
+        def split(capture: dict[str, Any]) -> None:
+            capture["claims"][0].update({"it is a list of tags": None})
+
+        self.assert_repair(self.qualify(self.specimen().write(split)), "CAPTURE_TEXT_CUT")
 
     def test_compiler_input_outside_the_capture_record(self) -> None:
         def forget(capture: dict[str, Any]) -> None:
@@ -339,18 +491,12 @@ class TestRequirementsAndUnknowns(QualificationCase):
                 self.assertEqual(
                     [f["code"] for f in report["findings"] if f["owner"] == "expression"], codes
                 )
+                kept = report["for_review"].get("claims_kept_from_the_compiler", [])
+                self.assertEqual([k["reason"] for k in kept], [reason] if not codes else [])
 
     def test_blocking_unknown_missing_from_the_roots(self) -> None:
         made = self.specimen()
-        made.unknowns = [
-            {
-                "id": "U-RETENTION",
-                "question": "How long?",
-                "owner": "founder",
-                "blocking": True,
-                "resolution_needed": "a decision",
-            }
-        ]
+        made.unknowns = [self.unknown("U-RETENTION", blocking=True)]
         self.assert_repair(self.qualify(made.write()), "UNKNOWN_ERASED")
 
     def test_unknown_value_with_an_emptied_unknown_list(self) -> None:
@@ -361,21 +507,89 @@ class TestRequirementsAndUnknowns(QualificationCase):
         finding = self.assert_repair(self.qualify(made.write()), "UNKNOWN_ERASED")
         self.assertEqual(finding["pointer"], "/identity/dimensions/release/identity_ref")
 
+    def test_unknown_value_named_by_a_captured_open_question(self) -> None:
+        pointer = "/identity/dimensions/release/identity_ref"
+        made = self.specimen()
+        made.unknowns = [self.unknown("U-RELEASE", blocking=False)]
+        made.edit(
+            TOPOLOGY,
+            lambda d: (
+                d["identity"]["dimensions"]["release"].update(identity_ref="Unknown"),
+                d["unknowns"]["non_material"].append({"id": "U-RELEASE", "subject": pointer}),
+            ),
+        )
+        review = self.assert_sound(self.qualify(made.write()))
+        self.assertEqual([q["id"] for q in review["open_questions"]], ["U-RELEASE"])
+
+    def test_open_question_outside_the_two_lists(self) -> None:
+        for name, block in (
+            (TOPOLOGY, {"material": [], "non_material": [], "blocking": ["Who may call it?"]}),
+            (REPOSITORY, ["Who may call it?"]),
+        ):
+            with self.subTest(name):
+                made = self.specimen().edit(name, lambda d, b=block: d.update(unknowns=b))
+                self.assert_repair(self.qualify(made.write()), "UNKNOWNS_MALFORMED")
+
+    def test_open_question_only_the_root_knows(self) -> None:
+        made = self.specimen().edit(
+            TOPOLOGY, lambda d: d["unknowns"]["non_material"].append("What is it for?")
+        )
+        self.assert_repair(self.qualify(made.write()), "UNKNOWN_NOT_CAPTURED")
+
+    def test_material_unknown_claim_blocks_until_an_accepted_claim_postpones_it(self) -> None:
+        for link, blocked in ((None, True), ("C-INVENTED", True), ("C1", False)):
+            with self.subTest(link):
+
+                def ask(capture: dict[str, Any], by: str | None = link) -> None:
+                    first = capture["claims"][0]
+                    capture["claims"].append(
+                        {
+                            **first,
+                            "id": "Q1",
+                            "semantic_key": "callers",
+                            "statement": "Who may call this is undecided.",
+                            "disposition": "unknown",
+                            "decision_basis": "unresolved",
+                            "expression": [],
+                        }
+                    )
+                    capture["unknowns"] = [self.unknown("Q1", blocking=False)]
+                    capture["coverage"]["material_claim_ids"].append("Q1")
+                    capture["message_coverage"][0]["claim_ids"].append("Q1")
+                    if by:
+                        deferral = [{"claim_id": "Q1", "deferred_by": by}]
+                        capture["realization"] = {"deferred_unknowns": deferral}
+
+                report = self.qualify(self.specimen().write(ask))
+                if blocked:
+                    finding = self.found(report, "MATERIAL_UNKNOWN")
+                    self.assertEqual(finding["owner"], "architecture")
+                else:
+                    self.assert_sound(report)
+
+    def test_unresolved_acceptance_is_an_open_question(self) -> None:
+        made = self.specimen().edit(
+            CASES, lambda d: d["fixture_cases"][0].update(disposition="unresolved")
+        )
+        report = self.qualify(made.write())
+        self.assertEqual(self.found(report, "MATERIAL_UNKNOWN")["pointer"], "/fixture_cases/0")
+
+    def unknown(self, ident: str, *, blocking: bool) -> dict[str, Any]:
+        return {
+            "id": ident,
+            "question": "What was not decided?",
+            "owner": "founder",
+            "blocking": blocking,
+            "resolution_needed": "a decision",
+        }
+
     def test_placeholder_is_not_a_value(self) -> None:
         made = self.specimen().edit(TOPOLOGY, lambda d: d["purpose"].update(statement="TBD"))
         self.assert_repair(self.qualify(made.write()), "PLACEHOLDER_VALUE")
 
     def test_material_unknown_blocks_on_its_owner_and_asks_for_no_repair(self) -> None:
         made = self.specimen()
-        made.unknowns = [
-            {
-                "id": "U-RETENTION",
-                "question": "How long?",
-                "owner": "founder",
-                "blocking": True,
-                "resolution_needed": "a decision",
-            }
-        ]
+        made.unknowns = [self.unknown("U-RETENTION", blocking=True)]
         entry = {"id": "U-RETENTION", "subject": "retention", "blocks": ["implementation_build"]}
         made.edit(TOPOLOGY, lambda d: d["unknowns"]["material"].append(entry))
         report = self.qualify(made.write())
@@ -397,6 +611,10 @@ class TestReferencesAndBehavior(QualificationCase):
             "unregistered law": lambda d: d["requirements"]["invariant_refs"].append(
                 "L9-GHOST-001"
             ),
+            "a misspelled scope with no version": lambda d: d["boundary"].update(
+                authority_boundary_refs=["l9.contract/authority-boundry"]
+            ),
+            "a contract name with a space": lambda d: required(d, "l9.contract/ghost contract@1"),
             "undeclared result contract": lambda d: d["interfaces"]["actions"][0].update(
                 result_contract_ref="urn:disposable:tally:Ghost:1.0"
             ),
@@ -406,6 +624,22 @@ class TestReferencesAndBehavior(QualificationCase):
                 report = self.qualify(self.specimen().edit(TOPOLOGY, change).write())
                 self.assert_repair(report, "UNRESOLVED_REFERENCE")
 
+    def test_unresolved_references_outside_the_topology(self) -> None:
+        cases = {
+            "a workflow input": (
+                WORKFLOW,
+                lambda d: next(iter(d["inputs"]["required"].values())).update(contract=GHOST),
+            ),
+            "a product rule": (
+                CASES,
+                lambda d: d["fixture_cases"][0]["source_law_refs"].append("TALLY-GHOST-777"),
+            ),
+        }
+        for why, (name, change) in cases.items():
+            with self.subTest(why):
+                report = self.qualify(self.specimen().edit(name, change).write())
+                self.assert_repair(report, "UNRESOLVED_REFERENCE")
+
     def test_namespace_nobody_registers_is_reported_not_failed(self) -> None:
         made = self.specimen().edit(
             TOPOLOGY,
@@ -413,21 +647,46 @@ class TestReferencesAndBehavior(QualificationCase):
                 {"capability_ref": "l9.capability/memory@1"}
             ),
         )
-        report = self.qualify(made.write())
-        self.assertEqual([f["code"] for f in report["findings"]], ["COMPILER_NOT_SUPPLIED"])
-        native = report["qualification"]["compiler_input_compatibility"]
-        listed = native["references_no_ledger_registers"]
-        self.assertEqual([e["ref"] for e in listed], ["l9.capability/memory@1"])
+        listed = self.assert_sound(self.qualify(made.write()))["references_no_ledger_registers"]
+        self.assertIn("l9.capability/memory@1", [e["ref"] for e in listed])
 
     def test_prose_masquerading_as_a_contract(self) -> None:
-        made = self.specimen()
-        name = "contracts/TallyResult.yaml"
-        made.files[name] = {
-            "schema": made.files[name]["schema"],
-            "id": made.files[name]["id"],
-            "description": "The service returns a sensible total and handles errors gracefully.",
+        prose = "Send some numbers in whatever shape is sensible."
+        cases = {
+            "a description": {"description": prose},
+            "a behavior": {"behavior": prose},
+            "typed fields that are empty": {"description": prose, "fields": {}},
+            "sentences in a list": {"rules": [prose, "Handle errors gracefully."]},
         }
-        self.assert_repair(self.qualify(made.write()), "PROSE_ONLY_CONTRACT")
+        for why, content in cases.items():
+            with self.subTest(why):
+                made = self.specimen()
+                kept = {k: made.files[REQUEST][k] for k in ("schema", "id")}
+                made.files[REQUEST] = {**kept, **content}
+                self.assert_repair(self.qualify(made.write()), "PROSE_ONLY_CONTRACT")
+
+    def test_contract_file_that_is_another_contract(self) -> None:
+        made = self.specimen().edit(REQUEST, lambda d: d.update(id="urn:other:Invoice:9.9"))
+        self.assert_repair(self.qualify(made.write()), "IDENTITY_MISMATCH")
+
+    def test_json_schema_contract_is_known_by_its_id(self) -> None:
+        made = self.specimen()
+        made.files[REQUEST] = {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "$id": REQUEST_REF,
+            "type": "object",
+            "properties": {"entries": {"type": "array", "items": {"type": "integer"}}},
+        }
+        self.assert_sound(self.qualify(made.write()))
+
+    def test_rule_no_case_would_break(self) -> None:
+        def drop(document: dict[str, Any]) -> None:
+            document["fixture_cases"].pop(1)
+
+        report = self.qualify(self.specimen().edit(CASES, drop).write())
+        finding = self.assert_repair(report, "RULE_WITHOUT_ACCEPTANCE_CASE")
+        self.assertEqual(finding["artifact"], f"{S.SOURCE}/{LAWS}")
+        self.assertEqual(report["for_review"]["operations_with_one_case"], ["tally.sum"])
 
     def test_operation_without_an_acceptance_case(self) -> None:
         extra = {
@@ -443,10 +702,15 @@ class TestReferencesAndBehavior(QualificationCase):
         self.assertIn("tally.reset", finding["detail"])
 
     def test_roots_that_name_different_products(self) -> None:
-        made = self.specimen().edit(
-            REPOSITORY, lambda d: d["product_binding"].update(product_ref="disposable.other")
-        )
-        self.assert_repair(self.qualify(made.write()), "IDENTITY_MISMATCH")
+        other = "disposable.other"
+        cases = {
+            REPOSITORY: lambda d: d["product_binding"].update(product_ref=other),
+            TOPOLOGY: lambda d: d["identity"]["dimensions"]["product"].update(identity_ref=other),
+        }
+        for name, change in cases.items():
+            with self.subTest(name):
+                report = self.qualify(self.specimen().edit(name, change).write())
+                self.assert_repair(report, "IDENTITY_MISMATCH")
 
 
 class TestAuthority(QualificationCase):
@@ -465,6 +729,8 @@ class TestAuthority(QualificationCase):
             self.judge(made, self.authority.second), ["STALE_AUTHORITY_BINDING:expression"]
         )
 
+        # The cited ledger did not move, but another one did, and it can change what the cited
+        # one means. A binding is current only when the whole set is.
         def cite_unmoved(capture: dict[str, Any]) -> None:
             raw = yaml.safe_dump(LEDGERS["contracts.yaml"]).encode()
             digest = hashlib.sha256(raw).hexdigest()
@@ -472,11 +738,24 @@ class TestAuthority(QualificationCase):
                 {"ref": "semantics/contracts.yaml", "digest": digest}
             ]
 
-        self.assertEqual(self.judge(self.specimen().write(cite_unmoved), self.authority.second), [])
+        self.assertEqual(
+            self.judge(self.specimen().write(cite_unmoved), self.authority.second),
+            ["STALE_AUTHORITY_BINDING:expression"],
+        )
+
+    def test_another_commit_with_the_same_ledgers_is_the_same_law(self) -> None:
+        self.authority.git("commit", "-q", "--allow-empty", "--no-gpg-sign", "-m", "y")
+        same = self.authority.git("rev-parse", "HEAD")
+        self.addCleanup(self.authority.git, "update-ref", "HEAD", self.authority.second)
+        made = S.node(self.base, self.authority.second, self.authority.root)
+        made.write(lambda c: c["canonical"].update(revision=same))
+        self.assertEqual(self.judge(made, self.authority.second), [])
 
     def test_coordinates_that_are_not_real(self) -> None:
         cases = {
-            "AUTHORITY_REVISION_UNAVAILABLE:expression": {"revision": "f" * 40},
+            "AUTHORITY_REVISION_UNAVAILABLE:operator": {"revision": "f" * 40},
+            "AUTHORITY_REVISION_INEXACT:expression": {"revision": "main"},
+            "AUTHORITY_REPOSITORY_UNKNOWN:expression": {"repository": "someone/fork"},
             "AUTHORITY_SOURCE_UNKNOWN:expression": {"sources": [{"ref": "semantics/made_up.yaml"}]},
             "AUTHORITY_SOURCE_MISMATCH:expression": {
                 "sources": [{"ref": "l9.product-kinds/global@1", "digest": "0" * 64}]
@@ -512,15 +791,36 @@ class TestExistingProduct(QualificationCase):
         )
         self.assertEqual(finding["pointer"], "/requirements/hard_constraints/0")
 
-    def test_accepted_removal_must_name_its_claim(self) -> None:
-        for accepted in (True, False):
-            with self.subTest(accepted=accepted):
+    def test_lost_meaning_outside_the_roots(self) -> None:
+        made, baseline = self.changed()
+        made.edit(REQUEST, lambda d: d["fields"].popitem())
+        finding = self.assert_repair(
+            self.qualify(made.write(), baseline=str(baseline)), "BASELINE_MEANING_LOST"
+        )
+        self.assertEqual(finding["artifact"], f"{S.SOURCE}/{REQUEST}")
+
+    def test_baseline_that_compares_nothing(self) -> None:
+        made, _ = self.changed()
+        made.write()
+        empty = self.base / "empty"
+        empty.mkdir()
+        report = self.qualify(made, baseline=str(empty))
+        self.assertEqual(self.found(report, "BASELINE_UNUSABLE")["owner"], "operator")
+        with self.assertRaisesRegex(ValueError, "outside the pack"):
+            self.qualify(made, baseline=str(made.pack / S.SOURCE))
+
+    def test_accepted_removal_must_name_its_claim_and_its_place(self) -> None:
+        place = "/requirements/hard_constraints/0"
+        for real, pointer, accepted in ((1, place, True), (0, place, False), (1, "", False)):
+            with self.subTest(real=real, pointer=pointer):
                 made, baseline = S.change(
-                    self.base / str(accepted), self.authority.first, self.authority.root
+                    self.base / f"{real}{len(pointer)}", self.authority.first, self.authority.root
                 )
                 made.edit(TOPOLOGY, lambda d: d["requirements"]["hard_constraints"].pop(0))
 
-                def account(capture: dict[str, Any], real: bool = accepted) -> None:
+                def account(
+                    capture: dict[str, Any], real: int = real, pointer: str = pointer
+                ) -> None:
                     claim = next(
                         c for c in capture["claims"] if c["semantic_key"].endswith("#requirements")
                     )
@@ -528,7 +828,7 @@ class TestExistingProduct(QualificationCase):
                         "baseline_changes": [
                             {
                                 "artifact": TOPOLOGY,
-                                "pointer": "/requirements/hard_constraints/0",
+                                "pointer": pointer,
                                 "claim_id": claim["id"] if real else "C-INVENTED",
                             }
                         ]
@@ -590,7 +890,7 @@ class TestArchitectureDecision(QualificationCase):
     def test_accepted_decision_is_consumed_and_its_owner_validates_it(self) -> None:
         report = self.decide(self.specimen().write(), self.decision())
         record = report["architecture_decision"]
-        self.assertTrue(record["accepted"])
+        self.assertTrue(record["states_acceptance"])
         if (SKILL.parent / "l9-global-architect").is_dir():
             self.assertEqual(record["owner_validation"], "passed", report["findings"])
         self.assertEqual([f["code"] for f in report["findings"]], ["COMPILER_NOT_SUPPLIED"])
@@ -600,6 +900,27 @@ class TestArchitectureDecision(QualificationCase):
         self.assert_repair(
             self.decide(self.specimen().write(), document), "ARCHITECTURE_CONSTRAINT_LOST"
         )
+
+    def test_constraint_only_a_rejected_claim_states_is_lost(self) -> None:
+        constraint = "Totals never leave the tenant."
+
+        def reject(capture: dict[str, Any]) -> None:
+            first = capture["claims"][0]
+            capture["claims"].append(
+                {
+                    **first,
+                    "id": "R1",
+                    "semantic_key": "tenant",
+                    "statement": constraint,
+                    "disposition": "rejected",
+                    "expression": [],
+                }
+            )
+            capture["coverage"]["material_claim_ids"].append("R1")
+            capture["message_coverage"][0]["claim_ids"].append("R1")
+
+        report = self.decide(self.specimen().write(reject), self.decision(constraints=[constraint]))
+        self.assert_repair(report, "ARCHITECTURE_CONSTRAINT_LOST")
 
     def test_unaccepted_or_foreign_documents_give_no_authority(self) -> None:
         receipt = {"schema": "l9.gar.receipt/v2", "payload": {"convergence": {"status": "BLOCKED"}}}
@@ -630,14 +951,15 @@ class TestNativeAttribution(QualificationCase):
         pack = Q.fidelity.open_pack(self.specimen(kind).write().pack)
         ran = {row["check"] for row in rows}
         rest = [r for r in self.COMPLETE if r["check"] not in ran]
-        Q.Attribution(result, pack, [*rows, *rest]).run()
+        Q.Attribution(result, pack, [*rows, *rest], self.RULES).run()
         return [f"{f.code}:{f.owner}" for f in result.findings], [
             str(p["obligation"]) for p in result.pending
         ]
 
+    RULES = {"provider_bindings_admissible": {"rule": "x is True", "source": "compiler.py:1"}}
     COMPLETE = (
         {"check": "workflow_lowering", "status": "passed"},
-        {"check": "product_build", "status": "passed", "failed_gates": []},
+        {"check": "product_build", "status": "passed", "failed_gates": [], "root_failures": []},
         {
             "check": "conformance_closure",
             "status": "passed",
@@ -651,7 +973,7 @@ class TestNativeAttribution(QualificationCase):
                 result = Q.Qualification()
                 pack = Q.fidelity.open_pack(self.specimen().write().pack)
                 rows = [r for r in self.COMPLETE if r is not missing]
-                Q.Attribution(result, pack, rows).run()
+                Q.Attribution(result, pack, rows, {}).run()
                 self.assertEqual([f.code for f in result.findings], ["NATIVE_CHECKS_INCOMPLETE"])
 
     def closure(self, *refusals: tuple[str, str]) -> dict[str, Any]:
@@ -663,30 +985,23 @@ class TestNativeAttribution(QualificationCase):
             "diagnostics": {"refusals": listed},
         }
 
-    def test_code_that_does_not_exist_yet_is_not_a_specification_defect(self) -> None:
-        port = "urn:disposable:tally:port:Tally:1.0"
+    def test_every_refusal_is_a_defect(self) -> None:
+        # Refusals once passed as "code not written yet", which also hid what came after them.
+        # Stand-ins for that code now let every native check run, so none is excused.
         findings, pending = self.attribute(
-            self.closure(("implementation_not_realizable", port), ("driver_module_unresolved", "d"))
+            self.closure(
+                ("implementation_not_realizable", "urn:disposable:tally:port:Tally:1.0"),
+                ("driver_module_unresolved", "d"),
+                ("some_fixture_rule", "fixture_ir"),
+            )
         )
-        self.assertEqual((findings, len(pending)), ([], 2))
+        self.assertEqual([f.split(":")[1] for f in findings], ["expression"] * 3)
+        self.assertEqual(pending, [])
 
-    def test_same_refusal_is_a_defect_once_the_code_exists(self) -> None:
-        port = "urn:disposable:tally:port:Tally:1.0"
-        made = self.specimen().write()
-        source = made.pack / S.SOURCE / "src/disposable_tally/service.py"
-        source.parent.mkdir(parents=True)
-        source.write_text("class Wrong: ...\n")
-        result = Q.Qualification()
-        rows = [self.closure(("implementation_not_realizable", port))]
-        Q.Attribution(result, Q.fidelity.open_pack(made.pack), rows).run()
-        self.assertEqual([f.owner for f in result.findings], ["expression"])
-
-    def test_unknown_refusal_naming_a_codeless_operation_is_still_a_defect(self) -> None:
-        # Regression: "tally.sum" is inside "tally.sums_whole_numbers", and a substring match
-        # once filed a case with no law under code-not-written-yet, so the pack qualified.
-        row = self.closure(("some_fixture_rule", "fixture_ir"))
-        row["diagnostics"]["refusals"][0]["detail"] = "case tally.sums_whole_numbers cites no law"
-        self.assertEqual(self.attribute(row), (["some_fixture_rule:expression"], []))
+    def test_lowering_the_compiler_lacks_is_its_own_gap(self) -> None:
+        code = "l9.semantic-compiler.error/LOWERING_UNAVAILABLE"
+        findings, _ = self.attribute(self.closure((code, "node-build")))
+        self.assertEqual(findings, ["COMPILER_CAPABILITY_GAP:compiler"])
 
     def test_binding_the_compiler_cannot_realize_is_never_the_packs_defect(self) -> None:
         findings, _ = self.attribute(
@@ -718,15 +1033,35 @@ class TestNativeAttribution(QualificationCase):
         row = {
             "check": "workflow_lowering",
             "status": "passed",
-            "residual_obligations": [{"kind": k, "field": "f"} for k in kinds],
+            "residual_obligations": [
+                *({"kind": k, "field": "f"} for k in kinds),
+                {"kind": "guard_predicate", "text": "when the operator feels uneasy"},
+                {"kind": "guard_predicate", "subject_ref": "a_pass#if it seems fine"},
+            ],
         }
         findings, pending = self.attribute(row)
-        self.assertEqual(findings, ["WORKFLOW_NOT_EXECUTABLE:expression"] * 4)
+        self.assertEqual(findings, ["WORKFLOW_NOT_EXECUTABLE:expression"] * 6)
         self.assertEqual(pending, ["pass_body", "guard_predicate", "outcome_classifier"])
 
     def test_gates_this_skill_does_not_know_still_fail_the_pack(self) -> None:
-        row = {"check": "product_build", "status": "passed", "failed_gates": ["added_later"]}
+        row = {**self.COMPLETE[1], "failed_gates": ["added_later"]}
         self.assertEqual(self.attribute(row)[0], ["added_later:expression"])
+
+    def test_failed_gate_carries_the_compilers_own_rule(self) -> None:
+        gate = "provider_bindings_admissible"
+        result = Q.Qualification()
+        pack = Q.fidelity.open_pack(self.specimen().write().pack)
+        rows = [{**self.COMPLETE[1], "failed_gates": [gate]}]
+        Q.Attribution(result, pack, rows, self.RULES).run()
+        record = next(f for f in result.findings if f.code == gate).record()
+        self.assertEqual(record["rule"], self.RULES[gate])
+        self.assertIn("compiler.py:1", record["repair"])
+
+    def test_declared_root_no_repository_could_hold(self) -> None:
+        failures = ["root_escapes_repository:../elsewhere", "missing_root:no_such_semantics/"]
+        failed = ["repository_structure_realized"]
+        row = {**self.COMPLETE[1], "failed_gates": failed, "root_failures": failures}
+        self.assertEqual(self.attribute(row)[0], ["DECLARED_ROOT_UNREALIZABLE:expression"] * 2)
 
     def test_unrequired_acceptance_and_untyped_crashes_are_findings(self) -> None:
         findings, _ = self.attribute(
@@ -771,6 +1106,29 @@ class TestRebind(QualificationCase):
         after = path.read_text(encoding="utf-8")
         self.assertNotEqual(after, text)
         self.assertEqual(DIGEST.sub("D", after), DIGEST.sub("D", text))
+
+    def test_keeps_the_files_own_form(self) -> None:
+        forms = {
+            "byte-order mark": lambda b: b"\xef\xbb\xbf" + b,
+            "windows line ends": lambda b: b.replace(b"\n", b"\r\n"),
+            "anchored and quoted digest": lambda b: (
+                re.sub(rb"digest: (sha256:\w+)", rb'digest: &kept "\1"', b, count=1)
+                + b"copy: *kept\n"
+            ),
+        }
+        for why, form in forms.items():
+            with self.subTest(why):
+                made = self.specimen().write()
+                path = made.pack / S.SOURCE / REPOSITORY
+                stale = path.read_bytes().replace(b"digest: sha256:", b"digest: sha256:0", 1)
+                before = form(stale)
+                path.write_bytes(before)
+                S.fidelity.rebind(made.pack)
+                after = path.read_bytes()
+                self.assertNotEqual(after, before)
+                digits = re.compile(rb"sha256:[0-9a-f]+")
+                self.assertEqual(digits.sub(b"D", after), digits.sub(b"D", before))
+                self.assertIsInstance(yaml.safe_load(after), dict)
 
     def test_external_digest_is_evidence_and_is_left_alone(self) -> None:
         outside = {"ref": "urn:elsewhere:thing:1.0", "digest": "sha256:" + "a" * 64}

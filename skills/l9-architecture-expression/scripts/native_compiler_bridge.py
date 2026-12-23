@@ -8,18 +8,25 @@ the rows and naming an owner is ``qualify_compiler_input.py``'s job.
 
 The copy is required because the compiler writes the derived authority lock inside the
 source root. The candidate pack itself is never written.
+
+The compiler stops judging acceptance at the first refusal, and code a specification declares
+but nobody has written is a refusal. So the copy also gets a stand-in file for exactly that
+code, and only where the declaration itself is well formed. Every later native check then
+runs, and whatever is still refused is about the specification. The stand-ins are listed.
 """
 
 from __future__ import annotations
 
 import argparse
+import ast
 import importlib
 import importlib.util
 import json
 import os
 import subprocess
 import sys
-from collections.abc import Callable
+import traceback
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
@@ -54,6 +61,7 @@ class Checks:
     def __init__(self, compiler_error: type[Exception]) -> None:
         self.compiler_error = compiler_error
         self.rows: list[dict[str, Any]] = []
+        self.stand_ins: list[dict[str, str]] = []
 
     def add(self, check: str, status: str, **facts: Any) -> None:
         self.rows.append({"check": check, "status": status, **plain(facts)})
@@ -72,7 +80,9 @@ class Checks:
             )
             return None
         except Exception as exc:  # the compiler gives malformed input no typed error
-            self.add(check, "crashed", code=type(exc).__name__, detail=str(exc), **facts)
+            frame = traceback.extract_tb(exc.__traceback__)[-1]
+            at = f"{Path(frame.filename).name}:{frame.lineno}: {frame.line}"
+            self.add(check, "crashed", code=type(exc).__name__, detail=str(exc), at=at, **facts)
             return None
         self.add(check, "passed", **facts)
         return value
@@ -80,12 +90,18 @@ class Checks:
 
 def commit(root: Path) -> str:
     """Commit the disposable copy: the compiler attests declared roots and binds a revision."""
-    for args in (["init", "-q"], ["add", "-A", "."], ["commit", "-q", "--no-gpg-sign", "-m", "x"]):
-        subprocess.run(["git", *args], cwd=root, env=GIT_ENV, check=True, capture_output=True)
-    done = subprocess.run(
-        ["git", "rev-parse", "HEAD"], cwd=root, env=GIT_ENV, check=True, capture_output=True
-    )
-    return done.stdout.decode().strip()
+
+    def git(*args: str) -> str:
+        done = subprocess.run(
+            ["git", *args], cwd=root, env=GIT_ENV, check=True, capture_output=True
+        )
+        return done.stdout.decode().strip()
+
+    if not (root / ".git").exists():
+        git("init", "-q")
+    git("add", "-A", ".")
+    git("commit", "-q", "--allow-empty", "--no-gpg-sign", "-m", "x")
+    return git("rev-parse", "HEAD")
 
 
 def workflow_only(root: Path, checks: Checks) -> None:
@@ -174,7 +190,7 @@ def product(root: Path, checks: Checks, args: argparse.Namespace) -> None:
     if failures:
         checks.rows[-1].update(status="refused", code="lock_unverified", detail=str(failures))
         return
-    revision = commit(root)
+    commit(root)
 
     catalog = root / CATALOG
     compile_args: dict[str, Any] = {
@@ -186,10 +202,19 @@ def product(root: Path, checks: Checks, args: argparse.Namespace) -> None:
     build = checks.run("product_build", lambda: compiler.compile_product(**paths, **compile_args))
     if build is None:
         return
+    checks.stand_ins = StandIns(root, documents, build.product_manifest).write()
+    revision = commit(root)
+    if checks.stand_ins:
+        checks.rows.pop()
+        build = checks.run(
+            "product_build", lambda: compiler.compile_product(**paths, **compile_args)
+        )
+        if build is None:
+            return
     gate = build.product_manifest.get("resolved_manifest_gate") or {}
     checks.rows[-1].update(
         failed_gates=sorted(name for name, passed in gate.items() if not passed),
-        passed_gates=sorted(name for name, passed in gate.items() if passed),
+        root_failures=compiler.declared_root_failures(documents["repository"], root),
         stage_qualification=plain(getattr(build, "stage_qualification", None) or {}),
     )
 
@@ -220,23 +245,190 @@ def product(root: Path, checks: Checks, args: argparse.Namespace) -> None:
     if built is not None:
         checks.rows[-1]["requirements"] = plain(built.requirements)
 
-    blockers = checks.run(
-        "implementation_lowering",
-        lambda: lower(compiler, build, lock_path, paths["repository_path"], binding),
-    )
-    checks.rows[-1]["blockers"] = plain(blockers or [])
-
-
-def lower(compiler: Any, build: Any, lock: Path, repository: Path, binding: str) -> list[Any]:
-    """Stage 14 under the IR contract the binding declares, where this compiler offers that."""
-    args: dict[str, Any] = {
-        "authority_lock_path": lock,
-        "repository_path": repository,
-        "target_binding": binding,
+    lowering: dict[str, Any] = {
+        "authority_lock_path": lock_path,
+        "repository_path": paths["repository_path"],
     }
-    if "binding_declared_ir" in compiler.compile_implementation.__code__.co_varnames:
-        args["binding_declared_ir"] = True
-    return list(compiler.compile_implementation(build, **args).blockers)
+    implementation = checks.run(
+        "implementation_lowering",
+        lambda: compiler.compile_implementation(
+            build, **lowering, target_binding=binding, **declared_ir(compiler)
+        ),
+    )
+    if implementation is None:
+        return
+    checks.rows[-1]["blockers"] = plain(implementation.blockers)
+    if kind == "node" and not implementation.blockers:
+        # The closure reports only that the node build refused; the error itself names the field.
+        checks.run(
+            "node_build",
+            lambda: compiler.compile_node(
+                build,
+                implementation,
+                **lowering,
+                packaging_mode="INCLUDE_VERIFIED_BOUND_SOURCE",
+                topology_path=paths["topology_path"],
+                workflow_path=paths["workflow_path"],
+            ),
+        )
+
+
+def declared_ir(compiler: Any) -> dict[str, bool]:
+    """Ask for the IR contract the binding declares, where this compiler offers that."""
+    names = compiler.compile_implementation.__code__.co_varnames
+    return {"binding_declared_ir": True} if "binding_declared_ir" in names else {}
+
+
+class StandIns:
+    """Files for code the specification declares and nobody has written yet.
+
+    Placement, form and action routing are asked of the compiler. A declaration it would
+    refuse gets no stand-in, so the refusal survives.
+    """
+
+    def __init__(self, root: Path, documents: dict[str, Any], manifest: dict[str, Any]) -> None:
+        self.root, self.repository = root, documents["repository"]
+        self.topology, self.manifest = documents["topology"], manifest
+        self.node = importlib.import_module("l9_semantic_compiler.passes.python_node")
+        self.bodies: dict[str, list[str]] = {}
+        self.listed: list[dict[str, str]] = []
+
+    def write(self) -> list[dict[str, str]]:
+        declared = importlib.import_module("l9_semantic_compiler.passes.harness_surface")
+        driver = importlib.import_module("l9_semantic_compiler.passes.driver_factory")
+        structure = self.repository.get("repository_structure") or {}
+        import_root = driver._import_root(self.repository)
+        registrars = self.registrars()
+        for path in sorted(self.root.rglob("*.yaml")):
+            for entry in mappings(yaml.safe_load(path.read_text(encoding="utf-8"))):
+                coordinate = entry.get("implementation_ref")
+                if isinstance(coordinate, str) and not declared.implementation_ref_problem(
+                    coordinate
+                ):
+                    file, _, symbol = coordinate.partition("::")
+                    self.add(file, symbol, registrars.get(coordinate))
+                calls = entry.get("local_call_surfaces")
+                for target in calls.values() if isinstance(calls, dict) else ():
+                    self.module(import_root, target)
+        self.module(import_root, structure.get("conformance_driver"))
+        for group in ("implementation_roots", "validation_roots"):
+            for declared_root in structure.get(group) or []:
+                self.fill(str(declared_root))
+        for file, bodies in self.bodies.items():
+            target = self.root / file
+            target.parent.mkdir(parents=True, exist_ok=True)
+            text = "\n\n".join(dict.fromkeys(bodies)) or "STAND_IN = True"
+            target.write_text(f"{text}\n", encoding="utf-8")
+        # A node's modules must be importable. A dependency's package files are generated.
+        if (self.topology.get("product") or {}).get("kind") == "node":
+            for file in self.bodies:
+                self.packages(file, import_root)
+        return self.listed
+
+    def add(self, file: str, symbol: str, actions: list[str] | None = None) -> None:
+        if not file.endswith(".py") or (self.root / file).exists():
+            return  # real code is judged as it stands
+        bodies = self.bodies.setdefault(file, [])
+        label = f"{file}::{symbol}" if symbol else file
+        if {"coordinate": label} not in self.listed:
+            self.listed.append({"coordinate": label})
+        if actions is not None:
+            sdk, register = self.node.GATE_SDK_MODULE, self.node._REGISTER_HANDLER
+            bodies.insert(0, f"from {sdk} import {register}")
+            calls = [f"    {register}({action!r}, subject)" for action in actions]
+            bodies.append(
+                "\n".join([f"def {symbol}(subject):", *(calls or ["    return subject"])])
+            )
+        elif symbol[:1].isupper():
+            bodies.append(f"class {symbol}:\n    stand_in = True")
+        elif symbol:
+            bodies.append(f"def {symbol}(subject):\n    return subject")
+
+    def module(self, import_root: str | None, target: Any) -> None:
+        name, _, symbol = str(target or "").partition(":")
+        if not import_root or not symbol.isidentifier():
+            return
+        if not all(part.isidentifier() for part in name.split(".")):
+            return
+        base = f"{import_root.strip('/')}/{name.replace('.', '/')}"
+        if not (self.root / base / "__init__.py").exists():
+            self.add(f"{base}.py", symbol)
+
+    def fill(self, declared: str) -> None:
+        relative = Path(declared)
+        if relative.is_absolute() or ".." in relative.parts or (self.root / declared).exists():
+            return
+        if not any(file.startswith(f"{declared.rstrip('/')}/") for file in self.bodies):
+            self.bodies[f"{declared.rstrip('/')}/stand_in.py"] = []
+            self.listed.append({"coordinate": declared})
+
+    def packages(self, file: str, import_root: str | None) -> None:
+        stop = self.root / (import_root or "")
+        folder = (self.root / file).parent
+        while import_root and stop in folder.parents:
+            if not (folder / "__init__.py").exists():
+                (folder / "__init__.py").write_text("STAND_IN = True\n", encoding="utf-8")
+            folder = folder.parent
+
+    def registrars(self) -> dict[str, list[str]]:
+        """Each inbound adapter's callable and the actions its port serves."""
+        implementation = importlib.import_module("l9_semantic_compiler.passes.implementation")
+        routes = implementation.inbound_routes(self.manifest)
+        found: dict[str, list[str]] = {}
+        for adapter in (self.topology.get("adapters") or {}).get("inbound") or []:
+            port = adapter.get("realizes_port") or adapter.get("port_ref")
+            served = [str(action) for action, ports in routes.items() if port in (ports or [])]
+            found[str(adapter.get("implementation_ref"))] = sorted(served)
+        return found
+
+
+def mappings(node: Any) -> Iterator[dict[str, Any]]:
+    if isinstance(node, dict):
+        yield node
+        for value in node.values():
+            yield from mappings(value)
+    elif isinstance(node, list):
+        for item in node:
+            yield from mappings(item)
+
+
+def gate_rules(compiler: Any) -> dict[str, dict[str, Any]]:
+    """Each product gate as this compiler's own source states it, so an author can satisfy it.
+
+    A gate refuses with a bare false. Quoting the rule keeps it in one place: here it is read
+    from the selected revision, never copied into the skill.
+    """
+    path = Path(compiler.__file__)
+    text = path.read_text(encoding="utf-8")
+    module = ast.parse(text)
+    functions = {f.name: f for f in module.body if isinstance(f, ast.FunctionDef)}
+    rules: dict[str, dict[str, Any]] = {}
+
+    def quote(node: ast.AST) -> str:
+        return " ".join((ast.get_source_segment(text, node) or "").split())
+
+    for function in functions.values():
+        assigned: dict[str, ast.AST] = {}
+        for node in ast.walk(function):
+            if isinstance(node, ast.Assign) and isinstance(node.targets[0], ast.Name):
+                assigned[node.targets[0].id] = node.value
+        for table in (n for n in ast.walk(function) if isinstance(n, ast.Dict)):
+            keys = [k.value if isinstance(k, ast.Constant) else None for k in table.keys]
+            if "product_kind_resolved" not in keys:
+                continue
+            for key, value in zip(keys, table.values, strict=True):
+                names = [n.id for n in ast.walk(value) if isinstance(n, ast.Name)]
+                for name in names:  # grows: a rule often names a value computed above it
+                    inner = ast.walk(assigned[name]) if name in assigned else ()
+                    found = [n.id for n in inner if isinstance(n, ast.Name)]
+                    names += [n for n in dict.fromkeys(found) if n not in names]
+                rules[str(key)] = {
+                    "rule": quote(value),
+                    "where": {n: quote(assigned[n]) for n in names if n in assigned},
+                    "calls": {n: quote(functions[n]) for n in names if n in functions},
+                    "source": f"{path.name}:{value.lineno}",
+                }
+    return rules
 
 
 def main() -> int:
@@ -259,13 +451,21 @@ def main() -> int:
         "loaded_from": str(Path(compiler.__file__).resolve().parents[2]),
     }
     checks = Checks(errors.SemanticCompilerError)
-    if not args.describe:
+    if args.describe:
+        facts["gate_rules"] = gate_rules(compiler)
+        fixtures = importlib.import_module("l9_semantic_compiler.passes.fixture_lowering")
+        facts["fixture_document"] = {
+            "blocks_the_product_writes": list(getattr(fixtures, "_PRODUCT_BLOCKS", ())),
+            "blocks_the_compiler_derives": list(getattr(fixtures, "_DERIVED_BLOCKS", ())),
+        }
+    else:
         root = Path(args.copy).resolve()
         if (root / ROOTS["topology"]).exists() or (root / ROOTS["repository"]).exists():
             product(root, checks, args)
         else:
             workflow_only(root, checks)
-    json.dump({**facts, "checks": checks.rows}, sys.stdout, indent=1, sort_keys=True)
+    facts.update(checks=checks.rows, stand_ins=checks.stand_ins)
+    json.dump(facts, sys.stdout, indent=1, sort_keys=True)
     return 0
 
 
