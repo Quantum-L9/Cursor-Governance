@@ -3218,11 +3218,12 @@ for a named product and host is the approval; Docker file and C1 protections sta
 8. **Done means running.** The agent reports a deploy as done only when
    `l9 release DEPLOY_RESULT=<tag>`, run in a checkout of that product, says `DEPLOYED`.
 9. **A merge that deploys is a deploy.** `stack_safe_merge.py --run` starts the release
-   when a merge brings a new version to the default branch, and a product that declares a
-   host is then deployed. An agent makes such a merge only under item 1's instruction. A
-   general order to merge, `/l9-pr-remediation` included, is not enough: for such a merge
-   this overrides §6.2.14 item 1, §6.2.15 item 1 and §6.2.16 item 2. A merge that finds
-   the version already waiting starts nothing.
+   when a merge brings a new version to the default branch, or what a version there still
+   lacked to be released (its dated changelog section, a valid `.l9/release.json`). A
+   product that declares a host is then deployed. An agent makes such a merge only under
+   item 1's instruction. A general order to merge, `/l9-pr-remediation` included, is not
+   enough: for such a merge this overrides §6.2.14 item 1, §6.2.15 item 1 and §6.2.16
+   item 2. A merge that finds a version already waiting for its release starts nothing.
 10. **Unchanged.** Docker and environment files, git and any other command on a server,
     and the 10X deploy script keep their protection. Releases and deploys that existing
     automation starts by itself keep working as they do.
