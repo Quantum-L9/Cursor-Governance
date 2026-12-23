@@ -439,6 +439,95 @@
         }
       },
       "rationale": "CI-LAT-1 (CTO answer A-CL-001): these three Program Execution roots are in Repo.mk REPO_TEST_FAST_PATHS (P-CI), but the root conftest.py collect_ignores them, so before this suite they ran on pull requests and in no nightly. Core's scoped pull-request selection may leave them out of a pull request, so the nightly registry owns them (proof: ops/scripts/fast_selection_nightly_coverage.py). cwd is the repository root so the root conftest.py fixtures apply as in test-fast. PYTHONPATH names environment/program-execution explicitly: it is the import root of the conformance tests' `adapters` package, which test-fast reaches only because scripts/tests modules insert it into sys.path before conformance is collected. Exit 5 is a failure: these roots always hold tests. The ci profile keeps xdist loadgroup and the 300s timeout, with no coverage arguments."
+    },
+    {
+      "id": "program-execution-packages",
+      "kind": "pytest",
+      "working_directory": ".",
+      "owned_paths": [
+        "environment/program-execution/adapters",
+        "environment/program-execution/campaigns/scripts",
+        "environment/program-execution/core/tests",
+        "environment/program-execution/integrations",
+        "environment/program-execution/mission/tests",
+        "environment/program-execution/peer_execution/tests"
+      ],
+      "env": {
+        "TESTING": "true",
+        "PYTHONPATH": "${REPO_ROOT}:${REPO_ROOT}/environment/program-execution",
+        "PYTHONDONTWRITEBYTECODE": "1"
+      },
+      "append_user_pytest_args": true,
+      "allow_exit_5": false,
+      "profiles": {
+        "local": {
+          "argv": [
+            "environment/program-execution/adapters",
+            "environment/program-execution/campaigns/scripts",
+            "environment/program-execution/core/tests",
+            "environment/program-execution/integrations",
+            "environment/program-execution/mission/tests",
+            "environment/program-execution/peer_execution/tests",
+            "--import-mode=importlib"
+          ]
+        },
+        "ci": {
+          "argv": [
+            "environment/program-execution/adapters",
+            "environment/program-execution/campaigns/scripts",
+            "environment/program-execution/core/tests",
+            "environment/program-execution/integrations",
+            "environment/program-execution/mission/tests",
+            "environment/program-execution/peer_execution/tests",
+            "--import-mode=importlib",
+            "-n",
+            "auto",
+            "--dist",
+            "loadgroup",
+            "--timeout=300",
+            "--tb=short",
+            "-v"
+          ]
+        }
+      },
+      "rationale": "With program-execution-compiler, the 66 Program Execution test files no other suite collected: the root conftest.py ignores the tree and the old pull-request guard allowlisted their directories, so they ran nowhere, nightly included (found 2026-12-23; one had been broken since 2026-09-02). PYTHONPATH names environment/program-execution, the import root of its `adapters`, `peer_execution` and `conformance` packages. importlib mode, because the directories repeat basenames (test_driver.py, test_provider.py). Exit 5 is a failure: these roots always hold tests."
+    },
+    {
+      "id": "program-execution-compiler",
+      "kind": "pytest",
+      "working_directory": ".",
+      "owned_paths": [
+        "environment/program-execution/compiler/tests"
+      ],
+      "env": {
+        "TESTING": "true",
+        "PYTHONPATH": "${REPO_ROOT}:${REPO_ROOT}/environment/program-execution",
+        "PYTHONDONTWRITEBYTECODE": "1"
+      },
+      "append_user_pytest_args": true,
+      "allow_exit_5": false,
+      "profiles": {
+        "local": {
+          "argv": [
+            "environment/program-execution/compiler/tests",
+            "--import-mode=importlib"
+          ]
+        },
+        "ci": {
+          "argv": [
+            "environment/program-execution/compiler/tests",
+            "--import-mode=importlib",
+            "-n",
+            "auto",
+            "--dist",
+            "loadgroup",
+            "--timeout=300",
+            "--tb=short",
+            "-v"
+          ]
+        }
+      },
+      "rationale": "The compiler tests of program-execution-packages, apart: compiler/tests/conformance would shadow the `conformance` package that peer_execution/tests imports from."
     }
   ]
 }
