@@ -496,6 +496,9 @@ NEXT_TITLE = DEPLOY_TITLE.replace("v1.2.3", "v1.2.4")
 STAGING_TITLE = DEPLOY_TITLE.replace("production", "staging")
 #: The title of a deploy run from before l9-deploy named its runs.
 UNTITLED = "l9.release.requested.v2"
+#: A time _serve fills in. A parameter's own datetime.now() is taken at collection, and
+#: a long suite reaches the test after DEPLOY_REQUEST_GRACE has passed.
+JUST_NOW = "<just now>"
 
 
 def _receipt(**changes: Any) -> dict[str, Any]:
@@ -629,7 +632,8 @@ def _serve(
             served[f"repos/{DEPLOY}/actions/artifacts/{artifact['id']}/zip"] = [packed]
             artifacts.append(artifact)
         served[f"{path}/artifacts"] = [{"artifacts": artifacts}]
-    (env["state"] / "served.json").write_text(json.dumps({**served, **answers}), encoding="utf-8")
+    body = json.dumps({**served, **answers}).replace(JUST_NOW, datetime.now(UTC).isoformat())
+    (env["state"] / "served.json").write_text(body, encoding="utf-8")
 
 
 def _deploy_result(env: dict[str, Path], capsys, *flags: str) -> tuple[int, str]:
@@ -908,7 +912,7 @@ def test_a_run_is_found_wherever_github_lists_it(env: dict[str, Path], capsys) -
         ([_tag_run(status="in_progress", conclusion=None)], "pending", "still running"),
         ([], "pending", "no deploy requested yet"),
         (
-            [_tag_run(updated_at=datetime.now(UTC).isoformat())],
+            [_tag_run(updated_at=JUST_NOW)],
             "pending",
             "no deploy requested yet",
         ),
@@ -931,7 +935,7 @@ def test_a_release_with_no_deploy_run_says_what_its_tag_did(
     ("staging", "code", "reason"),
     [
         ({"status": "in_progress", "conclusion": None}, "pending", "staging deploy is still"),
-        ({"updated_at": datetime.now(UTC).isoformat()}, "pending", "no promotion yet"),
+        ({"updated_at": JUST_NOW}, "pending", "no promotion yet"),
         ({}, "failed", "nothing promoted it"),
         ({"conclusion": "failure"}, "failed", "its staging run ended in failure"),
     ],
