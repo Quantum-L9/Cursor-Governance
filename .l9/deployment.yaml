@@ -116,7 +116,8 @@ secrets:
   # creation, and if it differs this value changes to match.
   project_slug: cursor-governance-runtime
 # Production only (CTO ANSWER, CG-RELEASE-C2 Q3): no staging target and no automated
-# qualification. `human` means just that; l9-deploy waits for nobody (its ADR 0010).
+# qualification. `human` only means no automated qualification; l9-deploy waits for
+# nobody (its ADR 0010).
 autonomy: human
 targets:
   production:
