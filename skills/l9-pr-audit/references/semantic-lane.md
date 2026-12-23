@@ -265,7 +265,7 @@ hand. Verification re-checks only what can change a merge decision:
    edits, not keyed to whoever wrote them. The exclusion holds for an honest verifier.
 3. `verify` re-collects the heads and rebuilds each census ledger, without the review threads
    this run wrote (the created rows of `runs/threads/*.posted.json`; a thread it only found open
-   stays in). A byte-identical rebuild re-observes every mechanical row the census seeded (changed
+   stays in, and so does its own open thread for a finding the audit has withdrawn). A byte-identical rebuild re-observes every mechanical row the census seeded (changed
    files, CI failures, review threads). A PR that is no longer open is not rebuilt: its final head,
    and whether it merged, decide. It then checks the verdicts and writes the receipt and
    `uncovered.json`.
@@ -279,9 +279,18 @@ hand. Verification re-checks only what can change a merge decision:
    | `DIFFERS` | something else changed on the PR since the freeze | no: `U-RECEIPT` |
    | `STALE` | the head moved | no: `U-RECEIPT`; the PR needs its lane on the new head |
 
-   A PR stacked on one that is `STALE`, `SETTLED_CLOSED` or `SETTLED_MOVED`, directly or further
-   down the stack, is not attested either: its merged-tree test ran on a head that is gone.
-   `U-RECEIPT` names the parent. A PR that is not stacked on it keeps its verdict.
+   The `merged_tree` probe tested an open PR with other PRs' audited heads, so what became of them
+   can withhold its attestation too. `U-RECEIPT` then names the other PR:
+
+   | The other PR is… | Withholds the PR when the other one is |
+   |---|---|
+   | a stack parent, direct or further down | `STALE`, `SETTLED_CLOSED` or `SETTLED_MOVED`: the PR contains a head that is gone |
+   | an overlap partner, or a stacked child | merged at another head (`SETTLED_MOVED`): the base now holds content nobody tested with the PR |
+
+   An overlap partner that is `STALE` withholds nothing: the base has not changed, and the partner
+   is not READY itself, so it owes the test against this PR on its new head. One closed without
+   merging changes nothing on the base. A PR that already merged at its audited head keeps its
+   verdict whatever happens to the others.
 
 The receipt it writes has this shape:
 
@@ -295,6 +304,7 @@ The receipt it writes has this shape:
   "census": {"1": "REBUILT_IDENTICAL", "2": "STALE"},
   "verdicts": {"F-2-1": {"verdict": "REPRODUCED", "verifier_lane": "checker", "head_sha": "<40-hex>"}},
   "settled": [{"pr": 3, "state": "closed", "merged": true, "head_sha": "<40-hex>"}],
+  "own_threads": {"<comment id left out of the rebuild>": "F-2-1 on #2"},
   "missing_verdicts": ["<blocking finding ids without a REPRODUCED or NOT_REPRODUCED verdict>"],
   "stale": [{"pr": 2, "reason": "re-collected head ... is not the frozen head ..."}],
   "rejected": [{"where": "verify-x.json verifications[0]", "finding_id": "F-1-1", "reason": "lane x judged PR [1]; it cannot verify it"}]
@@ -304,8 +314,9 @@ The receipt it writes has this shape:
 The assembler reads only `runs/verification/receipt.json` (another `runs/*/receipt.json` is not
 this verification) and only schema v2; a v1 receipt is refused with the repair `re-run
 run_audit.py verify`. A receipt that does not bind the frozen heads, or lacks its
-`judgment_sha256` / `verify_sha256` digests, attests no PR. A bound one attests a PR when its
-`census` value and its stack do (above), each of its merge-blocking findings has a decided verdict that
+`judgment_sha256` / `verify_sha256` digests, attests no PR. `finalize` also refuses one when a
+finding of its `own_threads` has left the audit since. A bound one attests a PR when its `census`
+value and the PRs it was tested with do (above), each of its merge-blocking findings has a decided verdict that
 is not stale, and the assembler's own count of undecided blockers in `lanes/verify-*.json` agrees
 (a blocker the receipt omits is a gap). It attests exactly that: the head, the census, and an
 independent verdict on each blocker. It re-runs no lane probe or validation command; those project

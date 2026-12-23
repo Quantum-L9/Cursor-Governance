@@ -27,6 +27,7 @@ import os
 import re
 import subprocess
 import tempfile
+import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -68,7 +69,14 @@ LOCATOR = re.compile(r"^(?P<path>[^:@\s]+?)(?::L?(?P<line>\d+)(?:-L?\d+)?)?(?:@\
 TEST_RECORD = re.compile(
     r"(?:[^\s`'\"(]*/)?runs/tests/(?P<tree>[0-9a-f]{40})/(?P<key>[0-9a-f]{32})\.(?:json|log)"
 )
-ABSOLUTE_PATH = re.compile(r"(?<![\w.:/~$}])/(?:[\w.@%+\-]+/)*[\w.@%+\-]*[\w@%+\-]")
+# An absolute or home path wherever a command or a sentence can hold one: alone, after ``=`` or
+# the ``:`` of a search path, glued to a one-letter flag (``-I/x``), or as a ``file://`` URL.
+ABSOLUTE_PATH = re.compile(
+    r"(?:(?<![\w-])(?P<flag>-[A-Za-z])|(?<![\w./~$}]))(?:file://)?"
+    r"(?P<path>(?:~[\w.\-]*)?/(?:[\w.@%+\-]+/)*[\w.@%+\-]*[\w@%+\-])"
+)
+# The operating system's own files: a command that reads one is about it.
+SYSTEM_ROOTS = tuple(map(Path, ("/etc", "/proc", "/sys", "/dev")))
 HUNK = re.compile(r"^@@ -\d+(?:,\d+)? \+(?P<start>\d+)(?:,(?P<count>\d+))? @@")
 
 # The one P table (operator decision 2026-12-18). Which levels block merge is the
@@ -131,9 +139,13 @@ def name_local(text: str) -> str:
     roots = machine_roots()
 
     def name(match: re.Match[str]) -> str:
-        path = Path(match.group(0))
-        here = os.path.exists(path) or any(path.is_relative_to(root) for root in roots)
-        return path.name if here and len(path.parts) > 2 else match.group(0)
+        path = Path(match["path"])
+        local = match["path"].startswith("~") or any(path.is_relative_to(r) for r in roots)
+        if not local:
+            local = os.path.exists(path) and not any(path.is_relative_to(r) for r in SYSTEM_ROOTS)
+        if not local or path.parent == Path("/"):
+            return match[0]
+        return (match["flag"] or "") + path.name
 
     return ABSOLUTE_PATH.sub(name, name_records(text))
 
@@ -146,11 +158,11 @@ def local_paths(text: str, roots: list[Path], audited: str = "") -> list[str]:
     """
     found = []
     for match in ABSOLUTE_PATH.finditer(name_records(text)):
-        token = match.group(0)
-        path = Path(token)
+        token = match["path"]
+        path = Path(os.path.expanduser(token))
         if token in audited or not any(path.is_relative_to(root) for root in roots):
             continue
-        if path not in roots and not path.exists():
+        if path not in roots and not os.path.exists(path):
             continue
         found.append(token)
     return sorted(set(found))
@@ -637,13 +649,34 @@ def parse_finding_body(body: str) -> dict[str, Any] | None:
 
 
 POST_WORKERS = 8
+Record = Callable[[dict[str, Any]], None]
+# What one GitHub call can fail with; a timeout leaves open whether GitHub did it.
+CALL_FAILURES = (RuntimeError, KeyError, ValueError, OSError, subprocess.SubprocessError)
 
 
-def post(doc: dict[str, Any], client: ThreadClient) -> dict[str, Any]:
+def attempt_marker(attempt: str) -> str:
+    """The hidden line that tells a comment this run sent from any other with the same finding.
+
+    Its id is random and kept in the receipt before the comment is sent, so nobody can have
+    written it into a comment of theirs before this one exists.
+    """
+    return f"<!-- l9-pr-audit:attempt {attempt} -->"
+
+
+def post(
+    doc: dict[str, Any],
+    client: ThreadClient,
+    record: Record = lambda _row: None,
+    attempts: dict[tuple[str, int], str] | None = None,
+) -> dict[str, Any]:
     """Write the plan. Returns the posted receipt; never raises for one finding's failure.
 
     PRs are posted concurrently, the threads of one PR in plan order; the receipt lists
     results by PR number then plan order, the same whatever finished first.
+
+    ``record`` gets each result as soon as it is known, and a row before each comment is sent,
+    so a run that dies keeps what it did. ``attempts`` ((finding id, PR) -> attempt id) are the
+    comments an earlier post sent without learning whether GitHub made them.
     """
     from concurrent.futures import ThreadPoolExecutor
 
@@ -654,7 +687,9 @@ def post(doc: dict[str, Any], client: ThreadClient) -> dict[str, Any]:
     results: list[dict[str, Any]] = []
     if ordered:
         with ThreadPoolExecutor(max_workers=min(len(ordered), POST_WORKERS)) as pool:
-            for rows in pool.map(lambda item: _post_pr(doc, client, *item), ordered):
+            for rows in pool.map(
+                lambda item: _post_pr(doc, client, *item, record, attempts or {}), ordered
+            ):
                 results += rows
     return {
         "schema": POSTED_SCHEMA,
@@ -664,24 +699,62 @@ def post(doc: dict[str, Any], client: ThreadClient) -> dict[str, Any]:
     }
 
 
+def _sent(threads: list[dict[str, Any]], attempt: str | None) -> dict[str, Any] | None:
+    """The result fields of the comment ATTEMPT made, when GitHub has it.
+
+    The first one: a later comment with the same line is a copy of it.
+    """
+    if attempt is None:
+        return None
+    made = [t for t in threads if any(attempt_marker(attempt) in b for b in t["bodies"][:1])]
+    if not made:
+        return None
+    first = min(made, key=lambda t: t["comment_id"])
+    marker = MARKER.search(first["bodies"][0])
+    return {
+        "state": "RECURRENCE_POSTED" if marker and marker.group("rec") else "POSTED",
+        "comment_id": first["comment_id"],
+        "url": first.get("url"),
+    }
+
+
 def _post_pr(
-    doc: dict[str, Any], client: ThreadClient, pr: int, planned: list[dict[str, Any]]
+    doc: dict[str, Any],
+    client: ThreadClient,
+    pr: int,
+    planned: list[dict[str, Any]],
+    record: Record,
+    attempts: dict[tuple[str, int], str],
 ) -> list[dict[str, Any]]:
     """Post one PR's planned threads, in plan order; one result per thread."""
     repo = doc["repository"]
     results: list[dict[str, Any]] = []
+
+    def done(row: dict[str, Any]) -> None:
+        results.append(row)
+        record(row)
+
+    def open_attempt(t: dict[str, Any]) -> dict[str, str]:
+        known = attempts.get((t["finding_id"], pr))
+        return {"attempt": known} if known else {}
+
     try:
         live = client.live_head(repo, pr)
-        existing = _existing(client.threads(repo, pr))
-    except (RuntimeError, KeyError, ValueError) as exc:
-        return [
-            {"finding_id": t["finding_id"], "pr": pr, "state": "ERROR", "detail": str(exc)}
-            for t in planned
-        ]
+        threads = client.threads(repo, pr)
+        existing = _existing(threads)
+    except CALL_FAILURES as exc:
+        for t in planned:
+            row = {"finding_id": t["finding_id"], "pr": pr, "state": "ERROR", "detail": str(exc)}
+            done({**row, **open_attempt(t)})
+        return results
     for t in planned:
         row = {"finding_id": t["finding_id"], "pr": pr, "p": t["p"]}
+        sent = _sent(threads, attempts.get((t["finding_id"], pr)))
+        if sent:
+            done({**row, **sent})
+            continue
         if live != t["head_sha"]:
-            results.append(
+            done(
                 {
                     **row,
                     "state": "NOT_POSTED",
@@ -692,7 +765,7 @@ def _post_pr(
         prior = existing.get(t["finding_id"], [])
         open_ = [x for x in prior if not x["resolved"]]
         if open_:
-            results.append({**row, "state": "ALREADY_OPEN", "comment_id": open_[0]["comment_id"]})
+            done({**row, "state": "ALREADY_OPEN", "comment_id": open_[0]["comment_id"]})
             continue
         body = t["body"]
         if prior:
@@ -706,17 +779,26 @@ def _post_pr(
                 f"{head_line}\n_Recurrence {rec}: found again after {previous} was "
                 f"resolved._\n{rest}"
             )
+        attempt = uuid.uuid4().hex
+        body = f"{body.rstrip()}\n\n{attempt_marker(attempt)}\n"
         payload: dict[str, Any] = {"body": body, "commit_id": t["head_sha"], "path": t["path"]}
         if t["line"] is not None:
             payload.update(line=t["line"], side="RIGHT")
         else:
             payload["subject_type"] = "file"
+        unknown = {**row, "state": "ERROR", "attempt": attempt}
+        record({**unknown, "detail": "sent, and the run stopped before the answer"})
         try:
             made = client.post(repo, pr, payload)
-        except (RuntimeError, ValueError) as exc:
-            results.append({**row, "state": "ERROR", "detail": str(exc)})
+        except CALL_FAILURES as exc:
+            # GitHub may have made the comment all the same: read before calling it lost.
+            try:
+                sent = _sent(client.threads(repo, pr), attempt)
+            except CALL_FAILURES:
+                sent = None
+            done({**row, **sent} if sent else {**unknown, "detail": str(exc)})
             continue
-        results.append(
+        done(
             {
                 **row,
                 "state": "RECURRENCE_POSTED" if prior else "POSTED",

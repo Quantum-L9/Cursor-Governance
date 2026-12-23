@@ -167,9 +167,10 @@ lanes run, or the run cannot reach CONVERGED. Editing `judgment.json` or a `veri
 `verify` makes the receipt stale, and `finalize` refuses until `verify` runs again. The receipt attests
 each PR on its own: its head, its census and an independent verdict on each of its blockers. A gap
 withholds READY only from the PRs it concerns; a head that moved, or a PR closed without merging,
-concerns every PR stacked on it too. The threads this run wrote are left out of the
-rebuild; a thread anyone else opened since the freeze is a difference, even when it carries one of
-this audit's finding ids. The receipt re-runs no lane
+concerns every open PR stacked on it too, and a merge at another head also every open PR that
+overlaps it. The threads this run wrote are left out of the rebuild while the audit still reports
+their finding; an open thread of a withdrawn finding is a difference, and so is one anyone else
+opened since the freeze, even when it carries one of this audit's finding ids. The receipt re-runs no lane
 probe or validation command, so those project as `lane-reported`.
 
 Unadjudicated machine rows and an unadmitted canonical binding become residual Unknowns, so a
@@ -429,7 +430,7 @@ finished but whose threads were never posted delivered nothing.
    gap: finish the run and report the gap. A PR that merged at the audited head while the audit
    ran keeps its verdict; one that closed without merging, or merged at another head, is named in
    `U-SETTLED-<n>` and is not READY. The next action never merges a PR that has already merged or
-   closed. A PR opened after the freeze is outside this audit: name it in the
+   closed: one written in `judgment.json` that names such a PR is replaced. A PR opened after the freeze is outside this audit: name it in the
    reply. Audit either again only when the operator asks.
 5. **"What is ready?" asked mid-run** is answered from the lanes that have returned, with their
    findings and open threads, and says that the close has not run yet.

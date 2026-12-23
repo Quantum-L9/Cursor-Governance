@@ -95,7 +95,7 @@ CENSUS_SETTLED = "SETTLED"
 CENSUS_SETTLED_CLOSED = "SETTLED_CLOSED"
 CENSUS_SETTLED_MOVED = "SETTLED_MOVED"
 CENSUS_ATTESTED = frozenset({CENSUS_IDENTICAL, CENSUS_SETTLED})
-# The head this PR was audited at will not merge as it was: re-audit it, or it is gone.
+# The head this PR was audited at is gone for a PR stacked on it: it moved, or will never merge.
 CENSUS_HEAD_GONE = frozenset({"STALE", CENSUS_SETTLED_CLOSED, CENSUS_SETTLED_MOVED})
 
 
@@ -192,15 +192,21 @@ def receipt_gaps(
     blockers: dict[str, list[int]] | None = None,
     computed_missing: list[str] | None = None,
     stacked_on: dict[int, int] | None = None,
+    tested_with: dict[int, list[int]] | None = None,
 ) -> dict[int, list[str]]:
     """PR -> what keeps the receipt from attesting it; an empty list means it is attested.
 
     A gap withholds only the PRs it concerns: a drifted census its own PR, a moved head its own
-    PR and every PR stacked above it, a missing or stale verdict the PRs of that finding. No
-    usable receipt, or a gap that names neither, concerns every PR.
+    PR and every open PR stacked above it, a merge at another head also the open PRs tested with
+    it, a missing or stale verdict the PRs of that finding. No usable receipt, or a gap that names
+    neither, concerns every PR.
 
     ``stacked_on`` (child -> parent, from the frozen set) carries the stack: a child's merged-tree
     test ran on the parent's audited head, so it says nothing once that head is gone.
+    ``tested_with`` (PR -> its overlap partners and stacked children) are the other edges of that
+    test. They do not hold the PR's own content, so only a partner that merged at another head
+    counts: its base now holds content nobody tested with the PR. A PR that is no longer open is
+    past both questions: how it ended decides.
 
     ``computed_missing`` is the assembler's own count of merge-blocking findings with no
     decided verdict in the verify files it loaded. The receipt's self-report is never trusted
@@ -214,6 +220,7 @@ def receipt_gaps(
         return [n for n in (blockers or {}).get(str(fid), prs) if n in gaps] or list(prs)
 
     left: dict[int, str] = {}  # PR -> how its audited head went away
+    landed: set[int] = set()  # of those, the ones that merged
     for key, state in receipt["census"].items():
         if state == CENSUS_SETTLED_MOVED:
             row = next((r for r in receipt.get("settled") or [] if r.get("pr") == int(key)), {})
@@ -230,7 +237,11 @@ def receipt_gaps(
         gaps[int(key)].append(text)
         if state in CENSUS_HEAD_GONE:
             left[int(key)] = f"#{key}'s head moved" if state == "STALE" else text
+        if state == CENSUS_SETTLED_MOVED and row.get("merged"):
+            landed.add(int(key))
     for n in prs:
+        if str(receipt["census"].get(str(n))).startswith(CENSUS_SETTLED):
+            continue
         seen = {n}
         parent = (stacked_on or {}).get(n)
         while parent is not None and parent not in seen:
@@ -240,6 +251,10 @@ def receipt_gaps(
                 )
             seen.add(parent)
             parent = (stacked_on or {}).get(parent)
+        for other in sorted((set((tested_with or {}).get(n, [])) & landed) - seen):
+            gaps[n].append(
+                f"#{n} overlaps #{other} and was tested with its audited head; {left[other]}"
+            )
     missing = set(receipt["missing_verdicts"])
     for fid in sorted(missing):
         for n in concern(fid):
@@ -270,14 +285,13 @@ def safe_next_action(
 ) -> dict[str, str]:
     """The one next action. It never merges a PR of SETTLED: those already merged or closed.
 
-    The parent may have written its own in judgment.json before such a PR left the open set; one
-    that merges it is out of date and is derived here instead.
+    The parent may have written its own in judgment.json before such a PR left the open set. Any
+    text that names one, whatever it says to do with it, is out of date and is derived here
+    instead. A number inside a longer token (a finding id, a version) names no PR.
     """
     written = judgment.get("minimum_safe_next_action")
-    if written and not (
-        re.search(r"\bmerg(?:e|ing)\b", written["action"], re.IGNORECASE)
-        and settled & {int(n) for n in re.findall(r"(?:#|\bPR )(\d+)\b", written["action"])}
-    ):
+    named = re.findall(r"(?<![\w.-])(\d+)(?![\w-]|\.\d)", written["action"] if written else "")
+    if written and not settled & set(map(int, named)):
         return written
     mergeable = [n for n in judgment["merge_order"] if n in ready and n not in settled]
     if mergeable:
@@ -799,13 +813,21 @@ def assemble(run: Path) -> dict[str, Any]:
         if v["verdict"] in ("REPRODUCED", "NOT_REPRODUCED")
     }
     computed_missing = sorted(set(blocking_findings(lanes, judgment)) - decided_in_docs)
+    stacked_on = {p["pr"]: p["stacked_on"] for p in frozen["prs"] if p.get("stacked_on")}
     gaps_by_pr = receipt_gaps(
         receipt,
         receipt_state,
         prs,
         blocking_findings(lanes, judgment),
         computed_missing,
-        {p["pr"]: p["stacked_on"] for p in frozen["prs"] if p.get("stacked_on")},
+        stacked_on,
+        {
+            p["pr"]: [
+                *(p.get("overlaps_with") or []),
+                *(c for c in stacked_on if stacked_on[c] == p["pr"]),
+            ]
+            for p in frozen["prs"]
+        },
     )
     attested = {n: not gaps_by_pr[n] for n in prs}
     census = {n: receipt["census"].get(str(n)) if receipt else None for n in prs}
@@ -1991,7 +2013,8 @@ def assemble(run: Path) -> dict[str, Any]:
             True,
             "Run run_audit.py close (or verify): it reproduces scripted findings, re-collects the "
             "heads and rewrites the receipt; runs/verification/uncovered.json names what is left. "
-            "A PR whose head moved, and a PR stacked on it, need their lanes again on the new head.",
+            "A PR whose head moved needs its lane again on the new head, and so does a PR stacked "
+            "on it or overlapping one that merged at another head.",
             "VALIDATION_ONLY",
         )
     for n in settled_out:

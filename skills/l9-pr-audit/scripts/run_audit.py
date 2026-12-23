@@ -44,6 +44,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from collections import defaultdict
 from pathlib import Path
@@ -717,20 +718,25 @@ def _posted_twins(run: Path, lane: dict, threads: Any) -> list[tuple[str, str, s
     """This lane's findings that cite the exact line of a finding another lane has on a PR.
 
     Only a finding that is on its PR holds another, so of two lanes that report one defect the
-    first posts. One of this lane's that is on its PR, or that the parent marked distinct, is
-    past the question. A lane with nothing on a PR is not read: its file may be half written.
+    first posts. An open thread this run did not write is not that finding: another audit's ids
+    restart too. One of this lane's whose id has an open thread, or that the parent marked
+    distinct, is past the question. A lane with nothing on a PR is not read: its file may be half
+    written.
     """
     out = run / threads.THREADS_DIR
+    own = _created_comments(out, threads)
 
-    def on_pr(receipt: str) -> set[str]:
-        rows = _receipt_rows(out / receipt)
-        return {str(r["finding_id"]) for r in rows if r["state"] in threads.ON_PR}
+    def on_pr(receipt: str, *, written: bool = False) -> set[str]:
+        rows = [r for r in _receipt_rows(out / receipt) if r["state"] in threads.ON_PR]
+        return {
+            str(r["finding_id"]) for r in rows if not written or str(r.get("comment_id")) in own
+        }
 
     others = []
     for path in sorted((run / "lanes").glob("*.json")):
         if path.name.startswith("verify-") or path.stem == lane["lane"]:
             continue
-        done = on_pr(f"{path.stem}.posted.json")
+        done = on_pr(f"{path.stem}.posted.json", written=True)
         if not done:
             continue
         try:
@@ -767,18 +773,47 @@ def _held(run: Path, threads: Any) -> dict[str, str]:
 def _post(doc: dict, path: Path, threads: Any, held: list[dict] | None = None) -> None:
     """Post DOC, write its receipt to PATH and report it; exit 3 when a finding has no thread.
 
-    HELD are the rows of findings the caller left out of DOC. The receipt is replaced whole:
-    another lane may be reading it.
+    HELD are the rows of findings the caller left out of DOC. The receipt is on disk before the
+    first comment and after each one, so a post that dies leaves every comment it made and still
+    reads as unfinished. It is replaced whole each time: another lane may be reading it.
     """
-    receipt = threads.post(doc, threads.GhRestClient())
-    receipt["results"] += held or []
+    receipts = [p for p in sorted(path.parent.glob("*posted.json")) if p != path] + [path]
+    attempts = {
+        (r["finding_id"], r["pr"]): r["attempt"]
+        for p in receipts
+        for r in _receipt_rows(p)
+        if "attempt" in r
+    }
+    rows = {
+        key: {"finding_id": key[0], "pr": key[1], "p": t["p"], "state": "NOT_POSTED"}
+        | {"detail": "the post stopped before this finding"}
+        | ({"attempt": attempts[key]} if key in attempts else {})
+        for t in doc["threads"]
+        for key in [(t["finding_id"], t["pr"])]
+    }
+    lock = threading.Lock()
+
+    def save() -> dict:
+        receipt = {"schema": threads.POSTED_SCHEMA}
+        receipt |= {k: doc[k] for k in ("repository", "audit_id")}
+        receipt["results"] = [*rows.values(), *(held or [])]
+        receipt = threads.keep_created(receipt, _receipt_rows(path))
+        tmp = path.with_name(f".{path.name}.tmp")
+        tmp.write_text(json.dumps(receipt, indent=1))
+        tmp.replace(path)
+        return receipt
+
+    def record(row: dict) -> None:
+        with lock:
+            rows[(row["finding_id"], row["pr"])] = row
+            save()
+
+    save()
+    posted = threads.post(doc, threads.GhRestClient(), record, attempts)
     states: dict[str, int] = defaultdict(int)
-    for r in receipt["results"]:
+    for r in [*posted["results"], *(held or [])]:
         states[r["state"]] += 1
-    receipt = threads.keep_created(receipt, _receipt_rows(path))
-    tmp = path.with_name(f".{path.name}.tmp")
-    tmp.write_text(json.dumps(receipt, indent=1))
-    tmp.replace(path)
+    receipt = save()
     print("findings posted: " + ", ".join(f"{k} {v}" for k, v in sorted(states.items())))
     own = _created_comments(path.parent, threads)
     for r in receipt["results"]:
@@ -1116,25 +1151,41 @@ def _settled(snaps: Path) -> dict[int, dict]:
     return {row["pr"]: row for row in json.loads(path.read_text())} if path.is_file() else {}
 
 
-def own_thread_comments(run: Path) -> set[str]:
-    """Comment ids of the finding threads this run wrote, from its receipts.
+def own_threads(run: Path) -> tuple[dict[str, str], dict[str, str]]:
+    """The comments this run wrote, id -> "F-1-1 on #1", split in two: (reported, withdrawn).
 
-    A thread a receipt only found open is not among them: another audit, or a copied marker, can
-    carry the same finding id.
+    Reported: the audit still has that finding on that PR, so the thread repeats what the audit
+    says. Withdrawn: a lane dropped it or moved it to another PR, so an open thread says something
+    the audit does not. A thread a receipt only found open is in neither: another audit, or a
+    copied marker, can carry the same finding id.
     """
     if str(SCRIPTS) not in sys.path:
         sys.path.insert(0, str(SCRIPTS))
     threads = importlib.import_module("finding_threads")
-    return _created_comments(run / threads.THREADS_DIR, threads)
+    semantic, _ = _lanes(run)
+    parent = json.loads((run / "judgment.json").read_text()).get("parent_findings") or []
+    findings = [f for doc in semantic for f in doc["findings"]] + parent
+    audited = {(f["id"], n) for f in findings for n in f["prs"]}
+    reported: dict[str, str] = {}
+    withdrawn: dict[str, str] = {}
+    for path in sorted((run / threads.THREADS_DIR).glob("*posted.json")):
+        for row in _receipt_rows(path):
+            if row["state"] in threads.CREATED and row.get("comment_id"):
+                known = (row["finding_id"], row["pr"]) in audited
+                (reported if known else withdrawn)[str(row["comment_id"])] = (
+                    f"{row['finding_id']} on #{row['pr']}"
+                )
+    return reported, withdrawn
 
 
 def without_own_threads(run: Path, n: int, fresh: Path, own: set[str], out: Path) -> Path:
-    """The fresh snapshot of PR N without the threads this audit opened after the freeze.
+    """The fresh snapshot of PR N without this run's own threads (OWN, their comment ids).
 
     The ledger seeds a row per review thread, so posting the audit's own findings would make
     every later rebuild differ and withhold READY from each PR that has a finding. A thread
     that was already in the frozen snapshot, or that anyone else opened, stays: it is new
-    information the rebuild must show.
+    information the rebuild must show. So does an open one whose finding the audit has withdrawn,
+    which the caller keeps out of OWN: it contradicts the audit until someone resolves it.
     """
     doc = json.loads(fresh.read_text())
     frozen = json.loads((run / "snapshots" / f"pr-{n}.json").read_text())
@@ -1193,7 +1244,7 @@ def verify(args: argparse.Namespace) -> None:
         tmp = Path(tmp_name)
         snaps = _fresh_snapshots(args, run, frozen, tmp)
         settled = _settled(snaps)
-        own = own_thread_comments(run)
+        reported, withdrawn = own_threads(run)
         for n in prs:
             if n in settled:
                 # Merged or closed while the audit ran: its head can no longer move, so where it
@@ -1214,6 +1265,19 @@ def verify(args: argparse.Namespace) -> None:
                     }
                 )
                 continue
+            unresolved = {
+                str(c)
+                for t in json.loads(fresh.read_text()).get("review_threads") or []
+                if not t.get("is_resolved")
+                for c in t.get("comment_ids") or []
+            }
+            contradicts = unresolved & set(withdrawn)
+            for comment in sorted(contradicts):
+                print(
+                    f"open thread {comment} ({withdrawn[comment]}) is this run's, but its audit no "
+                    "longer reports that: resolve the thread, or restore the finding"
+                )
+            own = (set(reported) | set(withdrawn)) - contradicts
             fresh = without_own_threads(run, n, fresh, own, tmp / f"pr-{n}-fresh.json")
             out = tmp / f"pr-{n}-ledger.json"
             done = subprocess.run(
@@ -1303,6 +1367,7 @@ def verify(args: argparse.Namespace) -> None:
         "head_by_pr": {str(n): heads[n] for n in prs},
         "census": census,
         "settled": [settled[n] for n in sorted(settled) if n in heads],
+        "own_threads": reported,
         "verdicts": {fid: verdicts[fid] for fid in sorted(verdicts) if fid in required},
         "missing_verdicts": missing,
         "stale": stale,
@@ -1352,6 +1417,13 @@ def receipt_is_current(run: Path) -> str | None:
         return "judgment.json changed after verify wrote the receipt: re-run run_audit.py verify"
     if digests != _verify_digests(run):
         return "a lanes/verify-*.json changed after verify wrote the receipt: re-run run_audit.py verify"
+    _, withdrawn = own_threads(run)
+    gone = sorted({withdrawn[c] for c in doc.get("own_threads", {}) if c in withdrawn})
+    if gone:
+        return (
+            f"{', '.join(gone)} left the audit after verify left its open thread out of the "
+            "receipt: re-run run_audit.py verify"
+        )
     if doc.get("test_runs", {}) != _test_run_digests(run):
         return (
             "a cited runs/tests record changed (or a lane cites a new one) after verify wrote "

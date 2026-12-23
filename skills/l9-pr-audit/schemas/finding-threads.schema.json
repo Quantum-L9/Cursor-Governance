@@ -57,7 +57,8 @@
               },
               "comment_id": { "type": ["integer", "null"] },
               "url": { "type": ["string", "null"] },
-              "detail": { "type": "string" }
+              "detail": { "type": "string" },
+              "attempt": { "type": "string", "pattern": "^[0-9a-f]{32}$" }
             }
           }
         }
