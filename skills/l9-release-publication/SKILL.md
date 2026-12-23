@@ -22,9 +22,10 @@ Release one repository by asking Core's release runner to publish it, never by t
 or creating a Release yourself. The runner releases whatever sits at the tip of the
 repository's `main`.
 
-A repository that declares a host in `.l9/deployment.yaml` is deployed by the same
-release. Its tag workflow builds the image and requests the deploy, and
-`Quantum-L9/l9-deploy` carries it out. There is no separate deploy command.
+A repository that declares a host in `.l9/deployment.yaml` is deployed from its release
+tag. A workflow of its own, the one that uses Core's `container-release`, builds the
+image and requests the deploy, and `Quantum-L9/l9-deploy` carries it out. There is no
+other deploy command.
 
 For an enrolled repository, the preferred path, this skill:
 
@@ -179,8 +180,8 @@ The policy around those side effects:
 - An exact tag that already exists **at another commit** means that version is taken. It
   is not an error and not a reason to move the tag.
 - A publication that stopped after its tag, while `main` moved on, is finished at the
-  tagged commit once releases run at a Core that has l9-ci-core#754. An older Core
-  leaves it unfinished and its run still ends green. Step 7 tells the two apart.
+  tagged commit: `plan` names that commit and its `reason` starts with `resuming`. When
+  the engine cannot finish it, `reason` says why, and the run still ends green.
 - The engine creates the exact tag create-only and never replaces an existing asset.
 - A major tag at the same version is held. A major tag ahead of this version refuses
   the release.
@@ -191,7 +192,7 @@ The policy around those side effects:
 
 The release runner runs the engine on **Python 3.12**. The sources, at the revision
 releases run at (`ops/scripts/l9_release.py --core-revision` prints it; read at
-`f0a4e02d`):
+`56b0bc6b`):
 
 - Core's `.github/workflows/release-runner.yml` sets `actions/setup-python` with
   `python-version: "3.12"` in its discovery job and `python-version: "3.12.14"` in its
@@ -228,17 +229,16 @@ If `docker_sandbox.py ensure` fails, or Docker is unavailable on the surface, re
    - Read the version, the tag, the commit and each pending side effect.
    - Check the version authority, the monotonic version and the dated changelog
      section.
-   - "Nothing pending" means `main`'s version is already released, or that its
-     publication stopped after the tag (Existing release and major-tag policy; step 7
-     tells the two apart). Prepare the next version when `main` has changed since
-     (Version authority and changelog), and continue from its merge. Otherwise there is
-     nothing to release: go to step 8 when the operator asked for a deploy, or report
-     that and stop.
+   - Nothing pending means `main`'s version is already released, unless `reason` says
+     that its GitHub Release is not complete: report that with the reason. Prepare the
+     next version when `main` has changed since (Version authority and changelog), and
+     continue from its merge. Otherwise there is nothing to release: go to step 8 when
+     the operator asked for a deploy, or report that and stop.
 4. **Trial run (mandatory).** Run `make release DRY_RUN=1` inside the Python 3.12
    container (see Verification commands). This qualifies the release.
-   - It runs `plan`, then `build`: the repository's make-v1 phases
-     (`setup validate check test`) in a clean clone, and two reproducible build rounds
-     that must be byte-identical. It publishes nothing.
+   - It runs `plan`, then `build` of the commit that plan names: the repository's
+     make-v1 phases (`setup validate check test`) in a clean clone, and two reproducible
+     build rounds that must be byte-identical. It publishes nothing.
    - It must exit 0, and its output is quoted in the report.
    - Its `Quantum-L9/l9-ci-core@<revision>` lines must name the revision releases run
      at. A trial that announces the recorded fallback did not qualify this release.
@@ -256,7 +256,8 @@ If `docker_sandbox.py ensure` fails, or Docker is unavailable on the surface, re
    - `stack_safe_merge.py --run` already asks for the release when it merges a version
      bump. Its `RELEASE-DISPATCH … result=dispatched run=<url>` line is this step done:
      follow that run and dispatch nothing. Any other result, and any merge made another
-     way, still needs the dispatch.
+     way, still needs the dispatch. So does a version that is already on `main`: no later
+     merge starts its release.
    - It dispatches the factory's `release-schedule.yml` (`Quantum-L9/l9-repo-template`),
      which calls Core's reusable `release-runner.yml` for this one repository.
    - It prints the run URL. `WAIT=1` follows that run and exits non-zero unless it
@@ -285,6 +286,10 @@ If `docker_sandbox.py ensure` fails, or Docker is unavailable on the surface, re
    - Report `RELEASE_VERIFIED` only when both exit 0.
 8. **Prove the deploy**, when the repository carries `.l9/deployment.yaml`:
    `make -C "$GOV" release WS=<checkout> DEPLOY_RESULT=<tag> WAIT=1`.
+   - The workflow that requests the deploy normally starts on the tag by itself. Where
+     its `on:` names no `push: tags`, start it on the tag once, with the inputs it
+     declares: `gh api -X POST
+     repos/<owner>/<name>/actions/workflows/<file>/dispatches -f ref=<tag>`.
    - The tag workflow ends when GitHub accepts its deploy request, so a green release
      run, a green tag workflow and `RELEASE_VERIFIED` say nothing about the host.
    - `DEPLOY_RESULT` finds the l9-deploy run for this tag, follows it and reads the

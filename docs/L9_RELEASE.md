@@ -42,8 +42,8 @@ engine is refused (exit 1).
 
 | Mode | What runs |
 |---|---|
-| default | `python -m tools.l9_release --workspace WS --repository <origin slug> plan` |
-| `DRY_RUN=1` | `plan`, then `build --out … --scratch … --phases run` (Core runs the repository's make-v1 phases and two reproducible build rounds). Artifacts land in `${XDG_CACHE_HOME:-~/.cache}/l9-release/build/<owner>__<name>/<commit>/dist`, outside the workspace. |
+| default | `python -m tools.l9_release --workspace WS --commit HEAD --repository <origin slug> plan` |
+| `DRY_RUN=1` | `plan`, then `build --out … --scratch … --phases run` with `--commit` set to the commit that plan names (Core runs the repository's make-v1 phases and two reproducible build rounds). Artifacts land in `${XDG_CACHE_HOME:-~/.cache}/l9-release/build/<owner>__<name>/<commit>/dist`, outside the workspace. |
 | `DISPATCH=1` | `POST repos/Quantum-L9/l9-repo-template/actions/workflows/release-schedule.yml/dispatches` with `ref=main` and `inputs.repo=<origin slug>` over `gh api` (REST), then prints the run URL. That factory workflow calls Core's reusable `release-runner.yml` at a pinned Core commit; Core's runner is `workflow_call` only and is never dispatched directly (pin keys `runner_repository`, `runner_workflow`, `runner_input`, `runner_ref`). |
 | `DEPLOY_RESULT=<tag>` | Read-only. Finds the `Quantum-L9/l9-deploy` run titled for that tag and environment (`DEPLOY_ENV`, default `production`), checks the receipt it left against its own digest and prints the host, version, image and run. |
 
@@ -72,10 +72,11 @@ transport or contract failure). The front door adds:
 
 ## Deploy result
 
-A repository with `.l9/deployment.yaml` is deployed by its own release: the tag workflow
-builds the image and asks `Quantum-L9/l9-deploy` to deploy it. That workflow ends when
-GitHub accepts the request, so it says nothing about the host. `DEPLOY_RESULT` prints one
-of:
+A repository with `.l9/deployment.yaml` is deployed from its release tag: a workflow of
+its own builds the image and asks `Quantum-L9/l9-deploy` to deploy it. It normally starts
+on the tag by itself; where it does not, it is started on the tag once (step 8 of skill
+`l9-release-publication`). It ends when GitHub accepts the request, so it says nothing
+about the host. `DEPLOY_RESULT` prints one of:
 
 - `DEPLOYED` (exit 0): the tag's last deploy succeeded, and its receipt shows the tag's
   commit, the released image running and, where the contract names a version field, this
@@ -114,20 +115,27 @@ repository it just merged, through the same `dispatch` as `DISPATCH=1`
 (`ops/autonomy/merge_release_dispatch.py`). After the merge is read back from
 GitHub, it runs Core's `plan` (the same engine as above) on the merge commit
 and dispatches that one repository only when the plan says it is declared
-(`.l9/release.json`) and the merge commit is an untagged version bump
-(`create_tag` true). An undeclared repository, an already-tagged head, a version
-that is not ahead of the latest release, or a plan that fails is not
-dispatched. No other repository is planned or dispatched, no credential is
-added beyond the caller's own `gh`, and nothing is scheduled.
+(`.l9/release.json`) and its version is untagged (`create_tag` true), and only
+when this merge brought that version to the default branch. An undeclared
+repository, an already-tagged head, a version that is not ahead of the latest
+release, or a plan that fails is not dispatched. No other repository is planned
+or dispatched, no credential is added beyond the caller's own `gh`, and nothing
+is scheduled.
+
+A version that was already waiting on the commit the merge was made on is
+skipped. Its release stopped, or nobody asked for it yet, and it may deploy to
+production. An unrelated merge does not start it: `l9 release DISPATCH=1` does.
 
 A dispatch never fails or reverts the merge. Every outcome is one stderr line,
 `RELEASE-DISPATCH slug=<owner/name> head=<merge commit> result=<dispatched|skipped|failed> run=<url>|reason=<why>`,
 and the same record (`release_dispatch`) is part of the MERGED receipt.
 
 **Gap: merges this tool does not make are not seen.** A merge through the
-GitHub UI, through `stack_safe_merge.py --queue` (every repository in
-`ops/config/merge-queue.json`, Cursor-Governance and `.github` among them), or
-through GitHub auto-merge is not planned or dispatched. That includes the
+GitHub UI, through a merge queue, or through GitHub auto-merge is not planned
+or dispatched. `ops/config/merge-queue.json` names the repositories meant to
+have a queue, Cursor-Governance and `.github` among them. While GitHub reports
+no queue for one of them, `--run` merges it directly and does dispatch its
+release: there, merging a version bump starts the release. The gap includes the
 binding engine's auto-merged proposals (MC-A543, Core `tools/l9_bindings`
 `_auto_merge`, which enables GitHub's own auto-merge). Those are Gate core
 bumps: they move Core pins in a workflow, not a version, so they are never

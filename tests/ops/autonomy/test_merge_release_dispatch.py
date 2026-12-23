@@ -1,10 +1,10 @@
 """MC-A544: a merge read back by stack_safe_merge --run dispatches its release.
 
 Only a declared repository whose merge commit is an untagged version bump is
-dispatched, exactly once, through l9_release.dispatch. A non-bump merge, an
-already-tagged head and an undeclared repository are not. A dispatch failure
-never changes the MERGED result: it is logged (RELEASE-DISPATCH) and recorded
-in the merge receipt.
+dispatched, exactly once, through l9_release.dispatch. A non-bump merge, a merge
+that finds the version already waiting, an already-tagged head and an undeclared
+repository are not. A dispatch failure never changes the MERGED result: it is
+logged (RELEASE-DISPATCH) and recorded in the merge receipt.
 
 Each end-to-end case runs stack_safe_merge.main() in process over a probe file,
 as tests/ops/autonomy/test_stack_safe_merge.py does; the probe entry supplies
@@ -28,6 +28,7 @@ import stack_safe_merge  # noqa: E402
 SLUG = "Quantum-L9/SEO-Bot"
 SHA = "c" * 40
 MERGE_COMMIT = "e" * 40
+BASE = "b" * 40
 RUN = "https://github.com/Quantum-L9/l9-repo-template/actions/runs/1"
 
 BUMP = {
@@ -132,6 +133,66 @@ def test_a_non_bump_or_undeclared_merge_does_not_dispatch(
     assert "result=skipped" in line
 
 
+def test_a_merge_that_finds_the_version_waiting_does_not_dispatch(
+    tmp_path, monkeypatch, capsys
+) -> None:
+    """Its release stopped or was never asked for; it may deploy, so only an order starts it."""
+    code, receipt, err = _merge(
+        tmp_path,
+        monkeypatch,
+        capsys,
+        _entry(
+            release_plan=BUMP,
+            release_plan_before={**BUMP, "commit": BASE},
+            release_dispatch={"error": "must not be called"},
+        ),
+    )
+    assert code == 0
+    assert receipt["release_dispatch"] == {
+        "slug": SLUG,
+        "head": MERGE_COMMIT,
+        "status": "skipped",
+        "reason": (
+            "v1.4.0 was waiting for its release before this merge; "
+            "`l9 release DISPATCH=1` starts it"
+        ),
+    }
+    [line] = _dispatch_lines(err)
+    assert "result=skipped" in line
+
+
+@pytest.mark.parametrize(
+    "before",
+    [
+        {**TAGGED, "version": "1.3.0", "exact_tag": "v1.3.0"},
+        {**BUMP, "version": "1.3.1", "exact_tag": "v1.3.1"},
+        {"exit": 1},
+        {"configured": "false"},
+    ],
+    ids=["released", "another version waiting", "refused", "undeclared"],
+)
+def test_a_merge_that_brings_the_version_dispatches_whatever_was_before(
+    tmp_path, monkeypatch, capsys, before: dict
+) -> None:
+    entry = _entry(release_plan=BUMP, release_plan_before=before, release_dispatch={"run": RUN})
+    _, receipt, _ = _merge(tmp_path, monkeypatch, capsys, entry)
+    assert receipt["release_dispatch"]["status"] == "dispatched"
+
+
+def test_an_unreadable_plan_before_the_merge_does_not_dispatch(
+    tmp_path, monkeypatch, capsys
+) -> None:
+    entry = _entry(
+        release_plan=BUMP,
+        release_plan_before={"exit": 2},
+        release_dispatch={"error": "must not be called"},
+    )
+    code, receipt, _ = _merge(tmp_path, monkeypatch, capsys, entry)
+    assert (code, receipt["status"]) == (0, "MERGED")
+    assert receipt["release_dispatch"]["status"] == "failed"
+    assert "cannot plan the commit before this merge" in receipt["release_dispatch"]["reason"]
+
+
 def test_an_already_tagged_head_does_not_dispatch(tmp_path, monkeypatch, capsys) -> None:
     code, receipt, _ = _merge(
         tmp_path,
@@ -168,20 +229,52 @@ def test_a_probe_without_a_release_plan_is_offline_and_skipped(
     assert receipt["release_dispatch"]["status"] == "skipped"
 
 
-def test_live_path_dispatches_through_l9_release_dispatch_once(monkeypatch, capsys) -> None:
+def _live(monkeypatch, before: dict, into: str = "main") -> tuple[dict, list[tuple]]:
+    """``after_merge`` on a merge of ``BUMP`` made on a commit whose plan is ``before``."""
     monkeypatch.delenv("L9_STACK_PROBE_FILE", raising=False)
     monkeypatch.setattr(mrd.l9_release, "load_pin", lambda path=None: {"pin": "x"})
+    github = {
+        f"repos/{SLUG}/pulls/53": {"base": {"ref": into, "repo": {"default_branch": "main"}}},
+        # A merge commit's first parent is the base; the second is the merged head.
+        f"repos/{SLUG}/commits/{MERGE_COMMIT}": {"parents": [{"sha": BASE}, {"sha": SHA}]},
+    }
+    monkeypatch.setattr(mrd.l9_release, "_api", github.__getitem__)
+    plans = {MERGE_COMMIT: BUMP, BASE: before}
     calls: list[tuple] = []
     record = mrd.after_merge(
         SLUG,
         "53",
         MERGE_COMMIT,
-        planner=lambda repo, sha, pin: (0, BUMP, ""),
+        planner=lambda repo, sha, pin: (0, plans[sha], ""),
         dispatcher=lambda pin, slug: calls.append((pin, slug)) or {"html_url": RUN, "id": 42},
     )
+    return record, calls
+
+
+#: The plan of the version before ``BUMP``, which is released.
+RELEASED = {**TAGGED, "version": "1.3.0", "exact_tag": "v1.3.0"}
+
+
+def test_live_path_dispatches_through_l9_release_dispatch_once(monkeypatch, capsys) -> None:
+    record, calls = _live(monkeypatch, RELEASED)
     assert calls == [({"pin": "x"}, SLUG)]
     assert (record["status"], record["run"]) == ("dispatched", RUN)
     assert f"result=dispatched run={RUN}\n" in capsys.readouterr().err
+
+
+def test_live_path_leaves_a_version_that_was_waiting_alone(monkeypatch) -> None:
+    record, calls = _live(monkeypatch, {**BUMP, "commit": BASE})
+    assert calls == []
+    assert record["status"] == "skipped"
+    assert "waiting for its release before this merge" in record["reason"]
+
+
+def test_live_path_ignores_a_merge_into_another_branch(monkeypatch) -> None:
+    """The runner releases the default branch, so whatever waits there would be released."""
+    record, calls = _live(monkeypatch, RELEASED, into="feat/parent")
+    assert calls == []
+    assert record["status"] == "skipped"
+    assert record["reason"] == "merged into feat/parent; a release is made from main"
 
 
 def test_an_exception_anywhere_is_a_failed_record_never_a_raise(monkeypatch, capsys) -> None:

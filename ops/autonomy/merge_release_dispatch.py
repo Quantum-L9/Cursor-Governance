@@ -6,15 +6,21 @@ merge back from GitHub. This module then asks Core's release engine, at the
 revision releases run at (``l9_release.released_pin``), to ``plan`` the merge
 commit. It dispatches exactly that one repository, through the existing
 ``ops/scripts/l9_release.py`` ``dispatch(pin, slug)`` (the factory's release
-schedule, the same path as ``l9 release DISPATCH=1``), only when the plan says:
+schedule, the same path as ``l9 release DISPATCH=1``), only when:
 
-* the repository is declared (``.l9/release.json``; ``configured`` is true), and
-* the merge commit is an untagged version bump (``create_tag`` is true: the
-  version's exact tag does not exist yet).
+* the repository is declared (``.l9/release.json``; ``configured`` is true),
+* the merge commit's version is untagged (``create_tag`` is true: the version's
+  exact tag does not exist yet), and
+* this merge brought that version to the default branch, which a release is
+  made from: the commit it was made on, its first parent, did not already have
+  the version waiting.
 
-Anything else is ``skipped`` with the plan's reason: an undeclared repository,
-a head whose exact tag already exists (here or elsewhere), a version that is
-not ahead of the latest release (the plan refuses, exit 1).
+Anything else is ``skipped`` with its reason: an undeclared repository, a head
+whose exact tag already exists (here or elsewhere), a version that is not ahead
+of the latest release (the plan refuses, exit 1), a merge into another branch,
+and a version that was waiting before the merge. That last one is a release that
+stopped, or one nobody asked for yet. It may deploy to production, so an
+unrelated merge must not start it: ``l9 release DISPATCH=1`` does.
 
 A release dispatch never fails or reverts the merge. Every outcome, including
 an error in this module, is one ``RELEASE-DISPATCH`` line on stderr naming the
@@ -28,8 +34,10 @@ here. Recovery is ``l9 release DISPATCH=1`` from a checkout of that repository.
 
 Offline (tests): with ``L9_STACK_PROBE_FILE`` set, the PR's probe entry supplies
 ``release_plan`` (the plan JSON; or ``{"exit": n}`` for a refused or failed
-plan) and ``release_dispatch`` (``{"run": url}`` or ``{"error": text}``); an
-entry without ``release_plan`` is skipped. Nothing is fetched or dispatched.
+plan), ``release_plan_before`` (the same for the commit the merge was made on;
+absent means nothing was waiting there) and ``release_dispatch``
+(``{"run": url}`` or ``{"error": text}``); an entry without ``release_plan`` is
+skipped. Nothing is fetched or dispatched.
 """
 
 from __future__ import annotations
@@ -150,8 +158,23 @@ def decide(code: int, plan: dict[str, Any] | None) -> tuple[bool, str]:
     return True, f"untagged version bump to {plan.get('exact_tag') or plan.get('version')}"
 
 
-def _probe_outcome(entry: dict[str, Any]) -> tuple[int, dict[str, Any] | None] | None:
-    plan = entry.get("release_plan")
+def _was_waiting(code: int, before: dict[str, Any] | None, plan: dict[str, Any]) -> bool:
+    """Whether the commit the merge was made on already had ``plan``'s release waiting.
+
+    ``plan`` is for a version without a tag, so an earlier commit at the same
+    version had it waiting too.
+    """
+    if code == _PLAN_REFUSED:
+        return False
+    if code != 0 or before is None:
+        raise RuntimeError(f"cannot plan the commit before this merge (exit {code})")
+    return before.get("exact_tag") == plan.get("exact_tag")
+
+
+def _probe_outcome(
+    entry: dict[str, Any], key: str = "release_plan"
+) -> tuple[int, dict[str, Any] | None] | None:
+    plan = entry.get(key)
     if not isinstance(plan, dict):
         return None
     if "exit" in plan:
@@ -169,7 +192,7 @@ def after_merge(
     | None = None,
     dispatcher: Callable[[dict[str, str], str], dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
-    """Plan the merged head and dispatch its release when it is an untagged bump.
+    """Plan the merged head and dispatch its release when this merge is its untagged bump.
 
     Never raises: the merge has already happened and is reported regardless.
     """
@@ -194,7 +217,26 @@ def after_merge(
             code, plan, _ = (planner or live_plan)(repo, merge_sha, pin)
         release, reason = decide(code, plan)
         record["reason"] = reason
-        if not release:
+        if not release or plan is None:
+            return record
+        if os.environ.get("L9_STACK_PROBE_FILE", "").strip():
+            earlier = _probe_outcome(entry or {}, "release_plan_before")
+            code, before = earlier or (_PLAN_REFUSED, None)
+        else:
+            base = l9_release._api(f"repos/{repo}/pulls/{pr}")["base"]
+            if base["ref"] != base["repo"]["default_branch"]:
+                record["reason"] = (
+                    f"merged into {base['ref']}; a release is made from "
+                    f"{base['repo']['default_branch']}"
+                )
+                return record
+            parents = l9_release._api(f"repos/{repo}/commits/{merge_sha}")["parents"]
+            code, before, _ = (planner or live_plan)(repo, parents[0]["sha"], pin)
+        if _was_waiting(code, before, plan):
+            record["reason"] = (
+                f"{plan['exact_tag']} was waiting for its release before this merge; "
+                "`l9 release DISPATCH=1` starts it"
+            )
             return record
         if os.environ.get("L9_STACK_PROBE_FILE", "").strip():
             dispatched = (entry or {}).get("release_dispatch") or {}
