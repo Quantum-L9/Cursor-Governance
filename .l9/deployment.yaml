@@ -129,14 +129,14 @@ targets:
     host:
       docker: verify
       backup_tools: none
-      # A persistent volume is a bind mount of /srv/l9/data/cursor-governance/<name>.
-      # Docker creates a missing one owned by root, and this non_root image (USER
-      # 10001:10001) runs with every capability dropped, so it exited 1 with
-      # "L9_CONTAINER_SCRATCH is not a writable directory" (l9-deploy Deploy
-      # Dispatch 51056984557). l9-deploy ADR-0014: declare them with the image's uid.
+      # The persistent volume (scratch, the only one) is a bind mount of
+      # /srv/l9/data/cursor-governance/scratch. Docker creates a missing one owned
+      # by root, and this non_root image (USER 10001:10001) runs with every
+      # capability dropped, so v4.0.1 exited 1 with "L9_CONTAINER_SCRATCH is not a
+      # writable directory" (l9-deploy Deploy Dispatch 51056984557). l9-deploy
+      # ADR-0014: declare one directory per persistent volume, with the image's uid.
       prerequisites:
         directories:
-          - {path: /srv/l9/data/cursor-governance/command-center, owner: 10001, group: 10001, mode: "0750"}
           - {path: /srv/l9/data/cursor-governance/scratch, owner: 10001, group: 10001, mode: "0700"}
     ingress:
       mode: caddy

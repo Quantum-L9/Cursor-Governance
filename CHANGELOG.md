@@ -5,15 +5,29 @@ All notable changes to this repo are documented here. Format loosely follows
 file existed (2026-07-19) are not reconstructed — see `git log` for that
 history instead of trusting a backfilled entry here.
 
-## [4.0.2] - 2026-12-22
+## [4.0.2] - 2026-12-23
 
 ### Fixed
-- **The C2 deployment contract declares its two persistent-volume directories**
-  (`/srv/l9/data/cursor-governance/command-center` and `.../scratch`) owned by
-  uid/gid 10001, through l9-deploy's ADR-0014 host prerequisites. Docker had
-  created them owned by root, so the v4.0.1 container exited 1 with
-  "L9_CONTAINER_SCRATCH is not a writable directory" and the startup probe
-  failed (l9-deploy Deploy Dispatch 51056984557). No other change since `v4.0.1`.
+- **The C2 deployment contract declares its persistent-volume directory**
+  (`/srv/l9/data/cursor-governance/scratch`) owned by uid/gid 10001, through
+  l9-deploy's ADR-0014 host prerequisites. Docker had created it owned by root,
+  so the v4.0.1 container exited 1 with "L9_CONTAINER_SCRATCH is not a writable
+  directory" and the startup probe failed (l9-deploy Deploy Dispatch
+  51056984557).
+
+### Removed
+- **The Command Center application, its two MCP tools, its page routes and its
+  `command-center` volume** leave the governance service (#2319); the Command
+  Center is its own hosted service, and agents read it there (#2314, #2317).
+  Scratch is the deployment's only persistent volume.
+
+### Changed
+- The hosted Claude Code CI Debt LSP follows every defense-pack channel and
+  reports what its pack flags (#2307, #2315, #2320); ci-debt-lsp binding 1.3.1
+  (#2318). The release front door reports its own run's result (#2313).
+- Retired legacy configuration, wiring, archives, the direct Graphiti provider
+  residue and the capability broker (#2301, #2302, #2303, #2305, #2309, #2312).
+- See `git log v4.0.1..v4.0.2` for every commit.
 
 ## [4.0.1] - 2026-12-22
 
