@@ -1,9 +1,9 @@
-"""Run every shell test (``test_*.sh``) of the repository.
+"""Run every shell test (``test_*.sh``, ``test-*.sh``) of the repository.
 
-pytest collects none of them, and until 2026-12-23 no CI job ran 21 of the 25.
+pytest collects none of them, and until 2026-12-23 no CI job ran 25 of the 29.
 Each runs with a home directory of its own that holds a clone of this repository at
 ``~/.cursor-governance``, where several expect the governance root, so none can touch
-the real one. A new ``test_*.sh`` is picked up by its name alone.
+the real one. A new one is picked up by its name alone.
 """
 
 from __future__ import annotations
@@ -11,7 +11,7 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 import pytest
 
@@ -19,17 +19,17 @@ ROOT = Path(__file__).resolve().parents[3]
 # The caller's repository, workflow and governance root (run_pr_gate.sh exports the
 # last): a test that inherits them judges the caller instead of its own fixture.
 CALLERS_OWN = ("GIT_", "GITHUB_", "GOV", "GLOBAL_COMMANDS", "L9_", "PR_", "WS")
-RETIRED = ("_archived/", "_archive/", "archive/", "archived/", "docs/")
+RETIRED = {"_archived", "_archive", "archive", "archived", "docs"}
 
 
 def shell_tests(root: Path = ROOT) -> list[str]:
     done = subprocess.run(
-        ["git", "-C", str(root), "ls-files", "--", "test_*.sh", "*/test_*.sh"],
+        ["git", "-C", str(root), "ls-files", "--", "test[_-]*.sh", "*/test[_-]*.sh"],
         check=True,
         capture_output=True,
         text=True,
     )
-    return [n for n in done.stdout.split("\n") if n and not any(r in f"{n}/" for r in RETIRED)]
+    return [n for n in done.stdout.splitlines() if not RETIRED & set(PurePosixPath(n).parts[:-1])]
 
 
 @pytest.fixture(scope="module")

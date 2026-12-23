@@ -3221,9 +3221,11 @@ scans on new code (Fast)".
 1. **Every test file runs in the nightly `make test`.** The suites of
    `ops/config/python-contract.json` run them, shell tests included. Core's nightly
    full suite owns that run.
-2. **A pull request into `main` runs no test**, here or in Core. The three Program
-   Execution roots stay in `REPO_TEST_FAST_PATHS`, which runs on a pull request into
-   another base.
+2. **No suite runs on a pull request into `main`**, here or in Core: neither
+   `make test` nor `make test-fast`. The scoped test jobs that run there stay, the
+   required `governance-self-check` among them; this section does not retire a check.
+   The three Program Execution roots stay in `REPO_TEST_FAST_PATHS`, which runs on a
+   pull request into another base.
 3. **A new test file is registered nowhere.** `REPO_TEST_FAST_PATHS` no longer has to
    name it. A file no nightly suite reaches fails the guard.
 

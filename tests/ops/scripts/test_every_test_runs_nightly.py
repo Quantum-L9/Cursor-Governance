@@ -3,9 +3,11 @@
 Founder rule, 2026-12-22: "nightly = full scans on whole repo (deep and thorough);
 pr's = scoped scans on new code (Fast)". This replaces the guard that every test file
 runs on some pull request (test_pr_ci_test_coverage.py and the directory allowlist of
-test_required_ci_collects_all_tests.py). Since TEST-NIGHTLY (2026-12-21) no pull
-request into main runs a test, so that guard proved nothing; it made every new test
-file edit Repo.mk; and it allowlisted 27 Program Execution directories that ran nowhere.
+test_required_ci_collects_all_tests.py). It took ``make test-fast`` to run on every
+pull request into main, and since TEST-NIGHTLY (2026-12-21) it runs on none, so the
+guard proved nothing; it made every new test file edit Repo.mk; and it allowlisted 27
+Program Execution directories that ran nowhere. The scoped test jobs that still run on
+such a pull request (governance-self-check and others) are unaffected.
 
 What runs is derived, never listed: from the suites of
 ``ops/config/python-contract.json`` for pytest, and from what each command suite's own
@@ -77,7 +79,9 @@ def unrun(root: Path) -> list[str]:
 
     def is_test(name: str) -> bool:
         path = PurePosixPath(name)
-        patterns = (*config.python_files, "test_*.sh", "*_test.sh")
+        # Any spelling, wider than the shell runner's: an unusual name fails here
+        # instead of never running.
+        patterns = (*config.python_files, "test[_-]*.sh", "*[_-]test.sh", "*.bats")
         return any(fnmatch.fnmatch(path.name, p) for p in patterns) and not any(
             fnmatch.fnmatch(part, retired)
             for part in path.parts[:-1]
@@ -99,7 +103,7 @@ def test_every_test_file_runs_nightly() -> None:
 
 
 def test_the_shell_tests_are_themselves_collected() -> None:
-    assert len(shell.shell_tests()) >= 25
+    assert len(shell.shell_tests()) >= 29
     python = coverage.tracked_files(ROOT)
     contract = json.loads((ROOT / CONTRACT).read_text(encoding="utf-8"))
     config = coverage.pytest_config((ROOT / "pyproject.toml").read_text(encoding="utf-8"), ())
@@ -130,6 +134,9 @@ def _plant(root: Path, name: str) -> list[str]:
         "tests/brand_new/test_x.py",
         "brand/new/x_test.py",
         "ops/scripts/tests/test_new.sh",
+        "skills/l9-new/tests/test-new.sh",
+        # "docs" is a retired directory name, not a retired ending.
+        "skills/l9-update-agent-docs/tests/test_new.sh",
         "environment/program-execution/adapters/new/tests/test_x.py",
         "docs/evidence/test_x.py",  # documentation, never collected
     ],
@@ -143,8 +150,9 @@ def test_a_new_test_file_needs_no_entry(planted: Path, name: str) -> None:
     [
         # Under a tree the root conftest.py ignores, outside every suite's directories.
         "environment/program-execution/brand_new/tests/test_x.py",
-        # A shell test whose name the shell runner does not match.
+        # Shell tests whose names the shell runner does not match.
         "ops/scripts/tests/new_test.sh",
+        "ops/scripts/tests/new.bats",
     ],
 )
 def test_a_test_file_no_suite_runs_fails(planted: Path, name: str) -> None:

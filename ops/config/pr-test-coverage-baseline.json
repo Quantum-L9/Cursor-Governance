@@ -1,6 +1,6 @@
 {
   "schema": "l9.pr-test-coverage-baseline/v1",
-  "description": "Retired 2026-12-23: every test file runs nightly (tests/ops/scripts/test_every_test_runs_nightly.py), and no pull request into main runs tests, so no file is excepted here. Kept, empty, for tests/ops/scripts/test_required_ci_collects_all_tests_audit.py, which holds its size to a ceiling.",
+  "description": "Retired 2026-12-23: every test file runs nightly (tests/ops/scripts/test_every_test_runs_nightly.py), and make test-fast, whose gaps this listed, runs on no pull request into main, so no file is excepted here. Kept, empty, for tests/ops/scripts/test_required_ci_collects_all_tests_audit.py, which holds its size to a ceiling.",
   "taken_at": "2026-12-01",
   "main_sha": "92d7ed71a8a77ea16eff7689b0aace32c00d3631",
   "files": []
