@@ -228,7 +228,9 @@ exclusively for a whole install, in its own session, and leaves
 `.l9/uv-environment.installing` behind only for an install that died or failed
 verification. Every reader waits on it (`ops/memory/venv_ready.py` for the
 memory client and binding, `ops/scripts/lib/venv_ready.sh` for the MCP server
-and python hooks; `L9_VENV_READY_WAIT_S`, 15 s); `L9_UV_ENV_LOCK_WAIT_S`
+and python hooks; `L9_VENV_READY_WAIT_S`, 15 s). A gate ignores that variable
+and waits only as long as its registered timeout allows (`l9_hook_exec.sh`,
+`GATE_VENV_WAIT_S`), then blocks and asks for a retry. `L9_UV_ENV_LOCK_WAIT_S`
 (600 s) bounds a writer waiting on another.
 
 Settings, and with them `L9_SESSION_START_BUDGET`, are read once before any

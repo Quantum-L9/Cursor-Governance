@@ -1,7 +1,8 @@
 {
   "schema": "l9.auditor-hold/v1",
-  "active": true,
+  "active": false,
   "since": "2026-12-18",
+  "lifted": "2026-12-23",
   "operator_words": [
     {
       "date": "2026-12-18",
@@ -10,9 +11,13 @@
     {
       "date": "2026-12-21",
       "text": "Stop asking about the ... auditor. I already disabled it. I already said it's not blocking."
+    },
+    {
+      "date": "2026-12-23",
+      "text": "auditor hold is lifted"
     }
   ],
-  "contract": "governance/cto-mode/MODE.yaml operating_protocol.invariants.one_auditor_per_cto (AUDITOR HOLD)",
-  "effect": "While active, no test path is auditor-authored for the G13 builder protection (ops/autonomy/session_role.py auditor_hold_active): an auditor test is an ordinary test that the ordinary test-integrity rule (rules/95-test-fix-policy) governs. The auditor's own role limits, launch hold and verdict format are unchanged. Set active to false when the operator lifts the hold; the protection then applies again to every auditor commit and marker.",
+  "contract": "governance/cto-mode/MODE.yaml operating_protocol.invariants.one_auditor_per_cto",
+  "effect": "Lifted 2026-12-23. While this record says active, no test path is auditor-authored for the G13 builder protection (ops/autonomy/session_role.py auditor_hold_active): an auditor test is an ordinary test that the ordinary test-integrity rule (rules/95-test-fix-policy) governs. Now that it says false, the protection applies to every auditor commit and marker, and one_auditor_per_cto applies as written. Set active to true only when the operator restores the hold.",
   "lane": "CAMPAIGN-STATE-CONVERGENCE FO-8"
 }
