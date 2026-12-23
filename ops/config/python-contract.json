@@ -498,9 +498,7 @@
       "id": "program-execution-compiler",
       "kind": "pytest",
       "working_directory": ".",
-      "owned_paths": [
-        "environment/program-execution/compiler/tests"
-      ],
+      "owned_paths": ["environment/program-execution/compiler/tests"],
       "env": {
         "TESTING": "true",
         "PYTHONPATH": "${REPO_ROOT}:${REPO_ROOT}/environment/program-execution",
@@ -510,10 +508,7 @@
       "allow_exit_5": false,
       "profiles": {
         "local": {
-          "argv": [
-            "environment/program-execution/compiler/tests",
-            "--import-mode=importlib"
-          ]
+          "argv": ["environment/program-execution/compiler/tests", "--import-mode=importlib"]
         },
         "ci": {
           "argv": [

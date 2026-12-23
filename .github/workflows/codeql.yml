@@ -39,7 +39,7 @@ permissions:
 
 jobs:
   codeql:
-    uses: Quantum-L9/Cursor-Governance/.github/workflows/codeql-reusable.yml@d76fe124b5668c4d96953d67937d5afc86928844  # actions: write; default suite; action v4.39.3
+    uses: Quantum-L9/Cursor-Governance/.github/workflows/codeql-reusable.yml@615b4e30415617e9509e8785c3a0cec8cb5b2c8c  # actions: write; default suite; action v4.39.7
     with:
       # This repo's checkout config. A local path is the file on the commit
       # being analyzed, so a pull request previews its own default-suite config.
