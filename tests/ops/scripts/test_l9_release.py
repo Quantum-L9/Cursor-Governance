@@ -45,6 +45,9 @@ FAKE_ENGINE = textwrap.dedent(
         stream.write(json.dumps({"argv": sys.argv[1:], "cwd": os.getcwd(),
                                  "env": dict(os.environ)}) + "\\n")
     stage = next(a for a in sys.argv[1:] if a in ("plan", "build", "publish", "verify"))
+    if stage == "plan" and "FAKE_ENGINE_PLANS" in os.environ:
+        decided = "configured=true\\ncommit=" + os.environ["FAKE_ENGINE_PLANS"] + "\\n"
+        Path(os.environ["GITHUB_OUTPUT"]).write_text(decided)
     sys.exit(int(os.environ.get(f"FAKE_ENGINE_EXIT_{stage.upper()}", "0")))
     """
 )
@@ -272,6 +275,22 @@ def test_dry_run_plans_then_builds_from_the_pinned_core(
     assert _git(core, "rev-parse", "HEAD") == str(env["revision"])
     for leaked in ("MAKEFLAGS", "PYTHON", "UV_PROJECT", "UV_PROJECT_ENVIRONMENT", "PYTHONPATH"):
         assert leaked not in build["env"], leaked
+
+
+def test_a_trial_builds_the_commit_the_release_is_made_from(
+    env: dict[str, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    head = _git(env["workspace"], "rev-parse", "HEAD")
+    tagged = "a" * 40  # an interrupted publication is finished where its tag is
+    for planned, built in ((None, head), (tagged, tagged)):
+        env["log"].unlink(missing_ok=True)
+        if planned:
+            monkeypatch.setenv("FAKE_ENGINE_PLANS", planned)
+        assert _run(env, "--dry-run") == 0
+        plan, build = (call["argv"] for call in _engine_calls(env["log"]))
+        assert plan[plan.index("--commit") + 1] == "HEAD"
+        assert build[build.index("--commit") + 1] == built
+        assert Path(build[build.index("--out") + 1]).parent.name == built
 
 
 def test_failed_plan_stops_before_build(env: dict[str, Path], monkeypatch) -> None:
