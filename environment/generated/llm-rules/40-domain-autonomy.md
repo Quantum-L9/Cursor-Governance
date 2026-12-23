@@ -178,4 +178,14 @@ AUDIT PacketEnvelope with:
 - input, output, outcome
 - metadata with immutable=True, retention_years=7
 
+---
+
+## Deploys on the operator's instruction (2026-12-23) — amends the DEPLOY bullet and "Deployment to production" above
+
+CANONICAL_LAW §6.2.25. For a product that `Quantum-L9/l9-deploy` deploys, the operator's
+chat instruction naming the product and the host is the confirmation and the approval
+asked for above. It covers safe repeats of the same release. The release trial is the
+dry run, l9-deploy goes back to the previous release when a deploy fails, and its
+receipt is the audit record. Every other operation in this rule keeps its escalation.
+
 <!-- generated-from: rules/40-domain-autonomy.mdc; do-not-edit -->
