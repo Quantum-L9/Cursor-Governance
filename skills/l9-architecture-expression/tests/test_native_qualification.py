@@ -360,8 +360,12 @@ class TestNativeQualification(unittest.TestCase):
         )
         with (cloned / "src/l9_semantic_compiler/product/compiler.py").open("a") as source:
             source.write("# edited\n")
-        for root in (exported, cloned):
-            with self.subTest(root.name):
+        identity = ["-c", "user.name=t", "-c", "user.email=t@invalid"]
+        commit = ["git", "-C", str(cloned), *identity, "commit", "-q", "-a", "--no-gpg-sign"]
+        for state, root in (("exported", exported), ("edited", cloned), ("committed", cloned)):
+            if state == "committed":
+                subprocess.run([*commit, "-m", "an edit git status no longer shows"], check=True)
+            with self.subTest(state):
                 report = self.qualify(made, "--compiler-root", str(root))
                 self.assertIn("COMPILER_IDENTITY_UNPROVEN", [f["code"] for f in report["findings"]])
                 self.assertEqual(report["outcome"], "BLOCKED_ON_OWNER")
@@ -371,6 +375,14 @@ class TestNativeQualification(unittest.TestCase):
         report = self.qualify(self.specimen("node").write(), GIT_DIR=elsewhere)
         self.assertEqual(report["compiler"], self.requirements["compiler"])
         self.assert_sound(report, "QUALIFIED_FOR_COMPILATION")
+
+    def test_linked_folder_is_never_written_to(self) -> None:
+        made = self.specimen("node").write()
+        outside = self.base / "real-repository"
+        outside.mkdir()
+        (made.pack / self.make.SOURCE / "src").symlink_to(outside)
+        self.assert_repair(made, "UNREADABLE_COMPILER_INPUT")
+        self.assertEqual(list(outside.rglob("*")), [])
 
     def test_malformed_value_the_compiler_cannot_refuse_is_still_caught(self) -> None:
         made = self.specimen("node").edit(TOPOLOGY, lambda d: d.update(conformance=None))

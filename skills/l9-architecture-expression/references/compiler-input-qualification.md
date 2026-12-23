@@ -19,7 +19,7 @@ The report is a contract: other products read its fields. Adding a field is safe
 
 ## Inputs
 
-- `--compiler-root`: an unmodified git checkout of `Quantum-L9/l9-semantic-compiler-engine` (default `L9_SEMANTIC_COMPILER_SRC`). An exported tree or an edited one cannot qualify anything, because its answers are not that compiler's. The report records its commit and a digest of its source.
+- `--compiler-root`: an unmodified git checkout of `Quantum-L9/l9-semantic-compiler-engine` (default `L9_SEMANTIC_COMPILER_SRC`). An exported tree, an edited one, or a commit no remote branch contains cannot qualify anything, because its answers are not that compiler's. The report records its commit and a digest of its source.
 - `--authority-root`: a `Quantum-L9/.github` checkout that contains the commit the compiler pins (default `L9_AUTHORITY_ROOT`). The compiler refuses every other commit, so bind the capture to that one, or to one where every ledger has the same bytes.
 - `--reference-donor`, `--omission-review`: as for the capture validator.
 - `--architecture-decision`: GAR's own document, `l9.gar.product-architecture-decision/v3` or `l9.gar.receipt/v2`. It is read and never rewritten. Where GAR's validator is installed beside this skill, it is run on the document alone. It can also compare a decision with its brief, which this stage never sees; whoever holds the brief must run that check, and `owner_validation_scope` says so.
@@ -33,7 +33,7 @@ Python needs PyYAML and jsonschema, which the compiler itself requires. Without 
 
 ## Source root
 
-Put the native roots together in one directory of the pack, under their native names: `product-topology.yaml`, `repository-spec.yaml`, `workflow-spec.yaml`. A product needs all three; the compiler refuses it otherwise, so a product with no elaborate process still states how one request moves through it. One pack holds one source root. Every other file the compiler should read is declared in the RepositorySpec under `source_surfaces.authoritative`, with a `coordinate` when something refers to it. List all of them in `capture.yaml`. The tool finds compiler inputs on disk as well, so an unlisted one is a finding.
+Put the native roots together in one directory of the pack, under their native names: `product-topology.yaml`, `repository-spec.yaml`, `workflow-spec.yaml`. A product needs all three; the compiler refuses it otherwise, so a product with no elaborate process still states how one request moves through it. One pack holds one source root. Every other file the compiler should read is declared in the RepositorySpec under `source_surfaces.authoritative`, with a `coordinate` when something refers to it. List all of them in `capture.yaml`. Any other YAML or JSON file outside `sources/` that the capture does not list is a finding too. The tool finds compiler inputs on disk as well, so an unlisted one is a finding.
 
 Each input is plain YAML at a plain relative path. A symbolic link, a duplicate key, an absolute or `..` path, or another format is a finding, because the compiler could read a value there that nobody traced. A file of another format may stay only when it is byte for byte the baseline's. No symbolic link may appear anywhere else in the pack either. `pack_digest` covers every file in it.
 
@@ -85,6 +85,7 @@ Coin internal names freely. A name consumers will type or cite is different: use
 | Topic | Question to answer |
 |---|---|
 | `public_names_the_author_coined` | would the owner accept this name? |
+| `files_the_capture_does_not_list` | is this attachment or code really no part of the specification? |
 | `order_differs_from_the_evidence` | does the order matter, and is it the decided one? |
 | `blocks_the_compiler_never_reads` | is this block needed, or is its meaning lost here? |
 | `claims_kept_from_the_compiler` | is this requirement really meant only for people? |

@@ -358,7 +358,53 @@ def open_pack(root: Path) -> Pack:
     return Pack(root, capture, source, Source(root / source))
 
 
-def check_inputs(pack: Pack, baseline: Source | None) -> list[Finding]:
+def check_files(pack: Pack, baseline: Source | None, review: Review) -> list[Finding]:
+    """No file in the pack goes unmentioned: a forgotten contract is a lost one."""
+    findings: list[Finding] = []
+
+    def fail(code: str, detail: str, path: str, repair: str) -> None:
+        findings.append(
+            Finding(code, (SEMANTIC,), "expression", detail, path, step=6, repair=repair)
+        )
+
+    if not pack.claims:
+        fail(
+            "NOTHING_CAPTURED",
+            "the capture record holds no claim, so nothing was checked",
+            "capture.yaml",
+            "capture the donor's decisions before qualifying",
+        )
+    for path in pack.artifacts:
+        if path.startswith("sources/") and Path(path).name in ROOT_SCHEMAS.values():
+            fail(
+                "NATIVE_ROOT_UNDER_SOURCES",
+                "sources/ holds donor material, which no compiler reads",
+                path,
+                "move the source root out of sources/",
+            )
+    contents = pack.contents
+    seen = {"capture.yaml", "README.md", str(table(pack.capture, "source").get("path"))}
+    seen |= {*pack.artifacts, *pack.visible, *map(pack.rel, contents.opaque if contents else ())}
+    for file in sorted(p for p in pack.root.rglob("*") if p.is_file() and not p.is_symlink()):
+        path = file.relative_to(pack.root).as_posix()
+        if path in seen:
+            continue
+        before = baseline.base / path.removeprefix(pack.rel("")) if baseline else None
+        if before and before.is_file() and before.read_bytes() == file.read_bytes():
+            continue
+        if file.suffix in (".yaml", ".yml", ".json") and not path.startswith("sources/"):
+            fail(
+                "UNLISTED_FILE",
+                "the capture record does not list this file, so nobody checked it",
+                path,
+                "add it to artifacts and trace it, or remove it",
+            )
+        else:
+            review.add("files_the_capture_does_not_list", path)
+    return findings
+
+
+def check_inputs(pack: Pack, baseline: Source | None, review: Review) -> list[Finding]:
     """Everything the compiler reads is captured, and reads the same way here as there."""
     cut = {k for e in mappings(pack.capture) for k in e if isinstance(k, str) and " " in k}
     findings = [
@@ -373,6 +419,7 @@ def check_inputs(pack: Pack, baseline: Source | None) -> list[Finding]:
         )
         for key in sorted(cut)
     ]
+    findings += check_files(pack, baseline, review)
     contents = pack.contents
     base = contents.base if contents else None
     findings += [
@@ -442,6 +489,7 @@ class Review:
         self.items: dict[str, list[Any]] = {
             "public_names_the_author_coined": [],
             "exclusions": [],
+            "files_the_capture_does_not_list": [],
             "order_differs_from_the_evidence": [],
             "blocks_the_compiler_never_reads": [],
             "claims_kept_from_the_compiler": [],

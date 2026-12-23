@@ -544,6 +544,31 @@ class TestExpression(unittest.TestCase):
             f.write("schema: evil\n")
         self.assertEqual(V.audit(self.root)["status"], "INVALID")
 
+    def test_message_with_unicode_line_separators_is_one_line(self):
+        for separator in ("\u2028", "\u2029", "\u0085"):
+            with self.subTest(hex(ord(separator))):
+                rows = [json.loads(line) for line in self.donor.decode().split("\n") if line]
+                rows[0]["content"] += f" Pasted{separator}text."
+                blob = "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows).encode()
+                self.assertIn(separator.encode(), blob)
+                self.assertEqual(V.parse_donor(blob)["m1"]["content"], rows[0]["content"])
+        for broken in (blob + b"\n", blob.replace(b"\n", b"\n\n", 1)):
+            with self.assertRaisesRegex(ValueError, "empty original donor line"):
+                V.parse_donor(broken)
+
+    def test_file_missing_from_artifacts_is_a_warning(self):
+        def unlisted():
+            report = V.audit(self.root, self.reference)
+            self.assertEqual(report["status"], "MECHANICALLY_CHECKED", report)
+            return [w["message"] for w in report["warnings"] if w["code"] == "UNLISTED_FILE"]
+
+        self.assertEqual(unlisted(), [])
+        (self.root / "README.md").write_text("allowed")
+        (self.root / "sources/attachment.txt").write_text("donor material")
+        self.assertEqual(unlisted(), [])
+        (self.root / "semantics/refund.yaml").write_text("forgotten: true\n")
+        self.assertIn("semantics/refund.yaml", unlisted()[0])
+
 
 if __name__ == "__main__":
     unittest.main()

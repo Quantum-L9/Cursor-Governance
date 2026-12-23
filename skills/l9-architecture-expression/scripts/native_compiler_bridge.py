@@ -349,6 +349,8 @@ class StandIns:
                 self.fill(str(declared_root))
         for file, bodies in self.bodies.items():
             target = self.root / file
+            if not target.resolve().is_relative_to(self.root.resolve()):
+                raise ValueError(f"{file} leads outside the disposable copy")
             target.parent.mkdir(parents=True, exist_ok=True)
             text = "\n\n".join(dict.fromkeys(bodies)) or "STAND_IN = True"
             target.write_text(f"{text}\n", encoding="utf-8")

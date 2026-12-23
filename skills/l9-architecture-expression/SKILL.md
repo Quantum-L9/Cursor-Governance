@@ -1,6 +1,6 @@
 ---
 name: l9-architecture-expression
-description: Express a converged architecture as traceable L9 semantic candidates and, when it is meant to become software, qualify those candidates as native Semantic Compiler input. Use when asked to "express this chat in L9 semantics", to build an architecture expression pack, to write a ProductTopology, RepositorySpec or WorkflowSpec from accepted decisions, or to audit what a specification lost from its conversation. Not for deciding architecture, compiling or admission.
+description: Express a converged architecture as traceable L9 semantic candidates and, when it is meant to become software, qualify those candidates as native Semantic Compiler input before handoff. Use when asked to "express this chat in L9 semantics", to build an architecture expression pack, to write a ProductTopology, RepositorySpec or WorkflowSpec from accepted decisions, or to audit what a specification lost from its conversation. Not for deciding architecture, compiling or admission.
 metadata:
   skill_schema: 1
   layer: control_plane
@@ -8,7 +8,7 @@ metadata:
   tags: [l9, architecture-expression, semantic-specification, traceability, compiler-input]
   owner: igor_beylin
   status: active
-  version: "1.3.1"
+  version: "1.3.2"
   updated: "2026-12-23"
 ---
 

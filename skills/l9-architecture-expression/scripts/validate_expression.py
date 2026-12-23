@@ -118,7 +118,10 @@ def external_evidence_path(root, supplied):
 
 def parse_donor(blob):
     messages = {}
-    for i, raw in enumerate(blob.decode("utf-8").splitlines(), 1):
+    # JSON Lines ends a line at a newline only. A message may hold U+2028 or U+0085 unescaped,
+    # and str.splitlines() would cut it there.
+    lines = blob.decode("utf-8").split("\n")
+    for i, raw in enumerate(lines[:-1] if lines[-1] == "" else lines, 1):
         if not raw.strip():
             raise ValueError(f"empty original donor line {i}; preserve exact ordered messages")
         row = json.loads(raw, object_pairs_hook=unique_json_pairs)
@@ -553,6 +556,11 @@ def audit(root, reference_donor=None, omission_review=None):
                     )
     for ap in artifact_paths - expression_paths:
         fail("ORPHAN_ARTIFACT", f"artifact {ap} has no traced claim")
+    known = {"capture.yaml", "README.md", str(donor.get("path")), *map(str, artifact_paths)}
+    present = sorted(p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file())
+    unlisted = [p for p in present if p not in known and not p.startswith("sources/")]
+    if unlisted:
+        warn("UNLISTED_FILE", f"in the pack but not in artifacts, so unchecked: {unlisted[:20]}")
     # Reverse direction: every YAML semantic scalar must be traced or openly
     # excluded with an explicit reason. Top-level /schema is only a syntax marker.
     for a in artifacts:

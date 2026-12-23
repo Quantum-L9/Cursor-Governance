@@ -161,11 +161,16 @@ def select_compiler(args: argparse.Namespace) -> dict[str, Any] | None:
         raise RuntimeError(f"the compiler loaded from {facts['loaded_from']}, not {root}/src")
     checkout = (root / ".git").exists()
     changes = line(root, "status", "--porcelain", "--ignored", "--", "src") if checkout else None
+    # A local commit hides an edit from git status, but no remote branch contains it.
+    published = checkout and bool(
+        line(root, "for-each-ref", "--count=1", "--contains", "HEAD", "refs/remotes")
+    )
     return {
         "repository": COMPILER,
         "origin_matches": checkout
         and bool(STANDS_FOR_THE_COMPILER.search(line(root, "remote", "get-url", "origin") or "")),
         "revision": line(root, "rev-parse", "HEAD") if checkout else None,
+        "published": published,
         "modified": None
         if changes is None
         else any("__pycache__" not in change for change in changes.splitlines()),
@@ -392,7 +397,7 @@ def judge_expression(
         if root.is_relative_to(args.pack) or args.pack.is_relative_to(root):
             raise ValueError("--baseline must be the existing product's root, outside the pack")
         baseline = Source(root)
-    result.findings += fidelity.check_inputs(pack, baseline)
+    result.findings += fidelity.check_inputs(pack, baseline, result.review)
     result.findings += fidelity.check_decisions(pack, authority, baseline, result.review)
     result.findings += fidelity.check_unknowns(pack, result.review)
     if pack.roots:
@@ -426,12 +431,14 @@ def judge_native(
             "pass --compiler-root and --authority-root",
         )
         return
-    if not compiler["origin_matches"] or compiler["modified"] is not False:
+    proven = compiler["origin_matches"] and compiler["published"]
+    if not proven or compiler["modified"] is not False:
         stop(
             "COMPILER_IDENTITY_UNPROVEN",
-            f"--compiler-root is not an unmodified checkout of {COMPILER}, so its answers prove "
-            "nothing about that compiler",
-            "clone the compiler at the revision to be used and pass that checkout",
+            f"--compiler-root is not an unmodified checkout of a commit {COMPILER} published, so "
+            "its answers prove nothing about that compiler",
+            "clone the compiler, or fetch the branch that contains this commit, and pass that "
+            "checkout unchanged",
         )
     declared = table(pack.topology, "build").get("target_binding_refs")
     declared = declared if isinstance(declared, list) else []
@@ -451,6 +458,8 @@ def judge_native(
         return
     if len(declared) == 1:
         args.target_binding = str(declared[0])
+    if any(path.is_symlink() for path in (args.pack / pack.source).rglob("*")):
+        return  # already a finding; the copy must never lead a write back to a real file
     with tempfile.TemporaryDirectory(prefix="l9-expression-") as scratch:
         copy = Path(scratch) / "source"
         ignore = shutil.ignore_patterns(".git")

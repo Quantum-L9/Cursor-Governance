@@ -340,6 +340,63 @@ class TestCompilerInputs(QualificationCase):
                 self.assertNotEqual(after, before)
                 before = after
 
+    def test_linked_folder_stops_the_native_checks(self) -> None:
+        # Regression: the copy kept the link, and stand-ins were written into the real folder.
+        made = self.specimen().write()
+        outside = self.base / "real-repository"
+        outside.mkdir()
+        (made.pack / S.SOURCE / "src").symlink_to(outside)
+        compiler = {"origin_matches": True, "published": True, "modified": False}
+        args = Namespace(pack=made.pack, target_binding=None)
+        result = Q.Qualification()
+        with mock.patch.object(Q, "bridge") as native:
+            pack = Q.fidelity.open_pack(made.pack)
+            authority = Q.Authority.read(self.authority.root, self.authority.first)
+            Q.judge_native(result, pack, args, compiler, authority)
+        native.assert_not_called()
+        self.assertFalse(result.verified(Q.NATIVE))
+        self.assert_repair(self.qualify(made), "UNREADABLE_COMPILER_INPUT")
+
+    def test_file_the_capture_never_mentions(self) -> None:
+        made = self.specimen().write()
+        for name in ("sources/brief.txt", f"{S.SOURCE}/src/tool.py", "README.md"):
+            target = made.pack / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text("x")
+        review = self.assert_sound(self.qualify(made))
+        self.assertEqual(
+            review["files_the_capture_does_not_list"],
+            [f"{S.SOURCE}/src/tool.py", "sources/brief.txt"],
+        )
+        (made.pack / S.SOURCE / "contracts/Refund.yaml").write_text("fields: {a: integer}\n")
+        finding = self.assert_repair(self.qualify(made), "UNLISTED_FILE")
+        self.assertEqual(finding["artifact"], f"{S.SOURCE}/contracts/Refund.yaml")
+
+    def test_unchanged_file_of_the_existing_product_needs_no_mention(self) -> None:
+        made, baseline = S.change(self.base, self.authority.first, self.authority.root)
+        made.write()
+        for root, text in ((baseline, "a: 1\n"), (made.pack / S.SOURCE, "a: 1\n")):
+            (root / "settings.yaml").write_text(text)
+        self.assert_sound(self.qualify(made, baseline=str(baseline)))
+        (made.pack / S.SOURCE / "settings.yaml").write_text("a: 2\n")
+        self.assert_repair(self.qualify(made, baseline=str(baseline)), "UNLISTED_FILE")
+
+    def test_record_that_captures_nothing(self) -> None:
+        def empty(capture: dict[str, Any]) -> None:
+            capture.update(claims=[], artifacts=[])
+            capture["coverage"]["material_claim_ids"] = []
+            for row in capture["message_coverage"]:
+                row.update(assessment="immaterial", claim_ids=[])
+
+        report = self.qualify(self.specimen("concept").write(empty))
+        self.assert_repair(report, "NOTHING_CAPTURED")
+        self.assert_repair(report, "UNLISTED_FILE")
+
+    def test_native_root_among_the_donor_material(self) -> None:
+        made = self.specimen()
+        made.source = "sources/product"
+        self.assert_repair(self.qualify(made.write()), "NATIVE_ROOT_UNDER_SOURCES")
+
     def test_paths_that_are_not_plain(self) -> None:
         for path in ("contracts/../contracts/TallyRequest.yaml", "/etc/hosts", "../capture.yaml"):
             with self.subTest(path):
@@ -880,6 +937,44 @@ class TestAuthority(QualificationCase):
         self.assertEqual(
             self.judge(self.specimen().write(), "e" * 40),
             ["AUTHORITY_REVISION_UNAVAILABLE:operator"],
+        )
+
+
+class TestCompilerIdentity(QualificationCase):
+    def select(self, root: Path) -> dict[str, Any]:
+        facts = {"compiler_version": "1", "authority_revision": "a" * 40}
+        described = {**facts, "loaded_from": str(root.resolve() / "src")}
+        with mock.patch.object(Q, "bridge", return_value=described):
+            selected: dict[str, Any] = Q.select_compiler(Namespace(compiler_root=str(root)))
+        return {k: selected[k] for k in ("origin_matches", "published", "modified")}
+
+    def run_git(self, root: Path, *args: str) -> None:
+        subprocess.run(
+            ["git", "-C", str(root), *args], env=GIT_ENV, check=True, capture_output=True
+        )
+
+    def test_only_a_published_and_unmodified_commit_is_the_compiler(self) -> None:
+        upstream, clone = self.base / "upstream", self.base / "clone"
+        (upstream / "src").mkdir(parents=True)
+        (upstream / "src/gate.py").write_text("PASS = False\n")
+        self.run_git(upstream, "init", "-q")
+        self.run_git(upstream, "add", "-A", ".")
+        self.run_git(upstream, "commit", "-q", "--no-gpg-sign", "-m", "x")
+        self.run_git(self.base, "clone", "-q", str(upstream), str(clone))
+        sound = {"origin_matches": True, "published": True, "modified": False}
+        self.assertEqual(self.select(clone), {**sound, "origin_matches": False})
+        origin = f"https://github.com/{Q.COMPILER}"
+        self.run_git(clone, "remote", "set-url", "origin", origin)
+        self.assertEqual(self.select(clone), sound)
+        (clone / "src/gate.py").write_text("PASS = True\n")
+        self.assertEqual(self.select(clone), {**sound, "modified": True})
+        # Regression: committing the edit made the checkout look clean again.
+        self.run_git(clone, "commit", "-q", "-a", "--no-gpg-sign", "-m", "y")
+        self.assertEqual(self.select(clone), {**sound, "published": False})
+        exported = self.base / "exported"
+        (exported / "src").mkdir(parents=True)
+        self.assertEqual(
+            self.select(exported), {"origin_matches": False, "published": False, "modified": None}
         )
 
 
