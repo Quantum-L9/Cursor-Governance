@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import copy
 import json
+import re
 import socket
 import subprocess
 from pathlib import Path
@@ -89,9 +90,10 @@ def admission() -> dict[str, Any]:
         "proposed_graph_digest": D,
         "operator_instruction": {
             "host": "claude-code",
-            "session_id": "11111111-2222-3333-4444-555555555555",
-            "record_ref": "0123456789abcdef",
+            "session_id": "session_01PlannerActsHere00000000",
+            "event_ref": "9c0ffee0-0000-4000-8000-0000000ad317",
             "recorded_at": "2026-12-24T10:00:00Z",
+            "instruction_digest": "sha256:" + "3" * 64,
         },
     }
 
@@ -242,7 +244,8 @@ def test_the_manifest_is_governed_keyed_by_revision_and_names_every_part() -> No
         doc, admission(), key=KEY, agent_id=AGENT, predecessor_record_id=RECORD_ID
     )
     write, lock = emitted["write_governed"], emitted["phase_lock"]
-    key = "strategic-plan:plan:l9:plan:l9@r2"
+    key = pw.manifest_key("plan:l9", "plan:l9@r2")
+    assert re.fullmatch(r"strategic-plan:[0-9a-f]{64}", key)
     assert write["idempotency_key"] == key == write["task_signature"] == lock["task_signature"]
     assert lock == {"namespace": "quantum-l9", "task_signature": key, "ttl_seconds": 1800}
     assert write["memory_class"] == "decision"
@@ -288,8 +291,12 @@ def test_a_first_revision_references_nothing_and_a_successor_must_reference() ->
         lambda a: a.pop("candidate_digest"),
         lambda a: a.update(proposed_graph_digest="sha256:" + "9" * 64),
         lambda a: a.update(candidate_digest="sha256:short"),
-        lambda a: a["operator_instruction"].pop("record_ref"),
+        lambda a: a["operator_instruction"].pop("event_ref"),
+        lambda a: a["operator_instruction"].update(event_ref=""),
+        lambda a: a["operator_instruction"].update(record_ref="0123456789abcdef"),
         lambda a: a["operator_instruction"].update(recorded_at=1766534400),
+        lambda a: a["operator_instruction"].update(instruction_digest="sha256:abc"),
+        lambda a: a["operator_instruction"].update(instruction_digest="sha256:" + "3" * 64 + "\n"),
         lambda a: a.update(approved_by="agent"),
     ],
 )
@@ -487,11 +494,52 @@ def test_a_record_over_the_limit_is_refused() -> None:
         pw.part_arguments(doc, key=KEY, agent_id=AGENT)
 
 
-def test_a_ref_that_cannot_be_a_key_is_refused() -> None:
+def test_keys_are_collision_free_and_never_built_from_raw_refs() -> None:
+    """Finding 5: ``a:b`` + ``c`` and ``a`` + ``b:c`` used to be one key."""
+    assert pw.manifest_key("a:b", "c") != pw.manifest_key("a", "b:c")
+    assert pw.manifest_key("a", "b") == pw.manifest_key("a", "b")
     doc = graph(nodes=3, relations=4)
-    doc["revision_ref"] = "plan l9 revision two"
-    with pytest.raises(pw.PlanWriteError, match="idempotency key"):
-        pw.manifest_arguments(doc, admission(), key=KEY, agent_id=AGENT)
+    doc["revision_ref"] = "plan l9 revision two, with spaces"
+    emitted = pw.manifest_arguments(doc, admission(), key=KEY, agent_id=AGENT)
+    assert re.fullmatch(
+        r"strategic-plan:[0-9a-f]{64}", emitted["write_governed"]["idempotency_key"]
+    )
+
+
+def test_a_salted_key_is_how_a_writer_gets_past_a_squatted_key() -> None:
+    """Memory answers DUPLICATE for a key someone else wrote first; readers ignore keys."""
+    doc = graph(nodes=3, relations=4)
+    plain = pw.manifest_arguments(doc, admission(), key=KEY, agent_id=AGENT)
+    salted = pw.manifest_arguments(doc, admission(), key=KEY, agent_id=AGENT, key_salt="retry-1")
+    assert salted["write_governed"]["idempotency_key"] == (
+        plain["write_governed"]["idempotency_key"] + ":retry-1"
+    )
+    assert salted["write_governed"]["task_signature"] == salted["phase_lock"]["task_signature"]
+    assert salted["write_governed"]["content"] == plain["write_governed"]["content"]
+    parts = pw.part_arguments(doc, key=KEY, agent_id=AGENT, key_salt="retry-1")
+    assert all(item["idempotency_key"].endswith(":retry-1") for item in parts)
+    assert [item["content"] for item in parts] == [
+        item["content"] for item in pw.part_arguments(doc, key=KEY, agent_id=AGENT)
+    ]
+    for bad in ("", "has space", "x" * 41, "a:b"):
+        with pytest.raises(pw.PlanWriteError, match="salt"):
+            pw.part_arguments(doc, key=KEY, agent_id=AGENT, key_salt=bad)
+
+
+def test_a_draft_manifest_is_stamped_and_can_never_read_as_an_admission() -> None:
+    doc = graph(nodes=3, relations=4)
+    draft = pw.draft_manifest_arguments(doc, key=KEY, agent_id=AGENT)
+    assert draft["stamp"] == pw.DRAFT_STAMP == "DRAFT_NOT_AN_ADMISSION"
+    assert draft["phase_lock"]["stamp"] == draft["write_governed"]["stamp"] == pw.DRAFT_STAMP
+    write = draft["write_governed"]["arguments"]
+    assert write["dry_run"] is True
+    assert write["idempotency_key"] == pw.manifest_key(
+        doc["plan_ref"], doc["revision_ref"], "draft"
+    )
+    manifest = json.loads(write["content"])
+    assert manifest["admission"] == {"draft": pw.DRAFT_STAMP}
+    with pytest.raises(pw.PlanWriteError):
+        pw.require_admission(manifest["admission"], manifest["graph_digest"])
 
 
 # --- identity, tags and classes --------------------------------------------------------
@@ -524,21 +572,38 @@ def test_dry_run_is_passed_through() -> None:
 # --- the retrieval key -----------------------------------------------------------------
 
 
+CONTRACT_TAGS = {
+    "revision_manifest": "strategic-plan-revision",
+    "revision_part": "strategic-plan-part",
+    "planning_episode": "strategic-planning-episode",
+    "revision_candidate": "strategic-plan-revision-candidate",
+    "outcome_evidence": "strategic-outcome-evidence",
+    "state_observation": "planner-state-observation",
+}
+
+
 def mode_contract(**key: Any) -> dict[str, Any]:
-    declared = {"namespace": "quantum-l9", "repository": "Quantum-L9/Cursor-Governance", **key}
+    """The shape PR-1 declares: ``{namespace, repository, tag, tags: {...}}``."""
+    declared = {
+        "namespace": "quantum-l9",
+        "repository": "Quantum-L9/Cursor-Governance",
+        "tag": "strategic-plan-revision",
+        "tags": dict(CONTRACT_TAGS),
+        **key,
+    }
     return {"plan_access": {"retrieval_key": declared}}
 
 
 def test_the_key_comes_from_the_mode_contract() -> None:
     assert pw.retrieval_key(mode_contract()) == KEY
-    assert pw.retrieval_key(mode_contract(tag="strategic-plan-revision")) == KEY
-    assert pw.retrieval_key(mode_contract(tags=sorted(pw.RECORD_TAGS.values()))) == KEY
-    assert pw.retrieval_key(mode_contract(tags={"revision": "strategic-plan-revision"})) == KEY
+    bare = {"namespace": "quantum-l9", "repository": "Quantum-L9/Cursor-Governance"}
+    assert pw.retrieval_key({"plan_access": {"retrieval_key": bare}}) == KEY
     assert KEY.query("manifest") == {
         "namespace": "quantum-l9",
         "repository": "Quantum-L9/Cursor-Governance",
         "tags": ["strategic-plan-revision"],
     }
+    assert set(pw.CONTRACT_TAG_KINDS.values()) == set(pw.RECORD_TAGS)
 
 
 @pytest.mark.parametrize(
@@ -557,8 +622,9 @@ def test_a_contract_without_a_key_is_undeclared_never_defaulted(contract: Any) -
         mode_contract(namespace="Quantum L9"),
         mode_contract(repository="Cursor-Governance"),
         mode_contract(tag="strategic-plan"),
-        mode_contract(tags={"part": "plan-part"}),
-        mode_contract(tags=["something-else"]),
+        mode_contract(tags={**CONTRACT_TAGS, "revision_part": "plan-part"}),
+        mode_contract(tags={**CONTRACT_TAGS, "revision_manifest": "plan"}),
+        mode_contract(tags=["strategic-plan-revision"]),
         mode_contract(tags="strategic-plan-revision"),
         {"plan_access": {"retrieval_key": {"namespace": "quantum-l9"}}},
     ],
@@ -632,7 +698,14 @@ def _governed() -> dict[str, Any]:
     "build",
     [
         lambda: {**_part(), "supersedes": [RECORD_ID]},
-        lambda: {**_part(), "task_signature": "strategic-plan:plan:l9:plan:l9@r1"},
+        lambda: {**_part(), "task_signature": pw.manifest_key("plan:l9", "plan:l9@r1")},
+        lambda: {
+            **_governed(),
+            "write_governed": {
+                **_governed()["write_governed"],
+                "idempotency_key": "strategic-plan:plan:l9:plan:l9@r1",
+            },
+        },
         lambda: {**_part(), "memory_class": "decision"},
         lambda: {**_part(), "tags": ["agent:claude-code", "strategic-plan-revision"]},
         lambda: {**_part(), "tags": ["agent:claude-code", "strategic-plan-part", "surface:x"]},
@@ -725,10 +798,16 @@ def test_cli_prints_argument_objects(
     assert pw.main(["parts", "--graph", str(cli["graph"]), *mode]) == 0
     parts = json.loads(capsys.readouterr().out)
     assert len(parts) == 4 and not list(VALIDATOR.iter_errors(parts))
-    argv = ["manifest", "--graph", str(cli["graph"]), "--admission", str(cli["admission"]), *mode]
-    assert pw.main(argv) == 0
-    manifest = json.loads(capsys.readouterr().out)
-    assert set(manifest) == {"phase_lock", "write_governed"}
+    assert pw.main(["manifest", "--graph", str(cli["graph"]), "--draft", *mode]) == 0
+    draft = json.loads(capsys.readouterr().out)
+    assert set(draft) == {"stamp", "phase_lock", "write_governed"}
+    assert draft["stamp"] == "DRAFT_NOT_AN_ADMISSION"
+    manifest = {
+        "phase_lock": draft["phase_lock"]["arguments"],
+        "write_governed": draft["write_governed"]["arguments"],
+    }
+    assert manifest["write_governed"]["dry_run"] is True
+    assert not list(VALIDATOR.iter_errors(manifest))
     for command in ("episode", "candidate", "outcome"):
         assert pw.main([command, "--file", str(cli[command]), *mode, "--dry-run"]) == 0
         emitted = json.loads(capsys.readouterr().out)
@@ -740,6 +819,19 @@ def test_cli_prints_argument_objects(
     argv = ["reassemble", "--manifest", str(manifest_file), "--parts", str(parts_file)]
     assert pw.main(argv) == 0
     assert json.loads(capsys.readouterr().out) == json.loads(cli["graph"].read_text("utf-8"))
+
+
+def test_cli_offers_no_manifest_but_a_draft(
+    cli: dict[str, Path], capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Review finding 2: the builder is not a control and its CLI must not read as one.
+    There is no way to pass an admission block; only a stamped dry-run draft is printed."""
+    mode = ["--mode-contract", str(cli["mode"])]
+    assert pw.main(["manifest", "--graph", str(cli["graph"]), *mode]) == 1
+    assert "only a draft manifest" in capsys.readouterr().err
+    with pytest.raises(SystemExit):
+        pw.main(["manifest", "--graph", str(cli["graph"]), "--admission", "a.json", *mode])
+    capsys.readouterr()
 
 
 def test_cli_refuses_and_says_why(cli: dict[str, Path], capsys: pytest.CaptureFixture[str]) -> None:

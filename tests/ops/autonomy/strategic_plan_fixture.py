@@ -1,10 +1,12 @@
 """Shared fixtures for the Strategic Plan retrieval and admission tests (ADR-0064).
 
 A plain module, imported by name like ``launch_record_fixture``. It builds Plan revisions,
-candidates and the Memory records ``ops/memory/plan_write.py`` would store, and a test-only
-projection that carries the Foundation rule ids proposed in Quantum-L9/.github candidate
-v3.68.0. The bound projection does not carry them: the strings are written out here, not
-imported from the code under test, so a constant that drifts from the proposal fails a test.
+candidates and the Memory records ``ops/memory/plan_write.py`` would store, the operator
+evidence a host produces (a prompt-hook receipt with its host transcript, and a ``get_event``
+result), and a test-only projection that carries the Foundation rule ids proposed in
+Quantum-L9/.github candidate v3.68.0. The bound projection does not carry them: the strings
+are written out here, not imported from the code under test, so a constant that drifts from
+the proposal fails a test.
 """
 
 from __future__ import annotations
@@ -13,16 +15,16 @@ import copy
 import hashlib
 import json
 import sys
-import time
 import uuid
 from pathlib import Path
 from typing import Any
 
 REPO = Path(__file__).resolve().parents[3]
-for entry in (str(REPO / "ops" / "autonomy"), str(REPO)):
+for entry in (str(REPO / "ops" / "autonomy"), str(REPO), str(Path(__file__).resolve().parent)):
     if entry not in sys.path:
         sys.path.insert(0, entry)
 
+import launch_record_fixture  # noqa: E402
 import operator_merge_instruction as omi  # noqa: E402
 import strategic_plan  # noqa: E402
 
@@ -30,8 +32,14 @@ from ops.memory import plan_write as pw  # noqa: E402
 
 KEY = pw.RetrievalKey("quantum-l9", "Quantum-L9/Cursor-Governance")
 AGENT = "claude-code"
+#: The host session id: what the prompt hook's payload and CLAUDE_CODE_SESSION_ID carry.
 SESSION = "11111111-2222-3333-4444-555555555555"
+#: The same session's address in the hosted record (``session_<suffix>``).
+REMOTE = "session_01PlannerActsHere00000000"
+EVENT = "9c0ffee0-0000-4000-8000-0000000ad317"
 PLAN = "plan:l9"
+LOCAL_HOST = strategic_plan.Host(session=SESSION, hosted=False, remote_session="")
+HOSTED_HOST = strategic_plan.Host(session=SESSION, hosted=True, remote_session=REMOTE)
 
 # --- the proposed Foundation rule ids, verbatim (F-1, F-2) -------------------------------
 GRAPH_DIGEST_RULE = (
@@ -58,9 +66,17 @@ ABSENT = {
     "revision_ref": "l9.strategic-plan-revision/absent@1",
     "graph_digest": "sha256:74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
 }
+#: NOT proposed upstream: this repository's placeholder for what a strategic_authority_ref
+#: resolves to (D-8). Written out, so the code's constants are held to these strings.
+AUTHORITY_RESOLUTION_KEY = "strategic_authority_ref_resolves_to"
+AUTHORITY_RESOLUTION = (
+    "explicit_operator_instruction_for_the_exact_revision_candidate_and_proposed_graph"
+)
 
 REAL_GRAPH = strategic_plan.load_schema(strategic_plan.GRAPH_SCHEMA)
 REAL_CANDIDATE = strategic_plan.load_schema(strategic_plan.CANDIDATE_SCHEMA)
+REAL_AUTHORITY = strategic_plan.load_payload(strategic_plan.AUTHORITY_MODEL)
+REAL = (REAL_GRAPH, REAL_CANDIDATE)
 
 
 def ruled_schemas(
@@ -84,6 +100,13 @@ def ruled_schemas(
         for rule in CANDIDATE_RULES:
             candidate_schema["candidate_rules"][rule] = True
     return graph_schema, candidate_schema
+
+
+def ruled_authority() -> dict[str, Any]:
+    """The bound authority model plus a declared resolution target for the authority ref."""
+    model = copy.deepcopy(REAL_AUTHORITY)
+    model["strategic_authority"][AUTHORITY_RESOLUTION_KEY] = AUTHORITY_RESOLUTION
+    return model
 
 
 def digest_without(doc: dict[str, Any], field: str) -> str:
@@ -168,16 +191,35 @@ def candidate_for(
     return doc
 
 
-def admission_block(candidate: dict[str, Any], record_ref: str = "0123456789abcdef") -> dict:
+def instruction_line(candidate: dict[str, Any]) -> str:
+    return (
+        f"admit strategic plan {candidate['plan_ref']} candidate {candidate['candidate_digest']} "
+        f"graph {candidate['proposed_graph']['digest']}"
+    )
+
+
+def admission_block(
+    candidate: dict[str, Any],
+    *,
+    event_ref: str | None = EVENT,
+    session: str | None = None,
+) -> dict[str, Any]:
+    """An admission block citing the operator's line for *candidate*.
+
+    With an ``event_ref`` it cites the hosted record (session ``REMOTE``); with None it is
+    the local-receipt-only form and cites the host session.
+    """
+    line = instruction_line(candidate)
     return {
         "candidate_ref": candidate["candidate_ref"],
         "candidate_digest": candidate["candidate_digest"],
         "proposed_graph_digest": candidate["proposed_graph"]["digest"],
         "operator_instruction": {
             "host": "claude-code",
-            "session_id": SESSION,
-            "record_ref": record_ref,
+            "session_id": session or (REMOTE if event_ref else SESSION),
+            "event_ref": event_ref,
             "recorded_at": "2026-12-24T10:00:00Z",
+            "instruction_digest": omi.instruction_digest(line),
         },
     }
 
@@ -208,9 +250,10 @@ def stored(
     manifest_id: str,
     predecessor_id: str | None = None,
     admission: dict[str, Any] | None = None,
+    event_ref: str | None = EVENT,
 ) -> list[dict[str, Any]]:
-    """Every record of one admitted revision: its parts, then its manifest (last)."""
-    block = admission or admission_block(candidate_for(doc, predecessor))
+    """Every record of one stored revision: its parts, then its manifest (last)."""
+    block = admission or admission_block(candidate_for(doc, predecessor), event_ref=event_ref)
     parts = pw.part_arguments(doc, key=KEY, agent_id=AGENT)
     manifest = pw.manifest_arguments(
         doc, block, key=KEY, agent_id=AGENT, predecessor_record_id=predecessor_id
@@ -219,9 +262,11 @@ def stored(
 
 
 def bundle(records: list[dict[str, Any]], **over: Any) -> dict[str, Any]:
+    """A Memory read bundle: the manifest tag alone when empty, manifests and parts else."""
+    tags = [pw.TAG_MANIFEST, pw.TAG_PART] if records else [pw.TAG_MANIFEST]
     doc = {
         "schema": "l9.strategic-plan-memory-read/v1",
-        "query": KEY.query("manifest"),
+        "query": {"namespace": KEY.namespace, "repository": KEY.repository, "tags": tags},
         "outcome": "RECORDS" if records else "EMPTY",
         "complete": True,
         "error": None,
@@ -231,37 +276,73 @@ def bundle(records: list[dict[str, Any]], **over: Any) -> dict[str, Any]:
     return doc
 
 
-def instruction_line(candidate: dict[str, Any]) -> str:
-    return (
-        f"admit strategic plan {candidate['plan_ref']} candidate {candidate['candidate_digest']} "
-        f"graph {candidate['proposed_graph']['digest']}"
-    )
+def event_envelope(
+    line: str,
+    *,
+    session: str = REMOTE,
+    event_uuid: str = EVENT,
+    **catchall: Any,
+) -> dict[str, Any]:
+    """What a session gets from ``get_event`` for the operator's typed *line*, enveloped.
+
+    The result has the shape observed for an operator-typed prompt
+    (``launch_record_fixture.commission_response``). Keywords change the server-side fields:
+    ``inbound_origin="send_message"``, ``text_not_typed=True``, ``client_platform=None``.
+    """
+    result = json.loads(launch_record_fixture.commission_response(event_uuid, line, **catchall))
+    return {
+        "schema": "l9.operator-instruction-event/v1",
+        "session_id": session,
+        "event_uuid": event_uuid,
+        "event": result,
+    }
+
+
+def host_transcript(home: Path, session: str = SESSION) -> Path:
+    """Where the host keeps *session*'s transcript: ``~/.claude/projects/<project>/<id>.jsonl``."""
+    path = home / ".claude" / "projects" / "-ws" / f"{session}.jsonl"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    return path
+
+
+def turn(text: str, session: str = SESSION, origin: str | None = "human", **extra: Any) -> dict:
+    """One user record as the host writes it into a transcript."""
+    entry: dict[str, Any] = {
+        "type": "user",
+        "isSidechain": False,
+        "sessionId": session,
+        "message": {"role": "user", "content": text},
+        **extra,
+    }
+    if origin is not None:
+        entry["turnOrigin"] = origin
+        entry["origin"] = {"kind": origin.replace("_", "-")}
+    return entry
 
 
 def type_instruction(
-    tmp: Path,
+    home: Path,
     line: str,
     *,
     session: str = SESSION,
     origin: str | None = "human",
     now: float | None = None,
+    transcript: Path | None = None,
+    turn_text: str | None = None,
 ) -> list[dict[str, Any]]:
-    """Record *line* as the host prompt hook would, with a transcript that carries the turn."""
-    transcript = tmp / f"transcript-{time.monotonic_ns()}.jsonl"
-    turn: dict[str, Any] = {
-        "type": "user",
-        "isSidechain": False,
-        "sessionId": session,
-        "message": {"role": "user", "content": line},
-    }
-    if origin is not None:
-        turn["turnOrigin"] = origin
-        turn["origin"] = {"kind": origin.replace("_", "-")}
-    transcript.write_text(json.dumps(turn) + "\n", encoding="utf-8")
+    """Record *line* as the host prompt hook would, with the host transcript carrying the turn.
+
+    The turn is appended to the host's own transcript for *session* under *home*. *transcript*
+    makes the receipt name another file; *turn_text* makes the transcript carry other text.
+    """
+    path = transcript or host_transcript(home, session)
+    text = turn_text if turn_text is not None else line
+    with path.open("a", encoding="utf-8") as handle:
+        handle.write(json.dumps(turn(text, session, origin)) + "\n")
     provenance = {
         "hook_event_name": "UserPromptSubmit",
         "session_id": session,
-        "transcript_path": str(transcript),
+        "transcript_path": str(path),
         "cwd": "/ws",
     }
     captured = omi.capture_plan_admissions(
@@ -273,3 +354,12 @@ def type_instruction(
         now=now,
     )
     return captured["recorded"]
+
+
+def local(home: Path) -> Any:
+    """``(subject, session) -> verdict`` reading the test's store and its host transcript root."""
+
+    def check(subject: dict[str, str], session: str | None) -> dict[str, Any]:
+        return omi.plan_admission_instruction(subject, session_id=session, home=home)
+
+    return check

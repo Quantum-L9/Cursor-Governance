@@ -131,12 +131,23 @@ def test_a_revision_that_is_its_own_predecessor_is_refused() -> None:
         assert "equals predecessor.revision_ref" in " ".join(verdict["findings"])
 
 
+@pytest.mark.parametrize("hosted", [False, True])
 def test_admit_refuses_on_the_bound_projection_and_emits_no_write_arguments(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    hosted: bool,
 ) -> None:
     """ADR-0064 replaced the unconditional refusal with a grant check. On the bound
     projection, with no operator instruction and planner mode off, every condition that is
-    not met is named, and nothing that could be written is emitted."""
+    not met is named, and nothing that could be written is emitted. The host is fixed here
+    so the verdict does not depend on where the suite runs."""
+    host = strategic_plan.Host(
+        session="11111111-2222-3333-4444-555555555555",
+        hosted=hosted,
+        remote_session="session_01PlannerActsHere00000000" if hosted else "",
+    )
+    monkeypatch.setattr(strategic_plan, "host_binding", lambda: host)
     path = tmp_path / "candidate.json"
     path.write_text(json.dumps(candidate()), "utf-8")
     graph = tmp_path / "graph.json"
@@ -147,13 +158,17 @@ def test_admit_refuses_on_the_bound_projection_and_emits_no_write_arguments(
     assert out["status"] == "REFUSED"
     assert out["authority_effect"] == "none"
     named = {reason.split(":", 1)[0] for reason in out["reasons"]}
-    assert named == {
+    expected = {
         "DIGEST_RULE_UNDECLARED",
+        "STRATEGIC_AUTHORITY_REF_UNRESOLVED",
         "MODE_NOT_ACTIVE",
         "PREDECESSOR_NOT_CURRENT",
         "NO_OPERATOR_INSTRUCTION",
         "RETRIEVAL_KEY_UNDECLARED",
     } - ({"RETRIEVAL_KEY_UNDECLARED"} if _key_is_declared() else set())
+    if hosted:
+        expected.add("INSTRUCTION_EVENT_REQUIRED")
+    assert named == expected
     assert not {"parts", "phase_lock", "write_governed"} & set(out)
 
 

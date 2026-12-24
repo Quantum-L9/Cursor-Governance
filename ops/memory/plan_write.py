@@ -9,7 +9,7 @@ idempotency conventions by import.
 
     python -m ops.memory.plan_write normalise  --file ARTIFACT.json
     python -m ops.memory.plan_write parts      --graph REVISION.json
-    python -m ops.memory.plan_write manifest   --graph REVISION.json --admission ADMISSION.json
+    python -m ops.memory.plan_write manifest   --graph REVISION.json --draft
     python -m ops.memory.plan_write episode    --file EPISODE.json
     python -m ops.memory.plan_write candidate  --file CANDIDATE.json
     python -m ops.memory.plan_write outcome    --file OUTCOME.json
@@ -19,11 +19,14 @@ What this module is and is not:
 
 * A builder. It does no Memory I/O, opens no network connection, constructs no Memory client
   and calls no tool. The command line reads the files it is given and prints JSON.
-* Not an authority. Memory write permission is never Strategic Authority. A part is inert
-  until an admitted manifest names its digest, and a manifest's arguments are emitted for an
-  admission only by ``ops/autonomy/strategic_plan.py admit``, after the operator's own typed
-  instruction for that exact subject. ``MemoryService`` still decides identity, grants,
-  admission and quarantine.
+* Not an authority and not a control. Memory write permission is never Strategic Authority,
+  and neither is this module: anyone can call :func:`manifest_arguments` with any admission
+  block, and anyone with a write grant can store the result. What makes a stored manifest
+  the Plan is decided when it is READ: ``strategic_plan.py retrieve-verify`` reports a
+  revision as ``VERIFIED`` only when the operator instruction its manifest cites resolves
+  and the graph's digest binds its content. The command line here prints a manifest only as
+  a draft, stamped ``DRAFT_NOT_AN_ADMISSION``, for a dry run. ``MemoryService`` still
+  decides identity, grants, admission and quarantine.
 * Not a repairer. A builder accepts an artifact only in normal form: every string and key
   already equal to its :func:`normalise_text`, and a graph's nodes and relations sorted by
   ``ref``. That is a superset of what Memory's pass over the whole content changes, so the
@@ -119,7 +122,12 @@ MIN_LOCK_TTL, MAX_LOCK_TTL, DEFAULT_LOCK_TTL = 60, 86_400, 1_800
 
 MANIFEST_KEY_PREFIX = "strategic-plan:"
 PART_KEY_PREFIX = "strategic-plan-part:"
-DIGEST_RE = re.compile(r"^sha256:[0-9a-f]{64}$")
+DIGEST_RE = re.compile(r"sha256:[0-9a-f]{64}\Z")
+#: A suffix a writer adds to a key Memory answered ``DUPLICATE`` for while holding other
+#: content (someone else wrote that key first). Readers ignore keys, so a salt costs nothing.
+SALT_RE = re.compile(r"[A-Za-z0-9._-]{1,40}\Z")
+#: Every object of a draft manifest carries this stamp, and its write is a ``dry_run``.
+DRAFT_STAMP = "DRAFT_NOT_AN_ADMISSION"
 
 # Mirrors of admission/normalization.py:23-25 and :149. Held to the bound package by
 # tests/ops/memory/test_plan_write.py; a change upstream fails that test, not a write.
@@ -338,12 +346,26 @@ class RetrievalKey:
         }
 
 
+#: The mode contract's names for the record kinds (``plan_access.retrieval_key.tags``) and
+#: the record kind each one is here. ``state_observation`` is declared there and is not a
+#: record of this contract.
+CONTRACT_TAG_KINDS = {
+    "revision_manifest": "manifest",
+    "revision_part": "part",
+    "planning_episode": "episode",
+    "revision_candidate": "candidate",
+    "outcome_evidence": "outcome",
+}
+
+
 def retrieval_key(contract: Any) -> RetrievalKey:
     """The key the planner mode contract declares under ``plan_access.retrieval_key``.
 
-    The key names the namespace and the repository. It may restate the record tags (a
-    ``tags`` mapping or list, or one ``tag``); a restated tag that disagrees with this
-    contract's record model is refused, never adopted.
+    ``{namespace, repository, tag, tags: {revision_manifest, revision_part,
+    planning_episode, revision_candidate, outcome_evidence, ...}}``. The key names the
+    namespace and the repository. ``tag`` and each ``tags`` entry for a record kind of this
+    contract must equal this contract's record tag: a disagreement is refused, never
+    adopted. A kind this contract does not own is left alone.
     """
     access = contract.get("plan_access") if isinstance(contract, dict) else None
     declared = access.get("retrieval_key") if isinstance(access, dict) else None
@@ -356,22 +378,16 @@ def retrieval_key(contract: Any) -> RetrievalKey:
     if not isinstance(namespace, str) or not isinstance(repository, str):
         raise PlanWriteError("plan_access.retrieval_key needs a namespace and a repository")
     tags = declared.get("tags")
-    restated: list[tuple[str | None, Any]] = []
-    if isinstance(tags, dict):
-        restated += [(str(kind), tag) for kind, tag in tags.items()]
-    elif isinstance(tags, list):
-        restated += [(None, tag) for tag in tags]
-    elif tags is not None:
-        raise PlanWriteError("plan_access.retrieval_key.tags is a mapping or a list")
+    if tags is not None and not isinstance(tags, dict):
+        raise PlanWriteError("plan_access.retrieval_key.tags is a mapping of record kind to tag")
+    restated = [(CONTRACT_TAG_KINDS.get(str(name)), tag) for name, tag in (tags or {}).items()]
     if "tag" in declared:
         restated.append(("manifest", declared["tag"]))
     for kind, tag in restated:
-        named = {"revision": "manifest"}.get(kind or "", kind)
-        expected = RECORD_TAGS.get(named) if named else None
-        if (named and tag != expected) or (not named and tag not in RECORD_TAGS.values()):
+        if kind is not None and tag != RECORD_TAGS[kind]:
             raise PlanWriteError(
-                f"plan_access.retrieval_key names tag {tag!r}, which is not this contract's "
-                f"record tag ({expected or ', '.join(sorted(RECORD_TAGS.values()))})"
+                f"plan_access.retrieval_key names tag {tag!r} for the {kind} record, which is "
+                f"not this contract's tag ({RECORD_TAGS[kind]})"
             )
     return RetrievalKey(namespace=namespace, repository=repository)
 
@@ -508,14 +524,28 @@ def split(graph: Any) -> list[dict[str, Any]]:
     return parts
 
 
-def part_key(part: dict[str, Any]) -> str:
-    """``strategic-plan-part:<hex of the part's semantic digest>``."""
-    return PART_KEY_PREFIX + semantic_digest(part).removeprefix("sha256:")
+def _salted(key: str, salt: str | None) -> str:
+    if salt is None:
+        return key
+    if not isinstance(salt, str) or not SALT_RE.match(salt):
+        raise PlanWriteError("a key salt is 1-40 characters of [A-Za-z0-9._-]")
+    return f"{key}:{salt}"
 
 
-def manifest_key(plan_ref: str, revision_ref: str) -> str:
-    """``strategic-plan:<plan_ref>:<revision_ref>``."""
-    return f"{MANIFEST_KEY_PREFIX}{plan_ref}:{revision_ref}"
+def part_key(part: dict[str, Any], salt: str | None = None) -> str:
+    """``strategic-plan-part:<hex of the part's semantic digest>``, optionally salted."""
+    return _salted(PART_KEY_PREFIX + semantic_digest(part).removeprefix("sha256:"), salt)
+
+
+def manifest_key(plan_ref: str, revision_ref: str, salt: str | None = None) -> str:
+    """``strategic-plan:<hex>``, where the hex is the digest of ``[plan_ref, revision_ref]``.
+
+    A digest of the pair, not the two refs joined by a separator: ``("a:b", "c")`` and
+    ``("a", "b:c")`` are different keys. The same revision is the same key, so a retry is
+    one record. A key is an operation identity for the writer; a reader never trusts it.
+    """
+    pair = semantic_digest([plan_ref, revision_ref]).removeprefix("sha256:")
+    return _salted(MANIFEST_KEY_PREFIX + pair, salt)
 
 
 def part_arguments(
@@ -525,6 +555,7 @@ def part_arguments(
     agent_id: str,
     numeric_kinds: Mapping[str, str] | None = None,
     dry_run: bool = False,
+    key_salt: str | None = None,
 ) -> list[dict[str, Any]]:
     """One ``memory.write_agent`` argument object per part of *graph*."""
     return [
@@ -534,7 +565,7 @@ def part_arguments(
             agent_id=agent_id,
             tag=TAG_PART,
             memory_class=CLASS_PART,
-            idempotency_key=part_key(part),
+            idempotency_key=part_key(part, key_salt),
             numeric_kinds=numeric_kinds,
             dry_run=dry_run,
         )
@@ -546,8 +577,11 @@ def require_admission(admission: Any, graph_digest: str) -> dict[str, Any]:
     """*admission* when it is a structurally complete admission block for *graph_digest*.
 
     Complete means: the candidate ref and digest, the proposed-graph digest equal to the
-    revision's ``graph_digest``, and the citation of the operator instruction (host, session,
-    receipt id, time). It says the block is well formed, never that the instruction exists.
+    revision's ``graph_digest``, and the citation of the operator instruction: ``host``,
+    ``session_id``, ``event_ref`` (the hosted session's event uuid of the operator's turn, or
+    null when the host has no such record), ``recorded_at`` and ``instruction_digest`` (the
+    sha256 of the exact typed line). It says the block is well formed. It never says the
+    instruction exists: only a reader that resolves the citation can say that.
     """
     if not isinstance(admission, dict):
         raise PlanWriteError("the admission block is a JSON object")
@@ -567,21 +601,32 @@ def require_admission(admission: Any, graph_digest: str) -> dict[str, Any]:
     if admission["proposed_graph_digest"] != graph_digest:
         raise PlanWriteError("admission.proposed_graph_digest is not this graph's graph_digest")
     instruction = admission["operator_instruction"]
-    fields = {"host", "session_id", "record_ref", "recorded_at"}
+    fields = {"host", "session_id", "event_ref", "recorded_at", "instruction_digest"}
     if not isinstance(instruction, dict) or set(instruction) != fields:
         raise PlanWriteError(
             f"admission.operator_instruction has exactly {', '.join(sorted(fields))}"
         )
-    for field in sorted(fields):
+    for field in ("host", "session_id", "recorded_at"):
         if not isinstance(instruction[field], str) or not instruction[field].strip():
             raise PlanWriteError(f"admission.operator_instruction.{field} is a non-empty string")
+    event_ref = instruction["event_ref"]
+    if event_ref is not None and not (isinstance(event_ref, str) and event_ref.strip()):
+        raise PlanWriteError("admission.operator_instruction.event_ref is an event id or null")
+    digest = instruction["instruction_digest"]
+    if not isinstance(digest, str) or not DIGEST_RE.match(digest):
+        raise PlanWriteError(
+            "admission.operator_instruction.instruction_digest must be sha256:<64 hex>"
+        )
     return admission
 
 
 def manifest_object(graph: Any, admission: Any) -> dict[str, Any]:
     """The ``l9.strategic-plan-revision-manifest/v1`` record for *graph* and *admission*."""
     graph = _require_graph(graph)
-    admission = require_admission(admission, graph["graph_digest"])
+    return _manifest(graph, require_admission(admission, graph["graph_digest"]))
+
+
+def _manifest(graph: dict[str, Any], admission: dict[str, Any]) -> dict[str, Any]:
     parts = [
         {"node_ref": part["node"]["ref"] if part["node"] else None, "digest": semantic_digest(part)}
         for part in split(graph)
@@ -609,14 +654,74 @@ def manifest_arguments(
     lock_ttl_seconds: int = DEFAULT_LOCK_TTL,
     numeric_kinds: Mapping[str, str] | None = None,
     dry_run: bool = False,
+    key_salt: str | None = None,
 ) -> dict[str, dict[str, Any]]:
     """``{"phase_lock": {...}, "write_governed": {...}}`` for one Plan revision manifest.
 
     ``references`` names the predecessor's manifest record when the revision has a
-    predecessor. This function emits arguments for whatever admission block it is given; the
-    grant is verified by ``ops/autonomy/strategic_plan.py admit``, not here.
+    predecessor. This function is not a control: it emits arguments for whatever admission
+    block it is given, and anyone can call it. The command line does not offer it;
+    ``ops/autonomy/strategic_plan.py admit`` calls it after its own checks. What makes a
+    stored manifest the Plan is a reader resolving the citation in that block, never the
+    fact that this function produced the arguments.
     """
     manifest = manifest_object(graph, admission)
+    return _governed(
+        manifest,
+        key=key,
+        agent_id=agent_id,
+        predecessor_record_id=predecessor_record_id,
+        lock_ttl_seconds=lock_ttl_seconds,
+        numeric_kinds=numeric_kinds,
+        dry_run=dry_run,
+        key_salt=key_salt,
+    )
+
+
+def draft_manifest_arguments(
+    graph: Any,
+    *,
+    key: RetrievalKey,
+    agent_id: str,
+    predecessor_record_id: str | None = None,
+    numeric_kinds: Mapping[str, str] | None = None,
+) -> dict[str, Any]:
+    """A draft manifest for a dry run. It is not an admission and cannot become one.
+
+    Every object carries :data:`DRAFT_STAMP`. The record's admission block is the stamp, not
+    a citation, so a reader treats the record as inert even if someone stored it. The write
+    is ``dry_run: true`` and its key is salted ``draft``, so it never occupies the key of
+    the real revision.
+    """
+    manifest = _manifest(_require_graph(graph), {"draft": DRAFT_STAMP})
+    pair = _governed(
+        manifest,
+        key=key,
+        agent_id=agent_id,
+        predecessor_record_id=predecessor_record_id,
+        lock_ttl_seconds=DEFAULT_LOCK_TTL,
+        numeric_kinds=numeric_kinds,
+        dry_run=True,
+        key_salt="draft",
+    )
+    return {
+        "stamp": DRAFT_STAMP,
+        "phase_lock": {"stamp": DRAFT_STAMP, "arguments": pair["phase_lock"]},
+        "write_governed": {"stamp": DRAFT_STAMP, "arguments": pair["write_governed"]},
+    }
+
+
+def _governed(
+    manifest: dict[str, Any],
+    *,
+    key: RetrievalKey,
+    agent_id: str,
+    predecessor_record_id: str | None,
+    lock_ttl_seconds: int,
+    numeric_kinds: Mapping[str, str] | None,
+    dry_run: bool,
+    key_salt: str | None,
+) -> dict[str, dict[str, Any]]:
     has_predecessor = manifest["predecessor_revision_ref"] is not None
     if has_predecessor and not predecessor_record_id:
         raise PlanWriteError(
@@ -626,7 +731,7 @@ def manifest_arguments(
         raise PlanWriteError("a first revision has no predecessor record to reference")
     if not MIN_LOCK_TTL <= int(lock_ttl_seconds) <= MAX_LOCK_TTL:
         raise PlanWriteError(f"lock_ttl_seconds must be {MIN_LOCK_TTL}..{MAX_LOCK_TTL}")
-    idempotency_key = manifest_key(manifest["plan_ref"], manifest["revision_ref"])
+    idempotency_key = manifest_key(manifest["plan_ref"], manifest["revision_ref"], key_salt)
     write = _arguments(
         manifest,
         key=key,
@@ -894,7 +999,11 @@ def main(argv: list[str] | None = None) -> int:
         builders[name].add_argument(flag, dest="file", type=Path, required=True)
         builders[name].add_argument("--mode-contract", type=Path, default=MODE_CONTRACT)
         builders[name].add_argument("--dry-run", action="store_true")
-    builders["manifest"].add_argument("--admission", type=Path, required=True)
+    builders["manifest"].add_argument(
+        "--draft",
+        action="store_true",
+        help=f"required: the only manifest this command prints is stamped {DRAFT_STAMP}",
+    )
     builders["manifest"].add_argument("--predecessor-record-id", default=None)
     back = sub.add_parser("reassemble", help="print the graph a manifest and its parts stand for")
     back.add_argument("--manifest", type=Path, required=True)
@@ -918,12 +1027,18 @@ def main(argv: list[str] | None = None) -> int:
                 _validated("graph", artifact)
                 out = part_arguments(artifact, **common)
             elif args.command == "manifest":
+                if not args.draft:
+                    raise PlanWriteError(
+                        "this command prints only a draft manifest (--draft). The arguments "
+                        "of an admission come from `strategic_plan.py admit`, after the "
+                        "operator's typed instruction"
+                    )
                 _validated("graph", artifact)
-                out = manifest_arguments(
+                out = draft_manifest_arguments(
                     artifact,
-                    _load(args.admission),
+                    key=key,
+                    agent_id=agent_id,
                     predecessor_record_id=args.predecessor_record_id,
-                    **common,
                 )
             elif args.command == "episode":
                 _validated("episode", artifact)
@@ -957,6 +1072,7 @@ __all__ = [
     "candidate_arguments",
     "canonical_json",
     "check_outcome",
+    "draft_manifest_arguments",
     "episode_arguments",
     "load_retrieval_key",
     "main",

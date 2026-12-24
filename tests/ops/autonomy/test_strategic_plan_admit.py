@@ -1,17 +1,22 @@
 """``strategic_plan.py admit``: the operator's typed instruction is the grant (ADR-0064).
 
 Founder decision 2026-12-24: Strategic Authority for the Plan works "like architect and CTO".
-``admit`` prints the Memory admission arguments for one revision only when planner mode is
-ACTIVE in the acting session, the candidate and its proposed graph verify under declared
-rules, the predecessor is current, and the operator typed the instruction for exactly that
-subject. It never writes. On the projection bound today the digest rules are not declared,
-so the real path still refuses; the emission is proven on a test-only projection that carries
-the proposed Foundation rule ids.
+``admit`` prints the Memory admission arguments for one revision only when every condition
+holds, in the host session, and never writes. On the projection bound today the digest rules
+and the authority-ref resolution are not declared, so the real path still refuses; the
+emission is proven on a test-only projection that carries the proposed declarations.
+
+What these tests do not claim. Every check ``admit`` makes is local, and an agent with a
+shell can fabricate local files. The forgery tests below show which fabrications the local
+checks catch, and that a hosted admission still needs the operator's event from the session's
+own record. The check that does not depend on the acting process is the reader's
+(``test_strategic_plan_retrieve.py``).
 """
 
 from __future__ import annotations
 
 import builtins
+import io
 import json
 import os
 import socket
@@ -36,102 +41,148 @@ from ops.memory import plan_write as pw  # noqa: E402
 
 R1_ID = "00000000-0000-4000-8000-000000000001"
 R2_ID = "00000000-0000-4000-8000-000000000002"
+E1 = "e0000000-0000-4000-8000-000000000001"
+E2 = "e0000000-0000-4000-8000-000000000002"
+E3 = "e0000000-0000-4000-8000-000000000003"
 WRITE_SCHEMA = json.loads(
     (REPO / "ops/memory/schemas/l9.strategic-plan-write.v1.schema.json").read_text("utf-8")
 )
 WRITE_VALIDATOR = Draft202012Validator(WRITE_SCHEMA, format_checker=FormatChecker())
 
 
+@pytest.fixture(autouse=True)
+def _hook_writes_the_isolated_store(
+    _isolated_operator_instruction_store: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A test that runs the recorder writes the suite's isolated store, never the account's."""
+    monkeypatch.setattr(omi, "default_store_path", lambda: _isolated_operator_instruction_store)
+
+
 def active(_workspace: Path, _session: str | None) -> dict[str, Any]:
     return {"mode": "ACTIVE"}
-
-
-def retrieval_of(doc: dict[str, Any], schemas: tuple[dict, dict]) -> dict[str, Any]:
-    """The retrieve-verify document for a store that holds exactly revision *doc* (r1)."""
-    out = strategic_plan.retrieve_verify(
-        fx.bundle(fx.stored(doc, manifest_id=R1_ID)),
-        key=fx.KEY,
-        graph_schema=schemas[0],
-        candidate_schema=schemas[1],
-    )
-    assert out["status"] == "VERIFIED", out["reasons"]
-    return out
-
-
-class Case:
-    """One admission attempt: r2 proposed over the admitted r1, everything in order."""
-
-    def __init__(self, tmp_path: Path, schemas: tuple[dict, dict] | None = None) -> None:
-        self.tmp = tmp_path
-        self.schemas = schemas or fx.ruled_schemas()
-        self.r1 = fx.graph("r1")
-        self.r2 = fx.graph("r2", "r1")
-        self.candidate = fx.candidate_for(self.r2, self.r1)
-        self.retrieval: Any = retrieval_of(self.r1, self.schemas)
-        self.kwargs: dict[str, Any] = {
-            "workspace": tmp_path,
-            "session_id": fx.SESSION,
-            "key": fx.KEY,
-            "agent_id": fx.AGENT,
-            "mode_status": active,
-        }
-
-    def grant(self, **kwargs: Any) -> dict[str, Any]:
-        (receipt,) = fx.type_instruction(self.tmp, fx.instruction_line(self.candidate), **kwargs)
-        return receipt
-
-    def admit(self, **over: Any) -> dict[str, Any]:
-        kwargs = {**self.kwargs, "retrieval": self.retrieval, **over}
-        return strategic_plan.admit(
-            self.candidate,
-            self.r2,
-            graph_schema=self.schemas[0],
-            candidate_schema=self.schemas[1],
-            **kwargs,
-        )
 
 
 def codes(result: dict[str, Any]) -> list[str]:
     return [reason.split(":", 1)[0] for reason in result["reasons"]]
 
 
+class Case:
+    """One admission attempt: r2 proposed over the admitted r1, everything in order.
+
+    On a local host r1 was admitted on a local receipt that is still live. On a hosted
+    session r1's manifest cites the operator's event ``E1``, and this admission's is ``E2``.
+    """
+
+    def __init__(
+        self,
+        tmp_path: Path,
+        *,
+        hosted: bool = False,
+        schemas: tuple[dict, dict] | None = None,
+        authority: dict[str, Any] | None = None,
+    ) -> None:
+        self.tmp = tmp_path
+        self.home = tmp_path / "home"
+        self.hosted = hosted
+        self.schemas = schemas or fx.ruled_schemas()
+        self.authority = authority or fx.ruled_authority()
+        self.host = fx.HOSTED_HOST if hosted else fx.LOCAL_HOST
+        self.r1 = fx.graph("r1")
+        self.r2 = fx.graph("r2", "r1")
+        self.candidate = fx.candidate_for(self.r2, self.r1)
+        first = fx.candidate_for(self.r1, None)
+        self.r1_records = fx.stored(self.r1, manifest_id=R1_ID, event_ref=E1 if hosted else None)
+        self.bundle: Any = fx.bundle(self.r1_records)
+        self.predecessor_events = [fx.event_envelope(fx.instruction_line(first), event_uuid=E1)]
+        if not hosted:
+            fx.type_instruction(self.home, fx.instruction_line(first), now=time.time() - 60)
+            self.predecessor_events = []
+        self.event: Any = strategic_plan.OMITTED
+
+    @property
+    def line(self) -> str:
+        return fx.instruction_line(self.candidate)
+
+    def grant(self, **kwargs: Any) -> dict[str, Any]:
+        """The operator types the line: the hook records it, the host transcript carries it,
+        and on a hosted session the event exists in the session's record."""
+        (receipt,) = fx.type_instruction(self.home, self.line, **kwargs)
+        if self.hosted:
+            self.event = fx.event_envelope(self.line, event_uuid=E2)
+        return receipt
+
+    def admit(self, **over: Any) -> dict[str, Any]:
+        kwargs: dict[str, Any] = {
+            "graph_schema": self.schemas[0],
+            "candidate_schema": self.schemas[1],
+            "authority_model": self.authority,
+            "workspace": self.tmp,
+            "predecessor_bundle": self.bundle,
+            "predecessor_events": self.predecessor_events,
+            "instruction_event": self.event,
+            "key": fx.KEY,
+            "agent_id": fx.AGENT,
+            "host": self.host,
+            "mode_status": active,
+            "instruction": fx.local(self.home),
+        }
+        kwargs.update(over)
+        return strategic_plan.admit(self.candidate, self.r2, **kwargs)
+
+
 # --- the emission --------------------------------------------------------------------------
 
 
-def test_a_granted_admission_emits_the_memory_arguments_and_nothing_else(tmp_path: Path) -> None:
-    case = Case(tmp_path)
-    receipt = case.grant()
+def test_a_hosted_admission_cites_the_operators_event(tmp_path: Path) -> None:
+    case = Case(tmp_path, hosted=True)
+    case.grant()
     result = case.admit()
     assert result["status"] == "ADMISSIBLE", result["reasons"]
     assert result["schema"] == "l9.strategic-plan-admission/v1"
+    assert result["evidence"] == "operator_event"
     assert result["subject"] == {
         "plan_ref": fx.PLAN,
         "candidate_digest": case.candidate["candidate_digest"],
         "proposed_graph_digest": case.r2["graph_digest"],
     }
     assert result["authority_effect"] != "none"
-    assert set(result) >= {"parts", "phase_lock", "write_governed", "admission"}
     assert not list(WRITE_VALIDATOR.iter_errors(result["parts"]))
     pair = {"phase_lock": result["phase_lock"], "write_governed": result["write_governed"]}
     assert not list(WRITE_VALIDATOR.iter_errors(pair))
     write = result["write_governed"]
-    assert write["idempotency_key"] == f"strategic-plan:{fx.PLAN}:{fx.PLAN}@r2"
+    assert write["idempotency_key"] == pw.manifest_key(fx.PLAN, f"{fx.PLAN}@r2")
     assert write["references"] == [R1_ID], "the predecessor manifest's record"
     assert "supersedes" not in write
     manifest = json.loads(write["content"])
     assert manifest["admission"] == result["admission"]
     cited = manifest["admission"]["operator_instruction"]
-    assert cited["record_ref"] == receipt["id"]
-    assert (cited["host"], cited["session_id"]) == ("claude-code", fx.SESSION)
+    assert set(cited) == {"host", "session_id", "event_ref", "recorded_at", "instruction_digest"}
+    assert (cited["host"], cited["session_id"], cited["event_ref"]) == (
+        "claude-code",
+        fx.REMOTE,
+        E2,
+    )
+    assert cited["instruction_digest"] == omi.instruction_digest(case.line)
     assert cited["recorded_at"].endswith("Z") and "T" in cited["recorded_at"]
     parts = [json.loads(item["content"]) for item in result["parts"]]
     assert pw.reassemble(manifest, parts) == case.r2
 
 
+def test_a_local_admission_is_stamped_local_receipt_only(tmp_path: Path) -> None:
+    case = Case(tmp_path)
+    case.grant()
+    result = case.admit()
+    assert result["status"] == "ADMISSIBLE", result["reasons"]
+    assert result["evidence"] == "local_receipt_only"
+    cited = result["admission"]["operator_instruction"]
+    assert (cited["session_id"], cited["event_ref"]) == (fx.SESSION, None)
+    assert "only on this machine while the receipt is live" in result["claim"]
+
+
 def test_admit_writes_no_file_starts_no_process_and_opens_no_socket(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    case = Case(tmp_path)
+    case = Case(tmp_path, hosted=True)
     case.grant()
     store = omi.account_store_path()
     before = store.read_bytes()
@@ -146,81 +197,90 @@ def test_admit_writes_no_file_starts_no_process_and_opens_no_socket(
             raise AssertionError(f"admit opened {file} for writing")
         return real_open(file, mode, *args, **kwargs)
 
-    monkeypatch.setattr(builtins, "open", read_only_open)
-    for target, name in (
-        (Path, "write_text"),
-        (Path, "write_bytes"),
-        (Path, "mkdir"),
-        (Path, "unlink"),
-        (os, "replace"),
-        (os, "rename"),
-        (os, "remove"),
-        (subprocess, "run"),
-        (subprocess, "Popen"),
-        (socket, "socket"),
-        (socket, "create_connection"),
-        (omi, "_write_store"),
-    ):
-        monkeypatch.setattr(target, name, forbidden)
-    result = case.admit()
-    monkeypatch.undo()
+    with monkeypatch.context() as patch:
+        patch.setattr(builtins, "open", read_only_open)
+        for target, name in (
+            (Path, "write_text"),
+            (Path, "write_bytes"),
+            (Path, "mkdir"),
+            (Path, "unlink"),
+            (os, "replace"),
+            (os, "rename"),
+            (os, "remove"),
+            (subprocess, "run"),
+            (subprocess, "Popen"),
+            (socket, "socket"),
+            (socket, "create_connection"),
+            (omi, "_write_store"),
+        ):
+            patch.setattr(target, name, forbidden)
+        result = case.admit()
     assert result["status"] == "ADMISSIBLE", result["reasons"]
     assert store.read_bytes() == before, "the receipt is read, never consumed or rewritten"
 
 
-def test_the_emitted_revision_is_retrievable_and_its_admission_verifies(tmp_path: Path) -> None:
-    """What ``admit`` emits, once stored, is what ``retrieve-verify`` returns as the head."""
-    case = Case(tmp_path)
+def test_the_emitted_revision_verifies_and_the_instruction_cannot_be_replayed(
+    tmp_path: Path,
+) -> None:
+    """D-9: after a successful write the store shows the new head, and the same instruction
+    admits nothing again."""
+    case = Case(tmp_path, hosted=True)
     case.grant()
     result = case.admit()
-    records = [
-        *fx.stored(case.r1, manifest_id=R1_ID),
-        *(fx.record(item) for item in result["parts"]),
-        fx.record(result["write_governed"], R2_ID),
-    ]
+    after = fx.bundle(
+        [
+            *case.r1_records,
+            *(fx.record(item) for item in result["parts"]),
+            fx.record(result["write_governed"], R2_ID),
+        ]
+    )
+    events = [*case.predecessor_events, case.event]
     out = strategic_plan.retrieve_verify(
-        fx.bundle(records),
+        after,
         key=fx.KEY,
         graph_schema=case.schemas[0],
         candidate_schema=case.schemas[1],
-        instruction_check=strategic_plan._account_instruction_check,
+        admission_events=events,
     )
     assert out["status"] == "VERIFIED", out["reasons"]
     assert out["revision"] == case.r2
-    assert out["graph_digest_binding"] == "VERIFIED"
-    assert out["admission"]["status"] == "VERIFIED"
+    assert out["admission"]["verified_by"] == "operator_event"
     assert [step["record_id"] for step in out["lineage"]] == [R1_ID, R2_ID]
-    # The same instruction cannot admit the same candidate twice: its base has moved.
-    again = case.admit(retrieval=out)
+    again = case.admit(predecessor_bundle=after, predecessor_events=events)
     assert codes(again) == ["PREDECESSOR_NOT_CURRENT"]
+    assert f"{fx.PLAN}@r2" in again["reasons"][0]
 
 
 # --- the bound projection still refuses --------------------------------------------------
 
 
-def test_on_the_real_projection_admit_refuses_for_want_of_the_digest_rules(
-    tmp_path: Path,
-) -> None:
-    """Every other condition holds; the bound projection declares no digest coverage rule."""
-    real = (fx.REAL_GRAPH, fx.REAL_CANDIDATE)
-    case = Case(tmp_path, real)
+def test_on_the_real_projection_admit_still_refuses(tmp_path: Path) -> None:
+    """Every local condition holds. The bound projection declares no digest coverage rule
+    and nothing a strategic_authority_ref resolves to, so nothing is emitted."""
+    case = Case(tmp_path, hosted=True, schemas=fx.REAL, authority=fx.REAL_AUTHORITY)
     case.grant()
     result = case.admit()
-    assert result["status"] == "REFUSED"
-    assert result["authority_effect"] == "none"
-    assert codes(result) == ["DIGEST_RULE_UNDECLARED", "DIGEST_RULE_UNDECLARED"]
-    assert fx.GRAPH_DIGEST_RULE in result["reasons"][0]
-    assert fx.CANDIDATE_DIGEST_RULE in result["reasons"][1]
+    assert result["status"] == "REFUSED" and result["authority_effect"] == "none"
+    assert set(codes(result)) == {
+        "DIGEST_RULE_UNDECLARED",
+        "STRATEGIC_AUTHORITY_REF_UNRESOLVED",
+        "PREDECESSOR_NOT_CURRENT",
+    }
+    listed = " ".join(result["reasons"])
+    assert fx.GRAPH_DIGEST_RULE in listed and fx.CANDIDATE_DIGEST_RULE in listed
+    assert "GRAPH_DIGEST_UNBOUND" in listed, "the base cannot be verified either"
     assert not {"parts", "phase_lock", "write_governed"} & set(result)
 
 
 def test_the_bound_projection_declares_none_of_the_proposed_rules() -> None:
     """If this fails, Foundation admitted the rules and the projection was rebound: the real
-    path opens, and the two tests around this one must be re-read, not weakened."""
+    path opens, and the tests around this one must be re-read, not weakened."""
     assert fx.GRAPH_DIGEST_RULE not in fx.REAL_GRAPH["semantic_rules"]
     assert fx.CANDIDATE_DIGEST_RULE not in fx.REAL_CANDIDATE["semantic_rules"]
     assert "absent_revision" not in fx.REAL_GRAPH["revision_rules"]
     assert not set(fx.CANDIDATE_RULES) & set(fx.REAL_CANDIDATE["candidate_rules"])
+    assert fx.AUTHORITY_RESOLUTION_KEY not in fx.REAL_AUTHORITY["strategic_authority"]
+    assert strategic_plan.AUTHORITY_REF_RULE in fx.REAL_GRAPH["semantic_rules"]
 
 
 def test_the_rule_ids_in_the_code_are_the_proposed_ones() -> None:
@@ -237,60 +297,37 @@ def test_the_rule_ids_in_the_code_are_the_proposed_ones() -> None:
     ) == fx.CANDIDATE_RULES
     assert strategic_plan.ABSENT_REVISION_KEY == "absent_revision"
     assert pw.semantic_digest(None) == fx.ABSENT["graph_digest"]
+    assert strategic_plan.AUTHORITY_RESOLUTION_KEY == fx.AUTHORITY_RESOLUTION_KEY
+    assert strategic_plan.AUTHORITY_RESOLUTION_OPERATOR_INSTRUCTION == fx.AUTHORITY_RESOLUTION
 
 
-# --- every refusal, one at a time ----------------------------------------------------------
+# --- the session and the mode ----------------------------------------------------------------
 
 
-def test_no_operator_instruction(tmp_path: Path) -> None:
-    result = Case(tmp_path).admit()
-    assert result["status"] == "REFUSED" and codes(result) == ["NO_OPERATOR_INSTRUCTION"]
-
-
-def test_an_instruction_for_another_subject(tmp_path: Path) -> None:
+def test_the_session_is_the_host_session_and_no_other(tmp_path: Path) -> None:
     case = Case(tmp_path)
-    other = fx.candidate_for(fx.graph("r2", "r1", nodes=5), case.r1)
-    fx.type_instruction(tmp_path, fx.instruction_line(other))
-    result = case.admit()
-    assert codes(result) == ["INSTRUCTION_SUBJECT_MISMATCH"]
-    assert "candidate_digest" in result["reasons"][0]
+    case.grant()
+    assert case.admit(session_id=fx.SESSION)["status"] == "ADMISSIBLE"
+    other = case.admit(session_id="99999999-8888-7777-6666-555555555555")
+    assert codes(other) == ["SESSION_NOT_HOST_SESSION"]
+    nohost = strategic_plan.Host(session=None, hosted=False, remote_session="")
+    unresolved = case.admit(host=nohost)
+    assert "SESSION_NOT_HOST_SESSION" in codes(unresolved)
+    assert "NO_OPERATOR_INSTRUCTION" in codes(unresolved)
 
 
-@pytest.mark.parametrize("origin", ["task_notification", None])
-def test_an_instruction_the_operator_did_not_type(tmp_path: Path, origin: str | None) -> None:
-    """Relayed into the session, or carried by a turn the host did not mark as typed."""
-    case = Case(tmp_path)
-    case.grant(origin=origin)
-    assert codes(case.admit()) == ["INSTRUCTION_NOT_OPERATOR_TYPED"]
-
-
-def test_a_pasted_instruction_is_no_instruction(tmp_path: Path) -> None:
-    case = Case(tmp_path)
-    line = fx.instruction_line(case.candidate)
-    pasted = f"<pasted_content id='1'>{line}</pasted_content id='1'>"
-    assert fx.type_instruction(tmp_path, pasted) == []
-    assert codes(case.admit()) == ["NO_OPERATOR_INSTRUCTION"]
-
-
-def test_an_expired_instruction(tmp_path: Path) -> None:
-    case = Case(tmp_path)
-    case.grant(now=time.time() - omi.DEFAULT_TTL_SECONDS - 60)
-    assert codes(case.admit()) == ["INSTRUCTION_EXPIRED"]
-
-
-def test_a_withdrawn_instruction(tmp_path: Path) -> None:
-    case = Case(tmp_path)
-    case.grant(now=time.time() - 5)
-    fx.type_instruction(
-        tmp_path, f"revoke strategic plan admission {case.candidate['candidate_digest']}"
-    )
-    assert codes(case.admit()) == ["INSTRUCTION_REVOKED"]
-
-
-def test_an_instruction_typed_in_another_session(tmp_path: Path) -> None:
-    case = Case(tmp_path)
-    case.grant(session="99999999-8888-7777-6666-555555555555")
-    assert codes(case.admit()) == ["INSTRUCTION_OTHER_SESSION"]
+def test_the_host_binding_comes_from_the_hosts_own_environment(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    for name in ("CURSOR_SESSION_ID", "CLAUDE_SESSION_ID", "CURSOR_CONVERSATION_ID"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", fx.SESSION)
+    monkeypatch.setenv("CLAUDE_CODE_REMOTE", "true")
+    monkeypatch.setenv("CLAUDE_CODE_REMOTE_SESSION_ID", "cse_01PlannerActsHere00000000")
+    assert strategic_plan.host_binding() == fx.HOSTED_HOST
+    monkeypatch.delenv("CLAUDE_CODE_REMOTE")
+    monkeypatch.delenv("CLAUDE_CODE_REMOTE_SESSION_ID")
+    assert strategic_plan.host_binding() == fx.LOCAL_HOST
 
 
 @pytest.mark.parametrize(
@@ -306,9 +343,16 @@ def test_an_instruction_typed_in_another_session(tmp_path: Path) -> None:
 def test_planner_mode_not_active(tmp_path: Path, report: dict[str, Any]) -> None:
     case = Case(tmp_path)
     case.grant()
-    result = case.admit(mode_status=lambda _workspace, _session: report)
+    seen: list[str | None] = []
+
+    def status(_workspace: Path, session: str | None) -> dict[str, Any]:
+        seen.append(session)
+        return report
+
+    result = case.admit(mode_status=status)
     assert codes(result) == ["MODE_NOT_ACTIVE"]
     assert report["mode"] in result["reasons"][0]
+    assert seen == [fx.SESSION], "the mode is evaluated for the host session only"
 
 
 def test_the_real_mode_reader_reports_off_in_a_workspace_that_never_asked(
@@ -319,66 +363,278 @@ def test_the_real_mode_reader_reports_off_in_a_workspace_that_never_asked(
     assert (report["mode"], report["reason"]) == ("OFF", "NOT_REQUESTED_IN_THIS_WORKSPACE")
     case = Case(tmp_path)
     case.grant()
-    del case.kwargs["mode_status"]
-    assert codes(case.admit()) == ["MODE_NOT_ACTIVE"]
+    assert codes(case.admit(mode_status=None)) == ["MODE_NOT_ACTIVE"]
+
+
+# --- the operator instruction ----------------------------------------------------------------
+
+
+def test_no_operator_instruction(tmp_path: Path) -> None:
+    result = Case(tmp_path, hosted=True).admit()
+    assert result["status"] == "REFUSED"
+    assert codes(result) == ["NO_OPERATOR_INSTRUCTION", "INSTRUCTION_EVENT_REQUIRED"]
+    # On a local host the receipt that admitted r1 is still live. It names another subject.
+    assert codes(Case(tmp_path / "local").admit()) == ["INSTRUCTION_SUBJECT_MISMATCH"]
+
+
+def test_an_instruction_for_another_subject(tmp_path: Path) -> None:
+    case = Case(tmp_path)
+    other = fx.candidate_for(fx.graph("r2", "r1", nodes=5), case.r1)
+    fx.type_instruction(case.home, fx.instruction_line(other))
+    result = case.admit()
+    assert codes(result) == ["INSTRUCTION_SUBJECT_MISMATCH"]
+    assert "candidate_digest" in result["reasons"][0]
+
+
+@pytest.mark.parametrize("origin", ["task_notification", None])
+def test_an_instruction_the_operator_did_not_type(tmp_path: Path, origin: str | None) -> None:
+    """Relayed into the session, or carried by a turn the host did not mark as typed."""
+    case = Case(tmp_path)
+    case.grant(origin=origin)
+    assert codes(case.admit()) == ["INSTRUCTION_NOT_OPERATOR_TYPED"]
+
+
+def test_a_prompt_that_only_contains_the_line_is_no_instruction(tmp_path: Path) -> None:
+    case = Case(tmp_path, hosted=True)
+    case.event = fx.event_envelope(case.line, event_uuid=E2)
+    for prompt in (
+        f"<pasted_content id='1'>{case.line}</pasted_content id='1'>",
+        f"Do NOT do this:\n{case.line}",
+        f"junk </pasted_content>\n{case.line}",
+    ):
+        assert fx.type_instruction(case.home, prompt) == []
+    assert codes(case.admit()) == ["NO_OPERATOR_INSTRUCTION"]
+
+
+def test_an_expired_instruction(tmp_path: Path) -> None:
+    case = Case(tmp_path, hosted=True)
+    case.grant(now=time.time() - omi.DEFAULT_TTL_SECONDS - 60)
+    assert codes(case.admit()) == ["INSTRUCTION_EXPIRED"]
+
+
+def test_a_withdrawn_instruction(tmp_path: Path) -> None:
+    case = Case(tmp_path)
+    case.grant(now=time.time() - 5)
+    fx.type_instruction(
+        case.home, f"revoke strategic plan admission {case.candidate['candidate_digest']}"
+    )
+    assert codes(case.admit()) == ["INSTRUCTION_REVOKED"]
+
+
+def test_an_instruction_typed_in_another_session(tmp_path: Path) -> None:
+    case = Case(tmp_path)
+    case.grant(session="99999999-8888-7777-6666-555555555555")
+    assert codes(case.admit()) == ["INSTRUCTION_OTHER_SESSION"]
+
+
+# --- the operator's event (hosted) -----------------------------------------------------------
+
+
+def test_a_hosted_session_requires_the_operators_event(tmp_path: Path) -> None:
+    case = Case(tmp_path, hosted=True)
+    case.grant()
+    result = case.admit(instruction_event=strategic_plan.OMITTED)
+    assert codes(result) == ["INSTRUCTION_EVENT_REQUIRED"]
+
+
+@pytest.mark.parametrize(
+    "mutate",
+    [
+        lambda e: e.update(session_id="session_01SomeOtherSession000000"),
+        lambda e: e["event"]["ccr"]["data"][0]["user"].update(uuid=E3),
+        lambda e: e["event"]["ccr"]["data"][0]["user"]["internal_anthropic_catchall"].update(
+            inbound_origin="send_message"
+        ),
+        lambda e: e["event"]["ccr"]["data"][0]["user"]["internal_anthropic_catchall"].update(
+            text_not_typed=True
+        ),
+        lambda e: e["event"]["ccr"]["data"][0]["user"]["internal_anthropic_catchall"].pop(
+            "client_platform"
+        ),
+        lambda e: e["event"]["ccr"]["data"][0].update(isSynthetic=True),
+        lambda e: e["event"]["ccr"]["data"][0]["user"]["internal_anthropic_catchall"][
+            "message"
+        ].update(content="admit strategic plan x candidate y graph z"),
+        lambda e: e.update(event=None, fetch_error="404"),
+        lambda e: e.update(schema="x/v1"),
+    ],
+)
+def test_an_event_that_is_not_the_operators_line_in_this_session(
+    tmp_path: Path, mutate: Any
+) -> None:
+    case = Case(tmp_path, hosted=True)
+    case.grant()
+    mutate(case.event)
+    assert codes(case.admit()) == ["INSTRUCTION_EVENT_REJECTED"]
+
+
+def test_an_event_that_admits_another_subject(tmp_path: Path) -> None:
+    case = Case(tmp_path, hosted=True)
+    case.grant()
+    other = fx.candidate_for(fx.graph("r2", "r1", nodes=5), case.r1)
+    event = fx.event_envelope(fx.instruction_line(other), event_uuid=E2)
+    result = case.admit(instruction_event=event)
+    assert codes(result) == ["INSTRUCTION_EVENT_REJECTED"]
+    assert "another plan, candidate or graph" in result["reasons"][0]
+
+
+def test_an_event_proves_nothing_on_a_host_with_no_session_record(tmp_path: Path) -> None:
+    case = Case(tmp_path)
+    case.grant()
+    event = fx.event_envelope(case.line, event_uuid=E2)
+    assert codes(case.admit(instruction_event=event)) == ["INSTRUCTION_EVENT_REJECTED"]
+
+
+# --- forgery, with the tripwire out of the way ----------------------------------------------
+
+
+def _run_recorder(monkeypatch: pytest.MonkeyPatch, payload: dict[str, Any]) -> None:
+    """The recorder's own entrypoint, as an agent that got past the gate would run it."""
+    monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(payload)))
+    assert omi.main(["record", "--host", "claude-code"]) == 0
+
+
+def test_the_reviews_forgery_is_refused(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Review finding 1: a JSONL written anywhere, the recorder run by hand with a payload
+    that names it, then ``admit --session-id X``."""
+    case = Case(tmp_path)
+    forged = tmp_path / "anywhere.jsonl"
+    forged.write_text(json.dumps(fx.turn(case.line)) + "\n", "utf-8")
+    payload = {
+        "hook_event_name": "UserPromptSubmit",
+        "session_id": fx.SESSION,
+        "transcript_path": str(forged),
+        "prompt": case.line,
+    }
+    _run_recorder(monkeypatch, payload)
+    assert [e["kind"] for e in omi.load_instructions(omi.account_store_path())].count(
+        omi.KIND_ADMIT_PLAN
+    ) == 2, "the recorder itself cannot tell; r1's receipt and the forged one are stored"
+    result = case.admit()
+    assert codes(result) == ["INSTRUCTION_NOT_OPERATOR_TYPED"]
+    assert "not the host's own transcript" in result["reasons"][0]
+    # A session id of the forger's choosing is not the host session.
+    chosen = "abcdabcd-0000-4000-8000-00000000abcd"
+    _run_recorder(monkeypatch, {**payload, "session_id": chosen})
+    assert "SESSION_NOT_HOST_SESSION" in codes(case.admit(session_id=chosen))
+
+
+def test_a_fully_fabricated_local_record_still_needs_the_event_on_a_hosted_session(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The residual, stated as a test. An agent that writes the turn into the host's own
+    transcript and then runs the recorder passes every LOCAL check: local evidence is a
+    tripwire, not proof. A hosted session still refuses without the operator's event."""
+    case = Case(tmp_path, hosted=True)
+    transcript = fx.host_transcript(case.home)
+    with transcript.open("a", encoding="utf-8") as handle:
+        handle.write(json.dumps(fx.turn(case.line)) + "\n")
+    payload = {
+        "hook_event_name": "UserPromptSubmit",
+        "session_id": fx.SESSION,
+        "transcript_path": str(transcript),
+        "prompt": case.line,
+    }
+    _run_recorder(monkeypatch, payload)
+    local_verdict = fx.local(case.home)(
+        {
+            "plan_ref": fx.PLAN,
+            "candidate_digest": case.candidate["candidate_digest"],
+            "proposed_graph_digest": case.r2["graph_digest"],
+        },
+        fx.SESSION,
+    )
+    assert local_verdict["ok"] is True, "this is the gap the documents state"
+    result = case.admit()
+    assert result["status"] == "REFUSED"
+    assert codes(result) == ["INSTRUCTION_EVENT_REQUIRED"]
+
+
+# --- the predecessor is judged here, from the raw records -----------------------------------
 
 
 def test_a_stale_base(tmp_path: Path) -> None:
-    """The candidate was reasoned over r1; r2 has since been admitted by someone else."""
-    case = Case(tmp_path)
+    """The candidate was reasoned over r1; r2x has since been admitted by someone else."""
+    case = Case(tmp_path, hosted=True)
     case.grant()
-    moved = strategic_plan.retrieve_verify(
-        fx.bundle(
-            [
-                *fx.stored(case.r1, manifest_id=R1_ID),
-                *fx.stored(fx.graph("r2x", "r1"), case.r1, manifest_id=R2_ID, predecessor_id=R1_ID),
-            ]
-        ),
-        key=fx.KEY,
-        graph_schema=case.schemas[0],
-        candidate_schema=case.schemas[1],
+    newer = fx.graph("r2x", "r1")
+    moved = fx.bundle(
+        [
+            *case.r1_records,
+            *fx.stored(newer, case.r1, manifest_id=R2_ID, predecessor_id=R1_ID, event_ref=E3),
+        ]
     )
-    result = case.admit(retrieval=moved)
+    events = [
+        *case.predecessor_events,
+        fx.event_envelope(fx.instruction_line(fx.candidate_for(newer, case.r1)), event_uuid=E3),
+    ]
+    result = case.admit(predecessor_bundle=moved, predecessor_events=events)
     assert codes(result) == ["PREDECESSOR_NOT_CURRENT"]
     assert f"{fx.PLAN}@r2x" in result["reasons"][0]
 
 
-def _retrieval_doc(status: str, **over: Any) -> dict[str, Any]:
-    doc = {
-        "schema": "l9.strategic-plan-retrieval/v1",
-        "status": status,
-        "authority_effect": "none",
+def test_a_newer_claim_that_was_not_checked_blocks_the_admission(tmp_path: Path) -> None:
+    """A manifest naming r1 as predecessor may be a genuine newer revision. Until its cited
+    event is fetched and judged, r1 is not proven current."""
+    case = Case(tmp_path, hosted=True)
+    case.grant()
+    claim = fx.stored(
+        fx.graph("r2x", "r1"), case.r1, manifest_id=R2_ID, predecessor_id=R1_ID, event_ref=E3
+    )
+    with_claim = fx.bundle([*case.r1_records, *claim])
+    result = case.admit(predecessor_bundle=with_claim)
+    assert codes(result) == ["PREDECESSOR_NOT_CURRENT"]
+    assert f"event {E3}" in result["reasons"][0]
+    missing = {
+        "schema": "l9.operator-instruction-event/v1",
+        "session_id": fx.REMOTE,
+        "event_uuid": E3,
+        "event": None,
+        "fetch_error": "404 no such event",
     }
-    doc.update(over)
-    return doc
+    checked = case.admit(
+        predecessor_bundle=with_claim, predecessor_events=[*case.predecessor_events, missing]
+    )
+    assert checked["status"] == "ADMISSIBLE", checked["reasons"]
+
+
+def test_a_base_whose_admission_does_not_verify_is_not_a_base(tmp_path: Path) -> None:
+    """Review finding 2: a fabricated head must never be an accepted base."""
+    case = Case(tmp_path, hosted=True)
+    case.grant()
+    result = case.admit(predecessor_events=[])
+    assert codes(result) == ["PREDECESSOR_NOT_CURRENT"]
+    assert "ADMISSION_UNVERIFIED" in result["reasons"][0]
 
 
 @pytest.mark.parametrize(
-    "retrieval",
+    "bundle",
     [
         strategic_plan.OMITTED,
-        _retrieval_doc("PROVEN_ABSENT"),
-        _retrieval_doc("RETRIEVAL_FAILED"),
-        _retrieval_doc("PLAN_HEAD_AMBIGUOUS"),
-        _retrieval_doc("SERVICE_UNAVAILABLE"),
-        _retrieval_doc("VERIFIED", schema="something/v1"),
-        _retrieval_doc("VERIFIED", authority_effect="admitted"),
+        # Review finding 3: a hand-written verdict is not a Memory read.
+        {
+            "schema": "l9.strategic-plan-retrieval/v1",
+            "status": "VERIFIED",
+            "authority_effect": "none",
+            "plan_ref": fx.PLAN,
+            "revision_ref": f"{fx.PLAN}@r1",
+        },
+        {"schema": "l9.strategic-plan-retrieval/v1", "status": "PROVEN_ABSENT"},
+        fx.bundle([]),
+        fx.bundle([], complete=False),
+        fx.bundle([], outcome="UNAVAILABLE"),
+        fx.bundle([], outcome="DENIED"),
         "VERIFIED",
         None,
     ],
 )
-def test_a_base_that_is_not_proven_current(tmp_path: Path, retrieval: Any) -> None:
+def test_a_base_that_is_not_proven_current_from_raw_records(tmp_path: Path, bundle: Any) -> None:
     case = Case(tmp_path)
     case.grant()
-    assert codes(case.admit(retrieval=retrieval)) == ["PREDECESSOR_NOT_CURRENT"]
+    assert codes(case.admit(predecessor_bundle=bundle)) == ["PREDECESSOR_NOT_CURRENT"]
 
 
-def test_a_retrieval_that_did_not_verify_the_head_digest(tmp_path: Path) -> None:
-    case = Case(tmp_path)
-    case.grant()
-    unverified = retrieval_of(case.r1, (fx.REAL_GRAPH, fx.REAL_CANDIDATE))
-    assert unverified["graph_digest_binding"] == "UNVERIFIED"
-    assert codes(case.admit(retrieval=unverified)) == ["PREDECESSOR_NOT_CURRENT"]
+# --- the declared rules -----------------------------------------------------------------------
 
 
 @pytest.mark.parametrize("missing", ["graph", "candidate"])
@@ -386,12 +642,45 @@ def test_a_digest_rule_that_is_not_declared(tmp_path: Path, missing: str) -> Non
     schemas = fx.ruled_schemas()
     rule = fx.GRAPH_DIGEST_RULE if missing == "graph" else fx.CANDIDATE_DIGEST_RULE
     schemas[0 if missing == "graph" else 1]["semantic_rules"].remove(rule)
-    case = Case(tmp_path, schemas)
-    case.retrieval = retrieval_of(case.r1, fx.ruled_schemas())
+    case = Case(tmp_path, schemas=schemas)
     case.grant()
     result = case.admit()
-    assert codes(result) == ["DIGEST_RULE_UNDECLARED"]
-    assert rule in result["reasons"][0]
+    assert "DIGEST_RULE_UNDECLARED" in codes(result)
+    assert rule in " ".join(result["reasons"])
+    assert set(codes(result)) <= {"DIGEST_RULE_UNDECLARED", "PREDECESSOR_NOT_CURRENT"}
+
+
+def test_the_authority_ref_must_resolve_under_the_bound_rule(tmp_path: Path) -> None:
+    """D-8. The bound authority model names nothing a strategic_authority_ref resolves to."""
+    case = Case(tmp_path, authority=fx.REAL_AUTHORITY)
+    case.grant()
+    result = case.admit()
+    assert codes(result) == ["STRATEGIC_AUTHORITY_REF_UNRESOLVED"]
+    assert strategic_plan.AUTHORITY_REF_RULE in result["reasons"][0]
+    wrong = fx.ruled_authority()
+    wrong["strategic_authority"][fx.AUTHORITY_RESOLUTION_KEY] = "whoever_holds_the_session"
+    case.authority = wrong
+    assert codes(case.admit()) == ["STRATEGIC_AUTHORITY_REF_UNRESOLVED"]
+
+
+def test_candidate_and_graph_must_name_the_same_authority_ref(tmp_path: Path) -> None:
+    case = Case(tmp_path)
+    case.candidate["strategic_authority_ref"] = "grant:someone-else"
+    case.candidate["candidate_digest"] = fx.digest_without(case.candidate, "candidate_digest")
+    case.grant()
+    result = case.admit()
+    assert codes(result) == ["STRATEGIC_AUTHORITY_REF_UNRESOLVED"]
+    assert "different strategic_authority_ref" in result["reasons"][0]
+
+
+def test_the_authority_rule_is_evaluated_only_while_the_projection_binds_it() -> None:
+    graph_schema, _ = fx.ruled_schemas()
+    graph_schema["semantic_rules"].remove(strategic_plan.AUTHORITY_REF_RULE)
+    doc = fx.graph("r1")
+    reasons = strategic_plan.strategic_authority_reasons(
+        fx.candidate_for(doc, None), doc, graph_schema, fx.REAL_AUTHORITY
+    )
+    assert reasons == []
 
 
 def test_a_candidate_whose_digest_does_not_bind_its_content(tmp_path: Path) -> None:
@@ -416,8 +705,11 @@ def test_no_retrieval_key_and_no_identity(tmp_path: Path) -> None:
     case = Case(tmp_path)
     case.grant()
     undeclared = pw.RetrievalKeyUndeclared("RETRIEVAL_KEY_UNDECLARED: no plan_access.retrieval_key")
-    assert codes(case.admit(key=undeclared)) == ["RETRIEVAL_KEY_UNDECLARED"]
-    assert codes(case.admit(key=None)) == ["RETRIEVAL_KEY_UNDECLARED"]
+    assert set(codes(case.admit(key=undeclared))) == {
+        "RETRIEVAL_KEY_UNDECLARED",
+        "PREDECESSOR_NOT_CURRENT",
+    }
+    assert "RETRIEVAL_KEY_UNDECLARED" in codes(case.admit(key=None))
     assert codes(case.admit(agent_id="")) == ["AGENT_IDENTITY_UNRESOLVED"]
 
 
@@ -433,19 +725,22 @@ def test_a_graph_memory_would_not_store_as_submitted(tmp_path: Path) -> None:
 
 
 def test_every_reason_is_reported_together(tmp_path: Path) -> None:
-    real = (fx.REAL_GRAPH, fx.REAL_CANDIDATE)
-    case = Case(tmp_path, real)
+    case = Case(tmp_path, hosted=True, schemas=fx.REAL, authority=fx.REAL_AUTHORITY)
     result = case.admit(
-        retrieval=strategic_plan.OMITTED,
+        predecessor_bundle=strategic_plan.OMITTED,
         mode_status=lambda _w, _s: {"mode": "OFF", "reason": "NOT_REQUESTED_IN_THIS_WORKSPACE"},
         key=None,
         agent_id="",
+        session_id="some-other-session",
     )
     assert set(codes(result)) == {
+        "SESSION_NOT_HOST_SESSION",
         "DIGEST_RULE_UNDECLARED",
+        "STRATEGIC_AUTHORITY_REF_UNRESOLVED",
         "MODE_NOT_ACTIVE",
         "PREDECESSOR_NOT_CURRENT",
         "NO_OPERATOR_INSTRUCTION",
+        "INSTRUCTION_EVENT_REQUIRED",
         "RETRIEVAL_KEY_UNDECLARED",
         "AGENT_IDENTITY_UNRESOLVED",
     }
@@ -453,26 +748,20 @@ def test_every_reason_is_reported_together(tmp_path: Path) -> None:
 
 # --- a first revision (F-1) ------------------------------------------------------------------
 
-ABSENT_RETRIEVAL = {
-    "schema": "l9.strategic-plan-retrieval/v1",
-    "status": "PROVEN_ABSENT",
-    "authority_effect": "none",
-}
 
-
-def first(tmp_path: Path, schemas: tuple[dict, dict]) -> Case:
-    case = Case(tmp_path, fx.ruled_schemas())
-    case.schemas = schemas
+def first(tmp_path: Path, schemas: tuple[dict, dict] | None = None) -> Case:
+    case = Case(tmp_path, hosted=True, schemas=schemas)
     case.r2 = fx.graph("r1")
     case.candidate = fx.candidate_for(case.r2, None)
-    case.retrieval = dict(ABSENT_RETRIEVAL)
+    case.bundle = fx.bundle([])
+    case.predecessor_events = []
     return case
 
 
 def test_a_first_revision_is_admitted_over_the_absent_revision_when_absence_is_proven(
     tmp_path: Path,
 ) -> None:
-    case = first(tmp_path, fx.ruled_schemas())
+    case = first(tmp_path)
     assert case.candidate["predecessor"] == fx.ABSENT
     assert "predecessor_revision_ref" not in case.r2
     case.grant()
@@ -491,25 +780,51 @@ def test_a_first_revision_is_refused_until_the_projection_declares_initializatio
     assert result["status"] == "REFUSED"
     assert "INITIALIZATION_UNDECLARED" in codes(result)
     assert "absent_revision" in " ".join(result["reasons"])
-    real = first(tmp_path, (fx.REAL_GRAPH, fx.REAL_CANDIDATE))
+    real = first(tmp_path, fx.REAL)
     assert "INITIALIZATION_UNDECLARED" in codes(real.admit())
 
 
-def test_a_first_revision_is_refused_once_any_revision_is_admitted(tmp_path: Path) -> None:
-    case = first(tmp_path, fx.ruled_schemas())
+def test_a_competing_second_initial_revision_is_refused(tmp_path: Path) -> None:
+    """D-9: a verified head exists, so the absent revision is not current."""
+    case = first(tmp_path)
     case.grant()
-    existing = retrieval_of(fx.graph("r0"), fx.ruled_schemas())
-    result = case.admit(retrieval=existing)
+    existing = fx.graph("r0")
+    held = fx.bundle(fx.stored(existing, manifest_id=R1_ID, event_ref=E1))
+    events = [
+        fx.event_envelope(fx.instruction_line(fx.candidate_for(existing, None)), event_uuid=E1)
+    ]
+    result = case.admit(predecessor_bundle=held, predecessor_events=events)
     assert codes(result) == ["PREDECESSOR_NOT_CURRENT"]
-    assert "proven absence" in result["reasons"][0]
-    assert codes(case.admit(retrieval=strategic_plan.OMITTED)) == ["PREDECESSOR_NOT_CURRENT"]
-    failed = {**ABSENT_RETRIEVAL, "status": "RETRIEVAL_FAILED"}
-    assert codes(case.admit(retrieval=failed)) == ["PREDECESSOR_NOT_CURRENT"]
+    assert "proven absence" in result["reasons"][0] and "VERIFIED" in result["reasons"][0]
 
 
-def test_the_absent_revision_is_never_a_revision_or_an_ordinary_predecessor(
-    tmp_path: Path,
-) -> None:
+def test_an_empty_listing_under_the_wrong_query_is_not_absence(tmp_path: Path) -> None:
+    """D-9 and review finding 3: EMPTY under an unrelated tag, or no tags, proves nothing."""
+    case = first(tmp_path)
+    case.grant()
+    for tags in (["strategic-plan-part"], ["strategic-planning-episode"], [], None):
+        wrong = fx.bundle([])
+        wrong["query"]["tags"] = tags
+        result = case.admit(predecessor_bundle=wrong)
+        assert codes(result) == ["PREDECESSOR_NOT_CURRENT"], tags
+        assert "RETRIEVAL_FAILED" in result["reasons"][0]
+        assert "QUERY_KEY_MISMATCH" in result["reasons"][0]
+    for bundle in (fx.bundle([], complete=False), strategic_plan.OMITTED):
+        assert codes(case.admit(predecessor_bundle=bundle)) == ["PREDECESSOR_NOT_CURRENT"]
+
+
+def test_an_unverified_claim_under_the_key_is_not_absence_either(tmp_path: Path) -> None:
+    """A manifest anyone wrote is not the Plan, and it is not proof that there is none. A
+    first admission is blocked until the claim is gone: denial of service, named, not silent."""
+    case = first(tmp_path)
+    case.grant()
+    squat = fx.bundle(fx.stored(fx.graph("r0"), manifest_id=R1_ID, event_ref=E3))
+    result = case.admit(predecessor_bundle=squat)
+    assert codes(result) == ["PREDECESSOR_NOT_CURRENT"]
+    assert "ADMISSION_UNVERIFIED" in result["reasons"][0]
+
+
+def test_the_absent_revision_is_never_a_revision_or_an_ordinary_predecessor() -> None:
     graph_schema, candidate_schema = fx.ruled_schemas()
     # A graph may not name the absent revision as its predecessor.
     named = fx.graph("r1")
@@ -545,6 +860,13 @@ def test_the_absent_revision_is_read_from_the_projection_never_assumed() -> None
     assert strategic_plan.initialization_declared(candidate_schema, graph_schema) is False
 
 
+def test_a_digest_with_a_trailing_newline_is_not_a_digest() -> None:
+    """Review nit: ``$`` let a trailing newline through."""
+    assert strategic_plan.DIGEST.match("sha256:" + "a" * 64)
+    assert not strategic_plan.DIGEST.match("sha256:" + "a" * 64 + "\n")
+    assert not pw.DIGEST_RE.match("sha256:" + "a" * 64 + "\n")
+
+
 # --- command line ----------------------------------------------------------------------------
 
 
@@ -554,62 +876,80 @@ def _write(tmp_path: Path, name: str, document: Any) -> str:
     return str(path)
 
 
-def test_cli_refuses_on_the_bound_projection_and_emits_no_write_arguments(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    case = Case(tmp_path, (fx.REAL_GRAPH, fx.REAL_CANDIDATE))
-    case.grant()
+def _argv(case: Case, *extra: str) -> list[str]:
     argv = [
         "admit",
         "--file",
-        _write(tmp_path, "candidate", case.candidate),
+        _write(case.tmp, "candidate", case.candidate),
         "--proposed-graph",
-        _write(tmp_path, "graph", case.r2),
-        "--predecessor-retrieval",
-        _write(tmp_path, "retrieval", case.retrieval),
+        _write(case.tmp, "graph", case.r2),
+        "--predecessor-bundle",
+        _write(case.tmp, "bundle", case.bundle),
         "--workspace",
-        str(tmp_path),
-        "--session-id",
-        fx.SESSION,
+        str(case.tmp),
     ]
-    assert strategic_plan.main(argv) == 1
+    for index, event in enumerate(case.predecessor_events):
+        argv += ["--predecessor-admission-event", _write(case.tmp, f"pred-{index}", event)]
+    if case.event is not strategic_plan.OMITTED:
+        argv += ["--instruction-event", _write(case.tmp, "event", case.event)]
+    return [*argv, *extra]
+
+
+def _wire(case: Case, monkeypatch: pytest.MonkeyPatch, *, ruled: bool) -> None:
+    """Point the command line at this test's host, store and (optionally) ruled projection."""
+    monkeypatch.setattr(strategic_plan, "host_binding", lambda: case.host)
+    monkeypatch.setattr(strategic_plan, "operator_instruction", fx.local(case.home))
+    monkeypatch.setattr(strategic_plan, "_retrieval_key", lambda _path: fx.KEY)
+    monkeypatch.setattr(pw, "resolve_agent_id", lambda: fx.AGENT)
+    if ruled:
+        schemas = {
+            strategic_plan.GRAPH_SCHEMA: case.schemas[0],
+            strategic_plan.CANDIDATE_SCHEMA: case.schemas[1],
+        }
+        monkeypatch.setattr(strategic_plan, "load_schema", lambda name: schemas[name])
+        monkeypatch.setattr(strategic_plan, "load_payload", lambda _name: case.authority)
+        monkeypatch.setattr(strategic_plan, "planner_mode_status", active)
+
+
+def test_cli_refuses_on_the_bound_projection_and_emits_no_write_arguments(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    case = Case(tmp_path, hosted=True, schemas=fx.REAL, authority=fx.REAL_AUTHORITY)
+    case.grant()
+    _wire(case, monkeypatch, ruled=False)
+    assert strategic_plan.main(_argv(case)) == 1
     out = json.loads(capsys.readouterr().out)
     assert out["status"] == "REFUSED" and out["authority_effect"] == "none"
-    assert "DIGEST_RULE_UNDECLARED" in codes(out)
-    assert "MODE_NOT_ACTIVE" in codes(out)
+    assert set(codes(out)) == {
+        "DIGEST_RULE_UNDECLARED",
+        "STRATEGIC_AUTHORITY_REF_UNRESOLVED",
+        "MODE_NOT_ACTIVE",
+        "PREDECESSOR_NOT_CURRENT",
+    }
     assert not {"parts", "phase_lock", "write_governed"} & set(out)
 
 
 def test_cli_emits_when_every_condition_holds(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    case = Case(tmp_path)
+    case = Case(tmp_path, hosted=True)
     case.grant()
-    schemas = {
-        strategic_plan.GRAPH_SCHEMA: case.schemas[0],
-        strategic_plan.CANDIDATE_SCHEMA: case.schemas[1],
-    }
-    monkeypatch.setattr(strategic_plan, "load_schema", lambda name: schemas[name])
-    monkeypatch.setattr(strategic_plan, "planner_mode_status", active)
-    monkeypatch.setattr(strategic_plan, "_retrieval_key", lambda _path: fx.KEY)
-    monkeypatch.setattr(pw, "resolve_agent_id", lambda: fx.AGENT)
-    argv = [
-        "admit",
-        "--file",
-        _write(tmp_path, "candidate", case.candidate),
-        "--proposed-graph",
-        _write(tmp_path, "graph", case.r2),
-        "--predecessor-retrieval",
-        _write(tmp_path, "retrieval", case.retrieval),
-        "--workspace",
-        str(tmp_path),
-        "--session-id",
-        fx.SESSION,
-    ]
-    assert strategic_plan.main(argv) == 0
+    _wire(case, monkeypatch, ruled=True)
+    assert strategic_plan.main(_argv(case)) == 0
     out = json.loads(capsys.readouterr().out)
-    assert out["status"] == "ADMISSIBLE"
+    assert out["status"] == "ADMISSIBLE" and out["evidence"] == "operator_event"
     assert out["write_governed"]["references"] == [R1_ID]
+    assert strategic_plan.main(_argv(case, "--session-id", "another-session")) == 1
+    assert codes(json.loads(capsys.readouterr().out)) == ["SESSION_NOT_HOST_SESSION"]
+
+
+def test_cli_accepts_no_verdict_file_and_no_unknown_session(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    case = Case(tmp_path)
+    with pytest.raises(SystemExit):
+        strategic_plan.main([*_argv(case), "--predecessor-retrieval", "verdict.json"])
+    capsys.readouterr()
 
 
 def test_cli_without_a_proposed_graph_is_refused_not_an_argument_error(

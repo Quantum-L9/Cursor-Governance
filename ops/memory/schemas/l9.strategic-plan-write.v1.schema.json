@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/Quantum-L9/Cursor-Governance/ops/memory/schemas/l9.strategic-plan-write.v1.schema.json",
   "title": "L9 Strategic Plan memory write arguments (l9.strategic-plan-write.v1)",
-  "description": "The ARGUMENT objects ops/memory/plan_write.py emits for the Memory tools: one memory.write_agent argument object (a Plan part, a planning episode, a revision candidate or an outcome-evidence record), a list of part argument objects (the parts of one revision), or the pair {phase_lock, write_governed} for one Plan revision manifest. The content of every record is the canonical JSON string of one object, already in the form Memory stores, so the stored content and its original_digest equal what was submitted. Memory write permission is never Strategic Authority: a part is inert until an admitted manifest names its digest, and the manifest pair is emitted for an admission only by ops/autonomy/strategic_plan.py admit, on the operator's own typed instruction for that exact subject. Enforced by ops/memory/plan_write.py, which this schema mirrors (tests/ops/memory/test_plan_write.py). Contract: ops/memory/PLAN_WRITE_CONTRACT.md.",
+  "description": "The ARGUMENT objects ops/memory/plan_write.py emits for the Memory tools: one memory.write_agent argument object (a Plan part, a planning episode, a revision candidate or an outcome-evidence record), a list of part argument objects (the parts of one revision), or the pair {phase_lock, write_governed} for one Plan revision manifest. The content of every record is the canonical JSON string of one object, already in the form Memory stores, so the stored content and its original_digest equal what was submitted. Memory write permission is never Strategic Authority: a part is inert until a manifest names its digest, and a stored manifest is the Plan only for a reader that resolves the operator instruction it cites (ops/autonomy/strategic_plan.py retrieve-verify). This schema says what the arguments look like; it is not a control, and conforming to it proves nothing about admission. Enforced by ops/memory/plan_write.py, which this schema mirrors (tests/ops/memory/test_plan_write.py). Contract: ops/memory/PLAN_WRITE_CONTRACT.md.",
   "anyOf": [
     { "$ref": "#/$defs/write_agent_arguments" },
     {
@@ -82,7 +82,9 @@
       "properties": {
         "memory_class": { "const": "meta" },
         "tags": { "prefixItems": [true, { "const": "strategic-plan-part" }] },
-        "idempotency_key": { "pattern": "^strategic-plan-part:[0-9a-f]{64}$" }
+        "idempotency_key": {
+          "pattern": "^strategic-plan-part:[0-9a-f]{64}(:[A-Za-z0-9._-]{1,40})?$"
+        }
       },
       "propertyNames": {
         "enum": [
@@ -96,7 +98,7 @@
           "dry_run"
         ]
       },
-      "description": "memory.write_agent arguments for one l9.strategic-plan-part/v1 record. The key is the part's semantic digest, so the same part is one record."
+      "description": "memory.write_agent arguments for one l9.strategic-plan-part/v1 record. The key is the part's semantic digest, optionally salted, so the same part is one record. A reader selects a part by the digest of its content, never by this key."
     },
     "episode_arguments": {
       "allOf": [{ "$ref": "#/$defs/record" }],
@@ -175,7 +177,7 @@
       "properties": {
         "memory_class": { "const": "decision" },
         "tags": { "prefixItems": [true, { "const": "strategic-plan-revision" }] },
-        "idempotency_key": { "pattern": "^strategic-plan:.+:.+$" }
+        "idempotency_key": { "pattern": "^strategic-plan:[0-9a-f]{64}(:[A-Za-z0-9._-]{1,40})?$" }
       },
       "propertyNames": {
         "enum": [
@@ -191,7 +193,7 @@
           "dry_run"
         ]
       },
-      "description": "memory.write_governed arguments for one l9.strategic-plan-revision-manifest/v1 record. The key is strategic-plan:<plan_ref>:<revision_ref>; task_signature equals it; references names the predecessor manifest's record when the revision has a predecessor. supersedes is never sent: no agent door holds the MAINTAIN grant it needs."
+      "description": "memory.write_governed arguments for one l9.strategic-plan-revision-manifest/v1 record. The key is strategic-plan:<hex of the digest of [plan_ref, revision_ref]>, optionally salted, so two different (plan, revision) pairs never share a key; task_signature equals it; references names the predecessor manifest's record when the revision has a predecessor. supersedes is never sent: no agent door holds the MAINTAIN grant it needs."
     },
     "phase_lock_arguments": {
       "type": "object",
