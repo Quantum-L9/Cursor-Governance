@@ -11,11 +11,15 @@ Current law is strategic-planner-value@2 (.github v3.55.0, ADR-046). The V1 prof
 ``HISTORICAL_BINDING_VERIFIED``, never the current-law ``CANONICAL_BINDING_VERIFIED``. A
 blocked current verification never falls back to V1.
 
-A V2 request also names the producer's ``bundle.lock.json``. The verifier requires it to
-describe the exact files under verification and to carry the admission lock's compiler
-revision, authority revision and profile digests. That revision is whatever the producer run
-recorded (``revision_basis``, reported back): equality with the lock is not an attestation that
-the canonical compiler at that revision produced the bytes.
+A V2 request also names the producer's ``bundle.lock.json``. The lock and every artifact and
+receipt the request names must be byte-identical to the bundle this repository commits
+(``generated/governance/strategic_planner_value/``); a lock or artifact from anywhere else is
+accepted only when it is those same bytes, and a checkout without the committed bundle is
+blocked. The committed lock must carry the admission lock's compiler revision, authority
+revision and profile digests and the producer repository this repository declares. The reported
+``revision_basis`` is read from the committed lock only: it is whatever the producer run
+recorded, and equality between records is not an attestation that the canonical compiler at that
+revision produced the bytes.
 
 Exit codes: 0 verified (the report names the generation), 2 ``CANONICAL_BINDING_BLOCKED``.
 """
@@ -42,7 +46,14 @@ GENERATIONS: dict[str, dict[str, object]] = {
         # must name the producer's bundle lock.
         "lock_sha_fields": ("producer_compiler_revision",),
         "lock_digest_fields": ("projection_profile_digest",),
+        "lock_limitations": True,
+        # The exact status values a lock of this generation may carry and still verify.
+        "lock_statuses": (
+            "admitted_source_digests_from_unattested_producer_run_not_consumer_binding",
+        ),
         "bundle_lock": True,
+        # The bundle this repository commits; the only bytes a current request may name.
+        "committed_bundle": "generated/governance/strategic_planner_value",
     },
     "v1": {
         "profile": "l9.projection/strategic-planner-value@1",
@@ -54,7 +65,12 @@ GENERATIONS: dict[str, dict[str, object]] = {
         "lock_rel": "references/strategic-value-admission-lock.json",
         "lock_sha_fields": (),
         "lock_digest_fields": (),
+        "lock_limitations": False,
+        "lock_statuses": (
+            "admitted_source_digests_from_public_postmerge_replay_not_consumer_binding",
+        ),
         "bundle_lock": False,
+        "committed_bundle": None,
     },
 }
 # The one switch: exactly this generation is current law, every other is historical replay.
@@ -74,7 +90,13 @@ REPO = "Quantum-L9/.github"
 MANIFEST_SCHEMA = str(GENERATIONS[CURRENT_GENERATION]["manifest_schema"])
 LOCK_REL = str(GENERATIONS[CURRENT_GENERATION]["lock_rel"])
 BUNDLE_LOCK_SCHEMA = "l9.projection-bundle/v1"
+BUNDLE_LOCK_NAME = "bundle.lock.json"
 PRODUCER = "l9-semantic-compiler"
+# The producer this repository declares (tools/authority/produce_projection_bundle.py
+# PRODUCER_REPOSITORY); tests/ops/autonomy/test_strategic_planner_value_binding.py holds the two
+# equal.
+PRODUCER_REPOSITORY = "Quantum-L9/l9-semantic-compiler-engine"
+REPOSITORY_ROOT = Path(__file__).resolve().parents[3]
 VERIFIED_CURRENT = "CANONICAL_BINDING_VERIFIED"
 VERIFIED_HISTORICAL = "HISTORICAL_BINDING_VERIFIED"
 SYNTHETIC = "SYNTHETIC_ADAPTER_TEST_ONLY"
@@ -133,11 +155,21 @@ def _checked_lock(lock: dict, spec: dict[str, object]) -> dict:
         and lock.get("composition_profile") == spec["composition"],
         "ADMISSION_LOCK_PROFILE_MISMATCH",
     )
-    # A lock that does not say where its producer digests come from, or says they are still
-    # pending, is not a lock: it blocks rather than verifying anything.
+    # Only an exact, known status verifies. A lock that does not say where its producer digests
+    # come from, says they are pending, or says anything this generation does not list (revoked,
+    # a failed rung, a variant spelling) is not a lock: it blocks rather than verifying anything.
     status = lock.get("status")
     need(isinstance(status, str) and bool(status.strip()), "ADMISSION_LOCK_STATUS_MISSING")
     need(not str(status).startswith("pending"), "ADMISSION_LOCK_PRODUCER_DIGESTS_UNRECORDED")
+    need(status in _names(spec["lock_statuses"]), f"ADMISSION_LOCK_STATUS_NOT_ACCEPTED: {status}")
+    if spec["lock_limitations"]:
+        limitations = lock.get("limitations")
+        need(
+            isinstance(limitations, list)
+            and bool(limitations)
+            and all(isinstance(item, str) and item.strip() for item in limitations),
+            "ADMISSION_LOCK_LIMITATIONS_MISSING",
+        )
     need(
         frozenset(lock.get("new_global_invariants", [])) == ADMITTED_INVARIANTS,
         "ADMISSION_LOCK_EXPECTS_NONADMITTED_SV_LAWS",
@@ -187,22 +219,50 @@ def _bytes_digest(path: Path) -> str:
 
 
 def check_bundle_lock(
-    manifest: dict, manifest_path: Path, lock: dict, spec: dict[str, object], entries: dict
+    manifest: dict,
+    manifest_path: Path,
+    lock: dict,
+    spec: dict[str, object],
+    entries: dict,
+    bundle_root: Path | None = None,
 ) -> dict:
-    """The producer's bundle lock describes exactly the files under verification.
+    """The request names the bundle this repository commits, byte for byte, or it is blocked.
 
-    Binds the admission lock's compiler revision, authority revision and profile digests to the
-    artifact bytes the request names. It proves agreement between two records, not that the
-    named compiler produced the bytes: the returned ``revision_basis`` says what the producer
-    run itself recorded.
+    Every fact is read from the committed ``bundle.lock.json``; the lock and files the request
+    names only have to be those same bytes. It proves agreement between the committed bundle,
+    the admission lock and the request, not that the named compiler produced the bytes: the
+    returned ``revision_basis`` is what the committed producer run recorded about itself.
     """
+    try:
+        return _checked_bundle_lock(manifest, manifest_path, lock, spec, entries, bundle_root)
+    except BindingBlocked:
+        raise
+    except (AttributeError, KeyError, TypeError, ValueError) as e:
+        raise BindingBlocked(f"BUNDLE_LOCK_MALFORMED: {type(e).__name__}: {e}") from e
+
+
+def _checked_bundle_lock(
+    manifest: dict,
+    manifest_path: Path,
+    lock: dict,
+    spec: dict[str, object],
+    entries: dict,
+    bundle_root: Path | None,
+) -> dict:
     rel = manifest.get("bundle_lock_path")
     need(
         isinstance(rel, str) and bool(rel.strip()) and not str(rel).startswith("REPLACE"),
         "MISSING_BUNDLE_LOCK_PATH",
     )
     base = manifest_path.parent
-    bundle = parse_json((base / str(rel)).resolve())
+    committed = bundle_root or REPOSITORY_ROOT / str(spec["committed_bundle"])
+    committed_lock = committed / BUNDLE_LOCK_NAME
+    need(committed_lock.is_file(), f"COMMITTED_BUNDLE_ABSENT: {committed_lock}")
+    need(
+        _bytes_digest((base / str(rel)).resolve()) == _bytes_digest(committed_lock),
+        "BUNDLE_LOCK_NOT_THE_COMMITTED_LOCK",
+    )
+    bundle = parse_json(committed_lock)
     need(bundle.get("schema") == BUNDLE_LOCK_SCHEMA, "BUNDLE_LOCK_SCHEMA_MISMATCH")
     need(
         bundle.get("authority") == {"repository": REPO, "revision": lock["admission_revision"]},
@@ -222,43 +282,74 @@ def check_bundle_lock(
     if not (isinstance(producer, dict) and producer.get("compiler") == PRODUCER):
         raise BindingBlocked("BUNDLE_LOCK_UNEXPECTED_PRODUCER")
     need(
+        producer.get("repository") == PRODUCER_REPOSITORY,
+        "BUNDLE_LOCK_PRODUCER_REPOSITORY_MISMATCH",
+    )
+    need(
         producer.get("revision") == lock["producer_compiler_revision"],
         "BUNDLE_LOCK_COMPILER_REVISION_DIFFERS_FROM_ADMISSION_LOCK",
     )
     components = bundle.get("components")
     if not (isinstance(components, list) and all(isinstance(c, dict) for c in components)):
         raise BindingBlocked("BUNDLE_LOCK_COMPONENTS_MALFORMED")
-    by_class = {c.get("source_class"): c for c in components}
+    classes = [c.get("source_class") for c in components]
     need(
-        len(components) == len(SOURCE_CLASSES) and set(by_class) == SOURCE_CLASSES,
+        all(isinstance(cls, str) for cls in classes)
+        and len(classes) == len(SOURCE_CLASSES)
+        and set(classes) == SOURCE_CLASSES,
         "BUNDLE_LOCK_COMPONENT_COVERAGE",
     )
+    by_class = dict(zip(classes, components))
     for cls in sorted(SOURCE_CLASSES):
         component = by_class[cls]
         need(
             component.get("projection_digest") == lock["producer_projection_digests"][cls],
             f"{cls}: BUNDLE_LOCK_PROJECTION_DIGEST_MISMATCH",
         )
-        need(
-            component.get("sha256")
-            == _bytes_digest((base / entries[cls]["artifact_path"]).resolve()),
-            f"{cls}: BUNDLE_LOCK_ARTIFACT_BYTES_MISMATCH",
+        _same_committed_bytes(
+            committed,
+            component,
+            cls,
+            artifact=(base / entries[cls]["artifact_path"]).resolve(),
+            receipt=(base / entries[cls]["receipt_path"]).resolve(),
         )
     composed = bundle.get("composed")
     if not isinstance(composed, dict):
         raise BindingBlocked("BUNDLE_LOCK_COMPOSED_MISSING")
     need(
-        composed.get("composition_digest") == lock["producer_composition_digest"]
-        and composed.get("sha256")
-        == _bytes_digest((base / manifest["composition_artifact_path"]).resolve()),
+        composed.get("composition_digest") == lock["producer_composition_digest"],
         "BUNDLE_LOCK_COMPOSED_MISMATCH",
+    )
+    _same_committed_bytes(
+        committed,
+        composed,
+        "composition",
+        artifact=(base / manifest["composition_artifact_path"]).resolve(),
+        receipt=(base / manifest["composition_receipt_path"]).resolve(),
     )
     return {
         "compiler": PRODUCER,
+        "repository": PRODUCER_REPOSITORY,
         "revision": producer["revision"],
         "version": producer.get("version"),
         "revision_basis": producer.get("revision_basis"),
     }
+
+
+def _same_committed_bytes(
+    committed: Path, entry: dict, role: str, *, artifact: Path, receipt: Path
+) -> None:
+    """The committed file is the bytes its lock records, and the request names those bytes."""
+    path, receipt_path = entry.get("path"), entry.get("receipt")
+    if not (isinstance(path, str) and path and isinstance(receipt_path, str) and receipt_path):
+        raise BindingBlocked(f"{role}: BUNDLE_LOCK_ENTRY_PATHS_MISSING")
+    recorded = _bytes_digest(committed / path)
+    need(entry.get("sha256") == recorded, f"{role}: COMMITTED_BUNDLE_BYTES_MISMATCH")
+    need(_bytes_digest(artifact) == recorded, f"{role}: ARTIFACT_NOT_THE_COMMITTED_BYTES")
+    need(
+        _bytes_digest(receipt) == _bytes_digest(committed / receipt_path),
+        f"{role}: RECEIPT_NOT_THE_COMMITTED_BYTES",
+    )
 
 
 def source_set(manifest: dict, manifest_schema: str = MANIFEST_SCHEMA) -> dict[str, dict]:
@@ -356,8 +447,12 @@ def verify_binding(
     engine=None,
     lock_path: Path | None = None,
     generation: str = CURRENT_GENERATION,
+    bundle_root: Path | None = None,
 ) -> dict:
     """Only the compiler engine can grant canonical replay; synthetic engines are not proof.
+
+    ``bundle_root`` replaces the committed bundle directory and, like ``engine`` and
+    ``lock_path``, exists for the synthetic tests only; the command line never sets it.
 
     ``generation`` selects the admitted profile pair. Only the current generation is current
     law; any other is historical replay, and a blocked current run never retries it.
@@ -373,7 +468,9 @@ def verify_binding(
     )
     entries = source_set(m, str(spec["manifest_schema"]))
     producer = (
-        check_bundle_lock(m, manifest_path, lock, spec, entries) if spec["bundle_lock"] else None
+        check_bundle_lock(m, manifest_path, lock, spec, entries, bundle_root)
+        if spec["bundle_lock"]
+        else None
     )
     canon_cls, verify_projection, verify_receipt, verify_composition, verify_composed_receipt = (
         engine or _load_compiler()
@@ -508,7 +605,10 @@ def verify_binding(
             f"CANONICAL_ENGINE_REFUTED_OR_COULD_NOT_VERIFY: {type(e).__name__}: {e}"
         ) from e
     report = {
-        "status": verdict_token(spec, synthetic=engine is not None),
+        # A run that used any test hook is never reported as a canonical or historical verdict.
+        "status": verdict_token(
+            spec, synthetic=not (engine is None and lock_path is None and bundle_root is None)
+        ),
         "repository": REPO,
         "generation": generation,
         "law_status": spec["law_status"],

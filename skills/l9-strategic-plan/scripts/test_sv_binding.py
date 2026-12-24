@@ -4,7 +4,9 @@ import contextlib
 import hashlib
 import io
 import json
+import shutil
 import tempfile
+import types
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -177,6 +179,7 @@ class BindingTests(unittest.TestCase):
             "authority": {"repository": REPO, "revision": self.lock["admission_revision"]},
             "producer": {
                 "compiler": "l9-semantic-compiler",
+                "repository": _binding.PRODUCER_REPOSITORY,
                 "revision": self.lock["producer_compiler_revision"],
                 "revision_basis": "caller_asserted",
                 "version": "0.0.0",
@@ -196,12 +199,16 @@ class BindingTests(unittest.TestCase):
                         "projection_digest"
                     ],
                     "sha256": digest(f"{cls}.json"),
+                    "path": f"{cls}.json",
+                    "receipt": f"{cls}.receipt.json",
                 }
                 for cls in sorted(SOURCE_CLASSES)
             ],
             "composed": {
                 "composition_digest": composed["composition_digest"],
                 "sha256": digest("composed.json"),
+                "path": "composed.json",
+                "receipt": "composed.receipt.json",
             },
         }
 
@@ -223,14 +230,20 @@ class BindingTests(unittest.TestCase):
         self.manifest_path = self.root / "manifest.json"
         self.manifest_path.write_text(json.dumps(self.manifest))
 
-    def run_fake(self):
-        return verify_binding(
-            self.root,
-            self.manifest_path,
-            engine=self.engine,
-            lock_path=self.lock_path,
-            generation=self.GENERATION,
-        )
+    def hooks(self, **overrides):
+        """The test hooks of one synthetic run. For a generation with a bundle lock the
+        fixture directory itself stands in for the committed bundle."""
+        hooks = {
+            "engine": self.engine,
+            "lock_path": self.lock_path,
+            "generation": self.GENERATION,
+            "bundle_root": self.root if self.spec["bundle_lock"] else None,
+        }
+        hooks.update(overrides)
+        return hooks
+
+    def run_fake(self, **overrides):
+        return verify_binding(self.root, self.manifest_path, **self.hooks(**overrides))
 
     def test_lock_matches_admitted_not_retired_laws(self):
         self.assertEqual(set(self.lock["new_global_invariants"]), {"L9-SV-001", "L9-SV-002"})
@@ -330,12 +343,7 @@ class BindingTests(unittest.TestCase):
 
     def test_release_without_artifacts_is_blocked(self):
         with self.assertRaisesRegex(BindingBlocked, "CANONICAL_COMPILER_UNAVAILABLE"):
-            verify_binding(
-                self.root,
-                self.manifest_path,
-                lock_path=self.lock_path,
-                generation=self.GENERATION,
-            )
+            self.run_fake(engine=None)
 
     def broken_lock(self, mutate):
         shipped = Path(_binding.__file__).resolve().parents[1] / self.spec["lock_rel"]
@@ -350,13 +358,7 @@ class BindingTests(unittest.TestCase):
         with self.assertRaisesRegex(BindingBlocked, "FIELD_MISSING: admission_revision"):
             read_lock(path, self.GENERATION)
         with self.assertRaisesRegex(BindingBlocked, "FIELD_MISSING: admission_revision"):
-            verify_binding(
-                self.root,
-                self.manifest_path,
-                engine=self.engine,
-                lock_path=path,
-                generation=self.GENERATION,
-            )
+            self.run_fake(lock_path=path)
 
     def test_every_lock_field_the_verifier_reads_is_required(self):
         required = [
@@ -395,21 +397,62 @@ class BindingTests(unittest.TestCase):
             with self.assertRaisesRegex(BindingBlocked, "ADMISSION_LOCK_STATUS_MISSING"):
                 read_lock(self.broken_lock(mutate), self.GENERATION)
 
-    def test_a_real_engine_verdict_names_the_law_status_in_its_token(self):
-        """The loader is replaced by the synthetic engine to reach the non-synthetic branch:
-        this pins the token choice only and is no canonical replay."""
+    def test_lock_status_must_be_an_exact_accepted_value(self):
+        """Only this generation's listed status verifies; every other value blocks."""
+        accepted = self.lock["status"]
+        other = next(g for g in GENERATIONS if g != self.GENERATION)
+        refused = [
+            "revoked",
+            "downstream_rung_failed",
+            "PENDING",
+            "Pending_review",
+            " " + accepted,
+            accepted + " ",
+            accepted.upper(),
+            accepted + "_revoked",
+            "some_status_nobody_listed",
+            GENERATIONS[other]["lock_statuses"][0],
+        ]
+        for value in refused:
+            with self.subTest(status=value):
+                path = self.broken_lock(lambda lock, v=value: lock.update(status=v))
+                with self.assertRaises(BindingBlocked) as blocked:
+                    read_lock(path, self.GENERATION)
+                self.assertEqual(
+                    str(blocked.exception), f"ADMISSION_LOCK_STATUS_NOT_ACCEPTED: {value}"
+                )
+        for value in ("pending", "pending_qualified_producer_run"):
+            with self.subTest(status=value):
+                path = self.broken_lock(lambda lock, v=value: lock.update(status=v))
+                with self.assertRaisesRegex(BindingBlocked, "PRODUCER_DIGESTS_UNRECORDED"):
+                    read_lock(path, self.GENERATION)
+        self.assertEqual(self.spec["lock_statuses"], (accepted,))
+
+    def test_a_run_through_a_lock_or_bundle_hook_is_never_a_canonical_verdict(self):
+        """The compiler loader is replaced by the synthetic engine, so no ``engine`` hook is
+        passed. A run that still names its own lock or bundle root (the V2 fixture) reports
+        SYNTHETIC_ADAPTER_TEST_ONLY. The V1 fixture uses neither, so it reaches the token
+        choice: historical, never the current-law token. Neither is a canonical replay."""
         original = _binding._load_compiler
         _binding._load_compiler = lambda: self.engine
         self.addCleanup(setattr, _binding, "_load_compiler", original)
-        report = verify_binding(
-            self.root, self.manifest_path, lock_path=self.lock_path, generation=self.GENERATION
+        hooks = self.hooks(engine=None)
+        hooked = hooks["lock_path"] is not None or hooks["bundle_root"] is not None
+        report = self.run_fake(engine=None)
+        expected = (
+            "SYNTHETIC_ADAPTER_TEST_ONLY"
+            if hooked
+            else {
+                "current": "CANONICAL_BINDING_VERIFIED",
+                "historical_replay_only": "HISTORICAL_BINDING_VERIFIED",
+            }[self.spec["law_status"]]
         )
-        expected = {
-            "current": "CANONICAL_BINDING_VERIFIED",
-            "historical_replay_only": "HISTORICAL_BINDING_VERIFIED",
-        }[self.spec["law_status"]]
         self.assertEqual(report["status"], expected)
         self.assertEqual(report["law_status"], self.spec["law_status"])
+        if self.spec["law_status"] != "current":
+            self.assertNotEqual(report["status"], "CANONICAL_BINDING_VERIFIED")
+        if self.spec["bundle_lock"]:
+            self.assertTrue(hooked)
 
 
 class HistoricalGenerationTests(unittest.TestCase):
@@ -437,6 +480,9 @@ class HistoricalGenerationTests(unittest.TestCase):
             (Path(_binding.__file__).resolve().parents[1] / spec["lock_rel"]).read_text()
         )
         self.assertNotIn("projection_profile_digest", shipped)
+        self.assertNotIn("limitations", shipped)
+        self.assertFalse(spec["lock_limitations"])
+        self.assertIsNone(spec["committed_bundle"])
         self.assertEqual(read_lock(None, "v1")["release"], "v3.32.0")
 
 
@@ -449,7 +495,6 @@ class CurrentGenerationTests(BindingTests):
     def lock_path_for(self):
         shipped = Path(_binding.__file__).resolve().parents[1] / GENERATIONS["v2"]["lock_rel"]
         lock = json.loads(shipped.read_text())
-        lock["status"] = "synthetic_test_lock_not_admission_evidence"
         lock["producer_projection_digests"] = {c: "sha256:" + "b" * 64 for c in SOURCE_CLASSES}
         lock["producer_composition_digest"] = "sha256:" + "c" * 64
         # The synthetic authority resolves the projection profile to this digest.
@@ -523,6 +568,7 @@ class CurrentGenerationTests(BindingTests):
             report["producer"],
             {
                 "compiler": "l9-semantic-compiler",
+                "repository": _binding.PRODUCER_REPOSITORY,
                 "revision": self.lock["producer_compiler_revision"],
                 "revision_basis": "caller_asserted",
                 "version": "0.0.0",
@@ -575,15 +621,19 @@ class CurrentGenerationTests(BindingTests):
         self.resync()
         self.flush()
         with self.assertRaisesRegex(BindingBlocked, "PROJECTION_PROFILE_DIGEST_DRIFT"):
-            verify_binding(self.root, self.manifest_path, engine=self.engine, lock_path=path)
+            self.run_fake(lock_path=path)
 
     def test_bundle_lock_must_describe_the_bytes_under_verification(self):
         self.bundle_refusal(
             lambda b: b["components"][0].update(sha256="sha256:" + "0" * 64),
-            "BUNDLE_LOCK_ARTIFACT_BYTES_MISMATCH",
+            "COMMITTED_BUNDLE_BYTES_MISMATCH",
         )
         self.bundle_refusal(
             lambda b: b["composed"].update(sha256="sha256:" + "0" * 64),
+            "composition: COMMITTED_BUNDLE_BYTES_MISMATCH",
+        )
+        self.bundle_refusal(
+            lambda b: b["composed"].update(composition_digest="sha256:" + "0" * 64),
             "BUNDLE_LOCK_COMPOSED_MISMATCH",
         )
         self.bundle_refusal(lambda b: b["components"].pop(), "BUNDLE_LOCK_COMPONENT_COVERAGE")
@@ -597,7 +647,7 @@ class CurrentGenerationTests(BindingTests):
         data = json.loads(p.read_text())
         data["payload"] = {"edited": True}
         p.write_text(json.dumps(data))
-        with self.assertRaisesRegex(BindingBlocked, "BUNDLE_LOCK_ARTIFACT_BYTES_MISMATCH"):
+        with self.assertRaisesRegex(BindingBlocked, "COMMITTED_BUNDLE_BYTES_MISMATCH"):
             self.run_fake()
 
     def test_receipt_from_another_compiler_version_is_blocked(self):
@@ -607,6 +657,204 @@ class CurrentGenerationTests(BindingTests):
         p.write_text(json.dumps(d))
         with self.assertRaisesRegex(BindingBlocked, "RECEIPT_PRODUCER_VERSION_DIFFERS"):
             self.run_fake()
+
+    # --- the request may name only the committed bundle's own bytes ----------------------
+
+    def copy_elsewhere(self):
+        """A second directory holding the same request and files; the fixture root stays
+        the committed bundle."""
+        other = Path(tempfile.mkdtemp(dir=self.tmp.name))
+        for path in self.root.iterdir():
+            if path.is_file():
+                shutil.copy2(path, other / path.name)
+        return other
+
+    def run_from(self, other):
+        return verify_binding(other, other / "manifest.json", **self.hooks())
+
+    def test_a_byte_equal_copy_of_the_committed_bundle_is_accepted(self):
+        report = self.run_from(self.copy_elsewhere())
+        self.assertEqual(report["status"], "SYNTHETIC_ADAPTER_TEST_ONLY")
+        self.assertEqual(report["producer"]["revision_basis"], "caller_asserted")
+        self.assertEqual(report["producer"]["repository"], _binding.PRODUCER_REPOSITORY)
+
+    def forge(self, other):
+        """The reviewer's forgery: re-serialize one artifact, rewrite the lock's sha256 for
+        it, claim a trusted replay and another producer repository."""
+        cls = sorted(SOURCE_CLASSES)[0]
+        artifact = other / f"{cls}.json"
+        artifact.write_text(json.dumps(json.loads(artifact.read_text()), indent=2))
+        lock = json.loads((other / "bundle.lock.json").read_text())
+        for component in lock["components"]:
+            if component["source_class"] == cls:
+                component["sha256"] = "sha256:" + hashlib.sha256(artifact.read_bytes()).hexdigest()
+        lock["producer"]["revision_basis"] = "trusted_replay"
+        lock["producer"]["repository"] = "evil/fork"
+        (other / "bundle.lock.json").write_text(json.dumps(lock))
+        return cls
+
+    def test_a_forged_bundle_lock_is_blocked_and_its_claims_never_reported(self):
+        other = self.copy_elsewhere()
+        self.forge(other)
+        with self.assertRaises(BindingBlocked) as blocked:
+            self.run_from(other)
+        self.assertEqual(str(blocked.exception), "BUNDLE_LOCK_NOT_THE_COMMITTED_LOCK")
+        self.assertNotIn("trusted_replay", str(blocked.exception))
+
+    def test_forged_artifacts_under_the_committed_lock_are_blocked(self):
+        other = self.copy_elsewhere()
+        cls = self.forge(other)
+        shutil.copy2(self.root / "bundle.lock.json", other / "bundle.lock.json")
+        with self.assertRaisesRegex(BindingBlocked, f"{cls}: ARTIFACT_NOT_THE_COMMITTED_BYTES"):
+            self.run_from(other)
+
+    def test_a_receipt_that_is_not_the_committed_receipt_is_blocked(self):
+        other = self.copy_elsewhere()
+        cls = sorted(SOURCE_CLASSES)[0]
+        receipt = other / f"{cls}.receipt.json"
+        receipt.write_text(json.dumps(json.loads(receipt.read_text()), indent=2))
+        with self.assertRaisesRegex(BindingBlocked, f"{cls}: RECEIPT_NOT_THE_COMMITTED_BYTES"):
+            self.run_from(other)
+        composed = other / "composed.receipt.json"
+        shutil.copy2(self.root / f"{cls}.receipt.json", receipt)
+        composed.write_text(json.dumps(json.loads(composed.read_text()), indent=2))
+        with self.assertRaisesRegex(BindingBlocked, "composition: RECEIPT_NOT_THE_COMMITTED_BYTES"):
+            self.run_from(other)
+
+    def test_a_checkout_without_the_committed_bundle_is_blocked(self):
+        empty = Path(tempfile.mkdtemp(dir=self.tmp.name))
+        with self.assertRaisesRegex(BindingBlocked, "COMMITTED_BUNDLE_ABSENT"):
+            self.run_fake(bundle_root=empty)
+
+    def test_the_committed_lock_must_name_the_declared_producer_repository(self):
+        self.bundle_refusal(
+            lambda b: b["producer"].update(repository="evil/fork"),
+            "BUNDLE_LOCK_PRODUCER_REPOSITORY_MISMATCH",
+        )
+        self.bundle_refusal(
+            lambda b: b["producer"].pop("repository"), "BUNDLE_LOCK_PRODUCER_REPOSITORY_MISMATCH"
+        )
+
+    def test_revision_basis_is_reported_from_the_committed_lock_only(self):
+        self.resync(lambda b: b["producer"].update(revision_basis="trusted_replay"))
+        self.flush()
+        # Only a committed lock that says so can make the report say so.
+        self.assertEqual(self.run_fake()["producer"]["revision_basis"], "trusted_replay")
+        other = self.copy_elsewhere()
+        self.resync()
+        self.flush()
+        with self.assertRaisesRegex(BindingBlocked, "BUNDLE_LOCK_NOT_THE_COMMITTED_LOCK"):
+            self.run_from(other)
+
+    def test_a_malformed_bundle_lock_is_blocked_never_raised(self):
+        cases = [
+            (lambda b: b["components"][0].update(source_class=["contracts"]), "COMPONENT_COVERAGE"),
+            (lambda b: b["components"][0].update(source_class={"a": 1}), "COMPONENT_COVERAGE"),
+            (lambda b: b.update(components="five"), "COMPONENTS_MALFORMED"),
+            (lambda b: b.update(components=[1, 2, 3, 4, 5]), "COMPONENTS_MALFORMED"),
+            (lambda b: b["components"][0].update(path=["x"]), "ENTRY_PATHS_MISSING"),
+            (lambda b: b["components"][0].pop("receipt"), "ENTRY_PATHS_MISSING"),
+            (lambda b: b.update(composed=[]), "BUNDLE_LOCK_COMPOSED_MISSING"),
+            (lambda b: b.update(producer="l9-semantic-compiler"), "UNEXPECTED_PRODUCER"),
+        ]
+        for mutate, reason in cases:
+            with self.subTest(reason=reason):
+                self.bundle_refusal(mutate, reason)
+        (self.root / "bundle.lock.json").write_text("[]")
+        with self.assertRaisesRegex(BindingBlocked, "EXPECTED_JSON_OBJECT"):
+            self.run_fake()
+
+    def test_an_unanticipated_bundle_lock_shape_is_blocked_with_a_named_reason(self):
+        def explode(*_args):
+            raise TypeError("unhashable type: 'list'")
+
+        original = _binding._checked_bundle_lock
+        _binding._checked_bundle_lock = explode
+        self.addCleanup(setattr, _binding, "_checked_bundle_lock", original)
+        with self.assertRaisesRegex(BindingBlocked, "BUNDLE_LOCK_MALFORMED: TypeError"):
+            self.run_fake()
+
+    def test_v2_lock_without_limitations_is_blocked(self):
+        for mutate in (
+            lambda lock: lock.pop("limitations"),
+            lambda lock: lock.update(limitations=[]),
+            lambda lock: lock.update(limitations=["  "]),
+            lambda lock: lock.update(limitations="caller_asserted"),
+            lambda lock: lock.update(limitations=[1]),
+        ):
+            with self.assertRaisesRegex(BindingBlocked, "ADMISSION_LOCK_LIMITATIONS_MISSING"):
+                read_lock(self.broken_lock(mutate), "v2")
+
+
+class GenerationSwitchTests(unittest.TestCase):
+    """The one switch, exercised: the verifier's source with ``CURRENT_GENERATION = "v1"``."""
+
+    SWITCH = 'CURRENT_GENERATION = "v2"\n'
+
+    def flipped(self):
+        source = Path(_binding.__file__).read_text()
+        self.assertEqual(source.count(self.SWITCH), 1)
+        module = types.ModuleType("l9_strategic_plan_scripts.verify_sv_binding_v1_current")
+        module.__file__ = _binding.__file__
+        code = compile(
+            source.replace(self.SWITCH, 'CURRENT_GENERATION = "v1"\n'), _binding.__file__, "exec"
+        )
+        exec(code, module.__dict__)  # this repository's own verifier, one constant changed
+        return module
+
+    def test_every_default_follows_the_switch(self):
+        flipped = self.flipped()
+        v1, v2 = flipped.GENERATIONS["v1"], flipped.GENERATIONS["v2"]
+        self.assertEqual(flipped.CURRENT_GENERATION, "v1")
+        self.assertEqual(flipped.HISTORICAL_GENERATIONS, ("v2",))
+        self.assertEqual(
+            (v1["law_status"], v2["law_status"]), ("current", "historical_replay_only")
+        )
+        self.assertEqual(flipped.PROFILE, "l9.projection/strategic-planner-value@1")
+        self.assertEqual(flipped.COMPOSITION, "l9.compose/strategic-planner-value@1")
+        self.assertEqual(flipped.MANIFEST_SCHEMA, "l9.planner-strategic-value-binding-request/v1")
+        self.assertEqual(flipped.LOCK_REL, "references/strategic-value-admission-lock.json")
+        self.assertEqual(flipped.read_lock()["release"], "v3.32.0")
+        self.assertEqual(flipped.verdict_token(v1, synthetic=False), "CANONICAL_BINDING_VERIFIED")
+        self.assertEqual(flipped.verdict_token(v2, synthetic=False), "HISTORICAL_BINDING_VERIFIED")
+        # The live module is untouched by the flipped copy.
+        self.assertEqual(CURRENT_GENERATION, "v2")
+        self.assertEqual(GENERATIONS["v2"]["law_status"], "current")
+
+    def test_the_command_line_and_the_default_run_follow_the_switch(self):
+        flipped = self.flipped()
+        calls = []
+
+        def fake_verify(authority_root, manifest_path, **kwargs):
+            calls.append(kwargs["generation"])
+            raise flipped.BindingBlocked("SYNTHETIC_BLOCK")
+
+        flipped.verify_binding = fake_verify
+        base = ["--authority-root", ".", "--manifest", "manifest.json"]
+        with contextlib.redirect_stdout(io.StringIO()):
+            flipped.main(base)
+            flipped.main([*base, "--historical", "v2"])
+        self.assertEqual(calls, ["v1", "v2"])
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            flipped.main([*base, "--historical", "v1"])
+
+    def test_a_default_run_on_the_flipped_verifier_is_a_v1_run(self):
+        flipped = self.flipped()
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        manifest = Path(tmp.name) / "manifest.json"
+        lock = flipped.read_lock()
+        manifest.write_text(
+            json.dumps(
+                {
+                    "schema": "l9.planner-strategic-value-binding-request/v2",
+                    "authority_revision": lock["admission_revision"],
+                }
+            )
+        )
+        # A V2-shaped request is refused by the V1 request schema: the default is V1 now.
+        with self.assertRaisesRegex(flipped.BindingBlocked, "BINDING_REQUEST_SCHEMA_MISMATCH"):
+            flipped.verify_binding(Path(tmp.name), manifest, engine=make_engine("v1", lock))
 
 
 class CommandLineTests(unittest.TestCase):

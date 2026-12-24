@@ -16,14 +16,17 @@ The bundle is read as committed data. Nothing here produces, repairs or re-diges
 from __future__ import annotations
 
 import hashlib
+import importlib.util
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
 from typing import Any
 
+import pytest
 import yaml
 
 REPO = Path(__file__).resolve().parents[3]
@@ -154,7 +157,9 @@ def test_the_downstream_rung_is_recorded_as_unknown_never_as_passed() -> None:
     for record in _binding()["admission"]["decisions"]:
         authority_ref = record["authority_ref"]
         assert "Downstream rung (DOWNSTREAM_USABLE" in authority_ref
-        assert "not on record at .github a30754a; UNKNOWN" in authority_ref
+        assert "not on record at .github a30754a; UNKNOWN. This record is bound for" in (
+            authority_ref
+        )
         assert "PASS" not in authority_ref
     lock = _json(V2_LOCK)
     assert "qualified" not in lock["status"]
@@ -291,6 +296,124 @@ def test_the_shared_verifier_accepts_the_committed_bundle_structurally() -> None
     slot = report["architecture_intelligence"]
     assert slot["authoritative"] is False
     assert slot["projection_profile"]["ref"] == PROFILE
+
+
+# --- the skill verifier accepts only the committed bundle's own bytes ----------------------------
+
+
+def _sv_verifier() -> Any:
+    path = SKILL / "scripts/verify_sv_binding.py"
+    spec = importlib.util.spec_from_file_location("verify_sv_binding_spa01", path)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def _request(directory: Path, bundle: Path) -> Path:
+    """A V2 request in *directory* naming the bundle files under *bundle*."""
+    rel = os.path.relpath(bundle, directory)
+    manifest = {
+        "schema": "l9.planner-strategic-value-binding-request/v2",
+        "authority_revision": _bundle_lock()["authority"]["revision"],
+        "bundle_lock_path": f"{rel}/bundle.lock.json",
+        "projections": [
+            {
+                "source_class": cls,
+                "artifact_path": f"{rel}/projections/{cls}.projection.json",
+                "receipt_path": f"{rel}/receipts/{cls}.receipt.json",
+            }
+            for cls in SOURCE_CLASSES
+        ],
+        "composition_artifact_path": f"{rel}/composed.json",
+        "composition_receipt_path": f"{rel}/receipts/composed.receipt.json",
+    }
+    path = directory / "manifest.json"
+    path.write_text(json.dumps(manifest), encoding="utf-8")
+    return path
+
+
+def _never_an_engine() -> Any:
+    raise AssertionError("a refused request must not reach the compiler engine")
+
+
+def test_the_verifier_names_the_producer_repository_the_driver_declares() -> None:
+    verifier = _sv_verifier()
+    assert verifier.PRODUCER_REPOSITORY == produce_projection_bundle.PRODUCER_REPOSITORY
+    assert _bundle_lock()["producer"]["repository"] == verifier.PRODUCER_REPOSITORY
+    assert verifier.REPOSITORY_ROOT == REPO
+    assert verifier.GENERATIONS["v2"]["committed_bundle"] == str(BUNDLE.relative_to(REPO))
+
+
+def test_a_request_naming_the_committed_bundle_passes_the_anchor(tmp_path: Path) -> None:
+    """The anchor only: what it returns is read from the committed lock, nothing else."""
+    verifier = _sv_verifier()
+    spec = verifier.GENERATIONS["v2"]
+    lock = verifier.read_lock(None, "v2")
+    manifest_path = _request(tmp_path, BUNDLE)
+    manifest = _json(manifest_path)
+    entries = verifier.source_set(manifest, spec["manifest_schema"])
+    producer = verifier.check_bundle_lock(manifest, manifest_path, lock, spec, entries)
+    assert producer == {
+        "compiler": "l9-semantic-compiler",
+        "repository": "Quantum-L9/l9-semantic-compiler-engine",
+        "revision": _bundle_lock()["producer"]["revision"],
+        "version": _bundle_lock()["producer"]["version"],
+        "revision_basis": "caller_asserted",
+    }
+
+
+def _forged_copy(tmp_path: Path) -> Path:
+    """The delta review's forgery, against the real bundle: re-serialize one artifact, rewrite
+    the lock's sha256 for it, claim a trusted replay and another producer repository."""
+    forged = tmp_path / "forged"
+    shutil.copytree(BUNDLE, forged)
+    artifact = forged / "projections/vocabulary.projection.json"
+    artifact.write_text(json.dumps(_json(artifact), indent=4), encoding="utf-8")
+    lock = _json(forged / "bundle.lock.json")
+    for component in lock["components"]:
+        if component["source_class"] == "vocabulary":
+            component["sha256"] = "sha256:" + hashlib.sha256(artifact.read_bytes()).hexdigest()
+    lock["producer"]["revision_basis"] = "trusted_replay"
+    lock["producer"]["repository"] = "evil/fork"
+    (forged / "bundle.lock.json").write_text(
+        json.dumps(lock, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+    )
+    return forged
+
+
+def test_the_reviewers_forged_bundle_is_blocked_before_any_engine_runs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    verifier = _sv_verifier()
+    monkeypatch.setattr(verifier, "_load_compiler", _never_an_engine)
+    forged = _forged_copy(tmp_path)
+    manifest_path = _request(tmp_path, forged)
+    with pytest.raises(verifier.BindingBlocked) as blocked:
+        verifier.verify_binding(tmp_path, manifest_path)
+    assert str(blocked.value) == "BUNDLE_LOCK_NOT_THE_COMMITTED_LOCK"
+    # The command line reports it blocked and echoes none of the forged claims.
+    code = verifier.main(["--authority-root", str(tmp_path), "--manifest", str(manifest_path)])
+    out = capsys.readouterr().out
+    assert code == 2
+    assert json.loads(out) == {
+        "status": "CANONICAL_BINDING_BLOCKED",
+        "reason": "BUNDLE_LOCK_NOT_THE_COMMITTED_LOCK",
+    }
+    assert "trusted_replay" not in out and "evil/fork" not in out
+
+
+def test_forged_artifacts_under_the_committed_lock_are_blocked(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    verifier = _sv_verifier()
+    monkeypatch.setattr(verifier, "_load_compiler", _never_an_engine)
+    forged = _forged_copy(tmp_path)
+    shutil.copyfile(BUNDLE / "bundle.lock.json", forged / "bundle.lock.json")
+    with pytest.raises(verifier.BindingBlocked) as blocked:
+        verifier.verify_binding(tmp_path, _request(tmp_path, forged))
+    assert str(blocked.value) == "vocabulary: ARTIFACT_NOT_THE_COMMITTED_BYTES"
 
 
 # --- producer registry and CI ----------------------------------------------------------------
