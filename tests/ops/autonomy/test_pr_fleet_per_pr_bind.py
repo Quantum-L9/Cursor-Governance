@@ -195,3 +195,63 @@ def test_a_per_pr_bind_replaces_only_that_prs_state() -> None:
     assert merged["states"]["1"]["state"] == "findings_resolved"
     assert merged["states"]["2"]["state"] == "unaudited"
     assert merged["cleared_prs"] == [1] and merged["unaudited_prs"] == [2, 3]
+
+
+def _green(number: int, head: str, base: str = "main", queue: bool = False) -> tuple[dict, dict]:
+    pr = {
+        "number": number,
+        "headRefOid": head * 40,
+        "headRefName": f"feat/{number}",
+        "baseRefName": base,
+    }
+    return pr, {"board": "merge", **({"merge_queue": True} if queue else {})}
+
+
+def _commands(*rows: tuple[dict, dict], edges: list[dict] | None = None, held: tuple = ()) -> list:
+    prs = [pr for pr, _ in rows]
+    return pr_fleet.merge_commands(
+        prs,
+        edges=edges or [],
+        order=[pr["number"] for pr in prs],
+        verdicts={str(pr["number"]): verdict for pr, verdict in rows},
+        held=held,
+    )
+
+
+def test_a_base_without_a_queue_gets_one_batch_with_exact_heads_and_whole_stacks() -> None:
+    found = _commands(
+        _green(1, "a"),
+        _green(2, "b", base="feat/1"),
+        _green(3, "c"),
+        edges=[{"child": 2, "parent": 1}],
+    )
+    items = [f"1@{'a' * 40}", f"2@{'b' * 40}", f"3@{'c' * 40}"]
+    assert found == [{"base": "main", "mode": "batch", "items": items}]
+
+
+def test_a_queue_base_gets_a_train() -> None:
+    assert _commands(_green(1, "a", queue=True), _green(2, "b", queue=True)) == [
+        {"base": "main", "mode": "train", "items": ["1", "2"]}
+    ]
+
+
+def test_held_and_red_parents_take_their_children_out_of_the_command() -> None:
+    red = _green(1, "a")
+    red[1]["board"] = "fix"
+    edges = [{"child": 2, "parent": 1}]
+    child, other = _green(2, "b", base="feat/1"), _green(3, "c")
+    only_three = [{"base": "main", "mode": "batch", "items": [f"3@{'c' * 40}"]}]
+    assert _commands(red, child, other, edges=edges) == only_three
+    assert _commands(_green(1, "a"), child, other, edges=edges, held=(1,)) == only_three
+
+
+def test_the_plan_names_the_command_for_what_no_finding_holds(tmp_path: Path) -> None:
+    receipt = _census()
+    receipt["boards"] = {"1": {"board": "merge"}, "2": {"board": "merge"}}
+    for pr in receipt["prs"]:
+        pr.update(board="merge", baseRefName="main")
+    bind = _pr_state_bind()
+    updated = pr_fleet.apply_audit_bind(receipt, bind)
+    assert updated["merge_commands"] == [
+        {"base": "main", "mode": "batch", "items": [f"2@{'b' * 40}"]}
+    ]

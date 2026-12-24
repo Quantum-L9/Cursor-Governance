@@ -1363,10 +1363,16 @@ def decide(
         )
         return verdict
     if merge_state == "UNSTABLE":
-        verdict["board"] = FIX
+        # Not mergeable, and no check this probe can name is running or red: GitHub says
+        # UNSTABLE for the seconds between a new head and the listing of its checks. That
+        # is unknown, not a failure, so it waits and is polled again. Calling it red sent a
+        # lane to fix nothing and stopped a merge run (l9-semantic-compiler-engine #231,
+        # 2026-12-24). A red check, once listed, is named above and is a fix.
+        verdict["board"] = WAIT
+        verdict["checks_unlisted"] = True
         verdict["reason"] = (
-            f"fix-first: non-required check(s) red: GitHub reports {merge_state}"
-            "; fix them first (red at base is still red), never merge over a known failure"
+            f"GitHub reports {merge_state} and lists no running or failing check; "
+            "its checks are not listed yet"
         )
         return verdict
 
@@ -1391,6 +1397,23 @@ def decide(
     return verdict
 
 
+#: What a verdict without telemetry reports as null.
+UNREAD_FIELDS = (
+    "required_workflows",
+    "failing_workflow_jobs",
+    "pending_workflows",
+    "strict_required_status_checks_policy",
+    "merge_state_status",
+    "mergeable",
+    "unresolved_threads",
+    "failing_other",
+    "pending_other",
+    "head",
+    "base",
+    "head_sha",
+)
+
+
 def board_for(
     repo: str,
     pr: str,
@@ -1412,6 +1435,9 @@ def board_for(
             "pr": int(pr) if str(pr).isdigit() else pr,
             "board": WAIT,
             "reason": f"telemetry unavailable ({exc}); never merge on unknown",
+            # Every field a normal verdict carries, null where nobody could read it: a
+            # reader must never mistake a missing answer for an empty one.
+            **dict.fromkeys(UNREAD_FIELDS),
             "required_checks": [],
             "failing_required": [],
             "pending_required": [],

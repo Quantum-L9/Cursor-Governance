@@ -6,7 +6,7 @@
 # load_order.
 manifest:
   name: l9-pr-remediation
-  version: 6.2.0
+  version: 6.3.0
   human_bootloader: ../SKILL.md
   composition_owner: runtime/MANIFEST.yaml
   merge_rule: >-
@@ -117,6 +117,15 @@ optional_load:
     artifacts:
       - references/convergence-loop.md
       - references/fleet-waves.md
+  merge_batch:
+    when:
+      - hot-path step 10 runs, more than one PR is ready, and the base branch's rules carry no merge_queue
+    artifacts:
+      - references/merge-advise.md
+    tools:
+      - ops/autonomy/stack_safe_merge.py
+      - ops/autonomy/queue_train.py
+      - ops/autonomy/ci_receipts.py
   merge_queue:
     when:
       - hot-path step 10 runs and the base branch's rules carry merge_queue

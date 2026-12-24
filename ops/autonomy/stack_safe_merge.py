@@ -256,6 +256,7 @@ QUEUE_HEARTBEAT_ENV = "L9_STACK_SAFE_MERGE_HEARTBEAT_SECONDS"
 EXTRAS_OFFLINE_ENV = "L9_STACK_SAFE_MERGE_EXTRAS_OFFLINE"
 MODE_QUEUE = "queue"
 MODE_TRAIN = "train"
+MODE_BATCH = "batch"
 
 
 def _normalized_repository(repo: str) -> str:
@@ -2406,7 +2407,7 @@ def parse_items(items: list[str]) -> list[tuple[str, str]]:
         pr, _, sha = item.partition("@")
         sha = sha.strip().lower()
         if not pr.strip().isdigit() or not _FULL_SHA.match(sha):
-            raise ValueError(f"queue item {item!r} is not <pr>@<40-hex head sha>")
+            raise ValueError(f"item {item!r} is not <pr>@<40-hex head sha>")
         parsed.append((pr.strip(), sha))
     return parsed
 
@@ -3267,6 +3268,40 @@ def _report_queue(repo: str, outcomes: list[dict[str, Any]]) -> int:
     return 0 if statuses == {"MERGED"} else MERGE_PENDING_EXIT
 
 
+def train_without_a_queue(repo: str, prs: list[str]) -> str | None:
+    """Why ``--train`` cannot serve these pull requests, or None. Unreadable is not a refusal:
+    the train refuses each one it cannot enqueue, with its own reason."""
+    try:
+        bases = {pr: pr_base(repo, pr) for pr in prs}
+        missing = [pr for pr, base in bases.items() if queue_rule(repo, base, pr) is None]
+    except RuntimeError:
+        return None
+    if len(missing) != len(prs):
+        return None
+    return (
+        f"no base of {', '.join('#' + pr for pr in prs)} has a merge queue: "
+        "use --batch <pr>@<head sha> ..."
+    )
+
+
+def _run_batch(repo: str, raw: list[str], timeout: float) -> int:
+    import queue_train  # noqa: PLC0415
+
+    try:
+        items = parse_items(raw)
+    except ValueError as exc:
+        print(f"FAIL: {exc}", file=sys.stderr)
+        return 2
+    try:
+        batch = queue_train.Batch(repo, items, queue_train.live_batch_tools())
+    except queue_train.BatchRefused as exc:
+        print(f"REFUSED: {exc}; nothing was merged", file=sys.stderr)
+        return MERGE_PENDING_EXIT
+    code = queue_train.run_batch(batch, timeout=timeout)
+    print(json.dumps(batch.report(), indent=2, sort_keys=True))
+    return code
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repo", required=True, help="owner/name")
@@ -3304,6 +3339,16 @@ def main(argv: list[str] | None = None) -> int:
             "an eject (queue_train.py)"
         ),
     )
+    mode.add_argument(
+        "--batch",
+        nargs="+",
+        metavar="PR@SHA",
+        help=(
+            "a base without a merge queue: merge these exact heads in this order, parents "
+            "first, each through --run; changes no branch, runs no test, starts no CI "
+            "(queue_train.py)"
+        ),
+    )
     parser.add_argument(
         "--head-sha",
         default="",
@@ -3338,11 +3383,19 @@ def main(argv: list[str] | None = None) -> int:
         type=float,
         default=6 * 3600,
         metavar="SECONDS",
-        help="with --train: stop waiting after this long",
+        help="with --train or --batch: stop waiting after this long",
     )
     args = parser.parse_args(argv)
-    if args.run or args.queue or args.train:
-        mode = MODE_TRAIN if args.train else MODE_QUEUE if args.queue else MODE_RUN
+    if args.run or args.queue or args.train or args.batch:
+        mode = (
+            MODE_TRAIN
+            if args.train
+            else MODE_BATCH
+            if args.batch
+            else MODE_QUEUE
+            if args.queue
+            else MODE_RUN
+        )
         queued: list[str] = []
         if mode == MODE_QUEUE:
             queued = [str(item).partition("@")[0].strip() for item in args.queue]
@@ -3359,6 +3412,10 @@ def main(argv: list[str] | None = None) -> int:
 
         if any(not str(pr).isdigit() for pr in args.train):
             parser.error("--train takes pull request numbers")
+        wrong = train_without_a_queue(args.repo, [str(pr) for pr in args.train])
+        if wrong is not None:
+            print(f"REFUSED: {wrong}", file=sys.stderr)
+            return MERGE_PENDING_EXIT
         train = queue_train.Train(
             args.repo,
             [str(pr) for pr in args.train],
@@ -3368,6 +3425,8 @@ def main(argv: list[str] | None = None) -> int:
         code = queue_train.run(train, timeout=args.train_timeout)
         print(json.dumps(train.report(), indent=2, sort_keys=True))
         return code
+    if args.batch:
+        return _run_batch(args.repo, args.batch, args.train_timeout)
     if args.queue:
         try:
             items = parse_items(args.queue)

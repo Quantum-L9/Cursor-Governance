@@ -150,6 +150,14 @@ if the fingerprint is unchanged the receipt is reused; if a head moved the
 plan is recomputed and stale assignments are discarded. Watchers persist
 across waves until their PR reaches `board=merge` or a red required check.
 
+## Bases without a merge queue
+
+Two or more ready PRs on a base without `merge_queue` are one parent-run
+`stack_safe_merge.py --batch {n}@{head} ...`, taken from the plan's `merge_commands`, not one
+`--kind merge` lane per PR: each merge moves the base, and lanes racing on it would each need a
+new CI run. A PR it leaves out returns to the remediate wave and joins the next batch. A single
+ready PR keeps its `--kind merge` lane.
+
 ## Merge-queue bases
 
 When `merge_now` PRs target a base whose rules carry `merge_queue`, the merge

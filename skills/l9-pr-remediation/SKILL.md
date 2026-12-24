@@ -1,6 +1,6 @@
 ---
 name: l9-pr-remediation
-description: diagnose or converge github prs — catch behind branches up first, fix every defect in place on its PR via make pr without waiting for ci, reply to and resolve every thread as the only github output, then merge each ready PR stack-safe under human authorization bound to its exact head (a typed /l9-pr-remediation is that authorization), else MERGE_PENDING; or stop at merge-ready with no merge. use when /l9-pr-remediation, fix, babysit, or merge failing prs.
+description: diagnose or converge github prs — read audit findings from the pr's comments, fix every defect in place on its PR via make pr without waiting for ci and never duplicate a ci run, reply to and resolve every thread as the only github output, then merge each ready PR stack-safe under human authorization bound to its exact head (a typed /l9-pr-remediation is that authorization), else MERGE_PENDING; or stop at merge-ready with no merge. use when /l9-pr-remediation, fix, babysit, or merge failing prs.
 disable-model-invocation: true
 metadata:
   skill_schema: 1
@@ -9,8 +9,8 @@ metadata:
   tags: [l9, pr, ci, code-review, github-code-quality, copilot, diagnose, sonarcloud, codeql, debt, remediation, concurrent, subagents, github, makefile]
   owner: igor_beylin
   status: active
-  version: 6.2.0
-  updated: 2026-12-19
+  version: 6.3.0
+  updated: 2026-12-24
   tier: exemplary
 ---
 
@@ -38,7 +38,8 @@ One pack, two intents: **Diagnose** (read-only readiness) or **Converge** (behin
 
 Every merge or enqueue is `"$HOME/.cursor-governance/.venv/bin/python" "$HOME/.cursor-governance/ops/autonomy/stack_safe_merge.py" --repo {owner}/{repo} --pr {n} --head-sha {live} --run`, nothing else, in any mode.
 
-- "Any mode" is every value of `ops/config/merge-authority.json` and every base: on a base whose rules carry a merge queue that same command enqueues the PR, and its batch forms (`--queue`, `--train`) are the same executor.
+- "Any mode" is every value of `ops/config/merge-authority.json` and every base: on a base whose rules carry a merge queue that same command enqueues the PR, and its batch forms are the same executor.
+- **More than one ready PR is one call per base**, never one by one (CANONICAL_LAW §6.2.20 item 3): a base with a merge queue takes `--train {n} ...`, a base **without** one takes `--batch {n}@{head} ...`. `pr_fleet.py plan` prints it as `merge_commands`. `--batch` merges exact heads in order through `--run`, changes no branch, runs no test and starts no CI run; what it leaves out is reported with the reason.
 - Never `gh pr merge`, never a hand-built REST or GraphQL merge or auto-merge call, never an MCP merge tool, never `--admin`, never force-push or hard reset. GitHub's required checks and thread resolution still apply.
 - Merge each ready PR (`pr_board.py` says `merge`) oldest-first, parents before children.
 - Except a PR whose merge starts a release: it brings a new version, or what a version on the default branch still lacks to be released. Invoking this skill is not enough for that merge (CANONICAL_LAW §6.2.25 item 9). Leave it open, report it, and use `l9-release-publication` when the operator asks for the release.

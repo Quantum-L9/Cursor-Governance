@@ -789,6 +789,7 @@ def waves(
         merge_admitted = independent_ready[: caps["max_mutation_lanes"]]
         merge_blocked_cap = independent_ready[caps["max_mutation_lanes"] :]
     else:
+        closure = set()
         held_greens = []
         merge_admitted = merge_ready[: caps["max_mutation_lanes"]]
         merge_blocked_cap = merge_ready[caps["max_mutation_lanes"] :]
@@ -856,6 +857,7 @@ def waves(
         "mutation_waves": mutation_waves,
         "wave_count": len(mutation_waves),
         "hold_merge": hold_merge,
+        "held_closure": sorted(closure),
         "force_remediate": sorted(forced),
         "catch_up": [n for n in sequence if n in {int(c) for c in (catch_up or [])}],
         "merge_disabled": bool(no_merge),
@@ -866,6 +868,50 @@ def waves(
 # ---------------------------------------------------------------------------
 # plan
 # ---------------------------------------------------------------------------
+
+
+def merge_commands(
+    prs: list[dict[str, Any]],
+    *,
+    edges: list[dict[str, Any]],
+    order: list[int],
+    verdicts: dict[str, Any] | None,
+    held: Sequence[int] = (),
+) -> list[dict[str, Any]]:
+    """The one ``stack_safe_merge.py`` call per base for everything green and not held.
+
+    A base with a merge queue takes ``--train``; one without takes ``--batch`` with exact
+    heads. Unlike ``merge_now``, a stack is listed whole, parents first, because the batch
+    merges it in that order. A PR whose open parent is not listed is left out, and so is a
+    PR held by an audit finding with everything stacked on it. A base whose board could not
+    be read has no mode, so it has no command: unknown is not "no queue".
+    """
+    by_number = {int(pr["number"]): pr for pr in prs}
+    parents = {int(edge["child"]): int(edge["parent"]) for edge in edges}
+    roots = _root_bases(prs, parents)
+    listed: dict[str, list[int]] = {}
+    queued: dict[str, set[bool | None]] = {}
+    kept: set[int] = set()
+    for number in order:
+        verdict = (verdicts or {}).get(str(number)) or {}
+        parent = parents.get(number)
+        if verdict.get("board") != "merge" or number in set(held):
+            continue
+        if parent in by_number and parent not in kept:
+            continue
+        kept.add(number)
+        listed.setdefault(roots[number], []).append(number)
+        if parent not in by_number:
+            # Only a PR that targets the root base itself saw that base's rules.
+            queued.setdefault(roots[number], set()).add(verdict.get("merge_queue") is True)
+    commands = []
+    for base, numbers in listed.items():
+        queue = queued.get(base) == {True}
+        items = [
+            str(n) if queue else f"{n}@{by_number[n].get('headRefOid') or ''}" for n in numbers
+        ]
+        commands.append({"base": base, "mode": "train" if queue else "batch", "items": items})
+    return commands
 
 
 def catch_up_prs(verdicts: dict[str, Any] | None) -> list[int]:
@@ -966,6 +1012,17 @@ def plan(
         ),
         "merge_now": (wave_plan or {}).get("merge_now") if with_boards else None,
         "merge_blocked": (wave_plan or {}).get("merge_blocked") if with_boards else None,
+        "merge_commands": (
+            merge_commands(
+                prs,
+                edges=edges,
+                order=order,
+                verdicts=verdicts,
+                held=(wave_plan or {}).get("held_closure") or [],
+            )
+            if with_boards and not no_merge
+            else None
+        ),
         "boards": verdicts if with_boards else None,
         "waves": wave_plan,
         "velocity": velocity_model(prs, wave_plan) if wave_plan else None,
@@ -1024,6 +1081,17 @@ def apply_audit_bind(
     if boards:
         updated["merge_now"] = (wave_plan or {}).get("merge_now")
         updated["merge_blocked"] = (wave_plan or {}).get("merge_blocked")
+        updated["merge_commands"] = (
+            None
+            if receipt.get("merge_disabled") is True
+            else merge_commands(
+                prs,
+                edges=edges,
+                order=order,
+                verdicts=receipt.get("boards"),
+                held=(wave_plan or {}).get("held_closure") or [],
+            )
+        )
         updated["merge_train"] = (
             None
             if receipt.get("merge_disabled") is True

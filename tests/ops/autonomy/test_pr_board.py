@@ -80,6 +80,31 @@ def test_optional_red_check_is_fixed_first() -> None:
     assert "fix-first" in verdict["reason"]
 
 
+def test_unstable_with_no_named_check_waits_and_is_not_called_red() -> None:
+    """l9-semantic-compiler-engine #231, 2026-12-24: read seconds after a new head, before
+    GitHub listed its checks. Calling that red stopped the merge run on a failure nobody had."""
+    verdict = decide(_facts(rollup=_green(), merge_state="UNSTABLE"))
+    assert verdict["board"] == WAIT
+    assert verdict["checks_unlisted"] is True
+    assert (verdict["failing_other"], verdict["pending_other"]) == ([], [])
+    assert "red" not in verdict["reason"]
+
+
+def test_a_verdict_without_telemetry_carries_every_field_of_a_normal_one(monkeypatch) -> None:
+    """A missing field stopped the same run at #240: absent and null are not the same answer."""
+    normal = decide(_facts(rollup=_green()))
+
+    def unreadable(*_args, **_kwargs):
+        raise pr_board.BoardError("gh denied")
+
+    monkeypatch.setattr(pr_board, "collect", unreadable)
+    verdict = board_for(TARGET, "427")
+    assert verdict["board"] == WAIT
+    assert set(normal) <= set(verdict)
+    assert verdict["merge_state_status"] is None
+    assert verdict["unresolved_threads"] is None
+
+
 def test_pending_optional_check_waits() -> None:
     rollup = [*_green(), {"name": "Slow Scanner", "status": "IN_PROGRESS"}]
     verdict = decide(_facts(rollup=rollup, merge_state="CLEAN"))
