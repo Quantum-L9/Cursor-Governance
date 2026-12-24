@@ -83,9 +83,22 @@ Cycle 1 has not run. The launch gate needs `l9-state`, and State answered every 
 - **OIC-3.** `validate_skill_pack.py` matched its unfinished-marker pattern without regard
   to case at the start of any line, so `todo = [n]` in a script failed the pack. On `main`
   at `0370038` the `l9-pr-audit` pack failed on `scripts/assemble_audit.py`,
-  `scripts/reproduce_findings.py` and `scripts/run_audit.py`. A line of a Python file that
-  opens with an identifier is now code; a marker in a string, or in a file that does not
-  tokenize, is still reported.
+  `scripts/reproduce_findings.py` and `scripts/run_audit.py`. A marker word that the
+  surrounding tokens use as a name is now code; a marker that stands alone, labels a line
+  with no assignment, lies inside a string, or sits in a file that does not tokenize is
+  still reported.
+
+### Found by auditing the first version of this change
+
+CI was green on that version (`748ff614`). `l9-pr-audit` failed it with four findings, all
+repaired before merge:
+
+- A row was exempt whenever its first token was a name, so the marker word exempted its own
+  row: `TODO: implement` and a bare `TODO` in a function were no longer reported.
+- A marker on the last row of a multi-line string was missed when a keyword followed the
+  closing quotes.
+- An identifier after `-` or `*` on a continuation row was still reported.
+- The version bump rewrote the 3.9.0 history line in `MANIFEST.md` as 3.9.1.
 
 ### Observed, not repaired here
 

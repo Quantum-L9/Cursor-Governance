@@ -35,6 +35,9 @@ validator = _load_validator()
         "todo = [1]\n",
         "def f(found):\n    todo: list[int] = []\n    todo.append(1)\n    todo += found\n",
         "items = [\n    tbd,\n    placeholder,\n]\n",
+        "total = (\n    done\n    - todo\n)\n",
+        "f(\n    *todo,\n)\n",
+        "for x in y:\n    todo if x else y\n",
     ],
 )
 def test_python_identifier_is_not_a_marker(source: str) -> None:
@@ -47,6 +50,16 @@ def test_python_identifier_is_not_a_marker(source: str) -> None:
         'def f():\n    """Do it.\n\n    TODO: finish this.\n    """\n',
         'NOTE = """\nFIXME\n"""\n',
         "def broken(:\nTODO: not Python at all\n",
+        "def main():\n    TODO: implement\n",
+        "def main():\n    TODO\n",
+        "X = (\n    TBD\n)\n",
+        "x = 1\nComing soon\n",
+        "import os\nTODO: write this module\n",
+        "Lorem ipsum dolor\n",
+        'DOC = """\nTODO: write this""" if DEBUG else ""\n',
+        'assert """\nFIXME""" in out\n',
+        'DOC = f"""\nTODO: {x}""" if DEBUG else ""\n',
+        'def f():\n    """Steps.\n\n    - TODO\n    """\n',
     ],
 )
 def test_marker_in_python_prose_is_still_reported(source: str) -> None:

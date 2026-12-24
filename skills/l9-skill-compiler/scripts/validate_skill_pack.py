@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import ast
 import io
+import keyword
 import re
 import sys
 import tokenize
@@ -45,38 +46,67 @@ LINK = re.compile(r"\[[^\]]+\]\(([^)]+)\)")
 SKIP_UNFINISHED = {"CHANGELOG.md"}
 
 
-def _identifier_rows(text: str) -> set[int] | None:
-    """Rows of a Python source whose first token is an identifier, or None if it does not tokenize.
+_SKIP_TOKENS = {tokenize.INDENT, tokenize.DEDENT, tokenize.NL, tokenize.NEWLINE, tokenize.COMMENT}
+_FSTRING_START = getattr(tokenize, "FSTRING_START", None)
+_FSTRING_END = getattr(tokenize, "FSTRING_END", None)
 
-    A row that opens with a name is code (`todo = [n]`, `todo.append(f)`,
-    `todo: list[str] = []`), never an unfinished marker. Rows inside a string or a
-    comment open with no name token, so a marker written there is still reported.
+
+def _python_identifier_uses(text: str) -> set[tuple[int, int]] | None:
+    """Positions (row, column) where a name is used as an identifier, or None if untokenizable.
+
+    A marker word is code only when the tokens around it say so: `todo = [n]`,
+    `todo.append(f)`, `todo: list[int] = []`, `tbd,`, `- todo`, `*todo`. It is still an
+    unfinished marker when it stands alone on its row (`TODO`), opens a label with no
+    assignment (`TODO: implement`), is followed by another word (`Coming soon`), or lies
+    on a row inside a string that began on an earlier row.
     """
-    rows: set[int] = set()
-    seen: set[int] = set()
     try:
-        for tok in tokenize.generate_tokens(io.StringIO(text).readline):
-            if tok.type in {tokenize.INDENT, tokenize.DEDENT, tokenize.NL, tokenize.NEWLINE}:
-                continue
-            row = tok.start[0]
-            if row in seen:
-                continue
-            seen.add(row)
-            if tok.type == tokenize.NAME:
-                rows.add(row)
+        tokens = list(tokenize.generate_tokens(io.StringIO(text).readline))
     except (tokenize.TokenError, SyntaxError, ValueError):
         return None
-    return rows
+    in_string: set[int] = set()
+    fstring_rows: list[int] = []
+    for tok in tokens:
+        if tok.type == tokenize.STRING:
+            in_string.update(range(tok.start[0] + 1, tok.end[0] + 1))
+        elif _FSTRING_START is not None and tok.type == _FSTRING_START:
+            fstring_rows.append(tok.start[0])
+        elif _FSTRING_END is not None and tok.type == _FSTRING_END and fstring_rows:
+            in_string.update(range(fstring_rows.pop() + 1, tok.end[0] + 1))
+    code = [t for t in tokens if t.type not in _SKIP_TOKENS and t.type != tokenize.ENDMARKER]
+    uses: set[tuple[int, int]] = set()
+    for i, tok in enumerate(code):
+        row = tok.start[0]
+        if tok.type != tokenize.NAME or row in in_string:
+            continue
+        before = code[i - 1] if i and code[i - 1].end[0] == row else None
+        after = code[i + 1] if i + 1 < len(code) and code[i + 1].start[0] == row else None
+        if after is None:
+            used = before is not None
+        elif after.type == tokenize.NAME:
+            used = keyword.iskeyword(after.string)
+        elif after.type == tokenize.OP and after.string == ":":
+            rest = [t for t in code[i + 2 :] if t.start[0] == row]
+            used = before is not None or any(
+                t.type == tokenize.OP and t.string == "=" for t in rest
+            )
+        else:
+            used = after.type == tokenize.OP
+        if used:
+            uses.add(tok.start)
+    return uses
 
 
 def has_unfinished_marker(text: str, *, python: bool = False) -> bool:
-    """True when a line opens with an unfinished marker that is not a Python identifier."""
-    code_rows = _identifier_rows(text) if python else None
+    """True when a line opens with an unfinished marker that is not a Python identifier use."""
+    uses = _python_identifier_uses(text) if python else None
     for match in UNFINISHED.finditer(text):
-        if code_rows is None:
+        if uses is None:
             return True
-        row = text.count("\n", 0, match.start("marker")) + 1
-        if row not in code_rows:
+        start = match.start("marker")
+        row = text.count("\n", 0, start) + 1
+        column = start - (text.rfind("\n", 0, start) + 1)
+        if (row, column) not in uses:
             return True
     return False
 

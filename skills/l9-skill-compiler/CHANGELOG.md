@@ -12,10 +12,13 @@ status: active
 ## 3.9.1 - 2026-12-24
 
 - `validate_skill_pack.py` no longer reports an unfinished marker for a Python
-  identifier. A line of a `.py` file whose first token is a name (`todo = [n]`,
-  `todo.append(f)`) is code. A marker inside a string or docstring is still
-  reported, and so is any marker in a file that does not tokenize. Markdown, YAML
-  and JSON are checked as before (ORG-ISSUE-CONVERGENCE-01 finding OIC-3).
+  identifier. In a `.py` file a marker word is code when the tokens around it use
+  it as a name: `todo = [n]`, `todo.append(f)`, `todo: list[int] = []`, `tbd,`,
+  `- todo`, `*todo`. It is still reported when it stands alone on its row, labels
+  a line with no assignment (`TODO: implement`), is followed by another word
+  (`Coming soon`), lies on a row inside a string that began earlier, or the file
+  does not tokenize. Markdown, YAML and JSON are checked as before
+  (ORG-ISSUE-CONVERGENCE-01 finding OIC-3).
 
 ## 3.9.0 - 2026-11-02
 
