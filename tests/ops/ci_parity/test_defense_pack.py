@@ -99,6 +99,9 @@ def world(
             "archive_name": "pack.tar.gz",
             "pack_id": f"pack_{tag}",
             "channel": CHANNEL_OF.get(tag, "stable"),
+            # A real manifest carries the signer's public key. It is never the
+            # trusted one: FakeLsp.trust accepts only the vault's PEM.
+            "public_key": "key-from-the-release",
         }
         DOWNLOADS.append((tag, asset))
         dest.write_text(json.dumps(document) if asset == dp.MANIFEST_ASSET else "archive")
@@ -258,6 +261,63 @@ def test_if_stale_skips_a_fresh_result(world, loaded) -> None:
     assert not dp.stale(moved, {})
     dp._write_json(loaded.install_root / dp.RECORD, {**first, "checked_at": 0})
     assert world(["defense-v0.1.0"], if_stale=True)["status"] == "active"
+
+
+def test_a_failed_attempt_is_retried_soon_not_cached_for_hours(world, loaded) -> None:
+    # Hosted Setup runs before the session's Infisical identity exists: the
+    # key is unbound then and bound a few minutes later.
+    FakeLsp.refuse = "install-pack"
+    failed = world(["defense-v0.1.0"])
+    assert failed["status"] == "unavailable"
+    FakeLsp.refuse = ""
+    now = failed["checked_at"]
+    assert not dp.stale({**failed, "checked_at": now - dp.RETRY_UNAVAILABLE_AFTER + 30})
+    assert dp.stale({**failed, "checked_at": now - dp.RETRY_UNAVAILABLE_AFTER - 1})
+    # A healthy result keeps the long interval.
+    assert not dp.stale({**failed, "status": "active", "checked_at": now - 3600})
+    assert world(["defense-v0.1.0"], if_stale=True) == failed
+    dp._write_json(
+        loaded.install_root / dp.RECORD,
+        {**failed, "checked_at": now - dp.RETRY_UNAVAILABLE_AFTER - 1},
+    )
+    assert world(["defense-v0.1.0"], if_stale=True)["status"] == "active"
+
+
+@pytest.mark.parametrize(("status", "forced"), [("unavailable", [True]), ("none_published", [])])
+def test_session_start_retries_a_failed_attempt_whatever_its_age(
+    loaded, monkeypatch, capsys, status: str, forced: list[bool]
+) -> None:
+    record = {"status": status, "reason": "KEY not bound", "checked_at": int(dp.time.time())}
+    dp._write_json(loaded.install_root / dp.RECORD, record)
+    started: list[bool] = []
+    monkeypatch.delenv(dp.STATE_ROOT_ENV, raising=False)
+    monkeypatch.delenv("L9_CI_PARITY", raising=False)
+    monkeypatch.setattr(dp.manifest, "load", lambda: loaded)
+    monkeypatch.setattr(dp, "start", lambda _loaded, *, force=False: started.append(force))
+    monkeypatch.setattr(dp, "start_delivery", lambda _loaded: None)
+    assert dp.main(["start"]) == 0
+    assert started == forced
+    assert ("retrying in the background" in capsys.readouterr().out) is bool(forced)
+
+
+def test_a_forced_refresh_does_not_ask_whether_the_result_is_stale(loaded, monkeypatch) -> None:
+    seen: list[tuple[str, ...]] = []
+    monkeypatch.setattr(dp, "_detach", lambda _loaded, _log, *args: seen.append(args))
+    dp.start(loaded)
+    dp.start(loaded, force=True)
+    assert seen == [("ensure", "--if-stale"), ("ensure",)]
+
+
+def test_the_key_in_the_release_manifest_is_never_the_trusted_key(world) -> None:
+    assert world(["defense-v0.1.0"])["status"] == "active"
+    assert FakeLsp.calls.count("trust") == 1  # FakeLsp.trust saw the vault's PEM
+    assert (
+        "public_key"
+        not in (dp.HERE / "defense_pack.py")
+        .read_text()
+        .split("def _provision")[1]
+        .split("def _reconcile_telemetry")[0]
+    )
 
 
 def test_archive_name_cannot_leave_the_download_directory(world, monkeypatch) -> None:
