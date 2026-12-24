@@ -209,3 +209,95 @@ PR-3 = State and reconciliation. PR-4 = views and handoffs. PR-5 = commissioning
 | D15 | `l9-strategic-plan` scripts accept only files under the current directory | reported; no slice changes it |
 | D16 | `architect_mode.py` loads the planner contract for its Strategic Value appraisal, so a malformed `conditional_projections` also rejects that appraisal | accepted: one contract, one validator; reported |
 | D17 | `load-conditional` echoes the task requirement and records it nowhere; `consume` does not cover conditional views | accepted and stated in the docstring: a read gate, not an audit trail |
+
+## Status after the slices were published (2026-12-24)
+
+This section supersedes the Status column above for the rows it names. Rows it does not name
+are unchanged. A row citing a pull request is in effect on `main` only once that pull request
+is merged.
+
+**Slices.** PR-1 is #2341 (merged, `2058716`). PR-B is #2345 (merged, `a94894b`). PR-2 is #2349 (merged, `e97a921`).
+PR-3 is #2347 (merged, `78fe5fc`). PR-4 is #2348 (merged, `fbd63d2`). PR-F is `Quantum-L9/.github#457`. The commissioning pack is
+`Quantum-L9/l9-wip#55` (merged, private; see `COMMISSIONING-PACK-POINTER.md`).
+
+**Words used here.** `implemented`: code and owning tests exist. `fail-closed`: implemented, and
+refuses on the projection bound today until the named Foundation rule is admitted and rebound.
+`NOT_RUN`: no live witness exists. An `implemented` row is not a live qualification.
+
+### Outside this repository
+
+| # | Now |
+|---|---|
+| F-1, F-2, F-3 | Proposed as one candidate, v3.68.0, in `Quantum-L9/.github#457`. Green; held behind the releases ahead of it. Not admitted. |
+| F-4 | Implemented in #2349 as the operator's typed line (`admit strategic plan <plan_ref> candidate <sha256> graph <sha256>`, whole prompt, planner mode ACTIVE). Residual trust is stated in ADR-0064. |
+| F-5 | Candidate prepared in `Quantum-L9/l9-wip#55` (merged; filing it admits nothing). Not admitted; `admit` refuses until F-1 and F-2 are admitted. |
+| F-6 (new) | Nothing admitted says what `strategic_authority_ref` resolves to. `admit` refuses with `STRATEGIC_AUTHORITY_REF_UNRESOLVED`. Owner: Foundation. Not in #457. |
+| E-1 | Cleared on 2026-12-24: the State signing key binds, and a live `state.get` through Gate returned this session's record at revision 7. |
+| E-2 | Cleared on 2026-12-24 21:31 UTC. A complete live listing by the retrieval key returned no record, and `retrieve-verify` on it answered `PROVEN_ABSENT` (exit 4): no Strategic Plan exists in Memory. The listing covers active, superseded and archived records; quarantined ones need administrator authority and were not read. Memory's graph projection was unhealthy at the time; the Plan does not use it. |
+| M-1 | Unchanged. Additional consequence found in review: one junk manifest-tagged record blocks a first admission until a Memory maintainer removes it (ADR-0064). |
+| M-2 | Unchanged. Discovery walks from named roots; no campaign index. |
+
+### Activation and projections
+
+| O | Now |
+|---|---|
+| O-6 | complete: `strategic-planner-value@2` loads on a task requirement (`LOADED` on main `a94894b`). `strategic-planner-interaction@1` still has no binding. |
+| O-7 | partial: the binding bundle is produced by the real producer and committed (#2345). Its activation is `blocked` on `cross_domain_composition: not_produced` upstream, and no CI job replays it. |
+| O-12 | partial: the two authority coordinates are carried by `strategic-planner-value@2` (#2345), stated in `references/l9-consumer-binding.md` as a candidate disposition, not proof. The twelve game-theory selectors are not migrated: `strategic-planner-interaction@1` has no successor and no committed bundle. `PREDECESSOR_MIGRATION_UNRESOLVED` stands. Owner of a successor: Foundation. |
+| O-13 | complete: v2 is the current generation; v1 verifies only as historical (#2345). The Foundation downstream-usable rung for this subject is not on record (UNKNOWN). |
+
+### Plan persistence and admission (#2349)
+
+| O | Now |
+|---|---|
+| O-16, O-17 | implemented, fail-closed: `ops/memory/plan_write.py`, `strategic_plan.py retrieve-verify`. Live: the keyed read is witnessed (E-2), and a dry-run part write was admitted with the digest the builder computed; nothing was stored. A stored round-trip is `NOT_RUN`. |
+| O-18 | implemented: `PROVEN_ABSENT` (4) is distinct from a failed or denied read (3), `ADMISSION_UNVERIFIED` (5), `HEAD_UNCERTAIN` (6) and `ADMISSION_REVOKED` (7). Only `VERIFIED` exits 0. |
+| O-19 | complete: the builder and the reader load the key from the mode contract; MODE 1.4.0 declares the revocation tag. |
+| O-20, O-30 | unchanged: digest binding is `UNVERIFIED` until F-2. |
+| O-21 | implemented, `NOT_RUN` live. |
+| O-22 | implemented: the head is the verified, non-withdrawn manifest with no verified, non-withdrawn descendant; two such leaves are `PLAN_HEAD_AMBIGUOUS`. |
+| O-26, O-27 | implemented: only a manifest whose admission verifies is the Plan; one builder, one reader, one admit path. |
+| O-31 | blocked: F-1. `admit` refuses `INITIALIZATION_UNDECLARED`. |
+| O-32, O-33, O-34 | implemented, fail-closed: grant grammar, refusals and the emitted `phase_lock` → `write_governed` arguments are tested; nothing writes. |
+| O-35 | prepared in `l9-wip#55` (`07-FOUNDER-DECISION.md`). |
+
+### State and reconciliation (#2347)
+
+| O | Now |
+|---|---|
+| O-38 | implemented: `planner_state.py` sends only `state.get` and `state.events`; a guard refuses every other action. Live read witnessed on 2026-12-24 (status `OK`). |
+| O-36, O-37 | implemented: closure from in-process evidence only; a material change yields at most one revision candidate. |
+| O-40 | implemented; needs a verified revision to answer against a Plan. |
+| O-41, O-43 | implemented: the episode assembler names each missing input; it still refuses on the bound projection (F-2, F-3). |
+| O-44, O-45, O-46 | implemented: a ranking rung comes only from evidence fetched in-process. Reachable: implemented, deployed, qualified. Operational, consumed and demonstrated value are unreachable and stay UNKNOWN. File-supplied or agent-asserted input never ranks. |
+| O-60 | implemented as record shapes (episode, outcome evidence); no live episode exists. |
+| O-67 | implemented: ADVANCE / PARK / ESCALATE records hypothesis and wake condition. |
+
+### Views and handoffs (#2348)
+
+| O | Now |
+|---|---|
+| O-50, O-51, O-52 | implemented, refusing: seven views from one revision, no store per view. They render only from a revision the in-process verifier (`strategic_plan.retrieve_verify_file`, from #2349) reports `VERIFIED`; on the projection bound today that never happens, so they refuse. |
+| O-24 | implemented in the views as well. |
+| O-53, O-54, O-55 | implemented, refusing: one node, read-only, `authority_effect: none`; the ceiling is carried as the issuer's statement with `UNVERIFIED_NO_DECLARED_VOCABULARY`. |
+| O-59 | unchanged; `strategic_views.py episodes` reads only and labels a document's words as stated. |
+
+### Commissioning and qualification
+
+| O | Now |
+|---|---|
+| O-63 to O-66, O-68 | prepared in `l9-wip#55`: source census, dispositions for every recovered intention and all targets, protected frontier, commercial trunk. A candidate source, not an admission. |
+| O-69 | draft in `l9-wip#55`; a schema-valid episode is blocked on F-1 and F-3. |
+| O-39 | E-1 cleared; no Master CTO continuity witness was run by this campaign. |
+| O-70 to O-77, O-82 | `NOT_RUN`. They need an admitted Plan (F-1, F-2, F-5, F-6). |
+
+### What remains, by owner
+
+- **Founder:** admit `.github#457` in its place in the release order; decide F-6; decide the
+  commissioning questions and type the admit line for the first Plan; judge whether a typed
+  line in a session is a strong enough anchor for Strategic Authority (ADR-0064).
+- **This campaign:** rebind `strategic-planning-context` after #457 is admitted; run the live
+  witnesses. The views, the handoff and the reconciler read the Plan only through the
+  in-process verifier, and `commands/planner.md` names every tool (#2347, #2348).
+- **Authority-ceiling vocabulary** for handoffs: a contract decision; none is admitted.
+- **Command Center client owner:** a named snapshot reader; the reconciler uses the generic fetch.
