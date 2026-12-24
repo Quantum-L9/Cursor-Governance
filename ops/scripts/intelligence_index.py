@@ -12,7 +12,9 @@ cycle-and-intelligence-delivery.md, adopted here):
   docs/progress-reports/YYYY-MM-DD/executive-brief.md   the brief (prose)
   docs/progress-reports/YYYY-MM-DD/cto-delta.yaml       the delta (findings with stable ids)
 
-Index: docs/progress-reports/intelligence-index.json, schema l9.intelligence-index/v1.
+Index: docs/campaigns/Daily Brief Intelligence/intelligence-index.json, schema
+l9.intelligence-index/v1. That is where the publisher commits it, beside its human
+companion INTELLIGENCE_INDEX.md; the briefs and deltas stay under docs/progress-reports/.
 Each entry names its date, path, git blob sha, sections and findings. A finding's
 id is the delta's own ``signals[].id``; a prose brief carries no ids, and the index
 says so (``finding_ids: none_in_source``) instead of inventing them.
@@ -38,7 +40,10 @@ from typing import Any
 import yaml
 
 SCHEMA = "l9.intelligence-index/v1"
-INDEX_REL = "docs/progress-reports/intelligence-index.json"
+#: The committed index, where the publisher writes it (beside INTELLIGENCE_INDEX.md). It was
+#: read from docs/progress-reports/ until 2026-12-24, a path the index never had on main, so
+#: ``latest`` printed INTEL UNKNOWN and ``check`` reported STALE for every reader.
+INDEX_REL = "docs/campaigns/Daily Brief Intelligence/intelligence-index.json"
 REPORTS_REL = "docs/progress-reports"
 BRIEF_NAME = "executive-brief.md"
 DELTA_NAME = "cto-delta.yaml"
@@ -223,7 +228,9 @@ def main(argv: list[str]) -> int:
     index_path = root / INDEX_REL
     try:
         if args.command == "build":
-            index_path.write_text(render(build(root)), encoding="utf-8")
+            rendered = render(build(root))
+            index_path.parent.mkdir(parents=True, exist_ok=True)
+            index_path.write_text(rendered, encoding="utf-8")
             print(f"wrote {INDEX_REL}")
             return 0
         if args.command == "check":
