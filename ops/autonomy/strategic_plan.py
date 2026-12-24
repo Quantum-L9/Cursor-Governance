@@ -51,10 +51,11 @@ so what a manifest claims is decided when it is read:
   was not read. The verified revision is carried and may be stale.
 * ``ADMISSION_UNVERIFIED`` (exit 5): manifests exist and none verifies. The claimed revision
   and the session and event to fetch are carried.
-* ``ADMISSION_REVOKED`` (exit 7): the manifest that would otherwise be the head was
-  withdrawn by a revocation whose operator event was read and matches. The withdrawn
-  revision is carried, and ``standing`` names the verified revision under it, if any. An
-  unread or unverifiable revocation never gives this status.
+* A withdrawn head falls back to the verified revision beneath it and says so: the status
+  is ``VERIFIED`` for that revision, with ``withdrawn`` and a ``HEAD_ADMISSION_WITHDRAWN``
+  warning. ``ADMISSION_REVOKED`` (exit 7) means nothing verified stands: a revocation whose
+  operator event was read and matches withdrew the admission, and the withdrawn revision
+  is carried. An unread or unverifiable revocation never gives either.
 * Copies of a manifest are harmless: among records with the same content the one that
   references its predecessor is used, whatever their record ids or timestamps. Ancestry is
   judged by record and content, never by ``revision_ref`` alone.
@@ -78,9 +79,8 @@ proposed-graph digest) in the session that acts. ``admit`` prints the Memory arg
 * ``strategic_authority_ref`` resolves under the bound rule (the bound authority model names
   no resolution target today, so this refuses: ``STRATEGIC_AUTHORITY_REF_UNRESOLVED``);
 * planner mode is ACTIVE in this workspace and session;
-* the predecessor is the ``VERIFIED`` head of the raw Memory bundle judged in this run (or
-  the ``standing`` revision under a withdrawn head), or the candidate is an
-  initial-revision candidate (F-1) and absence is proven;
+* the predecessor is the ``VERIFIED`` head of the raw Memory bundle judged in this run, or
+  the candidate is an initial-revision candidate (F-1) and absence is proven;
 * no revocation in that bundle names the candidate;
 * a live operator instruction names exactly this subject and is, alone, one human turn of
   the host's own transcript for this session;
@@ -671,10 +671,11 @@ HEAD_UNCERTAIN = "HEAD_UNCERTAIN"
 REVOCATION_UNCHECKED = "UNCHECKED"
 #: Where an event envelope's session and event came from: the recorded tool call.
 EVENT_SOURCE_TRANSCRIPT = "host_transcript"
-#: The newest manifest that would otherwise be the head was withdrawn by a revocation whose
-#: operator event was read and matches. The withdrawn revision is carried, and ``standing``
-#: names the verified revision under it, if any. An unread or unverifiable revocation is
-#: never this status.
+#: A revocation whose operator event was read and matches withdrew an admission, and no
+#: verified revision stands beneath it. The withdrawn revision is carried. With a verified
+#: revision beneath, the status is ``VERIFIED`` for that revision, and ``withdrawn`` and the
+#: ``HEAD_ADMISSION_WITHDRAWN`` warning say what was withdrawn. An unread or unverifiable
+#: revocation is never this status.
 ADMISSION_REVOKED = "ADMISSION_REVOKED"
 RETRIEVAL_EXIT = {
     "VERIFIED": 0,
@@ -728,7 +729,7 @@ def _retrieval(status: str, reasons: list[str], **fields: Any) -> dict[str, Any]
         "revision": None,
         "unverified_claims": [],
         "revocations": [],
-        "standing": None,
+        "withdrawn": [],
         "head_currency": None,
         "absence_scope": None,
         "query": None,
@@ -1571,7 +1572,7 @@ def _classify(
             item["state"] = "GOOD"
         if candidate_digest in revoked:
             cited = revoked[candidate_digest]
-            item["withdrawn"] = item["state"] == "GOOD"
+            item["withdrawn"], item["revocation"] = item["state"] == "GOOD", cited
             item["state"], item["checked"] = "REVOKED", True
             item["reason"] = (
                 f"ADMISSION_REVOKED: the operator withdrew the admission of candidate "
@@ -1616,14 +1617,31 @@ def _withdrawn_over(base_ref: str | None, manifests: list[dict[str, Any]]) -> li
     return over
 
 
+def _withdrawal(item: dict[str, Any]) -> dict[str, Any]:
+    """One entry of ``withdrawn``: a manifest whose own admission verified and which the
+    operator then withdrew, with the revocation record and the operator event it cites."""
+    cited = item["revocation"]
+    return {
+        "revision_ref": item["manifest"]["revision_ref"],
+        "predecessor_revision_ref": item["manifest"]["predecessor_revision_ref"],
+        "record_id": item["record"]["record_id"],
+        "candidate_digest": item["manifest"]["admission"]["candidate_digest"],
+        "revocation_record_id": cited["record_id"],
+        "session_id": cited["session_id"],
+        "event_ref": cited["event_ref"],
+    }
+
+
 def _revoked_document(
     over: list[dict[str, Any]], listed: list[dict[str, Any]], **fields: Any
 ) -> dict[str, Any]:
-    """``ADMISSION_REVOKED``: what would be the head was withdrawn by the operator.
+    """``ADMISSION_REVOKED``: the operator withdrew what was admitted, and no verified
+    revision stands beneath it.
 
     The withdrawn revision is carried as ``revision`` when it is one; it is a claim that was
     withdrawn, never the Plan.
     """
+    fields["withdrawn"] = [_withdrawal(item) for item in over]
     named = {item["manifest"]["predecessor_revision_ref"] for item in over}
     tips = [item for item in over if item["manifest"]["revision_ref"] not in named]
     reasons = [
@@ -1868,17 +1886,15 @@ def retrieve_verify(
         }
         for item in chain
     ]
+    # A verified revocation withdraws ONE admission. The revision beneath it was admitted
+    # and never withdrawn, so it is the head; the document says what was withdrawn on top.
     over = _withdrawn_over(head["manifest"]["revision_ref"], manifests)
-    if over and not unchecked:
-        # The operator withdrew what was admitted on top of this head. The head under it is
-        # reported as standing, and is not the answer: the newest admission was withdrawn.
-        return _revoked_document(
-            over,
-            listed,
-            graph_digest_binding=VERIFIED,
-            standing={**_head_fields(head), "lineage": lineage},
-            head_currency=NO_UNCHECKED_CLAIMS,
-            **extra,
+    for item in over:
+        warnings.append(
+            f"HEAD_ADMISSION_WITHDRAWN: revision {item['manifest']['revision_ref']} (record "
+            f"{item['record']['record_id']}) was admitted over this lineage and the operator "
+            f"withdrew it (event {item['revocation']['event_ref']} of session "
+            f"{item['revocation']['session_id']}); the verified revision beneath it is current"
         )
     return _retrieval(
         HEAD_UNCERTAIN if unchecked else "VERIFIED",
@@ -1896,6 +1912,7 @@ def retrieve_verify(
         lineage=lineage,
         revision=head["graph"],
         unverified_claims=listed,
+        withdrawn=[_withdrawal(item) for item in over],
         head_currency=UNCHECKED_CLAIMS if unchecked else NO_UNCHECKED_CLAIMS,
         **fields,
     )
@@ -2085,7 +2102,9 @@ def _predecessor(
     revision, current only while the lineage has no admitted revision
     (:data:`ABSENT_CURRENT_RULE`): the retrieval must be ``PROVEN_ABSENT``. Any other
     candidate's base must be the verified head. ``HEAD_UNCERTAIN`` is not that: a manifest
-    that may be newer was left unchecked.
+    that may be newer was left unchecked. After the operator withdraws the newest admission
+    the verified revision beneath it is the ``VERIFIED`` head again, so a new candidate
+    names it like any other; the withdrawn manifest is never a base.
     """
     reasons: list[str] = []
     named = candidate.get("predecessor")
@@ -2111,20 +2130,16 @@ def _predecessor(
             )
         return reasons, None
     base: dict[str, Any] = named if isinstance(named, dict) else {}
-    # After the operator withdraws the newest admission, the verified revision under it is
-    # the base a new candidate is admitted over; the withdrawn one never is.
-    standing = retrieval.get("standing") if status == ADMISSION_REVOKED else None
-    head: Any = standing if isinstance(standing, dict) else retrieval
-    if status != "VERIFIED" and not isinstance(standing, dict):
+    if status != "VERIFIED":
         reasons.append(
             f"PREDECESSOR_NOT_CURRENT: the candidate names predecessor "
             f"{base.get('revision_ref')}, and the retrieval is {status} ({detail})"
         )
         return reasons, None
     current = {
-        "plan_ref": head.get("plan_ref"),
-        "revision_ref": head.get("revision_ref"),
-        "graph_digest": head.get("graph_digest"),
+        "plan_ref": retrieval.get("plan_ref"),
+        "revision_ref": retrieval.get("revision_ref"),
+        "graph_digest": retrieval.get("graph_digest"),
     }
     wanted = {
         "plan_ref": candidate.get("plan_ref"),
@@ -2138,7 +2153,7 @@ def _predecessor(
             f"{wanted['revision_ref']} ({wanted['graph_digest']})"
         )
         return reasons, None
-    return reasons, str((head.get("manifest_record") or {}).get("record_id"))
+    return reasons, str((retrieval.get("manifest_record") or {}).get("record_id"))
 
 
 def _revocation_reasons(retrieval: dict[str, Any] | None, candidate_digest: str) -> list[str]:

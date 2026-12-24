@@ -166,7 +166,7 @@ A manifest is the Plan only when **all** of these hold in this run:
 | `VERIFIED` | 0 | All five hold. `revision` is the graph. |
 | `HEAD_UNCERTAIN` | 6 | 1 to 4 hold for a head, and a claim outside its ancestry was not checked. `revision` is the verified head and may be stale. Fetch the events `reasons` names and read again. |
 | `ADMISSION_UNVERIFIED` | 5 | Manifests exist and none verified. `revision` shows what is claimed; `unverified_claims` names the session and event to fetch. Not the Plan. |
-| `ADMISSION_REVOKED` | 7 | The manifest that would otherwise be the head was withdrawn by a revocation whose operator event was read and matches. `revision` shows the withdrawn revision; `standing` names the verified revision under it, or is `null`. Not the Plan. An unread or unverifiable revocation never gives this status. |
+| `ADMISSION_REVOKED` | 7 | A revocation whose operator event was read and matches withdrew the admission, and nothing verified stands beneath it. `revision` shows the withdrawn claim. Not the Plan. A withdrawn head with a verified revision beneath it falls back to that revision and says so: `VERIFIED`, with `withdrawn` and a `HEAD_ADMISSION_WITHDRAWN` warning. An unread or unverifiable revocation never gives either. |
 | `PROVEN_ABSENT` | 4 | An EMPTY and complete listing read with exactly the key. |
 | `REJECTED` | 1 | No verified head is usable: a head with a resolved admission has a missing part or is not a valid Plan graph, the lineage is broken, or only junk is stored. |
 | `PLAN_HEAD_AMBIGUOUS` | 1 | Two verified heads, or verified manifests of two plans and no `--plan-ref`. |
@@ -181,9 +181,10 @@ Fields other lanes read:
 - `revocations`: one entry per revocation record: `{candidate_digest, record_id,
   session_id, event_ref, status, reason}`, `status` being `VERIFIED`, `UNVERIFIED` or
   `UNCHECKED`.
-- `standing` (only with `ADMISSION_REVOKED`): `{plan_ref, revision_ref, graph_digest,
-  manifest_record, lineage}` of the verified revision under the withdrawn one. `admit`
-  accepts it as the base of a new candidate.
+- `withdrawn`: one entry per manifest whose own admission verified and which the operator
+  then withdrew, over the reported head or, with `ADMISSION_REVOKED`, with nothing beneath:
+  `{revision_ref, predecessor_revision_ref, record_id, candidate_digest,
+  revocation_record_id, session_id, event_ref}`.
 - `head_currency`: `NO_UNCHECKED_CLAIMS` or `UNCHECKED_CLAIMS`. Ancestry is judged by record
   and content: a claim that reuses an ancestor's `revision_ref` with other content is not an
   ancestor.
@@ -227,8 +228,8 @@ ADR-0064 holds, and writes nothing. Points a caller must know:
 
 - The session is the host session. `--session-id` may only repeat it.
 - The predecessor is judged from the raw Memory bundle with the reader above, and must be
-  the `VERIFIED` head, or the `standing` revision of an `ADMISSION_REVOKED` read.
-  `HEAD_UNCERTAIN` is neither. A verdict file is not accepted.
+  the `VERIFIED` head. `HEAD_UNCERTAIN` is not. After a withdrawal the verified revision
+  beneath the withdrawn one is that head again. A verdict file is not accepted.
 - A candidate that a revocation in the bundle names is refused (`ADMISSION_REVOKED`, or
   `REVOCATION_UNCHECKED` until its event is read). A withdrawn candidate is never admitted
   again.

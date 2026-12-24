@@ -159,13 +159,14 @@ Facts about the host that shape the design:
      whose event was read and is not that line withdraws nothing. One whose event was not
      read leaves the admission unverified until it is read. A verified revocation is
      honoured whatever the status of its record: archiving it re-admits nothing.
-   - **What the read then says.** When the manifest that would otherwise be the head is the
-     withdrawn one, the status is `ADMISSION_REVOKED` (exit 7). `revision` shows the
-     withdrawn revision, and `standing` names the verified revision under it, if there is
-     one. It never answers `VERIFIED` with the older revision. A new candidate over the
-     standing revision can be admitted; once it is, it is the head. Only a manifest whose
-     own admission verified can give this status, so a writer cannot force it by storing a
-     manifest that names a withdrawn candidate digest.
+   - **What the read then says.** A revocation withdraws one admission. A withdrawn head
+     falls back to the verified revision beneath it and says so: the status is `VERIFIED`
+     for that revision, with a `withdrawn` list and a `HEAD_ADMISSION_WITHDRAWN` warning.
+     `ADMISSION_REVOKED` (exit 7) means nothing verified stands, and `revision` then shows
+     the withdrawn claim. Only a manifest whose own admission verified is reported
+     withdrawn, and only an operator-typed revoke event verifies, so a writer can cause
+     neither the fallback nor the status. An unread claim beside a withdrawn head still
+     makes the read `HEAD_UNCERTAIN`.
    - **It is permanent for that candidate.** The server's event carries no time the reader
      can trust, so a withdrawn candidate digest is never admitted again. A new candidate is
      a new digest.
@@ -328,7 +329,8 @@ else does.
   of the merge suites whose verdict changed are listed in
   `tests/ops/autonomy/test_instruction_record_tripwire.py` (`DISABLED_VERDICT_CHANGES`).
 - A withdrawn candidate is never admitted again. A withdrawn first revision reads
-  `ADMISSION_REVOKED` with nothing standing and no proven absence, so a new first revision
+  `ADMISSION_REVOKED` with no verified revision beneath it and no proven absence, so a new
+  first revision
   needs a Memory maintainer to remove the withdrawn records.
 - Copies of a manifest are harmless. Among records with the same content the one that
   references its predecessor is used, whatever their record ids or timestamps; the others

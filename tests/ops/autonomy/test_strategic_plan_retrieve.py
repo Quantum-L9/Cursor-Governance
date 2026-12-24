@@ -682,7 +682,8 @@ def test_a_revoked_admission_is_not_verified_by_its_old_admit_event() -> None:
     assert out["status"] == "ADMISSION_REVOKED", "its own status: the operator withdrew it"
     assert strategic_plan.RETRIEVAL_EXIT[out["status"]] == 7
     assert out["revision"] == r1, "what was claimed and withdrawn is shown; it is not the Plan"
-    assert out["admission"]["status"] == "ADMISSION_REVOKED" and out["standing"] is None
+    assert out["admission"]["status"] == "ADMISSION_REVOKED"
+    assert [w["revision_ref"] for w in out["withdrawn"]] == [f"{fx.PLAN}@r1"]
     assert out["reasons"][0].startswith("ADMISSION_REVOKED") and ER in out["reasons"][0]
     (claim,) = out["unverified_claims"]
     assert claim["checked"] is True and claim["reason"].startswith("ADMISSION_REVOKED")
@@ -698,40 +699,80 @@ def test_a_revoked_admission_is_not_verified_by_its_old_admit_event() -> None:
     ]
 
 
-def test_a_withdrawn_head_is_admission_revoked_and_names_what_stands_under_it() -> None:
-    """The newest admission was withdrawn. The read says so, shows the withdrawn revision,
-    and names the verified revision under it as standing. It never answers VERIFIED with the
-    older revision, and it never hides that one either."""
+def test_a_withdrawn_head_falls_back_to_the_verified_revision_beneath_it_and_says_so() -> None:
+    """A verified revocation withdraws ONE admission. r1 was admitted and never withdrawn,
+    so it is the Plan again, and the document names what was withdrawn on top of it."""
     r1, r2, records, e1, e2 = lineage()
     candidate = _digest_of(r2, r1)
     records.append(fx.revocation(candidate, event_ref=ER, record_id=REV_ID))
     out = verify(fx.bundle(records), admission_events=[e1, e2, _revoke_event(candidate)])
-    assert out["status"] == "ADMISSION_REVOKED" and out["revision"] == r2
-    assert out["revision_ref"] == f"{fx.PLAN}@r2"
-    standing = out["standing"]
-    assert standing["revision_ref"] == f"{fx.PLAN}@r1"
-    assert standing["graph_digest"] == r1["graph_digest"]
-    assert standing["manifest_record"]["record_id"] == R1_ID
-    assert standing["lineage"] == [
-        {"revision_ref": f"{fx.PLAN}@r1", "record_id": R1_ID, "admission": "VERIFIED"}
+    assert (out["status"], strategic_plan.RETRIEVAL_EXIT[out["status"]]) == ("VERIFIED", 0)
+    assert out["revision"] == r1 and out["revision_ref"] == f"{fx.PLAN}@r1"
+    assert out["withdrawn"] == [
+        {
+            "revision_ref": f"{fx.PLAN}@r2",
+            "predecessor_revision_ref": f"{fx.PLAN}@r1",
+            "record_id": R2_ID,
+            "candidate_digest": candidate,
+            "revocation_record_id": REV_ID,
+            "session_id": fx.REMOTE,
+            "event_ref": ER,
+        }
     ]
+    (warning,) = [w for w in out["warnings"] if w.startswith("HEAD_ADMISSION_WITHDRAWN")]
+    assert f"{fx.PLAN}@r2" in warning and ER in warning
     (claim,) = out["unverified_claims"]
     assert claim["revision_ref"] == f"{fx.PLAN}@r2" and claim["checked"] is True
+    assert claim["reason"].startswith("ADMISSION_REVOKED")
+    assert out["head_currency"] == "NO_UNCHECKED_CLAIMS"
 
 
-def test_an_archived_revocation_still_withdraws() -> None:
-    """Final review, finding 5 (probe D9). Retiring the revocation record must not re-admit
-    the candidate: a verified revocation is honoured whatever its record status."""
-    _r1, r2, records, e1, e2 = lineage()
-    candidate = _digest_of(r2, _r1)
+def test_an_archived_revocation_reads_exactly_as_an_active_one() -> None:
+    """Final review, finding 5 (probe D9). Retiring the revocation record must not make the
+    withdrawn r2 read VERIFIED: a verified revocation is honoured whatever its status."""
+    r1, r2, records, e1, e2 = lineage()
+    candidate = _digest_of(r2, r1)
+    events = [e1, e2, _revoke_event(candidate)]
+    active = fx.revocation(candidate, event_ref=ER, record_id=REV_ID)
+    expected = verify(fx.bundle([*records, active]), admission_events=events)
+    assert expected["status"] == "VERIFIED" and expected["revision"] == r1
     for status in ("archived", "superseded", "quarantined"):
-        retired = fx.revocation(candidate, event_ref=ER, record_id=REV_ID)
-        retired["status"] = status
-        out = verify(
-            fx.bundle([*records, retired]), admission_events=[e1, e2, _revoke_event(candidate)]
-        )
-        assert out["status"] == "ADMISSION_REVOKED" and out["revision"] == r2, status
+        retired = {**active, "status": status}
+        out = verify(fx.bundle([*records, retired]), admission_events=events)
         assert any("judged whatever its status" in note for note in out["notes"])
+        out["notes"] = expected["notes"]
+        assert out == expected, status
+
+
+@pytest.mark.parametrize("names", ["r2", "r1"])
+def test_an_unread_claim_beside_a_withdrawn_head_makes_the_head_uncertain(names: str) -> None:
+    """r1 and r2 verified, r2 withdrawn, and an unread claim r3 naming r2 or r1. r1 is not
+    reported VERIFIED: the claim may be a newer admitted revision."""
+    r1, r2, records, e1, e2 = lineage()
+    candidate = _digest_of(r2, r1)
+    base, base_id = (r2, R2_ID) if names == "r2" else (r1, R1_ID)
+    claim = fx.stored(
+        fx.graph("r3", names), base, manifest_id=R3_ID, predecessor_id=base_id, event_ref=E3
+    )
+    stored = [*records, fx.revocation(candidate, event_ref=ER, record_id=REV_ID), *claim]
+    out = verify(fx.bundle(stored), admission_events=[e1, e2, _revoke_event(candidate)])
+    assert (out["status"], strategic_plan.RETRIEVAL_EXIT[out["status"]]) == ("HEAD_UNCERTAIN", 6)
+    assert out["revision"] == r1 and out["head_currency"] == "UNCHECKED_CLAIMS"
+    assert [w["revision_ref"] for w in out["withdrawn"]] == [f"{fx.PLAN}@r2"]
+    assert f"{fx.PLAN}@r3" in out["reasons"][0] and f"fetch event {E3}" in out["reasons"][0]
+
+
+def test_a_writer_cannot_cause_the_fallback() -> None:
+    """Only an operator-typed revoke event verifies. A writer's revocation of the head,
+    unread or read and not that line, never makes the older revision VERIFIED."""
+    r1, r2, records, e1, e2 = lineage()
+    candidate = _digest_of(r2, r1)
+    stored = [*records, fx.revocation(candidate, event_ref=ER, record_id=REV_ID)]
+    unread = verify(fx.bundle(stored), admission_events=[e1, e2])
+    assert unread["status"] == "HEAD_UNCERTAIN" and unread["withdrawn"] == []
+    machine = _revoke_event(candidate, inbound_origin="send_message")
+    out = verify(fx.bundle(stored), admission_events=[e1, e2, machine])
+    assert out["status"] == "VERIFIED" and out["revision"] == r2 and out["withdrawn"] == []
 
 
 def test_an_unread_revocation_is_never_admission_revoked() -> None:
@@ -1295,11 +1336,17 @@ def test_cli_exit_codes(cli: Any, capsys: pytest.CaptureFixture[str]) -> None:
     assert _out(capsys)["status"] == "REJECTED"
     candidate = _digest_of(r2, r1)
     revoked = [*records, fx.revocation(candidate, event_ref=ER, record_id=REV_ID)]
-    assert cli(fx.bundle(revoked), events=(_revoke_event(candidate),)) == [7]
+    assert cli(fx.bundle(revoked), events=(_revoke_event(candidate),)) == [0]
     out = _out(capsys)
-    assert out["status"] == "ADMISSION_REVOKED" and out["revision"] == r2
-    assert out["standing"]["revision_ref"] == f"{fx.PLAN}@r1"
+    assert out["status"] == "VERIFIED" and out["revision"] == r1
+    assert out["withdrawn"][0]["revision_ref"] == f"{fx.PLAN}@r2"
     assert out["revocations"][0]["status"] == "VERIFIED"
+    only = [*fx.stored(r1, manifest_id=R1_ID, event_ref=E1)]
+    first = _digest_of(r1, None)
+    only.append(fx.revocation(first, event_ref=E3, record_id=REV_ID))
+    assert cli(fx.bundle(only), events=(_revoke_event(first, E3),)) == [7]
+    out = _out(capsys)
+    assert out["status"] == "ADMISSION_REVOKED" and out["revision"] == r1
 
 
 def test_cli_never_exits_zero_on_an_unverified_admission(

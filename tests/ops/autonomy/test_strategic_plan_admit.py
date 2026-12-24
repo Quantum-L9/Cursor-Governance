@@ -1069,9 +1069,9 @@ def test_a_withdrawn_base_is_not_a_base(tmp_path: Path) -> None:
 
 
 def test_after_a_withdrawal_a_new_candidate_is_admitted_over_what_stands(tmp_path: Path) -> None:
-    """The operator withdrew r2. The read is ADMISSION_REVOKED and names r1 as standing. A
-    new candidate over r1, with its own typed line, is admitted; one over the withdrawn r2
-    never is."""
+    """The operator withdrew r2, so r1 is the VERIFIED head again. A new candidate over r1,
+    with its own typed line, is admitted like any other; one over the withdrawn r2 never
+    is."""
     case = Case(tmp_path, hosted=True)
     withdrawn = fx.graph("r2", "r1")
     digest = fx.candidate_for(withdrawn, case.r1)["candidate_digest"]
