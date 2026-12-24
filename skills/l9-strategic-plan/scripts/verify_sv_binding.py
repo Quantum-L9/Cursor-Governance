@@ -4,6 +4,11 @@
 This script never fabricates receipts or reports a canonical binding from its own
 unit tests. It delegates semantic replay to l9_semantic_compiler at the exact
 admitted .github git commit, then applies the pinned admission artifact lock.
+
+Current law is strategic-planner-value@2 (.github v3.55.0, ADR-046). The V1 profile
+(v3.32.0, ADR-029) is historical: it is verified only when explicitly requested with
+``--historical v1`` and its report says ``historical_replay_only``. A blocked current
+verification never falls back to V1.
 """
 
 from __future__ import annotations
@@ -14,8 +19,32 @@ import re
 import sys
 from pathlib import Path
 
-PROFILE = "l9.projection/strategic-planner-value@1"
-COMPOSITION = "l9.compose/strategic-planner-value@1"
+GENERATIONS: dict[str, dict[str, object]] = {
+    "v2": {
+        "law_status": "current",
+        "profile": "l9.projection/strategic-planner-value@2",
+        "composition": "l9.compose/strategic-planner-value@2",
+        "release": "v3.55.0",
+        "adr": "ADR-046",
+        "lock_schema": "l9.planner-strategic-value-admission-lock/v2",
+        "manifest_schema": "l9.planner-strategic-value-binding-request/v2",
+        "lock_rel": "references/strategic-value-admission-lock.v2.json",
+    },
+    "v1": {
+        "law_status": "historical_replay_only",
+        "profile": "l9.projection/strategic-planner-value@1",
+        "composition": "l9.compose/strategic-planner-value@1",
+        "release": "v3.32.0",
+        "adr": "ADR-029",
+        "lock_schema": "l9.planner-strategic-value-admission-lock/v1",
+        "manifest_schema": "l9.planner-strategic-value-binding-request/v1",
+        "lock_rel": "references/strategic-value-admission-lock.json",
+    },
+}
+CURRENT_GENERATION = "v2"
+HISTORICAL_GENERATIONS = tuple(g for g in GENERATIONS if g != CURRENT_GENERATION)
+PROFILE = str(GENERATIONS[CURRENT_GENERATION]["profile"])
+COMPOSITION = str(GENERATIONS[CURRENT_GENERATION]["composition"])
 MODEL = "l9.strategic.value@1"
 CONTRACT = "l9.contract/strategic-value-assessment@1"
 SOURCE_CLASSES = frozenset(
@@ -23,8 +52,8 @@ SOURCE_CLASSES = frozenset(
 )
 ADMITTED_INVARIANTS = frozenset({"L9-SV-001", "L9-SV-002"})
 REPO = "Quantum-L9/.github"
-MANIFEST_SCHEMA = "l9.planner-strategic-value-binding-request/v1"
-LOCK_REL = "references/strategic-value-admission-lock.json"
+MANIFEST_SCHEMA = str(GENERATIONS[CURRENT_GENERATION]["manifest_schema"])
+LOCK_REL = str(GENERATIONS[CURRENT_GENERATION]["lock_rel"])
 
 
 class BindingBlocked(Exception):
@@ -45,15 +74,18 @@ def parse_json(path: Path) -> dict:
     return o
 
 
-def read_lock(path: Path | None = None) -> dict:
-    p = path or Path(__file__).resolve().parents[1] / LOCK_REL
+def generation_spec(generation: str) -> dict[str, object]:
+    need(generation in GENERATIONS, f"UNKNOWN_SV_GENERATION: {generation}")
+    return GENERATIONS[generation]
+
+
+def read_lock(path: Path | None = None, generation: str = CURRENT_GENERATION) -> dict:
+    spec = generation_spec(generation)
+    p = path or Path(__file__).resolve().parents[1] / str(spec["lock_rel"])
     lock = parse_json(p)
+    need(lock.get("schema") == spec["lock_schema"], "ADMISSION_LOCK_SCHEMA_MISMATCH")
     need(
-        lock.get("schema") == "l9.planner-strategic-value-admission-lock/v1",
-        "ADMISSION_LOCK_SCHEMA_MISMATCH",
-    )
-    need(
-        lock.get("repository") == REPO and lock.get("release") == "v3.32.0",
+        lock.get("repository") == REPO and lock.get("release") == spec["release"],
         "ADMISSION_LOCK_IDENTITY_MISMATCH",
     )
     need(
@@ -61,9 +93,15 @@ def read_lock(path: Path | None = None) -> dict:
         "ADMISSION_LOCK_MODEL_CONTRACT_MISMATCH",
     )
     need(
-        lock.get("projection_profile") == PROFILE
-        and lock.get("composition_profile") == COMPOSITION,
+        lock.get("projection_profile") == spec["profile"]
+        and lock.get("composition_profile") == spec["composition"],
         "ADMISSION_LOCK_PROFILE_MISMATCH",
+    )
+    # A lock whose producer digests come from no qualified producer run is not a lock; it
+    # blocks rather than verifying anything (PLANNER-SUCC-PRESTAGE §4a fills it).
+    need(
+        not str(lock.get("status", "")).startswith("pending"),
+        "ADMISSION_LOCK_PRODUCER_DIGESTS_UNRECORDED",
     )
     need(
         frozenset(lock.get("new_global_invariants", [])) == ADMITTED_INVARIANTS,
@@ -88,8 +126,8 @@ def read_lock(path: Path | None = None) -> dict:
     return lock
 
 
-def source_set(manifest: dict) -> dict[str, dict]:
-    need(manifest.get("schema") == MANIFEST_SCHEMA, "BINDING_REQUEST_SCHEMA_MISMATCH")
+def source_set(manifest: dict, manifest_schema: str = MANIFEST_SCHEMA) -> dict[str, dict]:
+    need(manifest.get("schema") == manifest_schema, "BINDING_REQUEST_SCHEMA_MISMATCH")
     projections = manifest.get("projections")
     need(
         isinstance(projections, list) and len(projections) == 5, "FIVE_SOURCE_PROJECTIONS_REQUIRED"
@@ -161,27 +199,39 @@ def _load_compiler():
 
 
 def verify_binding(
-    authority_root: Path, manifest_path: Path, *, engine=None, lock_path: Path | None = None
+    authority_root: Path,
+    manifest_path: Path,
+    *,
+    engine=None,
+    lock_path: Path | None = None,
+    generation: str = CURRENT_GENERATION,
 ) -> dict:
-    """Only the compiler engine can grant canonical replay; synthetic engines are not proof."""
-    lock = read_lock(lock_path)
+    """Only the compiler engine can grant canonical replay; synthetic engines are not proof.
+
+    ``generation`` selects the admitted profile pair. Only the current generation is current
+    law; any other is historical replay, and a blocked current run never retries it.
+    """
+    spec = generation_spec(generation)
+    profile_ref = str(spec["profile"])
+    composition_ref = str(spec["composition"])
+    lock = read_lock(lock_path, generation)
     m = parse_json(manifest_path)
     need(
         m.get("authority_revision") == lock["admission_revision"],
         "AUTHORITY_REVISION_NOT_ADMITTED_RELEASE",
     )
-    entries = source_set(m)
+    entries = source_set(m, str(spec["manifest_schema"]))
     canon_cls, verify_projection, verify_receipt, verify_composition, verify_composed_receipt = (
         engine or _load_compiler()
     )
     try:
         authority = canon_cls(authority_root, m["authority_revision"], repository=REPO)
-        profile = authority.resolve_profile(PROFILE)
+        profile = authority.resolve_profile(profile_ref)
         source_defs = profile.record["sources"]
         need(set(source_defs) == SOURCE_CLASSES, "CANONICAL_PROFILE_SOURCE_COVERAGE_DRIFT")
-        cm = authority.resolve_profile(COMPOSITION)
+        cm = authority.resolve_profile(composition_ref)
         need(
-            cm.record.get("composes", {}).get("projection_profile") == PROFILE,
+            cm.record.get("composes", {}).get("projection_profile") == profile_ref,
             "CANONICAL_COMPOSITION_PROFILE_WRONG_INPUT",
         )
         need(cm.digest == lock["composition_profile_digest"], "COMPOSITION_PROFILE_DIGEST_DRIFT")
@@ -226,7 +276,7 @@ def verify_binding(
             receipt = parse_json((manifest_path.parent / entry["receipt_path"]).resolve())
             need(artifact.get("source_ref") == src.ref, f"{cls}: SOURCE_IDENTITY_MISMATCH")
             need(
-                artifact.get("projection_profile_ref") == PROFILE
+                artifact.get("projection_profile_ref") == profile_ref
                 and artifact.get("projection_profile_digest") == profile.digest,
                 f"{cls}: WRONG_PROFILE_OR_DIGEST",
             )
@@ -252,7 +302,7 @@ def verify_binding(
         composed = parse_json((manifest_path.parent / m["composition_artifact_path"]).resolve())
         receipt = parse_json((manifest_path.parent / m["composition_receipt_path"]).resolve())
         need(
-            composed.get("composition_profile", {}).get("ref") == COMPOSITION
+            composed.get("composition_profile", {}).get("ref") == composition_ref
             and composed.get("composition_profile", {}).get("digest") == cm.digest,
             "COMPOSITION_PROFILE_BINDING_MISMATCH",
         )
@@ -260,7 +310,7 @@ def verify_binding(
             composed.get("composition_digest") == lock["producer_composition_digest"],
             "COMPOSITION_DIFFERS_FROM_ADMITTED_PRODUCER_DIGEST",
         )
-        expected = {f"{PROFILE}#{c['source_ref']}": c["projection_digest"] for c in artifacts}
+        expected = {f"{profile_ref}#{c['source_ref']}": c["projection_digest"] for c in artifacts}
         comp_items = composed.get("components")
         need(
             isinstance(comp_items, list) and len(comp_items) == 5,
@@ -301,10 +351,12 @@ def verify_binding(
     return {
         "status": "CANONICAL_BINDING_VERIFIED" if engine is None else "SYNTHETIC_ADAPTER_TEST_ONLY",
         "repository": REPO,
+        "generation": generation,
+        "law_status": spec["law_status"],
         "admission_release": lock["release"],
         "admission_revision": lock["admission_revision"],
-        "projection_profile": PROFILE,
-        "composition_profile": COMPOSITION,
+        "projection_profile": profile_ref,
+        "composition_profile": composition_ref,
         "source_projection_count": 5,
         "projection_receipts_pass": 5,
         "composition_receipt_pass": 1,
@@ -328,9 +380,19 @@ def main(argv=None) -> int:
         required=True,
         help="Paths of real five projection+receipt pairs and composed artifact+receipt",
     )
+    p.add_argument(
+        "--historical",
+        choices=HISTORICAL_GENERATIONS,
+        default=None,
+        help="Replay a historical generation; its report is historical_replay_only",
+    )
     ns = p.parse_args(argv)
     try:
-        result = verify_binding(ns.authority_root, ns.manifest.resolve())
+        result = verify_binding(
+            ns.authority_root,
+            ns.manifest.resolve(),
+            generation=ns.historical or CURRENT_GENERATION,
+        )
         print(json.dumps(result, indent=2, sort_keys=True))
         return 0
     except BindingBlocked as e:
