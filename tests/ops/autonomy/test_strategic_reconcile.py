@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import sys
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -253,6 +254,16 @@ def retrieval(status: str = "VERIFIED", **overrides: Any) -> dict[str, Any]:
         "revision": graph() if status == "VERIFIED" else None,
         "authority_effect": "none",
     }
+    if status == "PROVEN_ABSENT":
+        # The Memory lane's own shape: absence is key-wide, so it names no plan.
+        document.update(
+            plan_ref=None,
+            revision_ref=None,
+            graph_digest=None,
+            graph_digest_binding="UNVERIFIED",
+            manifest_record=None,
+            admission=None,
+        )
     document.update(overrides)
     return document
 
@@ -351,14 +362,18 @@ def observation(metric: str, state: str = "available", **extra: Any) -> dict[str
     return record
 
 
+GOVERNANCE_REPO = "Quantum-L9/Cursor-Governance"
+LATER = "d" * 40  # a commit deployed after the merge commit
+
+
 def deployment(project: str, outcome: str = "success", **extra: Any) -> dict[str, Any]:
     """A ``health.deployments`` row (l9-command-center current_source.read_deployments)."""
     return {
         "project": project,
-        "environment": "c2",
+        "environment": "production",
         "version": "v0.1.0",
-        "commit": "d" * 40,
-        "repository": f"Quantum-L9/{project}",
+        "commit": MERGE,
+        "repository": GOVERNANCE_REPO,
         "outcome": outcome,
         "at": "2026-12-21T09:00:00Z",
         "url": f"https://github.com/Quantum-L9/l9-deploy/actions/runs/{len(project)}",
@@ -381,7 +396,9 @@ def receipt(product: str, **extra: Any) -> dict[str, Any]:
     }
 
 
-def cc_snapshot(views: dict[str, list[dict[str, Any]]], **overrides: Any) -> dict[str, Any]:
+def cc_snapshot(
+    views: dict[str, list[dict[str, Any]]], kind: str = "now", **overrides: Any
+) -> dict[str, Any]:
     """A snapshot sealed by the service's rule (l9-command-center snapshot.py:71-85, seal)."""
     snapshot: dict[str, Any] = {
         "schema": "l9.command-center-snapshot.v1",
@@ -389,7 +406,7 @@ def cc_snapshot(views: dict[str, list[dict[str, Any]]], **overrides: Any) -> dic
         "derivation_version": "9",
         "generated_at": "2026-12-24T10:00:00Z",
         "window": {
-            "kind": "today",
+            "kind": kind,
             "start_utc": "2026-12-24T00:00:00Z",
             "end_utc": "2026-12-25T00:00:00Z",
             "tz_label": "UTC",
@@ -420,10 +437,59 @@ def cc_export(snapshot: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+PULL_PATH = "repos/Quantum-L9/Cursor-Governance/pulls/2122"
+FETCHED_AT = "2026-12-24T10:05:00Z"
+
+
+def live(
+    pulls: dict[str, Any] | None = None,
+    snapshots: dict[str, Any] | None = None,
+    compare: dict[str, str] | None = None,
+    failing: tuple[str, ...] = (),
+    now: str = FETCHED_AT,
+    calls: list[str] | None = None,
+) -> Any:
+    """Stubbed publishers: what GitHub and the Command Center would answer. No network."""
+    answers = {PULL_PATH: pull()} if pulls is None else pulls
+
+    def github(path: str) -> Any:
+        if calls is not None:
+            calls.append(path)
+        if path in failing or any(path.startswith(prefix) for prefix in failing):
+            raise strategic_reconcile.FetchFailed("gh api exited 1")
+        if "/compare/" in path:
+            return {"status": (compare or {}).get(path.rpartition("...")[2], "diverged")}
+        if path not in answers:
+            raise strategic_reconcile.FetchFailed("gh api exited 1")
+        return answers[path]
+
+    def command_center(window: str) -> Any:
+        if calls is not None:
+            calls.append(f"cc:{window}")
+        answer = (snapshots or {})[window]
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    return strategic_reconcile.LiveFetchers(
+        github=github,
+        command_center=command_center,
+        now=lambda: datetime.fromisoformat(now.replace("Z", "+00:00")).astimezone(UTC),
+        cc_windows=tuple(snapshots or ()),
+    )
+
+
 def bundle(**kwargs: Any) -> dict[str, Any]:
+    """Files only unless ``live=`` is given: the default run fetches nothing."""
     kwargs.setdefault("triggers", [("trigger.json", trigger())])
     kwargs.setdefault("intel", False)
     return strategic_reconcile.evidence_bundle(**kwargs)
+
+
+def proven(**kwargs: Any) -> dict[str, Any]:
+    """A bundle whose trigger GitHub (stubbed) confirms: the trigger item is ``implemented``."""
+    kwargs.setdefault("live", live())
+    return bundle(**kwargs)
 
 
 def by_ref(document: dict[str, Any]) -> dict[str, dict[str, Any]]:
@@ -452,24 +518,91 @@ def test_canonical_json_refuses_values_json_cannot_carry() -> None:
 # =========================================================================== evidence
 
 
-def test_a_merged_pull_request_proves_implemented_and_no_more() -> None:
+ITEM_KEYS = {
+    "ref",
+    "digest",
+    "source",
+    "subject_refs",
+    "context_refs",
+    "rung",
+    "source_claim",
+    "provenance",
+    "claim_status",
+    "statement",
+}
+
+
+def test_a_trigger_file_is_a_claim_and_proves_no_rung() -> None:
     document = bundle()
     assert document["schema"] == "l9.planner-evidence/v1"
+    assert document["mode"] == "files_only"
     assert document["authority_effect"] == "none"
     (item,) = document["items"]
     source = trigger()["trigger_source"]
     assert (item["ref"], item["digest"]) == (source["ref"], source["digest"])
     assert item["source"] == {"kind": "merged_pull_request", "locator": source["change_ref"]}
-    assert (item["rung"], item["claim_status"]) == ("implemented", "observed")
-    assert set(item) == {
-        "ref",
-        "digest",
-        "source",
-        "subject_refs",
-        "rung",
-        "claim_status",
-        "statement",
+    assert item["rung"] == "UNKNOWN"
+    assert item["source_claim"]["rung"] == "implemented"
+    assert item["provenance"] == "caller_supplied_file"
+    assert item["claim_status"] == "observed"
+    assert item["subject_refs"] == []  # the repository is context, never a subject
+    assert item["context_refs"] == ["repo:Quantum-L9/Cursor-Governance"]
+    assert set(item) == ITEM_KEYS
+
+
+def test_implemented_is_proved_only_by_github_answering_what_the_file_says() -> None:
+    calls: list[str] = []
+    document = bundle(live=live(calls=calls))
+    assert document["mode"] == "live"
+    assert calls == [PULL_PATH]
+    (item,) = document["items"]
+    assert item["rung"] == "implemented"
+    assert item["provenance"] == "fetched_in_process"
+    assert item["fetched_at"] == FETCHED_AT
+    assert item["publisher"] == {
+        "source": "GitHub REST",
+        "request": f"GET {PULL_PATH}",
+        "repository": "Quantum-L9/Cursor-Governance",
+        "pull_request": 2122,
+        "head_sha": HEAD,
+        "merge_commit_sha": MERGE,
+        "merged_at": "2026-12-14T12:51:11Z",
     }
+    assert document["unavailable_sources"] == []
+
+
+@pytest.mark.parametrize(
+    ("answer", "fields"),
+    [
+        (pull(merged=False), ["merged"]),
+        (pull(head={"sha": "a" * 40}), ["head_sha"]),
+        (pull(merge_commit_sha="b" * 40), ["merge_commit_sha"]),
+        (
+            pull(merged=False, head=None, merge_commit_sha=None),
+            ["merged", "head_sha", "merge_commit_sha"],
+        ),
+    ],
+)
+def test_a_trigger_file_github_does_not_confirm_is_contradicted(
+    answer: dict[str, Any], fields: list[str]
+) -> None:
+    (item,) = bundle(live=live(pulls={PULL_PATH: answer}))["items"]
+    assert (item["rung"], item["claim_status"]) == ("UNKNOWN", "contradicted")
+    assert item["provenance"] == "caller_supplied_file"
+    assert item["live_check"]["outcome"] == "MISMATCH"
+    assert item["live_check"]["fields"] == fields
+    assert "publisher" not in item
+
+
+def test_a_failed_fetch_leaves_the_claim_unproved_and_says_so() -> None:
+    for fetchers in (live(failing=(PULL_PATH,)), live(pulls={PULL_PATH: ["not", "an", "object"]})):
+        document = bundle(live=fetchers)
+        (item,) = document["items"]
+        assert (item["rung"], item["claim_status"]) == ("UNKNOWN", "observed")
+        (missing,) = document["unavailable_sources"]
+        assert missing["kind"] == "merged_pull_request"
+        assert missing["locator"] == TRIGGER_REF
+        assert missing["reason"].startswith("LIVE_FETCH_FAILED")
 
 
 def test_a_file_that_is_not_a_trigger_is_an_unavailable_source_not_an_item() -> None:
@@ -501,10 +634,11 @@ def test_state_is_cited_by_locator_with_a_fixed_statement_and_never_raises_a_run
         assert item["ref"].startswith("state:")
         assert item["source"]["kind"] == "state_revision"
         assert (item["rung"], item["claim_status"]) == ("UNKNOWN", "observed")
-    # Subjects come from the locator's own scope and object id, not from the payload.
-    assert statements["lane.L1"]["subject_refs"] == ["campaign:c1", "lane:c1/L1"]
-    assert statements["session"]["subject_refs"] == ["session:session_a"]
-    assert statements["reservations"]["subject_refs"] == ["repo:Quantum-L9/Cursor-Governance"]
+        assert (item["source_claim"], item["subject_refs"]) == (None, [])
+    # Context comes from the locator's own scope and object id, not from the payload.
+    assert statements["lane.L1"]["context_refs"] == ["campaign:c1", "lane:c1/L1"]
+    assert statements["session"]["context_refs"] == ["session:session_a"]
+    assert statements["reservations"]["context_refs"] == ["repo:Quantum-L9/Cursor-Governance"]
 
 
 def test_no_state_payload_text_reaches_the_bundle_or_its_persistable_form() -> None:
@@ -520,16 +654,20 @@ def test_no_state_payload_text_reaches_the_bundle_or_its_persistable_form() -> N
 
 
 def test_the_persistable_bundle_carries_refs_digests_sources_rungs_and_no_free_text() -> None:
-    sealed = cc_snapshot(
-        {"health": [observation("health.deployments", detail={"rows": [deployment("l9-state")]})]}
+    health = cc_snapshot({"health": [_deployments(deployment("l9-state"))]})
+    document = bundle(
+        state=state_snapshot(),
+        cc_snapshots=[("gone.md", None)],
+        live=live(snapshots={"now": health}),
     )
-    document = bundle(state=state_snapshot(), cc_snapshots=[("s.json", sealed), ("gone.md", None)])
     persistable = document["persistable"]
     assert persistable["schema"] == "l9.planner-evidence-record/v1"
     assert persistable["authority_effect"] == "none"
     assert len(persistable["items"]) == len(document["items"])
+    allowed = (ITEM_KEYS - {"statement"}) | {"fetched_at", "publisher"}
     for row in persistable["items"]:
-        assert set(row) == {"ref", "digest", "source", "subject_refs", "rung", "claim_status"}
+        assert set(row) <= allowed
+        assert {"ref", "digest", "source", "rung", "source_claim", "provenance"} <= set(row)
     assert "statement" not in json.dumps(persistable)
     assert [row["reason"] for row in persistable["unavailable_sources"]] == ["EXPORT_UNREADABLE"]
     assert {row["rung"] for row in persistable["items"]} == {"implemented", "deployed", "UNKNOWN"}
@@ -562,87 +700,296 @@ def test_a_partial_or_unavailable_state_snapshot_is_recorded_as_unavailable() ->
     assert wrong["unavailable_sources"][0]["reason"].startswith("NOT_A_STATE_SNAPSHOT")
 
 
-def _cc_views() -> dict[str, list[dict[str, Any]]]:
+def _deployments(*rows: dict[str, Any], **extra: Any) -> dict[str, Any]:
+    return observation("health.deployments", detail={"rows": list(rows)}, **extra)
+
+
+def _receipts(*rows: dict[str, Any], **extra: Any) -> dict[str, Any]:
+    return observation("exec.conformance", detail={"receipts": list(rows)}, **extra)
+
+
+def _health_views() -> dict[str, list[dict[str, Any]]]:
     return {
         "health": [
-            observation(
-                "health.deployments",
-                detail={
-                    "rows": [
-                        deployment("l9-state"),
-                        deployment("l9-gate", outcome="failure"),
-                        deployment("l9-memory", outcome="in_progress"),
-                        deployment("", outcome="success"),
-                    ]
-                },
+            _deployments(
+                deployment("merge-commit"),
+                deployment("contains-it", commit=LATER),
+                deployment("behind-it", commit="b" * 40),
+                deployment("staging", environment="staging"),
+                deployment("other-repo", repository="Quantum-L9/l9-state"),
+                deployment("failed", outcome="failure"),
+                deployment("", outcome="success"),
             ),
             observation("health.services", readiness={"rung": "operational", "basis_ref": "x:1"}),
             observation("health.security", state="unavailable"),
             observation("health.workflows", state="not_applicable", value=None),
-        ],
-        "executive": [
-            observation(
-                "exec.conformance",
-                state="partial",
-                detail={
-                    "receipts": [
-                        receipt("l9.state"),
-                        receipt("l9.gate", verification="not verified (read over GitHub)"),
-                        receipt("l9.memory", evidence_grade="candidate_authority_rehearsal"),
-                        receipt("l9.deploy", overall_verdict="unresolved"),
-                    ]
-                },
-            ),
-        ],
+        ]
     }
 
 
-def test_only_a_sealed_snapshots_own_records_prove_a_rung() -> None:
-    """A successful l9-deploy run proves deployed; a verified canonical pass proves qualified."""
-    document = bundle(triggers=[], cc_snapshots=[("snapshot.json", cc_snapshot(_cc_views()))])
-    items = by_tail(document)
-    state = items["health/health.deployments/l9-state/c2"]
-    assert (state["rung"], state["claim_status"]) == ("deployed", "observed")
-    assert state["source"]["kind"] == "command_center_record"
-    assert state["source"]["locator"].startswith("https://github.com/Quantum-L9/l9-deploy/")
-    assert state["subject_refs"] == ["deployment:l9-state/c2", "repo:Quantum-L9/l9-state"]
-    assert items["health/health.deployments/l9-gate/c2"]["rung"] == "UNKNOWN"
-    assert items["health/health.deployments/l9-memory/c2"]["rung"] == "UNKNOWN"
-    qualified = [tail for tail, item in items.items() if item["rung"] == "qualified"]
-    assert [tail.split("/")[2] for tail in qualified] == ["l9.state"]
-    for product in ("l9.gate", "l9.memory", "l9.deploy"):
-        (row,) = [
-            i for t, i in items.items() if t.startswith(f"executive/exec.conformance/{product}/")
+def _executive_views() -> dict[str, list[dict[str, Any]]]:
+    return {
+        "executive": [
+            _receipts(
+                receipt("l9.state"),
+                receipt("l9.gate", verification="not verified (read over GitHub)"),
+                receipt("l9.memory", evidence_grade="candidate_authority_rehearsal"),
+                receipt("l9.deploy", overall_verdict="unresolved"),
+                state="partial",
+            )
         ]
-        assert row["rung"] == "UNKNOWN", product
-    # The observations themselves, and any text or field in them, prove nothing.
-    for tail in (
-        "health/health.deployments",
-        "health/health.services",
-        "executive/exec.conformance",
-    ):
-        assert items[tail]["rung"] == "UNKNOWN"
-    assert "deployed and operational" in items["health/health.services"]["statement"]
-    assert items["executive/exec.conformance"]["claim_status"] == "hypothesized"  # partial
+    }
+
+
+def _cc_views() -> dict[str, list[dict[str, Any]]]:
+    return {**_health_views(), **_executive_views()}
+
+
+def _fetched(**kwargs: Any) -> dict[str, Any]:
+    """Live mode over stubbed publishers: the pull request, and both Command Center windows."""
+    kwargs.setdefault(
+        "snapshots",
+        {
+            "now": {"snapshot": cc_snapshot(_health_views()), "freshness": {"stale": True}},
+            "today": cc_snapshot(_executive_views(), kind="today"),
+        },
+    )
+    kwargs.setdefault("compare", {LATER: "ahead", "b" * 40: "behind"})
+    return bundle(live=live(**kwargs))
+
+
+def test_a_command_center_file_states_claims_and_proves_no_rung() -> None:
+    """Sealed and real-shaped, and still a file: every rung stays UNKNOWN."""
+    document = bundle(triggers=[], cc_snapshots=[("snapshot.json", cc_snapshot(_cc_views()))])
+    assert {item["rung"] for item in document["items"]} == {"UNKNOWN"}
+    assert {item["provenance"] for item in document["items"]} == {"caller_supplied_file"}
+    claims = {tail: item["source_claim"] for tail, item in by_tail(document).items()}
+    deployed = {tail for tail, claim in claims.items() if claim and claim["rung"] == "deployed"}
+    assert deployed == {
+        f"health/health.deployments/{name}/production"
+        for name in ("merge-commit", "contains-it", "behind-it", "other-repo")
+    }
+    qualified = [tail for tail, claim in claims.items() if claim and claim["rung"] == "qualified"]
+    assert [tail.split("/")[2] for tail in qualified] == ["l9.state"]
+    assert claims["health/health.services"] is None  # an invented field is not a claim either
     reasons = sorted((row["kind"], row["reason"][:11]) for row in document["unavailable_sources"])
     assert reasons == [
         ("command_center_observation", "unavailable"),
         ("command_center_record", "RECORD_UNRE"),
     ]
-    assert {item["rung"] for item in document["items"]} == {"deployed", "qualified", "UNKNOWN"}
+
+
+def test_deployed_is_proved_only_by_a_fetched_production_row_that_contains_the_merge() -> None:
+    calls: list[str] = []
+    items = by_tail(_fetched(calls=calls))
+    row = items["health/health.deployments/merge-commit/production"]
+    assert (row["rung"], row["provenance"]) == ("deployed", "fetched_in_process")
+    assert row["fetched_at"] == FETCHED_AT
+    assert row["subject_refs"] == sorted([TRIGGER_REF, trigger()["trigger_source"]["change_ref"]])
+    assert row["context_refs"] == ["deployment:merge-commit/production", f"repo:{GOVERNANCE_REPO}"]
+    assert row["publisher"]["linkage"] == [
+        {"pull_request": TRIGGER_REF, "basis": "the deployed commit is the merge commit"}
+    ]
+    assert row["publisher"]["commit"] == MERGE
+    contains = items["health/health.deployments/contains-it/production"]
+    assert contains["rung"] == "deployed"
+    assert "ahead of the merge commit" in contains["publisher"]["linkage"][0]["basis"]
+    # A later deployment of the same repository that does not contain the merge commit, a
+    # staging deployment, another repository's and a failed run prove nothing.
+    for name, env in (
+        ("behind-it", "production"),
+        ("staging", "staging"),
+        ("other-repo", "production"),
+        ("failed", "production"),
+    ):
+        other = items[f"health/health.deployments/{name}/{env}"]
+        assert other["rung"] == "UNKNOWN", name
+        assert other["subject_refs"] == [], name
+        assert "publisher" not in other, name
+    assert items["health/health.deployments/staging/staging"]["source_claim"] is None
+    assert (
+        items["health/health.deployments/behind-it/production"]["source_claim"]["rung"]
+        == "deployed"
+    )
+    compared = [call for call in calls if "/compare/" in call]
+    assert compared == [
+        f"repos/{GOVERNANCE_REPO}/compare/{MERGE}...{LATER}",
+        f"repos/{GOVERNANCE_REPO}/compare/{MERGE}...{'b' * 40}",
+    ]  # never for another repository's row
+    assert "cc:now" in calls and "cc:today" in calls
+
+
+def test_qualified_is_proved_only_by_a_fetched_verified_canonical_pass() -> None:
+    items = by_tail(_fetched())
+    qualified = [tail for tail, item in items.items() if item["rung"] == "qualified"]
+    assert [tail.split("/")[2] for tail in qualified] == ["l9.state"]
+    row = items[qualified[0]]
+    assert row["provenance"] == "fetched_in_process"
+    assert row["publisher"]["product"] == "l9.state"
+    assert row["subject_refs"] == []  # a product is context: only a Plan citation ties it
+    for product in ("l9.gate", "l9.memory", "l9.deploy"):
+        (other,) = [
+            i for t, i in items.items() if t.startswith(f"executive/exec.conformance/{product}/")
+        ]
+        assert other["rung"] == "UNKNOWN", product
+    for tail in (
+        "health/health.deployments",
+        "health/health.services",
+        "executive/exec.conformance",
+    ):
+        assert items[tail]["rung"] == "UNKNOWN"  # observations and their text prove nothing
+
+
+def test_the_same_repository_is_not_the_same_change() -> None:
+    """Without a pull request GitHub confirmed, no deployment row is tied to anything."""
+    for fetchers in (
+        {"pulls": {PULL_PATH: pull(merged=False)}},
+        {"failing": (PULL_PATH,)},
+        {"failing": (f"repos/{GOVERNANCE_REPO}/compare/",), "pulls": None},
+    ):
+        items = by_tail(_fetched(**fetchers))
+        rungs = {
+            t: i["rung"] for t, i in items.items() if t.startswith("health/health.deployments/")
+        }
+        expected = {tail: "UNKNOWN" for tail in rungs}
+        if "pulls" in fetchers and fetchers["pulls"] is None:
+            expected["health/health.deployments/merge-commit/production"] = "deployed"
+        assert rungs == expected
+    document = _fetched(failing=(f"repos/{GOVERNANCE_REPO}/compare/",))
+    reasons = [row["reason"].partition(":")[0] for row in document["unavailable_sources"]]
+    assert reasons.count("LINKAGE_FETCH_FAILED") == 2
+    untriggered = bundle(triggers=[], live=live(snapshots={"now": cc_snapshot(_health_views())}))
+    assert {item["rung"] for item in untriggered["items"]} == {"UNKNOWN"}
+
+
+def test_staleness_is_read_from_the_sealed_generated_at_never_from_a_wrapper() -> None:
+    sealed = cc_snapshot(_health_views())  # generated 10:00; "now" is stale after 35 minutes
+    lying = {"snapshot": sealed, "freshness": {"stale": False, "reasons": []}}
+    document = bundle(live=live(snapshots={"now": lying}, now="2026-12-24T11:00:00Z"))
+    assert {"kind": "command_center", "locator": "now", "reason": "SNAPSHOT_STALE"} in document[
+        "unavailable_sources"
+    ]
+    row = by_tail(document)["health/health.deployments/merge-commit/production"]
+    assert (row["rung"], row["claim_status"]) == ("UNKNOWN", "hypothesized")
+    fresh = {"snapshot": sealed, "freshness": {"stale": True, "reasons": ["a wrapper says so"]}}
+    row = by_tail(bundle(live=live(snapshots={"now": fresh})))[
+        "health/health.deployments/merge-commit/production"
+    ]
+    assert row["rung"] == "deployed"
+    undated = cc_snapshot(_health_views(), generated_at="soon")
+    document = bundle(live=live(snapshots={"now": undated}))
+    assert {item["rung"] for item in document["items"]} == {"implemented", "UNKNOWN"}
+
+
+def test_a_fetch_that_fails_or_answers_something_else_is_recorded_and_proves_nothing() -> None:
+    sealed = cc_snapshot(_health_views())
+    forged = json.loads(json.dumps(sealed))
+    forged["views"]["health"][0]["detail"]["rows"].append(deployment("invented"))
+    broken = cc_snapshot({"health": [observation("health.security", state="unavailable", value=3)]})
+    answers = {
+        "now": strategic_reconcile.FetchFailed("Unavailable: Command Center is unreachable"),
+        "1h": strategic_reconcile.FetchFailed(strategic_reconcile.SNAPSHOT_FETCH_NOT_AVAILABLE),
+        "today": sealed,  # sealed, but the "now" window: not what was asked for
+        "7d": forged,
+        "30d": cc_snapshot_export(sealed),
+    }
+    document = bundle(live=live(snapshots=answers))
+    assert [item["rung"] for item in document["items"]] == ["implemented"]
+    reasons = {row["locator"]: row["reason"] for row in document["unavailable_sources"]}
+    assert reasons["now"].startswith("LIVE_FETCH_FAILED: Unavailable")
+    assert reasons["1h"] == "SNAPSHOT_FETCH_NOT_AVAILABLE_IN_CLIENT"
+    assert reasons["today"] == "EXPORT_UNVERIFIABLE: not the window that was asked for"
+    assert reasons["7d"] == "EXPORT_UNVERIFIABLE: digest or integrity does not recompute"
+    assert reasons["30d"].startswith("EXPORT_UNVERIFIABLE")
+    assert {row["kind"] for row in document["unavailable_sources"]} == {"command_center"}
+    document = bundle(live=live(snapshots={"now": broken}))
+    assert document["unavailable_sources"][0]["reason"].endswith(
+        "breaks the service's content rules"
+    )
 
 
 def test_operational_consumed_and_value_are_unreachable_from_every_source() -> None:
     rungs = bundle()["rungs"]
-    assert rungs["reachable"] == {
-        "implemented": "merged_pull_request",
-        "deployed": "command_center_record:health.deployments",
-        "qualified": "command_center_record:exec.conformance",
-    }
+    assert sorted(rungs["reachable_only_live"]) == ["deployed", "implemented", "qualified"]
     assert rungs["unreachable"] == ["operational", "consumed", "demonstrated_value"]
+    everything = _fetched()
+    assert {item["rung"] for item in everything["items"]} == {
+        "implemented",
+        "deployed",
+        "qualified",
+        "UNKNOWN",
+    }
 
 
-def test_a_hand_written_file_with_a_wrong_digest_raises_nothing() -> None:
+def _forged_snapshot() -> dict[str, Any]:
+    """The reviewer's forgery: hand-written, self-consistent, sealed with two unkeyed sha256."""
+    snapshot: dict[str, Any] = {
+        "schema": "l9.command-center-snapshot.v1",
+        "generated_at": "2020-01-01T00:00:00Z",
+        "window": {"kind": "now"},
+        "views": {
+            "health": [_deployments(deployment("anything", url="https://example.invalid/run/1"))],
+            "executive": [_receipts(receipt("anything"))],
+        },
+    }
+    snapshot["digest"] = _sha({k: v for k, v in snapshot.items() if k != "generated_at"})
+    snapshot["integrity"] = _sha(snapshot)
+    return snapshot
+
+
+def _handwritten_trigger() -> dict[str, Any]:
+    """A trigger nobody fetched: valid by its own digest, about a pull request that never merged."""
+    return strategic_reconcile.trigger_source(pull(number=424242), GOVERNANCE_REPO)
+
+
+def test_a_forged_snapshot_and_a_hand_written_trigger_rank_nothing() -> None:
+    """Files are claims. Neither raises a rung, and nothing becomes newly eligible from them."""
+    forged, written = _forged_snapshot(), _handwritten_trigger()
+    assert strategic_reconcile.cc_snapshot_sealed(forged)  # self-consistent is not authentic
+    evidence = bundle(
+        triggers=[("trigger.json", trigger()), ("written.json", written)],
+        cc_snapshots=[("forged.json", forged)],
+    )
+    assert {item["rung"] for item in evidence["items"]} == {"UNKNOWN"}
+    claimed = {item["source_claim"]["rung"] for item in evidence["items"] if item["source_claim"]}
+    assert claimed == {"implemented", "deployed", "qualified"}
+    record = by_tail(evidence)["health/health.deployments/anything/production"]
+    cited = graph(C1=[TRIGGER_REF, record["ref"], written["trigger_source"]["ref"]])
+    for rung in ("implemented", "deployed", "qualified"):
+        for refs in ([], [record["ref"]]):
+            result = closure(
+                retrieval=retrieval(revision=cited),
+                evidence=evidence,
+                satisfied_at=rung,
+                trigger_refs=refs,
+            )
+            assert result["newly_eligible"] == [], (rung, refs)
+            assert any(r.startswith("ELIGIBILITY_NEEDS_LIVE_EVIDENCE") for r in result["reasons"])
+    # In live mode GitHub does not know the hand-written pull request: still nothing.
+    checked = bundle(triggers=[("written.json", written)], live=live())
+    assert [item["rung"] for item in checked["items"]] == ["UNKNOWN"]
+    assert closure(evidence=checked)["newly_eligible"] == []
+
+
+def test_a_bundle_read_back_from_a_file_is_claims_only() -> None:
+    fetched = proven()
+    assert closure(evidence=fetched)["newly_eligible"][0]["ref"] == "C5"
+    read_back = strategic_reconcile.claims_only(json.loads(json.dumps(fetched)))
+    (item,) = read_back["items"]
+    assert (item["rung"], item["provenance"]) == ("UNKNOWN", "caller_supplied_file")
+    assert item["source_claim"] == {
+        "rung": "implemented",
+        "basis": "stated by an evidence bundle file",
+    }
+    assert closure(evidence=read_back)["newly_eligible"] == []
+    # Editing a file so that it says "fetched" changes nothing once it has been read back.
+    edited = json.loads(json.dumps(bundle()))
+    edited["items"][0].update(rung="demonstrated_value", provenance="fetched_in_process")
+    result = closure(evidence=strategic_reconcile.claims_only(edited), satisfied_at="implemented")
+    assert result["newly_eligible"] == []
+
+
+def test_a_hand_written_file_with_a_wrong_digest_is_not_even_a_claim() -> None:
     sealed = cc_snapshot(_cc_views())
     forged = json.loads(json.dumps(sealed))
     forged["views"]["health"][0]["detail"]["rows"].append(deployment("l9-invented"))
@@ -657,7 +1004,11 @@ def test_a_hand_written_file_with_a_wrong_digest_raises_nothing() -> None:
         assert row["reason"].startswith("EXPORT_UNVERIFIABLE")
 
 
-def test_the_cc_export_hand_off_cannot_be_verified_so_it_proves_nothing() -> None:
+def cc_snapshot_export(snapshot: dict[str, Any]) -> dict[str, Any]:
+    return cc_export(snapshot)
+
+
+def test_the_cc_export_hand_off_cannot_be_verified_so_it_is_not_even_a_claim() -> None:
     """``make cc-export`` quotes the snapshot digest but not the fields that digest covers."""
     export = cc_export(cc_snapshot(_cc_views()))
     document = bundle(triggers=[], cc_snapshots=[("export.json", export), ("export.md", None)])
@@ -666,20 +1017,65 @@ def test_the_cc_export_hand_off_cannot_be_verified_so_it_proves_nothing() -> Non
     assert reasons == ["EXPORT_UNVERIFIABLE", "EXPORT_UNREADABLE"]
 
 
-def test_the_api_snapshot_payload_is_accepted_and_a_stale_one_proves_no_rung() -> None:
-    sealed = cc_snapshot(_cc_views())
-    fresh = {"snapshot": sealed, "freshness": {"stale": False, "reasons": []}}
-    assert (
-        by_tail(bundle(triggers=[], cc_snapshots=[("p.json", fresh)]))[
-            "health/health.deployments/l9-state/c2"
-        ]["rung"]
-        == "deployed"
+def test_github_is_asked_over_rest_only_and_only_for_the_two_paths(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import subprocess
+
+    seen: list[list[str]] = []
+
+    def run(argv: list[str], **_kwargs: Any) -> Any:
+        seen.append(argv)
+        return subprocess.CompletedProcess(argv, 0, stdout=json.dumps(pull()), stderr="")
+
+    monkeypatch.setattr(subprocess, "run", run)
+    assert strategic_reconcile.github_rest(PULL_PATH)["number"] == 2122
+    compare = f"repos/{GOVERNANCE_REPO}/compare/{MERGE}...{LATER}"
+    strategic_reconcile.github_rest(compare)
+    assert seen == [
+        ["gh", "api", "--method", "GET", PULL_PATH],
+        ["gh", "api", "--method", "GET", compare],
+    ]
+    for refused in ("graphql", "repos/o/r/pulls/1/merge", "repos/o/r/issues/1", "user", "-X POST"):
+        with pytest.raises(strategic_reconcile.FetchFailed, match="REST_PATH_REFUSED"):
+            strategic_reconcile.github_rest(refused)
+    assert len(seen) == 2  # a refused path starts no process
+    monkeypatch.setattr(
+        subprocess, "run", lambda argv, **_k: subprocess.CompletedProcess(argv, 1, "", "HTTP 404")
     )
-    stale = {"snapshot": sealed, "freshness": {"stale": True, "reasons": ["30 h old"]}}
-    items = by_tail(bundle(triggers=[], cc_snapshots=[("p.json", stale)]))
-    row = items["health/health.deployments/l9-state/c2"]
-    assert (row["rung"], row["claim_status"]) == ("UNKNOWN", "hypothesized")
-    assert {item["rung"] for item in items.values()} == {"UNKNOWN"}
+    with pytest.raises(strategic_reconcile.FetchFailed, match="gh api exited 1"):
+        strategic_reconcile.github_rest(PULL_PATH)
+
+
+def test_the_command_center_is_reached_only_through_the_existing_client(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    real = strategic_reconcile._cc_client()  # loading the client opens no connection
+    assert callable(real.fetch)  # the existing GET the live path relies on
+    sealed = cc_snapshot(_health_views())
+    asked: list[tuple[str, dict[str, Any]]] = []
+
+    class Client:
+        Unavailable = real.Unavailable
+        RequestRefused = real.RequestRefused
+
+        @staticmethod
+        def fetch(path: str, arguments: dict[str, Any]) -> bytes:
+            asked.append((path, arguments))
+            if arguments["window"] == "7d":
+                raise real.Unavailable("L9_COMMAND_CENTER_TOKEN is not bound on this surface")
+            return json.dumps({"snapshot": sealed, "freshness": {"stale": False}}).encode()
+
+    monkeypatch.setattr(strategic_reconcile, "_cc_client", lambda: Client)
+    assert strategic_reconcile.command_center_snapshot("now")["snapshot"] == sealed
+    assert asked == [("/api/snapshot", {"window": "now"})]
+    with pytest.raises(strategic_reconcile.FetchFailed, match="Unavailable"):
+        strategic_reconcile.command_center_snapshot("7d")
+    monkeypatch.setattr(strategic_reconcile, "_cc_client", lambda: object())
+    with pytest.raises(
+        strategic_reconcile.FetchFailed, match="SNAPSHOT_FETCH_NOT_AVAILABLE_IN_CLIENT"
+    ):
+        strategic_reconcile.command_center_snapshot("now")
 
 
 def _intel_index(tmp_path: Path) -> Path:
@@ -846,7 +1242,7 @@ MISSING_DIGEST = "closure: missing required 'closure_digest'"
 
 
 def closure(**kwargs: Any) -> dict[str, Any]:
-    evidence = kwargs.pop("evidence", None) or bundle()
+    evidence = kwargs.pop("evidence", None) or proven()  # GitHub (stubbed) confirmed the trigger
     kwargs.setdefault("satisfied_at", "implemented")  # each test states the mark it asks for
     return strategic_reconcile.derive_closure(
         kwargs.pop("retrieval", retrieval()), evidence, **kwargs
@@ -917,7 +1313,7 @@ def test_the_default_closure_ref_names_the_triggers_and_the_declared_dependencie
     assert plain == closure()["closure"]["closure_ref"]  # deterministic
     declared = closure(affects=[(TRIGGER_REF, "H1")])["closure"]["closure_ref"]
     assert declared != plain
-    other_digest = bundle()
+    other_digest = proven()
     other_digest["items"][0]["digest"] = "sha256:" + "1" * 64
     assert closure(evidence=other_digest)["closure"]["closure_ref"] != plain
     assert closure(closure_ref="closure:named")["closure"]["closure_ref"] == "closure:named"
@@ -932,7 +1328,7 @@ def _contradicted() -> tuple[dict[str, Any], dict[str, Any]]:
     )
     sealed = cc_snapshot({"executive": [conflict]})
     ref = f"cc:{sealed['digest']}#executive/exec.assurance"
-    return retrieval(revision=graph(T1=[ref])), bundle(cc_snapshots=[("s.json", sealed)])
+    return retrieval(revision=graph(T1=[ref])), proven(cc_snapshots=[("s.json", sealed)])
 
 
 def test_the_three_derived_lists_follow_relations_and_evidence_only() -> None:
@@ -956,8 +1352,55 @@ def test_the_three_derived_lists_follow_relations_and_evidence_only() -> None:
 def test_the_caller_states_the_rung_that_satisfies_a_dependency() -> None:
     assert closure(satisfied_at="deployed")["newly_eligible"] == []
     with pytest.raises(TypeError):
-        strategic_reconcile.derive_closure(retrieval(), bundle())  # no pass mark is assumed
+        strategic_reconcile.derive_closure(retrieval(), proven())  # no pass mark is assumed
     assert closure(satisfied_at="shipped")["reasons"] == ["RUNG_UNKNOWN: 'shipped'"]
+
+
+def test_a_fetched_deployment_of_the_merge_satisfies_a_dependency_at_deployed() -> None:
+    """C5 depends on C1, which cites the pull request; the deployed row is about that change."""
+    evidence = _fetched()
+    assert (
+        closure(evidence=evidence, satisfied_at="implemented")["newly_eligible"][0]["ref"] == "C5"
+    )
+    (eligible,) = closure(evidence=evidence, satisfied_at="deployed")["newly_eligible"]
+    assert eligible["ref"] == "C5"
+    (met,) = eligible["satisfied_dependencies"]
+    assert met["rung"] == "deployed"
+    assert met["evidence_ref"].endswith("/production")
+    assert closure(evidence=evidence, satisfied_at="operational")["newly_eligible"] == []
+
+
+def test_a_repository_named_as_a_dependency_is_not_satisfied_by_a_deployment_in_it() -> None:
+    """Review finding 3: ``repo:`` equality alone ties nothing to anything."""
+    wide = graph()
+    for relation in wide["relations"]:
+        if relation["ref"] == "r10":
+            relation["target_ref"] = f"repo:{GOVERNANCE_REPO}"
+    result = closure(
+        retrieval=retrieval(revision=wide), evidence=_fetched(), satisfied_at="deployed"
+    )
+    assert [row["ref"] for row in result["newly_eligible"]] == ["C5"]  # never C6
+
+
+@pytest.mark.parametrize(
+    "item",
+    [
+        {"ref": "r", "digest": "sha256:" + "0" * 64, "source": "str", "claim_status": "observed"},
+        {"ref": ["a"], "digest": "sha256:" + "0" * 64, "source": {}},
+        {"ref": "r", "digest": "d", "source": {}, "subject_refs": 5},
+        {"ref": "r", "digest": "d", "source": {}, "subject_refs": [["x"]]},
+        "not an object",
+    ],
+)
+def test_a_malformed_bundle_is_a_refusal_never_a_crash(item: Any) -> None:
+    evidence = {**proven(), "items": [item]}
+    for refs in ([], ["x"]):
+        result = closure(evidence=evidence, trigger_refs=refs)
+        assert result["status"] == "REFUSED"
+        assert result["reasons"][0].startswith("EVIDENCE_INVALID: item 0")
+    assert closure(evidence={**proven(), "items": "x"})["reasons"][0] == (
+        "EVIDENCE_INVALID: items is not a list"
+    )
 
 
 def test_a_planner_declared_dependency_is_recorded_as_declared() -> None:
@@ -979,7 +1422,7 @@ def test_an_empty_closure_is_not_presented_as_proof_of_no_dependence() -> None:
 
 
 def test_only_an_observed_item_may_be_named_a_trigger(tmp_path: Path) -> None:
-    evidence = bundle(intel=True, intel_index=_intel_index(tmp_path))
+    evidence = proven(intel=True, intel_index=_intel_index(tmp_path))
     result = closure(evidence=evidence, trigger_refs=[INTEL_FINDING])
     assert result["status"] == "REFUSED"
     assert result["reasons"] == [
@@ -1650,18 +2093,32 @@ def test_an_inaugural_episode_binds_the_absent_revision_the_graph_schema_declare
     assert failed["reasons"] == ["PLAN_REVISION_ABSENT"]
 
 
-def test_an_inaugural_episode_is_about_the_plan_that_was_proven_absent(
+def test_an_inaugural_episode_accepts_key_wide_absence_and_refuses_another_plans(
     ws: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     declare_all(monkeypatch)
     teach_the_two_types(monkeypatch)
-    for absent in (
-        retrieval(status="PROVEN_ABSENT", plan_ref="plan:A"),
-        retrieval(status="PROVEN_ABSENT", plan_ref=None),
-    ):
-        result = assemble(ws, revision=absent, inaugural={**HEADER, "plan_ref": PLAN})
-        assert result["status"] == "REFUSED"
-        assert result["reasons"][0].startswith("PLAN_REF_MISMATCH")
+    key_wide = retrieval(status="PROVEN_ABSENT")
+    assert key_wide["plan_ref"] is None  # the Memory lane's shape: no revision of any plan
+    assert assemble(ws, revision=key_wide, inaugural=HEADER)["status"] == "ASSEMBLED"
+    same = retrieval(status="PROVEN_ABSENT", plan_ref=PLAN)
+    assert assemble(ws, revision=same, inaugural=HEADER)["status"] == "ASSEMBLED"
+    other = retrieval(status="PROVEN_ABSENT", plan_ref="plan:A")
+    result = assemble(ws, revision=other, inaugural=HEADER)
+    assert result["status"] == "REFUSED"
+    assert result["reasons"][0].startswith("PLAN_REF_MISMATCH")
+
+
+def test_an_absence_document_must_say_it_has_no_authority_effect(
+    ws: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    declare_all(monkeypatch)
+    teach_the_two_types(monkeypatch)
+    bare = {"schema": "l9.strategic-plan-retrieval/v1", "status": "PROVEN_ABSENT", "plan_ref": PLAN}
+    for document in (bare, retrieval(status="PROVEN_ABSENT", authority_effect="admit")):
+        result = assemble(ws, revision=document, inaugural=HEADER)
+        assert result["reasons"] == ["PLAN_REVISION_ABSENT"]
+        assert "authority_effect: none" in result["details"]["PLAN_REVISION_ABSENT"]
 
 
 def test_the_absent_revision_is_read_from_the_projection_never_assumed(
@@ -1682,6 +2139,12 @@ def test_the_absent_revision_is_read_from_the_projection_never_assumed(
     result = assemble(ws, revision=retrieval(status="PROVEN_ABSENT"))
     assert result["reasons"] == ["PLAN_REVISION_ABSENT"]
     assert "declares no revision_rules.absent_revision" in result["details"]["PLAN_REVISION_ABSENT"]
+
+
+def _closure_for_another_trigger() -> dict[str, Any]:
+    """A closure of the same revision, derived for a pull request the episode does not cite."""
+    other = strategic_reconcile.trigger_source(pull(number=9999), "Quantum-L9/other-repo")
+    return closure(evidence=bundle(triggers=[("other.json", other)]))
 
 
 def test_a_closure_is_cited_only_when_it_is_bound_to_this_episode(
@@ -1714,6 +2177,7 @@ def test_a_closure_is_cited_only_when_it_is_bound_to_this_episode(
         (edited(plan_graph_digest="sha256:" + "0" * 64), "plan_graph_digest is not this episode's"),
         (other_revision, "plan_revision_ref is not this episode's"),
         ({"status": "DERIVED", "closure": "hand-written"}, "not a closure result"),
+        (_closure_for_another_trigger(), "trigger_sources are not the triggers"),
         (edited(invented_field=1), "does not conform"),
     ]
     for document, why in cases:
@@ -1790,8 +2254,11 @@ def test_cli_evidence_closure_classify_and_episode(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     out = _run_every_subcommand(tmp_path, capsys)
-    rungs = {item["rung"] for item in out["evidence"]["items"]}
-    assert rungs == {"implemented", "deployed", "qualified", "UNKNOWN"}
+    assert out["evidence"]["mode"] == "files_only"
+    assert {item["rung"] for item in out["evidence"]["items"]} == {"UNKNOWN"}  # files are claims
+    claimed = {i["source_claim"]["rung"] for i in out["evidence"]["items"] if i["source_claim"]}
+    assert claimed == {"implemented", "deployed", "qualified"}
+    assert out["closure"]["newly_eligible"] == []
     reasons = [row["reason"].partition(":")[0] for row in out["evidence"]["unavailable_sources"]]
     assert reasons.count("EXPORT_UNVERIFIABLE") == 1
     assert reasons.count("EXPORT_UNREADABLE") == 1
@@ -1815,6 +2282,62 @@ def test_cli_assembles_from_the_workspace_receipt_once_the_rules_are_declared(
     assert out["episode_exit"] == 0
     assert out["episode"]["status"] == "ASSEMBLED"
     assert out["episode"]["episode"]["current_meta_view"] == CONTEXT_META
+
+
+def test_cli_live_mode_fetches_in_process_and_only_then_ranks(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    files = _cli_files(tmp_path)
+    main = strategic_reconcile.main
+    calls: list[str] = []
+    stub = live(
+        snapshots={"now": cc_snapshot(_health_views())}, compare={LATER: "ahead"}, calls=calls
+    )
+    monkeypatch.setattr(strategic_reconcile, "_live", lambda _args: stub)
+    assert main(["evidence", "--trigger", files["trigger"], "--no-intel", "--live"]) == 0
+    evidence = json.loads(capsys.readouterr().out)
+    assert evidence["mode"] == "live"
+    assert {item["rung"] for item in evidence["items"]} == {"implemented", "deployed", "UNKNOWN"}
+    assert calls[0] == PULL_PATH
+
+    base = ["closure", "--revision", files["revision"], "--satisfied-at", "deployed"]
+    assert main([*base, "--live", "--trigger", files["trigger"]]) == 3  # F-2: digest unbound
+    fetched = json.loads(capsys.readouterr().out)
+    assert [row["ref"] for row in fetched["newly_eligible"]] == ["C5"]
+    # The same evidence written to a file and read back is claims only.
+    saved = _write(tmp_path / "live-evidence.json", evidence)
+    assert main([*base, "--evidence", saved]) == 3
+    assert json.loads(capsys.readouterr().out)["newly_eligible"] == []
+    for wrong in (
+        base,
+        [*base, "--live", "--trigger", files["trigger"], "--evidence", saved],
+        [*base, "--evidence", saved, "--trigger", files["trigger"]],
+    ):
+        assert main(wrong) == 1
+        assert json.loads(capsys.readouterr().out)["reason"].startswith("EVIDENCE_SOURCE")
+
+
+def test_cli_prints_a_refusal_for_a_malformed_bundle_never_a_traceback(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    files = _cli_files(tmp_path)
+    good = bundle()
+    base = ["closure", "--revision", files["revision"], "--satisfied-at", "implemented"]
+    for name, items in (
+        ("source", [{"ref": "r", "digest": "sha256:" + "0" * 64, "source": "str"}]),
+        ("subjects", [{**good["items"][0], "subject_refs": 5}]),
+        ("unhashable", [{**good["items"][0], "ref": ["a"]}]),
+    ):
+        path = _write(tmp_path / f"{name}.json", {**good, "items": items})
+        for extra in ([], ["--trigger-ref", "x"]):
+            assert strategic_reconcile.main([*base, "--evidence", path, *extra]) == 1
+            printed = json.loads(capsys.readouterr().out)
+            assert printed["status"] == "REFUSED"
+            assert printed["reasons"][0].startswith("EVIDENCE_INVALID: item 0")
+    for document in ([1], "text", {"schema": "l9.planner-evidence/v1", "items": {"a": 1}}):
+        path = _write(tmp_path / "odd.json", document)
+        assert strategic_reconcile.main([*base, "--evidence", path]) == 1
+        assert json.loads(capsys.readouterr().out)["status"] == "REFUSED"
 
 
 def test_cli_reports_an_unreadable_projection_with_exit_2(

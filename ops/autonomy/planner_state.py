@@ -40,10 +40,13 @@ complements State and never mirrors it), under the tag ``strategic-state-observa
 **Changed since.** ``--since FILE`` takes a previous snapshot (or its ``persistable``). Scopes
 whose revision or digest moved are listed, and each scope's journal is read from the saved
 cursor with ``state.events`` (no ack). An event is listed only for an object this snapshot
-cites and only past the revision the previous snapshot cited, so the events and
-``changed_since`` always agree, wherever the saved cursor stood. ``resync_required`` and
-``CURSOR_INVALID`` are named and answered by the aggregate re-read the snapshot already made.
-Without ``--since`` the answer is ``BASELINE``: no diff is invented.
+cites and only past the revision the previous snapshot cited, so history the caller already
+holds is never listed as change, wherever the saved cursor stood. The reverse is not
+guaranteed: after a bounded journal read (``EVENTS_BOUNDED``, status ``PARTIAL``) a change can
+appear in ``changed_since`` before its events are reached. ``changed_since``, computed from
+revisions, is the authority; the events explain it when the journal head was reached.
+``resync_required`` and ``CURSOR_INVALID`` are named and answered by the aggregate re-read the
+snapshot already made. Without ``--since`` the answer is ``BASELINE``: no diff is invented.
 
 Nothing that publishes depends on this module. With the switch off, the client missing or
 State unreachable it returns ``STATE_UNAVAILABLE`` and touches nothing else.

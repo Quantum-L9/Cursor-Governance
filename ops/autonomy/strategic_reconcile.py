@@ -8,22 +8,31 @@ FP-1 outcome 6 (MC-A330, MC-A359). Evidence flows upward; authority does not
 none``, and a ``propose_revision`` outcome still needs a separate revision candidate
 (``strategic_plan.py candidate``), which never self-admits.
 
-Every subcommand reads files the caller names and prints one JSON document. None opens the
-network, and none writes a Plan, Memory or State. Every document says ``authority_effect: none``.
-Rules are read from the bound projection and ``governance/planner-mode/MODE.yaml`` at run time.
+Every subcommand reads files the caller names and prints one JSON document. None writes a
+Plan, Memory or State, and none opens the network unless ``--live`` is given. Every document
+says ``authority_effect: none``. Rules are read from the bound projection and
+``governance/planner-mode/MODE.yaml`` at run time.
 
-**What is verified, and what cannot be.** Each input is a local file expected to be the
-unmodified output of the tool named for it. This module verifies: a trigger's refs and digest
-against the evidence record beside them; a Command Center snapshot's ``digest`` and
-``integrity`` by the service's own rule; that a retrieval document says ``VERIFIED`` with a
-verified graph digest binding and admission and agrees with the revision it carries; a
-closure's digest under the declared rule and its binding to the episode's revision; and that
-the Current Meta View is an entry of the workspace's own consumption receipt whose digests
-equal the committed composed view that entry names. It cannot verify that a file was written
-by the tool it claims to come from (none is signed), that a merged pull request, State revision
-or Command Center record still stands at its source, that the consumption receipt was written
-in this session, or the authority and intent refs of an inaugural episode, which no admitted
-Plan carries yet.
+**Claims and proofs.** A file a caller hands in is a claim. It is carried, cited and checked
+for self-consistency, and it never proves a readiness rung: nothing in a file is signed, and a
+self-consistent file can be written by hand. A rung is assigned only from what this module
+fetched itself, in the same process, from the publisher: a pull request from GitHub's REST
+API, a snapshot from the Command Center through ``ops/command_center_client.py``. So:
+
+- claims: trigger files, a ``planner_state.py`` snapshot, the brief index, a Command Center
+  snapshot or export file, and an evidence bundle read back from a file. Each item keeps what
+  its file asserts in ``source_claim`` and has ``rung: UNKNOWN``.
+- proofs: only items with ``provenance: fetched_in_process``, made by ``evidence --live`` or
+  ``closure --live``. Ranking (``--satisfied-at``, ``newly_eligible``) reads ``rung`` only.
+
+Other inputs are checked as far as they can be and are otherwise trusted as the unmodified
+output of their tool: a retrieval document must say ``VERIFIED`` with a verified graph digest
+binding and admission and agree with the revision it carries; a closure must recompute under
+the declared rule and match the episode's revision and triggers; the Current Meta View must be
+an entry of the workspace's consumption receipt whose digests equal the committed composed
+view it names. This module cannot verify that those files came from their tools, that the
+consumption receipt was written in this session, or the authority and intent refs of an
+inaugural episode, which no admitted Plan carries yet.
 
 ``trigger`` turns one merged pull request, as returned by
 ``GET /repos/{owner}/{repo}/pulls/{number}``, into a ``trigger_sources`` item. It refuses a PR
@@ -32,30 +41,38 @@ exact ``evidence`` record printed beside it (sorted keys, compact separators), s
 reproduce it from those bytes.
 
 ``evidence`` builds the ``l9.planner-evidence/v1`` bundle from the existing readers' outputs:
-accepted ``trigger`` files, a ``planner_state.py`` snapshot, the Executive Intelligence Brief
-index (through ``ops/scripts/intelligence_index.py``) and Command Center snapshots. An item's
-rung goes only as far as its source proves:
+``trigger`` files, a ``planner_state.py`` snapshot, the Executive Intelligence Brief index
+(through ``ops/scripts/intelligence_index.py``) and Command Center snapshot files. Without
+``--live`` it makes no network call and every item has ``rung: UNKNOWN``. With ``--live``:
 
-- a merged pull request proves ``implemented``;
-- a Command Center ``health.deployments`` row whose l9-deploy run concluded ``success`` proves
-  ``deployed``; an ``exec.conformance`` receipt row with verdict ``pass``, grade ``canonical``
-  and Conformance's own verification proves ``qualified`` (``CC_RUNG_PROOFS``);
-- nothing any reader here consumes proves ``operational``, ``consumed`` or
-  ``demonstrated_value``. Those rungs are unreachable today and stay ``UNKNOWN``.
+- ``implemented``: GitHub REST ``GET repos/{o}/{r}/pulls/{n}`` (``gh api``, REST only) answers
+  merged with the head and merge commit SHAs the trigger file states. A different answer marks
+  the item ``contradicted``.
+- ``deployed``: a fetched Command Center ``health.deployments`` row whose l9-deploy run
+  concluded ``success`` in the ``production`` environment and whose commit is, or by GitHub's
+  compare contains, the merge commit of a pull request verified above. The same repository
+  alone is never enough.
+- ``qualified``: a fetched ``exec.conformance`` receipt row with verdict ``pass``, grade
+  ``canonical`` and Conformance's own verification.
+- ``operational``, ``consumed``, ``demonstrated_value``: no publisher record proves them.
+  They are unreachable and stay ``UNKNOWN``.
 
-A Command Center document is used only when its digest and integrity recompute. That is the
-full snapshot (``GET /api/snapshot``). The ``make cc-export`` hand-off carries the snapshot's
-digest without the fields that digest covers, so it cannot be checked and is recorded as
-``EXPORT_UNVERIFIABLE``. State records and briefs are written by agents and never raise a rung;
-a State item carries its locator and a fixed statement, never State payload text. A source that
-could not be read is listed in ``unavailable_sources``; it is never dropped. ``persistable`` is
-the bundle without any statement: refs, digests, sources, rungs and claim statuses only.
+A fetched snapshot is used only when its digest and integrity recompute by the service's rule
+and it is not stale by its own sealed ``generated_at``. State records and briefs are written by
+agents and never raise a rung; a State item carries its locator and a fixed statement, never
+State payload text. A source that could not be read or fetched is listed in
+``unavailable_sources``; it is never dropped. ``persistable`` is the bundle without any
+statement.
 
 ``closure`` derives the Affected Strategic Closure (``affected_strategic_closure_schema``) of
 one verified Plan revision for one set of triggers. The projection declares that it does not
 define the closure algorithm, so the reachability used here is mode-local and is named in the
 document's provenance. ``newly_eligible``, ``superseded`` and ``possibly_unnecessary`` are
-derived from it and are not authoritative.
+derived from it and are not authoritative. A bundle read from ``--evidence FILE`` is claims
+only, so nothing becomes ``newly_eligible`` from it; ``--live --trigger`` builds the evidence
+in-process instead. ``closure`` and ``classify --revision`` accept only a retrieval document
+with a ``VERIFIED`` graph digest binding, which nothing can produce until the graph digest
+rule is admitted (F-2): until then both refuse on every real retrieval, as ``episode`` does.
 
 ``classify`` labels one proposed item ADVANCE, PARK or ESCALATE by the definitions and the
 ``promotion_rule`` of MODE.yaml ``scope_discipline``. The labels are mode-local, never Plan node
@@ -82,8 +99,10 @@ On the projection bound today the last two always apply, so ``episode`` still re
 Usage: strategic_reconcile.py trigger --repo OWNER/NAME --evidence PR.json
        strategic_reconcile.py evidence [--trigger T.json ...] [--state SNAPSHOT.json]
            [--cc-snapshot SNAPSHOT.json ...] [--intel-index INDEX.json | --no-intel]
-       strategic_reconcile.py closure --revision RETRIEVAL.json --evidence BUNDLE.json
-           --satisfied-at RUNG [--affects TRIGGER_REF=PLAN_REF ...] [--trigger-ref REF ...]
+           [--live [--cc-window WINDOW ...]]
+       strategic_reconcile.py closure --revision RETRIEVAL.json --satisfied-at RUNG
+           (--evidence BUNDLE.json | --live --trigger T.json ... [--cc-window WINDOW ...])
+           [--affects TRIGGER_REF=PLAN_REF ...] [--trigger-ref REF ...]
            [--closure-ref REF] [--accept-recorded-admission]
        strategic_reconcile.py classify --file ITEM.json [--revision RETRIEVAL.json]
            [--accept-recorded-admission]
@@ -103,7 +122,8 @@ import importlib.util
 import json
 import re
 import sys
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -415,6 +435,123 @@ _STATE_SCOPES = (
 )
 
 
+#: Where an item's content came from. Only FETCHED may carry a rung above UNKNOWN.
+CALLER_FILE = "caller_supplied_file"
+FETCHED = "fetched_in_process"
+
+#: The existing Command Center client, and the reason recorded when it offers no way to
+#: fetch the full snapshot.
+CC_CLIENT = REPO / "ops/command_center_client.py"
+CC_SNAPSHOT_PATH = "/api/snapshot"
+SNAPSHOT_FETCH_NOT_AVAILABLE = "SNAPSHOT_FETCH_NOT_AVAILABLE_IN_CLIENT"
+#: Windows fetched in live mode: ``now`` carries the health view (deployments) and ``today``
+#: the executive view (conformance) (l9-command-center agent_api.py CURRENT_VIEWS/REPORT_VIEWS).
+CC_LIVE_WINDOWS = ("now", "today")
+#: When the service itself calls a snapshot stale, by window kind (snapshot.py:39-46, :239).
+CC_STALE_AFTER = {
+    "now": timedelta(minutes=35),
+    "1h": timedelta(minutes=130),
+    "today": timedelta(hours=26),
+    "7d": timedelta(days=2),
+    "30d": timedelta(days=3),
+}
+#: The environment the service treats as production (derive_actions.py:135).
+CC_PRODUCTION = "production"
+#: The only GitHub REST paths live mode asks for.
+_REST_PATH = re.compile(
+    r"^repos/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/"
+    r"(pulls/[1-9][0-9]*|compare/[0-9a-f]{40}\.\.\.[0-9a-f]{40})$"
+)
+
+
+class FetchFailed(Exception):
+    """A live fetch did not return the publisher's answer; the message names why."""
+
+
+def github_rest(path: str) -> Any:
+    """One GitHub REST GET through ``gh api``. REST only: never GraphQL, never ``gh pr``."""
+    import subprocess  # noqa: PLC0415 - only live mode starts a process
+
+    if not _REST_PATH.match(path):
+        raise FetchFailed("REST_PATH_REFUSED")
+    try:
+        done = subprocess.run(  # noqa: S603 - a fixed argv; the path matched _REST_PATH
+            ["gh", "api", "--method", "GET", path],  # noqa: S607
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=60,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise FetchFailed(f"gh api: {exc.__class__.__name__}") from exc
+    if done.returncode != 0:
+        raise FetchFailed(f"gh api exited {done.returncode}")
+    try:
+        return json.loads(done.stdout)
+    except ValueError as exc:
+        raise FetchFailed("gh api answered non-JSON") from exc
+
+
+def _cc_client() -> Any:
+    """``ops/command_center_client.py``, loaded only in live mode."""
+    spec = importlib.util.spec_from_file_location("l9_command_center_client", CC_CLIENT)
+    if spec is None or spec.loader is None:
+        raise FetchFailed(SNAPSHOT_FETCH_NOT_AVAILABLE)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def command_center_snapshot(window: str) -> Any:
+    """The ``GET /api/snapshot`` document, through the existing client's own GET and token.
+
+    No HTTP client is added here. If the client stops offering ``fetch``, Command Center
+    rungs become unreachable and the reason says so.
+    """
+    try:
+        client = _cc_client()
+    except (OSError, ImportError) as exc:
+        raise FetchFailed(SNAPSHOT_FETCH_NOT_AVAILABLE) from exc
+    fetch = getattr(client, "fetch", None)
+    if not callable(fetch):
+        raise FetchFailed(SNAPSHOT_FETCH_NOT_AVAILABLE)
+    refusals: tuple[type[BaseException], ...] = tuple(
+        kind
+        for kind in (getattr(client, "Unavailable", None), getattr(client, "RequestRefused", None))
+        if isinstance(kind, type) and issubclass(kind, BaseException)
+    )
+    try:
+        return json.loads(fetch(CC_SNAPSHOT_PATH, {"window": window}))
+    except refusals as exc:
+        raise FetchFailed(f"{exc.__class__.__name__}: {_short(exc, 120)}") from exc
+    except (OSError, ValueError, TypeError) as exc:
+        raise FetchFailed(exc.__class__.__name__) from exc
+
+
+class LiveFetchers:
+    """What live mode asks the publishers, in-process. Tests replace these; nothing else does.
+
+    A plain class, not a dataclass: this module is also loaded by file path without being
+    registered in ``sys.modules``, which a dataclass with postponed annotations cannot survive.
+    """
+
+    def __init__(
+        self,
+        github: Callable[[str], Any] = github_rest,
+        command_center: Callable[[str], Any] = command_center_snapshot,
+        now: Callable[[], datetime] = lambda: datetime.now(UTC),
+        cc_windows: tuple[str, ...] = CC_LIVE_WINDOWS,
+    ) -> None:
+        self.github = github
+        self.command_center = command_center
+        self.now = now
+        self.cc_windows = cc_windows
+
+
+def _stamp(moment: datetime) -> str:
+    return moment.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
 def _item(
     ref: str,
     digest: str,
@@ -423,18 +560,33 @@ def _item(
     statement: str,
     *,
     subject_refs: Sequence[str] = (),
-    rung: str = UNKNOWN_RUNG,
+    context_refs: Sequence[str] = (),
     claim_status: str = "observed",
+    source_claim: dict[str, str] | None = None,
 ) -> dict[str, Any]:
+    """One evidence item as a claim: ``rung`` is UNKNOWN until a live fetch proves one.
+
+    ``subject_refs`` name exactly what the item is about (a pull request, a commit).
+    ``context_refs`` name containers it sits in (a repository, a product, a campaign) and
+    never tie it to a Plan dependency.
+    """
     return {
         "ref": ref,
         "digest": digest,
         "source": {"kind": kind, "locator": locator},
         "subject_refs": sorted(set(subject_refs)),
-        "rung": rung,
+        "context_refs": sorted(set(context_refs)),
+        "rung": UNKNOWN_RUNG,
+        "source_claim": source_claim,
+        "provenance": CALLER_FILE,
         "claim_status": claim_status,
         "statement": _short(statement),
     }
+
+
+def _proved(item: dict[str, Any], rung: str, moment: datetime, publisher: dict[str, Any]) -> None:
+    """The one place a rung is assigned: the content was fetched in this process."""
+    item.update(rung=rung, provenance=FETCHED, fetched_at=_stamp(moment), publisher=publisher)
 
 
 def _trigger_item(trigger: Mapping[str, Any]) -> dict[str, Any]:
@@ -447,10 +599,59 @@ def _trigger_item(trigger: Mapping[str, Any]) -> dict[str, Any]:
         source["change_ref"],
         f"Pull request {repo}#{number} was reported merged as {evidence['merge_commit_sha']} "
         f"(head {evidence['head_sha']}).",
-        subject_refs=[f"repo:{repo}"],
-        # A merged pull request proves that the change is in the base branch, and no more.
-        rung="implemented",
+        context_refs=[f"repo:{repo}"],
+        source_claim={
+            "rung": "implemented",
+            "basis": "the trigger file states the pull request merged with these SHAs",
+        },
     )
+
+
+def _verify_trigger(
+    item: dict[str, Any],
+    trigger: Mapping[str, Any],
+    live: LiveFetchers,
+    unavailable: list[dict[str, str]],
+) -> bool:
+    """Ask GitHub about the pull request. True when it merged with the SHAs the file states."""
+    evidence = trigger["evidence"]
+    path = f"repos/{evidence['repository']}/pulls/{evidence['pull_request']}"
+    try:
+        pull = live.github(path)
+        if not isinstance(pull, dict):
+            raise FetchFailed("GitHub answered no object")
+    except FetchFailed as exc:
+        unavailable.append(
+            {"kind": MERGED_PR, "locator": item["ref"], "reason": f"LIVE_FETCH_FAILED: {exc}"}
+        )
+        return False
+    head = pull.get("head")
+    fetched = {
+        "merged": pull.get("merged") is True,
+        "head_sha": head.get("sha") if isinstance(head, dict) else None,
+        "merge_commit_sha": pull.get("merge_commit_sha"),
+    }
+    differs = [key for key, value in fetched.items() if value != evidence[key]]
+    if differs:
+        # GitHub does not say what the file says: the file's claim is contradicted.
+        item["claim_status"] = "contradicted"
+        item["live_check"] = {"outcome": "MISMATCH", "fields": differs, "request": f"GET {path}"}
+        return False
+    _proved(
+        item,
+        "implemented",
+        live.now(),
+        {
+            "source": "GitHub REST",
+            "request": f"GET {path}",
+            "repository": evidence["repository"],
+            "pull_request": evidence["pull_request"],
+            "head_sha": fetched["head_sha"],
+            "merge_commit_sha": fetched["merge_commit_sha"],
+            "merged_at": pull.get("merged_at"),
+        },
+    )
+    return True
 
 
 def _state_subjects(scope: str, object_id: str) -> list[str]:
@@ -537,7 +738,7 @@ def _state_items(snapshot: Any) -> tuple[list[dict[str, Any]], list[dict[str, st
                 _state_statement(
                     str(scope.get("kind")), summary if isinstance(summary, dict) else {}
                 ),
-                subject_refs=_state_subjects(str(scope.get("scope")), str(scope.get("object"))),
+                context_refs=_state_subjects(str(scope.get("scope")), str(scope.get("object"))),
             )
         )
     return items, unavailable
@@ -618,11 +819,17 @@ def _deployment_record(row: Mapping[str, Any]) -> dict[str, Any] | None:
     project, environment, version, commit, repository = names
     return {
         "key": f"{project}/{environment}",
-        "subject_refs": [f"repo:{repository}", f"deployment:{project}/{environment}"],
+        "context_refs": [f"repo:{repository}", f"deployment:{project}/{environment}"],
         "locator": row.get("url"),
         "statement": f"l9-deploy run for {project} in {environment}: version {version} at "
         f"{commit}, outcome {row.get('outcome')}.",
-        "proves": row.get("outcome") == "success",
+        "states": row.get("outcome") == "success" and environment == CC_PRODUCTION,
+        "basis": "a successful l9-deploy run in production",
+        "repository": repository,
+        "commit": commit,
+        "identifiers": {
+            key: row.get(key) for key in ("project", "environment", "version", "commit")
+        },
     }
 
 
@@ -633,79 +840,142 @@ def _conformance_record(row: Mapping[str, Any]) -> dict[str, Any] | None:
     verdict, grade = row.get("overall_verdict"), row.get("evidence_grade")
     return {
         "key": f"{product}/{digest}",
-        "subject_refs": [f"product:{product}"],
+        "context_refs": [f"product:{product}"],
         "locator": row.get("link"),
         "statement": f"Conformance receipt for {product}: verdict {verdict}, grade {grade}, "
         f"{row.get('verification')}.",
-        "proves": verdict == "pass"
+        "states": verdict == "pass"
         and grade == "canonical"
         and row.get("verification") == "verified",
+        "basis": "a canonical conformance pass verified by Conformance's own verifier",
+        "identifiers": {
+            key: row.get(key) for key in ("product", "receipt_digest", "source_revision")
+        },
     }
 
 
-#: The only Command Center records that prove a rung: ``metric_id -> (rung, key of the rows
-#: in the observation's detail, record reader)``. Every other observation, and every row
-#: that does not meet its reader's ``proves``, is carried at ``UNKNOWN``. Citations are to
-#: Quantum-L9/l9-command-center ``src/l9_command_center`` at 3a28c38.
+#: The only Command Center records that can state a rung: ``metric_id -> (rung, key of the
+#: rows in the observation's detail, record reader)``. A row states its rung when its
+#: reader's ``states`` holds; whether that is a claim or a proof depends on where the snapshot
+#: came from (a file: claim; a live fetch: proof, and ``deployed`` also needs the row tied to
+#: a verified merge commit). Every other observation is carried at ``UNKNOWN``. Citations are
+#: to Quantum-L9/l9-command-center ``src/l9_command_center`` at 3a28c38.
 #:
 #: ``health.deployments`` -> deployed. The observation is derive_health.py:92-113 and its rows
 #: are current_source.py:325-334 over the l9-deploy plan fields of :356-362 (project,
 #: environment, version, commit, repository). ``outcome`` is GitHub's own conclusion of the
-#: deploy run (:330); ``success`` for a named project, environment, version and commit is a
-#: deployment record. The service's own limit applies: a rollback is not shown separately.
+#: deploy run (:330); the service names the production environment ``production``
+#: (derive_actions.py:135). Its own limit applies: a rollback is not shown separately.
 #:
 #: ``exec.conformance`` -> qualified. The observation is derive_executive.py:271-294 and its
 #: rows are receipts_source.py:109-123. Qualification needs Conformance's passing verdict
 #: (l9-conformance receipt.py:52), the ``canonical`` grade (receipt.py:252; the service says
 #: a rehearsal grade is not qualification, derive_progressive.py:447) and Conformance's own
 #: verifier having run (receipts_source.py:92-106). The hosted service reads receipts over
-#: GitHub without that verifier (:142), so its rows are "not verified" and prove nothing.
+#: GitHub without that verifier (:142), so its rows are "not verified" and state nothing.
 CC_RUNG_PROOFS: Mapping[str, tuple[str, str, Any]] = {
     "health.deployments": ("deployed", "rows", _deployment_record),
     "exec.conformance": ("qualified", "receipts", _conformance_record),
 }
 
 
-def _cc_document(document: Any) -> tuple[dict[str, Any] | None, bool, str]:
-    """``(snapshot, stale, "")`` for a verifiable Command Center snapshot, else why not.
+def _cc_document(document: Any) -> tuple[dict[str, Any] | None, str]:
+    """``(snapshot, "")`` for a sealed Command Center snapshot, else why not.
 
     Accepted: the snapshot itself, or the ``GET /api/snapshot`` payload ``{"snapshot",
-    "freshness"}`` (server.py:135-146). The ``make cc-export`` hand-off (export_brief.py:25-37)
-    quotes the snapshot's digest but omits fields that digest covers (schema, authority,
-    derivation_version, permissions, collection, most of fleet), so it cannot be recomputed.
+    "freshness"}`` (server.py:135-146); the wrapper's ``freshness`` is outside the seal and is
+    never read. The ``make cc-export`` hand-off (export_brief.py:25-37) quotes the snapshot's
+    digest but omits fields that digest covers, so it cannot be recomputed. A sealed snapshot
+    is self-consistent, not authentic: the seal is an unkeyed sha256 anyone can compute.
     """
     if not isinstance(document, dict):
-        return (
-            None,
-            False,
-            "EXPORT_UNREADABLE: not a JSON object (a Markdown export cannot be read)",
-        )
+        return None, "EXPORT_UNREADABLE: not a JSON object (a Markdown export cannot be read)"
     if document.get("export") == CC_EXPORT_ID:
-        return (
-            None,
-            False,
-            (
-                f"EXPORT_UNVERIFIABLE: a {CC_EXPORT_ID} carries the snapshot digest without the "
-                "fields it covers; supply the snapshot (GET /api/snapshot)"
-            ),
+        return None, (
+            f"EXPORT_UNVERIFIABLE: a {CC_EXPORT_ID} carries the snapshot digest without the "
+            "fields it covers; supply the snapshot (GET /api/snapshot)"
         )
-    freshness = document.get("freshness")
     inner = document.get("snapshot")
     snapshot: dict[str, Any] = inner if isinstance(inner, dict) else document
     if snapshot.get("schema") != CC_SNAPSHOT_ID or not isinstance(snapshot.get("views"), dict):
-        return None, False, f"EXPORT_UNVERIFIABLE: not a {CC_SNAPSHOT_ID}"
+        return None, f"EXPORT_UNVERIFIABLE: not a {CC_SNAPSHOT_ID}"
     if not cc_snapshot_sealed(snapshot):
-        return None, False, "EXPORT_UNVERIFIABLE: digest or integrity does not recompute"
-    return snapshot, isinstance(freshness, dict) and freshness.get("stale") is True, ""
+        return None, "EXPORT_UNVERIFIABLE: digest or integrity does not recompute"
+    for view, observations in snapshot["views"].items():
+        for observation in _dicts(observations):
+            # The service's own content rules (snapshot.py:102-110); its JSON Schema is not
+            # available to a consumer.
+            coverage = observation.get("coverage")
+            if (
+                observation.get("state") in ("unavailable", "not_applicable")
+                and observation.get("value") is not None
+            ) or (
+                observation.get("state") == "available"
+                and isinstance(coverage, dict)
+                and not coverage.get("complete")
+            ):
+                return None, f"EXPORT_UNVERIFIABLE: {view} breaks the service's content rules"
+    return snapshot, ""
 
 
-def _cc_items(document: Any, name: str) -> tuple[list[dict[str, Any]], list[dict[str, str]]]:
-    snapshot, stale, problem = _cc_document(document)
-    if snapshot is None:
-        return [], [{"kind": CC_SNAPSHOT, "locator": name, "reason": problem}]
+def _cc_stale(snapshot: Mapping[str, Any], window: str, moment: datetime) -> bool:
+    """Stale by the snapshot's own sealed ``generated_at``; unreadable counts as stale."""
+    try:
+        generated = datetime.fromisoformat(str(snapshot["generated_at"]).replace("Z", "+00:00"))
+        return moment - generated > CC_STALE_AFTER[window]
+    except (KeyError, ValueError, TypeError):
+        return True
+
+
+def _contains(
+    record: Mapping[str, Any],
+    verified: Sequence[Mapping[str, Any]],
+    live: LiveFetchers,
+    unavailable: list[dict[str, str]],
+    locator: str,
+) -> list[dict[str, Any]]:
+    """The verified pull requests whose merge commit the deployed commit is or contains."""
+    tied: list[dict[str, Any]] = []
+    deployed = str(record["commit"])
+    for trigger in verified:
+        evidence = trigger["evidence"]
+        merge_sha = evidence["merge_commit_sha"]
+        if evidence["repository"] != record["repository"]:
+            continue
+        basis = "the deployed commit is the merge commit"
+        if deployed != merge_sha:
+            path = f"repos/{evidence['repository']}/compare/{merge_sha}...{deployed}"
+            try:
+                compared = live.github(path)
+            except FetchFailed as exc:
+                unavailable.append(
+                    {
+                        "kind": CC_RECORD,
+                        "locator": locator,
+                        "reason": f"LINKAGE_FETCH_FAILED: {exc}",
+                    }
+                )
+                continue
+            # base...head: "ahead" or "identical" means the deployed head contains the base.
+            status = compared.get("status") if isinstance(compared, dict) else None
+            if status not in ("ahead", "identical"):
+                continue
+            basis = f"GitHub compare says the deployed commit is {status} of the merge commit"
+        tied.append({"trigger": trigger["trigger_source"], "basis": basis})
+    return tied
+
+
+def _cc_items(
+    snapshot: Mapping[str, Any],
+    unavailable: list[dict[str, str]],
+    *,
+    live: LiveFetchers | None = None,
+    stale: bool = False,
+    verified: Sequence[Mapping[str, Any]] = (),
+) -> list[dict[str, Any]]:
+    """Items of one sealed snapshot. ``live`` set means this process fetched it."""
     digest = snapshot["digest"]
     items: list[dict[str, Any]] = []
-    unavailable: list[dict[str, str]] = []
     for view in sorted(snapshot["views"]):
         for observation in _dicts(snapshot["views"][view]):
             metric = observation.get("metric_id")
@@ -725,17 +995,18 @@ def _cc_items(document: Any, name: str) -> tuple[list[dict[str, Any]], list[dict
             claim = "hypothesized" if stale and state == "available" else _CC_CLAIM[state]
             value = f"{observation.get('value')} {observation.get('unit') or ''}".strip()
             locator = str(observation.get("source_locator") or digest)
-            items.append(
-                _item(
-                    ref,
-                    semantic_digest(observation),
-                    CC_OBSERVATION,
-                    locator,
-                    f"{observation.get('label')}: {value} ({state}"
-                    f"{', stale snapshot' if stale else ''}).",
-                    claim_status=claim,
-                )
+            item = _item(
+                ref,
+                semantic_digest(observation),
+                CC_OBSERVATION,
+                locator,
+                f"{observation.get('label')}: {value} ({state}"
+                f"{', stale snapshot' if stale else ''}).",
+                claim_status=claim,
             )
+            if live is not None:
+                item["provenance"] = FETCHED
+            items.append(item)
             if str(metric) not in CC_RUNG_PROOFS:
                 continue
             rung, rows_key, reader = CC_RUNG_PROOFS[str(metric)]
@@ -748,19 +1019,98 @@ def _cc_items(document: Any, name: str) -> tuple[list[dict[str, Any]], list[dict
                     )
                     continue
                 current = state in ("available", "partial") and not stale
-                items.append(
-                    _item(
-                        f"{ref}/{record['key']}",
-                        semantic_digest(row),
-                        CC_RECORD,
-                        str(record["locator"] or locator),
-                        record["statement"],
-                        subject_refs=record["subject_refs"],
-                        rung=rung if record["proves"] and current else UNKNOWN_RUNG,
-                        claim_status="observed" if current else "hypothesized",
-                    )
+                row_item = _item(
+                    f"{ref}/{record['key']}",
+                    semantic_digest(row),
+                    CC_RECORD,
+                    str(record["locator"] or locator),
+                    record["statement"],
+                    context_refs=record["context_refs"],
+                    claim_status="observed" if current else "hypothesized",
+                    source_claim=(
+                        {"rung": rung, "basis": record["basis"]} if record["states"] else None
+                    ),
                 )
-    return items, unavailable
+                items.append(row_item)
+                if live is None:
+                    continue
+                row_item["provenance"] = FETCHED
+                if not (record["states"] and current):
+                    continue
+                publisher: dict[str, Any] = {
+                    "source": "L9 Command Center",
+                    "request": f"GET {CC_SNAPSHOT_PATH}",
+                    "snapshot_digest": digest,
+                    "generated_at": snapshot.get("generated_at"),
+                    "metric_id": metric,
+                    **record["identifiers"],
+                }
+                if rung == "deployed":
+                    # The same repository is not the same change: the deployed commit must
+                    # be, or contain, a merge commit GitHub confirmed in this run.
+                    tied = _contains(record, verified, live, unavailable, row_item["ref"])
+                    if not tied:
+                        continue
+                    row_item["subject_refs"] = sorted(
+                        {
+                            ref_
+                            for t in tied
+                            for ref_ in (t["trigger"]["ref"], t["trigger"]["change_ref"])
+                        }
+                    )
+                    publisher["linkage"] = [
+                        {"pull_request": t["trigger"]["ref"], "basis": t["basis"]} for t in tied
+                    ]
+                _proved(row_item, rung, live.now(), publisher)
+    return items
+
+
+def _live_command_center(
+    live: LiveFetchers,
+    verified: Sequence[Mapping[str, Any]],
+    unavailable: list[dict[str, str]],
+) -> list[dict[str, Any]]:
+    """The Command Center snapshots this process fetched, as items. A failure is recorded."""
+    items: list[dict[str, Any]] = []
+    for window in live.cc_windows:
+        try:
+            document = live.command_center(window)
+        except FetchFailed as exc:
+            reason = str(exc)
+            if reason != SNAPSHOT_FETCH_NOT_AVAILABLE:
+                reason = f"LIVE_FETCH_FAILED: {reason}"
+            unavailable.append({"kind": "command_center", "locator": window, "reason": reason})
+            continue
+        snapshot, problem = _cc_document(document)
+        kind = (snapshot or {}).get("window")
+        if snapshot is not None and (not isinstance(kind, dict) or kind.get("kind") != window):
+            snapshot, problem = None, "EXPORT_UNVERIFIABLE: not the window that was asked for"
+        if snapshot is None:
+            unavailable.append({"kind": "command_center", "locator": window, "reason": problem})
+            continue
+        # Stale by the sealed generated_at, never by anything outside the seal.
+        stale = _cc_stale(snapshot, window, live.now())
+        if stale:
+            unavailable.append(
+                {"kind": "command_center", "locator": window, "reason": "SNAPSHOT_STALE"}
+            )
+        items += _cc_items(snapshot, unavailable, live=live, stale=stale, verified=verified)
+    return items
+
+
+_PERSISTABLE_ITEM_KEYS = (
+    "ref",
+    "digest",
+    "source",
+    "subject_refs",
+    "context_refs",
+    "rung",
+    "source_claim",
+    "provenance",
+    "claim_status",
+    "fetched_at",
+    "publisher",
+)
 
 
 def persistable_evidence(bundle: Mapping[str, Any]) -> dict[str, Any]:
@@ -768,10 +1118,7 @@ def persistable_evidence(bundle: Mapping[str, Any]) -> dict[str, Any]:
     return {
         "schema": PERSISTABLE_EVIDENCE_SCHEMA_ID,
         "items": [
-            {
-                key: item[key]
-                for key in ("ref", "digest", "source", "subject_refs", "rung", "claim_status")
-            }
+            {key: item[key] for key in _PERSISTABLE_ITEM_KEYS if key in item}
             for item in bundle["items"]
         ],
         "unavailable_sources": [
@@ -793,17 +1140,27 @@ def evidence_bundle(
     cc_snapshots: Sequence[tuple[str, Any]] = (),
     intel: bool = True,
     intel_index: Path | None = None,
+    live: LiveFetchers | None = None,
 ) -> dict[str, Any]:
     """The ``l9.planner-evidence/v1`` bundle. ``triggers`` and ``cc_snapshots`` are
-    ``(name, loaded document or None when the file was unreadable)`` pairs."""
+    ``(name, loaded document or None when the file was unreadable)`` pairs.
+
+    Without ``live`` nothing is fetched and every rung is UNKNOWN. With it, the pull requests
+    the trigger files name and the Command Center snapshot are fetched in this process, and
+    only what those answers prove gets a rung.
+    """
     items: list[dict[str, Any]] = []
     unavailable: list[dict[str, str]] = []
     not_supplied: list[str] = []
+    verified: list[Mapping[str, Any]] = []
     for name, trigger in triggers:
-        if trigger_is_valid(trigger):
-            items.append(_trigger_item(trigger))
-        else:
+        if not trigger_is_valid(trigger):
             unavailable.append({"kind": MERGED_PR, "locator": name, "reason": "TRIGGER_INVALID"})
+            continue
+        item = _trigger_item(trigger)
+        items.append(item)
+        if live is not None and _verify_trigger(item, trigger, live, unavailable):
+            verified.append(trigger)
     if not triggers:
         not_supplied.append(MERGED_PR)
     if state is None:
@@ -819,36 +1176,43 @@ def evidence_bundle(
     else:
         not_supplied.append(INTEL_BRIEF)
     for name, document in cc_snapshots:
-        found, missing = _cc_items(document, name)
-        items += found
-        unavailable += missing
-    if not cc_snapshots:
+        snapshot, problem = _cc_document(document)
+        if snapshot is None:
+            unavailable.append({"kind": CC_SNAPSHOT, "locator": name, "reason": problem})
+        else:
+            items += _cc_items(snapshot, unavailable)
+    if not cc_snapshots and live is None:
         not_supplied.append(CC_SNAPSHOT)
+    if live is not None:
+        items += _live_command_center(live, verified, unavailable)
     kept: dict[str, dict[str, Any]] = {}
     for item in items:
         earlier = kept.setdefault(item["ref"], item)
-        if earlier is not item and earlier["digest"] != item["digest"]:
-            unavailable.append(
-                {
-                    "kind": item["source"]["kind"],
-                    "locator": item["ref"],
-                    "reason": "CONFLICTING_DUPLICATE_REF: a second record with this ref is unused",
-                }
-            )
+        if earlier is item or earlier["digest"] == item["digest"]:
+            if item.get("provenance") == FETCHED and earlier.get("provenance") != FETCHED:
+                kept[item["ref"]] = item  # the fetched copy of the same record is the proof
+            continue
+        unavailable.append(
+            {
+                "kind": item["source"]["kind"],
+                "locator": item["ref"],
+                "reason": "CONFLICTING_DUPLICATE_REF: a second record with this ref is unused",
+            }
+        )
     bundle: dict[str, Any] = {
         "schema": EVIDENCE_SCHEMA_ID,
+        "mode": "live" if live is not None else "files_only",
         "items": [kept[ref] for ref in sorted(kept)],
         "unavailable_sources": unavailable,
         "sources_not_supplied": not_supplied,
         "rungs": {
             "names": [*RUNGS],
             "unknown": UNKNOWN_RUNG,
-            "reachable": {
-                "implemented": MERGED_PR,
-                **{
-                    rung: f"{CC_RECORD}:{metric}"
-                    for metric, (rung, _k, _r) in CC_RUNG_PROOFS.items()
-                },
+            "reachable_only_live": {
+                "implemented": "GitHub REST pull request, equal to the trigger file",
+                "deployed": "Command Center health.deployments row in production that is or "
+                "contains a verified merge commit",
+                "qualified": "Command Center exec.conformance row: pass, canonical, verified",
             },
             "unreachable": [
                 rung
@@ -858,13 +1222,39 @@ def evidence_bundle(
             ],
         },
         "claim": (
-            "A rung is assigned only as far as the cited source itself proves. UNKNOWN is not "
-            "a low rung: it means no supplied source proves one."
+            "rung is assigned only from what this run fetched itself from the publisher. "
+            "source_claim is what a supplied file asserts and proves nothing. UNKNOWN is not a "
+            "low rung: it means nothing fetched proves one."
         ),
         "authority_effect": "none",
     }
     bundle["persistable"] = persistable_evidence(bundle)
     return bundle
+
+
+def claims_only(bundle: Any) -> Any:
+    """A bundle that was read from a file: every rung it states becomes a ``source_claim``.
+
+    A bundle file is as easy to write by hand as any other, so ranking never reads its rungs.
+    """
+    if not isinstance(bundle, dict) or not isinstance(bundle.get("items"), list):
+        return bundle
+    items: list[Any] = []
+    for item in bundle["items"]:
+        if isinstance(item, dict) and item.get("rung") in RUNGS:
+            item = {
+                **item,
+                "source_claim": {
+                    "rung": item["rung"],
+                    "basis": "stated by an evidence bundle file",
+                },
+                "rung": UNKNOWN_RUNG,
+                "provenance": CALLER_FILE,
+            }
+        elif isinstance(item, dict):
+            item = {**item, "rung": UNKNOWN_RUNG, "provenance": CALLER_FILE}
+        items.append(item)
+    return {**bundle, "items": items, "mode": "files_only"}
 
 
 # --------------------------------------------------------------------------- closure
@@ -890,14 +1280,28 @@ def _rank(rung: Any) -> int:
 
 
 def _linked(item: Mapping[str, Any], ref: str, nodes: Mapping[str, Mapping[str, Any]]) -> bool:
-    """Does the source, or the Plan itself, tie this evidence item to ``ref``?"""
-    if ref == item.get("ref") or ref in (item.get("subject_refs") or []):
-        return True
-    cited = set(_refs((nodes.get(ref) or {}).get("evidence_refs")))
-    source = item.get("source")
-    return bool(
-        cited & {item.get("ref"), source.get("locator") if isinstance(source, dict) else None}
-    )
+    """Is this evidence item exactly about ``ref``, by the item or by the Plan's own citation?
+
+    ``subject_refs`` and the item's own ref and locator are exact identities (a pull request,
+    a commit). ``context_refs`` (a repository, a product) never tie an item to anything.
+    """
+    about = {item.get("ref"), item["source"].get("locator"), *item["subject_refs"]}
+    return ref in about or bool(set(_refs((nodes.get(ref) or {}).get("evidence_refs"))) & about)
+
+
+def _item_problem(item: Any) -> str | None:
+    """Why one bundle item cannot be reasoned over, or None. Checked before anything reads it."""
+    if not isinstance(item, dict):
+        return "is not an object"
+    if not _is_ref(item.get("ref")) or not isinstance(item.get("digest"), str):
+        return "has no string ref and digest"
+    if not isinstance(item.get("source"), dict):
+        return "has no source object"
+    if not isinstance(item.get("subject_refs", []), list) or not all(
+        isinstance(ref, str) for ref in item.get("subject_refs", [])
+    ):
+        return "has subject_refs that are not a list of strings"
+    return None
 
 
 def derive_closure(
@@ -929,7 +1333,17 @@ def derive_closure(
         reasons.append(f"EVIDENCE_INVALID: not a {EVIDENCE_SCHEMA_ID} bundle")
     if satisfied_at not in RUNGS:
         reasons.append(f"RUNG_UNKNOWN: {satisfied_at!r}")
-    items = _dicts(evidence.get("items")) if bundle_ok else []
+    raw_items = evidence.get("items") if bundle_ok else []
+    if not isinstance(raw_items, list):
+        reasons.append("EVIDENCE_INVALID: items is not a list")
+        raw_items = []
+    items: list[dict[str, Any]] = []
+    for index, raw in enumerate(raw_items):
+        problem = _item_problem(raw)
+        if problem:
+            reasons.append(f"EVIDENCE_INVALID: item {index} {problem}")
+        else:
+            items.append({**raw, "subject_refs": list(raw.get("subject_refs", []))})
     wanted = set(trigger_refs)
     named = [
         item
@@ -1123,6 +1537,17 @@ def derive_closure(
             )
 
     floor = _rank(satisfied_at)
+    # "Newly": the satisfying evidence is a trigger, or is exactly about one.
+    changed_now = {
+        item["ref"]
+        for item in items
+        if item["ref"] in trigger_by_ref or set(item["subject_refs"]) & set(trigger_by_ref)
+    }
+    if not any(i.get("provenance") == FETCHED and i.get("rung") in RUNGS for i in items):
+        notes.append(
+            "ELIGIBILITY_NEEDS_LIVE_EVIDENCE: no item of this bundle was fetched in-process, so "
+            "no dependency can be shown satisfied (closure --live)"
+        )
     eligible: list[dict[str, Any]] = []
     for ref, node in nodes.items():
         needs = [
@@ -1133,20 +1558,19 @@ def derive_closure(
         met: list[dict[str, Any]] = []
         for target in needs:
             linked = [item for item in items if _linked(item, target, nodes)]
+            # Ranking reads ``rung`` and nothing else: never ``source_claim``, never text.
             proof = [
                 item
                 for item in linked
-                if item.get("claim_status") == "observed" and _rank(item.get("rung")) >= floor
+                if item.get("claim_status") == "observed"
+                and item.get("provenance") == FETCHED
+                and _rank(item.get("rung")) >= floor
             ]
             if not proof or any(item.get("claim_status") == "contradicted" for item in linked):
                 break
             best = max(proof, key=lambda item: _rank(item.get("rung")))
             met.append({"target_ref": target, "evidence_ref": best["ref"], "rung": best["rung"]})
-        if (
-            needs
-            and len(met) == len(needs)
-            and any(m["evidence_ref"] in trigger_by_ref for m in met)
-        ):
+        if needs and len(met) == len(needs) and any(m["evidence_ref"] in changed_now for m in met):
             eligible.append({"ref": ref, "kind": node["kind"], "satisfied_dependencies": met})
 
     if other_findings or (findings and binding != "UNBOUND"):
@@ -1368,6 +1792,8 @@ def _inaugural(revision: Any, schema: Mapping[str, Any]) -> tuple[dict[str, str]
         and revision.get("status") == "PROVEN_ABSENT"
     ):
         return None, ""
+    if revision.get("authority_effect") != "none":
+        return None, "the absence document does not say authority_effect: none"
     if not rule_declared(schema, INAUGURAL_EPISODE_RULE):
         return None, "the projection does not declare the inaugural case (INAUGURAL_EPISODE_RULE)"
     try:
@@ -1520,11 +1946,14 @@ def episode_refusal(
     return verdict
 
 
-def _bound_closure(closure: Any, header: Mapping[str, Any]) -> tuple[dict[str, str] | None, str]:
-    """``({ref, digest}, "")`` for a closure bound to this episode's revision, else why not.
+def _bound_closure(
+    closure: Any, header: Mapping[str, Any], accepted: Sequence[Mapping[str, Any]]
+) -> tuple[dict[str, str] | None, str]:
+    """``({ref, digest}, "")`` for a closure bound to this episode, else why not.
 
-    The closure must be of the same plan, revision and graph digest, conform to the projected
-    schema, and its ``closure_digest`` must recompute under the declared rule.
+    The closure must be of the same plan, revision and graph digest, derived for exactly the
+    triggers the episode cites, conform to the projected schema, and its ``closure_digest``
+    must recompute under the declared rule.
     """
     inner = closure.get("closure") if isinstance(closure, dict) else None
     if not isinstance(inner, dict):
@@ -1532,6 +1961,12 @@ def _bound_closure(closure: Any, header: Mapping[str, Any]) -> tuple[dict[str, s
     for field in ("plan_ref", "plan_revision_ref", "plan_graph_digest"):
         if inner.get(field) != header[field]:
             return None, f"its {field} is not this episode's"
+    cited = {(t["trigger_source"]["ref"], t["trigger_source"]["digest"]) for t in accepted}
+    derived_for = {
+        (row.get("ref"), row.get("digest")) for row in _dicts(inner.get("trigger_sources"))
+    }
+    if derived_for != cited:
+        return None, "its trigger_sources are not the triggers this episode cites"
     schema = load_projection(CLOSURE_SCHEMA)
     if not rule_declared(schema, CLOSURE_DIGEST_RULE):
         return None, "the projection declares no closure digest rule (CLOSURE_DIGEST_RULE)"
@@ -1626,14 +2061,12 @@ def assemble_episode(
             reasons.append(f"INAUGURAL_HEADER_MISSING: supply {', '.join(keys)}")
             return refused()
         assert absent is not None  # the gate admitted the inaugural case only when declared
-        if (
-            not _is_ref(revision.get("plan_ref"))
-            or revision.get("plan_ref") != inaugural["plan_ref"]
-        ):
-            # The retrieval proved absence for one plan lineage: the episode is about that one.
+        # ``plan_ref: null`` is how the retrieval says no revision of any plan lineage exists
+        # under the retrieval key, which covers this plan. A named plan must be this one.
+        if revision.get("plan_ref") not in (None, inaugural["plan_ref"]):
             reasons.append(
-                "PLAN_REF_MISMATCH: the inaugural header's plan_ref is not the plan the "
-                "retrieval document proved absent"
+                "PLAN_REF_MISMATCH: the retrieval document proved another plan absent, not "
+                "the inaugural header's plan_ref"
             )
             return refused()
         header = {
@@ -1649,7 +2082,7 @@ def assemble_episode(
 
     closure_ref: dict[str, str] | None = None
     if closure is not None:
-        closure_ref, problem = _bound_closure(closure, header)
+        closure_ref, problem = _bound_closure(closure, header, accepted)
         if closure_ref is None:
             reasons.append(f"CLOSURE_NOT_BOUND: {problem}")
 
@@ -1834,6 +2267,10 @@ def _affects(values: Sequence[str]) -> list[tuple[str, str]]:
     return pairs
 
 
+def _live(args: argparse.Namespace) -> LiveFetchers:
+    return LiveFetchers(cc_windows=tuple(args.cc_window) or CC_LIVE_WINDOWS)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="strategic_reconcile.py")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -1848,9 +2285,14 @@ def main(argv: list[str] | None = None) -> int:
     )
     evid.add_argument("--intel-index", type=Path, default=None)
     evid.add_argument("--no-intel", action="store_true")
+    evid.add_argument("--live", action="store_true", help="fetch from the publishers")
+    evid.add_argument("--cc-window", action="append", default=[], choices=[*CC_STALE_AFTER])
     clos = sub.add_parser("closure", help="affected strategic closure of one verified revision")
     clos.add_argument("--revision", type=Path, required=True)
-    clos.add_argument("--evidence", type=Path, required=True)
+    clos.add_argument("--evidence", type=Path, default=None, help="a bundle file: claims only")
+    clos.add_argument("--live", action="store_true", help="build the evidence in-process")
+    clos.add_argument("--trigger", type=Path, action="append", default=[])
+    clos.add_argument("--cc-window", action="append", default=[], choices=[*CC_STALE_AFTER])
     clos.add_argument("--affects", action="append", default=[], metavar="TRIGGER_REF=PLAN_REF")
     clos.add_argument("--trigger-ref", action="append", default=[])
     clos.add_argument("--closure-ref", default=None)
@@ -1891,13 +2333,23 @@ def main(argv: list[str] | None = None) -> int:
                 cc_snapshots=[_source(path) for path in args.cc_snapshot],
                 intel=not args.no_intel,
                 intel_index=args.intel_index,
+                live=_live(args) if args.live else None,
             )
             print(json.dumps(bundle, indent=2, sort_keys=True, ensure_ascii=False))
             return 0
         if args.command == "closure":
+            if args.live == (args.evidence is not None) or (args.trigger and not args.live):
+                raise Refused(
+                    "EVIDENCE_SOURCE: give --evidence BUNDLE (claims only) or --live with "
+                    "--trigger files (fetched in-process), not both and not neither"
+                )
             result = derive_closure(
                 _read(args.revision),
-                _read(args.evidence),
+                evidence_bundle(
+                    triggers=[_source(path) for path in args.trigger], intel=False, live=_live(args)
+                )
+                if args.live
+                else claims_only(_read(args.evidence)),
                 affects=_affects(args.affects),
                 trigger_refs=args.trigger_ref,
                 closure_ref=args.closure_ref,
@@ -1935,6 +2387,11 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     except (OSError, ValueError) as exc:
         print(json.dumps({"status": "REFUSED", "reason": f"UNREADABLE: {exc.__class__.__name__}"}))
+        return 1
+    except (TypeError, AttributeError, KeyError, IndexError) as exc:
+        # A malformed input file is a refusal, never a traceback.
+        reason = f"MALFORMED_INPUT: {exc.__class__.__name__}"
+        print(json.dumps({"status": "REFUSED", "reason": reason}))
         return 1
     print(json.dumps(result, indent=2, sort_keys=True, ensure_ascii=False))
     return 0 if result["status"] == "ASSEMBLED" else 1
