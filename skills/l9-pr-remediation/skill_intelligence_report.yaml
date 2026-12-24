@@ -47,8 +47,8 @@ skill_intelligence_report:
       judgment: two lanes editing that file would race and one publish would clobber the other
       action: keep the later PR out of this mutation wave (recon now, remediate next wave); generated-only overlap heals after merge and does not serialize
     - condition: a red check appears in statusCheckRollup or gh pr checks
-      judgment: red is inventory; only membership in the required set makes it a blocker
-      action: run pr_board.py for that head; merge on UNSTABLE when every required check is green
+      judgment: every check on the head counts, required or not (fix-first); an empty list under UNSTABLE is unknown, not red
+      action: run pr_board.py for that head; a red check on the head is a fix, required or not; UNSTABLE with no check named is a wait
     - condition: a PR head SHA differs from the fleet receipt fingerprint
       judgment: every receipt, board verdict, and assignment bound to the old head is stale
       action: re-plan the fleet, discard stale assignments, re-run the board before any merge

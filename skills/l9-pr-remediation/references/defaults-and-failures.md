@@ -22,9 +22,11 @@ one_and_done: true
 max_local_verify_iterations: 5
 fleet_owner: ops/autonomy/pr_fleet.py
 fleet_receipt: .l9/pr/fleet.json
-catch_up_first: true                    # scripts/catch_up.py after the plan, before wave 1; parent before child, base into head
+ci_runs: once                           # never duplicated; ops/autonomy/ci_receipts.py says what CI already proved
+catch_up: where_github_needs_it         # a base that requires an up-to-date head, or a conflict; behind alone keeps its CI result
 catch_up_owner: scripts/catch_up.py     # receipt .l9/pr/catch-up.json
 ci_wait: never                          # fix from the evidence now; a running check blocks nothing
+merge_several: one_call_per_base        # merge_commands: --train with a merge queue, --batch without
 merge_mode: merge                       # merge | no_merge ("do not merge", "no merge", --no-merge → pr_fleet.py plan --no-merge)
 github_output: thread_replies_only      # plus the code push and make pr's own title/body refresh; no summary or ad-hoc comment
 replies_when: own_push_landed           # per lane, never batched across lanes, never after acceptance
@@ -37,7 +39,9 @@ max_mutation_lanes: 128
 max_parallel: 480
 native_subagent_limit: 480
 audit_bind: scripts/require_audit.py
-audit_hold_merge: same_head_mutation_eligible
+audit_source: pr_comments_then_file       # review comments first; an audit file is optional
+audit_holds: [findings_open, unknown]     # only the PRs they name
+unaudited: reported_not_blocking          # no comment, no file, no CI failure (founder rule, 2026-12-24)
 subagent_prefetch: ops/hooks/graphiti-prefetch.sh
 subagent_close: ops/hooks/graphiti-session-end.sh
 merge_now_owner: ops/autonomy/pr_fleet.py
