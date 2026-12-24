@@ -22,7 +22,7 @@ A second cycle is **not** the normal path. It is only for signals that did not e
 
 ## Key Principle: Local-First, Independently Confirmed
 
-The `make pr` gate is the remediator local gate. Remote CI is an **independent** confirmation, not a discovery loop and not implied by local `Passed`. Pytest and conformance stay on CI. Scoped tests for a fix follow the order in [fix-engine.md](fix-engine.md) § Test Fixes: the finding's **Proves the fix** command first, then the scoped suite once with `-n auto`.
+The `make pr` gate is the remediator local gate. Remote CI is an **independent** confirmation, not a discovery loop and not implied by local `Passed`. Pytest and conformance stay on CI. The one local test run is the finding's **Proves the fix** command ([fix-engine.md](fix-engine.md) § Test Fixes); CI runs are never duplicated, and `ops/autonomy/ci_receipts.py` says what CI already proved.
 
 - `make pr` does not push while its gate is `Failed`; a repair joins the same commit (`publish_cycle.py --amend`).
 - If a later snapshot already shows a red required check that names a source file this PR owns, classify the delta (`CODEBASE` / `ENVIRONMENT` / `CI_PIPELINE`). That is not automatic protocol failure.

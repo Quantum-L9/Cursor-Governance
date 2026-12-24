@@ -131,5 +131,5 @@ Promote this object into the full ledger in [remediation-plan.md](remediation-pl
 The plan MUST include ALL findings from the census. Do NOT plan to fix one finding at a time, and do not edit until every finding has a disposition.
 1. Fix all blocking findings.
 2. Fix all actionable findings (including validated code-review agent items).
-3. Run each fix's **Proves the fix** command and the scoped suite once. Do not run `make precommit-repo` or `OPEN_PR=0 make pr`; the `make pr` gate is the local verify.
+3. Run each fix's **Proves the fix** command, never a suite (CI runs are never duplicated). Do not run `make precommit-repo` or `OPEN_PR=0 make pr`; the `make pr` gate is the local verify.
 4. Commit once with `publish_cycle.py`; publish once with its receipt's `make pr` command (a stacked child PR when a file is outside the PR, ADR-0052). Remote CI is confirmation, not a second planning loop.

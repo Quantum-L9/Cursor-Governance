@@ -22,7 +22,8 @@ one_and_done: true
 max_local_verify_iterations: 5
 fleet_owner: ops/autonomy/pr_fleet.py
 fleet_receipt: .l9/pr/fleet.json
-catch_up_first: true                    # scripts/catch_up.py after the plan, before wave 1; parent before child, base into head
+ci_runs: once                           # never duplicated; ops/autonomy/ci_receipts.py says what CI already proved
+catch_up: where_github_needs_it         # a base that requires an up-to-date head, or a conflict; behind alone keeps its CI result
 catch_up_owner: scripts/catch_up.py     # receipt .l9/pr/catch-up.json
 ci_wait: never                          # fix from the evidence now; a running check blocks nothing
 merge_mode: merge                       # merge | no_merge ("do not merge", "no merge", --no-merge → pr_fleet.py plan --no-merge)

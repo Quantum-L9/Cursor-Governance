@@ -45,7 +45,7 @@ There is no tighter hidden Cursor cap this skill should wait on.
 
 | Lane | Kind | Role / managed Task | Mutates | When |
 |---|---|---|---|---|
-| catch-up | (main agent) | `scripts/catch_up.py` | update-branch only (base into head) | once after the plan, before wave 1: every PR in `waves.catch_up` (board `catch_up: true`), parents before children |
+| catch-up | (main agent) | `scripts/catch_up.py` | update-branch only (base into head) | once after the plan, before wave 1, only the PRs GitHub needs up to date: `waves.catch_up` (board `catch_up: true`), parents before children |
 | merge | `merge` | `pr_remediation` / `l9-pr-remediation` | `stack_safe_merge.py --head-sha {sha} --run` only (exit 3 = MERGE_PENDING, reported, never retried by another transport) | every PR in `waves.first_wave.merge` (`merge_now`); none when `merge_disabled` (Converge without merging) |
 | remediate | `remediate` | `pr_remediation` / `l9-pr-remediation` | bounded | every PR in `waves.first_wave.remediate` |
 | recon | `recon` | `recon` / `l9-recon` | no | PRs blocked by a claim conflict or the mutation cap: diagnose now, patch next wave |
@@ -60,7 +60,8 @@ board's `catch_up: true` verdicts. The main agent runs `scripts/catch_up.py --re
 re-plans: the fingerprint moved. A `conflicted` PR in `.l9/pr/catch-up.json` is
 assigned `--kind remediate` with the conflict as its first cycle item
 ([hot-path.md](hot-path.md) step 0.5). The catch-up lane never merges a PR and
-runs under Converge (no merge) as well.
+runs under Converge (no merge) as well. When `waves.catch_up` is empty and no PR conflicts,
+skip it: an update-branch is a new CI run, and CI runs are never duplicated (law 22).
 
 ## Launch (one message)
 

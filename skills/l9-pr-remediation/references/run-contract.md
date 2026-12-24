@@ -46,7 +46,7 @@ This host (Cursor-Governance / Makefile capability graph):
 - kernels (optional): `make improve`
 - publish: `authorize-release`, then the receipt's `make pr` (updates the open PR when every touched file is already in it)
 - publish_conflict: `PR_STACK=auto PR_REMEDIATE=0 make pr` (stacked child remediation PR) only when the publish gate names another open PR the fix conflicts with; a conflict-free out-of-footprint fix publishes with `make pr` on the PR itself
-- catch-up: `skills/l9-pr-remediation/scripts/catch_up.py --repo {owner}/{repo}` (update-branch pinned to the live head, parent before child; `--dry-run` reads only; receipt `.l9/pr/catch-up.json`)
+- catch-up: `skills/l9-pr-remediation/scripts/catch_up.py --repo {owner}/{repo}` (only where GitHub requires an up-to-date head; update-branch pinned to the live head, parent before child; `--pr {n}` limits it; `--dry-run` reads only; receipt `.l9/pr/catch-up.json`)
 - conflicted catch-up publish (cycle 0): `make -C "$HOME/.cursor-governance" pr WS={worktree}` after `authorize-release`, so the current governance footprint gate judges the merge (it counts only a merge's conflict-resolution hunks as authored)
 - fleet: `ops/autonomy/pr_fleet.py plan --repo {owner}/{repo} --board --json` (`--no-merge` for Converge without merging: `merge_disabled: true`, every merge lane empty) (read-only; writes `.l9/pr/fleet.json`; never edits or merges) — waves, assignments, acceptance: [fleet-waves.md](fleet-waves.md)
 - board: `ops/autonomy/pr_board.py --repo {owner}/{repo} --pr {n} --json` (read-only advice; writes `.l9/pr/board-{n}.json`; never merges). A receipt is live GitHub only when `source=live_pr_board`, `head_sha` matches the live head, and `observed_at` is inside the 60-second TTL; otherwise treat it as `wait` and re-probe.
@@ -152,7 +152,7 @@ A companion miss is a plan-gate failure, not a remote-CI discovery.
 
 - Locked plan + matching files → skip re-diagnosis; run `P_cmd`+`P_venv` if uncached; verify + publish.
 - After `RUN_CONTRACT`, start the first PR that has `CODEBASE` findings. Do not wait for green-check scanner fetches.
-- Catch up first: after the plan, `scripts/catch_up.py --repo {owner}/{repo}` updates every behind PR (base into head, parent before child; converge-laws law 22), then re-plan once. Catching up a branch that is merely behind is required; "never merge `origin/main`" means only as a fix for a failing required check.
+- CI runs once: after the plan, `scripts/catch_up.py --repo {owner}/{repo}` updates only the PRs whose base requires an up-to-date head (converge-laws law 22), then re-plan if a head moved. A PR that is merely behind keeps its head and its CI result. Never merge `origin/main` as a fix for a failing required check.
 - Never wait for CI to fix: fix from the evidence available now; a check still running is not a finding.
 - Launch the planner's first wave in one message ([fleet-waves.md](fleet-waves.md)). Start `merge_now` immediately (oldest first, cap 10). Do not serialize behind REMEDIATE_ALL.
 - Native-ext import fail → stop `CODEBASE` diagnosis; `P_venv` once.

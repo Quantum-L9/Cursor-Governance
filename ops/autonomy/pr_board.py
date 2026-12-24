@@ -72,6 +72,7 @@ for _path in (str(_HERE), str(_ROOT / "ops" / "scripts")):
         sys.path.insert(0, _path)
 
 import fix_first_checks  # noqa: E402
+import up_to_date_rule  # noqa: E402
 from merge_gate import _gh_json  # noqa: E402
 from sync_generated_artifacts import is_generated_path  # noqa: E402
 
@@ -463,7 +464,7 @@ def _ruleset_contexts(rules: list[Any]) -> tuple[list[str], bool]:
         if not isinstance(rule, dict) or rule.get("type") != "required_status_checks":
             continue
         params = rule.get("parameters") or {}
-        strict = strict or bool(params.get("strict_required_status_checks_policy"))
+        strict = strict or up_to_date_rule.rule_requires(rule)
         for check in params.get("required_status_checks") or []:
             context = str((check or {}).get("context") or "").strip()
             if context:

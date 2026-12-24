@@ -188,6 +188,7 @@ import merge_authority_switch  # noqa: E402
 import merge_policy  # noqa: E402
 import merge_release_dispatch  # noqa: E402
 import operator_merge_instruction as omi  # noqa: E402
+import up_to_date_rule  # noqa: E402
 from github_merge_authorization import authorization_line, authorize_for_merge  # noqa: E402
 from merge_gate import (  # noqa: E402
     _FULL_SHA,
@@ -1217,7 +1218,8 @@ def required_rules(rules: list[Any], classic: dict[str, Any] | None) -> dict[str
             raise RulesUnreadable("a branch rule was not an object")
         params = rule.get("parameters") or {}
         if rule.get("type") == "required_status_checks":
-            strict = strict or bool(params.get("strict_required_status_checks_policy"))
+            # Only a strict ruleset that names a check binds (GitHub's own rule).
+            strict = strict or up_to_date_rule.rule_requires(rule)
             for check in params.get("required_status_checks") or []:
                 context = str((check or {}).get("context") or "")
                 if context and context not in contexts:

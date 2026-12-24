@@ -63,7 +63,7 @@ local_verify_commands:
     source: "Makefile:pr"
 ```
 
-Before publishing, run only what proves each fix: the finding's **Proves the fix** command, then the scoped suite once with `-n auto` (§ Test Fixes).
+Before publishing, run only what proves each fix: the finding's **Proves the fix** command (§ Test Fixes). Never a suite: the push starts CI, and CI runs are never duplicated.
 
 Also record (do not all-run):
 - `.pre-commit-config.yaml` hook ids that cover **cited/planned** paths; all-files pre-commit is not the gate
@@ -116,11 +116,13 @@ Priority order:
 
 NEVER delete a failing test unless the feature it tests was intentionally removed in the PR.
 
-Test order for a fix (fastest proof first, each command scoped):
+Proof of a fix:
 1. Run the finding's **Proves the fix** command (`skills/l9-pr-audit/references/finding-threads.md`) first. It is the closing validation for that finding.
-2. Then run the scoped suite that owns the changed files **once**, in parallel: `python -m pytest <scoped test dir> -q -n auto` (`pytest-xdist` is locked in `pyproject.toml`).
+2. Stop there. **CI runs are never duplicated** (founder rule, 2026-12-24): no scoped suite, no whole catalog, no re-run of a CI job. A new head gets its CI from the push; tests run in Core's nightly full suite, not on the pull request.
 
-Never run the whole catalog; that stays on CI. A test that passes serially and fails under `-n auto` shares state: diagnose and fix it, never mark it serial or skip it.
+Before any other local run, ask what CI already proved: `"$GOV_PY" ops/autonomy/ci_receipts.py --repo {owner}/{repo} --sha {commit}`. `tests: proven` names the nightly run that passed the full suite on that exact commit; the checks line names every check that passed on it. Cite it instead of running it again. `not_proven` is reported as such: it is neither a pass nor a reason to run the suite here.
+
+A test that passes serially and fails in parallel shares state: diagnose and fix it, never mark it serial or skip it.
 
 ### Build Fixes
 
@@ -146,7 +148,7 @@ Never run the whole catalog; that stays on CI. A test that passes serially and f
 
 ## Local Verification Protocol (BLOCKING GATE)
 
-After applying ALL planned fixes, run each fix's **Proves the fix** command and the scoped suite once. Then `publish_cycle.py`, `authorize-release`, and the receipt's `make pr`: its gate is the blocking local verify, and it refuses to push a red tree. Do not commit on a subset.
+After applying ALL planned fixes, run each fix's **Proves the fix** command. Then `publish_cycle.py`, `authorize-release`, and the receipt's `make pr`: its gate is the blocking local verify, and it refuses to push a red tree. Do not commit on a subset.
 
 ### Verification Rules
 
@@ -172,7 +174,7 @@ After applying ALL planned fixes, run each fix's **Proves the fix** command and 
 │                                                          │
 │  0. RUN_CONTRACT + this PR's plan (no edits)             │
 │  1. Apply fix for every planned cluster + companions     │
-│  2. Run each fix's "Proves the fix" + scoped suite once  │
+│  2. Run each fix's "Proves the fix"; never a suite       │
 │  3. publish_cycle.py — the ONE commit + cycle receipt    │
 │  4. authorize-release, then the receipt's make pr        │
 │     (its gate is the local verify)                       │

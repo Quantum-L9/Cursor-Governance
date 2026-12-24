@@ -23,8 +23,10 @@ For each PR above ``n``, bottom to top:
   5. File-Scope: the layer's diff against its parent may name only files in
      the PR's own file list. A wider diff stops the run.
 
-Then every layer's tests run CONCURRENTLY, one lane per layer: the layer's
-"Proves the fix" commands first, then the scoped suite with ``-n auto``.
+Then every layer's "Proves the fix" commands run CONCURRENTLY, one lane per layer. No
+suite runs here: pushing a layer starts its CI, and running the same tests first would
+only duplicate it (founder rule 2026-12-24). A layer with no command is ``left_to_ci``,
+which is reported and is never a pass.
 
 Proof commands are an explicit input: ``--proves`` names a JSON file mapping a
 PR number to its commands. This tool never executes text it scraped from a PR
@@ -37,13 +39,13 @@ forces, or resolves a conflict.
 
 Exit codes:
 
-    0  every layer merged, in scope, and its tests passed
+    0  every layer merged, in scope, and no "Proves the fix" command failed
     3  a layer is merged or closed
     4  a layer's head moved since the fetch: re-plan
     5  telemetry missing or unreadable (plan, file list, PR state)
     6  merge conflict
     7  a layer's diff names files outside its PR's file list
-    8  a test command failed, or a layer had nothing to run
+    8  a "Proves the fix" command failed
     9  a git, worktree or regeneration step failed
 
 Offline / tests: ``L9_PR_FLEET_PROBE_FILE`` (the plan) and
@@ -224,31 +226,6 @@ def load_proves(path: Path | None) -> dict[int, list[list[str]]]:
             argvs.append(argv)
         out[number] = argvs
     return out
-
-
-def derive_suite(files: Sequence[str], worktree: Path) -> list[str]:
-    """Test paths that own this PR's files: the skill's suite, and test files it touches."""
-    dirs: list[str] = []
-    for name in files:
-        parts = Path(name).parts
-        if len(parts) >= 2 and parts[0] == "skills":
-            candidate = f"tests/skills/{parts[1].replace('-', '_')}"
-            if candidate not in dirs and (worktree / candidate).is_dir():
-                dirs.append(candidate)
-    singles = [
-        name
-        for name in files
-        if name.startswith("tests/")
-        and Path(name).name.startswith("test_")
-        and name.endswith(".py")
-        and (worktree / name).is_file()
-        and not any(name.startswith(f"{d}/") for d in dirs)
-    ]
-    return [*dirs, *sorted(set(singles))]
-
-
-def suite_argv(paths: Sequence[str]) -> list[str]:
-    return [sys.executable, "-m", "pytest", *paths, "-q", "-p", "no:cacheprovider", "-n", "auto"]
 
 
 # ---------------------------------------------------------------------------
@@ -464,27 +441,21 @@ def _test_layer(
 
 def run_tests(
     layers: list[dict[str, Any]],
-    files_by_pr: dict[int, list[str]],
     proves: dict[int, list[list[str]]],
     *,
     timeout: int,
 ) -> None:
-    """Every layer's commands, layers in parallel; proves first, then the scoped suite."""
+    """Every layer's "Proves the fix" commands, layers in parallel. Never a suite."""
     plans: list[list[tuple[str, list[str]]]] = []
     for layer in layers:
-        commands = [("proves", argv) for argv in proves.get(layer["pr"], [])]
-        suite = derive_suite(files_by_pr[layer["pr"]], Path(layer["worktree"]))
-        layer["suite_paths"] = suite
-        if suite:
-            commands.append(("suite", suite_argv(suite)))
-        plans.append(commands)
+        plans.append([("proves", argv) for argv in proves.get(layer["pr"], [])])
     with ThreadPoolExecutor(max_workers=max(1, len(layers))) as pool:
         results = list(
             pool.map(lambda pair: _test_layer(pair[0], pair[1], timeout), zip(layers, plans))  # noqa: B905
         )
     for layer, records in zip(layers, results, strict=True):
         layer["tests"] = records
-        layer["untested"] = not records
+        layer["left_to_ci"] = not records
         layer["tests_ok"] = bool(records) and all(record["passed"] for record in records)
 
 
@@ -580,7 +551,7 @@ def propagate(
                 "scope": None,
                 "tests": [],
                 "tests_ok": False,
-                "untested": True,
+                "left_to_ci": True,
             }
             layers.append(layer)
             prepare_layer(
@@ -595,14 +566,12 @@ def propagate(
             )
             tips[number] = layer["head_after"]
 
-        files_by_pr = {int(pr["number"]): [str(f) for f in pr["files"]] for pr in stack}
-        run_tests(layers, files_by_pr, proofs, timeout=test_timeout)
-        failed = [layer["pr"] for layer in layers if not layer["tests_ok"]]
+        run_tests(layers, proofs, timeout=test_timeout)
+        failed = [
+            layer["pr"] for layer in layers if not layer["tests_ok"] and not layer["left_to_ci"]
+        ]
         if failed:
-            untested = [layer["pr"] for layer in layers if layer["untested"]]
-            detail = "tests failed or did not run for: " + ", ".join(f"#{n}" for n in failed)
-            if untested:
-                detail += " (nothing to run for: " + ", ".join(f"#{n}" for n in untested) + ")"
+            detail = "tests failed for: " + ", ".join(f"#{n}" for n in failed)
             raise Stop(EXIT_TESTS, "tests_failed", detail, failed[0])
         receipt["push_commands"] = [push_command(layer) for layer in layers if layer["changed"]]
         receipt.update(status="ok", exit_code=EXIT_OK)
@@ -638,7 +607,7 @@ def render(receipt: dict[str, Any], workspace: Path) -> str:
             f"  #{layer['pr']} {layer['branch']}: merge {layer['merge']['result']},"
             f" regen {'ran' if layer['regen']['ran'] else 'not needed'},"
             f" scope {'ok' if (layer['scope'] or {}).get('ok') else 'not passed'},"
-            f" tests {passed}/{len(tests)}"
+            + (" tests left to CI" if layer["left_to_ci"] else f" tests {passed}/{len(tests)}")
         )
     if receipt["stop"]:
         lines.append(f"STOP ({receipt['stop']['reason']}): {receipt['stop']['detail']}")
@@ -665,7 +634,7 @@ def main(argv: list[str] | None = None) -> int:
         "--proves",
         type=Path,
         default=None,
-        help='JSON file: {"<pr>": ["command", ...]} run in that layer before its suite',
+        help='JSON file: {"<pr>": ["command", ...]}: "Proves the fix" commands per layer',
     )
     parser.add_argument("--workspace", type=Path, default=Path.cwd(), help="a checkout of --repo")
     parser.add_argument(

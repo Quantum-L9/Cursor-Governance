@@ -56,6 +56,8 @@ optional_load:
       - ops/autonomy/execution_profile.py
       - scripts/require_audit.py
       - scripts/catch_up.py
+      - ops/autonomy/ci_receipts.py
+      - ops/autonomy/up_to_date_rule.py
       - ops/autonomy/regen_refresh.py
       - ops/hooks/graphiti-prefetch.sh
       - ops/hooks/graphiti-session-end.sh
