@@ -144,7 +144,7 @@ tiers:
   - skill: l9-violations
     reason: Record a governance or skill-process breach inside this pack. Explicit only — invoke when an agent skipped a required skill or the user asks to record or review a violation. Not an always-on reviewer.
   - skill: l9-strategic-plan
-    reason: 'UNTRIAGED — auto-registered by sync_generated_artifacts as the safe default when this pack appeared on disk with no tier. No one has decided whether it should be auto_invoke. Resolve via l9-wire-into-repo (Skill targets): give it a real reason here, or move it to tiers.auto_invoke.'
+    reason: Strategic Plan reasoning (plan graph, readiness, priorities, Strategic Value, bounded revisions, handoffs) driven by the opt-in /planner mode, which reads this SKILL.md after its projections verify (governance/planner-mode/MODE.yaml, commands/planner.md); its broad strategy description would hijack ordinary planning routing and compete with l9-plan and l9-plan-simple if auto-invoked, and it confers no Strategic Authority; explicit only; disable-model-invocation
   do_not_migrate_to_skills:
   - item: commands/mem.md
     reason: memory plumbing belongs in MCP/client workflow documentation, not a model-selected skill
