@@ -64,8 +64,8 @@ Press **Build**. Plan on the current workspace. Execute on the unique open-PR ch
 | status | `draft` — planning convergence is `partial` |
 | is_project | `false` |
 | owner | igor_beylin |
-| created_at | 2026-12-24T20:57:51+00:00 |
-| updated_at | 2026-12-24T20:57:51+00:00 |
+| created_at | 2026-12-24T20:59:36+00:00 |
+| updated_at | 2026-12-24T20:59:36+00:00 |
 | depth | `deep` |
 | estimate | 1 pull request, 3 code commits |
 
@@ -83,11 +83,11 @@ Press **Build**. Plan on the current workspace. Execute on the unique open-PR ch
 
 | Field | Value |
 |-------|-------|
-| captured_at | `2026-12-24T20:57:51+00:00` |
+| captured_at | `2026-12-24T20:59:36+00:00` |
 | repository | `Quantum-L9/Cursor-Governance` |
 | workspace | `/root/.l9/gov-worktrees/claude-code__pr-remediation-630` |
 | branch | `agent/claude-code/pr-remediation-630` |
-| commit_sha | `6b5d8601dc7c04fd2770da3a6e08050d569e79ef` |
+| commit_sha | `b7720855881c8ea21a5a7c7d214cfa3614823a30` |
 | dirty | `true` |
 | artifact_hashes | `{}` — none pinned by PLAN_DOCUMENT |
 | allowed_local_dirt | none |
@@ -446,7 +446,7 @@ architect_framing:
   follow_on_schema_evolution_separate: true
 immutable_baseline:
   repository: "Quantum-L9/Cursor-Governance"
-  commit_sha: "6b5d8601dc7c04fd2770da3a6e08050d569e79ef"
+  commit_sha: "b7720855881c8ea21a5a7c7d214cfa3614823a30"
   dirty: "true"
   overlap_policy: "stop_if_dirty_overlaps_may_modify"
   verification_rule: "reverify_at_execution_start"
