@@ -15,28 +15,29 @@ not flow up (founder-promotion 07:83-91).
   Plan graph schema carries neither (nodes have ref, kind, statement, evidence_refs only), so
   they are never inferred from the Plan and the handoff refuses without them.
 
-The revision must be ``STRUCTURE_VALID`` under ``strategic_plan.check_graph`` (a revision
+The revision must be a structurally valid Plan graph (``strategic_plan.check_graph``; a revision
 candidate is refused there).
 
 Admission (campaign SPA-01, PR-4). A handoff is cut only from a revision whose admission was
 verified in this process. A file is never proof: a retrieval document, a bare revision or a
 candidate that a caller wrote is not admission evidence, and no path here prints an admission
-as verified from one. ``build_handoff`` and ``_assemble_handoff`` take the verifier's own
-result, a private type that only ``strategic_views.verified_revision`` mints (a caller-built
-status, revision and admission are refused, ``VERIFIER_RESULT_NOT_MINTED``), and cut a handoff
-only when its status is ``VERIFIED``, the admission object is
-``VERIFIED`` and names its manifest record, the revision is ``STRUCTURE_VALID`` and its graph
-digest recomputes under the coverage rule the bound projection declares
-(``GRAPH_DIGEST_UNBOUND`` where it declares none). Otherwise it refuses with
-``REVISION_ADMISSION_UNVERIFIABLE`` followed by each specific sub-reason; a verifier status
-other than ``VERIFIED`` is carried verbatim.
+as verified from one. ``strategic_views.verified_revision`` verifies the Memory read bundle with
+``strategic_plan.retrieve_verify_file`` and mints a private result only when the retrieval is
+``VERIFIED``; ``build_handoff`` and ``_assemble_handoff`` take that result and nothing else (a
+caller-built status, revision and admission are refused, ``VERIFIER_RESULT_NOT_MINTED``). They
+also require an admission object that is ``VERIFIED`` and names its manifest record, and a
+revision that is the content of the graph digest the retrieval names
+(``GRAPH_DIGEST_MISMATCH``). Otherwise the refusal is ``REVISION_ADMISSION_UNVERIFIABLE``
+followed by each specific sub-reason; a retrieval status other than ``VERIFIED`` is carried
+verbatim with the retrieval's own reasons.
 
-The verifier (``strategic_plan.retrieve_verify``) is not on this branch's base, so
-``verified_revision`` returns ``ADMISSION_VERIFIER_UNAVAILABLE`` and the CLI refuses on every
-input today. A bare revision (``--revision``) always refuses. Every reason is named and nothing
-is written. An unreadable input (including JSON nested too deeply to decode) is an
-``UNREADABLE`` reason, and an unreadable bound projection a ``PROJECTION_UNRESOLVED`` reason,
-inside the same REFUSED envelope.
+A handoff cut from a revision under a withdrawn one says so: ``plan_reading`` carries the
+retrieval's ``withdrawn`` and ``warnings`` as emitted, not interpreted.
+
+A bare revision (``--revision``) always refuses. Every reason is named and nothing is written.
+An unreadable input (including JSON nested too deeply to decode) is an ``UNREADABLE`` reason
+inside the same REFUSED envelope. Nothing reads ``VERIFIED``, so no handoff is cut, until
+Quantum-L9/.github declares the rules ``strategic_plan.admission_rule_reasons`` names.
 
 Authority ceiling. The ceiling is the issuer's statement of the most the receiver may do. It
 grants nothing and cannot raise the recipient's own authority (``authority_effect: none``). No
@@ -49,8 +50,8 @@ What the handoff carries, for exactly one node and nothing else from the graph: 
 statement (``goal``) and what it advances (``advances_toward``), ``scope``, the issuer's
 acceptance criteria and authority ceiling, the causal context above, the transitive
 ``depends_on`` closure by ref only (``dependency_closure``), and its source (plan, revision,
-graph digest, manifest record). ``--node`` given more than once is refused. It dispatches
-nothing, starts no session and activates no other mode.
+graph digest, manifest record) with its ``plan_reading``. ``--node`` given more than once is
+refused. It dispatches nothing, starts no session and activates no other mode.
 
 Usage: strategic_handoff.py handoff --bundle MEMORY_READ.json --node REF \\
            --acceptance-criteria AC.json --authority-ceiling TEXT
@@ -60,6 +61,7 @@ An option given twice is refused and options cannot be abbreviated.
 Exit codes:
   0   handoff assembled, admission VERIFIED in-process only.
   1   refused: a REFUSED envelope names every reason.
+  2   the bound projection is unreadable, so no bundle can be verified (status UNRESOLVED).
   64  usage error (unknown, missing or abbreviated option); argparse prints usage to stderr.
 """
 
@@ -77,8 +79,9 @@ import strategic_views  # noqa: E402
 
 REVISION_ADMISSION_UNVERIFIABLE = (
     "REVISION_ADMISSION_UNVERIFIABLE: a handoff is cut only from an admitted Plan revision, and "
-    "admission is shown only by verifying it in this process (strategic_plan.retrieve_verify "
-    "on a Memory read bundle). A file that states an admission proves none"
+    "admission is shown only by verifying it in this process "
+    "(strategic_plan.retrieve_verify_file on a Memory read bundle). A file that states an "
+    "admission proves none"
 )
 ADMISSION_EVIDENCE_ABSENT = (
     "ADMISSION_EVIDENCE_ABSENT: a bare revision carries no admission evidence"
@@ -123,13 +126,13 @@ def _structural_reasons(
 ) -> list[str]:
     """Every structural reason these inputs would be refused for. Builds nothing.
 
-    The node is looked up only when the revision is ``STRUCTURE_VALID``.
+    The node is looked up only when the revision is a structurally valid Plan graph.
     """
-    verdict = strategic_plan.check_graph(revision, graph, candidate)
-    revision_valid = verdict["status"] == "STRUCTURE_VALID"
+    findings = strategic_views.check_structure(revision, graph, candidate)
+    revision_valid = not findings
     reasons: list[str] = []
-    if not revision_valid:
-        reasons.append("REVISION_INVALID: " + "; ".join(verdict["findings"]))
+    if findings:
+        reasons.append("REVISION_INVALID: " + "; ".join(findings))
     reasons += _issuer_reasons(acceptance_criteria, authority_ceiling)
     refs = {node["ref"] for node in revision["nodes"]} if revision_valid else set()
     if revision_valid and not (isinstance(node_ref, str) and node_ref in refs):
@@ -244,6 +247,7 @@ def _assemble_handoff(
         "causal_context": context,
         "dependency_closure": _walk(subject, node_ref, "depends_on"),
         "admission_evidence": ADMISSION_VERIFIED,
+        "plan_reading": admitted["plan_reading"],
         "source": {
             "plan_ref": subject["plan_ref"],
             "revision_ref": subject["revision_ref"],
@@ -355,9 +359,16 @@ def main(argv: list[str] | None = None) -> int:
             criteria = json.loads(args.acceptance_criteria[0].read_text(encoding="utf-8"))
             revision, verification = None, None
             if args.bundle is not None:
-                verification = strategic_views.verified_revision(
-                    args.bundle[0], strategic_views.load_mode()
-                )
+                try:
+                    verification = strategic_views.verified_revision(
+                        args.bundle[0], strategic_views.MODE_PATH
+                    )
+                except strategic_views.ViewsRefused as exc:
+                    raise HandoffRefused(
+                        REVISION_ADMISSION_UNVERIFIABLE,
+                        *exc.reasons,
+                        *_issuer_reasons(criteria, args.authority_ceiling[0]),
+                    ) from exc
             else:
                 revision = json.loads(args.revision[0].read_text(encoding="utf-8"))
             handoff = build_handoff(
@@ -369,8 +380,9 @@ def main(argv: list[str] | None = None) -> int:
             )
     except HandoffRefused as exc:
         reasons = exc.reasons
-    except strategic_views.ViewsRefused as exc:
-        reasons = [REVISION_ADMISSION_UNVERIFIABLE, *exc.reasons]
+    except strategic_plan.ProjectionUnreadable as exc:
+        print(json.dumps({"status": "UNRESOLVED", "reason": str(exc)}, sort_keys=True))
+        return 2
     except (OSError, ValueError, RecursionError) as exc:
         # RecursionError: JSON nested too deeply to decode is unreadable, not a crash. An input
         # that cannot be read proves no admission either.

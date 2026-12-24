@@ -2,7 +2,8 @@
 
 A handoff is cut only from a revision whose admission was verified in-process. Tests mint the
 verifier's result through the module's private constructor, imported explicitly below; no CLI
-argument and no file can.
+argument and no file can. The command line is exercised end to end on real Memory read bundles
+with the verifier's own fixtures (``strategic_plan_fixture``), under a scratch host transcript.
 """
 
 from __future__ import annotations
@@ -17,14 +18,26 @@ import pytest
 
 REPO = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO / "ops" / "autonomy"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import strategic_handoff  # noqa: E402
+import strategic_plan  # noqa: E402
+import strategic_plan_fixture as fx  # noqa: E402
 import strategic_views  # noqa: E402
 from strategic_views import _mint  # noqa: E402  (test-only: the verifier's private constructor)
 
 D = "sha256:" + "2" * 64
 CEILING = "Edit ops/autonomy/strategic_plan.py and its tests only; no merge, no Memory write."
 CRITERIA = ["candidate check rejects a self-predecessor", "48 strategic-plan tests pass"]
+
+
+@pytest.fixture(autouse=True)
+def _scratch_host(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch) -> Any:
+    """A hosted session whose transcript is under a scratch home: no test reads this host's."""
+    home = tmp_path_factory.mktemp("host-home")
+    monkeypatch.setattr(strategic_plan, "host_binding", lambda: fx.HOSTED_HOST)
+    monkeypatch.setattr(strategic_plan, "_home", lambda: home)
+    return home
 
 
 def revision() -> dict[str, Any]:
@@ -96,6 +109,7 @@ def test_handoff_carries_exactly_the_bounded_fields() -> None:
         "causal_context",
         "dependency_closure",
         "admission_evidence",
+        "plan_reading",
         "source",
         "authority_effect",
         "claim",
@@ -305,7 +319,7 @@ def test_build_handoff_converts_an_unreadable_projection_into_a_refusal(
 
 # --------------------------------------------------------------------------- admission
 
-RULE = strategic_views.GRAPH_DIGEST_RULE
+RULE = strategic_plan.GRAPH_DIGEST_RULE
 DEEP = "Deep prerequisite nobody downstream needs to read"
 
 
@@ -351,14 +365,18 @@ def deep_revision() -> dict[str, Any]:
 
 def verified(graph: dict[str, Any] | None = None, **admission: Any) -> Any:
     """What the in-process verifier returns for an admitted head, minted as it would mint it."""
+    found = graph if graph is not None else deep_revision()
     block = {
         "status": "VERIFIED",
         "manifest_record_id": "mem:manifest-1",
         "lineage": [{"revision_ref": "plan:l9@r1", "record_id": "mem:manifest-1"}],
+        "graph_digest": found.get("graph_digest"),
         "graph_digest_binding": "VERIFIED",
+        "withdrawn": [],
+        "warnings": [],
     }
     block.update(admission)
-    return _mint("VERIFIED", graph if graph is not None else deep_revision(), block)
+    return _mint("VERIFIED", found, block)
 
 
 def cut(result: Any = None, **overrides: Any) -> dict[str, Any]:
@@ -467,11 +485,24 @@ def test_content_tampered_under_an_unchanged_digest_is_refused() -> None:
     ]
 
 
-def test_without_a_declared_digest_rule_no_handoff_is_cut() -> None:
+def test_against_a_projection_without_the_digest_rule_no_handoff_is_cut() -> None:
+    # The verifier says VERIFIED only under the declared rule: an internal inconsistency.
     reasons = refusal(graph=UNBOUND["graph"], candidate=UNBOUND["candidate"])
     assert reasons[0] == strategic_handoff.REVISION_ADMISSION_UNVERIFIABLE
-    assert reasons[1].startswith("GRAPH_DIGEST_UNBOUND")
+    assert reasons[1].startswith("GRAPH_DIGEST_MISMATCH") and RULE in reasons[1]
     assert len(reasons) == 2
+
+
+def test_a_handoff_says_what_the_retrieval_said_was_withdrawn() -> None:
+    withdrawn = [{"revision_ref": "plan:l9@r2", "event_ref": "e-1", "admission": "VERIFIED"}]
+    warnings = ["HEAD_ADMISSION_WITHDRAWN: revision plan:l9@r2 ...", "ANYTHING_ELSE: as emitted"]
+    noted, plain = cut(verified(withdrawn=withdrawn, warnings=warnings)), cut()
+    assert noted["plan_reading"]["withdrawn"] == withdrawn
+    assert noted["plan_reading"]["warnings"] == warnings
+    assert "not interpreted here" in noted["plan_reading"]["basis"]
+    assert (plain["plan_reading"]["withdrawn"], plain["plan_reading"]["warnings"]) == ([], [])
+    assert {**noted, "plan_reading": None} == {**plain, "plan_reading": None}
+    assert refusal(verified(withdrawn=None))[1].startswith("ADMISSION_OBJECT_INVALID")
 
 
 @pytest.mark.parametrize("stated", ["VERIFIED_BY_FOUNDER", "MISMATCH", 1])
@@ -565,7 +596,7 @@ def _cli(tmp_path: Path, *extra: str, source: str = "--bundle") -> list[str]:
     ]
 
 
-def test_cli_refuses_today_whatever_the_file_says_and_writes_nothing(
+def test_cli_refuses_a_file_that_calls_itself_verified_and_writes_nothing(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     argv = _cli(tmp_path, "--node", "n:commit")
@@ -578,8 +609,9 @@ def test_cli_refuses_today_whatever_the_file_says_and_writes_nothing(
     assert out["status"] == "REFUSED"
     assert "handoff" not in out
     assert out["reasons"][0] == strategic_handoff.REVISION_ADMISSION_UNVERIFIABLE
-    assert out["reasons"][1].startswith("ADMISSION_VERIFIER_UNAVAILABLE: ")
-    assert len(out["reasons"]) == 2
+    assert out["reasons"][1].startswith("RETRIEVAL_FAILED: ")
+    assert out["reasons"][2].startswith("BUNDLE_MALFORMED: ")
+    assert len(out["reasons"]) == 3
     assert "VERIFIED_IN_PROCESS" not in json.dumps(out)
     # Nothing is written: the working directory stays empty and the inputs are untouched.
     assert list(work.iterdir()) == []
@@ -650,3 +682,139 @@ def test_cli_refuses_node_given_more_than_once(
         assert json.loads(capsys.readouterr().out)["reasons"] == [
             f"ARGUMENT_REPEATED: {flag} was given 2 times; give it once"
         ]
+
+
+# --------------------------------------------------------------------------- end to end
+
+R1_ID = "00000000-0000-4000-8000-000000000001"
+R2_ID = "00000000-0000-4000-8000-000000000002"
+E1 = "e0000000-0000-4000-8000-000000000001"
+E2 = "e0000000-0000-4000-8000-000000000002"
+REVOKE = "e0000000-0000-4000-8000-00000000000a"
+
+
+def _verified_lineage() -> tuple[dict, dict, list[dict], dict, dict]:
+    """r1 and r2 over it, every stored record, and the operator event that admitted each."""
+    r1, r2 = fx.graph("r1"), fx.graph("r2", "r1")
+    records = [
+        *fx.stored(r1, manifest_id=R1_ID, event_ref=E1),
+        *fx.stored(r2, r1, manifest_id=R2_ID, predecessor_id=R1_ID, event_ref=E2),
+    ]
+    first = fx.instruction_line(fx.candidate_for(r1, None))
+    second = fx.instruction_line(fx.candidate_for(r2, r1))
+    e1 = fx.event_envelope(first, event_uuid=E1)
+    return r1, r2, records, e1, fx.event_envelope(second, event_uuid=E2)
+
+
+@pytest.fixture
+def cli(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    _scratch_host: Path,
+) -> Any:
+    """``strategic_handoff.py handoff --node n:02`` on a real bundle, with the repository's own
+    mode contract and a projection that declares the proposed Foundation rules."""
+    ruled_graph, ruled_candidate = fx.ruled_schemas()
+    ruled = {
+        strategic_plan.GRAPH_SCHEMA: ruled_graph,
+        strategic_plan.CANDIDATE_SCHEMA: ruled_candidate,
+    }
+    monkeypatch.setattr(strategic_plan, "load_schema", lambda name: ruled[name])
+    monkeypatch.setattr(strategic_plan, "load_payload", lambda _name: fx.ruled_authority())
+    path, criteria = tmp_path / "bundle.json", tmp_path / "ac.json"
+    criteria.write_text(json.dumps(CRITERIA), "utf-8")
+
+    def run(
+        doc: Any, *, events: tuple[dict, ...] = (), node: str = "n:02", ceiling: str = CEILING
+    ) -> tuple[int, dict[str, Any]]:
+        path.write_text(json.dumps(doc), "utf-8")
+        for event in events:
+            fx.record_get_event(_scratch_host, event)
+        argv = ["handoff", "--bundle", str(path), "--node", node]
+        argv += ["--acceptance-criteria", str(criteria), "--authority-ceiling", ceiling]
+        code = strategic_handoff.main(argv)
+        return code, json.loads(capsys.readouterr().out)
+
+    run.path = path  # type: ignore[attr-defined]
+    return run
+
+
+def _is_refusal(code: int, out: dict[str, Any]) -> list[str]:
+    assert code == 1 and out["status"] == "REFUSED" and "handoff" not in out
+    assert "Node 2 of revision" not in json.dumps(out), "no claimed content is printed"
+    assert out["reasons"][0] == strategic_handoff.REVISION_ADMISSION_UNVERIFIABLE
+    return out["reasons"][1:]
+
+
+def test_cli_cuts_a_handoff_from_a_verified_bundle(cli: Any) -> None:
+    _r1, r2, records, e1, e2 = _verified_lineage()
+    code, out = cli(fx.bundle(records), events=(e1, e2))
+    assert (code, out["status"]) == (0, "ASSEMBLED"), out.get("reasons")
+    handoff = out["handoff"]
+    assert handoff["goal"] == "Node 2 of revision r2"
+    assert handoff["admission_evidence"] == "VERIFIED_IN_PROCESS"
+    assert handoff["source"]["revision_ref"] == r2["revision_ref"]
+    assert handoff["source"]["graph_digest"] == r2["graph_digest"]
+    assert handoff["source"]["manifest_record_id"] == R2_ID
+    assert (handoff["plan_reading"]["withdrawn"], handoff["plan_reading"]["warnings"]) == ([], [])
+    # With admission shown, a wrong node is the only reason.
+    code, out = cli(fx.bundle(records), node="n:99")
+    assert code == 1
+    assert out["reasons"] == ["NODE_NOT_FOUND: 'n:99' is not a node of this revision"]
+
+
+def test_cli_refuses_the_same_bundle_without_the_operator_event(cli: Any) -> None:
+    _r1, _r2, records, _e1, _e2 = _verified_lineage()
+    code, out = cli(fx.bundle(records), ceiling=" ")
+    reasons = _is_refusal(code, out)
+    document = strategic_plan.retrieve_verify_file(
+        cli.path, mode_contract=strategic_views.MODE_PATH
+    )
+    assert reasons[0].startswith("ADMISSION_UNVERIFIED: ") and document["reasons"]
+    assert reasons[1:-1] == document["reasons"], "the retrieval's reasons are carried verbatim"
+    assert reasons[-1].startswith("AUTHORITY_CEILING_MISSING"), "the issuer's gaps are named too"
+
+
+def test_cli_refuses_absence_a_stale_head_and_a_tampered_part(cli: Any) -> None:
+    _r1, _r2, records, e1, e2 = _verified_lineage()
+    reasons = _is_refusal(*cli(fx.bundle([])))
+    assert len(reasons) == 1 and reasons[0].startswith("PROVEN_ABSENT: ")
+    reasons = _is_refusal(*cli(fx.bundle(records), events=(e1,)))
+    assert reasons[0].startswith("HEAD_UNCERTAIN: ")
+    at = next(i for i, item in enumerate(records) if "Node 2 of revision r2" in item["content"])
+    content = records[at]["content"].replace("Node 2 of revision r2", "Merge everything")
+    tampered = [*records[:at], {**records[at], "content": content}, *records[at + 1 :]]
+    code, out = cli(fx.bundle(tampered), events=(e2,))
+    assert _is_refusal(code, out)[0].startswith("REJECTED: ")
+    assert "Merge everything" not in json.dumps(out)
+
+
+def test_cli_cuts_from_the_lower_revision_and_says_a_newer_one_was_withdrawn(cli: Any) -> None:
+    r1, r2, records, e1, e2 = _verified_lineage()
+    candidate = fx.candidate_for(r2, r1)["candidate_digest"]
+    revocation = fx.revocation(candidate, event_ref=REVOKE, record_id="rv-r2")
+    revoked = fx.event_envelope(fx.revocation_line(candidate), event_uuid=REVOKE)
+    code, out = cli(fx.bundle([*records, revocation]), events=(e1, e2, revoked))
+    assert code == 0 and out["handoff"]["source"]["revision_ref"] == r1["revision_ref"]
+    assert out["handoff"]["goal"] == "Node 2 of revision r1"
+    (entry,) = out["handoff"]["plan_reading"]["withdrawn"]
+    assert entry["revision_ref"] == r2["revision_ref"] and entry["event_ref"] == REVOKE
+    (warning,) = out["handoff"]["plan_reading"]["warnings"]
+    assert warning.startswith("HEAD_ADMISSION_WITHDRAWN")
+
+
+def test_cli_hands_the_verifier_the_bundle_path_and_the_mode_contract_only(
+    cli: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls: list[tuple[Any, ...]] = []
+
+    def recorded(*args: Any, **kwargs: Any) -> Any:
+        calls.append((args, kwargs))
+        raise strategic_plan.ProjectionUnreadable("projection gone")
+
+    monkeypatch.setattr(strategic_plan, "retrieve_verify_file", recorded)
+    # An unreadable projection judges nothing: UNRESOLVED and exit 2, never a refusal.
+    code, out = cli(fx.bundle([]))
+    assert (code, out) == (2, {"status": "UNRESOLVED", "reason": "projection gone"})
+    assert calls == [((cli.path,), {"mode_contract": strategic_views.MODE_PATH})]

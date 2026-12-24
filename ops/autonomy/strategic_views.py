@@ -10,16 +10,17 @@ output (everything is sorted; no clock is read).
 **A file is never proof.** Two rules follow, and every path here keeps them.
 
 1. *Admission.* Views render only when the revision's admission was verified in-process, by
-   ``_verified_revision``. That function is the one seam: it will call
-   ``strategic_plan.retrieve_verify`` on a Memory read bundle (``--bundle``) once that verifier
-   is on this branch's base. It is not, so today it returns ``ADMISSION_VERIFIER_UNAVAILABLE``
-   and the CLI refuses with a non-zero exit. A retrieval document, a bare revision or a revision
-   candidate written to a file is never accepted as admission evidence. ``render`` takes the
-   verifier's result as a private type that only ``_verified_revision`` mints; a caller-built
-   status, revision and admission are refused (``VERIFIER_RESULT_NOT_MINTED``), and the
-   ``in_process`` stamps are written only from that type. Every status but ``VERIFIED`` is its
-   own refusal, carried verbatim: ``PROVEN_ABSENT`` says there is no authoritative Plan, never
-   an empty-looking one.
+   ``_verified_revision``. That function is the one seam: it calls
+   ``strategic_plan.retrieve_verify_file`` on a Memory read bundle (``--bundle``) with the
+   planner mode contract, and nothing else reaches the verifier. The operator events an
+   admission is checked against come only from this host's own transcript, which the verifier
+   reads itself. A retrieval document, a bare revision or a revision candidate written to a file
+   is never accepted as admission evidence. ``render`` takes the verifier's result as a private
+   type that only ``_verified_revision`` mints, and only when the retrieval is ``VERIFIED``; a
+   caller-built status, revision and admission are refused (``VERIFIER_RESULT_NOT_MINTED``), and
+   the ``in_process`` stamps are written only from that type. Every status but ``VERIFIED`` is
+   its own refusal, carried verbatim with the retrieval's reasons: ``PROVEN_ABSENT`` says there
+   is no authoritative Plan, never an empty-looking one.
 2. *Evidence.* Only evidence fetched in-process from its authoritative publisher may carry a
    ranking ``rung``. Everything that arrives through ``--evidence FILE`` is a ``source_claim``:
    it is shown, with its source kind and locator beside every evidence ref, and it never changes
@@ -34,10 +35,17 @@ output (everything is sorted; no clock is read).
    is not negative evidence: an empty bundle or an unavailable source leaves a dependency
    ``UNKNOWN`` and never blocks a node.
 
-The graph digest is verified over the content here: the views render only when the bound
-projection declares the coverage rule for ``graph_digest`` and the digest recomputes. Where the
-rule is not declared the refusal is ``GRAPH_DIGEST_UNBOUND``; a mismatch is
-``GRAPH_DIGEST_MISMATCH``.
+A ``VERIFIED`` retrieval may still say something the reader must know: the operator withdrew a
+newer revision (``HEAD_ADMISSION_WITHDRAWN``), an ancestor's admission was withdrawn
+(``REVOKED_ANCESTOR``), a record is a copy or junk. Every view and the document carry the
+retrieval's ``withdrawn`` and ``warnings`` as emitted under ``plan_reading``. They are not
+interpreted here: they move no node and hide nothing.
+
+The retrieval is ``VERIFIED`` only when the bound projection declares what ``graph_digest``
+covers and the reassembled content recomputes to it (``strategic_plan.admission_rule_reasons``
+and ``check_graph``), so there is no second refusal for an undeclared rule here.
+``GRAPH_DIGEST_MISMATCH`` remains as an internal consistency assertion: the revision about to
+be rendered is the content of the digest the retrieval names.
 
 Semantics stay owned by Quantum-L9/.github. The four node kinds and five relations are read at
 run time from the projected ``strategic_plan_graph_schema``; a projection that no longer
@@ -73,9 +81,10 @@ field):
 
 Fail-closed seams, each opened by a declaration or a merged dependency, not by a change here:
 
-- ``ADMISSION_VERIFIER_UNAVAILABLE``: opens when ``_verified_revision`` calls the verifier.
-- ``GRAPH_DIGEST_UNBOUND`` and ``closure_digest``/``episode_digest`` not computed: Quantum-L9/
-  .github declares no digest coverage rule yet.
+- Nothing reads ``VERIFIED``, so nothing renders, until Quantum-L9/.github declares the digest
+  coverage rules, the resolution of ``strategic_authority_ref`` and the initial revision
+  (``strategic_plan.admission_rule_reasons`` names each missing declaration in the refusal).
+- ``closure_digest`` is not computed: the bound projection declares no coverage rule for it.
 - The closure traversal is consumer-local: the projected ``affected_strategic_closure_schema``
   says ``closure_algorithm_is_not_defined_by_this_schema``. ``affected_closure`` is one small
   pure function so it can be replaced by ``strategic_reconcile.py``'s once both have merged.
@@ -103,7 +112,8 @@ An option given twice is refused (``ARGUMENT_REPEATED``) and options cannot be a
 
 Exit codes:
   0   render: rendered, admission VERIFIED in-process only. episodes: listed.
-  1   refused: a REFUSED envelope names every reason.
+  1   refused: a REFUSED envelope names every reason; for render the first is the retrieval's
+      status when that status is not VERIFIED.
   2   a bound projection is unreadable (status UNRESOLVED).
   64  usage error (unknown, missing or abbreviated option); argparse prints usage to stderr.
 """
@@ -111,7 +121,7 @@ Exit codes:
 from __future__ import annotations
 
 import argparse
-import hashlib
+import copy
 import json
 import sys
 from collections.abc import Callable
@@ -125,11 +135,15 @@ except ImportError:  # pragma: no cover - interpreter without PyYAML
     print(json.dumps({"status": "REFUSED", "reasons": ["INTERPRETER_UNRESOLVED: PyYAML"]}))
     sys.exit(1)
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+REPO = Path(__file__).resolve().parents[2]
+for _entry in (str(REPO), str(REPO / "ops" / "autonomy")):
+    if _entry not in sys.path:
+        sys.path.insert(0, _entry)
 
 import strategic_plan  # noqa: E402
 
-REPO = Path(__file__).resolve().parents[2]
+from ops.memory.plan_write import semantic_digest  # noqa: E402
+
 MODE_PATH = REPO / "governance/planner-mode/MODE.yaml"
 
 SCHEMA = "l9.planner-views/v1"
@@ -167,29 +181,11 @@ FOCUS_LIMIT = 3
 STATE_UNAVAILABLE = "STATE_UNAVAILABLE"
 
 VERIFIED = "VERIFIED"
-ADMISSION_VERIFIER_UNAVAILABLE = "ADMISSION_VERIFIER_UNAVAILABLE"
-#: What ``_verified_revision`` may return. Only VERIFIED renders; each other one is a refusal.
-VERIFIER_STATUSES = (
-    VERIFIED,
-    "PROVEN_ABSENT",
-    "ADMISSION_UNVERIFIED",
-    "HEAD_UNCERTAIN",
-    "ADMISSION_REVOKED",
-    "REJECTED",
-    "PLAN_HEAD_AMBIGUOUS",
-    "RETRIEVAL_FAILED",
-    "PERMISSION_DENIED",
-    "SERVICE_UNAVAILABLE",
-    ADMISSION_VERIFIER_UNAVAILABLE,
-)
-#: The declared values of ``graph_digest_binding`` (campaign interface, Verified revision).
-DIGEST_BINDINGS = (VERIFIED, "UNVERIFIED")
-#: The ``semantic_rules`` entry of the projected graph schema that says what ``graph_digest``
-#: covers. Proposed upstream (F-2) and not admitted yet; it is looked up in the bound
-#: projection at run time and never assumed. Next round: ``strategic_plan.digest_binding``.
-GRAPH_DIGEST_RULE = (
-    "graph_digest_is_semantic_digest_of_this_document_without_its_graph_digest_field"
-)
+#: Every status a retrieval can have, as the verifier declares them. Only VERIFIED renders;
+#: each other one is a refusal.
+VERIFIER_STATUSES = tuple(strategic_plan.RETRIEVAL_EXIT)
+#: The declared values of ``graph_digest_binding`` (``l9.strategic-plan-retrieval/v1``).
+DIGEST_BINDINGS = (VERIFIED, strategic_plan.UNVERIFIED)
 #: The provenance an evidence item carries when this process fetched it from its publisher.
 FETCHED = "fetched_in_process"
 CALLER_FILE = "caller_supplied_file"
@@ -209,6 +205,9 @@ SATISFIED = "satisfied_by_fetched_evidence"
 CONTESTED = "contested"
 CONTRADICTED = "contradicted_by_fetched_evidence"
 
+PLAN_READING_BASIS = (
+    "withdrawn and warnings of the verified Memory retrieval, as emitted; not interpreted here"
+)
 PRESENTATION = (
     "The ordering, grouping and classes in this view are presentation rules of this tool "
     "(strategic_views.py), not Plan fields."
@@ -221,18 +220,6 @@ class ViewsRefused(Exception):
     def __init__(self, *reasons: str) -> None:
         super().__init__("; ".join(reasons))
         self.reasons = list(reasons)
-
-
-# Next round: import canonical_json and semantic_digest from ops/memory/plan_write.py.
-def canonical_json(value: Any) -> str:
-    """The org ``canonical_json`` form."""
-    return json.dumps(
-        value, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False
-    )
-
-
-def semantic_digest(value: Any) -> str:
-    return "sha256:" + hashlib.sha256(canonical_json(value).encode("utf-8")).hexdigest()
 
 
 def _order_free(value: Any) -> Any:
@@ -258,25 +245,12 @@ def _digest_or_none(value: Any, *, order_free: bool = False) -> str | None:
         return None
 
 
-# Next round: strategic_plan.load_payload.
-def _payload(name: str, root: Path | None = None) -> dict[str, Any]:
-    """The ``payload`` of one projected source that is not a schema definition."""
-    path = (root or strategic_plan.PROJECTIONS) / f"{name}.projection.json"
-    try:
-        payload = json.loads(path.read_text(encoding="utf-8"))["payload"]
-    except (OSError, ValueError, KeyError, TypeError) as exc:
-        raise strategic_plan.ProjectionUnreadable(f"{path}: {exc}") from exc
-    if not isinstance(payload, dict):
-        raise strategic_plan.ProjectionUnreadable(f"{path}: payload is not an object")
-    return payload
-
-
 def load_schemas() -> dict[str, dict[str, Any]]:
     """Every projected source the views read, from the bound Plan Keeper context."""
     return {
         "graph": strategic_plan.load_schema(strategic_plan.GRAPH_SCHEMA),
         "candidate": strategic_plan.load_schema(strategic_plan.CANDIDATE_SCHEMA),
-        "model": _payload(PLAN_MODEL),
+        "model": strategic_plan.load_payload(PLAN_MODEL),
         "closure": strategic_plan.load_schema(CLOSURE_SCHEMA),
     }
 
@@ -348,7 +322,7 @@ _SEAL = object()
 
 @dataclass(frozen=True)
 class _Verification:
-    """The verifier's result: ``status``, ``revision`` and ``admission``.
+    """A VERIFIED retrieval: ``status``, ``revision`` and ``admission``.
 
     Only :func:`_mint` builds one, and only :func:`_verified_revision` calls it. ``render``,
     ``require_verified`` and the handoff refuse anything else (``VERIFIER_RESULT_NOT_MINTED``),
@@ -379,27 +353,43 @@ def claimed_revision(result: Any) -> Any:
     return result.revision if _minted(result) else None
 
 
-def _verified_revision(bundle_path: Path, mode_contract: dict[str, Any]) -> _Verification:
-    """The verifier's result for the Plan head of one Memory read bundle.
+def _verified_revision(bundle_path: Path, mode_contract: Path) -> _Verification:
+    """The VERIFIED Plan head of one Memory read bundle, or ViewsRefused saying why not.
 
     The one seam through which a revision and its admission reach the views and the handoff.
-    The verifier (``strategic_plan.retrieve_verify``) is not on this branch's base, and nothing
-    else may stand in for it, so today the answer is always ``ADMISSION_VERIFIER_UNAVAILABLE``
-    with no revision: neither *bundle_path* nor *mode_contract* is trusted for anything.
+    It hands ``strategic_plan.retrieve_verify_file`` the path of the bundle and the path of the
+    planner mode contract (which declares the retrieval key), and nothing else: no event, no
+    instruction, no plan and no admission a caller supplied. The verifier reads the operator
+    events from this host's own transcript.
 
-    Contract for the change that opens this seam. It reads the bundle, takes the retrieval key
-    from *mode_contract* (``plan_access.retrieval_key``) and calls
-    ``strategic_plan.retrieve_verify`` in this process. The operator events and the local
-    instruction that function checks an admission against come only from the host transcript
-    reader ``strategic_plan`` itself uses (as its own ``retrieve-verify`` command does), never
-    from a file, a CLI argument, the bundle or an environment variable: an admission that a
-    caller wrote must not verify. It returns that function's status with the reassembled
-    revision and an admission object ``{status, manifest_record_id, lineage,
-    graph_digest_binding}`` built from its result. The statuses are
-    :data:`VERIFIER_STATUSES`; only ``VERIFIED`` renders.
+    A result is minted only when the retrieval's status is ``VERIFIED``. Every other status
+    raises ViewsRefused with that status and the retrieval's reasons, verbatim; a claimed or
+    possibly stale revision the document carries is dropped. The admission object holds the
+    retrieval's own fields: ``withdrawn`` and ``warnings`` travel with it so that no reader of
+    a lower revision misses that a newer one was withdrawn. Raises
+    ``strategic_plan.ProjectionUnreadable`` when the bound projection cannot be read.
     """
-    del bundle_path, mode_contract
-    return _mint(ADMISSION_VERIFIER_UNAVAILABLE, None, None)
+    try:
+        document = strategic_plan.retrieve_verify_file(bundle_path, mode_contract=mode_contract)
+    except (RecursionError, TypeError, ValueError) as exc:
+        # JSON nested too deeply to walk, text that has no UTF-8 form, or a record field of a
+        # type the verifier cannot walk: the bundle is unreadable, which proves nothing.
+        raise ViewsRefused(f"UNREADABLE: bundle ({exc.__class__.__name__})") from exc
+    if document["status"] != VERIFIED:
+        raise ViewsRefused(_status_reason(document["status"]), *document["reasons"])
+    return _mint(
+        VERIFIED,
+        document["revision"],
+        {
+            "status": document["admission"]["status"],
+            "manifest_record_id": document["manifest_record"]["record_id"],
+            "lineage": document["lineage"],
+            "graph_digest": document["graph_digest"],
+            "graph_digest_binding": document["graph_digest_binding"],
+            "withdrawn": document["withdrawn"],
+            "warnings": document["warnings"],
+        },
+    )
 
 
 #: The name other modules call (strategic_handoff.py).
@@ -408,7 +398,7 @@ verified_revision = _verified_revision
 _STATUS_MEANING = {
     "PROVEN_ABSENT": (
         "retrieval proved absence (an empty, complete listing). There is no authoritative "
-        "Plan, so there are no views; this is not an empty Plan"
+        "Plan, so nothing is derived from one; this is not an empty Plan"
     ),
     "ADMISSION_UNVERIFIED": (
         "a revision is claimed but its admission did not verify; a claim is not the Plan"
@@ -420,34 +410,48 @@ _STATUS_MEANING = {
     "RETRIEVAL_FAILED": "the Memory read failed; this says nothing about the Plan",
     "PERMISSION_DENIED": "the Memory read was denied; this says nothing about the Plan",
     "SERVICE_UNAVAILABLE": "Memory was unavailable; this says nothing about the Plan",
-    ADMISSION_VERIFIER_UNAVAILABLE: (
-        "admission is verified only in-process by strategic_plan.retrieve_verify on a Memory "
-        "read bundle, and that verifier is not available on this base. A retrieval document, "
-        "a bare revision or a candidate read from a file is never admission evidence"
-    ),
 }
 
 
-def graph_digest_binding(revision: dict[str, Any], graph_schema: dict[str, Any]) -> str:
-    """``VERIFIED`` when *revision*'s content recomputes to its ``graph_digest``; refused else.
+def _status_reason(status: str) -> str:
+    return f"{status}: {_STATUS_MEANING.get(status, 'only a VERIFIED revision is the Plan')}"
 
-    The digest is computed only under the coverage rule the bound projection declares. Without
-    that declaration nothing binds the content to the digest it is cited by, and the refusal is
-    ``GRAPH_DIGEST_UNBOUND``.
+
+def check_structure(revision: Any, graph: dict[str, Any], candidate: dict[str, Any]) -> list[str]:
+    """What ``strategic_plan.check_graph`` finds wrong with *revision* besides its digest.
+
+    The digest is a separate question with its own reason (``GRAPH_DIGEST_MISMATCH``), so its
+    coverage rule is left out of the schema handed to the structural check.
     """
-    listed = graph_schema.get("semantic_rules")
-    if not isinstance(listed, list) or GRAPH_DIGEST_RULE not in listed:
-        raise ViewsRefused(
-            "GRAPH_DIGEST_UNBOUND: the bound projection declares no coverage rule for "
-            f"graph_digest ({GRAPH_DIGEST_RULE}), so the content cannot be bound to the digest "
-            "it is cited by and is not rendered"
-        )
-    body = {key: value for key, value in revision.items() if key != "graph_digest"}
-    if _digest_or_none(body) != revision.get("graph_digest"):
-        raise ViewsRefused(
+    listed = graph.get("semantic_rules")
+    rules = [rule for rule in listed if rule != strategic_plan.GRAPH_DIGEST_RULE] if listed else []
+    verdict = strategic_plan.check_graph(revision, {**graph, "semantic_rules": rules}, candidate)
+    return list(verdict["findings"])
+
+
+def _digest_reasons(revision: dict[str, Any], named: Any, graph: dict[str, Any]) -> list[str]:
+    """Internal consistency: *revision* is the content of the graph digest *named*.
+
+    A VERIFIED retrieval already bound the content under the declared rule. This asserts that
+    the revision about to be rendered is still that content, and never renders it otherwise.
+    """
+    binding = strategic_plan.digest_binding(revision, graph, "graph_digest")
+    if binding == strategic_plan.MISMATCH:
+        return [
             "GRAPH_DIGEST_MISMATCH: the revision content does not recompute to its graph_digest"
-        )
-    return VERIFIED
+        ]
+    if binding != VERIFIED:
+        return [
+            "GRAPH_DIGEST_MISMATCH: the retrieval bound the content under a declared coverage "
+            f"rule ({strategic_plan.GRAPH_DIGEST_RULE}) that the projection read here does not "
+            "declare, so they were not judged by the same projection"
+        ]
+    if revision["graph_digest"] != named:
+        return [
+            f"GRAPH_DIGEST_MISMATCH: the revision is the content of {revision['graph_digest']}, "
+            f"not of the graph digest the retrieval names ({named!r})"
+        ]
+    return []
 
 
 def require_verified(
@@ -458,8 +462,8 @@ def require_verified(
     *result* must be what ``_verified_revision`` returned in this process. Raises ViewsRefused
     for anything else (``VERIFIER_RESULT_NOT_MINTED``), for every status but VERIFIED (the
     status is the reason, verbatim), for an admission object that is not VERIFIED or is
-    malformed, for a revision that is not ``STRUCTURE_VALID`` and for a graph digest that is
-    unbound or does not recompute.
+    malformed, for a revision that is not a structurally valid Plan graph and for one that is
+    not the content of the graph digest the retrieval names.
     """
     if not _minted(result):
         raise ViewsRefused(
@@ -470,13 +474,14 @@ def require_verified(
     status, revision, admission = result.status, result.revision, result.admission
     if status != VERIFIED:
         if isinstance(status, str) and status in VERIFIER_STATUSES:
-            raise ViewsRefused(f"{status}: {_STATUS_MEANING[status]}")
+            raise ViewsRefused(_status_reason(status))
         raise ViewsRefused(
             f"REVISION_NOT_VERIFIED: {status!r} is not a verifier status; views are derived "
             "only from a VERIFIED revision"
         )
     reasons: list[str] = []
     summary: dict[str, Any] = {"status": VERIFIED, "manifest_record_id": None, "lineage": []}
+    named: Any = None
     if not isinstance(admission, dict) or admission.get("status") != VERIFIED:
         found = admission.get("status") if isinstance(admission, dict) else admission
         reasons.append(
@@ -501,14 +506,29 @@ def require_verified(
             reasons.append(
                 f"GRAPH_DIGEST_BINDING_INVALID: {stated!r} is not one of {list(DIGEST_BINDINGS)}"
             )
-    verdict = strategic_plan.check_graph(revision, schemas["graph"], schemas["candidate"])
-    if verdict["status"] != "STRUCTURE_VALID" or not isinstance(revision, dict):
-        reasons.append("REVISION_INVALID: " + "; ".join(verdict["findings"]))
-        raise ViewsRefused(*reasons)
-    try:
-        graph_digest_binding(revision, schemas["graph"])
-    except ViewsRefused as exc:
-        reasons.extend(exc.reasons)
+        withdrawn, warnings = admission.get("withdrawn"), admission.get("warnings")
+        if (
+            not isinstance(withdrawn, list)
+            or not all(isinstance(item, dict) for item in withdrawn)
+            or not isinstance(warnings, list)
+            or not all(isinstance(item, str) for item in warnings)
+        ):
+            reasons.append(
+                "ADMISSION_OBJECT_INVALID: withdrawn must list objects and warnings strings; "
+                "without them a withdrawn newer revision could go unsaid"
+            )
+        else:
+            summary["plan_reading"] = {
+                "basis": PLAN_READING_BASIS,
+                "withdrawn": copy.deepcopy(withdrawn),
+                "warnings": list(warnings),
+            }
+        named = admission.get("graph_digest")
+    findings = check_structure(revision, schemas["graph"], schemas["candidate"])
+    if findings or not isinstance(revision, dict):
+        reasons.append("REVISION_INVALID: " + "; ".join(findings))
+    elif not reasons:
+        reasons += _digest_reasons(revision, named, schemas["graph"])
     if reasons:
         raise ViewsRefused(*reasons)
     return revision, summary
@@ -524,6 +544,7 @@ class _Plan:
     roles: dict[str, str]
     relations: tuple[dict[str, Any], ...]
     superseded: dict[str, dict[str, Any]]
+    reading: dict[str, Any]
 
     def of(self, relation: str) -> list[dict[str, Any]]:
         return [rel for rel in self.relations if rel["relation"] == relation]
@@ -535,15 +556,16 @@ class _Plan:
         node = self.nodes[ref]
         return {"ref": ref, "kind": node["kind"], "statement": node["statement"]}
 
-    def cites(self) -> dict[str, str]:
+    def cites(self) -> dict[str, Any]:
         return {
             "revision_ref": self.doc["revision_ref"],
             "graph_digest": self.doc["graph_digest"],
+            "plan_reading": copy.deepcopy(self.reading),
             "ordering": PRESENTATION,
         }
 
 
-def _plan(revision: dict[str, Any], kinds: dict[str, str]) -> _Plan:
+def _plan(revision: dict[str, Any], kinds: dict[str, str], reading: dict[str, Any]) -> _Plan:
     role_of = {kind: role for role, kind in kinds.items()}
     nodes = {node["ref"]: node for node in revision["nodes"]}
     relations = tuple(sorted(revision["relations"], key=lambda rel: str(rel["ref"])))
@@ -560,6 +582,7 @@ def _plan(revision: dict[str, Any], kinds: dict[str, str]) -> _Plan:
         roles={ref: role_of[node["kind"]] for ref, node in nodes.items()},
         relations=relations,
         superseded=superseded,
+        reading=reading,
     )
 
 
@@ -1776,6 +1799,38 @@ def _strategic_change_impact(
 # --------------------------------------------------------------------------- render
 
 
+def select_views(views: list[str] | None, mode: dict[str, Any]) -> list[str]:
+    """The views to print: the ones named, or every one MODE declares. Refused when unknown."""
+    declared = mode_views(mode)
+    if views is not None and not (
+        isinstance(views, list) and all(isinstance(name, str) for name in views)
+    ):
+        raise ViewsRefused("VIEW_UNKNOWN: view names must be a list of strings")
+    selected = list(views) if views else declared
+    unknown_views = sorted(set(selected) - set(VIEW_NAMES))
+    if unknown_views:
+        raise ViewsRefused(f"VIEW_UNKNOWN: {', '.join(unknown_views)}")
+    return selected
+
+
+def input_reasons(*, evidence: Any = None, state: Any = None, previous: Any = None) -> list[str]:
+    """Every reason the supplied files are malformed, named beside a verifier refusal."""
+    reasons: list[str] = []
+    checks: tuple[tuple[Callable[[Any], Any], Any], ...] = (
+        (_check_evidence, evidence),
+        (_check_state, state),
+        (_check_previous, previous),
+    )
+    for check, doc in checks:
+        if doc is None:
+            continue
+        try:
+            check(doc)
+        except ViewsRefused as exc:
+            reasons.extend(exc.reasons)
+    return reasons
+
+
 def render(
     result: Any,
     *,
@@ -1797,15 +1852,7 @@ def render(
 
     Raises ViewsRefused with every reason, or strategic_plan.ProjectionUnreadable.
     """
-    declared = mode_views(mode if mode is not None else load_mode())
-    if views is not None and not (
-        isinstance(views, list) and all(isinstance(name, str) for name in views)
-    ):
-        raise ViewsRefused("VIEW_UNKNOWN: view names must be a list of strings")
-    selected = list(views) if views else declared
-    unknown_views = sorted(set(selected) - set(VIEW_NAMES))
-    if unknown_views:
-        raise ViewsRefused(f"VIEW_UNKNOWN: {', '.join(unknown_views)}")
+    selected = select_views(views, mode if mode is not None else load_mode())
     schemas = schemas or load_schemas()
     reasons: list[str] = []
 
@@ -1835,7 +1882,7 @@ def render(
     if reasons or verified is None or kinds is None or checked is None or fetched is None:
         raise ViewsRefused(*reasons)
     revision, admitted = verified
-    plan = _plan(revision, kinds)
+    plan = _plan(revision, kinds, admitted["plan_reading"])
     found = _Evidence(
         supplied=evidence is not None,
         claims=tuple(checked[0]),
@@ -1894,6 +1941,7 @@ def render(
         "revision_ref": revision["revision_ref"],
         "graph_digest": revision["graph_digest"],
         "graph_digest_binding": VERIFIED,
+        "plan_reading": copy.deepcopy(admitted["plan_reading"]),
         "basis": basis,
         "views": {name: computed[name] for name in VIEW_NAMES if name in selected},
         "unknowns": unknowns.listing(selected),
@@ -1957,18 +2005,21 @@ def _retrieval_tags(mode: dict[str, Any]) -> dict[str, Any]:
     return key
 
 
-def _episode_validation(doc: Any, schema: dict[str, Any]) -> tuple[str, list[str]]:
-    """VALID | UNVALIDATABLE | INVALID under the projected episode schema."""
-    findings: list[str] = []
-    spec = {"fields": schema["properties"], "required": schema.get("required", [])}
-    # Next round: the public strategic_plan.check_episode(doc, schema) replaces this private call.
-    strategic_plan._check_record("episode", doc, spec, findings)
+def _episode_validation(doc: Any, schema: dict[str, Any]) -> tuple[str, list[str], str]:
+    """``(VALID | UNVALIDATABLE | INVALID, findings, episode_digest_binding)`` of one episode.
+
+    Judged by ``strategic_plan.check_episode`` under the projected episode schema. The binding
+    says only that the content recomputes to its own digest under a declared rule: it verifies
+    no record and no admission.
+    """
+    check = strategic_plan.check_episode(doc, schema)
+    findings, binding = check["findings"], check["episode_digest_binding"]
     if not findings:
-        return "VALID", findings
+        return "VALID", findings, binding
     if all("is not understood" in item for item in findings):
         # The structural validator cannot judge a declared type: the record is not shown invalid.
-        return "UNVALIDATABLE", findings
-    return "INVALID", findings
+        return "UNVALIDATABLE", findings, binding
+    return "INVALID", findings, binding
 
 
 def _content(record: dict[str, Any]) -> Any:
@@ -2060,10 +2111,10 @@ def episodes(
     listed = []
     for record in tagged(episode_tag):
         content = _content(record)
-        verdict, findings = (
+        verdict, findings, binding = (
             _episode_validation(content, schema)
             if isinstance(content, dict)
-            else ("INVALID", ["content is not one JSON object"])
+            else ("INVALID", ["content is not one JSON object"], strategic_plan.UNVERIFIED)
         )
         doc: dict[str, Any] = content if isinstance(content, dict) else {}
         workspace: dict[str, Any] = (
@@ -2124,7 +2175,7 @@ def episodes(
                 },
                 "validation": verdict,
                 "findings": findings,
-                "episode_digest_binding": "UNVERIFIED",
+                "episode_digest_binding": binding,
                 # Everything below is the record's own content, repeated and not judged.
                 "as_stated": {
                     "plan": {
@@ -2254,9 +2305,12 @@ def main(argv: list[str] | None = None) -> int:
                 name: _read(paths[0], name) if paths else None for name, paths in files.items()
             }
             mode = load_mode()
-            document = render(
-                _verified_revision(args.bundle[0], mode), views=args.view, mode=mode, **optional
-            )
+            select_views(args.view, mode)
+            try:
+                verified = _verified_revision(args.bundle[0], MODE_PATH)
+            except ViewsRefused as exc:
+                raise ViewsRefused(*exc.reasons, *input_reasons(**optional)) from exc
+            document = render(verified, views=args.view, mode=mode, **optional)
     except ViewsRefused as exc:
         refusal = {"schema": schema, "status": "REFUSED", "reasons": exc.reasons}
         print(json.dumps({**refusal, "authority_effect": "none"}, indent=2, sort_keys=True))

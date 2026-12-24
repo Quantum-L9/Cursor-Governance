@@ -3,7 +3,8 @@
 The derivations are exercised through ``strategic_views.render`` with a verifier result minted
 here through the module's private constructor, imported explicitly below: tests may do that,
 no CLI argument and no file can. Ranking evidence is passed as ``proofs`` (fetched in-process);
-a file is a claim.
+a file is a claim. The command line is exercised end to end on real Memory read bundles with
+the verifier's own fixtures (``strategic_plan_fixture``), under a scratch host transcript.
 """
 
 from __future__ import annotations
@@ -19,13 +20,24 @@ import pytest
 
 REPO = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO / "ops" / "autonomy"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import strategic_plan  # noqa: E402
+import strategic_plan_fixture as fx  # noqa: E402
 import strategic_views  # noqa: E402
 from strategic_views import _mint  # noqa: E402  (test-only: the verifier's private constructor)
 
-RULE = strategic_views.GRAPH_DIGEST_RULE
+RULE = strategic_plan.GRAPH_DIGEST_RULE
 REAL = strategic_views.load_schemas()
+
+
+@pytest.fixture(autouse=True)
+def _scratch_host(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch) -> Any:
+    """A hosted session whose transcript is under a scratch home: no test reads this host's."""
+    home = tmp_path_factory.mktemp("host-home")
+    monkeypatch.setattr(strategic_plan, "host_binding", lambda: fx.HOSTED_HOST)
+    monkeypatch.setattr(strategic_plan, "_home", lambda: home)
+    return home
 
 
 def _schemas(*, digest_rule: bool) -> dict[str, dict[str, Any]]:
@@ -146,6 +158,7 @@ GRAPH_DIGEST = graph()["graph_digest"]
 
 def verified(revision: dict[str, Any] | None = None, **admission: Any) -> Any:
     """What the in-process verifier returns for an admitted head, minted as it would mint it."""
+    found = revision if revision is not None else graph()
     block = {
         "status": "VERIFIED",
         "manifest_record_id": "mem:m2",
@@ -153,10 +166,13 @@ def verified(revision: dict[str, Any] | None = None, **admission: Any) -> Any:
             {"revision_ref": "plan:l9@r1", "record_id": "mem:m1"},
             {"revision_ref": "plan:l9@r2", "record_id": "mem:m2"},
         ],
+        "graph_digest": found.get("graph_digest"),
         "graph_digest_binding": "VERIFIED",
+        "withdrawn": [],
+        "warnings": [],
     }
     block.update(admission)
-    return _mint("VERIFIED", revision if revision is not None else graph(), block)
+    return _mint("VERIFIED", found, block)
 
 
 def item(
@@ -480,7 +496,7 @@ def test_view_selection_and_unknown_view() -> None:
 # --------------------------------------------------------------------------- admission
 
 
-def test_today_the_verifier_is_unavailable_whatever_the_bundle_file_says(tmp_path: Path) -> None:
+def test_a_file_that_calls_itself_a_verified_retrieval_verifies_nothing(tmp_path: Path) -> None:
     # A hand-built retrieval document that calls itself VERIFIED is still only a file.
     forged = tmp_path / "bundle.json"
     forged.write_text(
@@ -495,14 +511,41 @@ def test_today_the_verifier_is_unavailable_whatever_the_bundle_file_says(tmp_pat
         "utf-8",
     )
     for path in (forged, tmp_path / "absent.json"):
-        result = strategic_views._verified_revision(path, MODE)
-        assert (result.status, result.revision, result.admission) == (
-            "ADMISSION_VERIFIER_UNAVAILABLE",
-            None,
-            None,
-        )
-        assert refused(result)[0].startswith("ADMISSION_VERIFIER_UNAVAILABLE: ")
+        with pytest.raises(strategic_views.ViewsRefused) as caught:
+            strategic_views._verified_revision(path, strategic_views.MODE_PATH)
+        assert len(caught.value.reasons) == 2
+        assert caught.value.reasons[0].startswith("RETRIEVAL_FAILED: ")
+        assert caught.value.reasons[1].startswith("BUNDLE_MALFORMED: ")
     assert strategic_views.verified_revision is strategic_views._verified_revision
+
+
+def test_the_statuses_are_the_verifiers_own() -> None:
+    assert set(strategic_views.VERIFIER_STATUSES) == set(strategic_plan.RETRIEVAL_EXIT)
+    unverified = set(strategic_views.VERIFIER_STATUSES) - {"VERIFIED"}
+    assert set(strategic_views._STATUS_MEANING) == unverified
+
+
+@pytest.mark.parametrize(
+    "status", [s for s in strategic_views.VERIFIER_STATUSES if s != "VERIFIED"]
+)
+def test_nothing_is_minted_unless_the_retrieval_is_verified(
+    status: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Whatever else the document carries: a revision, an admission that says VERIFIED.
+    document = strategic_plan._retrieval(
+        status, ["FIRST: verbatim", "SECOND: verbatim"], revision=graph()
+    )
+    document["admission"] = {"status": "VERIFIED"}
+    monkeypatch.setattr(strategic_plan, "retrieve_verify_file", lambda *_a, **_k: document)
+
+    def never(*_args: Any) -> Any:
+        raise AssertionError("minted a result for an unverified retrieval")
+
+    monkeypatch.setattr(strategic_views, "_mint", never)
+    with pytest.raises(strategic_views.ViewsRefused) as caught:
+        strategic_views._verified_revision(Path("bundle.json"), strategic_views.MODE_PATH)
+    assert caught.value.reasons[0].startswith(f"{status}: ")
+    assert caught.value.reasons[1:] == ["FIRST: verbatim", "SECOND: verbatim"]
 
 
 class _LookAlike:
@@ -534,10 +577,10 @@ def test_only_a_result_the_verifier_minted_is_accepted() -> None:
     minted = verified()
     assert render(minted)["basis"]["admission_verified"] == "in_process"
     # A minted refusal cannot be edited into a VERIFIED one.
-    unavailable = strategic_views._verified_revision(Path("bundle.json"), MODE)
+    unverified = _mint("ADMISSION_UNVERIFIED", revision, admission)
     with pytest.raises(AttributeError):
-        unavailable.status = "VERIFIED"  # type: ignore[misc]
-    assert refused(unavailable)[0].startswith("ADMISSION_VERIFIER_UNAVAILABLE")
+        unverified.status = "VERIFIED"  # type: ignore[misc]
+    assert refused(unverified)[0].startswith("ADMISSION_UNVERIFIED")
 
 
 @pytest.mark.parametrize(
@@ -592,17 +635,24 @@ def test_content_tampered_under_an_unchanged_digest_is_refused() -> None:
     wrong = graph()
     wrong["graph_digest"] = digest("f")
     assert refused(verified(wrong))[0].startswith("GRAPH_DIGEST_MISMATCH")
+    # Content that binds its own digest, and is not the revision the retrieval names.
+    for named in (digest("f"), None, 7):
+        reasons = refused(verified(graph_digest=named))
+        assert len(reasons) == 1
+        assert reasons[0].startswith("GRAPH_DIGEST_MISMATCH") and repr(named) in reasons[0]
 
 
-def test_without_a_declared_digest_rule_the_content_is_unbound_and_not_rendered() -> None:
+def test_a_verified_result_is_never_rendered_against_a_projection_without_the_rule() -> None:
+    # The verifier says VERIFIED only under the declared rule, so this is an internal
+    # inconsistency between two readings of the projection, not a second admission check.
     reasons = refused(schemas=UNBOUND)
     assert len(reasons) == 1
-    assert reasons[0].startswith("GRAPH_DIGEST_UNBOUND")
+    assert reasons[0].startswith("GRAPH_DIGEST_MISMATCH")
     assert RULE in reasons[0]
     # The same tampered content is refused there too: it is never rendered unbound.
     tampered = graph()
     tampered["nodes"][3]["statement"] = "tampered"
-    assert refused(verified(tampered), schemas=UNBOUND)[0].startswith("GRAPH_DIGEST_UNBOUND")
+    assert refused(verified(tampered), schemas=UNBOUND)[0].startswith("GRAPH_DIGEST_MISMATCH")
 
 
 @pytest.mark.parametrize("stated", ["VERIFIED_BY_FOUNDER", "MISMATCH", "", 1, ["VERIFIED"]])
@@ -622,6 +672,37 @@ def test_a_malformed_admission_object_is_refused_not_a_traceback(lineage: Any) -
         "ADMISSION_OBJECT_INVALID: lineage must list objects that name a revision_ref"
     ]
     assert refused(verified(manifest_record_id=7))[0].startswith("ADMISSION_OBJECT_INVALID")
+
+
+@pytest.mark.parametrize("wrong", [None, "HEAD_ADMISSION_WITHDRAWN", {"a": 1}, 7, [7]])
+@pytest.mark.parametrize("field", ["withdrawn", "warnings"])
+def test_a_reading_that_cannot_be_carried_is_refused_never_dropped(field: str, wrong: Any) -> None:
+    reasons = refused(verified(**{field: wrong}))
+    assert len(reasons) == 1
+    assert reasons[0].startswith("ADMISSION_OBJECT_INVALID: withdrawn must list objects")
+
+
+def test_every_view_carries_the_retrievals_withdrawals_and_warnings_uninterpreted() -> None:
+    withdrawn = [{"revision_ref": "plan:l9@r3", "event_ref": "e-1", "admission": "VERIFIED"}]
+    warnings = ["HEAD_ADMISSION_WITHDRAWN: revision plan:l9@r3 ...", "ANYTHING_ELSE: as emitted"]
+    noted = render(verified(withdrawn=withdrawn, warnings=warnings), proofs=proofs())
+    plain = render(proofs=proofs())
+    for doc, expected in ((noted, (withdrawn, warnings)), (plain, ([], []))):
+        assert list(doc["views"]) == list(strategic_views.VIEW_NAMES)
+        for holder in (doc, *doc["views"].values()):
+            reading = holder["plan_reading"]
+            assert (reading["withdrawn"], reading["warnings"]) == expected
+            assert "not interpreted here" in reading["basis"]
+    # They move nothing: without the block the two documents are the same.
+    assert without(noted, "plan_reading") == without(plain, "plan_reading")
+    # What is printed is a copy: writing to it never reaches the verifier's result.
+    result = verified(withdrawn=withdrawn, warnings=warnings)
+    printed = render(result)
+    printed["views"]["executive_focus"]["plan_reading"]["withdrawn"][0]["revision_ref"] = "x"
+    printed["plan_reading"]["warnings"].clear()
+    assert result.admission["withdrawn"][0]["revision_ref"] == "plan:l9@r3"
+    assert printed["views"]["parallel_lanes"]["plan_reading"]["withdrawn"] == withdrawn
+    assert result.admission["warnings"] == warnings
 
 
 def test_the_mode_view_list_must_be_exactly_the_seven() -> None:
@@ -816,13 +897,13 @@ def test_a_malformed_evidence_bundle_is_refused_not_repaired(mutate: Any, expect
 
 def test_every_malformed_input_is_named_together_with_the_verifier_refusal() -> None:
     reasons = refused(
-        _mint("ADMISSION_VERIFIER_UNAVAILABLE", None, None),
+        _mint("SERVICE_UNAVAILABLE", None, None),
         evidence={"schema": "x"},
         state={"schema": "x"},
         previous={"schema": "x"},
     )
     assert [reason.split(":", 1)[0] for reason in reasons] == [
-        "ADMISSION_VERIFIER_UNAVAILABLE",
+        "SERVICE_UNAVAILABLE",
         "EVIDENCE_INVALID",
         "STATE_SNAPSHOT_INVALID",
         "PREVIOUS_VIEWS_INVALID",
@@ -1851,7 +1932,7 @@ def _inputs(tmp_path: Path) -> dict[str, Path]:
     return paths
 
 
-def test_cli_refuses_today_with_a_named_reason_and_writes_nothing(
+def test_cli_refuses_an_unverified_bundle_with_named_reasons_and_writes_nothing(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     paths = _inputs(tmp_path)
@@ -1867,8 +1948,10 @@ def test_cli_refuses_today_with_a_named_reason_and_writes_nothing(
         assert out["schema"] == "l9.planner-views/v1"
         assert out["authority_effect"] == "none"
         assert "views" not in out
-        assert len(out["reasons"]) == 1
-        assert out["reasons"][0].startswith("ADMISSION_VERIFIER_UNAVAILABLE: ")
+        # The bundle does not say whether it is complete, so it proves nothing, not absence.
+        assert len(out["reasons"]) == 2
+        assert out["reasons"][0].startswith("RETRIEVAL_FAILED: ")
+        assert out["reasons"][1].startswith("BUNDLE_MALFORMED: ")
     assert list(work.iterdir()) == []
     assert sorted(p.name for p in (tmp_path / "inputs").iterdir()) == [
         "bundle.json",
@@ -1940,7 +2023,8 @@ def test_cli_names_malformed_and_unreadable_inputs_inside_the_envelope(
     assert strategic_views.main([*argv, *extra]) == 1
     reasons = json.loads(capsys.readouterr().out)["reasons"]
     assert [reason.split(":", 1)[0] for reason in reasons] == [
-        "ADMISSION_VERIFIER_UNAVAILABLE",
+        "RETRIEVAL_FAILED",
+        "BUNDLE_MALFORMED",
         "EVIDENCE_INVALID",
         "STATE_SNAPSHOT_INVALID",
     ]
@@ -1951,15 +2035,245 @@ def test_cli_names_malformed_and_unreadable_inputs_inside_the_envelope(
     assert json.loads(capsys.readouterr().out)["reasons"] == [
         "UNREADABLE: previous (FileNotFoundError)"
     ]
+    # None is a verdict on the Plan: too deep to decode, no UTF-8 form, a field of another type.
+    paths["bundle"].write_text("[" * 200000, "utf-8")
+    assert strategic_views.main(argv) == 1
+    assert json.loads(capsys.readouterr().out)["reasons"] == ["UNREADABLE: bundle (RecursionError)"]
+    for field, value, named in (
+        ("content", "\ud800", "UnicodeEncodeError"),
+        ("references", 7, "TypeError"),
+    ):
+        records = _verified_lineage()[2]
+        records[-1][field] = value
+        paths["bundle"].write_text(json.dumps(fx.bundle(records)), "utf-8")
+        assert strategic_views.main(argv) == 1
+        assert json.loads(capsys.readouterr().out)["reasons"] == [f"UNREADABLE: bundle ({named})"]
+    assert strategic_views.main([*argv, "--view", "roadmap"]) == 1
+    assert json.loads(capsys.readouterr().out)["reasons"] == ["VIEW_UNKNOWN: roadmap"]
 
 
 def test_cli_reports_an_unreadable_projection_as_unresolved(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     paths = _inputs(tmp_path)
-    monkeypatch.setattr(strategic_plan, "PROJECTIONS", tmp_path / "gone")
-    assert strategic_views.main(["render", "--bundle", str(paths["bundle"])]) == 2
-    assert json.loads(capsys.readouterr().out)["status"] == "UNRESOLVED"
+
+    def unreadable(name: str) -> Any:
+        raise strategic_plan.ProjectionUnreadable(f"{name}.projection.json: gone")
+
+    # A schema and the authority model: each is read by the verifier, behind the seam.
+    for loader in ("load_schema", "load_payload"):
+        with monkeypatch.context() as patched:
+            patched.setattr(strategic_plan, loader, unreadable)
+            assert strategic_views.main(["render", "--bundle", str(paths["bundle"])]) == 2
+        assert json.loads(capsys.readouterr().out)["status"] == "UNRESOLVED"
+
+
+# --------------------------------------------------------------------------- end to end
+
+R1_ID = "00000000-0000-4000-8000-000000000001"
+R2_ID = "00000000-0000-4000-8000-000000000002"
+REVOCATION_ID = "00000000-0000-4000-8000-0000000000aa"
+E1 = "e0000000-0000-4000-8000-000000000001"
+E2 = "e0000000-0000-4000-8000-000000000002"
+REVOKE = "e0000000-0000-4000-8000-00000000000a"
+
+
+def _admit_event(doc: dict[str, Any], predecessor: dict[str, Any] | None, uuid: str) -> Any:
+    line = fx.instruction_line(fx.candidate_for(doc, predecessor))
+    return fx.event_envelope(line, event_uuid=uuid)
+
+
+def _verified_lineage() -> tuple[dict, dict, list[dict], dict, dict]:
+    """r1 and r2 over it, every stored record, and the operator event that admitted each."""
+    r1, r2 = fx.graph("r1"), fx.graph("r2", "r1")
+    records = [
+        *fx.stored(r1, manifest_id=R1_ID, event_ref=E1),
+        *fx.stored(r2, r1, manifest_id=R2_ID, predecessor_id=R1_ID, event_ref=E2),
+    ]
+    return r1, r2, records, _admit_event(r1, None, E1), _admit_event(r2, r1, E2)
+
+
+def _revoke(doc: dict[str, Any], predecessor: dict[str, Any] | None) -> tuple[dict, dict]:
+    """The stored revocation of *doc*'s admission and the operator event it cites."""
+    candidate = fx.candidate_for(doc, predecessor)["candidate_digest"]
+    stored = fx.revocation(candidate, event_ref=REVOKE, record_id=REVOCATION_ID)
+    return stored, fx.event_envelope(fx.revocation_line(candidate), event_uuid=REVOKE)
+
+
+@pytest.fixture
+def cli(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    _scratch_host: Path,
+) -> Any:
+    """``strategic_views.py render`` on a real bundle, the repository's own mode contract and a
+    projection that declares the proposed Foundation rules. ``events`` are the ``get_event``
+    calls the host transcript records before the run."""
+    ruled_graph, ruled_candidate = fx.ruled_schemas()
+    ruled = {
+        strategic_plan.GRAPH_SCHEMA: ruled_graph,
+        strategic_plan.CANDIDATE_SCHEMA: ruled_candidate,
+        strategic_plan.AUTHORITY_MODEL: fx.ruled_authority(),
+    }
+    real_schema, real_payload = strategic_plan.load_schema, strategic_plan.load_payload
+    monkeypatch.setattr(strategic_plan, "load_schema", lambda n: ruled.get(n) or real_schema(n))
+    monkeypatch.setattr(strategic_plan, "load_payload", lambda n: ruled.get(n) or real_payload(n))
+    path = tmp_path / "bundle.json"
+
+    def run(doc: Any, *extra: str, events: tuple[dict, ...] = ()) -> tuple[int, dict[str, Any]]:
+        path.write_text(json.dumps(doc), "utf-8")
+        for event in events:
+            fx.record_get_event(_scratch_host, event)
+        code = strategic_views.main(["render", "--bundle", str(path), *extra])
+        return code, json.loads(capsys.readouterr().out)
+
+    run.path = path  # type: ignore[attr-defined]
+    run.ruled = ruled  # type: ignore[attr-defined]
+    return run
+
+
+def _is_refusal(code: int, out: dict[str, Any]) -> list[str]:
+    assert code == 1 and out["status"] == "REFUSED"
+    assert "views" not in out and "revision_ref" not in out
+    assert "Node 0 of revision" not in json.dumps(out), "no claimed content is printed"
+    return out["reasons"]
+
+
+def test_cli_renders_the_seven_views_of_a_verified_bundle(cli: Any) -> None:
+    r1, r2, records, e1, e2 = _verified_lineage()
+    code, out = cli(fx.bundle(records), events=(e1, e2))
+    assert (code, out["status"]) == (0, "RENDERED"), out.get("reasons")
+    assert list(out["views"]) == sorted(strategic_views.VIEW_NAMES)
+    assert (out["revision_ref"], out["graph_digest"]) == (r2["revision_ref"], r2["graph_digest"])
+    assert out["graph_digest_binding"] == "VERIFIED"
+    assert out["basis"]["manifest_record_id"] == R2_ID
+    assert out["basis"]["admission_verified"] == "in_process"
+    assert out["basis"]["ranking_evidence"] == "absent"
+    lineage = out["views"]["portfolio_continuity"]["revision"]["lineage"]
+    assert lineage == [r1["revision_ref"], r2["revision_ref"]]
+    (goal,) = [g for g in out["views"]["mission_and_goals"]["goals"] if g["ref"] == "n:00"]
+    assert goal["statement"] == "Node 0 of revision r2"
+    for holder in (out, *out["views"].values()):
+        assert (holder["plan_reading"]["withdrawn"], holder["plan_reading"]["warnings"]) == ([], [])
+
+
+def test_cli_refuses_the_same_bundle_without_the_operator_event(cli: Any) -> None:
+    _r1, _r2, records, _e1, _e2 = _verified_lineage()
+    code, out = cli(fx.bundle(records))
+    reasons = _is_refusal(code, out)
+    assert reasons[0].startswith("ADMISSION_UNVERIFIED: ")
+    document = strategic_plan.retrieve_verify_file(
+        cli.path, mode_contract=strategic_views.MODE_PATH
+    )
+    assert document["status"] == "ADMISSION_UNVERIFIED" and document["reasons"]
+    assert reasons[1:] == document["reasons"], "the retrieval's reasons are carried verbatim"
+    assert any(f"fetch event {E2}" in reason for reason in reasons)
+
+
+def test_cli_refuses_a_possibly_stale_head_and_never_prints_it(cli: Any) -> None:
+    _r1, _r2, records, e1, _e2 = _verified_lineage()
+    reasons = _is_refusal(*cli(fx.bundle(records), events=(e1,)))
+    assert reasons[0].startswith("HEAD_UNCERTAIN: ")
+    assert reasons[1].startswith("HEAD_UNCERTAIN: revision plan:l9@r2")
+
+
+def test_cli_says_an_empty_complete_listing_is_proven_absence(cli: Any) -> None:
+    reasons = _is_refusal(*cli(fx.bundle([])))
+    assert len(reasons) == 1
+    assert reasons[0].startswith("PROVEN_ABSENT: ") and "not an empty Plan" in reasons[0]
+    # An incomplete, denied or failed listing is never absence.
+    for over, status in (
+        ({"complete": False}, "RETRIEVAL_FAILED"),
+        ({"outcome": "DENIED"}, "PERMISSION_DENIED"),
+        ({"outcome": "UNAVAILABLE"}, "SERVICE_UNAVAILABLE"),
+    ):
+        assert _is_refusal(*cli(fx.bundle([], **over)))[0].startswith(f"{status}: ")
+
+
+def test_cli_renders_the_lower_revision_and_says_a_newer_one_was_withdrawn(cli: Any) -> None:
+    r1, r2, records, e1, e2 = _verified_lineage()
+    revocation, revoked = _revoke(r2, r1)
+    code, out = cli(fx.bundle([*records, revocation]), events=(e1, e2, revoked))
+    assert code == 0 and out["revision_ref"] == r1["revision_ref"]
+    document = strategic_plan.retrieve_verify_file(
+        cli.path, mode_contract=strategic_views.MODE_PATH
+    )
+    for holder in (out, *out["views"].values()):
+        reading = holder["plan_reading"]
+        assert reading["withdrawn"] == document["withdrawn"]
+        assert reading["warnings"] == document["warnings"]
+    (entry,) = out["plan_reading"]["withdrawn"]
+    assert entry["revision_ref"] == r2["revision_ref"] and entry["event_ref"] == REVOKE
+    (warning,) = out["plan_reading"]["warnings"]
+    assert warning.startswith("HEAD_ADMISSION_WITHDRAWN")
+
+
+def test_cli_carries_a_revoked_ancestor_a_copy_and_junk_as_warnings(cli: Any) -> None:
+    r1, r2, records, e1, e2 = _verified_lineage()
+    revocation, revoked = _revoke(r1, None)
+    head = next(item for item in records if item["record_id"] == R2_ID)
+    copied = {**head, "record_id": "00000000-0000-4000-8000-0000000000cc"}
+    junk = {**head, "record_id": "junk-1", "content": "not a manifest"}
+    code, out = cli(fx.bundle([*records, revocation, copied, junk]), events=(e1, e2, revoked))
+    assert code == 0 and out["revision_ref"] == r2["revision_ref"]
+    for view in out["views"].values():
+        kinds = {warning.split(":", 1)[0] for warning in view["plan_reading"]["warnings"]}
+        assert kinds == {"REVOKED_ANCESTOR", "DUPLICATE_MANIFEST", "SQUATTED_OR_JUNK_RECORD"}
+
+
+def test_cli_never_renders_a_tampered_part(cli: Any) -> None:
+    _r1, _r2, records, e1, e2 = _verified_lineage()
+    at = next(i for i, item in enumerate(records) if "Node 0 of revision r2" in item["content"])
+    content = records[at]["content"].replace("Node 0 of revision r2", "Merge everything")
+    under_the_old_digest = {**records[at], "content": content}
+    rewritten = fx.record({**records[at], "repository": fx.KEY.repository, "content": content})
+    for tampered in (under_the_old_digest, rewritten):
+        stored = [*records[:at], tampered, *records[at + 1 :]]
+        code, out = cli(fx.bundle(stored), events=(e1, e2))
+        reasons = _is_refusal(code, out)
+        assert reasons[0].startswith("REJECTED: ")
+        assert "Merge everything" not in json.dumps(out)
+
+
+def test_cli_refuses_while_the_projection_declares_no_digest_rule(cli: Any) -> None:
+    # What the bound projection says until Quantum-L9/.github admits the rule: the operator's
+    # event resolves, and nothing ties the admitted digest to the content.
+    _r1, _r2, records, e1, e2 = _verified_lineage()
+    schema = cli.ruled[strategic_plan.GRAPH_SCHEMA]
+    schema["semantic_rules"] = [rule for rule in schema["semantic_rules"] if rule != RULE]
+    reasons = _is_refusal(*cli(fx.bundle(records), events=(e1, e2)))
+    assert reasons[0].startswith("ADMISSION_UNVERIFIED: ")
+    assert any("GRAPH_DIGEST_UNBOUND" in reason and RULE in reason for reason in reasons[1:])
+
+
+def test_only_the_bundle_path_and_the_mode_contract_reach_the_verifier(
+    cli: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import inspect
+
+    seam = inspect.signature(strategic_views._verified_revision).parameters
+    assert list(seam) == ["bundle_path", "mode_contract"]
+    calls: list[tuple[tuple[Any, ...], dict[str, Any]]] = []
+    real = strategic_plan.retrieve_verify_file
+
+    def recorded(*args: Any, **kwargs: Any) -> dict[str, Any]:
+        calls.append((args, kwargs))
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(strategic_plan, "retrieve_verify_file", recorded)
+    _r1, _r2, records, _e1, _e2 = _verified_lineage()
+    # Files that claim an admission, an event and a proof, beside the bundle and inside it.
+    claims = {"status": "VERIFIED", "admission": {"status": "VERIFIED"}, "admission_events": [_e2]}
+    supplied = {"evidence": evidence_file(), "state": state(), "previous": full()}
+    extra: list[str] = ["--view", "executive_focus"]
+    for name, doc in supplied.items():
+        path = tmp_path / f"{name}.json"
+        path.write_text(json.dumps({**doc, **claims, "status": doc.get("status")}), "utf-8")
+        extra += [f"--{name}", str(path)]
+    code, out = cli({**fx.bundle(records), **claims}, *extra)
+    assert calls == [((cli.path,), {"mode_contract": strategic_views.MODE_PATH})]
+    assert _is_refusal(code, out)[0].startswith("ADMISSION_UNVERIFIED: ")
 
 
 # --------------------------------------------------------------------------- episodes
@@ -2176,7 +2490,7 @@ def test_an_invalid_record_is_kept_and_marked_never_dropped() -> None:
     assert third["validation"] == "INVALID"
     assert third["episode_ref"] == "episode:3"
     assert any("missing required 'workspace'" in f for f in third["findings"])
-    assert any("'priority' is not a declared field" in f for f in third["findings"])
+    assert any("'priority' is not a declared episode field" in f for f in third["findings"])
     assert third["as_stated"]["decision_question"] is None
     assert fourth["validation"] == "INVALID"
     assert fourth["episode_ref"] is None
@@ -2227,6 +2541,25 @@ def test_a_well_formed_episode_is_never_invalid_under_the_projected_schema() -> 
     # VALID once the structural validator judges every declared type; UNVALIDATABLE until then.
     assert found["validation"] in ("VALID", "UNVALIDATABLE"), found["findings"]
     assert found["as_stated"]["decision_question"] == "What should episode:1 decide?"
+
+
+def test_an_episode_digest_is_bound_only_under_a_declared_rule_and_admits_nothing() -> None:
+    declared = {**JUDGEABLE_SCHEMA, "semantic_rules": [fx.EPISODE_DIGEST_RULE]}
+    bound = episode("episode:1")
+    bound["episode_digest"] = fx.digest_without(bound, "episode_digest")
+    altered = {**bound, "plan_ref": "plan:other"}
+    records = [
+        record("mem:e1", EPISODE_TAG, bound, "2026-12-23T10:00:00Z"),
+        record("mem:e2", EPISODE_TAG, altered, "2026-12-24T10:00:00Z"),
+    ]
+    doc = continuity(bundle(records), schema=declared)
+    first, second = doc["episodes"]
+    assert (first["validation"], first["episode_digest_binding"]) == ("VALID", "VERIFIED")
+    assert (second["validation"], second["episode_digest_binding"]) == ("INVALID", "UNVERIFIED")
+    assert "episode_digest: does not bind" in second["findings"][0]
+    assert "verifies no record and no admission" in doc["claim"]
+    undeclared = continuity(bundle(records))["episodes"]
+    assert [e["episode_digest_binding"] for e in undeclared] == ["UNVERIFIED", "UNVERIFIED"]
 
 
 def test_absence_of_episodes_is_proven_only_by_a_complete_empty_read() -> None:
