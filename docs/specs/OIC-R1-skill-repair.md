@@ -13,7 +13,7 @@ of `## DECISIONS`, without the message's four-space indent and HTML escapes, wit
 - Each of the fifteen findings has its reproduction on `main`, the change, and a regression test
   that fails on `main` and passes on the head.
 - `self_test.py`, `validate_skill_pack.py` and `pytest tests/skills/l9_issue_remediation` pass.
-- The version is 1.9.0 in every file that carries it; earlier history lines stay as written.
+- The version is the released one in every file that carries it; earlier history lines stay as written.
 - The improvement ledger has a "Cycle 1" section with the measured values.
 - No check is weakened. No new skill, framework or orchestration layer.
 
@@ -129,7 +129,9 @@ the table is new.
 
 The fake `gh` pages its lists as GitHub does, and five listings are tested past their first page.
 
-## Repairs after the audit of `b4deb01a`
+## 1.9.1: repairs after the audit of `b4deb01a`
+
+1.9.0 was merged at `b4deb01a` (#2350) before these repairs, so they are released as 1.9.1.
 
 The third audit found three blocking defects and four others. They are repaired at three roots.
 

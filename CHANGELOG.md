@@ -159,6 +159,11 @@ governance MCP image deploys through l9-deploy, to C2 (`.l9/deployment.yaml`).
   and recovery revision: `reports/archive-retirement/retirement-receipt.json`.
 
 ### Fixed
+- `l9-issue-remediation` 1.9.1: closing and completion rules. `actions.json` is keyed by
+  receipt row (issue, finding or unit) instead of by cluster, so files written for 1.9.0
+  are refused by name. A commit without a pull request, and a merge that closed nothing,
+  hold the run. `post_merge.py` takes `--actions` and closes only what the run recorded
+  for that pull request. Both closing scripts share one guard.
 - `l9-issue-remediation` 1.9.0: fifteen findings from its first repository run. A workflow
   defect is handed to `l9-pr-remediation` and answered with a receipt, each counted
   tracker finding has its own row, a human blocker is recorded instead of waited on, and
