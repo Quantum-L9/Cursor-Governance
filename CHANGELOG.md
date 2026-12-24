@@ -139,6 +139,23 @@ governance MCP image deploys through l9-deploy, to C2 (`.l9/deployment.yaml`).
 
 ## [Unreleased]
 
+### Changed
+- **`l9-pr-remediation` 6.3.0: CI runs are never duplicated.** A pull request that is only
+  behind keeps its head and its CI result. `stack_safe_merge.py`, `pr_board.py` and
+  `catch_up.py` ask for an up-to-date head only where GitHub does: a strict ruleset that
+  itself names a check. No local suite runs; `ops/autonomy/ci_receipts.py` says what CI
+  already proved, Core's nightly full-suite receipt included.
+- Audit state comes from the pull request's comments first and an audit file second. No
+  comment and no file is `unaudited`: reported, not blocking. A hold covers only its own
+  pull request.
+- `UNSTABLE` with no check listed is a wait, not a red check. A board answer without
+  telemetry carries every field, null where unread.
+
+### Added
+- `stack_safe_merge.py --batch <pr>@<head> ...` merges a set into a base without a merge
+  queue, parents first, each through `--run`. It changes no branch, runs no test and
+  starts no CI run. `pr_fleet.py plan` prints the call as `merge_commands`.
+
 ### Removed
 - **Skill `l9-idea-execute` (18 files)**, its route and its settings entries.
   Software that an IdeaOS idea calls for now leaves through GAR,
