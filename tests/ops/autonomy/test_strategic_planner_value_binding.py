@@ -149,6 +149,32 @@ def test_skill_v2_lock_is_the_produced_bundle_lock_field_for_field() -> None:
         assert DIGEST.match(digest)
 
 
+def test_the_downstream_rung_is_recorded_as_unknown_never_as_passed() -> None:
+    """Foundation's DOWNSTREAM_USABLE rung has no record for this subject; nothing claims it."""
+    for record in _binding()["admission"]["decisions"]:
+        authority_ref = record["authority_ref"]
+        assert "Downstream rung (DOWNSTREAM_USABLE" in authority_ref
+        assert "not on record at .github a30754a; UNKNOWN" in authority_ref
+        assert "PASS" not in authority_ref
+    lock = _json(V2_LOCK)
+    assert "qualified" not in lock["status"]
+    assert lock["status"] == (
+        "admitted_source_digests_from_unattested_producer_run_not_consumer_binding"
+    )
+    limitations = " ".join(lock["limitations"])
+    assert "caller_asserted" in limitations
+    assert "No trusted replay attestation" in limitations
+    assert "DOWNSTREAM_USABLE" in limitations and "UNKNOWN" in limitations
+    # The lock's statement about the producer run is the bundle lock's own.
+    assert _bundle_lock()["producer"]["revision_basis"] == "caller_asserted"
+
+
+def test_the_request_template_names_the_producer_bundle_lock() -> None:
+    template = _json(SKILL / "references/strategic-value-binding-manifest.template.json")
+    assert template["schema"] == "l9.planner-strategic-value-binding-request/v2"
+    assert template["bundle_lock_path"].startswith("REPLACE")
+
+
 def test_v1_lock_is_kept_byte_for_byte_for_historical_replay() -> None:
     """V1 is historical replay only; its lock is not edited, moved or re-pointed."""
     assert (

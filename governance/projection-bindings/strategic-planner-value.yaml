@@ -69,6 +69,9 @@ admission:
   # These records carry Foundation's admitting decision and author none: ADR-046 at 88f6f96c,
   # admitting session session_0144YsS2u9QRagLBMTLstqma (the same record
   # governance/authority-bindings/auditor-execution.yaml cites for auditor-execution@2).
+  # That sibling also records "reference_closure rung (#360, 6c3b93ce) PASS". No such relay is
+  # on record for strategic-planner-value@2, so none is claimed here: ADR-046 says downstream
+  # usability stays Unknown until the rung passes, and each record below says so.
   decisions:
     - candidate_ref: l9.projection/strategic-planner-value@2
       candidate_digest: sha256:6e8d62f1aac6a9ab751cb24355bac048d74a5103d63fe8612d57b6b74f64301b
@@ -78,10 +81,13 @@ admission:
       authority_ref: >-
         Quantum-L9/.github ADR-046 @88f6f96c, admitting session session_0144YsS2u9QRagLBMTLstqma:
         the repository owner confirmed admission of Semantic Foundation v3.55.0, including
-        l9.projection/strategic-planner-value@2, on 2026-12-09 (Quantum-L9/.github#345, merged by
-        #349 as 88f6f96c); bound for skills/l9-strategic-plan as its numerical Strategic Value
-        context, loaded per stated task requirement through planner mode
-        (governance/planner-mode/MODE.yaml), campaign STRATEGIC-PLANNER-ACTIVATION-01.
+        l9.projection/strategic-planner-value@2, on 2026-12-09 (ADMIT-SUBJECT v3.55.0, semantics
+        tree 4ab86c409d815ff912b5c2d5ceb8bea290281dd2; Quantum-L9/.github#345, merged by #349 as
+        88f6f96c). Downstream rung (DOWNSTREAM_USABLE, Foundation's check_admission_closure.py
+        --require downstream) for this subject: not on record at .github a30754a; UNKNOWN.
+        bound for skills/l9-strategic-plan as its numerical Strategic Value context, loaded per
+        stated task requirement through planner mode (governance/planner-mode/MODE.yaml),
+        campaign STRATEGIC-PLANNER-ACTIVATION-01.
     - candidate_ref: l9.compose/strategic-planner-value@2
       candidate_digest: sha256:03720697e9cb728f6bd6c4eacd6d21b69da3c334d1c91f2437a6a4a134d70d23
       decision: admit
@@ -90,10 +96,13 @@ admission:
       authority_ref: >-
         Quantum-L9/.github ADR-046 @88f6f96c, admitting session session_0144YsS2u9QRagLBMTLstqma:
         the repository owner confirmed admission of Semantic Foundation v3.55.0, including
-        l9.compose/strategic-planner-value@2, on 2026-12-09 (Quantum-L9/.github#345, merged by
-        #349 as 88f6f96c); bound for skills/l9-strategic-plan as its numerical Strategic Value
-        context, loaded per stated task requirement through planner mode
-        (governance/planner-mode/MODE.yaml), campaign STRATEGIC-PLANNER-ACTIVATION-01.
+        l9.compose/strategic-planner-value@2, on 2026-12-09 (ADMIT-SUBJECT v3.55.0, semantics
+        tree 4ab86c409d815ff912b5c2d5ceb8bea290281dd2; Quantum-L9/.github#345, merged by #349 as
+        88f6f96c). Downstream rung (DOWNSTREAM_USABLE, Foundation's check_admission_closure.py
+        --require downstream) for this subject: not on record at .github a30754a; UNKNOWN.
+        bound for skills/l9-strategic-plan as its numerical Strategic Value context, loaded per
+        stated task requirement through planner mode (governance/planner-mode/MODE.yaml),
+        campaign STRATEGIC-PLANNER-ACTIVATION-01.
 load_condition:
   # Conditional, never mode-required: planner mode's selection does not name this projection,
   # so the mode being ACTIVE loads nothing here. It loads one task at a time, when that task

@@ -1,6 +1,11 @@
 {
   "schema": "l9.planner-strategic-value-admission-lock/v2",
-  "status": "admitted_source_digests_from_qualified_producer_run_not_consumer_binding",
+  "status": "admitted_source_digests_from_unattested_producer_run_not_consumer_binding",
+  "limitations": [
+    "The producer ran at a caller-asserted compiler revision (bundle.lock.json producer.revision_basis: caller_asserted); the digests below are that run's output.",
+    "No trusted replay attestation existed for this bundle when this lock was written (2026-12-24).",
+    "Downstream rung (DOWNSTREAM_USABLE, Quantum-L9/.github check_admission_closure.py --require downstream) for l9.projection/strategic-planner-value@2: not on record at .github a30754a60427402fd13bb99114f862acbf783a09; UNKNOWN."
+  ],
   "repository": "Quantum-L9/.github",
   "release": "v3.55.0",
   "admission_revision": "88f6f96c2c1d7b61d7be3ede05df603f2174110b",
