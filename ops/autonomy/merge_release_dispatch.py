@@ -16,7 +16,8 @@ schedule, the same path as ``l9 release DISPATCH=1``), only when:
   merge brought the version, or what the engine needs to release it (its dated
   changelog section, a valid ``.l9/release.json``).
 
-Anything else is ``skipped`` with its reason: an undeclared repository, a head
+Anything else is ``skipped`` with its reason: an undeclared repository, one that
+releases only through its own merged receipt (``l9_release.RECEIPT_GATED``), a head
 whose exact tag already exists (here or elsewhere), a version the engine refuses
 (exit 1: not ahead of the latest release, without its dated changelog section, or
 under an invalid declaration; the reason quotes the engine), a merge into another
@@ -227,6 +228,9 @@ def after_merge(
                 "the pull request was merged before this call; if its version still waits for "
                 "its release, `l9 release DISPATCH=1` starts it when no run for it is under way"
             )
+            return record
+        if gate := l9_release.receipt_gate(repo):
+            record["reason"] = gate
             return record
         entry = (
             _probe_file_entry(repo, str(pr))

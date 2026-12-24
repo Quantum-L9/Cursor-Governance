@@ -356,6 +356,8 @@ For example, `Quantum-L9/l9-graphiti-memory` publishes through its own
 `.github/workflows/release.yml`. That workflow is a `workflow_dispatch` that takes
 `version` and the receipt's `admitted_commit`, and it refuses unless a merged receipt
 `docs/receipts/l9-memory-release-<version>.md` admits that version at that commit.
+Merging its version bump with `stack_safe_merge.py --run` starts no release, and
+`l9 release DISPATCH=1` refuses it (`RECEIPT_GATED` in `ops/scripts/l9_release.py`).
 
 Then:
 
