@@ -216,7 +216,7 @@ This section supersedes the Status column above for the rows it names. Rows it d
 are unchanged. A row citing a pull request is in effect on `main` only once that pull request
 is merged.
 
-**Slices.** PR-1 is #2341 (merged, `2058716`). PR-B is #2345 (merged, `a94894b`). PR-2 is #2349.
+**Slices.** PR-1 is #2341 (merged, `2058716`). PR-B is #2345 (merged, `a94894b`). PR-2 is #2349 (merged, `e97a921`).
 PR-3 is #2347. PR-4 is #2348. PR-F is `Quantum-L9/.github#457`. The commissioning pack is
 `Quantum-L9/l9-wip#55` (private; see `COMMISSIONING-PACK-POINTER.md`).
 
@@ -277,7 +277,7 @@ refuses on the projection bound today until the named Foundation rule is admitte
 
 | O | Now |
 |---|---|
-| O-50, O-51, O-52 | implemented, refusing: seven views from one revision, no store per view. The tools refuse every input (`ADMISSION_VERIFIER_UNAVAILABLE`) until wired to the in-process verifier from #2349. |
+| O-50, O-51, O-52 | implemented, refusing: seven views from one revision, no store per view. They render only from a revision the in-process verifier (`strategic_plan.retrieve_verify_file`, from #2349) reports `VERIFIED`; on the projection bound today that never happens, so they refuse. |
 | O-24 | implemented in the views as well. |
 | O-53, O-54, O-55 | implemented, refusing: one node, read-only, `authority_effect: none`; the ceiling is carried as the issuer's statement with `UNVERIFIED_NO_DECLARED_VOCABULARY`. |
 | O-59 | unchanged; `strategic_views.py episodes` reads only and labels a document's words as stated. |
@@ -296,8 +296,8 @@ refuses on the projection bound today until the named Foundation rule is admitte
 - **Founder:** admit `.github#457` in its place in the release order; decide F-6; decide the
   commissioning questions and type the admit line for the first Plan; judge whether a typed
   line in a session is a strong enough anchor for Strategic Authority (ADR-0064).
-- **This campaign:** wire the views, the handoff and the reconciler to `retrieve_verify`
-  in-process once #2349 is on `main`; name the new tools in `commands/planner.md`; rebind
+- **This campaign:** the views, the handoff and the reconciler are wired to the in-process
+  verifier inside #2348 and #2347; name the new tools in `commands/planner.md`; rebind
   `strategic-planning-context` after #457 is admitted; run the live witnesses.
 - **Memory connector owner:** E-2.
 - **Authority-ceiling vocabulary** for handoffs: a contract decision; none is admitted.
