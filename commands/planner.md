@@ -97,12 +97,13 @@ print JSON, and change nothing unless stated.
 | `planner_mode.py appraise --answers FILE` | the qualitative Strategic Value screen at campaign allocation (eight questions, no number) |
 | `strategic_plan.py check --file REVISION.json` | is this a structurally valid Plan revision (a candidate presented as the Plan is refused) |
 | `strategic_plan.py candidate --file CANDIDATE.json [--proposed-graph REVISION.json]` | is this revision candidate well formed and bound to its predecessor |
-| `strategic_plan.py admit --file CANDIDATE.json` | may this candidate be admitted; it refuses without verified Strategic Authority and never writes |
-| `strategic_handoff.py handoff --revision … --node … --acceptance-criteria … --authority-ceiling …` | the bounded, read-only handoff for one Plan node of an admitted revision |
+| `strategic_plan.py admit --file CANDIDATE.json` | may this candidate be admitted; today it refuses every input (`GRANT_UNRESOLVED`) and it never writes |
+| `strategic_handoff.py handoff --revision … --node … --acceptance-criteria … --authority-ceiling …` | the bounded, read-only handoff for one Plan node of an admitted revision; today it refuses every input, because no admission can be verified yet |
 | `strategic_reconcile.py trigger --repo OWNER/NAME --evidence FILE` | one merged pull request as a reconciliation trigger source |
-| `strategic_reconcile.py episode [--trigger FILE] [--revision FILE]` | a planning episode; it refuses and names each missing input |
+| `strategic_reconcile.py episode [--trigger FILE] [--revision FILE]` | a planning episode; today it refuses every input and names each missing one |
 
-A refusal is the answer. Report it with its reason; do not work around it.
+A refusal is the answer. Report it with its reason; do not work around it, and do not look for
+an input that makes a command pass when the table says it refuses every input today.
 
 The mode changes what the session reads, never what it may do. A Plan change is a
 `strategic_plan_revision_candidate`; it is admitted only by the Plan Keeper under explicitly

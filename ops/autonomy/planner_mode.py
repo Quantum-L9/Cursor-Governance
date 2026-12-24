@@ -298,6 +298,9 @@ def check_conditional(contract: dict[str, Any]) -> list[dict[str, str]]:
         ):
             raise ContractError("CONDITIONAL_ENTRY_MALFORMED")
         ref = entry["ref"]
+        binding = Path(entry["binding"])
+        if binding.is_absolute() or ".." in binding.parts:
+            raise ContractError(f"CONDITIONAL_BINDING_OUTSIDE_REPOSITORY: {ref}")
         if ref in selected:
             raise ContractError(f"CONDITIONAL_REPEATS_SELECTION: {ref}")
         if ref in seen:
@@ -488,7 +491,9 @@ def conditional_load(
     ``status`` is LOADED only when the mode is ACTIVE in this session and the binding's own
     verifier reports ADMITTED_AND_CURRENT; REFUSED when the request itself is not admissible
     (mode not active, no stated requirement, ref not declared conditional); BLOCKED when the
-    projection cannot be read (binding absent, verifier not ADMITTED_AND_CURRENT).
+    projection cannot be read (binding absent or malformed, verifier not ADMITTED_AND_CURRENT).
+    The task requirement is echoed in the report and recorded nowhere: this is a read gate, not
+    an audit trail, and ``consume`` does not cover conditional views.
     """
     report: dict[str, Any] = {
         "schema": CONDITIONAL_SCHEMA,
@@ -498,6 +503,13 @@ def conditional_load(
     }
     if not report["task_requirement"]:
         return {**report, "status": "REFUSED", "reason": "TASK_REQUIREMENT_MISSING"}
+    # A property of the contract alone, so it is answered before any verifier runs.
+    declared = {
+        entry["ref"]: entry["binding"]
+        for entry in check_conditional(MODE.load_contract(contract_path))
+    }
+    if ref not in declared:
+        return {**report, "status": "REFUSED", "reason": "NOT_A_CONDITIONAL_PROJECTION"}
     status = MODE.evaluate(
         workspace,
         authority_root=authority_root,
@@ -513,12 +525,6 @@ def conditional_load(
             "mode": status.get("mode"),
             "mode_reason": status.get("reason"),
         }
-    declared = {
-        entry["ref"]: entry["binding"]
-        for entry in check_conditional(MODE.load_contract(contract_path))
-    }
-    if ref not in declared:
-        return {**report, "status": "REFUSED", "reason": "NOT_A_CONDITIONAL_PROJECTION"}
     binding_path = projection_mode.REPO / declared[ref]
     if not binding_path.is_file():
         return {
@@ -527,10 +533,18 @@ def conditional_load(
             "reason": "BINDING_ABSENT",
             "binding": declared[ref],
         }
-    binding = yaml.safe_load(binding_path.read_text(encoding="utf-8")) or {}
-    bound_ref, _verifier = projection_mode.binding_profile(binding)
+    try:
+        binding = yaml.safe_load(binding_path.read_text(encoding="utf-8"))
+        if not isinstance(binding, dict):
+            raise TypeError("binding is not a mapping")
+        bound_ref, _verifier = projection_mode.binding_profile(binding)
+        views = [str(path) for path in projection_mode.binding_views(binding)]
+    except (OSError, yaml.YAMLError, KeyError, TypeError, AttributeError):
+        return {**report, "status": "BLOCKED", "reason": "BINDING_MALFORMED"}
     if bound_ref != ref:
         return {**report, "status": "BLOCKED", "reason": "BINDING_REF_MISMATCH"}
+    if not views:
+        return {**report, "status": "BLOCKED", "reason": "BINDING_DECLARES_NO_VIEW"}
     root = projection_mode.resolve_authority(authority_root, workspace)
     verdict = verify(binding_path, root)
     if verdict.get("status") != projection_mode.ADMITTED:
@@ -540,7 +554,6 @@ def conditional_load(
             "reason": verdict.get("reason") or verdict.get("status"),
             "verifier_status": verdict.get("status"),
         }
-    views = [str(path) for path in projection_mode.binding_views(binding)]
     return {
         **report,
         "status": "LOADED",

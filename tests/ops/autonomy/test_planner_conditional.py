@@ -165,6 +165,94 @@ def test_contract_refuses_a_malformed_conditional_section(mutate: Any, reason: s
         planner_mode.check_conditional(contract)
 
 
+def _contract_with(tmp_path: Path, extra: dict[str, str]) -> Path:
+    contract = copy.deepcopy(yaml.safe_load(MODE.contract.read_text()))
+    contract["conditional_projections"]["projections"].append(extra)
+    path = tmp_path / "MODE.yaml"
+    path.write_text(yaml.safe_dump(contract), "utf-8")
+    return path
+
+
+def test_the_committed_numerical_value_entry_reports_binding_absent_until_its_bundle_lands(
+    active: Path,
+) -> None:
+    binding = REPO / "governance/projection-bindings/strategic-planner-value.yaml"
+    if binding.is_file():
+        pytest.skip("the strategic-planner-value binding is committed; this guard has served")
+    report = load(active, VALUE)
+    assert (report["status"], report["reason"]) == ("BLOCKED", "BINDING_ABSENT")
+
+
+def test_blocked_when_the_binding_file_binds_another_profile(tmp_path: Path) -> None:
+    # A committed binding file that binds a different profile than the contract entry names.
+    path = _contract_with(
+        tmp_path,
+        {
+            "ref": "l9.projection/renamed@1",
+            "binding": "governance/projection-bindings/identity-attribution.yaml",
+        },
+    )
+    workspace = tmp_path / "ws"
+    workspace.mkdir()
+    MODE.request(workspace, session_id=SID, contract_path=path)
+    report = load(workspace, "l9.projection/renamed@1", contract_path=path)
+    assert (report["status"], report["reason"]) == ("BLOCKED", "BINDING_REF_MISMATCH")
+
+
+def test_refused_when_the_contract_changed_after_the_request(active: Path, tmp_path: Path) -> None:
+    changed = _contract_with(
+        tmp_path, {"ref": "l9.projection/later@1", "binding": "governance/x.yaml"}
+    )
+    report = load(active, CONFORMANCE, contract_path=changed)
+    assert (report["status"], report["mode"]) == ("REFUSED", "STALE")
+
+
+@pytest.mark.parametrize("binding", ["/etc/passwd", "governance/../../outside.yaml"])
+def test_contract_refuses_a_conditional_binding_outside_the_repository(binding: str) -> None:
+    contract = copy.deepcopy(MODE.load_contract())
+    contract["conditional_projections"]["projections"].append(
+        {"ref": "l9.projection/elsewhere@1", "binding": binding}
+    )
+    with pytest.raises(planner_mode.ContractError, match="CONDITIONAL_BINDING_OUTSIDE_REPOSITORY"):
+        planner_mode.check_conditional(contract)
+
+
+def test_an_undeclared_ref_is_refused_before_any_verifier_runs(tmp_path: Path) -> None:
+    def explode(_binding: Path, _root: Path | None) -> dict[str, Any]:
+        raise AssertionError("no verifier may run for a ref the contract does not declare")
+
+    report = load(tmp_path, "l9.projection/unknown@1", verify=explode)
+    assert (report["status"], report["reason"]) == ("REFUSED", "NOT_A_CONDITIONAL_PROJECTION")
+
+
+def test_loading_writes_nothing(active: Path) -> None:
+    def tree() -> dict[str, bytes]:
+        return {str(p): p.read_bytes() for p in sorted(active.rglob("*")) if p.is_file()}
+
+    before = tree()
+    assert load(active, CONFORMANCE)["status"] == "LOADED"
+    assert load(active, IDENTITY, verify=verifier(**{"identity-attribution": "STALE"}))
+    assert tree() == before
+
+
+def test_cli_exits_3_when_blocked_and_1_when_refused(
+    active: Path,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    stale_identity = verifier(**{"identity-attribution": "STALE"})
+    defaults = {**(planner_mode.conditional_load.__kwdefaults__ or {}), "verify": stale_identity}
+    monkeypatch.setattr(planner_mode.conditional_load, "__kwdefaults__", defaults)
+    common = ["--workspace", str(active), "--session-id", SID, "--task-requirement", "audit"]
+    assert planner_mode.main(["load-conditional", "--ref", IDENTITY, *common]) == 3
+    assert '"BLOCKED"' in capsys.readouterr().out
+    assert planner_mode.main(["load-conditional", "--ref", CONFORMANCE, *common]) == 0
+    assert '"LOADED"' in capsys.readouterr().out
+    off = ["--workspace", str(tmp_path / "never"), "--session-id", SID, "--task-requirement", "a"]
+    assert planner_mode.main(["load-conditional", "--ref", CONFORMANCE, *off]) == 1
+
+
 def test_cli_exit_codes(active: Path, capsys: pytest.CaptureFixture[str]) -> None:
     refused = planner_mode.main(
         ["load-conditional", "--workspace", str(active), "--ref", CONFORMANCE]

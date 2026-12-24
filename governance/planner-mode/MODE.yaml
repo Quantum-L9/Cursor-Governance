@@ -132,13 +132,17 @@ plan_access:
     connector (memory.list, memory.get, memory.lineage; memory.search and memory.hydrate for
     zoom) by the retrieval key below. A working plan in a pull request is a candidate source,
     never Plan admission.
-  # FP-1 outcome 3(a): the one key a Plan revision is retrieved by. The namespace is the
-  # organization's (Memory ADR-111); repository scopes the request and never authorizes. A
-  # revision is one manifest record plus the part records its digests name; nothing is the Plan
-  # because Memory stores it, only because an admitted manifest names it.
+  # FP-1 outcome 3(a): the one key a Plan revision is retrieved by is namespace + repository +
+  # `tag`. The namespace is the organization's (Memory ADR-111); repository scopes the request
+  # and never authorizes. That key returns revision manifests; a manifest names, by digest, the
+  # part records that carry its graph. Nothing is the Plan because Memory stores it, only
+  # because an admitted manifest names it. `tags` lists every record kind the Planner keeps
+  # under the same namespace and repository; only `revision_manifest` is the Plan's key.
+  # Declarative until the persistence slice lands: no code reads or writes these yet.
   retrieval_key:
     namespace: quantum-l9
     repository: Quantum-L9/Cursor-Governance
+    tag: strategic-plan-revision
     tags:
       revision_manifest: strategic-plan-revision
       revision_part: strategic-plan-part
@@ -149,8 +153,8 @@ plan_access:
     absence: >-
       Proven absence is an empty, complete listing by this key. A failed call, a denied call or
       an unavailable connector is reported as that, never as "no Plan".
-  graph_intelligence: optional; when memory.graph capabilities report disabled, use search,
-    hydrate and get only and say so.
+  graph_intelligence: optional; when memory.graph capabilities report disabled, use list, get,
+    search and hydrate only and say so.
   full_plan_graph_readers:
     - planner_mode
     - cto_mode (strategy-aligned coordination)

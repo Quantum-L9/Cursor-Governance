@@ -14,6 +14,8 @@ owner outside this repository; the owner is named. `superseded` / `obsolete`: by
 A row is never `complete` on the strength of a mock, a fixture or a green unit test alone when
 the obligation is about a live system: those rows say `NOT_RUN` until a live witness exists.
 
+Line numbers for MODE and CMD are as of `8e2f1a04`; this campaign's slices move them, so later rows cite keys.
+
 **Source keys.** FP1 = `docs/campaigns/founder-promotion/FP-1-planner-activation.md`;
 F05–F16 = `docs/campaigns/founder-promotion/NN-*.md`; R01, R02 = `docs/roadmap/planner/0N-*.md`;
 IDX = `docs/roadmap/planner/PLANNER_META_PLANNER_SOURCE_INDEX.md`;
@@ -75,12 +77,12 @@ PR-3 = State and reconciliation. PR-4 = views and handoffs. PR-5 = commissioning
 | O-16 | The authoritative Plan persists through Memory | R01:39-54 | none yet | missing → PR-2 |
 | O-17 | Retrieve before create; never a competitor | COM:141-158 | CMD; `retrieve-verify` | missing → PR-2 |
 | O-18 | Proven absence distinct from failed retrieval, unavailable Memory, missing permission | COM:160 | MODE `retrieval_key.absence`; CMD | partial (declared) → PR-2 (enforced) |
-| O-19 | One retrieval key in MODE `plan_access` | FP1:115-117 | MODE `plan_access.retrieval_key` | complete |
+| O-19 | One retrieval key in MODE `plan_access` | FP1:115-117 | MODE `plan_access.retrieval_key` (`namespace`, `repository`, `tag`); `tags` lists the companion record kinds | complete as a declaration; no code reads it until PR-2 |
 | O-20 | Plan check validates a retrieved revision; refuses a candidate presented as the Plan | FP1:117-124 | `ops/autonomy/strategic_plan.py check` | complete (structure); digest binding `UNVERIFIED` until F-2 |
 | O-21 | A fresh session retrieves the revision with no manual rehydration | FP1:122-124 | none yet | missing → PR-2; live witness PR-5 |
 | O-22 | Revisions immutable; the current one unambiguous | COM:432 | Memory records are content-immutable; head rule | missing → PR-2 |
 | O-23 | Four node kinds, five relations only | COM:204-229 | `strategic_plan.py check` reads the projected schema | complete |
-| O-24 | Every material `enables` traces to a Strategic Hypothesis | COM:221 | MODE constraints; schema rule | partial: stated, not checked → PR-4 (view flags an untraced `enables`) |
+| O-24 | Every material `enables` traces to a Strategic Hypothesis | COM:221 | `strategic_plan.py check` checks `hypothesis_ref` on an `enables` relation; MODE constraints | complete for a revision under check → PR-4 also flags an untraced `enables` in the views |
 | O-25 | Missing graph intelligence never blocks | COM:428-430 | MODE `graph_intelligence`; CMD | complete |
 | O-26 | Storing something in Memory does not make it Strategy | P05:1203-1218 | MODE `retrieval_key` comment; SKILL | complete (declared) → PR-2 (enforced: only an admitted manifest is the Plan) |
 
@@ -140,7 +142,7 @@ PR-3 = State and reconciliation. PR-4 = views and handoffs. PR-5 = commissioning
 | O-55 | Refuses a candidate or unadmitted revision | FP1:161-171 | refuses everything today | partial → PR-4 |
 | O-56 | CTO access narrows from full reader to scoped projection | F07:77-83 | MODE still lists `cto_mode` and `architect_mode` as full readers | not changed: FP-1 makes this wait on a recorded CTO answer; reported, no slice |
 | O-57 | A recommendation is never a command | P05:1503-1517 | `authority_effect: none` | complete |
-| O-58 | Coding agents get no Plan graph access | MODE:122 | MODE `coding_agents` | complete (declared) |
+| O-58 | Coding agents get no Plan graph access | MODE `plan_access.coding_agents` | MODE `coding_agents` | complete (declared) |
 
 ## Meta-Planner continuity
 
@@ -183,7 +185,7 @@ PR-3 = State and reconciliation. PR-4 = views and handoffs. PR-5 = commissioning
 | O-78 | No new Node, repository, runtime, graph service, Plan store or second Plan Keeper | FP1:28-29 | kept |
 | O-79 | CEG projection is not a commissioning prerequisite | R01:112-125 | kept |
 | O-80 | Commissioning performs no implementation, deployment, Foundation change, CTO campaign or Emma activation | COM:530-547 | kept for the commissioning step; the one Foundation candidate is a separate, founder-authorised slice |
-| O-81 | The Strategic Value screen carries no number | MODE:195 | complete (`planner_mode.py check_appraisal`) |
+| O-81 | The Strategic Value screen carries no number | MODE `strategic_value_appraisal.numeric_score` | complete (`planner_mode.py check_appraisal`) |
 | O-82 | Manual plan maintenance eliminated | F06:67-69 | `NOT_RUN`; depends on O-77 |
 
 ## Findings from recovery, with dispositions
@@ -201,7 +203,9 @@ PR-3 = State and reconciliation. PR-4 = views and handoffs. PR-5 = commissioning
 | D9 | `.github` narrative files say "Proposed" where the decision record says `admit` | owner's record; reported, not changed |
 | D10 | `commands/architect.md`, architect MODE and the Cursor host binding cite `strategic-planner@1` | no change: `@1` is still admitted with the same six domains and is architect mode's own basis; rebasing it is that mode's change |
 | D11 | MODE names CTO and architect modes as full Plan readers | no change (O-56) |
-| D12 | The intelligence index was read from a path it never had | fixed in PR-1 (O-48) |
+| D12 | A docs filing (#2241, 2026-12-20) moved the intelligence index out of `docs/progress-reports/`; the reader kept the old path and printed `INTEL UNKNOWN` | fixed in PR-1 (O-48): the reader follows the committed file and a test pins the path. The publisher's task prompt (`docs/progress-reports/12-06-26/03-morning-executive-intelligence-task-prompt.md:684-686`) still names the old path: reported, not rewritten (historical prompt) |
 | D13 | FP-1 says two roadmap sources were not found and proposes `plan-check` in `planner_mode.py` | addendum in FP-1 (append-only) |
 | D14 | The pre-staged Strategic Value patches no longer apply | → PR-B re-derives them on current main |
 | D15 | `l9-strategic-plan` scripts accept only files under the current directory | reported; no slice changes it |
+| D16 | `architect_mode.py` loads the planner contract for its Strategic Value appraisal, so a malformed `conditional_projections` also rejects that appraisal | accepted: one contract, one validator; reported |
+| D17 | `load-conditional` echoes the task requirement and records it nowhere; `consume` does not cover conditional views | accepted and stated in the docstring: a read gate, not an audit trail |

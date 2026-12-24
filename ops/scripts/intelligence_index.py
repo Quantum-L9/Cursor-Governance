@@ -13,8 +13,9 @@ cycle-and-intelligence-delivery.md, adopted here):
   docs/progress-reports/YYYY-MM-DD/cto-delta.yaml       the delta (findings with stable ids)
 
 Index: docs/campaigns/Daily Brief Intelligence/intelligence-index.json, schema
-l9.intelligence-index/v1. That is where the publisher commits it, beside its human
-companion INTELLIGENCE_INDEX.md; the briefs and deltas stay under docs/progress-reports/.
+l9.intelligence-index/v1, beside its human companion INTELLIGENCE_INDEX.md. It was created
+under docs/progress-reports/ and filed to the campaign folder by #2241 (2026-12-20); the
+briefs and deltas stay under docs/progress-reports/.
 Each entry names its date, path, git blob sha, sections and findings. A finding's
 id is the delta's own ``signals[].id``; a prose brief carries no ids, and the index
 says so (``finding_ids: none_in_source``) instead of inventing them.
@@ -40,9 +41,10 @@ from typing import Any
 import yaml
 
 SCHEMA = "l9.intelligence-index/v1"
-#: The committed index, where the publisher writes it (beside INTELLIGENCE_INDEX.md). It was
-#: read from docs/progress-reports/ until 2026-12-24, a path the index never had on main, so
-#: ``latest`` printed INTEL UNKNOWN and ``check`` reported STALE for every reader.
+#: The committed index (beside INTELLIGENCE_INDEX.md). #2241 filed it here from
+#: docs/progress-reports/ on 2026-12-20 and this reader kept the old path, so ``latest`` printed
+#: INTEL UNKNOWN and ``check`` reported STALE for every reader until 2026-12-24.
+#: tests/ops/scripts/test_intelligence_index.py pins this path to the committed file.
 INDEX_REL = "docs/campaigns/Daily Brief Intelligence/intelligence-index.json"
 REPORTS_REL = "docs/progress-reports"
 BRIEF_NAME = "executive-brief.md"
