@@ -8,9 +8,12 @@ FP-1 outcome 6 (MC-A330, MC-A359). Evidence flows upward; authority does not
 none``, and a ``propose_revision`` outcome still needs a separate revision candidate
 (``strategic_plan.py candidate``), which never self-admits.
 
-Every subcommand reads files the caller names and prints one JSON document. None writes a
-Plan, Memory or State, and none opens the network unless ``--live`` is given. Every document
-says ``authority_effect: none``. Rules are read from the bound projection and
+Every subcommand reads files the caller names (and, with ``--bundle``, this host session's own
+transcript, for the operator events the Plan's admissions cite) and prints one JSON document.
+None writes a Plan, Memory or State, and none opens the network unless ``--live`` is given. A
+record that has to be stored goes through the builders of ``ops/memory/plan_write.py``
+(``python -m ops.memory.plan_write episode``); this module builds no Memory argument. Every
+document says ``authority_effect: none``. Rules are read from the bound projection and
 ``governance/planner-mode/MODE.yaml`` at run time.
 
 **Claims and proofs.** A file a caller hands in is a claim. It is carried, cited and checked
@@ -34,10 +37,23 @@ proof against the machine it runs on. So:
   ``closure --live``. Ranking (``--satisfied-at``, ``newly_eligible``) reads ``rung`` only,
   and a contradiction counts only when a check made in this process found it.
 
-A verified Plan revision has one source, ``_verified_revision``: the admission verifier run in
-this process on a Memory read bundle. No subcommand reads a retrieval verdict from a file, and
-today that seam refuses with ``ADMISSION_VERIFIER_UNAVAILABLE`` (the verifier,
-``strategic_plan.retrieve_verify``, is not in this tree yet).
+A verified Plan revision has one source, ``_verified_revision``: the admission verifier
+(``strategic_plan.retrieve_verify_file``, ADR-0064) run in this process on a Memory read bundle
+(``--bundle``, ``l9.strategic-plan-memory-read/v1``, ``ops/memory/PLAN_WRITE_CONTRACT.md``). It
+is handed the bundle path and the mode contract and nothing else; operator events come only
+from the host's own transcript. No subcommand reads a retrieval verdict or a bare revision
+from a file: given as ``--bundle``, either is ``RETRIEVAL_FAILED``. Only ``VERIFIED`` is a
+revision. Every other status is a refusal that carries that status and the reader's reasons
+verbatim: ``PLAN_REVISION_ABSENT`` when no bundle was given or absence was proven,
+``PLAN_REVISION_NOT_VERIFIED`` for the rest, because a failed or doubtful read is not "no
+Plan". On the projection bound today no admission can verify (its digest and authority
+resolution rules are not declared), so ``closure``, ``classify --bundle`` and ``episode`` refuse.
+
+Whenever a bundle was read, the output has a ``plan_reading`` block: the reader's own
+``status``, ``reasons``, ``revision_ref``, ``withdrawn`` and ``warnings`` (such as
+``HEAD_ADMISSION_WITHDRAWN``, ``REVOKED_ANCESTOR``, ``DUPLICATE_MANIFEST``), repeated and not
+interpreted. A revision can be VERIFIED because the one stored over it was withdrawn; the
+block is where that is said.
 
 Other inputs are checked as far as they can be and are otherwise trusted as the unmodified
 output of their tool: a closure is derived again by the episode itself, and a supplied closure
@@ -50,9 +66,8 @@ carries yet.
 
 ``trigger`` turns one merged pull request, as returned by
 ``GET /repos/{owner}/{repo}/pulls/{number}``, into a ``trigger_sources`` item. It refuses a PR
-that is not merged or lacks a full merge or head SHA. The item's ``digest`` is the sha256 of the
-exact ``evidence`` record printed beside it (sorted keys, compact separators), so anyone can
-reproduce it from those bytes.
+that is not merged or lacks a full merge or head SHA. The item's ``digest`` is the org
+``semantic_digest`` of the ``evidence`` record printed beside it, so anyone can reproduce it.
 
 ``evidence`` builds the ``l9.planner-evidence/v1`` bundle from the existing readers' outputs:
 ``trigger`` files, a ``planner_state.py`` snapshot, the Executive Intelligence Brief index
@@ -89,29 +104,30 @@ define the closure algorithm, so the reachability used here is mode-local and is
 document's provenance. ``newly_eligible``, ``superseded`` and ``possibly_unnecessary`` are
 derived from it and are not authoritative. A bundle read from ``--evidence FILE`` is claims
 only, so nothing becomes ``newly_eligible`` from it; ``--live --trigger`` builds the evidence
-in-process instead. ``closure`` and ``classify --revision`` take their revision from
-``_verified_revision`` only, so today both refuse, as ``episode`` does.
+in-process instead.
 
 ``classify`` labels one proposed item ADVANCE, PARK or ESCALATE by the definitions and the
 ``promotion_rule`` of MODE.yaml ``scope_discipline``. The labels are mode-local, never Plan node
-kinds, and there is no score. A missing input is a refusal that names it.
+kinds, and there is no score. A missing input is a refusal that names it. Without ``--bundle``
+nothing is checked against the Plan and an ADVANCE says so; a ``--bundle`` that gives no verified
+revision refuses the classification, whatever the label would be.
 
 ``episode`` assembles a planning episode. Each refusal depends on its own input:
 
 - ``NO_TRIGGER_SOURCES``: no supplied file is a valid ``trigger`` output.
-- ``PLAN_REVISION_ABSENT``: ``_verified_revision`` produced no ``VERIFIED`` retrieval verdict
-  (today: ``ADMISSION_VERIFIER_UNAVAILABLE``). A ``PROVEN_ABSENT`` one clears it only when the
-  projection declares
-  the inaugural case (Foundation obligation F-1, ``INAUGURAL_EPISODE_RULE``); the episode then
-  binds the absent revision the graph schema declares.
+- ``PLAN_REVISION_ABSENT``: no ``--bundle``, or the reader proved absence. ``PROVEN_ABSENT``
+  clears it only when the projection declares the inaugural case (Foundation obligation F-1,
+  ``INAUGURAL_EPISODE_RULE``); the episode then binds the absent revision the graph schema
+  declares.
+- ``PLAN_REVISION_NOT_VERIFIED``: the reader answered any other status but ``VERIFIED``.
 - ``META_VIEW_SOURCE_UNDECLARED``: ``current_meta_view`` is required and the projection declares
   no source for it (F-3, ``META_VIEW_RULES``). Declared, the value is the composition profile
   ref and composition digest of one composed projection listed in the workspace's consumption
   receipt (``planner_mode.py consume``) and equal to the committed view that entry names;
   otherwise ``META_VIEW_NOT_RESOLVED``. There is no absent value.
 - ``EPISODE_DIGEST_RULE_UNDECLARED``: ``episode_digest`` is required and the projection does not
-  declare which content it binds (F-2, ``EPISODE_DIGEST_RULE``); this module will not invent
-  that rule (L9-UNKNOWN-001).
+  declare which content it binds (F-2, ``strategic_plan.EPISODE_DIGEST_RULE``); this module
+  will not invent that rule (L9-UNKNOWN-001).
 
 On the projection bound today the last two always apply, so ``episode`` still refuses.
 
@@ -126,19 +142,21 @@ Usage: strategic_reconcile.py trigger --repo OWNER/NAME --evidence PR.json
        strategic_reconcile.py evidence [--trigger T.json ...] [--state SNAPSHOT.json]
            [--cc-snapshot SNAPSHOT.json ...] [--intel-index INDEX.json | --no-intel]
            [--live [--cc-window WINDOW ...]]
-       strategic_reconcile.py closure --revision RETRIEVAL.json --satisfied-at RUNG
-           (--evidence BUNDLE.json | --live --trigger T.json ... [--cc-window WINDOW ...])
+       strategic_reconcile.py closure --bundle MEMORY_READ.json --satisfied-at RUNG
+           (--evidence EVIDENCE.json | --live --trigger T.json ... [--cc-window WINDOW ...])
            [--affects TRIGGER_REF=PLAN_REF ...] [--trigger-ref REF ...]
-           [--closure-ref REF] [--accept-recorded-admission]
-       strategic_reconcile.py classify --file ITEM.json [--revision RETRIEVAL.json]
-           [--accept-recorded-admission]
-       strategic_reconcile.py episode --trigger TRIGGER.json [--revision RETRIEVAL.json]
+           [--closure-ref REF]
+       strategic_reconcile.py classify --file ITEM.json [--bundle MEMORY_READ.json]
+       strategic_reconcile.py episode --trigger TRIGGER.json [--bundle MEMORY_READ.json]
            [--reasoning R.json] [--workspace DIR [--meta-view-ref REF]]
-           [--evidence BUNDLE.json] [--state SNAPSHOT.json]
+           [--evidence EVIDENCE.json] [--state SNAPSHOT.json] [--live]
            [--closure CLOSURE.json] [--affects TRIGGER_REF=PLAN_REF ...] [--closure-ref REF]
-           [--inaugural HEADER.json] [--accept-recorded-admission]
-Exit codes: 0 recorded, built, derived, classified or assembled; 1 refused or rejected; 2 the
-bound projection or MODE.yaml is unreadable; 3 closure derived but its digest is unbound.
+           [--inaugural HEADER.json]
+Before ``--bundle``, call ``get_event`` in this session for every event the bundle's manifests
+and revocations cite (``strategic_plan.py retrieve-verify`` names them).
+Exit codes: 0 recorded, built, derived, classified or assembled; 1 refused or rejected (every
+retrieval status but VERIFIED is one refusal; ``plan_reading.status`` says which); 2 the bound
+projection or MODE.yaml is unreadable; 3 closure derived but its digest is unbound.
 """
 
 from __future__ import annotations
@@ -156,9 +174,14 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+_HERE = Path(__file__).resolve().parent
+for _path in (str(_HERE.parents[1]), str(_HERE)):
+    if _path not in sys.path:
+        sys.path.insert(0, _path)
 
 import strategic_plan  # noqa: E402
+
+from ops.memory.plan_write import canonical_json, semantic_digest  # noqa: E402
 
 SHA = re.compile(r"^[0-9a-f]{40}$")
 REPO_NAME = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
@@ -166,10 +189,6 @@ REPO_NAME = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 
 class Refused(Exception):
     """A reconciliation input cannot be accepted; the message names why."""
-
-
-def _canonical(record: dict[str, Any]) -> bytes:
-    return json.dumps(record, sort_keys=True, separators=(",", ":")).encode("utf-8")
 
 
 def trigger_source(pull: Any, repo: str) -> dict[str, Any]:
@@ -204,7 +223,7 @@ def trigger_source(pull: Any, repo: str) -> dict[str, Any]:
         "trigger_source": {
             "ref": f"pr:{repo}#{number}@{head_sha}",
             "change_ref": f"commit:{repo}@{merge_sha}",
-            "digest": "sha256:" + hashlib.sha256(_canonical(evidence)).hexdigest(),
+            "digest": semantic_digest(evidence),
         },
         "evidence": evidence,
         "claim": (
@@ -243,22 +262,24 @@ def trigger_is_valid(candidate: Any) -> bool:
         return False
     if not (isinstance(merge_sha, str) and SHA.match(merge_sha)):
         return False
+    try:
+        digest = semantic_digest(evidence)
+    except ValueError:
+        return False  # a value canonical JSON cannot carry (NaN, a lone surrogate)
     return (
         source.get("ref") == f"pr:{repo}#{number}@{head_sha}"
         and source.get("change_ref") == f"commit:{repo}@{merge_sha}"
-        and source.get("digest") == "sha256:" + hashlib.sha256(_canonical(evidence)).hexdigest()
+        and source.get("digest") == digest
     )
 
 
 # --------------------------------------------------------------------------- shared seams
 
 REPO = Path(__file__).resolve().parents[2]
-EPISODE_SCHEMA = "strategic_planning_episode_schema"
 CLOSURE_SCHEMA = "affected_strategic_closure_schema"
 MODE_PATH = REPO / "governance/planner-mode/MODE.yaml"
 
 EVIDENCE_SCHEMA_ID = "l9.planner-evidence/v1"
-RETRIEVAL_SCHEMA_ID = "l9.strategic-plan-retrieval/v1"
 STATE_SNAPSHOT_SCHEMA_ID = "l9.planner-state-snapshot/v1"
 CLOSURE_RESULT_SCHEMA_ID = "l9.planner-closure/v1"
 CLASSIFICATION_SCHEMA_ID = "l9.planner-scope-classification/v1"
@@ -266,19 +287,9 @@ ASSEMBLY_SCHEMA_ID = "l9.strategic-planning-episode-assembly/v1"
 
 #: The Foundation rule ids below are proposed in Quantum-L9/.github and are not in the projection
 #: bound today. Each is looked up in the projected schema at run time and acts only when it is
-#: there; until then the named refusal stands. None is restated as behaviour here beyond the
-#: one line its own id says.
-SEMANTIC_RULES_KEY = "semantic_rules"
-
-#: F-2 (digest coverage): an entry of ``payload.semantic_rules`` of the schema that owns the
-#: digest field (strategic_planning_episode_schema, affected_strategic_closure_schema). The
-#: digest is the semantic_digest of the document without that one field.
-EPISODE_DIGEST_RULE = (
-    "episode_digest_is_semantic_digest_of_this_document_without_its_episode_digest_field"
-)
-CLOSURE_DIGEST_RULE = (
-    "closure_digest_is_semantic_digest_of_this_document_without_its_closure_digest_field"
-)
+#: there; until then the named refusal stands. The digest rules (F-2) and the absent revision
+#: (F-1) are named once, in strategic_plan.py. The two below concern episodes only and
+#: strategic_plan.py does not name them.
 
 #: F-1 (initialization): an entry of strategic_planning_episode_schema ``semantic_rules``. With
 #: it, an episode over a lineage with no admitted revision binds the absent revision, whose
@@ -288,8 +299,6 @@ INAUGURAL_EPISODE_RULE = (
     "episode_over_plan_lineage_without_admitted_revision_binds_absent_revision_as_"
     "plan_revision_ref_and_plan_graph_digest"
 )
-REVISION_RULES_KEY = "revision_rules"
-ABSENT_REVISION_KEY = "absent_revision"
 
 #: F-3 (Current Meta View source): all three are entries of strategic_planning_episode_schema
 #: ``semantic_rules``. The value is one composed projection's composition profile ref and
@@ -308,49 +317,21 @@ COMPOSITION_DIGEST_KEY = "composition_digest"
 CONSUMPTION_SCHEMA_ID = "l9.planner-mode-consumption/v1"
 
 
-def canonical_json(value: Any) -> str:
-    """The org ``canonical_json`` (projection_engine_contract binding_conventions)."""
-    return json.dumps(
-        value, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False
-    )
+def closure_findings(doc: Any, schema: Mapping[str, Any]) -> list[str]:
+    """Every way ``doc`` departs from the projected closure schema. Repairs nothing.
 
-
-def semantic_digest(value: Any) -> str:
-    return "sha256:" + hashlib.sha256(canonical_json(value).encode("utf-8")).hexdigest()
-
-
-def load_projection(name: str) -> dict[str, Any]:
-    """The payload of one bound schema projection. The one loader every subcommand uses."""
-    return strategic_plan.load_schema(name)
-
-
-def schema_findings(doc: Any, schema: Mapping[str, Any], label: str) -> list[str]:
-    """Every way ``doc`` departs from a projected schema. Observational: repairs nothing.
-
-    This is this module's one dependency on ``strategic_plan``'s value checker. Until that
-    checker understands ``semantic_ref_or_null`` and ``unknown_list`` (both used by the episode
-    schema) an episode document is reported with those two types "not understood" and is
-    therefore never reported valid.
+    ``strategic_plan`` has a public checker for a graph, a candidate and an episode and none
+    for a closure, so this hands the closure schema to the record checker those three share.
     """
-    if not isinstance(doc, dict):
-        return [f"{label}: must be a JSON object"]
     findings: list[str] = []
-    properties = schema["properties"]
-    for key in schema.get("required", []):
-        if key not in doc:
-            findings.append(f"{label}: missing required {key!r}")
-    for key, value in doc.items():
-        if key not in properties:
-            findings.append(f"{label}: {key!r} is not a declared field")
-            continue
-        strategic_plan._check_value(key, value, properties[key], findings)
+    spec = {"fields": schema["properties"], "required": schema.get("required", [])}
+    strategic_plan._check_record("closure", doc, spec, findings)
     return findings
 
 
-def rule_declared(schema: Mapping[str, Any], *rule_ids: str) -> bool:
+def rules_listed(schema: dict[str, Any], *rule_ids: str) -> bool:
     """Does the projected schema's ``semantic_rules`` carry every one of ``rule_ids``?"""
-    rules = schema.get(SEMANTIC_RULES_KEY)
-    return isinstance(rules, list) and all(rule in rules for rule in rule_ids)
+    return all(strategic_plan.rule_listed(schema, rule) for rule in rule_ids)
 
 
 def bound_digest(doc: Mapping[str, Any], field: str) -> str:
@@ -385,7 +366,7 @@ _MINT = object()
 
 
 class _Retrieval:
-    """A retrieval verdict the admission verifier produced in this process.
+    """A ``VERIFIED`` retrieval verdict the admission verifier produced in this process.
 
     Only :func:`_verified_revision` mints one. Every function that needs a verified revision
     accepts this type and nothing else: a document that merely says ``VERIFIED``, from a file
@@ -401,10 +382,24 @@ class _Retrieval:
 
 
 class RevisionRefused:
-    """Why the seam produced no verified revision. Carried to the refusal that names it."""
+    """A retrieval verdict of any other status: there is no revision to reason over.
 
-    def __init__(self, reason: str) -> None:
-        self.reason = reason
+    Minted by :func:`_verified_revision` only, because one of these statuses,
+    ``PROVEN_ABSENT``, is itself a proof an inaugural episode rests on.
+    """
+
+    __slots__ = ("document",)
+
+    def __init__(self, document: Mapping[str, Any], token: object) -> None:
+        if token is not _MINT:
+            raise TypeError("only _verified_revision mints a retrieval refusal")
+        self.document = dict(document)
+
+    @property
+    def reason(self) -> str:
+        """The reader's status and its reasons, verbatim."""
+        status, reasons = self.document["status"], self.document["reasons"]
+        return f"{status}: {'; '.join(reasons)}" if reasons else str(status)
 
 
 class _InProcessEvidence(dict[str, Any]):
@@ -420,74 +415,64 @@ class _InProcessEvidence(dict[str, Any]):
         super().__init__(document)
 
 
-ADMISSION_VERIFIER_UNAVAILABLE = (
-    "ADMISSION_VERIFIER_UNAVAILABLE: a verified Plan revision comes only from the admission "
-    "verifier run in this process; a retrieval document read from a file or passed by a "
-    "caller is a claim"
+NOT_VERIFIED_HERE = (
+    "a verified Plan revision comes only from the admission verifier run in this process on a "
+    "Memory read bundle; a document passed by a caller is a claim"
 )
+PLAN_REVISION_ABSENT = "PLAN_REVISION_ABSENT"
+PLAN_REVISION_NOT_VERIFIED = "PLAN_REVISION_NOT_VERIFIED"
+PROVEN_ABSENT = "PROVEN_ABSENT"
 
 
 def _verified_revision(
-    bundle_path: Path | None, mode_contract: Mapping[str, Any] | None
+    bundle_path: Path | None, mode_contract: Path | None
 ) -> _Retrieval | RevisionRefused | None:
     """The one source of a verified Plan revision (or of a proven absence).
 
-    Today it refuses with ``ADMISSION_VERIFIER_UNAVAILABLE``: the verifier,
-    ``strategic_plan.retrieve_verify``, is not in this tree yet. Nothing else in this module
-    may mint a :class:`_Retrieval`, and no subcommand reads a retrieval verdict from a file.
+    Runs ``strategic_plan.retrieve_verify_file`` here, in-process, on the Memory read bundle at
+    ``bundle_path`` under the retrieval key of ``mode_contract``. Those two paths are all it is
+    given: the verifier takes operator events only from the host's own transcript, never from
+    a file and never from a CLI argument. ``VERIFIED`` alone is minted as a :class:`_Retrieval`;
+    every other status is a :class:`RevisionRefused`. None means no bundle was named.
 
-    The next change calls ``strategic_plan.retrieve_verify`` here, in-process, on the Memory
-    read bundle at ``bundle_path`` under the retrieval key of ``mode_contract``, with operator
-    events taken only from the host transcript reader that function uses: never from a file
-    and never from a CLI argument. Its verdict is minted as a :class:`_Retrieval`.
+    Raises ``strategic_plan.ProjectionUnreadable`` when the bound projection cannot be read.
     """
     if bundle_path is None:
         return None
-    del mode_contract  # read by the verifier when it lands
-    return RevisionRefused(ADMISSION_VERIFIER_UNAVAILABLE)
+    document = strategic_plan.retrieve_verify_file(bundle_path, mode_contract=mode_contract)
+    if document["status"] != strategic_plan.VERIFIED:
+        return RevisionRefused(document, _MINT)
+    return _Retrieval(document, _MINT)
 
 
-#: Admission statuses of a retrieval verdict. ``RECORDED`` (the manifest cites an operator
-#: instruction the retrieval did not resolve) counts only when the caller says so.
-ADMISSION_VERIFIED = "VERIFIED"
-ADMISSION_RECORDED = "RECORDED"
+def verified_revision(retrieval: Any) -> tuple[dict[str, Any] | None, str]:
+    """``(graph, "")`` for a minted ``VERIFIED`` verdict, else ``(None, why not)``.
 
-
-def verified_revision(
-    retrieval: Any, *, accept_recorded_admission: bool = False
-) -> tuple[dict[str, Any] | None, str]:
-    """``(graph, "")`` for a retrieval verdict that shows an admitted revision, else why not.
-
-    Accepts only a :class:`_Retrieval`. Its verdicts are then read, not re-derived: status
-    ``VERIFIED``, graph digest binding ``VERIFIED``, admission ``VERIFIED`` (or ``RECORDED``
-    with ``accept_recorded_admission``), and the plan ref, revision ref and graph digest it
-    states must be those of the revision it carries.
+    Accepts only a :class:`_Retrieval`. Its verdicts are then read, not re-derived: status,
+    graph digest binding and admission all ``VERIFIED``, and the plan ref, revision ref and
+    graph digest it states must be those of the revision it carries.
     """
     if retrieval is None:
-        return None, "no retrieval document was supplied"
+        return None, "no Memory read bundle was supplied (--bundle)"
     if isinstance(retrieval, RevisionRefused):
         return None, retrieval.reason
     if not isinstance(retrieval, _Retrieval):
-        return None, ADMISSION_VERIFIER_UNAVAILABLE
+        return None, NOT_VERIFIED_HERE
     document = retrieval.document
-    if document.get("schema") != RETRIEVAL_SCHEMA_ID:
-        return None, f"the verdict is not a {RETRIEVAL_SCHEMA_ID}"
-    if document.get("status") != "VERIFIED":
+    if document.get("schema") != strategic_plan.RETRIEVAL_SCHEMA:
+        return None, f"the verdict is not a {strategic_plan.RETRIEVAL_SCHEMA}"
+    if document.get("status") != strategic_plan.VERIFIED:
         return None, f"retrieval status is {document.get('status')!r}, not 'VERIFIED'"
     if document.get("authority_effect") != "none":
         return None, "the retrieval document does not say authority_effect: none"
-    if document.get("graph_digest_binding") != "VERIFIED":
+    if document.get("graph_digest_binding") != strategic_plan.VERIFIED:
         return None, (
             f"graph_digest_binding is {document.get('graph_digest_binding')!r}: the graph "
             "digest is not shown to bind the revision content"
         )
     admission = document.get("admission")
     admitted = admission.get("status") if isinstance(admission, dict) else None
-    if admitted == ADMISSION_RECORDED and not accept_recorded_admission:
-        return None, (
-            "admission is RECORDED, not re-verified; verify it or pass --accept-recorded-admission"
-        )
-    if admitted not in (ADMISSION_VERIFIED, ADMISSION_RECORDED):
+    if admitted != strategic_plan.VERIFIED:
         return None, f"admission status is {admitted!r}"
     graph = document.get("revision")
     if not isinstance(graph, dict):
@@ -496,6 +481,31 @@ def verified_revision(
         if not _is_ref(document.get(field)) or document.get(field) != graph.get(field):
             return None, f"retrieval {field} does not match the revision it carries"
     return graph, ""
+
+
+def _refusal_code(retrieval: Any) -> str:
+    """The reason code of a missing revision. Only "none was given" and a proven absence are
+    absence; a read that failed, or proved less than VERIFIED, is never reported as "no Plan"."""
+    if retrieval is None:
+        return PLAN_REVISION_ABSENT
+    if isinstance(retrieval, RevisionRefused) and retrieval.document["status"] == PROVEN_ABSENT:
+        return PLAN_REVISION_ABSENT
+    return PLAN_REVISION_NOT_VERIFIED
+
+
+#: What an output repeats of the reader's verdict.
+_READING_KEYS = ("status", "reasons", "revision_ref", "withdrawn", "warnings")
+
+
+def plan_reading(retrieval: Any) -> dict[str, Any]:
+    """``{"plan_reading": ...}`` for an output whose Plan was read in this process, else ``{}``.
+
+    The reader's own fields as it emitted them. Nothing here interprets them: a withdrawal
+    over the head changes no label, closure or episode, and is never left out.
+    """
+    if not isinstance(retrieval, (_Retrieval, RevisionRefused)):
+        return {}
+    return {"plan_reading": {key: retrieval.document[key] for key in _READING_KEYS}}
 
 
 # --------------------------------------------------------------------------- evidence
@@ -1535,7 +1545,6 @@ def derive_closure(
     trigger_refs: Sequence[str] = (),
     closure_ref: str | None = None,
     satisfied_at: str | None,
-    accept_recorded_admission: bool = False,
 ) -> dict[str, Any]:
     """The Affected Strategic Closure of one verified revision for one set of triggers.
 
@@ -1545,16 +1554,16 @@ def derive_closure(
     trigger items, ``affects`` and ``closure_ref``, so anyone holding those derives the same
     document and digest.
     """
-    closure_schema = load_projection(CLOSURE_SCHEMA)
-    graph_schema = load_projection(strategic_plan.GRAPH_SCHEMA)
-    candidate_schema = load_projection(strategic_plan.CANDIDATE_SCHEMA)
+    closure_schema = strategic_plan.load_schema(CLOSURE_SCHEMA)
+    graph_schema = strategic_plan.load_schema(strategic_plan.GRAPH_SCHEMA)
+    candidate_schema = strategic_plan.load_schema(strategic_plan.CANDIDATE_SCHEMA)
     reasons: list[str] = []
     if not isinstance(evidence, _InProcessEvidence):
         # Not built in this process: whatever its items say, they are claims.
         evidence = claims_only(evidence)
-    graph, why = verified_revision(retrieval, accept_recorded_admission=accept_recorded_admission)
+    graph, why = verified_revision(retrieval)
     if graph is None:
-        reasons.append(f"PLAN_REVISION_ABSENT: {why}")
+        reasons.append(f"{_refusal_code(retrieval)}: {why}")
     elif strategic_plan.check_graph(graph, graph_schema, candidate_schema)["findings"]:
         reasons.append("REVISION_INVALID: the verified revision does not pass strategic_plan check")
     bundle_ok = isinstance(evidence, dict) and evidence.get("schema") == EVIDENCE_SCHEMA_ID
@@ -1617,6 +1626,7 @@ def derive_closure(
             "schema": CLOSURE_RESULT_SCHEMA_ID,
             "status": "REFUSED",
             "reasons": reasons,
+            **plan_reading(retrieval),
             "authority_effect": "none",
         }
 
@@ -1738,13 +1748,16 @@ def derive_closure(
         },
     }
     notes: list[str] = []
-    if rule_declared(closure_schema, CLOSURE_DIGEST_RULE):
-        document["closure_digest"] = bound_digest(document, "closure_digest")
+    bound = {**document, "closure_digest": bound_digest(document, "closure_digest")}
+    if strategic_plan.digest_binding(bound, closure_schema, "closure_digest") == (
+        strategic_plan.VERIFIED
+    ):
+        document = bound
         binding = "BOUND_BY_DECLARED_RULE"
     else:
         binding = "UNBOUND"
         notes.append("CLOSURE_DIGEST_RULE_UNDECLARED")
-    findings = schema_findings(document, closure_schema, "closure")
+    findings = closure_findings(document, closure_schema)
     # Without a bound digest the document lacks a required field. That finding is reported,
     # and is the only one a DERIVED_DIGEST_UNBOUND result may carry.
     other_findings = [f for f in findings if f != "closure: missing required 'closure_digest'"]
@@ -1847,6 +1860,7 @@ def derive_closure(
         "superseded": superseded,
         "possibly_unnecessary": unnecessary,
         "satisfied_at": satisfied_at,
+        **plan_reading(retrieval),
         "claim": (
             "Derived reasoning for one revision and one trigger set. It decides no Strategy and "
             "marks no Plan claim false or stale. The three lists are not authoritative."
@@ -1907,15 +1921,14 @@ def classify(
     item: Any,
     discipline: Mapping[str, Any],
     retrieval: Any = None,
-    *,
-    accept_recorded_admission: bool = False,
 ) -> dict[str, Any]:
     """ADVANCE, PARK or ESCALATE for one proposed item, or the refusal naming what is missing.
 
     The caller states the facts; this decides the label from them and checks nothing it was
     not told. ``requires_material_change_in`` and ``lacks`` must both be stated, as lists
     (empty when there is none): an omitted answer is not "no". With a verified revision, the
-    named goal and commitment must resolve in it.
+    named goal and commitment must resolve in it. A retrieval that verified no revision
+    refuses every label: the caller asked for this Plan, and there is none to classify against.
     """
     base: dict[str, Any] = {
         "schema": CLASSIFICATION_SCHEMA_ID,
@@ -1923,6 +1936,7 @@ def classify(
         "plan_node_kind": None,
         "scoring": "none",
         "promotion_rule": " ".join(str(discipline["promotion_rule"]).split()),
+        **plan_reading(retrieval),
         "authority_effect": "none",
     }
 
@@ -1955,6 +1969,11 @@ def classify(
         return refused(f"ESCALATION_SUBJECT_UNKNOWN: use {', '.join(ESCALATION_SUBJECTS)}")
     if not isinstance(lacks, list) or any(s not in PARK_LACKS for s in lacks):
         return refused(f"PARK_LACK_UNKNOWN: use {', '.join(PARK_LACKS)}")
+    graph: dict[str, Any] | None = None
+    if retrieval is not None:
+        graph, why = verified_revision(retrieval)
+        if graph is None:
+            return refused(f"{_refusal_code(retrieval)}: {why}")
 
     def labelled(label: str, basis: dict[str, Any], **extra: Any) -> dict[str, Any]:
         return {
@@ -1997,13 +2016,8 @@ def classify(
     ]
     if missing:
         return refused(*missing)
-    resolution = "NOT_CHECKED: no verified revision was supplied"
-    if retrieval is not None:
-        graph, why = verified_revision(
-            retrieval, accept_recorded_admission=accept_recorded_admission
-        )
-        if graph is None:
-            return refused(f"PLAN_REVISION_ABSENT: {why}")
+    resolution = "NOT_CHECKED: no Memory read bundle was supplied"
+    if graph is not None:
         kinds = {node.get("ref"): node.get("kind") for node in _dicts(graph.get("nodes"))}
         if kinds.get(item["advances_goal_ref"]) != "strategic_goal":
             return refused("GOAL_REF_NOT_A_PLAN_GOAL: it is not a strategic_goal of the revision")
@@ -2050,32 +2064,22 @@ _RECOMMENDATION_FIELDS = frozenset(
 )
 
 
-def absent_revision(graph_schema: Mapping[str, Any]) -> dict[str, str] | None:
-    """The absent revision the graph schema declares (F-1), or None when it declares none."""
-    rules = graph_schema.get(REVISION_RULES_KEY)
-    declared = rules.get(ABSENT_REVISION_KEY) if isinstance(rules, dict) else None
-    if (
-        isinstance(declared, dict)
-        and _is_ref(declared.get("revision_ref"))
-        and _is_digest(declared.get("graph_digest"))
-    ):
-        return {"revision_ref": declared["revision_ref"], "graph_digest": declared["graph_digest"]}
-    return None
-
-
-def _inaugural(revision: Any, schema: Mapping[str, Any]) -> tuple[dict[str, str] | None, str]:
+def _inaugural(revision: Any, schema: dict[str, Any]) -> tuple[dict[str, str] | None, str]:
     """``(absent revision, "")`` when an inaugural episode is expressible, else ``(None, why)``."""
-    document = revision.document if isinstance(revision, _Retrieval) else {}
+    document = revision.document if isinstance(revision, RevisionRefused) else {}
     if not (
-        document.get("schema") == RETRIEVAL_SCHEMA_ID and document.get("status") == "PROVEN_ABSENT"
+        document.get("schema") == strategic_plan.RETRIEVAL_SCHEMA
+        and document.get("status") == PROVEN_ABSENT
     ):
         return None, ""
     if document.get("authority_effect") != "none":
         return None, "the absence document does not say authority_effect: none"
-    if not rule_declared(schema, INAUGURAL_EPISODE_RULE):
+    if not rules_listed(schema, INAUGURAL_EPISODE_RULE):
         return None, "the projection does not declare the inaugural case (INAUGURAL_EPISODE_RULE)"
     try:
-        absent = absent_revision(load_projection(strategic_plan.GRAPH_SCHEMA))
+        absent = strategic_plan.absent_revision(
+            strategic_plan.load_schema(strategic_plan.GRAPH_SCHEMA)
+        )
     except strategic_plan.ProjectionUnreadable:
         absent = None
     if absent is None:
@@ -2158,10 +2162,9 @@ def current_meta_view(
 def _episode_gate(
     revision: Any,
     triggers: Sequence[Any],
-    schema: Mapping[str, Any],
+    schema: dict[str, Any],
     workspace: Path | None,
     meta_view_ref: str | None,
-    accept_recorded_admission: bool,
 ) -> tuple[list[str], dict[str, str], list[Any]]:
     """``(reasons, details, accepted triggers)``: each reason depends on its own input."""
     accepted = [item for item in triggers if trigger_is_valid(item)]
@@ -2169,20 +2172,21 @@ def _episode_gate(
     details: dict[str, str] = {}
     if not accepted:
         reasons.append("NO_TRIGGER_SOURCES")
-    graph, why = verified_revision(revision, accept_recorded_admission=accept_recorded_admission)
+    graph, why = verified_revision(revision)
     if graph is None:
         absent, inaugural_why = _inaugural(revision, schema)
         if absent is None:
-            reasons.append("PLAN_REVISION_ABSENT")
-            details["PLAN_REVISION_ABSENT"] = "; ".join(p for p in (why, inaugural_why) if p)
-    if not rule_declared(schema, *META_VIEW_RULES):
+            code = _refusal_code(revision)
+            reasons.append(code)
+            details[code] = "; ".join(p for p in (why, inaugural_why) if p)
+    if not rules_listed(schema, *META_VIEW_RULES):
         reasons.append("META_VIEW_SOURCE_UNDECLARED")
     else:
         _value, problem = current_meta_view(workspace, meta_view_ref)
         if problem:
             reasons.append("META_VIEW_NOT_RESOLVED")
             details["META_VIEW_NOT_RESOLVED"] = problem
-    if not rule_declared(schema, EPISODE_DIGEST_RULE):
+    if not rules_listed(schema, strategic_plan.EPISODE_DIGEST_RULE):
         reasons.append("EPISODE_DIGEST_RULE_UNDECLARED")
     return reasons, details, accepted
 
@@ -2191,31 +2195,34 @@ def episode_refusal(
     revision: Any,
     triggers: list[Any],
     *,
-    schema: Mapping[str, Any] | None = None,
+    schema: dict[str, Any] | None = None,
     workspace: Path | None = None,
     meta_view_ref: str | None = None,
-    accept_recorded_admission: bool = False,
 ) -> dict[str, Any]:
     """Every reason an episode cannot be assembled from the given inputs.
 
     Only inputs that pass ``trigger_is_valid`` are counted as accepted trigger sources.
-    ``revision`` clears ``PLAN_REVISION_ABSENT`` only as a retrieval document
-    :func:`verified_revision` accepts. With no reason left the status is ``INPUTS_ACCEPTED``:
-    the gate is open, nothing is assembled yet.
+    ``revision`` counts only as the verdict :func:`_verified_revision` minted. With no reason
+    left the status is ``INPUTS_ACCEPTED``: the gate is open, nothing is assembled yet.
     """
     details: dict[str, str] = {}
     try:
-        bound = schema if schema is not None else load_projection(EPISODE_SCHEMA)
+        bound = (
+            schema
+            if schema is not None
+            else strategic_plan.load_schema(strategic_plan.EPISODE_SCHEMA)
+        )
     except strategic_plan.ProjectionUnreadable:
         reasons, accepted = ["PROJECTION_UNRESOLVED"], [t for t in triggers if trigger_is_valid(t)]
     else:
         reasons, details, accepted = _episode_gate(
-            revision, triggers, bound, workspace, meta_view_ref, accept_recorded_admission
+            revision, triggers, bound, workspace, meta_view_ref
         )
     verdict: dict[str, Any] = {
         "schema": ASSEMBLY_SCHEMA_ID,
         "status": "REFUSED" if reasons else "INPUTS_ACCEPTED",
         "reasons": reasons,
+        **plan_reading(revision),
         "authority_effect": "none",
         "trigger_sources_accepted": len(accepted),
     }
@@ -2231,7 +2238,6 @@ def _episode_closure(
     *,
     affects: Sequence[tuple[str, str]],
     closure_ref: str | None,
-    accept_recorded_admission: bool,
     live: LiveFetchers | None,
 ) -> tuple[dict[str, str] | None, str]:
     """``({ref, digest} or None, problem)``: the closure this episode derives for itself.
@@ -2267,7 +2273,6 @@ def _episode_closure(
         affects=affects,
         closure_ref=closure_ref,
         satisfied_at=None,
-        accept_recorded_admission=accept_recorded_admission,
     )
     if derived["status"] not in ("DERIVED", "DERIVED_DIGEST_UNBOUND"):
         return (
@@ -2506,7 +2511,6 @@ def assemble_episode(
     affects: Sequence[tuple[str, str]] = (),
     closure_ref: str | None = None,
     inaugural: Any = None,
-    accept_recorded_admission: bool = False,
     live: LiveFetchers | None = None,
 ) -> dict[str, Any]:
     """One ``l9.strategic-planning-episode/v1`` document, or the refusal naming every reason.
@@ -2515,10 +2519,8 @@ def assemble_episode(
     no observation is added, no Unknown is resolved, and at most one candidate path may be
     recommended for a revision candidate.
     """
-    schema = load_projection(EPISODE_SCHEMA)
-    reasons, details, accepted = _episode_gate(
-        revision, triggers, schema, workspace, meta_view_ref, accept_recorded_admission
-    )
+    schema = strategic_plan.load_schema(strategic_plan.EPISODE_SCHEMA)
+    reasons, details, accepted = _episode_gate(revision, triggers, schema, workspace, meta_view_ref)
 
     def refused(status: str = "REFUSED", **extra: Any) -> dict[str, Any]:
         return {
@@ -2527,6 +2529,7 @@ def assemble_episode(
             "reasons": reasons,
             **({"details": details} if details else {}),
             **extra,
+            **plan_reading(revision),
             "authority_effect": "none",
             "trigger_sources_accepted": len(accepted),
         }
@@ -2534,7 +2537,7 @@ def assemble_episode(
     if reasons:
         return refused()
 
-    graph, _why = verified_revision(revision, accept_recorded_admission=accept_recorded_admission)
+    graph, _why = verified_revision(revision)
     if graph is not None:
         header: dict[str, Any] = {
             "plan_ref": graph["plan_ref"],
@@ -2592,8 +2595,8 @@ def assemble_episode(
             reasons.append("CLOSURE_NOT_BOUND: no Plan revision exists to derive a closure from")
     elif strategic_plan.check_graph(
         graph,
-        load_projection(strategic_plan.GRAPH_SCHEMA),
-        load_projection(strategic_plan.CANDIDATE_SCHEMA),
+        strategic_plan.load_schema(strategic_plan.GRAPH_SCHEMA),
+        strategic_plan.load_schema(strategic_plan.CANDIDATE_SCHEMA),
     )["findings"]:
         reasons.append("REVISION_INVALID: the verified revision does not pass strategic_plan check")
     else:
@@ -2603,7 +2606,6 @@ def assemble_episode(
             closure,
             affects=affects,
             closure_ref=closure_ref,
-            accept_recorded_admission=accept_recorded_admission,
             live=live,
         )
         if problem:
@@ -2737,10 +2739,10 @@ def assemble_episode(
     if cited_closure is not None:
         document["affected_closure"] = cited_closure
     document["episode_digest"] = bound_digest(document, "episode_digest")
-    findings = schema_findings(document, schema, "episode")
-    if findings:
+    check = strategic_plan.check_episode(document, schema)
+    if check["findings"] or check["episode_digest_binding"] != strategic_plan.VERIFIED:
         reasons.append("EPISODE_SCHEMA_INVALID")
-        return refused("REJECTED", findings=findings)
+        return refused("REJECTED", findings=check["findings"])
     gaps = [
         f"{key}: strategic_planning_episode_schema has no field for it; carried as "
         "workspace.assumptions"
@@ -2759,6 +2761,11 @@ def assemble_episode(
             if proposes
             else None
         ),
+        "memory_record": (
+            "to store it, pass the episode document to `python -m ops.memory.plan_write episode "
+            "--file`, which prints the memory.write_agent arguments; nothing was written here"
+        ),
+        **plan_reading(revision),
         "writes": "none",
         "authority_effect": "none",
         "trigger_sources_accepted": len(accepted),
@@ -2774,22 +2781,6 @@ def _read(path: Path) -> Any:
     except RecursionError as exc:
         # A document nested too deeply to decode is unreadable, not a crash.
         raise ValueError("document nested too deeply") from exc
-
-
-def _mode_contract() -> dict[str, Any] | None:
-    """The planner mode contract the admission verifier reads its retrieval key from."""
-    import yaml  # noqa: PLC0415 - only a --revision needs it
-
-    try:
-        contract = yaml.safe_load(MODE_PATH.read_text(encoding="utf-8"))
-    except (OSError, yaml.YAMLError):
-        return None
-    return contract if isinstance(contract, dict) else None
-
-
-def _cli_revision(path: Path | None) -> _Retrieval | RevisionRefused | None:
-    """``--revision`` always goes through the seam; no verdict is ever read from the file."""
-    return _verified_revision(path, _mode_contract()) if path is not None else None
 
 
 def _source(path: Path) -> tuple[str, Any]:
@@ -2816,6 +2807,7 @@ def _live(args: argparse.Namespace) -> LiveFetchers:
 
 
 def main(argv: list[str] | None = None) -> int:
+    bundle_help = f"the Memory read of the Plan ({strategic_plan.READ_SCHEMA}), verified here"
     parser = argparse.ArgumentParser(prog="strategic_reconcile.py")
     sub = parser.add_subparsers(dest="command", required=True)
     trig = sub.add_parser("trigger", help="one merged PR -> one trigger_sources item")
@@ -2832,7 +2824,7 @@ def main(argv: list[str] | None = None) -> int:
     evid.add_argument("--live", action="store_true", help="fetch from the publishers")
     evid.add_argument("--cc-window", action="append", default=[], choices=[*CC_STALE_AFTER])
     clos = sub.add_parser("closure", help="affected strategic closure of one verified revision")
-    clos.add_argument("--revision", type=Path, required=True)
+    clos.add_argument("--bundle", type=Path, required=True, help=bundle_help)
     clos.add_argument("--evidence", type=Path, default=None, help="a bundle file: claims only")
     clos.add_argument("--live", action="store_true", help="build the evidence in-process")
     clos.add_argument("--trigger", type=Path, action="append", default=[])
@@ -2841,18 +2833,15 @@ def main(argv: list[str] | None = None) -> int:
     clos.add_argument("--trigger-ref", action="append", default=[])
     clos.add_argument("--closure-ref", default=None)
     clos.add_argument("--satisfied-at", required=True, choices=RUNGS)
-    clos.add_argument("--accept-recorded-admission", action="store_true")
     clas = sub.add_parser("classify", help="ADVANCE / PARK / ESCALATE for one proposed item")
     clas.add_argument("--file", type=Path, required=True)
-    clas.add_argument("--revision", type=Path, default=None)
-    clas.add_argument("--accept-recorded-admission", action="store_true")
+    clas.add_argument("--bundle", type=Path, default=None, help=bundle_help)
     epi = sub.add_parser("episode", help="assemble a planning episode (refuses per input)")
     epi.add_argument("--trigger", type=Path, action="append", default=[])
-    epi.add_argument("--revision", type=Path, default=None)
+    epi.add_argument("--bundle", type=Path, default=None, help=bundle_help)
     epi.add_argument("--reasoning", type=Path, default=None)
     epi.add_argument("--workspace", type=Path, default=None, help="holds the consume receipt")
     epi.add_argument("--meta-view-ref", default=None, help="which consumed view")
-    epi.add_argument("--accept-recorded-admission", action="store_true")
     epi.add_argument("--evidence", type=Path, default=None)
     epi.add_argument("--state", type=Path, default=None)
     epi.add_argument("--closure", type=Path, default=None, help="cross-checked, never trusted")
@@ -2891,7 +2880,7 @@ def main(argv: list[str] | None = None) -> int:
                     "--trigger files (fetched in-process), not both and not neither"
                 )
             result = derive_closure(
-                _cli_revision(args.revision),
+                _verified_revision(args.bundle, MODE_PATH),
                 evidence_bundle(
                     triggers=[_source(path) for path in args.trigger], intel=False, live=_live(args)
                 )
@@ -2901,7 +2890,6 @@ def main(argv: list[str] | None = None) -> int:
                 trigger_refs=args.trigger_ref,
                 closure_ref=args.closure_ref,
                 satisfied_at=args.satisfied_at,
-                accept_recorded_admission=args.accept_recorded_admission,
             )
             print(json.dumps(result, indent=2, sort_keys=True, ensure_ascii=False))
             return {"DERIVED": 0, "DERIVED_DIGEST_UNBOUND": 3}.get(result["status"], 1)
@@ -2909,13 +2897,12 @@ def main(argv: list[str] | None = None) -> int:
             verdict = classify(
                 _read(args.file),
                 load_scope_discipline(),
-                _cli_revision(args.revision),
-                accept_recorded_admission=args.accept_recorded_admission,
+                _verified_revision(args.bundle, MODE_PATH),
             )
             print(json.dumps(verdict, indent=2, sort_keys=True, ensure_ascii=False))
             return 0 if verdict["status"] == "CLASSIFIED" else 1
         result = assemble_episode(
-            revision=_cli_revision(args.revision),
+            revision=_verified_revision(args.bundle, MODE_PATH),
             triggers=[_read(path) for path in args.trigger],
             reasoning=optional(args.reasoning),
             workspace=args.workspace,
@@ -2926,7 +2913,6 @@ def main(argv: list[str] | None = None) -> int:
             affects=_affects(args.affects),
             closure_ref=args.closure_ref,
             inaugural=optional(args.inaugural),
-            accept_recorded_admission=args.accept_recorded_admission,
             live=_live(args) if args.live else None,
         )
     except Refused as exc:
