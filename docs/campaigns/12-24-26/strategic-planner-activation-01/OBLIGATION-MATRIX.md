@@ -217,8 +217,8 @@ are unchanged. A row citing a pull request is in effect on `main` only once that
 is merged.
 
 **Slices.** PR-1 is #2341 (merged, `2058716`). PR-B is #2345 (merged, `a94894b`). PR-2 is #2349 (merged, `e97a921`).
-PR-3 is #2347 (merged, `78fe5fc`). PR-4 is #2348. PR-F is `Quantum-L9/.github#457`. The commissioning pack is
-`Quantum-L9/l9-wip#55` (private; see `COMMISSIONING-PACK-POINTER.md`).
+PR-3 is #2347 (merged, `78fe5fc`). PR-4 is #2348 (merged, `fbd63d2`). PR-F is `Quantum-L9/.github#457`. The commissioning pack is
+`Quantum-L9/l9-wip#55` (merged, private; see `COMMISSIONING-PACK-POINTER.md`).
 
 **Words used here.** `implemented`: code and owning tests exist. `fail-closed`: implemented, and
 refuses on the projection bound today until the named Foundation rule is admitted and rebound.
@@ -230,7 +230,7 @@ refuses on the projection bound today until the named Foundation rule is admitte
 |---|---|
 | F-1, F-2, F-3 | Proposed as one candidate, v3.68.0, in `Quantum-L9/.github#457`. Green; held behind the releases ahead of it. Not admitted. |
 | F-4 | Implemented in #2349 as the operator's typed line (`admit strategic plan <plan_ref> candidate <sha256> graph <sha256>`, whole prompt, planner mode ACTIVE). Residual trust is stated in ADR-0064. |
-| F-5 | Candidate prepared in `Quantum-L9/l9-wip#55`. Not admitted; `admit` refuses until F-1 and F-2 are admitted. |
+| F-5 | Candidate prepared in `Quantum-L9/l9-wip#55` (merged; filing it admits nothing). Not admitted; `admit` refuses until F-1 and F-2 are admitted. |
 | F-6 (new) | Nothing admitted says what `strategic_authority_ref` resolves to. `admit` refuses with `STRATEGIC_AUTHORITY_REF_UNRESOLVED`. Owner: Foundation. Not in #457. |
 | E-1 | Cleared on 2026-12-24: the State signing key binds, and a live `state.get` through Gate returned this session's record at revision 7. |
 | E-2 | Still failing (HTTP 502 on reconnect). Whether a Plan exists in Memory is UNKNOWN. Owner: Memory connector. |
