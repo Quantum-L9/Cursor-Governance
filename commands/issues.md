@@ -46,7 +46,9 @@ Cursor: this command or the skill name; both load the same SSOT pack.
    next action is close or patch.
 5. Land each fix on the matching open PR by exact same-repo issue identity,
    else a new PR against `origin/main`. Stack only when this fix depends on an
-   unmerged parent (`PR_REMEDIATE=0 make pr`).
+   unmerged parent. Publish with the command `scripts/pr_landing.py` prints for
+   this session's registered role: `PR_REMEDIATE=1 make pr` for a CTO swarm
+   child, `PR_REMEDIATE=0 make pr` otherwise.
 6. Close resolved issues **in the same turn**
    (`scripts/close_resolved_issue.py`). An already-fixed issue closes when a
    merged PR or default-branch commit names that issue and current-code
@@ -55,14 +57,15 @@ Cursor: this command or the skill name; both load the same SSOT pack.
    with qualifying evidence must not stay OPEN. A Converge mutation run with
    automatable `exists` issues and no close, commit, or landed PR is
    incomplete.
-7. HUMAN/ARCHITECTURE leftover → recommended-A multiple-choice, then resume.
-   HUMAN/EXTERNAL/CI_PIPELINE leftovers stay open and reported.
-8. Invoke `/l9-pr-remediation` for PRs this run created:
+7. HUMAN/ARCHITECTURE/EXTERNAL leftover → record the blocker, its owner and the
+   unblocking action in the run receipt, and go on with every other issue. Never
+   prompt or wait. HUMAN/EXTERNAL/CI_PIPELINE leftovers stay open and reported.
+8. Hand the PRs this run created and any workflow defect to
+   `/l9-pr-remediation`: run the gate, then the `next` command it prints:
 
 ```bash
 python3 skills/l9-issue-remediation/scripts/open_issues_gate.py \
-  --intent converge --issues issues.json --created-prs {n} \
-  --corrective-prs corrective-prs.json
+  --intent converge --issues converge-actions.json --pr {url}
 ```
 
 Do not wait for every HUMAN/EXTERNAL/CI_PIPELINE issue to close. Report those

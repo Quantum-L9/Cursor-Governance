@@ -6,8 +6,8 @@ role: issue_verify
 tags: [issues, verify, recreate, phantom, diagnose-first]
 owner: igor_beylin
 status: active
-version: 1.2.0
-updated: 2026-12-12
+version: 1.3.0
+updated: 2026-12-24
 /L9_META -->
 
 # Issue verify (before any remediator trust)
@@ -78,6 +78,12 @@ Do not mass-close HUMAN/EXTERNAL: those still need
 issue-bound proof.
 
 ## Bound verification
+
+Fill the file `converge_run.py --template verification` writes: one record per
+issue to verify, and one per counted finding of a nightly tracker
+(`{tracker id}/{alert id}`). Its shape is `schemas/verification.schema.json`; an
+unknown or misspelled key is refused as `INVALID_VERIFICATION`. A record left at
+`unverified` counts as no record.
 
 A usable verification record names the issue, carries `tip_sha` or
 `default_branch_sha` equal to the inspected default-branch tip, carries a

@@ -119,3 +119,36 @@ A second audit, of the repaired head (`f973fd85`), found three more, also repair
   file, so this is a second false positive, in Markdown.
 
 Regression tests: `tests/ops/scripts/test_skill_compiler_unfinished_markers.py`.
+
+## Cycle 1: l9-ci-debt-resolver (2026-12-24)
+
+The first repository run, by lane OIC-C1. The values were measured by the coordinator at the end of
+the run, before the pull request merged, and are copied from the repair brief.
+
+| Field | Value |
+|---|---|
+| Skill revision | 1.8.0 |
+| Repository | l9-ci-debt-resolver |
+| Issues | 3 |
+| Dispositions | #129 fix published on PR #134; #110 and #84 standing trackers |
+| Issues closed | 0 |
+| Wrong dispositions | 0 |
+| CTO interventions | 0 |
+| Human interventions | 0 |
+| Wall time | 15 min 51 s |
+| Tool calls | 58 (Bash 42) |
+| Skill script runs | 14 |
+| Script sources read to learn input shapes | 7 |
+| Decisions the skill could have computed | 7 |
+| Hook denials | 2 |
+| Cost | 4.50 USD |
+
+After the measurement, #134 merged as `cacccb64` and #129 closed.
+
+### Repaired
+
+Fifteen findings, including OIC-4 (item 1) and OIC-5 (item 3), in `l9-issue-remediation` 1.9.0
+(ledger item L-2). Evidence: [`cycle-1-debrief.md`](cycle-1-debrief.md). Reproductions and changes:
+[`docs/specs/OIC-R1-skill-repair.md`](../../../specs/OIC-R1-skill-repair.md).
+
+Regression tests: `tests/skills/l9_issue_remediation/test_cycle1_findings.py`.

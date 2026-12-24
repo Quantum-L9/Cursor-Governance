@@ -1,5 +1,5 @@
 {
-  "generation_id": "dc7a40564de5a38d4beca4d00df6183e686ddb207a10d40dc80d4f3c67a5c528",
+  "generation_id": "f82998c8e5a093e6a9eae8fabadfdbd62fed336dd89111d9264e4ba6af0e2f08",
   "generator": "ops/scripts/build_claude_skill_registry.py",
   "regenerate": "make claude-skill-registry",
   "routing": {
@@ -1402,14 +1402,14 @@
     },
     {
       "composition_role": "general",
-      "description": "remediator for open github issues across all non-archived quantum-l9 repos \u2014 verify each issue is real before trusting it, drain clusters until a human architecture blocker, ask a recommended multiple-choice (A first), then resume. close phantoms; land real fixes on a matching or stacked pr. use when the user runs /issues or /l9-issue-remediation, or asks to fix, remediate, unblock, or converge open issues.",
+      "description": "remediator for open github issues across all non-archived quantum-l9 repos \u2014 verify each issue is real before trusting it, drain every cluster, record a human blocker with its owner and unblocking action, and keep going. close phantoms; land real fixes on a matching or stacked pr. use when the user runs /issues or /l9-issue-remediation, or asks to fix, remediate, unblock, or converge open issues.",
       "disable_model_invocation": true,
       "invocation": "explicit_only",
       "name": "l9-issue-remediation",
       "path": "skills/l9-issue-remediation",
-      "reason": "/issues and /l9-issue-remediation are remediator Converge on pack 1.8.0 (verify-before-trust, bind verification to tip SHA and observed facts, derive architecture holds and contract holds from evidence, split independent defects into finding units, classify after verification, fetch linked issues, cluster only a shared defect, run converge_run.py, drain all clusters at max autonomy, recommended-A human blockers, land on matching PRs or origin/main, close verified already-fixed issues when named evidence and observed current-code confirmation show the defect is gone, chain /l9-pr-remediation for PRs this run created while HUMAN/EXTERNAL/CI_PIPELINE leftovers stay reported). /issues diagnose remains hint-routeable auditor. High blast radius, explicit only.",
+      "reason": "/issues and /l9-issue-remediation are remediator Converge on pack 1.9.0 (verify-before-trust, bind verification to tip SHA and observed facts, derive architecture holds and contract holds from evidence, split independent defects into finding units, classify after verification, fetch linked issues, cluster only a shared defect, run converge_run.py, drain all clusters at max autonomy, record human blockers with owner and unblocking action without waiting, land on matching PRs or origin/main, close verified already-fixed issues when named evidence and observed current-code confirmation show the defect is gone, settle issues after their PR merges, hand PRs this run created and verified workflow defects to /l9-pr-remediation while HUMAN/EXTERNAL/CI_PIPELINE leftovers stay reported). /issues diagnose remains hint-routeable auditor. High blast radius, explicit only.",
       "skill_md": "skills/l9-issue-remediation/SKILL.md",
-      "skill_sha256": "8a1de5b1b5f830b78862b497c72a363e8206151afdd1d3dbfde96608a3665cb8",
+      "skill_sha256": "7f9aabfa68c3c86ea224272a670800dffd386826ed65a954a507e595ffb8af47",
       "user_invocable": true,
       "when_to_use": ""
     },
@@ -1565,7 +1565,7 @@
       "path": "skills/l9-pr-remediation",
       "reason": "Diagnose remains hint-routeable. Invoking /l9-pr-remediation Converge remediates all open PRs via make precommit-repo then git push, subscribes/owns them through required checks, then merges oldest-first and stack-safe (squash only when unstacked) \u2014 each PR only under human authorization bound to its exact head; the operator typing /l9-pr-remediation is that authorization for the repo's open PRs (CANONICAL_LAW \u00a76.2.15), an agent's own Skill call never is. The board verdict (merge/fix/wait/leftover) comes from ops/autonomy/pr_board.py on required-check identity, never from an ownership class or a bare check conclusion; leftover requires a declaration. Above-paygrade HUMAN / unfixable required CI / ENVIRONMENT after best-effort opens a GitHub issue and launches l9-issue-remediation via cursor-subagents; do not ask the human to unblock. Mission is open_prs=0. Do not hand the watch back to the human. make pr is not the remediator publish path. Campaigns/make pr stay no-merge. Force-push and admin-merge stay forbidden.",
       "skill_md": "skills/l9-pr-remediation/SKILL.md",
-      "skill_sha256": "f209ae3e8f48a5bff3de31f8c0a8d0d684f752064b6ce70c4973d9c811777aff",
+      "skill_sha256": "1eb1c7bc170021c90c7eb0f79627b74aa9ad239bd9b544082951d57227900794",
       "user_invocable": true,
       "when_to_use": ""
     },
@@ -1805,6 +1805,6 @@
     }
   ],
   "source": "skills/AUTONOMY_MANIFEST.yaml",
-  "source_manifest_sha256": "9dc2811da9583e0b59de65208d40b547ba46d4e3ca612a2063d7d7fde0c360ec",
-  "source_skill_corpus_sha256": "c4a3417ef6852593c19a7457a46cfe19e78a96e1a5de2ddd3632d918a2579ed3"
+  "source_manifest_sha256": "416911f40aeda43399b70fb910e83d5047ae404409bec5d008f69cc7199e49cf",
+  "source_skill_corpus_sha256": "7de621c16fa4d49bd6783a58aca87293f9644a337a4e02c3cfec8e0f6daef744"
 }

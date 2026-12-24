@@ -6,8 +6,8 @@ role: convergence_loop
 tags: [issues, converge, open_issues, pr-remediation]
 owner: igor_beylin
 status: active
-version: 1.2.0
-updated: 2026-12-12
+version: 1.3.0
+updated: 2026-12-24
 /L9_META -->
 
 # Convergence Loop
@@ -44,22 +44,24 @@ open and reported. See [handoff-to-pr-remediation.md](handoff-to-pr-remediation.
 | automatable clusters remain | Next cluster / next cycle |
 | automatable `exists` issues with no close, commit, or landed PR | `INCOMPLETE_CONVERGE`; do not finish as a report |
 | automatable already-fixed issue whose next action is close and that was not closed | `INCOMPLETE_CONVERGE`; do not finish as a report |
-| only HUMAN / ARCHITECTURE / EXTERNAL / CI_PIPELINE remain | Present [human-blocker-mcq.md](human-blocker-mcq.md) (**A** = recommended). Report leftovers. Resume the queue after the answer. |
-| partial or errored inventory | Do not chain; do not report CLEAN |
+| only HUMAN / ARCHITECTURE / EXTERNAL / CI_PIPELINE remain | Each is BLOCKED in the receipt with its blocker, owner and unblocking action ([human-blocker-mcq.md](human-blocker-mcq.md)). The run is finished; it does not wait. |
+| a verified workflow defect (`handoff_pr_remediation`) | Hand it off and pass the receipt back; `handoff_not_accepted` until `l9-pr-remediation` answers ACCEPTED |
+| a pull request of this run merged | `post_merge.py --merged-pr {url} --apply` |
+| a resolved verdict without its evidence flags | `UNVERIFIED`: finish the verification record; `INCOMPLETE_CONVERGE` |
+| partial or errored inventory | `INCOMPLETE_CONVERGE` (`inventory_incomplete`); do not chain; do not report CLEAN |
+| a tracker states more findings than it lists readably | `INCOMPLETE_CONVERGE` (`findings_unread`); read them where the tracker points |
 | Memory write failed | report failure; verified resolution stays resolved |
 | Cluster cycles == 3 with remaining codebase work | Stop that cluster; continue others |
 
 ```bash
 python3 skills/l9-issue-remediation/scripts/open_issues_gate.py \
-  --intent converge --issues issues.json --created-prs {n} \
-  --corrective-prs corrective-prs.json
+  --intent converge --issues converge-actions.json --pr {url}
 ```
 
-When Converge has published a corrective pull request for a CODEBASE issue,
-write that pull request's identity, state, and covered issue into
-`corrective-prs.json` and pass `--corrective-prs`. The issue stays open
-until the fix lands. Coverage is the pull request identity, not the count
-of pull requests this run created.
+`--pr` reads each pull request this run opened live, once per pull request.
+The issue stays open until the fix lands. Coverage is the pull request
+identity, not the count of pull requests this run created. The gate reads the
+file `converge_run.py` or `issue_ingest.py` wrote, unchanged.
 
 `chain: true` is the allow for `/l9-pr-remediation`. Diagnose never
 evaluates this for the purpose of starting remediator.
@@ -67,7 +69,7 @@ evaluates this for the purpose of starting remediator.
 ## Early stop vs chain
 
 Do not burn cycles on HUMAN product forks, ARCHITECTURE approval, or
-EXTERNAL secret provisioning. Drain every other automatable cluster first.
-Then ask the recommended-A questions. They keep those issues OPEN. Do not
+EXTERNAL secret provisioning. Record the blocker and drain every other
+automatable cluster. Blocked issues stay OPEN. Do not
 close them to force a handoff. Do not idle the invoke waiting on one
 blocker while other clusters can still move.
