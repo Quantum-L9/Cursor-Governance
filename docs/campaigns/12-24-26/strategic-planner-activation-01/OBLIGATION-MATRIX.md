@@ -217,7 +217,7 @@ are unchanged. A row citing a pull request is in effect on `main` only once that
 is merged.
 
 **Slices.** PR-1 is #2341 (merged, `2058716`). PR-B is #2345 (merged, `a94894b`). PR-2 is #2349 (merged, `e97a921`).
-PR-3 is #2347. PR-4 is #2348. PR-F is `Quantum-L9/.github#457`. The commissioning pack is
+PR-3 is #2347 (merged, `78fe5fc`). PR-4 is #2348. PR-F is `Quantum-L9/.github#457`. The commissioning pack is
 `Quantum-L9/l9-wip#55` (private; see `COMMISSIONING-PACK-POINTER.md`).
 
 **Words used here.** `implemented`: code and owning tests exist. `fail-closed`: implemented, and
@@ -296,9 +296,9 @@ refuses on the projection bound today until the named Foundation rule is admitte
 - **Founder:** admit `.github#457` in its place in the release order; decide F-6; decide the
   commissioning questions and type the admit line for the first Plan; judge whether a typed
   line in a session is a strong enough anchor for Strategic Authority (ADR-0064).
-- **This campaign:** the views, the handoff and the reconciler are wired to the in-process
-  verifier inside #2348 and #2347; name the new tools in `commands/planner.md`; rebind
-  `strategic-planning-context` after #457 is admitted; run the live witnesses.
+- **This campaign:** rebind `strategic-planning-context` after #457 is admitted; run the live
+  witnesses. The views, the handoff and the reconciler read the Plan only through the
+  in-process verifier, and `commands/planner.md` names every tool (#2347, #2348).
 - **Memory connector owner:** E-2.
 - **Authority-ceiling vocabulary** for handoffs: a contract decision; none is admitted.
 - **Command Center client owner:** a named snapshot reader; the reconciler uses the generic fetch.
