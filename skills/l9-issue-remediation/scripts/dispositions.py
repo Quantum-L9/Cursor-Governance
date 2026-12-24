@@ -14,6 +14,29 @@ from ownership import CONTRACT_VERSION, apply_verification, finding_row, pipelin
 HANDOFF_SCHEMA = "l9.issue-remediation.pr-handoff/v1"
 RECEIPT_SCHEMA = "l9.issue-remediation.run-receipt/v1"
 BLOCKER_FIELDS = ("name", "owner", "unblock_action")
+#: Every disposition a row can have, and why it holds the run; None when it is settled.
+#: The run status is computed from this table alone (``run_status``).
+STATES: dict[str, str | None] = {
+    "FIXED": None,
+    "FIX_PUBLISHED": None,
+    "FIX_COMMITTED": None,
+    "ALREADY_SATISFIED": None,
+    "DUPLICATE": None,
+    "SUPERSEDED": None,
+    "DISPROVED": None,
+    "LEFT_ALONE": None,
+    "STANDING_TRACKER": None,
+    "AWAITING_PUBLISHER_CLOSE": None,
+    "HANDED_OFF": None,
+    "BLOCKED": None,
+    "UNVERIFIED": "unverified",
+    "FIX_OWED": "fix_owed",
+    "CLOSE_OWED": "close_owed",
+    "HANDOFF_OWED": "handoff_not_accepted",
+    "REOPENED": "reopened_after_merge",
+    "TRACKER_UNREAD": "findings_unread",
+    "BLOCKER_UNNAMED": "blocker_unnamed",
+}
 _CLOSED_AS = {
     "already-fixed": "ALREADY_SATISFIED",
     "duplicate": "DUPLICATE",
@@ -71,13 +94,24 @@ def handoff_items(rows: list[dict]) -> list[dict]:
     return items
 
 
+def _blocker(row: dict) -> dict:
+    """The blocker of a blocked row, and which part of it nobody named."""
+    given = _verification(row).get("blocker") or {}
+    named = {key: str(given.get(key) or "").strip() for key in BLOCKER_FIELDS}
+    holds = row.get("contract_holds") or []
+    named["name"] = named["name"] or str(
+        row.get("architecture_reason") or (holds[0] if holds else "")
+    )
+    return {**named, "missing": [key for key in BLOCKER_FIELDS if not named[key]]}
+
+
 def _disposition(row: dict, done: dict) -> str:
     action = str(row.get("next_action") or "")
     verdict = str(_verification(row).get("verdict") or "")
     if action == "leave_standing":
-        return "STANDING_TRACKER"
+        return "TRACKER_UNREAD" if row.get("unread_findings") else "STANDING_TRACKER"
     if action in BLOCKED_ACTIONS:
-        return "BLOCKED"
+        return "BLOCKER_UNNAMED" if _blocker(row)["missing"] else "BLOCKED"
     if action == "await_publisher":
         return "AWAITING_PUBLISHER_CLOSE"
     if action == HANDOFF:
@@ -86,8 +120,14 @@ def _disposition(row: dict, done: dict) -> str:
         # Only post_merge.py, which read the merged pull request, settles an issue.
         if row["id"] in (done.get("settled") or []):
             return "FIXED"
+        if row["id"] in (done.get("reopened") or []):
+            return "REOPENED"
+        if row["id"] in (done.get("left_alone") or []):
+            return "LEFT_ALONE"
         # A pull request is not a landing: the issue stays open until the merge.
-        return "FIX_PUBLISHED" if done.get("landed_pr") else "FIX_OWED"
+        if done.get("landed_pr"):
+            return "FIX_PUBLISHED"
+        return "FIX_COMMITTED" if done.get("commit") else "FIX_OWED"
     if action == "close":
         # A finding has no issue of its own to close, so its evidence settles it.
         closed = row.get("tracker") or row["id"] in (done.get("closed_issues") or [])
@@ -122,82 +162,91 @@ def _row(row: dict, done: dict) -> dict:
 
 
 def blocked_rows(rows: list[dict]) -> list[dict]:
-    """Every blocked row with its blocker, and which part of the blocker nobody named."""
-    out = []
-    for row in rows:
-        if row.get("next_action") not in BLOCKED_ACTIONS:
-            continue
-        given = _verification(row).get("blocker") or {}
-        named = {key: str(given.get(key) or "").strip() for key in BLOCKER_FIELDS}
-        holds = row.get("contract_holds") or []
-        named["name"] = named["name"] or str(
-            row.get("architecture_reason") or (holds[0] if holds else "")
-        )
-        missing = [key for key in BLOCKER_FIELDS if not named[key]]
-        out.append({"id": row["id"], **named, "missing": missing})
-    return out
-
-
-def _findings_as(findings: list[dict], actions: dict, wanted: set[str]) -> list[str]:
+    """Every blocked row with its blocker."""
     return [
-        row["id"] for row in findings if _disposition(row, actions.get(row["id"]) or {}) in wanted
+        {"id": row["id"], **_blocker(row)}
+        for row in rows
+        if row.get("next_action") in BLOCKED_ACTIONS
     ]
 
 
-def close_gaps(completeness: dict, issues: list[dict], findings: list[dict], actions: dict) -> dict:
-    """Hold a finished verdict back while a finding is unverified or owed, or a blocker unnamed.
+def issue_rows(clusters: list[dict], issues: list[dict]) -> list[dict]:
+    """Every planned issue with its next action and the cluster its actions are keyed by."""
+    by_id = {str(row.get("id") or ""): row for row in issues}
+    return [
+        {
+            **by_id[str(member["id"])],
+            "next_action": member["next_action"],
+            "cluster": str(cluster["id"]),
+        }
+        for cluster in clusters
+        for member in cluster["members"]
+    ]
 
-    ``UNVERIFIED`` is a recorded state, not a finished one: a counted finding nobody
-    verified holds the run exactly as an unverified issue does.
+
+def _done(row: dict, actions: dict) -> dict:
+    """What the run recorded for a row: by finding id, or by the cluster of an issue."""
+    return actions.get(row["id"] if row.get("tracker") else row["cluster"]) or {}
+
+
+def inventory_gap(inventory: dict) -> list[str]:
+    """What the inventory says it could not read; empty when it is whole."""
+    errors = [str(error) for error in inventory.get("errors") or []]
+    if errors:
+        return errors
+    whole = inventory.get("complete", True) is True and not inventory.get("partial")
+    return [] if whole else ["the inventory is marked incomplete"]
+
+
+def run_holds(rows: list[dict], actions: dict, inventory: dict) -> list[dict]:
+    """Everything that keeps the run open: a gap in the inventory, and each unsettled row."""
+    holds = [
+        {"id": "inventory", "reason": "inventory_incomplete", "detail": gap}
+        for gap in inventory_gap(inventory)
+    ]
+    for row in sorted(rows, key=lambda row: str(row["id"])):
+        state = _disposition(row, _done(row, actions))
+        reason = STATES[state]
+        if reason:
+            unread = row.get("unread_findings") if state == "TRACKER_UNREAD" else 0
+            detail = f"{unread} counted findings are not listed readably" if unread else state
+            holds.append({"id": row["id"], "reason": reason, "detail": detail})
+    return holds
+
+
+def run_status(rows: list[dict], actions: dict, inventory: dict, *, preview: bool) -> dict:
+    """The run's status, computed from the rows the receipt shows and from nothing else.
+
+    COMPLETE needs a whole inventory and every row, issue or counted finding, in a
+    settled state of ``STATES``.
     """
-    if completeness.get("status") != "COMPLETE":
-        return completeness
-    owed = [
-        issue_id
-        for issue_id in _findings_as(findings, actions, {"FIX_OWED", "HANDOFF_OWED"})
-        if not (actions.get(issue_id) or {}).get("commit")
-    ]
-    unnamed = [row["id"] for row in blocked_rows([*issues, *findings]) if row["missing"]]
-    for reason, outstanding in (
-        ("unverified", _findings_as(findings, actions, {"UNVERIFIED"})),
-        ("finding_owed", owed),
-        ("blocker_unnamed", unnamed),
-    ):
-        if outstanding:
-            return {
-                "complete": False,
-                "status": "INCOMPLETE_CONVERGE",
-                "reason": reason,
-                "outstanding": outstanding,
-                "exit_code": 2,
-            }
-    return completeness
+    if preview:
+        return {"complete": True, "status": "REPORT_ALLOWED", "exit_code": 0}
+    holds = run_holds(rows, actions, inventory)
+    if holds:
+        return {
+            "complete": False,
+            "status": "INCOMPLETE_CONVERGE",
+            "reason": holds[0]["reason"],
+            "outstanding": [hold["id"] for hold in holds],
+            "exit_code": 2,
+        }
+    return {"complete": True, "status": "COMPLETE", "exit_code": 0}
 
 
 def build_receipt(plan: dict, actions: dict, *, memory: str, friction: list[dict]) -> dict:
     """The run receipt: one disposition per open issue and per counted finding."""
-    cluster_of = {
-        str(member["id"]): str(cluster["id"])
-        for cluster in plan["clusters"]
-        for member in cluster["members"]
-    }
-    next_of = {
-        str(member["id"]): member["next_action"]
-        for cluster in plan["clusters"]
-        for member in cluster["members"]
-    }
-    rows = [
-        {**row, "next_action": next_of[row["id"]]} for row in plan["issues"] if row["id"] in next_of
-    ]
+    rows = issue_rows(plan["clusters"], plan["issues"])
     findings = plan["findings"]
     return {
         "schema": RECEIPT_SCHEMA,
         "pack_version": CONTRACT_VERSION,
         "generated_at": datetime.now(UTC).isoformat(),
         "status": plan["completeness"]["status"],
-        "dispositions": [_row(row, actions.get(cluster_of[row["id"]]) or {}) for row in rows],
-        "findings": [_row(row, actions.get(row["id"]) or {}) for row in findings],
+        "dispositions": [_row(row, _done(row, actions)) for row in rows],
+        "findings": [_row(row, _done(row, actions)) for row in findings],
         "blocked": blocked_rows([*rows, *findings]),
+        "holds": run_holds([*rows, *findings], actions, plan),
         "unreadable_links": {
             row["id"]: row["unreadable_links"] for row in rows if row.get("unreadable_links")
         },

@@ -162,10 +162,12 @@ def observe_merged_pr(merged_pr: str, issue_id: str) -> dict:
     return {
         "merged": merged,
         "text": text,
+        "parts": parts,
         "names": evidence_names_issue(text, issue_id, observed_repo=repo),
         "addresses": evidence_addresses_issue(text, issue_id, observed_repo=repo),
         "repo": repo,
         "merge_commit_sha": str(payload.get("merge_commit_sha") or ""),
+        "merged_at": str(payload.get("merged_at") or ""),
     }
 
 

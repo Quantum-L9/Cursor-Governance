@@ -107,7 +107,9 @@ def test_a_tracker_owes_nothing_but_its_counted_findings_do() -> None:
 def test_an_unverified_defect_beside_trackers_is_still_outstanding() -> None:
     plan = converge_run.run_converge(_ingest(REGISTRY, NIGHTLY, DEFECT), {})
     assert plan["completeness"]["status"] == "INCOMPLETE_CONVERGE"
-    assert plan["completeness"]["outstanding"] == [f"{REPO_NAME}#129"]
+    # The tracker's own unverified finding holds the run beside the issue [OIC-S7].
+    held = [f"{REPO_NAME}#110/11", f"{REPO_NAME}#129"]
+    assert plan["completeness"]["outstanding"] == held
 
 
 def test_run_marks_trackers_from_an_older_inventory() -> None:

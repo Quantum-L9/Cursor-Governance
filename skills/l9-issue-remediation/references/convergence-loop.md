@@ -47,7 +47,9 @@ open and reported. See [handoff-to-pr-remediation.md](handoff-to-pr-remediation.
 | only HUMAN / ARCHITECTURE / EXTERNAL / CI_PIPELINE remain | Each is BLOCKED in the receipt with its blocker, owner and unblocking action ([human-blocker-mcq.md](human-blocker-mcq.md)). The run is finished; it does not wait. |
 | a verified workflow defect (`handoff_pr_remediation`) | Hand it off and pass the receipt back; `handoff_not_accepted` until `l9-pr-remediation` answers ACCEPTED |
 | a pull request of this run merged | `post_merge.py --merged-pr {url} --apply` |
-| partial or errored inventory | Do not chain; do not report CLEAN |
+| a resolved verdict without its evidence flags | `UNVERIFIED`: finish the verification record; `INCOMPLETE_CONVERGE` |
+| partial or errored inventory | `INCOMPLETE_CONVERGE` (`inventory_incomplete`); do not chain; do not report CLEAN |
+| a tracker states more findings than it lists readably | `INCOMPLETE_CONVERGE` (`findings_unread`); read them where the tracker points |
 | Memory write failed | report failure; verified resolution stays resolved |
 | Cluster cycles == 3 with remaining codebase work | Stop that cluster; continue others |
 

@@ -7,7 +7,7 @@
     "type": "object",
     "additionalProperties": false,
     "properties": {
-      "commit": { "type": "string" },
+      "commit": { "type": "string", "pattern": "^([0-9a-f]{7,40})?$" },
       "landed_pr": { "type": "string" },
       "closed_issues": { "type": "array", "items": { "type": "string", "minLength": 1 } }
     }

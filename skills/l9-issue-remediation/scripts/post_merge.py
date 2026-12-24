@@ -2,10 +2,12 @@
 """After a merge: confirm the fix at the default-branch tip and settle each issue.
 
 ``FIX_PUBLISHED`` ends here. Only an issue the merged pull request names with a closing
-keyword is a candidate; ``Refs`` never closes anything. The fix is confirmed when the merge
-commit is on the default branch and every file the pull request changed still has its merged
-content at the tip. A file changed since the merge proves nothing either way, so that issue
-needs a ``--confirmation`` record read from the code.
+keyword is a candidate; ``Refs`` never closes anything, and neither does a keyword in
+code, an HTML comment or a quote. The fix is confirmed when the merge commit is on the
+default branch and every file the pull request changed still has its merged content at the
+tip. A file changed since the merge proves nothing either way, so that issue needs a
+``--confirmation`` record read from the code. A pull request that names no issue is
+``NAMES_NO_ISSUE`` with exit 2, never an empty success.
 
 Without ``--apply`` nothing is written. Each issue ends as one state:
 
@@ -13,6 +15,8 @@ Without ``--apply`` nothing is written. Each issue ends as one state:
 - ``CLOSED_AT_MERGE``: GitHub closed it at merge; the evidence comment is added
 - ``WOULD_CLOSE``: confirmed, preview only
 - ``AWAITING_PUBLISHER_CLOSE``: bot-managed; its publisher closes it
+- ``LEFT_ALONE``: closed as not planned or duplicate, or reopened after the merge;
+  neither commented on nor closed, whatever a confirmation says
 - ``LEFT_OPEN``: only referenced, so not read and not touched
 - ``NOT_CLOSED``: with the reason; a standing tracker or a pull request always ends here
 
@@ -44,21 +48,34 @@ from pack_io import (  # noqa: E402
 )
 
 _NAMES_ISSUE = re.compile(
-    r"(?i)\b(fix(?:e[sd])?|close[sd]?|resolve[sd]?|refs)\s+"
+    r"(?i)\b(fix(?:e[sd])?|close[sd]?|resolve[sd]?|refs):?[ \t]+"
     r"(?:https://github\.com/([\w.-]+/[\w.-]+)/issues/|([\w.-]+/[\w.-]+)?#)(\d+)"
 )
-
+# What GitHub does not act on: a code fence, an HTML comment, a code span, a quoted line.
+# One alternation, so whichever opens first swallows the others up to its own end.
+_NOT_PROSE = re.compile(
+    r"^ {0,3}(`{3,}|~{3,})[^`\n]*(?:\n(?!^ {0,3}\1[`~]*[ \t]*$)[^\n]*)*(?:\n[^\n]*)?"
+    r"|<!--.*?(?:-->|\Z)"
+    r"|(?<!`)(`+)(?!`)(?:(?!\n[ \t]*\n).)+?(?<!`)\2(?!`)"
+    r"|^ {0,3}>[^\n]*",
+    re.MULTILINE | re.DOTALL,
+)
 
 RESULT_SCHEMA = "l9.issue-remediation.post-merge/v1"
 
 
-def named_issues(text: str, repo: str) -> tuple[list[str], list[str]]:
-    """Issues the pull request closes, and those it only references, as ``owner/repo#n``."""
+def named_issues(parts: list[str], repo: str) -> tuple[list[str], list[str]]:
+    """Issues the pull request closes, and those it only references, as ``owner/repo#n``.
+
+    ``parts`` are its title, body and commit messages, each read on its own. The title
+    counts because it becomes the message of the merge commit.
+    """
     closing: dict[str, None] = {}
     referenced: dict[str, None] = {}
-    for keyword, url, slug, number in _NAMES_ISSUE.findall(text):
-        group = referenced if keyword.lower() == "refs" else closing
-        group[f"{url or slug or repo}#{number}"] = None
+    for part in parts:
+        for keyword, url, slug, number in _NAMES_ISSUE.findall(_NOT_PROSE.sub("|", part)):
+            group = referenced if keyword.lower() == "refs" else closing
+            group[f"{url or slug or repo}#{number}"] = None
     return list(closing), [issue_id for issue_id in referenced if issue_id not in closing]
 
 
@@ -102,16 +119,35 @@ def confirm_at_tip(repo: str, number: str, merge_sha: str, tip: str) -> dict:
     }
 
 
+def reopened_after(repo: str, number: str, merged_at: str) -> bool:
+    """Whether the issue was last reopened after the merge; unknown counts as after."""
+    times = [
+        str(event.get("created_at") or "")
+        for event in gh_pages(f"repos/{repo}/issues/{number}/events")
+        if event.get("event") == "reopened"
+    ]
+    return not all(times) or max(times, default="~") > merged_at
+
+
 def settle(issue_id: str, pr: dict, given: dict, *, apply: bool) -> dict:
     """Settle one named issue. Raises SystemExit with the reason it stays as it is."""
     repo, _, number = issue_id.rpartition("#")
     owner, _, name = repo.partition("/")
+    live = close._reread_issue(owner, name, int(number))
     try:
-        close.refuse_unclosable(issue_id, close._reread_issue(owner, name, int(number)))
+        close.refuse_unclosable(issue_id, live)
     except SystemExit as exc:
         if "BLOCKED: BOT_MANAGED:" in str(exc):
             return {"issue": issue_id, "state": "AWAITING_PUBLISHER_CLOSE"}
         raise
+    why = str(live.get("state_reason") or "")
+    left = ""
+    if str(live["state"]).lower() == "closed" and why in {"not_planned", "duplicate"}:
+        left = f"CLOSED_AS_{why.upper()}"
+    elif why == "reopened" and reopened_after(repo, number, pr["merged_at"]):
+        left = "REOPENED_AFTER_MERGE"
+    if left:
+        return {"issue": issue_id, "state": "LEFT_ALONE", "reason": left}
     text = close.observe_issue_text(owner, name, int(number))
     if repo.lower() != pr["repo"].lower() and not given:
         raise refuse("FOREIGN_ISSUE", "needs its own --confirmation from its repository")
@@ -179,8 +215,9 @@ def settle_all(pr_url: str, confirmations: dict, *, apply: bool) -> dict:
         "url": f"https://github.com/{repo}/pull/{number}",
         "text": seen["text"],
         "merge_commit_sha": seen["merge_commit_sha"],
+        "merged_at": seen["merged_at"],
     }
-    closing, referenced = named_issues(seen["text"], repo)
+    closing, referenced = named_issues(seen["parts"], repo)
     rows = [{"issue": issue_id, "state": "LEFT_OPEN"} for issue_id in referenced]
     for issue_id in closing:
         try:
@@ -189,6 +226,7 @@ def settle_all(pr_url: str, confirmations: dict, *, apply: bool) -> dict:
             rows.append({"issue": issue_id, "state": "NOT_CLOSED", "reason": str(exc)})
     return {
         "schema": RESULT_SCHEMA,
+        "outcome": "SETTLED" if rows else "NAMES_NO_ISSUE",
         "merged_pr": pr["url"],
         "merge_commit": pr["merge_commit_sha"],
         "issues": rows,
@@ -214,7 +252,8 @@ def main() -> int:
     )
     dest = write_json(output_path(args.output, "post-merge.json"), result)
     print(json.dumps({**result, "output": str(dest)}))
-    return 2 if any(row["state"] == "NOT_CLOSED" for row in result["issues"]) else 0
+    unsettled = any(row["state"] == "NOT_CLOSED" for row in result["issues"])
+    return 2 if unsettled or result["outcome"] == "NAMES_NO_ISSUE" else 0
 
 
 if __name__ == "__main__":

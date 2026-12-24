@@ -27,6 +27,7 @@ TIP = "a" * 40
 MERGE = "b" * 40
 HEAD = "c" * 40
 KEY = "ab" * 32
+TRACKERS = Path(__file__).parent / "fixtures" / "nightly_trackers.json"
 MARKER = f"<!-- l9-remediation-item/v1 kind=run key={KEY} -->"
 WORKFLOW = ".github/workflows/feedback.yml"
 PUBLISHER = "l9-nightly-dispatch[bot]"
@@ -62,8 +63,10 @@ else:
     answer = table.get("GET " + path, table.get("GET " + base))
 if answer is None or (isinstance(answer, dict) and "refuse" in answer):
     sys.exit("gh: " + (answer or {{"refuse": "Not Found (HTTP 404) " + path}})["refuse"])
-if isinstance(answer, list) and "page=" in path and "page=1" not in path.split("&")[-1]:
-    answer = []
+if isinstance(answer, list):
+    query = dict(part.split("=", 1) for part in path.partition("?")[2].split("&") if "=" in part)
+    size, page = min(int(query.get("per_page", 30)), 100), int(query.get("page", 1))
+    answer = answer[(page - 1) * size : page * size]
 print(json.dumps(answer))
 """
 
@@ -820,13 +823,16 @@ def _confirmation(number: int) -> dict:
     }
 
 
+MERGED_AT = "2026-12-20T12:00:00Z"
+
+
 def _merged_routes(
     number: int, issue: dict, *, tip_blob: str = "1", text: str = ""
 ) -> dict[str, Any]:
     def tree(blob: str) -> dict:
         return {"truncated": False, "tree": [{"path": "src/a.py", "type": "blob", "sha": blob}]}
 
-    merged = {"state": "closed", "merged_at": "x", "merge_commit_sha": MERGE}
+    merged = {"state": "closed", "merged_at": MERGED_AT, "merge_commit_sha": MERGE}
     pull = _pull(7, text or f"Fixes #{number}", **merged)
     return {
         f"repos/{APP}": {"default_branch": "main"},
@@ -987,6 +993,385 @@ def test_finding_13_no_open_pull_request_is_left_out_silently(run: Run, referenc
         assert item["issues"] == [f"{APP}#110"]
     else:
         assert gate["handoff_refused"] == {"NAMES_NO_ISSUE": [f"{APP}#7"]}
+
+
+# --- second audit: the status never contradicts the receipt beside it ----------------
+
+
+@pytest.mark.parametrize("bot", [False, True], ids=["ordinary", "bot-managed"])
+@pytest.mark.parametrize(
+    "verdict",
+    ["already-fixed", "duplicate", "superseded", "not-reproducible", "does-not-exist"],
+)
+def test_audit_07_a_resolved_verdict_without_evidence_holds_the_run(
+    run: Run, verdict: str, bot: bool
+) -> None:
+    """The verification template with the verdict and the inspection filled in, no more."""
+    text = f"`src/a.py`\n\n{MARKER}" if bot else "`src/a.py` fails"
+    run.ingest(_issue(5, body=text, by=PUBLISHER if bot else "someone"))
+    flags = {"qualifying_evidence": False, "current_code_confirmed": False}
+    receipt = run.converge({f"{APP}#5": _record(verdict=verdict, **flags)}, code=2)
+    assert receipt["status"] == "INCOMPLETE_CONVERGE"
+    assert receipt["dispositions"][0]["disposition"] == "UNVERIFIED"
+    assert run.read("plan.json")["completeness"]["outstanding"] == [f"{APP}#5"]
+
+
+def test_audit_07_the_same_verdict_with_evidence_completes(run: Run) -> None:
+    run.ingest(_issue(5))
+    plan = {f"{APP}#5": _resolved()}
+    run.converge(plan, code=2)
+    cluster = run.read("plan.json")["clusters"][0]["id"]
+    done = run.write("a.json", {cluster: {"closed_issues": [f"{APP}#5"]}})
+    receipt = run.converge(plan, "--actions", done)
+    assert receipt["dispositions"][0]["disposition"] == "ALREADY_SATISFIED"
+
+
+def _audited_tracker(stated: int, *, alerts: int = 0, listed: str = "") -> dict:
+    """A tracker body as l9-ci-core `tools/nightly_sink.py` writes it."""
+    return _issue(
+        77,
+        "Nightly findings (Core central scan)",
+        "<!-- l9-nightly-findings -->\n"
+        f"- All counted tools, open in code scanning: **{alerts}** (previous night 0)\n"
+        f"- pip-audit, known vulnerabilities: **{stated}** in 40 audited packages\n\n"
+        "## pip-audit (full resolved lock)\n\n"
+        f"- Known vulnerabilities: **{stated}** · New: 0 · Fixed: 1 · Waived: 1\n\n"
+        f"### Known vulnerabilities\n\n{listed}\n"
+        "### Fixed since the previous night\n\n- `old==1.0:GHSA-old`\n\n"
+        "### Waived (central finding-waiver ledger)\n\n"
+        "- `held==1.0` [GHSA-held](https://osv.dev/vulnerability/GHSA-held); fixed in: none"
+        " published — waiver `W-1`\n",
+    )
+
+
+VULNERABLE = (
+    "- `aiohttp==3.9.1` [GHSA-aaaa](https://osv.dev/vulnerability/GHSA-aaaa)"
+    " (CVE-2024-1); fixed in: 3.9.2\n"
+)
+
+
+def test_audit_08_a_known_vulnerability_has_a_row(run: Run) -> None:
+    run.ingest(_audited_tracker(1, listed=VULNERABLE))
+    receipt = run.converge({}, code=2)
+    (row,) = receipt["findings"]
+    assert (row["rule"], row["path"]) == ("GHSA-aaaa", "aiohttp==3.9.1")
+    assert row["disposition"] == "UNVERIFIED"
+    assert {hold["reason"] for hold in receipt["holds"]} == {"unverified"}
+    receipt = run.converge({row["id"]: _record("pyproject.toml")}, code=2)
+    assert receipt["findings"][0]["disposition"] == "FIX_OWED"
+
+
+@pytest.mark.parametrize(
+    ("stated", "alerts", "listed", "unread"),
+    [(3, 0, VULNERABLE, 2), (1, 0, "- something new: aiohttp\n", 1), (0, 4, "", 4)],
+    ids=["cut-listing", "unknown-shape", "alerts"],
+)
+def test_audit_08_a_finding_the_tracker_states_but_nobody_read_holds_the_run(
+    run: Run, stated: int, alerts: int, listed: str, unread: int
+) -> None:
+    run.ingest(_audited_tracker(stated, alerts=alerts, listed=listed))
+    records = {f"{APP}#77/GHSA-aaaa@aiohttp==3.9.1": _resolved("pyproject.toml")}
+    receipt = run.converge(records if listed == VULNERABLE else {}, code=2)
+    (hold,) = receipt["holds"]
+    assert (hold["id"], hold["reason"]) == (f"{APP}#77", "findings_unread")
+    assert hold["detail"].startswith(f"{unread} ")
+    assert receipt["dispositions"][0]["disposition"] == "TRACKER_UNREAD"
+
+
+@pytest.mark.parametrize(
+    ("tracker", "alerts", "packages"),
+    [
+        ("Quantum-L9/l9-node-template#77", {"1", "2"}, {"anyio==4.13.0"}),
+        ("Quantum-L9/Gate_SDK#107", {"8", "9"}, {"docutils==0.23"}),
+    ],
+)
+def test_audit_08_live_trackers_are_read_in_full(
+    run: Run, tracker: str, alerts: set[str], packages: set[str]
+) -> None:
+    """Bodies read on 2026-12-24, cut to two lines a listing with the totals to match."""
+    issue = json.loads(TRACKERS.read_text(encoding="utf-8"))[tracker]
+    run.ingest(issue, repo=tracker.split("#")[0])
+    receipt = run.converge({}, code=2)
+    rows = receipt["findings"]
+    assert {row["alert_id"] for row in rows if row["alert_id"]} == alerts
+    assert {row["path"] for row in rows if not row["alert_id"]} == packages
+    assert len(rows) == 4
+    assert receipt["dispositions"][0]["disposition"] == "STANDING_TRACKER"
+    assert {hold["reason"] for hold in receipt["holds"]} == {"unverified"}
+
+
+def test_audit_08_waived_alerts_are_not_counted(run: Run) -> None:
+    waived = "### Waived\n\n- [#9](https://x.invalid/9) `r` (high) in `src/a.py` — waiver `W-2`\n"
+    issue = _audited_tracker(0)
+    run.ingest({**issue, "body": issue["body"] + waived})
+    assert run.converge({})["findings"] == []
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "```\nFixes #5\n```",
+        "````md\n```\nFixes #5\n```\nFixes #5\n````",
+        "~~~\nFixes #5",
+        "Write `Fixes #5` to close it.",
+        "<!-- Name an issue:\nFixes #5 -->",
+        "<!-- ``` -->\n> Fixes #5",
+        "Fixes `x` #5",
+        "#5 is unrelated",
+    ],
+    ids=["fence", "nested", "open-fence", "span", "comment", "quote", "split", "title-join"],
+)
+def test_audit_09_a_keyword_outside_prose_closes_nothing(run: Run, body: str) -> None:
+    routes = _merged_routes(5, _issue(5), text=body)
+    routes[f"repos/{APP}/pulls/7"]["title"] = "A small fix"
+    run.routes(routes)
+    result = run.ok("post_merge.py", *POST_MERGE, "--apply", code=2)
+    assert (result["outcome"], result["issues"]) == ("NAMES_NO_ISSUE", [])
+    assert run.calls("PATCH") == run.calls("POST") == []
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "Fixes: #5",
+        "closes: https://github.com/acme/app/issues/5",
+        "<!-- ``` -->\nFixes #5",
+        "```\nx\n```\nFixes #5",
+        "a ` b\n\nFixes #5 ` c",
+        "``` x ``` and\nFixes #5",
+    ],
+    ids=["colon", "url", "fence-in-comment", "after-fence", "stray-tick", "one-line-span"],
+)
+def test_audit_09_a_keyword_in_prose_is_a_candidate(run: Run, body: str) -> None:
+    run.routes(_merged_routes(5, _issue(5), text=body))
+    (row,) = run.ok("post_merge.py", *POST_MERGE, "--apply")["issues"]
+    assert (row["issue"], row["state"]) == (f"{APP}#5", "CLOSED")
+
+
+@pytest.mark.parametrize("confirmed", [False, True])
+@pytest.mark.parametrize(
+    "events",
+    [[("reopened", "2026-12-21T00:00:00Z")], []],
+    ids=["after-the-merge", "time-unknown"],
+)
+def test_audit_10_an_issue_reopened_after_the_merge_is_left_alone(
+    run: Run, events: list[tuple[str, str]], confirmed: bool
+) -> None:
+    run.ingest(_issue(5))
+    routes = _merged_routes(5, {**_issue(5), "state_reason": "reopened"})
+    rows = [{"event": name, "created_at": at} for name, at in events]
+    routes[f"repos/{APP}/issues/5/events"] = rows
+    run.routes(routes)
+    given = run.write("c.json", {f"{APP}#5": _confirmation(5)} if confirmed else {})
+    argv = (*POST_MERGE, "--apply", "--confirmation", given)
+    (row,) = run.ok("post_merge.py", *argv)["issues"]
+    assert (row["state"], row["reason"]) == ("LEFT_ALONE", "REOPENED_AFTER_MERGE")
+    assert run.calls("PATCH") == run.calls("POST") == []
+    receipt = run.converge({f"{APP}#5": _record()}, "--post-merge", "pm.json", code=2)
+    assert receipt["dispositions"][0]["disposition"] == "REOPENED"
+
+
+def test_audit_10_an_issue_reopened_before_the_merge_is_closed(run: Run) -> None:
+    routes = _merged_routes(5, {**_issue(5), "state_reason": "reopened"})
+    before = {"event": "reopened", "created_at": "2026-12-01T00:00:00Z"}
+    routes[f"repos/{APP}/issues/5/events"] = [before]
+    run.routes(routes)
+    (row,) = run.ok("post_merge.py", *POST_MERGE, "--apply")["issues"]
+    assert row["state"] == "CLOSED"
+
+
+@pytest.mark.parametrize("why", ["not_planned", "duplicate"])
+def test_audit_10_an_issue_closed_for_another_reason_is_not_fixed(run: Run, why: str) -> None:
+    run.ingest(_issue(5))
+    run.routes(_merged_routes(5, {**_issue(5), "state": "closed", "state_reason": why}))
+    (row,) = run.ok("post_merge.py", *POST_MERGE, "--apply")["issues"]
+    assert (row["state"], row["reason"]) == ("LEFT_ALONE", f"CLOSED_AS_{why.upper()}")
+    assert run.calls("POST") == run.calls("PATCH") == []
+    receipt = run.converge({f"{APP}#5": _record()}, "--post-merge", "pm.json")
+    assert receipt["dispositions"][0]["disposition"] == "LEFT_ALONE"
+
+
+@pytest.mark.parametrize(
+    ("inventory", "gap"),
+    [
+        ({"complete": False, "errors": ["listing refused"]}, ["listing refused"]),
+        ({"complete": True, "errors": ["one repository refused"]}, ["one repository refused"]),
+        ({"complete": False, "errors": []}, ["the inventory is marked incomplete"]),
+        ({"complete": True, "partial": True}, ["the inventory is marked incomplete"]),
+    ],
+    ids=["refused", "error-only", "incomplete", "partial"],
+)
+def test_audit_11_a_partial_inventory_is_never_a_finished_run(
+    run: Run, inventory: dict, gap: list[str]
+) -> None:
+    run.write("issues.json", {"issues": [], "issue_count": 0, **inventory})
+    receipt = run.converge({}, code=2)
+    assert receipt["status"] == "INCOMPLETE_CONVERGE"
+    held = [(hold["id"], hold["reason"], hold["detail"]) for hold in receipt["holds"]]
+    assert held == [("inventory", "inventory_incomplete", detail) for detail in gap]
+
+
+def test_audit_11_a_whole_empty_inventory_completes(run: Run) -> None:
+    run.ingest()
+    assert run.converge({})["status"] == "COMPLETE"
+
+
+def test_audit_12_a_recorded_commit_reads_committed_not_owed(run: Run) -> None:
+    run.ingest(_issue(5), _tracker())
+    finding = f"{APP}#110/118"
+    records = {
+        f"{APP}#5": _record(),
+        finding: _record("src/rules.py"),
+        f"{APP}#110/11": _resolved(WORKFLOW),
+    }
+    run.converge(records, code=2)
+    cluster = next(
+        row["id"]
+        for row in run.read("plan.json")["clusters"]
+        if row["members"][0]["id"] == f"{APP}#5"
+    )
+    commit = {"commit": "a" * 40}
+    receipt = run.converge(records, "--actions", run.write("a.json", {cluster: commit}), code=2)
+    assert run.read("plan.json")["completeness"]["outstanding"] == [finding]
+    done = run.write("a.json", {cluster: commit, finding: commit})
+    receipt = run.converge(records, "--actions", done)
+    assert receipt["status"] == "COMPLETE"
+    rows = _by_id([*receipt["dispositions"], *receipt["findings"]])
+    assert rows[f"{APP}#5"]["disposition"] == rows[finding]["disposition"] == "FIX_COMMITTED"
+
+
+def test_audit_12_a_commit_is_a_commit_id(run: Run) -> None:
+    run.ingest(_issue(5))
+    run.write("verification.json", {f"{APP}#5": _record()})
+    claimed = run.write("a.json", {"cluster-x": {"commit": "done"}})
+    done = run("converge_run.py", *PLAN, "--actions", claimed)
+    assert "BLOCKED: INVALID_ACTIONS:" in done.stderr
+
+
+# One entry per disposition: does it hold the run, and what gives it to an issue and to a
+# counted finding. ``None``: that kind of row cannot be in the state. A scenario is the
+# row's own fields and what the run recorded for it.
+_FIX = {"next_action": "patch"}
+_CLOSE = {"next_action": "close"}
+_NAMED = {"next_action": "ask_human", "verification": {"blocker": BLOCKER}}
+
+
+def _closed_as(verdict: str) -> tuple[Any, Any]:
+    row = {**_CLOSE, "verification": {"verdict": verdict}}
+    return (row, {"closed_issues": ["row"]}), (row, {})
+
+
+STATE_TABLE: dict[str, tuple[bool, Any, Any]] = {
+    "FIXED": (False, (_FIX, {"settled": ["row"]}), (_FIX, {"settled": ["row"]})),
+    "FIX_PUBLISHED": (False, (_FIX, {"landed_pr": "p"}), (_FIX, {"landed_pr": "p"})),
+    "FIX_COMMITTED": (False, (_FIX, {"commit": "c"}), (_FIX, {"commit": "c"})),
+    "ALREADY_SATISFIED": (False, *_closed_as("already-fixed")),
+    "DUPLICATE": (False, *_closed_as("duplicate")),
+    "SUPERSEDED": (False, *_closed_as("superseded")),
+    "DISPROVED": (False, *_closed_as("does-not-exist")),
+    "LEFT_ALONE": (False, (_FIX, {"left_alone": ["row"]}), None),
+    "STANDING_TRACKER": (False, ({"next_action": "leave_standing"}, {}), None),
+    "AWAITING_PUBLISHER_CLOSE": (False, ({"next_action": "await_publisher"}, {}), None),
+    "HANDED_OFF": (
+        False,
+        ({"next_action": "handoff_pr_remediation"}, {"handed_off": ["row"]}),
+        ({"next_action": "handoff_pr_remediation"}, {"handed_off": ["row"]}),
+    ),
+    "BLOCKED": (False, (_NAMED, {}), (_NAMED, {})),
+    "UNVERIFIED": (True, ({"next_action": "leave_open"}, {}), ({"next_action": "report"}, {})),
+    "FIX_OWED": (True, (_FIX, {}), (_FIX, {})),
+    "CLOSE_OWED": (True, (_CLOSE, {}), None),
+    "HANDOFF_OWED": (
+        True,
+        ({"next_action": "handoff_pr_remediation"}, {}),
+        ({"next_action": "handoff_pr_remediation"}, {}),
+    ),
+    "REOPENED": (True, (_FIX, {"landed_pr": "p", "reopened": ["row"]}), None),
+    "TRACKER_UNREAD": (True, ({"next_action": "leave_standing", "unread_findings": 2}, {}), None),
+    "BLOCKER_UNNAMED": (True, ({"next_action": "leave_ci"}, {}), ({"next_action": "leave_ci"}, {})),
+}
+
+
+@pytest.mark.parametrize(
+    ("state", "kind", "scenario"),
+    [
+        pytest.param(state, kind, scenario, id=f"{state}-{kind}")
+        for state, (_, *scenarios) in STATE_TABLE.items()
+        for kind, scenario in zip(("issue", "finding"), scenarios, strict=True)
+        if scenario is not None
+    ],
+)
+def test_audit_the_status_follows_from_every_state(
+    monkeypatch: pytest.MonkeyPatch, state: str, kind: str, scenario: tuple[dict, dict]
+) -> None:
+    monkeypatch.syspath_prepend(str(SCRIPTS))
+    import dispositions
+
+    holds = STATE_TABLE[state][0]
+    fields, done = scenario
+    row = {"id": "row", "cluster": "c", **({"tracker": "t"} if kind == "finding" else {}), **fields}
+    actions = {"row" if kind == "finding" else "c": done}
+    assert dispositions._disposition(row, done) == state
+    settled = {**row, "id": "other", "next_action": "await_publisher", "tracker": ""}
+    status = dispositions.run_status([settled, row], actions, {}, preview=False)
+    assert status["complete"] is not holds
+    assert (status["status"] == "COMPLETE") is (status["exit_code"] == 0) is not holds
+    assert status.get("outstanding", []) == (["row"] if holds else [])
+
+
+def test_audit_no_state_exists_without_a_decision(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.syspath_prepend(str(SCRIPTS))
+    import dispositions
+    import pack_io
+
+    allowed = pack_io.load_schema("run-receipt")["$defs"]["row"]["properties"]["disposition"]
+    assert set(dispositions.STATES) == set(STATE_TABLE) == set(allowed["enum"])
+
+
+# --- every listing is read past its first page -----------------------------------------
+
+
+def test_paging_reads_every_issue_and_every_comment(run: Run) -> None:
+    issues = [_issue(number) for number in range(1, 104)]
+    run.ingest(*issues)
+    assert len(run.read("issues.json")["issues"]) == 103
+    routes = _merged_routes(5, _issue(5))
+    held = [{"body": "noted"}] * 101 + [{"body": "stays open until released"}]
+    routes[f"repos/{APP}/issues/5/comments"] = held
+    run.routes(routes)
+    (row,) = run.ok("post_merge.py", *POST_MERGE, "--apply", code=2)["issues"]
+    assert "done criteria" in row["reason"]
+
+
+def test_paging_finds_a_breadcrumb_on_the_second_page(run: Run) -> None:
+    run.routes({f"repos/{APP}/issues/5/comments": []})
+    run.ok("post_issue_comment.py", *COMMENT)
+    (post,) = run.calls("POST")
+    comments = [{"body": "noted"}] * 101 + [post["body"]]
+    run.routes({f"repos/{APP}/issues/5/comments": comments})
+    assert run.ok("post_issue_comment.py", *COMMENT)["duplicate"] is True
+
+
+def test_paging_reads_every_commit_and_every_file_of_a_pull_request(run: Run) -> None:
+    routes = _merged_routes(5, _issue(5), text="no issue")
+    commits = [{"commit": {"message": "step"}}] * 101 + [{"commit": {"message": "Fixes #5"}}]
+    routes[f"repos/{APP}/pulls/7/commits"] = commits
+    run.routes(routes)
+    assert run.ok("post_merge.py", *POST_MERGE)["issues"][0]["state"] == "WOULD_CLOSE"
+    names = [{"filename": "src/a.py"}] * 101 + [{"filename": "src/late.py"}]
+    routes[f"repos/{APP}/pulls/7/files"] = names
+    late = {"path": "src/late.py", "type": "blob", "sha": "9"}
+    routes[f"repos/{APP}/git/trees/{TIP}"]["tree"].append(late)
+    run.routes(routes)
+    (row,) = run.ok("post_merge.py", *POST_MERGE, code=2)["issues"]
+    assert "FIX_CHANGED_SINCE_MERGE: src/late.py" in row["reason"]
+
+
+def test_paging_finds_an_open_pull_request_on_the_second_page(run: Run) -> None:
+    pulls = [_pull(number, "unrelated") for number in range(100, 201)] + [_pull(7, "Fixes #5")]
+    run.routes({f"repos/{APP}/pulls": pulls, f"repos/{APP}/issues/5": _issue(5)})
+    landing = run.ok("pr_landing.py", "--issue", f"{APP}#5")
+    assert (landing["action"], landing["pr"]) == ("push_existing", 7)
 
 
 # --- 14: memory is tried once ------------------------------------------------------

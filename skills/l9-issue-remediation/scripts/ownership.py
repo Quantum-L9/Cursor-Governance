@@ -106,6 +106,14 @@ _COUNTED_SKIP = re.compile(r"^(lint/|biome)", re.IGNORECASE)
 CONTRACT_VERSION = "1.9.0"
 _FINDING = re.compile(r"`([^`]+)`[^\n]*\bin\s+`([^`]+)`")
 _ALERT = re.compile(r"\[#(\d+)\]|#(\d+)")
+_VULNERABILITY = re.compile(r"^- `([^`=\s]+==[^`\s]+)` \[([^\]\s]+)\]\(")
+# Listings the tracker itself does not count.
+_UNCOUNTED_SECTION = re.compile(r"(?i)advisory|not counted|^#+ (?:waived|fixed)\b")
+# The totals l9-ci-core `tools/nightly_sink.py` states above its listings.
+_STATED_COUNTS = (
+    re.compile(r"(?m)^- All counted tools, open in code scanning: \*\*(\d+)\*\*"),
+    re.compile(r"(?m)^- pip-audit, known vulnerabilities: \*\*(\d+)\*\*"),
+)
 
 
 def _label_names(raw: object) -> list[str]:
@@ -449,15 +457,20 @@ def raise_verified_severity(issue: dict) -> dict:
 
 
 def candidate_findings(issue: dict) -> list[dict]:
-    """Return counted nightly findings that name a source path."""
+    """Counted nightly findings: a rule in a source path, or an advisory in a package."""
     if not is_nightly_tracker(issue):
         return []
     findings: list[dict] = []
     advisory = False
     for line in issue_text(issue).splitlines():
         if line.startswith("#"):
-            advisory = "advisory" in line.lower() or "not counted" in line.lower()
+            advisory = bool(_UNCOUNTED_SECTION.search(line))
         if advisory:
+            continue
+        known = _VULNERABILITY.match(line)
+        if known:
+            package, vulnerability = known.groups()
+            findings.append({"rule": vulnerability, "path": package, "alert_id": ""})
             continue
         match = _FINDING.search(line)
         if not match:
@@ -477,6 +490,17 @@ def candidate_findings(issue: dict) -> list[dict]:
             }
         )
     return findings
+
+
+def unread_findings(issue: dict, read: int) -> int:
+    """How many counted findings the tracker states beyond the ones it lists readably.
+
+    GitHub's body limit cuts a long listing, and a new listing shape matches nothing.
+    """
+    if not is_nightly_tracker(issue):
+        return 0
+    stated = [pattern.search(issue_text(issue)) for pattern in _STATED_COUNTS]
+    return max(0, sum(int(match.group(1)) for match in stated if match) - read)
 
 
 def finding_id(tracker_id: str, finding: dict) -> str:

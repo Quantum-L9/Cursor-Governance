@@ -12,6 +12,7 @@
     "dispositions",
     "findings",
     "blocked",
+    "holds",
     "unreadable_links",
     "memory",
     "friction"
@@ -38,6 +39,19 @@
         }
       }
     },
+    "holds": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "reason", "detail"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "reason": { "type": "string", "minLength": 1 },
+          "detail": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
     "unreadable_links": { "type": "object" },
     "memory": { "type": "string", "minLength": 1 },
     "friction": { "type": "array", "items": { "type": "object" } }
@@ -53,17 +67,22 @@
           "enum": [
             "FIXED",
             "FIX_PUBLISHED",
+            "FIX_COMMITTED",
             "FIX_OWED",
             "ALREADY_SATISFIED",
             "DUPLICATE",
             "SUPERSEDED",
             "DISPROVED",
             "CLOSE_OWED",
+            "LEFT_ALONE",
+            "REOPENED",
             "STANDING_TRACKER",
+            "TRACKER_UNREAD",
             "AWAITING_PUBLISHER_CLOSE",
             "HANDED_OFF",
             "HANDOFF_OWED",
             "BLOCKED",
+            "BLOCKER_UNNAMED",
             "UNVERIFIED"
           ]
         },

@@ -20,12 +20,13 @@ if str(_HERE) not in sys.path:
     sys.path.insert(0, str(_HERE))
 
 from cluster_rank import cluster_issues  # noqa: E402
-from converge_action import HANDOFF, converge_complete, next_action  # noqa: E402
+from converge_action import HANDOFF, next_action  # noqa: E402
 from dispositions import (  # noqa: E402
     build_receipt,
-    close_gaps,
     finding_rows,
     handoff_items,
+    issue_rows,
+    run_status,
 )
 from ownership import (  # noqa: E402
     apply_verification,
@@ -34,6 +35,7 @@ from ownership import (  # noqa: E402
     mark_standing,
     pipeline_paths,
     refuse_stale_pack,
+    unread_findings,
 )
 from ownership import split_finding_units as split_units  # noqa: E402
 from pack_io import (  # noqa: E402
@@ -230,6 +232,7 @@ def run_converge(
     bound_repo: str = "",
     memory_receipt: dict | None = None,
     memory_error: str = "",
+    inventory: dict | None = None,
 ) -> dict:
     """Classify, cluster, and choose next actions without mutating GitHub."""
     rows = [dict(row) for row in issues if isinstance(row, dict)]
@@ -267,6 +270,9 @@ def run_converge(
             row["candidate_findings"] = findings
             candidates.append({"id": row.get("id"), "candidate_findings": findings})
             counted += finding_rows(row, verification, _action_record)
+        unread = unread_findings(row, len(findings))
+        if unread:
+            row["unread_findings"] = unread
     clusters = cluster_issues(rows)
     by_id = {str(row.get("id") or ""): row for row in rows}
     planned: list[dict] = []
@@ -388,24 +394,19 @@ def run_converge(
         for cluster in planned
         for member in cluster.get("members") or []
     ]
-    completeness = converge_complete(
-        planned,
+    planned_rows = issue_rows(planned, rows)
+    completeness = run_status(
+        [*planned_rows, *counted],
         actions or {},
-        intent=intent,
-        dry_run=dry_run,
+        inventory or {},
+        preview=dry_run or intent != "converge",
     )
-    member_of = {
-        str(member["id"]): {**by_id[str(member["id"])], "next_action": member["next_action"]}
-        for cluster in planned
-        for member in cluster["members"]
-    }
-    completeness = close_gaps(completeness, list(member_of.values()), counted, actions or {})
     return {
         "clusters": planned,
         "issues": rows,
         "candidate_findings": candidates,
         "findings": counted,
-        "pr_handoff_items": handoff_items([*member_of.values(), *counted]),
+        "pr_handoff_items": handoff_items([*planned_rows, *counted]),
         "session_refs": session_refs,
         "memory": breadcrumbs,
         "comment_plan": comment_plan,
@@ -464,16 +465,20 @@ def actions_template(plan: dict) -> dict:
 
 
 def accept_post_merge(plan: dict, actions: dict, result: dict) -> dict:
-    """Record the issues post_merge.py closed after it read the merged pull request."""
+    """Record what post_merge.py did with each issue after it read the merged pull request."""
+    record_as = {"CLOSED": "settled", "CLOSED_AT_MERGE": "settled", "LEFT_ALONE": "left_alone"}
     cluster_of = {
         member["id"]: cluster["id"] for cluster in plan["clusters"] for member in cluster["members"]
     }
     merged = {key: dict(value) for key, value in actions.items()}
     for row in result["issues"]:
-        if row["state"] in {"CLOSED", "CLOSED_AT_MERGE"} and row["issue"] in cluster_of:
+        kind = record_as.get(row["state"], "")
+        if row.get("reason") == "REOPENED_AFTER_MERGE":
+            kind = "reopened"
+        if kind and row["issue"] in cluster_of:
             done = merged.setdefault(cluster_of[row["issue"]], {})
             done["landed_pr"] = result["merged_pr"]
-            done.setdefault("settled", []).append(row["issue"])
+            done.setdefault(kind, []).append(row["issue"])
     return merged
 
 
@@ -659,6 +664,7 @@ def main() -> int:
         bound_repo=args.bound_repo,
         memory_receipt=receipt,
         memory_error=memory_error,
+        inventory=inventory,
     )
     plan = {**inventory, **plan}
     if args.apply and (args.dry_run or args.intent == "diagnose"):
@@ -673,16 +679,11 @@ def main() -> int:
         plan["close_results"] = _apply_closes(plan, evidence, intent=args.intent)
         for cluster_id, done in (plan.get("recorded") or {}).items():
             recorded[cluster_id] = {**(recorded.get(cluster_id) or {}), **done}
-        by_id = {str(row.get("id")): row for row in plan["issues"]}
-        plan["completeness"] = close_gaps(
-            converge_complete(plan["clusters"], recorded, intent=args.intent, dry_run=False),
-            [
-                {**by_id[member["id"]], "next_action": member["next_action"]}
-                for cluster in plan["clusters"]
-                for member in cluster["members"]
-            ],
-            plan["findings"],
+        plan["completeness"] = run_status(
+            [*issue_rows(plan["clusters"], plan["issues"]), *plan["findings"]],
             recorded,
+            inventory,
+            preview=False,
         )
     dest = output_path(args.output, "converge-actions.json", beside=issues_path.parent)
     write_json(dest, plan)

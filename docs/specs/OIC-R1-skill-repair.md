@@ -32,7 +32,8 @@ cp tests/skills/l9_issue_remediation/test_cycle1_findings.py "$D/tests/skills/l9
 (cd "$D" && "$OLDPWD/.venv/bin/pytest" -q tests/skills/l9_issue_remediation/test_cycle1_findings.py -k finding_01)
 ```
 
-On `main`: 77 failed, 12 passed, with failures for every finding. On this branch: 89 passed. The
+On `main`, the tests of the fifteen findings (`-k finding_`): 77 failed, 12 passed, with failures
+for every finding. On this branch: 89 passed. The
 twelve that pass are guards for what must stay as it is: ten look-alike markers that are not
 markers, a source cause that is already patched, and `--dry-run` reaching nothing. Where `main` has
 no such script or option (findings 13 and 14, one test of 4), the test fails because it is missing,
@@ -105,19 +106,43 @@ revision give 28 failures; here they all pass.
 | F-2350-5 | Tests for findings 9 and 12 failed on `main` for reasons of the harness. They now fail on the stated behaviour. |
 | F-2350-6 | `--dry-run` takes the live read path; a finding with full evidence no longer reads `CLOSE_OWED`; `FIXED` needs a pull request that was read; the list of changed tests is corrected; the golden test pins `pr_handoff_items`. |
 
+## Repairs after the audit of `a78a11a1`
+
+The second audit found one blocking defect and five others. Findings 7, 11 and 12 had one cause: the
+status and the rows were computed separately. `run_status` in `dispositions.py` now computes the
+status from the rows, and `STATES` is the one list of states with what each means for the run.
+`converge_run.py` no longer calls `converge_complete`, which stays for the command line of
+`converge_action.py`.
+
+Their tests are named `test_audit_*` and `test_paging_*`. Run against `a78a11a1`, 72 fail and 11 pass;
+the ones that pass guard what must stay. The table test puts every state on an issue and on a
+counted finding, and fails when a state has no entry. It has nothing to run against there, because
+the table is new.
+
+| Finding | Repair |
+|---|---|
+| F-2350-7 | A resolved verdict without its evidence flags reads `UNVERIFIED` and holds the run, on an issue as on a finding. |
+| F-2350-8 | A known vulnerability a tracker lists is a counted finding with its own row. A tracker that states more findings than were read is `TRACKER_UNREAD` and holds the run. Waived and fixed listings are not counted. The fixtures are l9-node-template#77 and Gate_SDK#107, trimmed. |
+| F-2350-9 | A closing keyword counts only in prose. The title, the body and each commit message are read on their own. `Fixes: #5` is a candidate. A pull request that names no issue gives `NAMES_NO_ISSUE` and exit 2. |
+| F-2350-10 | An issue reopened after the merge, or closed as not planned or duplicate, is `LEFT_ALONE` with the reason: no comment, no close, not `FIXED`. A confirmation does not change that. In the run, a reopened issue reads `REOPENED` and holds it. |
+| F-2350-11 | A partial or errored inventory holds the run, and `holds` in the receipt names the gap. |
+| F-2350-12 | A recorded commit without a pull request reads `FIX_COMMITTED`, not `FIX_OWED`, and must be a commit id. The older rule that such a commit settles the row is unchanged. |
+
+The fake `gh` pages its lists as GitHub does, and five listings are tested past their first page.
+
 ## Checks beyond the tests
 
 - **Mutation.** Twenty-two rules of this change were broken one at a time. Nineteen broke a test at
   once. The other three (a hint draining an issue, an ordinary issue's handoff, a merge outside the
-  default branch) got a test each, and those mutants now fail too. Twelve more, for the rules the
-  audit repairs add, each broke a test at once.
+  default branch) got a test each, and those mutants now fail too. Twelve for the rules the
+  first audit's repairs add, and sixteen for the second's, each broke a test at once.
 - **Live, read-only.** On l9-ci-debt-resolver at `cacccb64`, `post_merge.py` confirmed #129's fix from
   #134 (`WOULD_CLOSE` without `--apply`). #110's counted finding went from `HANDOFF_OWED` to an
   ACCEPTED receipt with a work order, and then to `HANDED_OFF`. Nothing was written to GitHub.
 
 ## Tests that changed
 
-Seven existing tests pinned what these findings replace:
+Eight existing tests pinned what these findings replace:
 
 - `test_posted_body_carries_attribution_footer` and
   `test_merged_pr_title_and_body_are_observed_evidence` fake `gh api` instead of a bearer request
@@ -131,3 +156,5 @@ Seven existing tests pinned what these findings replace:
 - `test_unverified_trackers_do_not_make_the_run_incomplete` is now
   `test_a_tracker_owes_nothing_but_its_counted_findings_do`. A tracker still owes nothing itself.
   Its counted findings hold the run, by the CTO's ruling on F-2350-2.
+- `test_an_unverified_defect_beside_trackers_is_still_outstanding` expects the tracker's unverified
+  finding in `outstanding` beside the issue, by the same ruling.

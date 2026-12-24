@@ -72,9 +72,14 @@ Record friction when it happens, not at the end:
 `converge_run.py --friction "{step}|{what}|{did}|{evidence}"`. The run receipt
 (`converge-actions.receipt.json`) carries one disposition per issue and per
 counted tracker finding, the blockers, unreadable links, the memory result and
-the collected friction. `UNVERIFIED` is a recorded state, not a finished one: a
-counted finding nobody verified keeps the run `INCOMPLETE_CONVERGE`, as an
-unverified issue does.
+the collected friction. `UNVERIFIED` is a recorded state, not a finished one. The
+status is computed from the receipt's own rows: `COMPLETE` needs a whole inventory
+and every row, issue or counted finding, in a settled state. `STATES` in
+`scripts/dispositions.py` is the one list of states and what each means for the
+run, and `holds` in the receipt names everything that keeps it open. A resolved
+verdict without its evidence flags is `UNVERIFIED`. A known vulnerability a tracker
+lists is a counted finding, and a tracker that states more findings than it lists
+readably is `TRACKER_UNREAD`.
 
 ## Fleet law
 
@@ -137,7 +142,10 @@ Before claiming Converge done:
    fixed. After the merge run `scripts/post_merge.py --merged-pr {url} --apply`:
    it confirms the fix at the default-branch tip, then closes each issue the
    pull request names with a closing keyword, with the evidence, or reports why
-   not. `Refs` never closes an issue. A standing tracker, a pull request and a
+   not. `Refs` never closes an issue, and neither does a keyword in code, an HTML
+   comment or a quoted line. An issue reopened after the merge, or closed as not
+   planned or duplicate, is `LEFT_ALONE` with the reason. A pull request that
+   names no issue is `NAMES_NO_ISSUE`, not a success. A standing tracker, a pull request and a
    bot-managed issue (`l9-remediation-item/v1` marker, written by its
    publisher) are never closed by this pack; the publisher closes the last on
    the next green run. Pass the result to `converge_run.py --post-merge`: only
