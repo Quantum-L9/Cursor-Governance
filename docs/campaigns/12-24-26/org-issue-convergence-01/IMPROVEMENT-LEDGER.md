@@ -63,3 +63,37 @@ defects, both repaired before merge:
   unattended run cannot answer.
 
 Regression tests: `tests/skills/l9_issue_remediation/test_standing_and_discovery.py`.
+
+## Between cycles: validator repair (2026-12-24)
+
+Cycle 1 has not run. The launch gate needs `l9-state`, and State answered every read with
+`invalid ed25519 transport signature`: Gate's replies do not verify against the stored
+`L9_GATE_PROD_VERIFYING_KEY`. This change needs neither State nor an agent.
+
+| Field | Value |
+|---|---|
+| Skill revision | `l9-issue-remediation` 1.8.0 (unchanged); `l9-skill-compiler` 3.9.0 to 3.9.1 |
+| Issues resolved | 0 |
+| Root causes eliminated | 1 (OIC-3) |
+| LLM calls eliminated in real runs | NOT RUN |
+| Human interventions | UNKNOWN until a cycle runs |
+
+### Repaired
+
+- **OIC-3.** `validate_skill_pack.py` matched its unfinished-marker pattern without regard
+  to case at the start of any line, so `todo = [n]` in a script failed the pack. On `main`
+  at `0370038` the `l9-pr-audit` pack failed on `scripts/assemble_audit.py`,
+  `scripts/reproduce_findings.py` and `scripts/run_audit.py`. A line of a Python file that
+  opens with an identifier is now code; a marker in a string, or in a file that does not
+  tokenize, is still reported.
+
+### Observed, not repaired here
+
+- **OIC-6.** With OIC-3 repaired, the `l9-pr-audit` pack still fails its validation:
+  `SKILL.md exceeds 500 lines` (526 lines at `0370038`).
+- **OIC-7.** The same validator reports an unfinished marker in
+  `skills/l9-e2e-blocker-resolution/references/validation-checklist.md`. Line 31 is the
+  sentence "TODO entry missing or does not link the brief", about the root `TODO.md`
+  file, so this is a second false positive, in Markdown.
+
+Regression tests: `tests/ops/scripts/test_skill_compiler_unfinished_markers.py`.

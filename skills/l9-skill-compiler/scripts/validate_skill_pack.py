@@ -5,8 +5,10 @@ from __future__ import annotations
 
 import argparse
 import ast
+import io
 import re
 import sys
+import tokenize
 from pathlib import Path
 from typing import Any
 
@@ -37,10 +39,47 @@ FRONTMATTER_PROFILES = {
 DESC_MIN, DESC_MAX = 150, 500
 TRIGGER_CLAUSES = ("use when", "use for")
 UNFINISHED = re.compile(
-    r"(?im)^\s*(?:[-*]\s*)?(?:TODO|FIXME|TBD|PLACEHOLDER|LOREM IPSUM|COMING SOON)\b\s*[:\[]?"
+    r"(?im)^\s*(?:[-*]\s*)?(?P<marker>TODO|FIXME|TBD|PLACEHOLDER|LOREM IPSUM|COMING SOON)\b\s*[:\[]?"
 )
 LINK = re.compile(r"\[[^\]]+\]\(([^)]+)\)")
 SKIP_UNFINISHED = {"CHANGELOG.md"}
+
+
+def _identifier_rows(text: str) -> set[int] | None:
+    """Rows of a Python source whose first token is an identifier, or None if it does not tokenize.
+
+    A row that opens with a name is code (`todo = [n]`, `todo.append(f)`,
+    `todo: list[str] = []`), never an unfinished marker. Rows inside a string or a
+    comment open with no name token, so a marker written there is still reported.
+    """
+    rows: set[int] = set()
+    seen: set[int] = set()
+    try:
+        for tok in tokenize.generate_tokens(io.StringIO(text).readline):
+            if tok.type in {tokenize.INDENT, tokenize.DEDENT, tokenize.NL, tokenize.NEWLINE}:
+                continue
+            row = tok.start[0]
+            if row in seen:
+                continue
+            seen.add(row)
+            if tok.type == tokenize.NAME:
+                rows.add(row)
+    except (tokenize.TokenError, SyntaxError, ValueError):
+        return None
+    return rows
+
+
+def has_unfinished_marker(text: str, *, python: bool = False) -> bool:
+    """True when a line opens with an unfinished marker that is not a Python identifier."""
+    code_rows = _identifier_rows(text) if python else None
+    for match in UNFINISHED.finditer(text):
+        if code_rows is None:
+            return True
+        row = text.count("\n", 0, match.start("marker")) + 1
+        if row not in code_rows:
+            return True
+    return False
+
 
 #: A backticked path in SKILL.md is a resource reference when it starts with one
 #: of the pack's resource directories or names a pack root file. The directories
@@ -223,7 +262,7 @@ def validate(root: Path, profile: str = "l9") -> list[str]:
             and p.name not in SKIP_UNFINISHED
         ):
             text = p.read_text(encoding="utf-8", errors="replace")
-            if UNFINISHED.search(text):
+            if has_unfinished_marker(text, python=p.suffix.lower() == ".py"):
                 errors.append(f"unfinished marker in {p.relative_to(root)}")
         if p.suffix.lower() == ".md":
             for target in local_links(p):

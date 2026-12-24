@@ -3,7 +3,7 @@ schema: 1
 parent: l9-skill-compiler
 layer: release
 role: manifest
-version: 3.9.0
+version: 3.9.1
 status: active
 -->
 
@@ -12,7 +12,7 @@ status: active
 ## Release
 
 - Name: `l9-skill-compiler`
-- Version: `3.9.0`
+- Version: `3.9.1`
 - Tier: `exemplary`
 - Canonical baseline: v3.3.0
 - Release date: 2026-11-02
@@ -36,7 +36,7 @@ status: active
 - Package runtime distributions as exact `skill.zip` with `SKILL.md` at archive root and no wrapper directory.
 - Keep source regression tests out of runtime ZIPs by default.
 - Keep `validate_*.py` scripts only when the runtime control plane explicitly references them.
-- 3.9.0: drop the v2 runtime references (deleted policies, Skill IR, family and capability-closure rules); keep and wire the v2 topology scan, which still enforces DAG ownership.
+- 3.9.1: drop the v2 runtime references (deleted policies, Skill IR, family and capability-closure rules); keep and wire the v2 topology scan, which still enforces DAG ownership.
 
 ## Runtime distribution inventory
 
