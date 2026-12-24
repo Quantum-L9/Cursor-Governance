@@ -103,6 +103,9 @@ A key is guessable and first-writer-wins: Memory answers `DUPLICATE` for a key t
   your key: re-emit with a salt (`plan_write parts --key-salt SALT`, `strategic_plan.py admit
   --key-salt SALT`). The key becomes `<key>:<salt>`, the content and every digest stay the
   same, and the reader finds the record.
+- **Copies are harmless.** Among records with the same content the reader uses the one that
+  references its predecessor, whatever their record ids or timestamps, and reports the
+  others as `DUPLICATE_MANIFEST`.
 - **Junk is survivable when a correct record exists.** The reader reports the other record
   under `warnings` as `SQUATTED_OR_JUNK_RECORD` and carries on.
 
@@ -150,7 +153,7 @@ A manifest is the Plan only when **all** of these hold in this run:
 2. **No verified revocation names its candidate digest.** A revocation record is verified
    the same way, against the exact revoke line. Verified: `ADMISSION_REVOKED`. Event read
    and not that line: a warning, no effect. Event not read: the admission stays unverified
-   until it is read.
+   until it is read. A verified revocation counts whatever the status of its record.
 3. **The bound projection's rules allow it**: digest coverage (F-2), resolution of
    `strategic_authority_ref`, initialization for a first revision (F-1), a key that declares
    the revocation tag. On the projection bound today these fail, so nothing reads as
@@ -163,6 +166,7 @@ A manifest is the Plan only when **all** of these hold in this run:
 | `VERIFIED` | 0 | All five hold. `revision` is the graph. |
 | `HEAD_UNCERTAIN` | 6 | 1 to 4 hold for a head, and a claim outside its ancestry was not checked. `revision` is the verified head and may be stale. Fetch the events `reasons` names and read again. |
 | `ADMISSION_UNVERIFIED` | 5 | Manifests exist and none verified. `revision` shows what is claimed; `unverified_claims` names the session and event to fetch. Not the Plan. |
+| `ADMISSION_REVOKED` | 7 | The manifest that would otherwise be the head was withdrawn by a revocation whose operator event was read and matches. `revision` shows the withdrawn revision; `standing` names the verified revision under it, or is `null`. Not the Plan. An unread or unverifiable revocation never gives this status. |
 | `PROVEN_ABSENT` | 4 | An EMPTY and complete listing read with exactly the key. |
 | `REJECTED` | 1 | No verified head is usable: a head with a resolved admission has a missing part or is not a valid Plan graph, the lineage is broken, or only junk is stored. |
 | `PLAN_HEAD_AMBIGUOUS` | 1 | Two verified heads, or verified manifests of two plans and no `--plan-ref`. |
@@ -177,7 +181,12 @@ Fields other lanes read:
 - `revocations`: one entry per revocation record: `{candidate_digest, record_id,
   session_id, event_ref, status, reason}`, `status` being `VERIFIED`, `UNVERIFIED` or
   `UNCHECKED`.
-- `head_currency`: `NO_UNCHECKED_CLAIMS` or `UNCHECKED_CLAIMS`.
+- `standing` (only with `ADMISSION_REVOKED`): `{plan_ref, revision_ref, graph_digest,
+  manifest_record, lineage}` of the verified revision under the withdrawn one. `admit`
+  accepts it as the base of a new candidate.
+- `head_currency`: `NO_UNCHECKED_CLAIMS` or `UNCHECKED_CLAIMS`. Ancestry is judged by record
+  and content: a claim that reuses an ancestor's `revision_ref` with other content is not an
+  ancestor.
 - `lineage`: each step is `VERIFIED`, `UNVERIFIED_IN_THIS_RUN` or `ADMISSION_REVOKED`.
 - `warnings`: `SQUATTED_OR_JUNK_RECORD`, `DUPLICATE_MANIFEST`, `REVOCATION_UNVERIFIED`,
   `REVOKED_ANCESTOR`, `ANCESTOR_NOT_REASSEMBLED`.
@@ -218,7 +227,8 @@ ADR-0064 holds, and writes nothing. Points a caller must know:
 
 - The session is the host session. `--session-id` may only repeat it.
 - The predecessor is judged from the raw Memory bundle with the reader above, and must be
-  `VERIFIED`. `HEAD_UNCERTAIN` is not. A verdict file is not accepted.
+  the `VERIFIED` head, or the `standing` revision of an `ADMISSION_REVOKED` read.
+  `HEAD_UNCERTAIN` is neither. A verdict file is not accepted.
 - A candidate that a revocation in the bundle names is refused (`ADMISSION_REVOKED`, or
   `REVOCATION_UNCHECKED` until its event is read). A withdrawn candidate is never admitted
   again.
@@ -273,8 +283,9 @@ record of a session. ADR-0064 states the assumptions in full; in short:
   it left out cannot be detected here.
 - An admission with `evidence: local_receipt_only` rests on local evidence alone. It can be
   verified only on the admitting machine while the receipt is live (eight hours).
-- Anyone with write permission can deny service: a manifest-tagged record blocks a **first**
-  admission; a claim makes reads `HEAD_UNCERTAIN` until its event is fetched; a revocation
+- Anyone with write permission can deny service: any manifest-tagged record, junk included,
+  makes the first read `REJECTED NO_ADMITTED_MANIFEST` instead of `PROVEN_ABSENT` and so
+  blocks a **first** admission until a Memory maintainer removes it; a claim makes reads `HEAD_UNCERTAIN` until its event is fetched; a revocation
   record leaves an admission unverified until its event is fetched. Each is named in the
   output, never silent.
 

@@ -157,7 +157,15 @@ Facts about the host that shape the design:
      revoke line for that candidate digest treats every manifest of that candidate as
      `ADMISSION_REVOKED`: never verified, never a head, never a base. A revocation record
      whose event was read and is not that line withdraws nothing. One whose event was not
-     read leaves the admission unverified until it is read.
+     read leaves the admission unverified until it is read. A verified revocation is
+     honoured whatever the status of its record: archiving it re-admits nothing.
+   - **What the read then says.** When the manifest that would otherwise be the head is the
+     withdrawn one, the status is `ADMISSION_REVOKED` (exit 7). `revision` shows the
+     withdrawn revision, and `standing` names the verified revision under it, if there is
+     one. It never answers `VERIFIED` with the older revision. A new candidate over the
+     standing revision can be admitted; once it is, it is the head. Only a manifest whose
+     own admission verified can give this status, so a writer cannot force it by storing a
+     manifest that names a withdrawn candidate digest.
    - **It is permanent for that candidate.** The server's event carries no time the reader
      can trust, so a withdrawn candidate digest is never admitted again. A new candidate is
      a new digest.
@@ -241,9 +249,12 @@ The four assumptions, one by one:
    which is also a local file. None of this helps T1: an admission made without an event
    cites none, and only the admitting machine can verify it.
 4. **A Memory writer can still deny service.**
-   - Any manifest-tagged record that is not junk (a claim, or a withdrawn first revision)
-     leaves the listing non-empty. A first admission is then blocked until a Memory
-     maintainer removes it.
+   - Any manifest-tagged record leaves the listing non-empty, junk included. A record
+     tagged a manifest that is not one makes the read `REJECTED NO_ADMITTED_MANIFEST`
+     instead of `PROVEN_ABSENT`, and an initial candidate is then refused
+     `PREDECESSOR_NOT_CURRENT` until a Memory maintainer removes the record. A claim or a
+     withdrawn first revision blocks a first admission the same way. This is deliberate:
+     reading junk as absence would let a writer hide a Plan.
    - A claim outside the head's ancestry makes every read `HEAD_UNCERTAIN` until the reader
      fetches the event it cites. One fetch settles one claim. A writer can add many.
    - A revocation record that cites an unread event leaves that admission unverified until
@@ -252,7 +263,9 @@ The four assumptions, one by one:
      never landed, makes every read that fetched that event `REJECTED` until the operator
      revokes that candidate. It cannot be told from the real head with a lost part, and
      ignoring it would report a stale Plan as verified.
-   - Junk, squatted keys and self-contradicting manifests cost a warning and nothing else.
+   - Once a revision is admitted, junk, squatted keys, copies and self-contradicting
+     manifests cost a warning and nothing else. Before the first admission, junk is the
+     denial in the first bullet.
 
 What else follows:
 
@@ -298,7 +311,8 @@ else does.
   verification.
 - The reader's statuses and exit codes: `VERIFIED` 0, `REJECTED` and `PLAN_HEAD_AMBIGUOUS`
   1, `RETRIEVAL_FAILED`, `PERMISSION_DENIED` and `SERVICE_UNAVAILABLE` 3, `PROVEN_ABSENT`
-  4, `ADMISSION_UNVERIFIED` 5, `HEAD_UNCERTAIN` 6.
+  4, `ADMISSION_UNVERIFIED` 5, `HEAD_UNCERTAIN` 6, `ADMISSION_REVOKED` 7. An unreadable
+  projection is 2.
 - Parts are immutable and shared: an unchanged node is one record across revisions.
 - A governed write takes a phase lock on the whole `quantum-l9` namespace. Any concurrent
   write invalidates it, so the manifest write may need a retry. Inferred from the Memory
@@ -313,9 +327,14 @@ else does.
   to another place and an interpreter read of those files are refused too. The 17 commands
   of the merge suites whose verdict changed are listed in
   `tests/ops/autonomy/test_instruction_record_tripwire.py` (`DISABLED_VERDICT_CHANGES`).
-- A withdrawn candidate is never admitted again. A withdrawn first revision leaves the
-  lineage with no head and no proven absence, so a new first revision needs a Memory
-  maintainer to remove the withdrawn records.
+- A withdrawn candidate is never admitted again. A withdrawn first revision reads
+  `ADMISSION_REVOKED` with nothing standing and no proven absence, so a new first revision
+  needs a Memory maintainer to remove the withdrawn records.
+- Copies of a manifest are harmless. Among records with the same content the one that
+  references its predecessor is used, whatever their record ids or timestamps; the others
+  are `DUPLICATE_MANIFEST` warnings. Ancestry is judged by record and content, so a claim
+  that reuses an ancestor's `revision_ref` with other content still makes the head
+  uncertain until its event is read.
 - An artifact must be in Memory's normal form before its digests are computed. The builder
   refuses anything else and never repairs it.
 
