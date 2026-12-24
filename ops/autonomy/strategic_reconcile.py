@@ -17,7 +17,11 @@ says ``authority_effect: none``. Rules are read from the bound projection and
 for self-consistency, and it never proves a readiness rung: nothing in a file is signed, and a
 self-consistent file can be written by hand. A rung is assigned only from what this module
 fetched itself, in the same process, from the publisher: a pull request from GitHub's REST
-API, a snapshot from the Command Center through ``ops/command_center_client.py``. So:
+API, a snapshot from the Command Center through ``ops/command_center_client.py``. That client
+names three readers (``status``, ``read``, ``export``) and none of them returns the full
+snapshot, so this module calls the client's own ``fetch`` with ``/api/snapshot``. A named
+snapshot reader is an obligation for the client's owner; no second HTTP client is added here.
+So:
 
 - claims: trigger files, a ``planner_state.py`` snapshot, the brief index, a Command Center
   snapshot or export file, and an evidence bundle read back from a file. Each item keeps what
@@ -27,8 +31,8 @@ API, a snapshot from the Command Center through ``ops/command_center_client.py``
 
 Other inputs are checked as far as they can be and are otherwise trusted as the unmodified
 output of their tool: a retrieval document must say ``VERIFIED`` with a verified graph digest
-binding and admission and agree with the revision it carries; a closure must recompute under
-the declared rule and match the episode's revision and triggers; the Current Meta View must be
+binding and admission and agree with the revision it carries; a closure is derived again by
+the episode itself, and a supplied closure file must equal that; the Current Meta View must be
 an entry of the workspace's consumption receipt whose digests equal the committed composed
 view it names. This module cannot verify that those files came from their tools, that the
 consumption receipt was written in this session, or the authority and intent refs of an
@@ -96,6 +100,11 @@ kinds, and there is no score. A missing input is a refusal that names it.
 
 On the projection bound today the last two always apply, so ``episode`` still refuses.
 
+The episode derives the affected closure itself from the verified revision and the triggers it
+accepted, and cites that. ``--closure FILE`` is a cross-check only: it must equal the closure
+derived here (``--affects`` and ``--closure-ref`` as they were given to ``closure``), or the
+episode refuses with ``CLOSURE_NOT_BOUND``.
+
 Usage: strategic_reconcile.py trigger --repo OWNER/NAME --evidence PR.json
        strategic_reconcile.py evidence [--trigger T.json ...] [--state SNAPSHOT.json]
            [--cc-snapshot SNAPSHOT.json ...] [--intel-index INDEX.json | --no-intel]
@@ -108,7 +117,8 @@ Usage: strategic_reconcile.py trigger --repo OWNER/NAME --evidence PR.json
            [--accept-recorded-admission]
        strategic_reconcile.py episode --trigger TRIGGER.json [--revision RETRIEVAL.json]
            [--reasoning R.json] [--workspace DIR [--meta-view-ref REF]]
-           [--evidence BUNDLE.json] [--state SNAPSHOT.json] [--closure CLOSURE.json]
+           [--evidence BUNDLE.json] [--state SNAPSHOT.json]
+           [--closure CLOSURE.json] [--affects TRIGGER_REF=PLAN_REF ...] [--closure-ref REF]
            [--inaugural HEADER.json] [--accept-recorded-admission]
 Exit codes: 0 recorded, built, derived, classified or assembled; 1 refused or rejected; 2 the
 bound projection or MODE.yaml is unreadable; 3 closure derived but its digest is unbound.
@@ -444,6 +454,12 @@ FETCHED = "fetched_in_process"
 CC_CLIENT = REPO / "ops/command_center_client.py"
 CC_SNAPSHOT_PATH = "/api/snapshot"
 SNAPSHOT_FETCH_NOT_AVAILABLE = "SNAPSHOT_FETCH_NOT_AVAILABLE_IN_CLIENT"
+#: Said beside every Command Center fetch that did not give a usable snapshot.
+CC_FETCH_NOTE = (
+    "fetched with ops/command_center_client.py fetch('/api/snapshot'), which is not one of "
+    "that client's named readers (status, read, export); a named snapshot reader is an "
+    "obligation for the client's owner"
+)
 #: Windows fetched in live mode: ``now`` carries the health view (deployments) and ``today``
 #: the executive view (conformance) (l9-command-center agent_api.py CURRENT_VIEWS/REPORT_VIEWS).
 CC_LIVE_WINDOWS = ("now", "today")
@@ -1079,20 +1095,39 @@ def _live_command_center(
             reason = str(exc)
             if reason != SNAPSHOT_FETCH_NOT_AVAILABLE:
                 reason = f"LIVE_FETCH_FAILED: {reason}"
-            unavailable.append({"kind": "command_center", "locator": window, "reason": reason})
+            unavailable.append(
+                {
+                    "kind": "command_center",
+                    "locator": window,
+                    "reason": reason,
+                    "note": CC_FETCH_NOTE,
+                }
+            )
             continue
         snapshot, problem = _cc_document(document)
         kind = (snapshot or {}).get("window")
         if snapshot is not None and (not isinstance(kind, dict) or kind.get("kind") != window):
             snapshot, problem = None, "EXPORT_UNVERIFIABLE: not the window that was asked for"
         if snapshot is None:
-            unavailable.append({"kind": "command_center", "locator": window, "reason": problem})
+            unavailable.append(
+                {
+                    "kind": "command_center",
+                    "locator": window,
+                    "reason": problem,
+                    "note": CC_FETCH_NOTE,
+                }
+            )
             continue
         # Stale by the sealed generated_at, never by anything outside the seal.
         stale = _cc_stale(snapshot, window, live.now())
         if stale:
             unavailable.append(
-                {"kind": "command_center", "locator": window, "reason": "SNAPSHOT_STALE"}
+                {
+                    "kind": "command_center",
+                    "locator": window,
+                    "reason": "SNAPSHOT_STALE",
+                    "note": CC_FETCH_NOTE,
+                }
             )
         items += _cc_items(snapshot, unavailable, live=live, stale=stale, verified=verified)
     return items
@@ -1211,7 +1246,7 @@ def evidence_bundle(
             "reachable_only_live": {
                 "implemented": "GitHub REST pull request, equal to the trigger file",
                 "deployed": "Command Center health.deployments row in production that is or "
-                "contains a verified merge commit",
+                "contains a verified merge commit (" + CC_FETCH_NOTE + ")",
                 "qualified": "Command Center exec.conformance row: pass, canonical, verified",
             },
             "unreachable": [
@@ -1311,13 +1346,16 @@ def derive_closure(
     affects: Sequence[tuple[str, str]] = (),
     trigger_refs: Sequence[str] = (),
     closure_ref: str | None = None,
-    satisfied_at: str,
+    satisfied_at: str | None,
     accept_recorded_admission: bool = False,
 ) -> dict[str, Any]:
     """The Affected Strategic Closure of one verified revision for one set of triggers.
 
     ``satisfied_at`` is the rung the caller counts as satisfying a dependency. No rung is
-    declared a pass mark anywhere, so there is no default.
+    declared a pass mark anywhere, so there is no default; ``None`` asks for the closure alone
+    and computes no eligibility. The closure document depends only on the revision, the
+    trigger items, ``affects`` and ``closure_ref``, so anyone holding those derives the same
+    document and digest.
     """
     closure_schema = load_projection(CLOSURE_SCHEMA)
     graph_schema = load_projection(strategic_plan.GRAPH_SCHEMA)
@@ -1331,7 +1369,7 @@ def derive_closure(
     bundle_ok = isinstance(evidence, dict) and evidence.get("schema") == EVIDENCE_SCHEMA_ID
     if not bundle_ok:
         reasons.append(f"EVIDENCE_INVALID: not a {EVIDENCE_SCHEMA_ID} bundle")
-    if satisfied_at not in RUNGS:
+    if satisfied_at is not None and satisfied_at not in RUNGS:
         reasons.append(f"RUNG_UNKNOWN: {satisfied_at!r}")
     raw_items = evidence.get("items") if bundle_ok else []
     if not isinstance(raw_items, list):
@@ -1479,7 +1517,18 @@ def derive_closure(
             },
             "anchors": anchors,
             "reached": reached,
-            "evidence_bundle_digest": semantic_digest(evidence),
+            # Only what the closure is derived from: the trigger items, not the whole bundle.
+            "trigger_evidence_digest": semantic_digest(
+                sorted(
+                    [
+                        item["ref"],
+                        item["digest"],
+                        item["source"].get("locator"),
+                        item["subject_refs"],
+                    ]
+                    for item in triggers
+                )
+            ),
             "plan_manifest_record": retrieval.get("manifest_record"),
             "plan_graph_digest_binding": retrieval.get("graph_digest_binding"),
         },
@@ -1536,14 +1585,16 @@ def derive_closure(
                 {"ref": ref, "reason": "advances_only_superseded", "superseded_refs": advanced}
             )
 
-    floor = _rank(satisfied_at)
+    floor = _rank(satisfied_at) if satisfied_at is not None else len(RUNGS)
     # "Newly": the satisfying evidence is a trigger, or is exactly about one.
     changed_now = {
         item["ref"]
         for item in items
         if item["ref"] in trigger_by_ref or set(item["subject_refs"]) & set(trigger_by_ref)
     }
-    if not any(i.get("provenance") == FETCHED and i.get("rung") in RUNGS for i in items):
+    if satisfied_at is None:
+        notes.append("ELIGIBILITY_NOT_ASKED: no satisfying rung was stated")
+    elif not any(i.get("provenance") == FETCHED and i.get("rung") in RUNGS for i in items):
         notes.append(
             "ELIGIBILITY_NEEDS_LIVE_EVIDENCE: no item of this bundle was fetched in-process, so "
             "no dependency can be shown satisfied (closure --live)"
@@ -1584,7 +1635,7 @@ def derive_closure(
         "findings": findings,
         "closure": document,
         "closure_digest_binding": binding,
-        "newly_eligible": eligible,
+        "newly_eligible": eligible if satisfied_at is not None else None,
         "superseded": superseded,
         "possibly_unnecessary": unnecessary,
         "satisfied_at": satisfied_at,
@@ -1946,35 +1997,58 @@ def episode_refusal(
     return verdict
 
 
-def _bound_closure(
-    closure: Any, header: Mapping[str, Any], accepted: Sequence[Mapping[str, Any]]
+def _episode_closure(
+    revision: Any,
+    accepted: Sequence[Mapping[str, Any]],
+    supplied: Any,
+    *,
+    affects: Sequence[tuple[str, str]],
+    closure_ref: str | None,
+    accept_recorded_admission: bool,
 ) -> tuple[dict[str, str] | None, str]:
-    """``({ref, digest}, "")`` for a closure bound to this episode, else why not.
+    """``({ref, digest} or None, problem)``: the closure this episode derives for itself.
 
-    The closure must be of the same plan, revision and graph digest, derived for exactly the
-    triggers the episode cites, conform to the projected schema, and its ``closure_digest``
-    must recompute under the declared rule.
+    Derived in-process from the verified revision and the accepted triggers with
+    :func:`derive_closure`. A supplied closure file is never the source: it is compared with
+    the derived document in canonical JSON and must be equal, so a file edited by hand and
+    re-digested is refused. Without a bound digest there is nothing to cite.
     """
-    inner = closure.get("closure") if isinstance(closure, dict) else None
-    if not isinstance(inner, dict):
-        return None, "not a closure result"
-    for field in ("plan_ref", "plan_revision_ref", "plan_graph_digest"):
-        if inner.get(field) != header[field]:
-            return None, f"its {field} is not this episode's"
-    cited = {(t["trigger_source"]["ref"], t["trigger_source"]["digest"]) for t in accepted}
-    derived_for = {
-        (row.get("ref"), row.get("digest")) for row in _dicts(inner.get("trigger_sources"))
-    }
-    if derived_for != cited:
-        return None, "its trigger_sources are not the triggers this episode cites"
-    schema = load_projection(CLOSURE_SCHEMA)
-    if not rule_declared(schema, CLOSURE_DIGEST_RULE):
-        return None, "the projection declares no closure digest rule (CLOSURE_DIGEST_RULE)"
-    if schema_findings(inner, schema, "closure"):
-        return None, "it does not conform to affected_strategic_closure_schema"
-    if bound_digest(inner, "closure_digest") != inner.get("closure_digest"):
-        return None, "its closure_digest does not recompute"
-    return {"ref": inner["closure_ref"], "digest": inner["closure_digest"]}, ""
+    derived = derive_closure(
+        revision,
+        evidence_bundle(triggers=[(t["trigger_source"]["ref"], t) for t in accepted], intel=False),
+        affects=affects,
+        closure_ref=closure_ref,
+        satisfied_at=None,
+        accept_recorded_admission=accept_recorded_admission,
+    )
+    if derived["status"] not in ("DERIVED", "DERIVED_DIGEST_UNBOUND"):
+        return (
+            None,
+            f"CLOSURE_NOT_DERIVED: {'; '.join(derived.get('reasons') or [derived['status']])}",
+        )
+    own = derived["closure"]
+    if supplied is not None:
+        inner = supplied.get("closure") if isinstance(supplied, dict) else None
+        if not isinstance(inner, dict):
+            return None, "CLOSURE_NOT_BOUND: the supplied file is not a closure result"
+        if derived["status"] != "DERIVED":
+            return None, (
+                "CLOSURE_NOT_BOUND: no closure digest rule is declared (CLOSURE_DIGEST_RULE), "
+                "so no closure can be cited"
+            )
+        try:
+            same = canonical_json(inner) == canonical_json(own)
+        except (TypeError, ValueError):
+            same = False
+        if not same:
+            differs = sorted(k for k in {*inner, *own} if inner.get(k) != own.get(k))
+            return None, (
+                "CLOSURE_NOT_BOUND: the supplied closure is not the one this episode derives "
+                f"from its revision and triggers; it differs in {', '.join(differs)}"
+            )
+    if derived["status"] != "DERIVED":
+        return None, ""
+    return {"ref": own["closure_ref"], "digest": own["closure_digest"]}, ""
 
 
 def _known_refs(
@@ -2011,6 +2085,8 @@ def assemble_episode(
     evidence: Any = None,
     state: Any = None,
     closure: Any = None,
+    affects: Sequence[tuple[str, str]] = (),
+    closure_ref: str | None = None,
     inaugural: Any = None,
     accept_recorded_admission: bool = False,
 ) -> dict[str, Any]:
@@ -2080,11 +2156,22 @@ def assemble_episode(
     view, _problem = current_meta_view(workspace, meta_view_ref)
     assert view is not None  # the gate returned no reason
 
-    closure_ref: dict[str, str] | None = None
-    if closure is not None:
-        closure_ref, problem = _bound_closure(closure, header, accepted)
-        if closure_ref is None:
-            reasons.append(f"CLOSURE_NOT_BOUND: {problem}")
+    cited_closure: dict[str, str] | None = None
+    if graph is None:
+        # An inaugural episode has no revision to derive a closure from.
+        if closure is not None:
+            reasons.append("CLOSURE_NOT_BOUND: no Plan revision exists to derive a closure from")
+    else:
+        cited_closure, problem = _episode_closure(
+            revision,
+            accepted,
+            closure,
+            affects=affects,
+            closure_ref=closure_ref,
+            accept_recorded_admission=accept_recorded_admission,
+        )
+        if problem:
+            reasons.append(problem)
 
     if not isinstance(reasoning, dict):
         reasons.append("REASONING_ABSENT: supply the episode's reasoning workspace")
@@ -2160,7 +2247,7 @@ def assemble_episode(
     elif not proposes and (recommended or chosen is not None):
         reasons.append("RECOMMENDATION_INCONSISTENT: only propose_revision recommends a path")
 
-    known = _known_refs(graph, header, accepted, evidence, state, view, closure_ref)
+    known = _known_refs(graph, header, accepted, evidence, state, view, cited_closure)
     for observation in _dicts(reasoning["observations"]):
         for cited in observation.get("source_refs") or []:
             if cited not in known:
@@ -2211,8 +2298,8 @@ def assemble_episode(
             "authority_effect": "none",
         },
     }
-    if closure_ref is not None:
-        document["affected_closure"] = closure_ref
+    if cited_closure is not None:
+        document["affected_closure"] = cited_closure
     document["episode_digest"] = bound_digest(document, "episode_digest")
     findings = schema_findings(document, schema, "episode")
     if findings:
@@ -2311,7 +2398,9 @@ def main(argv: list[str] | None = None) -> int:
     epi.add_argument("--accept-recorded-admission", action="store_true")
     epi.add_argument("--evidence", type=Path, default=None)
     epi.add_argument("--state", type=Path, default=None)
-    epi.add_argument("--closure", type=Path, default=None)
+    epi.add_argument("--closure", type=Path, default=None, help="cross-checked, never trusted")
+    epi.add_argument("--affects", action="append", default=[], metavar="TRIGGER_REF=PLAN_REF")
+    epi.add_argument("--closure-ref", default=None)
     epi.add_argument("--inaugural", type=Path, default=None)
     args = parser.parse_args(argv)
 
@@ -2376,6 +2465,8 @@ def main(argv: list[str] | None = None) -> int:
             evidence=optional(args.evidence),
             state=optional(args.state),
             closure=optional(args.closure),
+            affects=_affects(args.affects),
+            closure_ref=args.closure_ref,
             inaugural=optional(args.inaugural),
             accept_recorded_admission=args.accept_recorded_admission,
         )

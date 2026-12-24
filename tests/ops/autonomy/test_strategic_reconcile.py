@@ -866,9 +866,14 @@ def test_staleness_is_read_from_the_sealed_generated_at_never_from_a_wrapper() -
     sealed = cc_snapshot(_health_views())  # generated 10:00; "now" is stale after 35 minutes
     lying = {"snapshot": sealed, "freshness": {"stale": False, "reasons": []}}
     document = bundle(live=live(snapshots={"now": lying}, now="2026-12-24T11:00:00Z"))
-    assert {"kind": "command_center", "locator": "now", "reason": "SNAPSHOT_STALE"} in document[
-        "unavailable_sources"
-    ]
+    (stale,) = [row for row in document["unavailable_sources"] if row["kind"] == "command_center"]
+    assert (stale["kind"], stale["locator"], stale["reason"]) == (
+        "command_center",
+        "now",
+        "SNAPSHOT_STALE",
+    )
+    assert "not one of that client's named readers" in stale["note"]
+    assert "obligation for the client's owner" in stale["note"]
     row = by_tail(document)["health/health.deployments/merge-commit/production"]
     assert (row["rung"], row["claim_status"]) == ("UNKNOWN", "hypothesized")
     fresh = {"snapshot": sealed, "freshness": {"stale": True, "reasons": ["a wrapper says so"]}}
@@ -2147,44 +2152,121 @@ def _closure_for_another_trigger() -> dict[str, Any]:
     return closure(evidence=bundle(triggers=[("other.json", other)]))
 
 
-def test_a_closure_is_cited_only_when_it_is_bound_to_this_episode(
+def test_the_episode_derives_its_own_closure_and_cites_that(
+    ws: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    declare_all(monkeypatch)
+    teach_the_two_types(monkeypatch)
+    derived = closure()
+    assert derived["status"] == "DERIVED"
+    cited = {
+        "ref": derived["closure"]["closure_ref"],
+        "digest": derived["closure"]["closure_digest"],
+    }
+    # No file supplied: the in-process closure is cited. The same file supplied: a cross-check.
+    assert assemble(ws)["episode"]["affected_closure"] == cited
+    assert assemble(ws, closure=derived)["episode"]["affected_closure"] == cited
+    # It is the same document whatever else the evidence bundle held when ``closure`` ran.
+    fuller = closure(evidence=_fetched())
+    assert fuller["closure"] == derived["closure"]
+    # Declared dependencies and a chosen ref must be given to the episode as they were to closure.
+    declared = closure(affects=[(TRIGGER_REF, "H1")], closure_ref="closure:named")
+    result = assemble(
+        ws, closure=declared, affects=[(TRIGGER_REF, "H1")], closure_ref="closure:named"
+    )
+    assert result["status"] == "ASSEMBLED", result
+    assert result["episode"]["affected_closure"]["ref"] == "closure:named"
+    refused = assemble(ws, closure=declared)
+    assert refused["reasons"][0].startswith("CLOSURE_NOT_BOUND")
+
+
+def test_a_supplied_closure_file_is_only_a_cross_check_never_the_source(
     ws: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     unbound = closure()  # the real projection: derived, digest unbound
     declare_all(monkeypatch)
     teach_the_two_types(monkeypatch)
     bound = closure()
-    assert bound["status"] == "DERIVED"
-    result = assemble(ws, closure=bound)
-    assert result["status"] == "ASSEMBLED", result
-    assert result["episode"]["affected_closure"] == {
-        "ref": bound["closure"]["closure_ref"],
-        "digest": bound["closure"]["closure_digest"],
-    }
 
     def edited(**changes: Any) -> dict[str, Any]:
         return {**bound, "closure": {**bound["closure"], **changes}}
 
+    # The reviewer's probe: edit the affected refs by hand, then recompute the digest by the
+    # declared rule. Self-consistent, and not what this episode derives.
+    forged = edited(affected_plan_refs=["G1"])
+    forged["closure"]["closure_digest"] = strategic_reconcile.bound_digest(
+        forged["closure"], "closure_digest"
+    )
+    assert forged["closure"]["closure_digest"] == _sha(
+        {k: v for k, v in forged["closure"].items() if k != "closure_digest"}
+    )
     other_revision = closure(
         retrieval=retrieval(
             revision_ref="plan:l9@r8", revision={**graph(), "revision_ref": "plan:l9@r8"}
         )
     )
     cases = [
-        (unbound, "does not conform"),  # no closure_digest at all
-        (edited(closure_digest="sha256:" + "0" * 64), "does not recompute"),
-        (edited(affected_plan_refs=["G1"]), "does not recompute"),
-        (edited(plan_graph_digest="sha256:" + "0" * 64), "plan_graph_digest is not this episode's"),
-        (other_revision, "plan_revision_ref is not this episode's"),
+        (forged, "differs in affected_plan_refs, closure_digest"),
+        (unbound, "differs in closure_digest"),  # no closure_digest at all
+        (edited(closure_digest="sha256:" + "0" * 64), "differs in closure_digest"),
+        (edited(affected_plan_refs=["G1"]), "differs in affected_plan_refs"),
+        (edited(plan_graph_digest="sha256:" + "0" * 64), "differs in plan_graph_digest"),
+        (other_revision, "plan_revision_ref"),
+        (_closure_for_another_trigger(), "trigger_sources"),
+        (edited(invented_field=1), "differs in invented_field"),
         ({"status": "DERIVED", "closure": "hand-written"}, "not a closure result"),
-        (_closure_for_another_trigger(), "trigger_sources are not the triggers"),
-        (edited(invented_field=1), "does not conform"),
+        ([1, 2], "not a closure result"),
     ]
     for document, why in cases:
         refused = assemble(ws, closure=document)
         assert refused["status"] == "REFUSED", why
         assert refused["reasons"][0].startswith("CLOSURE_NOT_BOUND"), refused["reasons"]
         assert why in refused["reasons"][0], refused["reasons"]
+        assert "episode" not in refused
+
+
+def test_without_a_closure_digest_rule_no_closure_is_cited(
+    ws: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    declare(
+        monkeypatch,
+        {
+            EPISODE: [
+                strategic_reconcile.EPISODE_DIGEST_RULE,
+                *strategic_reconcile.META_VIEW_RULES,
+            ]
+        },
+    )
+    teach_the_two_types(monkeypatch)
+    result = assemble(ws)
+    assert result["status"] == "ASSEMBLED", result
+    assert "affected_closure" not in result["episode"]
+    refused = assemble(ws, closure=closure())
+    assert refused["reasons"][0].startswith("CLOSURE_NOT_BOUND: no closure digest rule")
+
+
+def test_an_inaugural_episode_has_no_closure_to_cite(
+    ws: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    bound_elsewhere = closure()
+    declare_all(monkeypatch)
+    teach_the_two_types(monkeypatch)
+    absent = retrieval(status="PROVEN_ABSENT")
+    result = assemble(ws, revision=absent, inaugural=HEADER)
+    assert "affected_closure" not in result["episode"]
+    refused = assemble(ws, revision=absent, inaugural=HEADER, closure=bound_elsewhere)
+    assert refused["reasons"][0].startswith("CLOSURE_NOT_BOUND: no Plan revision exists")
+
+
+def test_an_episode_over_a_revision_the_checker_rejects_is_refused(
+    ws: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    declare_all(monkeypatch)
+    teach_the_two_types(monkeypatch)
+    broken = retrieval(revision={**graph(), "nodes": []})
+    result = assemble(ws, revision=broken)
+    assert result["status"] == "REFUSED"
+    assert result["reasons"][0].startswith("CLOSURE_NOT_DERIVED: REVISION_INVALID")
 
 
 def test_an_unreadable_projection_is_a_named_refusal_not_a_crash(
