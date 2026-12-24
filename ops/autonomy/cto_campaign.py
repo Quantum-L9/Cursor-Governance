@@ -60,6 +60,7 @@ import shlex
 import stat
 import subprocess
 import sys
+import time
 from collections.abc import Callable, Mapping, Sequence
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -4517,6 +4518,8 @@ def require_state(workspace: Path, command: str) -> None:
         if store is not None and campaign_path(workspace).exists():
             name = str(load_campaign(workspace)["campaign"])
             store.read(cto_state_backend.campaign_scope(name), "campaign")
+            if _offline_pending(workspace):
+                _read_state_ledger(workspace)  # State is back: write the offline launches to it
     except cto_state_backend.StateUnavailable as exc:
         raise CampaignError(_state_required(command, exc)) from exc
 
@@ -5014,6 +5017,176 @@ def _state_head(campaign: str, ref: Mapping[str, Any]) -> str:
     return f"state:{scope}#{cto_state_backend.LEDGER_OBJECT}@r{ref.get('revision')}"
 
 
+def _offline_launches(workspace: Path) -> list[dict[str, Any]]:
+    """The journaled offline launches; an unreadable journal is a denial, never "none"."""
+    try:
+        return cto_state_backend.offline_launches(workspace)
+    except cto_state_backend.OfflineJournalError as exc:
+        raise LedgerError(
+            f"denied: the offline launch journal is unreadable ({exc}), so an earlier launch "
+            "cannot be ruled out; check the host for it, then move the journal aside"
+        ) from exc
+
+
+def _offline_pending(workspace: Path) -> bool:
+    """Whether a State read owes something to the journal: a write-back, or a report on it."""
+    try:
+        return any(x["status"] == "pending" for x in _offline_launches(workspace))
+    except LedgerError:
+        return True
+
+
+def _launched_dispatch(
+    document: dict[str, Any], launch: Mapping[str, Any]
+) -> dict[str, Any] | None:
+    """The dispatch an offline launch carried out.
+
+    Its intent time is part of the match: a send id may be dispatched again once used.
+    """
+    for item in document["items"]:
+        if isinstance(item, dict) and item.get("id") == launch["item"]:
+            for dispatch in _dispatch_candidates(item, send_id=launch["send"], kind="LAUNCH"):
+                if dispatch["intent_at_utc"] == launch["intent_at_utc"]:
+                    return dispatch
+    return None
+
+
+def _has_offline_attempt(dispatch: Mapping[str, Any] | None, launch: Mapping[str, Any]) -> bool:
+    return dispatch is not None and (
+        dispatch.get("attempted_at_utc"),
+        dispatch.get("offline_revision"),
+    ) == (launch["at_utc"], launch["revision"])
+
+
+def _stamp_offline_launch(document: dict[str, Any], launch: Mapping[str, Any]) -> None:
+    """Put one journaled launch, and the host's result when known, on its dispatch."""
+    dispatch = _launched_dispatch(document, launch)
+    if dispatch is None:
+        raise LedgerError(f"LEDGER_NO_INTENT {launch['item']} [{launch['send']}]")
+    item = _find_item(document, launch["item"])
+    if not _has_offline_attempt(dispatch, launch):
+        dispatch["attempted_at_utc"] = launch["at_utc"]
+        dispatch["attempts"] = int(dispatch.get("attempts") or 0) + 1
+        dispatch["offline_revision"] = launch["revision"]
+        _append_history(
+            item,
+            "attempt",
+            send=launch["send"],
+            kind="LAUNCH",
+            offline_revision=launch["revision"],
+            attempted_at_utc=launch["at_utc"],
+        )
+    if launch["session"] and not dispatch.get("sent_at_utc"):
+        dispatch["sent_at_utc"] = launch["confirmed_at_utc"]
+        dispatch["to"] = launch["session"]
+        item["owner"] = launch["session"]
+        _append_history(item, "sent", send=launch["send"], by="host")
+
+
+def _offline_report(text: str) -> None:
+    print(text, file=sys.stderr)
+
+
+def _sync_offline_launches(
+    workspace: Path, store: Any, campaign: str, found: dict[str, Any] | None
+) -> dict[str, Any] | None:
+    """Write journaled offline launches back to State; return the ledger record that stands.
+
+    ``found`` is the read State just answered. The launches go back in one transition fenced on
+    the revision they relied on. When State has moved on since, nothing is written: the conflict
+    is journaled and reported, and it blocks further offline launches until a coordinator
+    settles it from host evidence (``ledger reconcile-dispatch``).
+    """
+    if not (workspace / cto_state_backend.OFFLINE_JOURNAL_REL).exists():
+        return found
+    with cto_state_backend.offline_journal_lock(workspace):
+        try:
+            launches = [x for x in _offline_launches(workspace) if x["campaign"] == campaign]
+        except LedgerError as exc:
+            _offline_report(f"OFFLINE_LAUNCH_JOURNAL: {exc}")
+            return found
+        pending = [x for x in launches if x["status"] == "pending"]
+        if pending:
+            found = _write_back_offline(workspace, store, campaign, found, pending)
+            launches = [x for x in _offline_launches(workspace) if x["campaign"] == campaign]
+        for launch in launches:
+            if launch["status"] == "conflict":
+                _offline_report(
+                    f"OFFLINE_LAUNCH_CONFLICT {launch['item']} [{launch['send']}]: "
+                    f"{launch['detail']}; State was not changed. Settle it from host evidence: "
+                    f"cto_campaign.py ledger reconcile-dispatch --id {launch['item']} "
+                    f"--send {launch['send']} (--sent-to <session> | --not-sent) "
+                    "--evidence <host evidence>"
+                )
+    return found
+
+
+def _write_back_offline(
+    workspace: Path,
+    store: Any,
+    campaign: str,
+    found: dict[str, Any] | None,
+    pending: Sequence[Mapping[str, Any]],
+) -> dict[str, Any] | None:
+    def settle(launch: Mapping[str, Any], event: str, detail: str) -> None:
+        cto_state_backend.journal_offline(
+            workspace, event, launch=launch["launch"], at_utc=now_iso(), detail=detail
+        )
+
+    if found is None:
+        for launch in pending:
+            settle(launch, "conflict", "State holds no ledger for this campaign")
+        return None
+    document, items = _state_ledger_parts(found)
+    ref = found["state_ref"]
+    unwritten = []
+    for launch in pending:
+        dispatch = _launched_dispatch(document, launch)
+        if _has_offline_attempt(dispatch, launch):
+            # An earlier write-back committed and its answer was lost.
+            if launch["session"] and dispatch and not dispatch.get("sent_at_utc"):
+                unwritten.append(launch)  # the host's result came after it
+            else:
+                settle(launch, "synced", f"already in State at r{ref['revision']}")
+        elif (ref["revision"], ref["state_digest"]) != (launch["revision"], launch["state_digest"]):
+            settle(
+                launch,
+                "conflict",
+                f"State is at r{ref['revision']}, the launch relied on r{launch['revision']}",
+            )
+        else:
+            unwritten.append(launch)
+    if not unwritten:
+        return found
+    for launch in unwritten:
+        _stamp_offline_launch(document, launch)
+    document["updated_at_utc"] = now_iso()
+    try:
+        written = _write_state_ledger(
+            workspace, store, document, items, current=found, label="ledger.offline-launch"
+        )
+    except LedgerError as exc:
+        if not str(exc).startswith(("LEDGER_CONFLICT", "LEDGER_STATE_REFUSED")):
+            raise  # the outcome is unknown: still pending, so the next command asks State again
+        for launch in unwritten:
+            settle(launch, "conflict", str(exc))
+        return cto_state_backend.read_ledger(store, campaign)
+    _write_ledger_ref(workspace, document, _state_head(campaign, written))
+    for launch in unwritten:
+        settle(launch, "synced", f"written to State as r{written['revision']}")
+        _offline_report(
+            f"OFFLINE_LAUNCH_SYNCED {launch['item']} [{launch['send']}]: "
+            f"State r{written['revision']} records it"
+        )
+    return cto_state_backend.read_ledger(store, campaign)
+
+
+def _state_unreachable(exc: BaseException) -> bool:
+    """Whether a ledger failure means State gave no answer (never: an answer it rejected)."""
+    cause = exc.__cause__
+    return isinstance(cause, cto_state_backend.StateUnavailable) and cause.unreachable
+
+
 def _read_state_ledger(
     workspace: Path, campaign: str | None = None
 ) -> tuple[Any, dict[str, Any] | None, str]:
@@ -5022,10 +5195,18 @@ def _read_state_ledger(
     name = campaign or str(load_campaign(workspace)["campaign"])
     try:
         found = cto_state_backend.read_ledger(store, name)
+        if found is None:
+            cto_state_backend.drop_ledger_copy(workspace)
+        elif not isinstance(found.get("payload"), dict):
+            cto_state_backend.drop_ledger_copy(workspace)
+            raise LedgerError("LEDGER_UNREADABLE: State ledger record has no payload")
+        found = _sync_offline_launches(workspace, store, name, found)
+        if found is not None:
+            cto_state_backend.save_ledger_copy(workspace, name, found)
     except cto_state_backend.StateUnavailable as exc:
+        if not exc.unreachable:  # State answered: what it said before no longer stands in for it
+            cto_state_backend.drop_ledger_copy(workspace)
         raise LedgerError(_state_required("ledger", exc)) from exc
-    if found is not None and not isinstance(found.get("payload"), dict):
-        raise LedgerError("LEDGER_UNREADABLE: State ledger record has no payload")
     return store, found, name
 
 
@@ -5040,6 +5221,7 @@ def _state_ledger_parts(found: Mapping[str, Any]) -> tuple[dict[str, Any], dict[
 
 
 def _write_state_ledger(
+    workspace: Path,
     store: Any,
     document: dict[str, Any],
     items: dict[str, str],
@@ -5047,8 +5229,16 @@ def _write_state_ledger(
     current: Mapping[str, Any] | None,
     label: str,
 ) -> dict[str, Any]:
+    # Until State answers this write, what it said before may already be out of date.
+    cto_state_backend.drop_ledger_copy(workspace)
+
+    def observed(found: Mapping[str, Any]) -> None:
+        cto_state_backend.save_ledger_copy(workspace, str(document["campaign"]), found)
+
     try:
-        return cto_state_backend.write_ledger(store, document, items, current=current, label=label)
+        return cto_state_backend.write_ledger(
+            store, document, items, current=current, label=label, observed=observed
+        )
     except cto_state_backend.StateUnavailable as exc:
         raise LedgerError(_state_required("ledger", exc)) from exc
     except ValueError as exc:
@@ -5104,7 +5294,7 @@ def _mutate_state_ledger(
             item = next(i for i in document["items"] if i.get("id") == item_id)
             items[str(item_id)] = _item_markdown(item)
         ref = _write_state_ledger(
-            store, document, items, current=found, label=f"ledger.{item_id or 'header'}"
+            workspace, store, document, items, current=found, label=f"ledger.{item_id or 'header'}"
         )
         _write_ledger_ref(workspace, document, _state_head(name, ref))
         return document
@@ -5134,7 +5324,9 @@ def ledger_migrate(workspace: Path, session_id: str | None = None) -> dict[str, 
         git_head = _ledger_head(workspace)
         store, found, name = _read_state_ledger(workspace, str(document["campaign"]))
         if found is None:
-            ref = _write_state_ledger(store, document, items, current=None, label="ledger.migrate")
+            ref = _write_state_ledger(
+                workspace, store, document, items, current=None, label="ledger.migrate"
+            )
         else:
             stored, _ = _state_ledger_parts(found)
             if cto_state_backend.ledger_digest(stored) != _ledger_digest(document):
@@ -5812,7 +6004,9 @@ def ledger_import(
                 {"at_utc": now_iso(), "event": "import", "from": from_session}
             )
             items = {str(k): str(v) for k, v in (payload.get("artifacts") or {}).items()}
-            ref = _write_state_ledger(store, document, items, current=None, label="ledger.import")
+            ref = _write_state_ledger(
+                workspace, store, document, items, current=None, label="ledger.import"
+            )
             _write_ledger_ref(workspace, document, _state_head(name, ref))
             return document
     with _ledger_lock(workspace):
@@ -6460,6 +6654,166 @@ def _dispatch_denial(
     return None, dispatch
 
 
+def _with_offline_attempts(
+    document: dict[str, Any], launches: Sequence[Mapping[str, Any]]
+) -> dict[str, Any]:
+    """``document`` with every launch State does not have yet shown as attempted.
+
+    A launch made offline is spent whatever the ledger at hand says, so no reading of an older
+    copy, or of a State record the launch conflicted with, can send it a second time.
+    """
+    shown = copy.deepcopy(document)
+    for launch in launches:
+        if launch["status"] in {"pending", "conflict"}:
+            dispatch = _launched_dispatch(shown, launch)
+            if dispatch is not None and not dispatch.get("attempted_at_utc"):
+                _stamp_offline_launch(shown, launch)
+    return shown
+
+
+def _offline_lane_denial(
+    workspace: Path, record: Mapping[str, Any], item: Mapping[str, Any], caller: str
+) -> str | None:
+    """Why the copy does not show this item's lane claim as this session's, or None."""
+    bound = item.get("lane")
+    lane = str(bound.get("id") or "") if isinstance(bound, dict) else ""
+    if not lane:
+        return f"{item['id']} is bound to no lane, so the copy shows no lane claim of ours"
+    claim = record["claims"].get(lane)
+    if not claim or claim.get("session") != caller:
+        return f"the copy does not show this session holding the claim on lane {lane}"
+    held = cto_state_backend.held_claim(workspace, str(record["campaign"]), lane)
+    if held is None or held.get("claim_id") != claim["claim_id"]:
+        return f"the claim on lane {lane} is no longer held"
+    try:
+        expires = datetime.fromisoformat(str(claim["expires_at"]))
+        live = expires > datetime.now(UTC)
+    except (TypeError, ValueError):
+        live = False
+    return None if live else f"the claim on lane {lane} has expired ({claim['expires_at']})"
+
+
+def _offline_launch(
+    workspace: Path, *, item_id: str, send_id: str | None, kind: str, caller: str | None
+) -> tuple[str | None, dict[str, Any], dict[str, Any]]:
+    """OIC-G1: ``(why not, State's ledger copy, the dispatch)`` for one launch while State is down.
+
+    Allowed only for a launch State had already approved and recorded, to this session, in an
+    answer under an hour old, whose lane claim is ours and which nothing has attempted since.
+    Nothing new is decided here: every condition is read from what State last said.
+    """
+    if kind != "LAUNCH":
+        return f"only a recorded launch can go out offline, not an {kind}", {}, {}
+    if not caller:
+        return "the launching session is unknown", {}, {}
+    campaign = str(load_campaign(workspace)["campaign"])
+    record, why = cto_state_backend.load_ledger_copy(workspace, campaign)
+    if record is None:
+        return why, {}, {}
+    launches = _offline_launches(workspace)
+    conflict = next((x for x in launches if x["status"] == "conflict"), None)
+    if conflict is not None:
+        return (
+            (
+                f"the offline launch of {conflict['item']} [{conflict['send']}] conflicts with "
+                f"State ({conflict['detail']}); settle it first with ledger reconcile-dispatch"
+            ),
+            {},
+            {},
+        )
+    document = _with_offline_attempts(_validate_ledger(record["ledger"]), launches)
+    if document.get("owner_session") != caller:
+        return "the copy's ledger coordinator is not this session", {}, {}
+    denial, dispatch = _dispatch_denial(
+        document, item_id=item_id, send_id=send_id, kind=kind, recipient=None, caller=caller
+    )
+    if denial or dispatch is None:
+        return (denial or "no dispatch").removeprefix("denied: "), {}, {}
+    item = _find_item(document, item_id)
+    status = (item.get("authorization") or {}).get("status")
+    if status != "approved":
+        return f"the copy shows {item_id} {status}, not approved", {}, {}
+    why_not = _offline_lane_denial(workspace, record, item, caller) or _lane_admission_denial(
+        workspace, document, item_id
+    )
+    if why_not:
+        return why_not.removeprefix("denied: "), {}, {}
+    return None, record, dispatch
+
+
+def _journal_offline_launch(
+    workspace: Path,
+    *,
+    item_id: str,
+    send_id: str | None,
+    caller: str,
+    notify: Callable[[str], None],
+) -> str:
+    """Judge and journal one offline launch under one lock, so it can happen only once."""
+    with cto_state_backend.offline_journal_lock(workspace):
+        why, record, dispatch = _offline_launch(
+            workspace, item_id=item_id, send_id=send_id, kind="LAUNCH", caller=caller
+        )
+        if why:
+            raise LedgerError(_offline_denied(why))
+        send = str(dispatch["send"])
+        cto_state_backend.journal_offline(
+            workspace,
+            "attempt",
+            launch=f"{record['campaign']}/{item_id}/{send}@{time.time_ns()}",
+            campaign=record["campaign"],
+            item=item_id,
+            send=send,
+            by=caller,
+            intent_at_utc=dispatch["intent_at_utc"],
+            at_utc=now_iso(),
+            revision=record["revision"],
+            state_digest=record["state_digest"],
+            copy_digest=record["digest"],
+        )
+    notify(
+        f"OFFLINE LAUNCH {item_id} [{send}]: State is unreachable; this launch relies on State "
+        f"ledger revision r{record['revision']} of {record['campaign']}, read "
+        f"{int(time.time() - record['saved_at'])}s ago. It is journaled and is written back by "
+        "the next command that reaches State."
+    )
+    return send
+
+
+def _offline_denied(why: str) -> str:
+    return (
+        "denied: the campaign ledger's authority is State and State is unavailable; "
+        f"no new consequential dispatch (STATE_REQUIRED). No offline launch either: {why}"
+    )
+
+
+def _journal_host_result(
+    workspace: Path, *, item_id: str, send_id: str | None, session: str | None, caller: str
+) -> bool:
+    """The host finished an offline launch State does not have yet: journal its result."""
+    if not session or not (workspace / cto_state_backend.OFFLINE_JOURNAL_REL).exists():
+        return False
+    with cto_state_backend.offline_journal_lock(workspace):
+        waiting = [
+            x
+            for x in _offline_launches(workspace)
+            if x["status"] in {"pending", "conflict"}
+            and x["session"] is None
+            and (x["item"], x["by"]) == (item_id, caller)
+            and send_id in (None, x["send"])
+        ]
+        if len(waiting) != 1:
+            return False
+        cto_state_backend.journal_offline(
+            workspace,
+            "result",
+            launch=waiting[0]["launch"],
+            session=session,
+            at_utc=now_iso(),
+        )
+    return True
+
+
 def ledger_gate_denial(
     workspace: Path,
     *,
@@ -6471,7 +6825,10 @@ def ledger_gate_denial(
 ) -> str | None:
     """None when a committed, current, unconsumed intent authorises exactly this dispatch;
     otherwise the named denial (C2). ``recipient`` (an ASSIGN's target session) and
-    ``caller`` (the initiating coordinator) are checked when given."""
+    ``caller`` (the initiating coordinator) are checked when given.
+
+    While State cannot be reached, one thing is still allowed: a launch State had already
+    approved and recorded (``_offline_launch``)."""
     try:
         authority = ledger_authority(workspace)
     except LedgerError:
@@ -6482,6 +6839,16 @@ def ledger_gate_denial(
             document = load_ledger(workspace)
         except LedgerError as exc:
             text = str(exc)
+            if _state_unreachable(exc):
+                if not item_id:
+                    return _offline_denied("the launch names no ledger item")
+                try:
+                    why, _copy, _found = _offline_launch(
+                        workspace, item_id=item_id, send_id=send_id, kind=kind, caller=caller
+                    )
+                except CampaignError as unreadable:
+                    why = str(unreadable)
+                return _offline_denied(why) if why else None
             if text.startswith("STATE_REQUIRED"):
                 return (
                     "denied: the campaign ledger's authority is State and State is unavailable; "
@@ -6506,6 +6873,11 @@ def ledger_gate_denial(
         return "denied: CTO ASSIGN or launch names no ledger item; run cto_campaign.py ledger add"
     if kind == "ASSIGN" and not send_id:
         return "denied: CTO ASSIGN names no send id with a committed dispatch intent"
+    if kind == "LAUNCH":
+        try:
+            document = _with_offline_attempts(document, _offline_launches(workspace))
+        except LedgerError as exc:
+            return str(exc)
     denial, _dispatch = _dispatch_denial(
         document, item_id=item_id, send_id=send_id, kind=kind, recipient=recipient, caller=caller
     )
@@ -6513,7 +6885,13 @@ def ledger_gate_denial(
 
 
 def ledger_record_attempt(
-    workspace: Path, *, item_id: str, send_id: str | None, kind: str, caller: str
+    workspace: Path,
+    *,
+    item_id: str,
+    send_id: str | None,
+    kind: str,
+    caller: str,
+    notify: Callable[[str], None] = _offline_report,
 ) -> str:
     """Record, before the host call, that this dispatch is being attempted (C2).
 
@@ -6522,23 +6900,41 @@ def ledger_record_attempt(
     Until the host result confirms it (``ledger_confirm_attempt``) or the coordinator
     reconciles it against host evidence (``ledger_reconcile_dispatch``), every retry is
     refused: an interrupted dispatch never executes twice.
+
+    While State cannot be reached, a launch it had already recorded is journaled locally
+    instead, and ``notify`` is told it was offline and which State revision it relied on.
     """
     chosen: dict[str, str] = {}
 
     def mutate(document: dict[str, Any]) -> str:
-        denial, dispatch = _dispatch_denial(
-            document, item_id=item_id, send_id=send_id, kind=kind, recipient=None, caller=caller
+        launches = _offline_launches(workspace) if kind == "LAUNCH" else []
+        shown = _with_offline_attempts(document, launches)
+        denial, judged = _dispatch_denial(
+            shown,
+            item_id=item_id,
+            send_id=send_id,
+            kind=kind,
+            recipient=None,
+            caller=caller,
         )
-        if denial or dispatch is None:
+        if denial or judged is None:
             raise LedgerError(denial or "denied")
+        item = _find_item(document, item_id)
+        dispatch = item["dispatches"][_find_item(shown, item_id)["dispatches"].index(judged)]
         dispatch["attempted_at_utc"] = now_iso()
         dispatch["attempts"] = int(dispatch.get("attempts") or 0) + 1
-        item = _find_item(document, item_id)
         _append_history(item, "attempt", send=dispatch.get("send"), kind=kind)
         chosen["send"] = str(dispatch.get("send"))
         return item_id
 
-    _mutate_ledger(workspace, caller, mutate)
+    try:
+        _mutate_ledger(workspace, caller, mutate)
+    except LedgerError as exc:
+        if kind != "LAUNCH" or not _state_unreachable(exc):
+            raise
+        return _journal_offline_launch(
+            workspace, item_id=item_id, send_id=send_id, caller=caller, notify=notify
+        )
     return chosen["send"]
 
 
@@ -6552,8 +6948,14 @@ def ledger_confirm_attempt(
     caller: str,
 ) -> bool:
     """The host reported the attempted dispatch done: stamp it sent (consumed). Never raises
-    for a dispatch that is not awaiting confirmation; returns whether it stamped one."""
+    for a dispatch that is not awaiting confirmation; returns whether it stamped one.
+
+    The result of an offline launch is journaled first, so it survives State still being down;
+    reaching State then writes the attempt and the result back together."""
     stamped: list[bool] = []
+    journaled = kind == "LAUNCH" and _journal_host_result(
+        workspace, item_id=item_id, send_id=send_id, session=session, caller=caller
+    )
 
     def mutate(document: dict[str, Any]) -> str | bool:
         try:
@@ -6571,8 +6973,12 @@ def ledger_confirm_attempt(
                 return item_id
         return False
 
-    _mutate_ledger(workspace, caller, mutate)
-    return bool(stamped)
+    try:
+        _mutate_ledger(workspace, caller, mutate)
+    except LedgerError as exc:
+        if not (journaled and _state_unreachable(exc)):
+            raise
+    return journaled or bool(stamped)
 
 
 def ledger_reconcile_dispatch(
@@ -6590,6 +6996,9 @@ def ledger_reconcile_dispatch(
     ``--sent-to <session>``: the host shows it happened (for example a list_sessions child,
     or the receiver's acknowledgement), so it is stamped sent and consumed. ``--not-sent``: the
     host shows nothing happened, so the attempt is cleared and a retry is allowed.
+
+    This also settles an offline launch that conflicted with State: the evidence is applied to
+    the ledger State holds now, and offline launches are possible again.
     """
     sid = require_ledger_caller(workspace, session_id)
     if not evidence.strip():
@@ -6597,8 +7006,23 @@ def ledger_reconcile_dispatch(
     if bool(sent_to) == bool(not_sent):
         raise LedgerError("LEDGER_RECONCILE_NEEDS_ONE_OUTCOME (--sent-to or --not-sent)")
     result: dict[str, Any] = {}
+    conflicts: list[dict[str, Any]] = []
 
-    def mutate(document: dict[str, Any]) -> str:
+    def mutate(document: dict[str, Any]) -> str | bool:
+        # Read here, after the ledger read has written back (or refused) what was pending.
+        conflicts[:] = [
+            x
+            for x in _offline_launches(workspace)
+            if x["status"] == "conflict" and (x["item"], x["send"]) == (item_id, send_id)
+        ]
+        if conflicts:
+            current = _launched_dispatch(document, conflicts[0])
+            if current is None or current.get("sent_at_utc"):
+                # State withdrew or consumed the dispatch meanwhile; its record stands.
+                result.update(current or {"send": send_id, "to": sent_to})
+                return False
+            if not current.get("attempted_at_utc"):
+                _stamp_offline_launch(document, {**conflicts[0], "session": None})
         item = _find_item(document, item_id)
         for dispatch in item.get("dispatches") or []:
             if dispatch.get("send") != send_id:
@@ -6618,8 +7042,15 @@ def ledger_reconcile_dispatch(
         raise LedgerError("LEDGER_NO_INTENT")
 
     _mutate_ledger(workspace, sid, mutate)
+    for launch in conflicts:
+        cto_state_backend.journal_offline(
+            workspace,
+            "resolved",
+            launch=launch["launch"],
+            at_utc=now_iso(),
+            detail=evidence.strip(),
+        )
     return result
-    return None
 
 
 def _emit(payload: dict[str, Any]) -> None:
