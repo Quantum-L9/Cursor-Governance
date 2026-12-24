@@ -1524,7 +1524,7 @@ def _seen_notices(workspace: Path) -> list[str]:
 
 
 #: FP-4 (MC-A332): the shared intelligence every check-in reads first. The index is
-#: docs/progress-reports/intelligence-index.json in the governance clone; `latest`
+#: intelligence_index.INDEX_REL in the governance clone; `latest`
 #: prints the newest Executive Intelligence Brief entries and their finding ids.
 INTEL_SCRIPT = "$HOME/.cursor-governance/ops/scripts/intelligence_index.py"
 CHECKIN_PREFIX = "CTO check-in: read the shared intelligence with "

@@ -1,5 +1,5 @@
 {
-  "generation_id": "d5dfefadef9d4fd48b9ea26ba0613ab8e5ee281ba141d30f71d4e62cde24e66a",
+  "generation_id": "d66fdc0c740cd61a7d27fb6205e8e16655384817ef8e65859a5de314fcfe2139",
   "generator": "ops/scripts/build_claude_skill_registry.py",
   "regenerate": "make claude-skill-registry",
   "routing": {
@@ -1719,9 +1719,9 @@
       "invocation": "explicit_only",
       "name": "l9-strategic-plan",
       "path": "skills/l9-strategic-plan",
-      "reason": "UNTRIAGED \u2014 auto-registered by sync_generated_artifacts as the safe default when this pack appeared on disk with no tier. No one has decided whether it should be auto_invoke. Resolve via l9-wire-into-repo (Skill targets): give it a real reason here, or move it to tiers.auto_invoke.",
+      "reason": "Strategic Plan reasoning (plan graph, readiness, priorities, Strategic Value, bounded revisions, handoffs) driven by the opt-in /planner mode, which reads this SKILL.md after its projections verify (governance/planner-mode/MODE.yaml, commands/planner.md); its broad strategy description would hijack ordinary planning routing and compete with l9-plan and l9-plan-simple if auto-invoked, and it confers no Strategic Authority; explicit only; disable-model-invocation",
       "skill_md": "skills/l9-strategic-plan/SKILL.md",
-      "skill_sha256": "e745642247e386f90cc9c4f09635fa775265bff33f2439bbfb068366d1482e37",
+      "skill_sha256": "bf93b63f7c15c6a2a319b3391f03b5ba2b9ac560b002fe3fbd559c73c732771a",
       "user_invocable": true,
       "when_to_use": ""
     },
@@ -1805,6 +1805,6 @@
     }
   ],
   "source": "skills/AUTONOMY_MANIFEST.yaml",
-  "source_manifest_sha256": "2b165603587cf2bc3146045dc3527c4c85763bd8340ddf155c6b9d3cc4fc2ef1",
-  "source_skill_corpus_sha256": "9fa27d28b963fc652a7869732ae55bd3aeb4f97363366771760fca126ec276ab"
+  "source_manifest_sha256": "9dc2811da9583e0b59de65208d40b547ba46d4e3ca612a2063d7d7fde0c360ec",
+  "source_skill_corpus_sha256": "3536d59fea699b81e528bd051227ede8d3f9271f9ee147a7226257ceee1399b2"
 }
