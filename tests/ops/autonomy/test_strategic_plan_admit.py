@@ -943,6 +943,28 @@ def test_cli_emits_when_every_condition_holds(
     assert codes(json.loads(capsys.readouterr().out)) == ["SESSION_NOT_HOST_SESSION"]
 
 
+def test_a_salted_emission_is_the_same_revision_under_other_keys(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Finding 5: Memory answered DUPLICATE for a key someone else holds. The writer re-emits
+    under salted keys; content, and so every digest a reader checks, is unchanged."""
+    case = Case(tmp_path, hosted=True)
+    case.grant()
+    plain, salted = case.admit(), case.admit(key_salt="retry-1")
+    assert salted["status"] == "ADMISSIBLE", salted["reasons"]
+    assert salted["write_governed"]["idempotency_key"] == (
+        plain["write_governed"]["idempotency_key"] + ":retry-1"
+    )
+    assert salted["write_governed"]["content"] == plain["write_governed"]["content"]
+    assert [p["content"] for p in salted["parts"]] == [p["content"] for p in plain["parts"]]
+    assert all(p["idempotency_key"].endswith(":retry-1") for p in salted["parts"])
+    assert codes(case.admit(key_salt="not a salt")) == ["PLAN_WRITE_REFUSED"]
+    _wire(case, monkeypatch, ruled=True)
+    assert strategic_plan.main(_argv(case, "--key-salt", "retry-1")) == 0
+    out = json.loads(capsys.readouterr().out)
+    assert out["write_governed"]["idempotency_key"].endswith(":retry-1")
+
+
 def test_cli_accepts_no_verdict_file_and_no_unknown_session(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

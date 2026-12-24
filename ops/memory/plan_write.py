@@ -8,7 +8,7 @@ It is the sibling of ``ops/memory/agent_write.py`` and reuses its tag, identity 
 idempotency conventions by import.
 
     python -m ops.memory.plan_write normalise  --file ARTIFACT.json
-    python -m ops.memory.plan_write parts      --graph REVISION.json
+    python -m ops.memory.plan_write parts      --graph REVISION.json [--key-salt SALT]
     python -m ops.memory.plan_write manifest   --graph REVISION.json --draft
     python -m ops.memory.plan_write episode    --file EPISODE.json
     python -m ops.memory.plan_write candidate  --file CANDIDATE.json
@@ -1005,6 +1005,12 @@ def main(argv: list[str] | None = None) -> int:
         help=f"required: the only manifest this command prints is stamped {DRAFT_STAMP}",
     )
     builders["manifest"].add_argument("--predecessor-record-id", default=None)
+    builders["parts"].add_argument(
+        "--key-salt",
+        default=None,
+        help="re-emit under salted idempotency keys after Memory answered DUPLICATE for a key "
+        "another record holds; readers ignore keys",
+    )
     back = sub.add_parser("reassemble", help="print the graph a manifest and its parts stand for")
     back.add_argument("--manifest", type=Path, required=True)
     back.add_argument("--parts", type=Path, required=True)
@@ -1025,7 +1031,7 @@ def main(argv: list[str] | None = None) -> int:
             common: dict[str, Any] = {"key": key, "agent_id": agent_id, "dry_run": args.dry_run}
             if args.command == "parts":
                 _validated("graph", artifact)
-                out = part_arguments(artifact, **common)
+                out = part_arguments(artifact, **common, key_salt=args.key_salt)
             elif args.command == "manifest":
                 if not args.draft:
                     raise PlanWriteError(

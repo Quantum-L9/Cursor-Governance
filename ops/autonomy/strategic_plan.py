@@ -79,6 +79,7 @@ Usage: strategic_plan.py check --file REVISION.json
                                --predecessor-bundle FILE
                                [--predecessor-admission-event FILE ...]
                                [--instruction-event FILE] --workspace DIR [--session-id ID]
+                               [--key-salt SALT]
 An event FILE is ``{"schema": "l9.operator-instruction-event/v1", "session_id", "event_uuid",
 "event": <the get_event result>}``.
 Exit codes: check / candidate: 0 STRUCTURE_VALID, 1 REJECTED. retrieve-verify: 0 VERIFIED,
@@ -1634,6 +1635,7 @@ def admit(
     host: Host | None = None,
     mode_status: ModeStatus | None = None,
     instruction: Instruction | None = None,
+    key_salt: str | None = None,
 ) -> dict[str, Any]:
     """Verify the grant for one revision candidate and, only then, emit Memory arguments.
 
@@ -1768,9 +1770,14 @@ def admit(
         },
     }
     try:
-        parts = pw.part_arguments(proposed_graph, key=key, agent_id=agent_id)
+        parts = pw.part_arguments(proposed_graph, key=key, agent_id=agent_id, key_salt=key_salt)
         manifest = pw.manifest_arguments(
-            proposed_graph, admission, key=key, agent_id=agent_id, predecessor_record_id=record_id
+            proposed_graph,
+            admission,
+            key=key,
+            agent_id=agent_id,
+            predecessor_record_id=record_id,
+            key_salt=key_salt,
         )
     except pw.PlanWriteError as exc:
         return _refused([f"PLAN_WRITE_REFUSED: {exc}"], subject)
@@ -1880,6 +1887,7 @@ def _admit_main(args: argparse.Namespace, schema: Any, candidate: Any) -> int:
             instruction_event=event,
             key=_retrieval_key(None),
             agent_id=_plan_write().resolve_agent_id(),
+            key_salt=args.key_salt,
         )
     print(json.dumps(result, indent=2, sort_keys=True, ensure_ascii=False))
     return 0 if result["status"] == "ADMISSIBLE" else 1
@@ -1923,6 +1931,12 @@ def main(argv: list[str] | None = None) -> int:
     admit_parser.add_argument("--instruction-event", type=Path, default=None)
     admit_parser.add_argument("--workspace", type=Path, default=Path.cwd())
     admit_parser.add_argument("--session-id", default=None)
+    admit_parser.add_argument(
+        "--key-salt",
+        default=None,
+        help="re-emit under salted idempotency keys after Memory answered DUPLICATE for a key "
+        "another record holds; readers ignore keys",
+    )
     args = parser.parse_args(argv)
     try:
         schema, candidate = load_schema(GRAPH_SCHEMA), load_schema(CANDIDATE_SCHEMA)

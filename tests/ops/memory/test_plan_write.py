@@ -798,6 +798,10 @@ def test_cli_prints_argument_objects(
     assert pw.main(["parts", "--graph", str(cli["graph"]), *mode]) == 0
     parts = json.loads(capsys.readouterr().out)
     assert len(parts) == 4 and not list(VALIDATOR.iter_errors(parts))
+    assert pw.main(["parts", "--graph", str(cli["graph"]), *mode, "--key-salt", "retry-1"]) == 0
+    salted = json.loads(capsys.readouterr().out)
+    assert [item["content"] for item in salted] == [item["content"] for item in parts]
+    assert all(item["idempotency_key"].endswith(":retry-1") for item in salted)
     assert pw.main(["manifest", "--graph", str(cli["graph"]), "--draft", *mode]) == 0
     draft = json.loads(capsys.readouterr().out)
     assert set(draft) == {"stamp", "phase_lock", "write_governed"}
