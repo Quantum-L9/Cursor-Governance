@@ -1565,6 +1565,42 @@ def test_cli_reports_an_unreadable_input_as_a_failed_retrieval(
     assert _out(capsys)["status"] == "RETRIEVAL_FAILED"
 
 
+def test_the_in_process_entry_returns_what_the_command_prints(
+    cli: Any, capsys: pytest.CaptureFixture[str]
+) -> None:
+    r1, r2, records, e1, e2 = lineage()
+    assert cli(fx.bundle(records), events=(e2,)) == [0]
+    printed = _out(capsys)
+    document = strategic_plan.retrieve_verify_file(
+        cli.tmp / "bundle.json", mode_contract=cli.tmp / "MODE.yaml"
+    )
+    assert document == printed
+    assert document["status"] == "VERIFIED" and document["revision"] == r2
+
+
+def test_the_in_process_entry_takes_no_event_or_admission_argument() -> None:
+    import inspect
+
+    parameters = set(inspect.signature(strategic_plan.retrieve_verify_file).parameters)
+    assert parameters == {"bundle_path", "mode_contract", "plan_ref"}
+
+
+def test_the_in_process_entry_never_verifies_without_the_operator_event(cli: Any) -> None:
+    r1, r2, records, e1, e2 = lineage()
+    (cli.tmp / "bundle.json").write_text(json.dumps(fx.bundle(records)), "utf-8")
+    document = strategic_plan.retrieve_verify_file(
+        cli.tmp / "bundle.json", mode_contract=cli.tmp / "MODE.yaml"
+    )
+    assert document["status"] != "VERIFIED"
+
+
+def test_the_in_process_entry_reports_an_unreadable_bundle(cli: Any) -> None:
+    path = cli.tmp / "broken.json"
+    path.write_text("{not json", "utf-8")
+    document = strategic_plan.retrieve_verify_file(path, mode_contract=cli.tmp / "MODE.yaml")
+    assert document["status"] == "RETRIEVAL_FAILED"
+
+
 def test_cli_reports_an_unreadable_authority_model_as_exit_two(
     cli: Any, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
