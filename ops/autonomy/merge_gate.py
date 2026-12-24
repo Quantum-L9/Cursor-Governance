@@ -285,6 +285,24 @@ SELF_ISSUE_REASON = (
     "own prompt, or on the pull request."
 )
 
+#: The always-on tripwire for the operator-instruction record (ADR-0064, D-3). It does not
+#: read the merge-authority switch: a Strategic Plan admission rests on that record whatever
+#: the switch says. It is a tripwire, not proof. It stops the ordinary agent routes (the
+#: recorder, its host adapters, a write to the store, a write to a host transcript); an agent
+#: with a shell can still fabricate local files, which is why an admitted manifest cites the
+#: operator's event in the hosted session's own record.
+INSTRUCTION_RECORD_TRIPWIRE_REASON = (
+    "The operator-instruction record is written only by the host's prompt hook, on a prompt "
+    f"the operator typed (ADR-0064): an agent tool call may not run {RECORDER_SCRIPT} (other "
+    "than `show`), its host prompt adapters, or inline interpreter code that names the "
+    f"recorder; and may not name {INSTRUCTION_FILE_NAME} or a host session transcript in a "
+    "file-tool write or in any shell command other than a plain read "
+    f"({', '.join(sorted(_READ_ONLY_HEADS - {'['}))}) with no redirection. A copy, a checksum "
+    "or an interpreter read of them is refused too: the check cannot tell them from a write. "
+    "This holds in every merge-authority mode. A Strategic Plan admission needs the "
+    "operator's own typed line; report that it is missing instead of recording it."
+)
+
 AUTO_MERGE_DENY_REASON = (
     "MERGE_PENDING: auto-merge (gh pr merge --auto, enable_pr_auto_merge, REST "
     "ccr/auto_merge) merges at a future head that no human grant can bind "
@@ -1448,16 +1466,66 @@ def _shell_writes_grant_file(command: str) -> bool:
     ordinary agent path (``cat > …``, ``tee``, ``python - <<…``, ``cp``) while
     deliberate obfuscation remains the host-enforcement gap of §6.2.12.
     """
-    if not any(name in command for name in PROTECTED_RECORD_FILES):
+    return _shell_writes_record_file(command, PROTECTED_RECORD_FILES)
+
+
+def _shell_writes_record_file(command: str, names: frozenset[str]) -> bool:
+    """:func:`_shell_writes_grant_file` for the given record file names."""
+    if not any(name in command for name in names):
         return False
     for segment in split_segments(command):
-        if not any(name in segment for name in PROTECTED_RECORD_FILES):
+        if not any(name in segment for name in names):
             continue
         words = _argv_skip_env(segment_words(segment))
         head = Path(words[0]).name if words else ""
         if head not in _READ_ONLY_HEADS or ">" in segment:
             return True
     return False
+
+
+#: The one record the tripwire guards in every switch mode. The merge grant file is not in
+#: it: writing a grant stays allowed while the switch is disabled (CANONICAL_LAW §6.2.16).
+_INSTRUCTION_RECORD_FILES = frozenset({INSTRUCTION_FILE_NAME})
+
+
+def instruction_record_tripwire(
+    tool_name: str, tool_input: dict[str, Any], event: dict[str, Any] | None = None
+) -> str | None:
+    """The deny reason for an agent tool call that would manufacture operator evidence.
+
+    Switch-independent (ADR-0064, D-3): the recorder and its host adapters, and any command
+    that names the instruction store or a host session transcript and is not a plain read. A
+    plain read is a segment whose command is one of ``_READ_ONLY_HEADS`` and has no
+    redirection, so ``cat``, ``jq`` and ``grep`` stay allowed while ``cp``, ``sha256sum`` and
+    an interpreter are refused even when they would only read. The recorder's ``show`` stays
+    allowed. It changes no merge decision: it runs after merge authority has decided, and it
+    does not name the grant file.
+
+    Under the shipped ``disabled`` switch this is the only check that answers for these
+    commands. ``tests/ops/autonomy/test_instruction_record_tripwire.py``
+    (``DISABLED_VERDICT_CHANGES``) lists every command of the merge suites' corpus whose
+    verdict it changed there; no verdict changed under ``strict``.
+    """
+    if tool_name in FILE_TOOL_NAMES:
+        _, live = _session_binding(event)
+        for key in ("file_path", "notebook_path", "path"):
+            value = str(tool_input.get(key) or "")
+            if not value:
+                continue
+            if Path(value).name in _INSTRUCTION_RECORD_FILES or _HOST_TRANSCRIPT.search(value):
+                return INSTRUCTION_RECORD_TRIPWIRE_REASON
+            if live and Path(value).name == Path(live).name:
+                return INSTRUCTION_RECORD_TRIPWIRE_REASON
+        return None
+    if tool_name in SHELL_TOOL_NAMES:
+        command = str(tool_input.get("command") or tool_input.get("cmd") or "")
+        if (
+            _agent_runs_recorder(command)
+            or _shell_writes_record_file(command, _INSTRUCTION_RECORD_FILES)
+            or _shell_writes_host_transcript(command, event)
+        ):
+            return INSTRUCTION_RECORD_TRIPWIRE_REASON
+    return None
 
 
 def _file_tool_writes_grant_file(tool_input: dict[str, Any]) -> bool:
@@ -3053,7 +3121,8 @@ def evaluate(
     Order, in both switch modes: a registered swarm child is denied as before; an enqueue
     route outside the merge tool is denied next (MQ-c), naming the sanctioned route, whatever
     the breakglass says; merge authority (``_evaluate_authority``) then decides with its
-    denials unchanged.
+    denials unchanged. A call merge authority leaves undecided is then checked by
+    :func:`instruction_record_tripwire`, which no switch mode turns off.
     """
     session_id = str((event or {}).get("session_id") or "") or None
     if _is_merge_attempt(tool_name, tool_input) and session_role.is_child(session_id):
@@ -3064,7 +3133,12 @@ def evaluate(
     enqueue = _enqueue_route_reason(tool_name, tool_input, event)
     if enqueue:
         return enqueue
-    return _evaluate_authority(tool_name, tool_input, root=root, event=event)
+    authority = _evaluate_authority(tool_name, tool_input, root=root, event=event)
+    if authority:
+        return authority
+    # After merge authority, so no merge verdict changes; before returning "no decision", so
+    # the disabled switch's early return cannot skip it (ADR-0064, D-3).
+    return instruction_record_tripwire(tool_name, tool_input, event)
 
 
 def _evaluate_authority(

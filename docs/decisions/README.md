@@ -73,6 +73,7 @@ may share a number only when the filename slug is the same decision.
 | ADR-0061 | Accepted | Cursor-Governance is a tagged release deployed as a container to C2 | `docs/decisions/ADR-0061-cursor-governance-release-and-c2-deployment.md` |
 | ADR-0062 | Proposed | The founder command center is a non-authoritative read model in Cursor-Governance | `docs/decisions/ADR-0062-founder-command-center-read-model.md` |
 | ADR-0063 | Accepted | The lane graph is the one readiness authority for CTO lanes | `docs/decisions/ADR-0063-lane-graph-is-the-readiness-authority.md` |
+| ADR-0064 | Proposed | A Strategic Plan revision persists through L9 Memory, and the operator's typed instruction admits it | `docs/decisions/ADR-0064-strategic-plan-persistence-through-memory.md` |
 
 <!-- END L9 ADR INDEX -->
 
