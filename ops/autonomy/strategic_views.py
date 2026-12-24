@@ -206,8 +206,11 @@ CONTESTED = "contested"
 CONTRADICTED = "contradicted_by_fetched_evidence"
 
 PLAN_READING_BASIS = (
-    "withdrawn and warnings of the verified Memory retrieval, as emitted; not interpreted here"
+    "verified_by, withdrawn and warnings of the verified Memory retrieval, as emitted; not "
+    "interpreted here"
 )
+#: The retrieval did not say; never read as verified.
+NOT_STATED = "NOT_STATED"
 PRESENTATION = (
     "The ordering, grouping and classes in this view are presentation rules of this tool "
     "(strategic_views.py), not Plan fields."
@@ -327,7 +330,9 @@ class _Verification:
     Only :func:`_mint` builds one, and only :func:`_verified_revision` calls it. ``render``,
     ``require_verified`` and the handoff refuse anything else (``VERIFIER_RESULT_NOT_MINTED``),
     so a caller-built triple, a dict or a look-alike never reaches a derivation and never gets
-    the ``in_process`` stamps. No CLI argument and no input file can produce one.
+    the ``in_process`` stamps. No CLI argument and no input file can produce one. The seal
+    guards against passing the wrong thing, not against code in this process that sets out to
+    forge one (``dataclasses.replace`` keeps it).
     """
 
     status: Any
@@ -339,6 +344,10 @@ class _Verification:
 def _mint(status: Any, revision: Any, admission: Any) -> _Verification:
     """The module-private constructor of a verifier result. Tests import it by this name."""
     return _Verification(status, revision, admission, _SEAL)
+
+
+def _text_or(value: Any, otherwise: str) -> str:
+    return value if isinstance(value, str) and value else otherwise
 
 
 def _minted(result: Any) -> bool:
@@ -382,6 +391,7 @@ def _verified_revision(bundle_path: Path, mode_contract: Path) -> _Verification:
         document["revision"],
         {
             "status": document["admission"]["status"],
+            "verified_by": document["admission"]["verified_by"],
             "manifest_record_id": document["manifest_record"]["record_id"],
             "lineage": document["lineage"],
             "graph_digest": document["graph_digest"],
@@ -500,7 +510,13 @@ def require_verified(
                 "ADMISSION_OBJECT_INVALID: lineage must list objects that name a revision_ref"
             )
         else:
-            summary["lineage"] = [item["revision_ref"] for item in lineage]
+            summary["lineage"] = [
+                {
+                    "revision_ref": item["revision_ref"],
+                    "admission": _text_or(item.get("admission"), NOT_STATED),
+                }
+                for item in lineage
+            ]
         stated = admission.get("graph_digest_binding")
         if stated is not None and not (isinstance(stated, str) and stated in DIGEST_BINDINGS):
             reasons.append(
@@ -520,6 +536,7 @@ def require_verified(
         else:
             summary["plan_reading"] = {
                 "basis": PLAN_READING_BASIS,
+                "verified_by": _text_or(admission.get("verified_by"), NOT_STATED),
                 "withdrawn": copy.deepcopy(withdrawn),
                 "warnings": list(warnings),
             }
@@ -1532,7 +1549,7 @@ def _portfolio_continuity(
     evidence: _Evidence,
     state: dict[str, Any] | None,
     previous: dict[str, Any] | None,
-    lineage: list[str],
+    lineage: list[dict[str, str]],
     focus: list[str],
     unknowns: _Unknowns,
 ) -> dict[str, Any]:

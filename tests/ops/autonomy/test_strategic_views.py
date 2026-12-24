@@ -1385,7 +1385,10 @@ def test_portfolio_continuity_without_a_previous_document() -> None:
     assert view["revision"] == {
         "revision_ref": "plan:l9@r2",
         "predecessor_revision_ref": "plan:l9@r1",
-        "lineage": ["plan:l9@r1", "plan:l9@r2"],
+        "lineage": [
+            {"revision_ref": "plan:l9@r1", "admission": "NOT_STATED"},
+            {"revision_ref": "plan:l9@r2", "admission": "NOT_STATED"},
+        ],
     }
     assert view["blocked"] == []
     assert view["waiting"] == ["t:05"]
@@ -2038,7 +2041,9 @@ def test_cli_names_malformed_and_unreadable_inputs_inside_the_envelope(
     # None is a verdict on the Plan: too deep to decode, no UTF-8 form, a field of another type.
     paths["bundle"].write_text("[" * 200000, "utf-8")
     assert strategic_views.main(argv) == 1
-    assert json.loads(capsys.readouterr().out)["reasons"] == ["UNREADABLE: bundle (RecursionError)"]
+    reasons = json.loads(capsys.readouterr().out)["reasons"]
+    assert reasons[0].startswith("RETRIEVAL_FAILED: ")
+    assert reasons[1:] == ["BUNDLE_MALFORMED: bundle: unreadable (RecursionError)"]
     for field, value, named in (
         ("content", "\ud800", "UnicodeEncodeError"),
         ("references", 7, "TypeError"),
@@ -2047,7 +2052,9 @@ def test_cli_names_malformed_and_unreadable_inputs_inside_the_envelope(
         records[-1][field] = value
         paths["bundle"].write_text(json.dumps(fx.bundle(records)), "utf-8")
         assert strategic_views.main(argv) == 1
-        assert json.loads(capsys.readouterr().out)["reasons"] == [f"UNREADABLE: bundle ({named})"]
+        reasons = json.loads(capsys.readouterr().out)["reasons"]
+        assert reasons[0].startswith("RETRIEVAL_FAILED: ")
+        assert reasons[1:] == [f"BUNDLE_MALFORMED: {named}"]
     assert strategic_views.main([*argv, "--view", "roadmap"]) == 1
     assert json.loads(capsys.readouterr().out)["reasons"] == ["VIEW_UNKNOWN: roadmap"]
 
@@ -2151,7 +2158,12 @@ def test_cli_renders_the_seven_views_of_a_verified_bundle(cli: Any) -> None:
     assert out["basis"]["admission_verified"] == "in_process"
     assert out["basis"]["ranking_evidence"] == "absent"
     lineage = out["views"]["portfolio_continuity"]["revision"]["lineage"]
-    assert lineage == [r1["revision_ref"], r2["revision_ref"]]
+    assert lineage == [
+        {"revision_ref": r1["revision_ref"], "admission": "VERIFIED"},
+        {"revision_ref": r2["revision_ref"], "admission": "VERIFIED"},
+    ]
+    for holder in (out, *out["views"].values()):
+        assert holder["plan_reading"]["verified_by"] == "operator_event"
     (goal,) = [g for g in out["views"]["mission_and_goals"]["goals"] if g["ref"] == "n:00"]
     assert goal["statement"] == "Node 0 of revision r2"
     for holder in (out, *out["views"].values()):
@@ -2220,6 +2232,16 @@ def test_cli_carries_a_revoked_ancestor_a_copy_and_junk_as_warnings(cli: Any) ->
     for view in out["views"].values():
         kinds = {warning.split(":", 1)[0] for warning in view["plan_reading"]["warnings"]}
         assert kinds == {"REVOKED_ANCESTOR", "DUPLICATE_MANIFEST", "SQUATTED_OR_JUNK_RECORD"}
+
+
+def test_cli_says_which_ancestor_was_not_verified_in_this_run(cli: Any) -> None:
+    r1, r2, records, _e1, e2 = _verified_lineage()
+    code, out = cli(fx.bundle(records), events=(e2,))
+    assert (code, out["status"]) == (0, "RENDERED"), out.get("reasons")
+    assert out["views"]["portfolio_continuity"]["revision"]["lineage"] == [
+        {"revision_ref": r1["revision_ref"], "admission": "UNVERIFIED_IN_THIS_RUN"},
+        {"revision_ref": r2["revision_ref"], "admission": "VERIFIED"},
+    ]
 
 
 def test_cli_never_renders_a_tampered_part(cli: Any) -> None:
