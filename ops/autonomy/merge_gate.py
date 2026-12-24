@@ -1694,17 +1694,32 @@ def _is_merge_attempt(tool_name: str, tool_input: dict[str, Any]) -> bool:
     )
 
 
-def _queue_items(argv: list[str]) -> list[tuple[str, str]]:
-    """``<pr>@<sha>`` items following ``--queue`` (up to the next flag)."""
-    if "--queue" not in argv:
-        return []
+def _pinned_items(argv: list[str], flag: str) -> list[tuple[str, str]]:
+    """``<pr>@<sha>`` items following ``flag`` (up to the next flag), or in ``flag=item``."""
+    words: list[str] = []
+    for index, word in enumerate(argv):
+        if word.startswith(f"{flag}="):
+            words.append(word.split("=", 1)[1])
+        elif word == flag:
+            for item in argv[index + 1 :]:
+                if item.startswith("-"):
+                    break
+                words.append(item)
     items: list[tuple[str, str]] = []
-    for word in argv[argv.index("--queue") + 1 :]:
-        if word.startswith("-"):
-            break
+    for word in words:
         pr, _, sha = word.strip("'\"").partition("@")
         items.append((pr, sha.lower()))
     return items
+
+
+def _queue_items(argv: list[str]) -> list[tuple[str, str]]:
+    """``<pr>@<sha>`` items following ``--queue`` (up to the next flag)."""
+    return _pinned_items(argv, "--queue")
+
+
+def _batch_items(argv: list[str]) -> list[tuple[str, str]]:
+    """``<pr>@<sha>`` items following ``--batch``: a base without a queue, one ``--run`` each."""
+    return _pinned_items(argv, "--batch")
 
 
 def _train_items(argv: list[str]) -> list[str]:
@@ -1737,7 +1752,8 @@ def _stack_safe_run_reason(argv: list[str]) -> str | None:
     and a push by a writer leaves auto-merge enabled. So the binding does not
     rest on GitHub; it rests on the watcher.
     """
-    queued = _queue_items(argv)
+    # Both name exact heads, so both need the same grant for each one.
+    queued = [*_queue_items(argv), *_batch_items(argv)]
     trained = _train_items(argv)
     if trained:
         # --train enqueues heads that do not exist yet (regen_refresh creates them), so no
@@ -1774,7 +1790,7 @@ def _stack_safe_run_reason(argv: list[str]) -> str | None:
                 detail = _missing_detail(repo, item_pr, item_sha)
                 return (
                     f"{MERGE_DENY_REASON} Missing prerequisite: {detail}. "
-                    f"(queue item {repo or '<repo?>'}#{item_pr or '<pr?>'}"
+                    f"(item {repo or '<repo?>'}#{item_pr or '<pr?>'}"
                     f"@{item_sha or '<sha?>'})"
                 )
         return None

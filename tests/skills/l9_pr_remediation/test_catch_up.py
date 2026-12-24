@@ -30,6 +30,8 @@ class FakeGitHub:
         self.prs: dict[int, dict[str, Any]] = {}
         self.behind: dict[int, int] = {}
         self.queue_bases: set[str] = set()
+        #: Bases whose rules require an up-to-date head; None is every base.
+        self.strict_bases: set[str] | None = None
         self.conflict: set[int] = set()
         self.commits: dict[str, list[str]] = {}
         self.calls: list[list[str]] = []
@@ -43,6 +45,8 @@ class FakeGitHub:
             "merge_commit_sha": None,
             "head": {"ref": head, "sha": _sha(number)},
             "base": {"ref": base},
+            "mergeable": True,
+            "mergeable_state": "clean",
             **extra,
         }
         self.behind[number] = behind
@@ -79,7 +83,20 @@ class FakeGitHub:
             return 0, json.dumps({"behind_by": self.behind[self._by_head(head)]})
         if rest.startswith("rules/branches/"):
             base = rest[len("rules/branches/") :]
-            return 0, json.dumps([{"type": "merge_queue"}] if base in self.queue_bases else [])
+            strict = self.strict_bases is None or base in self.strict_bases
+            rules: list[dict[str, Any]] = [
+                {
+                    "type": "required_status_checks",
+                    "parameters": {
+                        "strict_required_status_checks_policy": True,
+                        # A strict ruleset that names no check is one GitHub does not enforce.
+                        "required_status_checks": [{"context": "ci"}] if strict else [],
+                    },
+                }
+            ]
+            if base in self.queue_bases:
+                rules.append({"type": "merge_queue"})
+            return 0, json.dumps(rules)
         if rest.startswith("commits/"):
             sha = rest.split("/", 1)[1]
             return 0, json.dumps({"sha": sha, "parents": [{"sha": p} for p in self.commits[sha]]})
@@ -188,6 +205,50 @@ def test_not_behind_is_skipped(github: FakeGitHub) -> None:
     receipt = catch_up.run(SLUG, _fleet(github), parent_wait=1.0)
     assert github.puts == []
     assert receipt["skipped"] == [{"pr": 1, "reason": "not behind its base"}]
+
+
+def test_behind_a_base_that_does_not_mind_starts_no_ci_run(github: FakeGitHub) -> None:
+    """Every update-branch is a new head and so a new CI run."""
+    github.strict_bases = set()
+    github.add(1, "feat/a", "main", behind=38)
+    receipt = catch_up.run(SLUG, _fleet(github), parent_wait=1.0)
+    assert github.puts == [] and receipt["updated"] == []
+    assert "its CI result stands" in receipt["skipped"][0]["reason"]
+
+
+def test_a_conflict_goes_to_its_lane_without_a_call(github: FakeGitHub) -> None:
+    github.strict_bases = set()
+    github.add(1, "feat/a", "main", behind=2, mergeable=False, mergeable_state="dirty")
+    receipt = catch_up.run(SLUG, _fleet(github), parent_wait=1.0)
+    assert github.puts == []
+    assert [item["pr"] for item in receipt["conflicted"]] == [1]
+
+
+def test_github_reporting_behind_is_enough(github: FakeGitHub) -> None:
+    """Classic protection requires it too, and no ruleset says so."""
+    github.strict_bases = set()
+    github.add(1, "feat/a", "main", behind=2, mergeable_state="behind")
+    catch_up.run(SLUG, _fleet(github), parent_wait=1.0)
+    assert [n for n, _ in github.puts] == [1]
+
+
+def test_unknown_mergeability_is_reported_never_assumed_clean(
+    github: FakeGitHub, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(catch_up, "MERGEABLE_WAIT_S", 0.0)
+    github.strict_bases = set()
+    github.add(1, "feat/a", "main", behind=2, mergeable=None, mergeable_state="unknown")
+    receipt = catch_up.run(SLUG, _fleet(github), parent_wait=1.0)
+    assert github.puts == [] and receipt["conflicted"] == []
+    assert "has not said" in receipt["skipped"][0]["reason"]
+
+
+def test_pr_limits_the_run_to_the_named_pull_requests(github: FakeGitHub) -> None:
+    github.add(1, "feat/a", "main", behind=1)
+    github.add(2, "feat/b", "main", behind=1)
+    receipt = catch_up.run(SLUG, _fleet(github), parent_wait=1.0, only=frozenset({2}))
+    assert [n for n, _ in github.puts] == [2]
+    assert {"pr": 1, "reason": "not named by --pr"} in receipt["skipped"]
 
 
 def test_dry_run_sends_no_put(github: FakeGitHub) -> None:

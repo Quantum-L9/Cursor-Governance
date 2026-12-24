@@ -41,9 +41,12 @@ or timed out.
 
 from __future__ import annotations
 
+import json
+import subprocess
 import sys
 import time
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -313,3 +316,340 @@ def run(
         sleep(poll)
     states = {lane.state for lane in train.lanes.values()}
     return 0 if states == {MERGED} else 3
+
+
+# --- --batch: the same job where the base has no merge queue ----------------------------
+#
+#     stack_safe_merge.py --repo <owner/name> --batch <pr>@<head sha> [...]
+#
+# CANONICAL_LAW 6.2.20 item 3: pull requests green at the same time merge as one train with
+# one CI run, not one by one. A queue does that for its base; this loop does it for the rest.
+#
+# It never changes a branch, runs a test or asks for a CI run (founder rule, 2026-12-24): it
+# takes exact heads and relies on the CI results already on them. Every merge is the existing
+# ``stack_safe_merge.py --run``, so each refusal and grant check there still decides. One
+# thing GitHub does by itself: a child retargeted after its parent merged is an "edited"
+# pull request, and a workflow that listens for that runs again. The loop waits for it.
+
+BATCH_POLL_SECONDS = 15
+RELATION_WORKERS = 8
+
+
+@dataclass
+class BatchTools:
+    """Everything the batch touches, injectable for tests."""
+
+    #: ``GET pulls/{n}``.
+    pull: Callable[[str, str], dict[str, Any]]
+    #: Whether the base's rules carry a merge queue. Raises when unreadable.
+    has_queue: Callable[[str, str], bool]
+    #: GitHub's compare status of the second sha against the first. Raises when unknown.
+    compare: Callable[[str, str, str], str]
+    #: A refusal when ``head`` conflicts with ``base`` + ``ahead``, else None. Git only.
+    conflict: Callable[[str, str, str, str, list[tuple[str, str]]], dict[str, Any] | None]
+    board: Callable[[str, str], dict[str, Any]]
+    #: ``(starts a release, why)`` for merging this head into this base. Raises when unknown.
+    release: Callable[[str, str, str], tuple[bool, str]]
+    #: ``stack_safe_merge.py --run``: its exit code and its last JSON document.
+    merge: Callable[[str, str, str], tuple[int, dict[str, Any]]]
+    #: What CI had proved about the merged head, and whether the base now has its tree.
+    landed: Callable[[str, str, str], dict[str, Any]]
+    #: The nightly test receipt of the final base commit.
+    tests: Callable[[str, str], dict[str, Any]]
+
+
+def _run_one(repo: str, pr: str, head: str) -> tuple[int, dict[str, Any]]:
+    """One merge through the one merge command, in its own process."""
+    done = subprocess.run(  # noqa: S603 - fixed argv, no shell
+        [
+            sys.executable,
+            str(_HERE / "stack_safe_merge.py"),
+            "--repo",
+            repo,
+            "--pr",
+            pr,
+            "--head-sha",
+            head,
+            "--run",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    sys.stderr.write(done.stderr)
+    return done.returncode, _last_document(done.stdout) or {
+        "reason": (done.stderr.strip().splitlines() or ["no output"])[-1]
+    }
+
+
+def _last_document(text: str) -> dict[str, Any] | None:
+    """The last top-level JSON object ``--run`` printed (it prints one per outcome)."""
+    decoder, found, at = json.JSONDecoder(), None, text.find("{")
+    while at != -1:
+        try:
+            value, end = decoder.raw_decode(text, at)
+        except ValueError:
+            at = text.find("{", at + 1)
+            continue
+        found = value if isinstance(value, dict) else found
+        at = text.find("{", end)
+    return found
+
+
+def _landed(repo: str, head: str, merge_sha: str) -> dict[str, Any]:
+    import ci_receipts  # noqa: PLC0415
+    import stack_safe_merge as ssm  # noqa: PLC0415
+
+    def tree(sha: str) -> str:
+        commit = ssm._gh_rest_json(f"repos/{repo}/commits/{sha}")
+        return str((((commit or {}).get("commit") or {}).get("tree") or {}).get("sha") or "")
+
+    try:
+        trees = (tree(head), tree(merge_sha))
+        same: bool | None = bool(trees[0]) and trees[0] == trees[1] if all(trees) else None
+    except RuntimeError:
+        same = None
+    return {
+        "checks_passed": ci_receipts.checks(repo, head)["passed"],
+        #: True: the base now holds exactly the code those checks saw. False: main had moved.
+        "base_has_the_checked_tree": same,
+    }
+
+
+def live_batch_tools() -> BatchTools:
+    import ci_receipts  # noqa: PLC0415
+    import merge_release_dispatch  # noqa: PLC0415
+    import pr_board  # noqa: PLC0415
+    import stack_safe_merge as ssm  # noqa: PLC0415
+
+    return BatchTools(
+        pull=ssm._pull,
+        has_queue=lambda repo, base: ssm.queue_rule(repo, base) is not None,
+        compare=ssm.compare_status,
+        conflict=ssm.queue_tip_refusal,
+        board=lambda repo, pr: pr_board.board_for(repo, pr),
+        release=merge_release_dispatch.would_release,
+        merge=_run_one,
+        landed=_landed,
+        tests=ci_receipts.tests,
+    )
+
+
+class BatchRefused(Exception):
+    """The batch as given cannot start; nothing was merged."""
+
+
+class Batch:
+    """Merge a set of exact heads into a base without a queue, parents before children."""
+
+    def __init__(self, repo: str, items: list[tuple[str, str]], tools: BatchTools) -> None:
+        self.repo = repo
+        self.tools = tools
+        self.lanes = {pr: Lane(pr, head=head) for pr, head in items}
+        if len(self.lanes) != len(items):
+            raise BatchRefused("a pull request is listed twice")
+        self.parents: dict[str, set[str]] = {pr: set() for pr in self.lanes}
+        self.results: dict[str, dict[str, Any]] = {}
+        self.final_base: dict[str, str] = {}
+        self._prepare()
+
+    # -- before the first merge ------------------------------------------------------------
+
+    def _stop(self, lane: Lane, why: str) -> None:
+        lane.state = STOPPED
+        lane.note("LEFT OUT: " + why)
+
+    def _prepare(self) -> None:
+        pulls: dict[str, dict[str, Any]] = {}
+        for pr in self.lanes:
+            try:
+                pulls[pr] = self.tools.pull(self.repo, pr)
+            except RuntimeError as exc:
+                raise BatchRefused(f"#{pr} could not be read: {exc}") from exc
+        refs = {str((pulls[pr].get("head") or {}).get("ref") or ""): pr for pr in self.lanes}
+        for pr, lane in self.lanes.items():
+            pull = pulls[pr]
+            base = str((pull.get("base") or {}).get("ref") or "")
+            live = str((pull.get("head") or {}).get("sha") or "").lower()
+            if base in refs and refs[base] != pr:
+                self.parents[pr].add(refs[base])
+            if pull.get("merged"):
+                lane.state = MERGED
+                lane.note("merged before this run")
+            elif str(pull.get("state") or "") != "open":
+                self._stop(lane, f"it is {pull.get('state') or 'in an unknown state'}")
+            elif live != lane.head:
+                self._stop(lane, f"its head moved: named {lane.head[:12]}, live {live[:12]}")
+        self._contained()
+        self._order()
+        self._targets(pulls, refs)
+        self._conflicts()
+
+    def _contained(self) -> None:
+        """A head that contains another one's head is its child, whatever its base says."""
+        lanes = [lane for lane in self.lanes.values() if lane.state == WAITING]
+        pairs = [(a, b) for i, a in enumerate(lanes) for b in lanes[i + 1 :]]
+
+        def relate(pair: tuple[Lane, Lane]) -> str:
+            try:
+                return self.tools.compare(self.repo, pair[0].head, pair[1].head)
+            except RuntimeError as exc:
+                return f"unreadable: {exc}"
+
+        with ThreadPoolExecutor(max_workers=RELATION_WORKERS) as pool:
+            statuses = list(pool.map(relate, pairs))
+        for (first, second), status in zip(pairs, statuses, strict=True):
+            if status == "ahead":
+                self.parents[second.pr].add(first.pr)
+            elif status == "behind":
+                self.parents[first.pr].add(second.pr)
+            elif status != "diverged" and second.state == WAITING:
+                # identical heads, or an answer nobody could read: merging one could carry
+                # the other, so the later one is left out rather than guessed about.
+                self._stop(second, f"its relation to #{first.pr} is {status}")
+
+    def _order(self) -> None:
+        position = {pr: i for i, pr in enumerate(self.lanes)}
+        for pr, parents in self.parents.items():
+            late = sorted((p for p in parents if position[p] > position[pr]), key=int)
+            if late:
+                raise BatchRefused(f"#{pr} is stacked on #{late[0]}: list #{late[0]} before #{pr}")
+
+    def _targets(self, pulls: dict[str, dict[str, Any]], refs: dict[str, str]) -> None:
+        """The branch each lane finally lands on. A queue base belongs to ``--train``."""
+        self.targets: dict[str, str] = {}
+        for pr in self.lanes:
+            base = str((pulls[pr].get("base") or {}).get("ref") or "")
+            seen = {pr}
+            while base in refs and refs[base] not in seen:
+                seen.add(refs[base])
+                base = str((pulls[refs[base]].get("base") or {}).get("ref") or "")
+            self.targets[pr] = base
+        for base in sorted(set(self.targets.values())):
+            try:
+                queued = self.tools.has_queue(self.repo, base)
+            except RuntimeError as exc:
+                raise BatchRefused(f"the rules of {base} could not be read: {exc}") from exc
+            if queued:
+                raise BatchRefused(
+                    f"base '{base}' has a merge queue: use --train "
+                    + " ".join(pr for pr in self.lanes if self.targets[pr] == base)
+                )
+
+    def _conflicts(self) -> None:
+        ahead: list[tuple[str, str]] = []
+        for pr, lane in self.lanes.items():
+            if lane.state != WAITING or self._without_parent(lane):
+                continue
+            group = [item for item in ahead if self.targets[item[0]] == self.targets[pr]]
+            refusal = self.tools.conflict(self.repo, pr, lane.head, self.targets[pr], group)
+            if refusal is not None:
+                self._stop(lane, str(refusal.get("reason") or "it conflicts"))
+                continue
+            ahead.append((pr, lane.head))
+
+    # -- the loop --------------------------------------------------------------------------
+
+    def _without_parent(self, lane: Lane) -> bool:
+        """Leave out a lane whose parent was left out. True when it was."""
+        gone = sorted((p for p in self.parents[lane.pr] if self.lanes[p].state == STOPPED), key=int)
+        if gone:
+            self._stop(lane, f"it is stacked on #{gone[0]}, which was left out")
+        return bool(gone)
+
+    def done(self) -> bool:
+        return all(lane.state in (MERGED, STOPPED) for lane in self.lanes.values())
+
+    def round(self) -> bool:
+        """One pass in order. True when something merged or was left out."""
+        moved = False
+        for lane in self.lanes.values():
+            if lane.state != WAITING:
+                continue
+            if self._without_parent(lane):
+                moved = True
+            elif all(self.lanes[p].state == MERGED for p in self.parents[lane.pr]):
+                moved = self._advance(lane) or moved
+        return moved
+
+    def _advance(self, lane: Lane) -> bool:
+        verdict = self.tools.board(self.repo, lane.pr)
+        board, live = str(verdict.get("board") or ""), str(verdict.get("head_sha") or "")
+        if live and live != lane.head:
+            self._stop(lane, f"its head moved: named {lane.head[:12]}, live {live[:12]}")
+            return True
+        if board == "wait":
+            reason = "waiting: " + str(verdict.get("reason") or "")
+            if not lane.log or lane.log[-1] != reason:
+                lane.note(reason)
+            return False
+        if board != "merge":
+            self._stop(lane, f"board={board or 'unknown'}: {verdict.get('reason')}")
+            return True
+        try:
+            starts, why = self.tools.release(self.repo, lane.head, self.targets[lane.pr])
+        except Exception as exc:  # noqa: BLE001 - unknown is not "no release"
+            self._stop(lane, f"whether its merge starts a release is unknown: {exc}")
+            return True
+        if starts:
+            self._stop(lane, f"its merge would start a release ({why}): the operator's decision")
+            return True
+        self._merge(lane)
+        return True
+
+    def _merge(self, lane: Lane) -> None:
+        lane.attempts += 1
+        code, said = self.tools.merge(self.repo, lane.pr, lane.head)
+        if code != 0 or said.get("status") != "MERGED":
+            self._stop(lane, f"--run exit {code}: {said.get('reason') or said.get('status')}")
+            return
+        lane.state = MERGED
+        sha = str(said.get("merge_commit_sha") or "")
+        lane.note(f"merged as {sha[:12]}")
+        self.final_base[self.targets[lane.pr]] = sha
+        self.results[lane.pr] = {
+            "merge_commit_sha": sha,
+            **self.tools.landed(self.repo, lane.head, sha),
+        }
+
+    def report(self) -> dict[str, Any]:
+        return {
+            "repo": self.repo,
+            "lanes": [
+                {
+                    "pr": int(lane.pr),
+                    "head_sha": lane.head,
+                    "state": "LEFT_OUT" if lane.state == STOPPED else lane.state,
+                    "log": lane.log,
+                    **self.results.get(lane.pr, {}),
+                }
+                for lane in self.lanes.values()
+            ],
+            #: The full suite is Core's nightly. This run neither ran nor started it.
+            "tests": {
+                base: {"sha": sha, **self.tools.tests(self.repo, sha)}
+                for base, sha in self.final_base.items()
+            },
+        }
+
+
+def run_batch(
+    batch: Batch,
+    *,
+    timeout: float = DEFAULT_TIMEOUT,
+    poll: float = BATCH_POLL_SECONDS,
+    sleep: Callable[[float], None] = time.sleep,
+    clock: Callable[[], float] = time.monotonic,
+) -> int:
+    """Exit 0 when every pull request merged, 3 when any was left out or timed out."""
+    deadline = clock() + timeout
+    while not batch.done():
+        if batch.round():
+            continue
+        if clock() >= deadline:
+            for lane in batch.lanes.values():
+                if lane.state == WAITING:
+                    batch._stop(lane, "timed out " + (lane.log[-1] if lane.log else "waiting"))
+            break
+        sleep(poll)
+    return 0 if {lane.state for lane in batch.lanes.values()} == {MERGED} else 3
