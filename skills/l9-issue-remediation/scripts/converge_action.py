@@ -14,7 +14,10 @@ CODEBASEISH = frozenset({"CODEBASE", "CROSS_REPO"})
 HUMANISH = frozenset({"HUMAN", "EXTERNAL", "ARCHITECTURE"})
 
 
-DRAINED = frozenset({"ask_human", "leave_standing", "leave_ci", "leave_contract"})
+#: Work that waits on someone else. The run records the blocker and goes on.
+BLOCKED_ACTIONS = frozenset({"ask_human", "leave_ci", "leave_contract"})
+DRAINED = BLOCKED_ACTIONS | {"leave_standing", "await_publisher"}
+HANDOFF = "handoff_pr_remediation"
 UNVERIFIED = frozenset({"report", "classify"})
 
 
@@ -26,12 +29,17 @@ def next_action(record: dict) -> str:
         return "report"
     ownership = str(record.get("ownership") or "").strip().upper()
     verdict = str(record.get("verdict") or "").strip()
-    if ownership == "CI_PIPELINE":
-        return "leave_ci"
+    # A bot-managed issue is closed by its publisher on the next green run.
+    close = "await_publisher" if record.get("bot_managed") else "close"
+    if ownership in {"CI_PIPELINE", *HUMANISH} and record.get("verification_bound") is not True:
+        # Labels and phrases are hints. Only a bound verification drains an issue.
+        return "report"
     if record.get("architecture_hold") is True or record.get("architecture_reason"):
         return "ask_human"
     if record.get("contract_holds"):
         return "leave_contract"
+    if ownership == "CI_PIPELINE" and verdict == "exists":
+        return HANDOFF if record.get("pipeline_paths") else "leave_ci"
     if ownership in HUMANISH:
         return "ask_human"
     if verdict == "already-fixed":
@@ -39,7 +47,7 @@ def next_action(record: dict) -> str:
             record.get("qualifying_evidence") is True
             and record.get("current_code_confirmed") is True
         ):
-            return "close"
+            return close
         return "leave_open"
     if verdict == "exists" and ownership in CODEBASEISH:
         return "patch"
@@ -47,7 +55,7 @@ def next_action(record: dict) -> str:
         return "classify"
     if verdict in {"duplicate", "superseded", "not-reproducible", "does-not-exist"}:
         if record.get("qualifying_evidence") is True:
-            return "close"
+            return close
         return "leave_open"
     return "report"
 
@@ -125,13 +133,23 @@ def converge_complete(
             outstanding = [issue for issue in required if issue not in closed]
             if outstanding:
                 return _incomplete(cluster_id, outstanding=outstanding)
+            handed = {str(item) for item in (done.get("handed_off") or [])}
+            waiting = sorted(
+                str(m.get("id") or "") for m in members if m.get("next_action") == HANDOFF
+            )
+            if set(waiting) - handed:
+                return _incomplete(
+                    cluster_id,
+                    outstanding=sorted(set(waiting) - handed),
+                    reason="handoff_not_accepted",
+                )
             if any(_member_needs_patch(m) for m in members) and not (
                 done.get("commit") or done.get("landed_pr")
             ):
                 return _incomplete(cluster_id, outstanding=["patch"])
             if (
                 cluster.get("automatable")
-                and action not in DRAINED
+                and action not in DRAINED | {HANDOFF}
                 and str(cluster.get("verdict") or "") == "exists"
                 and not required
                 and not (closed or done.get("commit") or done.get("landed_pr"))

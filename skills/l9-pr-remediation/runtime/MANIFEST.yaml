@@ -142,6 +142,14 @@ optional_load:
     tools:
       - scripts/issue_handoff.py
       - skills/l9-issue-remediation/SKILL.md
+  issue_handoff_inbound:
+    when:
+      - l9-issue-remediation hands over pr-handoff.json (its corrective pull requests, or a verified workflow defect)
+    artifacts:
+      - references/issue-handoff.md
+    tools:
+      - scripts/accept_issue_handoff.py
+      - skills/l9-issue-remediation/schemas/pr-handoff.schema.json
   failure:
     when:
       - a command, helper or gate fails in either intent

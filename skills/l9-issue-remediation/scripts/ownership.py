@@ -35,6 +35,13 @@ _STANDING_LABELS = frozenset({"l9-cto-registry"})
 _REGISTRY_TITLE = "L9 CTO lane registry"
 _NIGHTLY_TITLE = "Nightly findings (Core central scan)"
 _NIGHTLY_MARKER = "<!-- l9-nightly-findings -->"
+# Written by l9-ci-core tools/remediation_items.py, which closes the issue itself on the
+# next green run. The marker is a line of its own; a quoted or fenced copy is prose.
+_BOT_MARKER = re.compile(
+    r"^<!-- l9-remediation-item/v1 kind=(run|security) key=([0-9a-f]{64}) -->[ \t]*$"
+)
+_FENCE = re.compile(r"^ {0,3}(```|~~~)")
+_PIPELINE_PATH = re.compile(r"(?<![\w./-])(\.github/(?:workflows|actions)/[\w./-]*\w)")
 
 _CI_PHRASES = (
     ".github/workflows",
@@ -93,7 +100,7 @@ _CONTRACT_HOLD = re.compile(
     re.IGNORECASE,
 )
 _COUNTED_SKIP = re.compile(r"^(lint/|biome)", re.IGNORECASE)
-CONTRACT_VERSION = "1.8.0"
+CONTRACT_VERSION = "1.9.0"
 _FINDING = re.compile(r"`([^`]+)`[^\n]*\bin\s+`([^`]+)`")
 _ALERT = re.compile(r"\[#(\d+)\]|#(\d+)")
 
@@ -152,6 +159,27 @@ def is_standing_surface(issue: dict) -> bool:
     if str(issue.get("title") or "").strip() == _REGISTRY_TITLE:
         return True
     return is_nightly_tracker(issue)
+
+
+def bot_managed_item(text: str) -> dict | None:
+    """``{kind, key}`` of the publisher's marker in an issue body, or None."""
+    fence = ""
+    for line in (text or "").splitlines():
+        opened = _FENCE.match(line)
+        if opened:
+            fence = "" if fence == opened.group(1) else (fence or opened.group(1))
+            continue
+        match = None if fence else _BOT_MARKER.match(line)
+        if match:
+            return {"kind": match.group(1), "key": match.group(2)}
+    return None
+
+
+def pipeline_paths(verification: dict) -> list[str]:
+    """Workflow and action files the verified repair would edit."""
+    named = [str(path) for path in (verification.get("inspected_paths") or [])]
+    blob = "\n".join([*named, str(verification.get("repair_target") or "")])
+    return sorted(set(_PIPELINE_PATH.findall(blob)))
 
 
 def mark_standing(issue: dict) -> dict:
@@ -327,7 +355,15 @@ def _requires_ci_edit(verification: dict) -> bool:
     if verification.get("repair_requires_ci_edit") is True:
         return True
     repair = str(verification.get("repair_target") or "").lower()
-    if ".github/workflows" in repair:
+    if _PIPELINE_PATH.search(repair):
+        return True
+    inspected = [str(path) for path in (verification.get("inspected_paths") or [])]
+    if (
+        inspected
+        and verification.get("repair_requires_workflow_edit") is not False
+        and all(_PIPELINE_PATH.fullmatch(path) for path in inspected)
+    ):
+        # Nothing but workflow files was inspected, so that is where the repair is.
         return True
     return any(phrase in repair for phrase in _CI_EDIT_PHRASES)
 
@@ -397,7 +433,12 @@ def candidate_findings(issue: dict) -> list[dict]:
     if not is_nightly_tracker(issue):
         return []
     findings: list[dict] = []
+    advisory = False
     for line in issue_text(issue).splitlines():
+        if line.startswith("#"):
+            advisory = "advisory" in line.lower() or "not counted" in line.lower()
+        if advisory:
+            continue
         match = _FINDING.search(line)
         if not match:
             continue
@@ -418,9 +459,31 @@ def candidate_findings(issue: dict) -> list[dict]:
     return findings
 
 
+def finding_id(tracker_id: str, finding: dict) -> str:
+    """Stable id of one counted tracker finding; the key of its verification record."""
+    alert = str(finding.get("alert_id") or "")
+    return f"{tracker_id}/{alert or finding['rule'] + '@' + finding['path']}"
+
+
+def finding_row(tracker: dict, finding: dict) -> dict:
+    """A counted finding as an issue-shaped row, so it is verified and routed like one."""
+    return {
+        "id": finding_id(str(tracker.get("id") or ""), finding),
+        "repo": tracker.get("repo"),
+        "title": str(finding["rule"]),
+        "body": f"`{finding['rule']}` in `{finding['path']}`",
+        "labels": [],
+        "state": "OPEN",
+        "tracker": str(tracker.get("id") or ""),
+        "finding": finding,
+    }
+
+
 def apply_verification(issue: dict, verification: dict | None) -> dict:
     """Write the post-verification class onto the issue row."""
     if not isinstance(verification, dict) or not verification:
+        return issue
+    if verification.get("verdict") == "unverified":
         return issue
     bound = bind_verification(issue, verification)
     issue["verification"] = bound

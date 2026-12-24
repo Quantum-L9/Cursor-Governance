@@ -1,0 +1,79 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "l9.issue-remediation.run-receipt/v1",
+  "title": "One disposition per issue and per counted tracker finding, and everything the run could not do",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "pack_version",
+    "generated_at",
+    "status",
+    "dispositions",
+    "findings",
+    "blocked",
+    "unreadable_links",
+    "memory",
+    "friction"
+  ],
+  "properties": {
+    "schema": { "const": "l9.issue-remediation.run-receipt/v1" },
+    "pack_version": { "type": "string", "minLength": 1 },
+    "generated_at": { "type": "string", "minLength": 1 },
+    "status": { "type": "string", "minLength": 1 },
+    "dispositions": { "type": "array", "items": { "$ref": "#/$defs/row" } },
+    "findings": { "type": "array", "items": { "$ref": "#/$defs/row" } },
+    "blocked": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "name", "owner", "unblock_action", "missing"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "name": { "type": "string" },
+          "owner": { "type": "string" },
+          "unblock_action": { "type": "string" },
+          "missing": { "type": "array", "items": { "type": "string" } }
+        }
+      }
+    },
+    "unreadable_links": { "type": "object" },
+    "memory": { "type": "string", "minLength": 1 },
+    "friction": { "type": "array", "items": { "type": "object" } }
+  },
+  "$defs": {
+    "row": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "disposition", "next_action", "evidence"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "disposition": {
+          "enum": [
+            "FIXED",
+            "FIX_PUBLISHED",
+            "FIX_OWED",
+            "ALREADY_SATISFIED",
+            "DUPLICATE",
+            "SUPERSEDED",
+            "DISPROVED",
+            "CLOSE_OWED",
+            "STANDING_TRACKER",
+            "AWAITING_PUBLISHER_CLOSE",
+            "HANDED_OFF",
+            "HANDOFF_OWED",
+            "BLOCKED",
+            "UNVERIFIED"
+          ]
+        },
+        "next_action": { "type": "string" },
+        "evidence": { "type": "string" },
+        "tracker": { "type": "string" },
+        "rule": { "type": "string" },
+        "path": { "type": "string" },
+        "alert_id": { "type": "string" }
+      }
+    }
+  }
+}

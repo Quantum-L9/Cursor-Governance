@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Close a GitHub issue that is already resolved — evidence-gated.
 
-Posts the canonical unblock comment (status=fixed) then `gh issue close`.
+Posts the canonical unblock comment (status=fixed), then closes the issue over REST.
+An issue a merge already closed still gets the comment. A bot-managed issue is refused:
+its publisher closes it.
 HUMAN/EXTERNAL require superseded|duplicate|already-fixed|not-reproducible|does-not-exist
 plus proof that names the issue.
 Never prints tokens. Stdlib + gh CLI.
@@ -11,10 +13,7 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import re
-import shutil
-import subprocess
 import sys
 from pathlib import Path
 from urllib.parse import quote
@@ -24,6 +23,8 @@ if str(_HERE) not in sys.path:
     sys.path.insert(0, str(_HERE))
 
 import post_issue_comment as comment  # noqa: E402
+from ownership import bot_managed_item  # noqa: E402
+from pack_io import gh_api  # noqa: E402
 
 HUMANISH = frozenset({"HUMAN", "EXTERNAL"})
 ALLOWED_HUMAN_REASONS = frozenset(
@@ -133,18 +134,8 @@ def evidence_names_other_target(evidence: str, issue_id: str) -> bool:
 
 
 def _gh_json(args: list[str]) -> object:
-    if not shutil.which("gh"):
-        raise SystemExit("BLOCKED: gh CLI not found on PATH")
-    try:
-        raw = subprocess.check_output(["gh", *args], text=True, timeout=60)
-    except subprocess.CalledProcessError as exc:
-        raise SystemExit(f"BLOCKED: gh lookup failed: {exc}") from exc
-    except (OSError, subprocess.TimeoutExpired) as exc:
-        raise SystemExit(f"BLOCKED: gh lookup error: {exc}") from exc
-    try:
-        return json.loads(raw)
-    except json.JSONDecodeError as exc:
-        raise SystemExit(f"BLOCKED: gh lookup returned non-JSON: {exc}") from exc
+    """One REST read; ``args`` is ``["api", path]``."""
+    return gh_api(args[1])
 
 
 def observe_merged_pr(merged_pr: str, issue_id: str) -> dict:
@@ -153,30 +144,19 @@ def observe_merged_pr(merged_pr: str, issue_id: str) -> dict:
     if not match:
         raise SystemExit("BLOCKED: merged PR evidence must name a pull request URL")
     repo, number = match.group(1), match.group(2)
-    payload = _gh_json(
-        [
-            "pr",
-            "view",
-            number,
-            "--repo",
-            repo,
-            "--json",
-            "state,mergedAt,title,body,commits",
-        ]
-    )
+    payload = _gh_json(["api", f"repos/{repo}/pulls/{number}"])
     if not isinstance(payload, dict):
         raise SystemExit("BLOCKED: merged PR lookup returned no pull request")
-    state = str(payload.get("state") or "").upper()
-    merged = state == "MERGED" or bool(payload.get("mergedAt"))
-    parts: list[str] = [
-        str(payload.get("title") or ""),
-        str(payload.get("body") or ""),
-    ]
-    for commit in payload.get("commits") or []:
-        if isinstance(commit, dict):
-            parts.append(str(commit.get("messageHeadline") or ""))
-            parts.append(str(commit.get("messageBody") or ""))
-            parts.append(str(commit.get("message") or ""))
+    merged = bool(payload.get("merged_at"))
+    parts: list[str] = [str(payload.get("title") or ""), str(payload.get("body") or "")]
+    # GitHub lists at most 250 commits of a pull request.
+    for page in range(1, 4):
+        rows = _gh_json(["api", f"repos/{repo}/pulls/{number}/commits?per_page=100&page={page}"])
+        if not isinstance(rows, list):
+            raise SystemExit("BLOCKED: merged PR commits returned a non-list page")
+        parts += [str((row.get("commit") or {}).get("message") or "") for row in rows]
+        if len(rows) < 100:
+            break
     text = "\n".join(parts)
     return {
         "merged": merged,
@@ -184,6 +164,7 @@ def observe_merged_pr(merged_pr: str, issue_id: str) -> dict:
         "names": evidence_names_issue(text, issue_id, observed_repo=repo),
         "addresses": evidence_addresses_issue(text, issue_id, observed_repo=repo),
         "repo": repo,
+        "merge_commit_sha": str(payload.get("merge_commit_sha") or ""),
     }
 
 
@@ -420,6 +401,8 @@ def validate_close(
     """Return the resolved reason or raise SystemExit."""
     if status != "fixed":
         raise SystemExit("BLOCKED: close requires --status fixed")
+    if bot_managed_item(issue_text or ""):
+        raise SystemExit("BLOCKED: BOT_MANAGED: the issue's publisher closes it")
     if on_pr and not merged_pr and not commit:
         raise SystemExit("BLOCKED: an open PR is not closure evidence")
     if missing_condition and (reason in {"not-reproducible", "does-not-exist"} or not reason):
@@ -563,55 +546,50 @@ def observe_issue_text(owner: str, repo: str, number: int) -> str:
 
 
 def _gh_close(owner: str, repo: str, number: int) -> None:
-    if not shutil.which("gh"):
-        raise SystemExit("BLOCKED: gh CLI not found on PATH")
-    try:
-        subprocess.check_call(
-            [
-                "gh",
-                "issue",
-                "close",
-                str(number),
-                "--repo",
-                f"{owner}/{repo}",
-                "--reason",
-                "completed",
-            ],
-            timeout=60,
-        )
-    except subprocess.CalledProcessError as exc:
-        raise SystemExit(f"BLOCKED: gh issue close failed: {exc}") from exc
-    except (OSError, subprocess.TimeoutExpired) as exc:
-        raise SystemExit(f"BLOCKED: gh issue close error: {exc}") from exc
+    gh_api(
+        f"repos/{owner}/{repo}/issues/{number}",
+        method="PATCH",
+        body={"state": "closed", "state_reason": "completed"},
+    )
 
 
 def _reread_issue(owner: str, repo: str, number: int) -> dict:
-    if not shutil.which("gh"):
-        raise SystemExit("BLOCKED: gh CLI not found on PATH")
-    try:
-        raw = subprocess.check_output(
-            [
-                "gh",
-                "issue",
-                "view",
-                str(number),
-                "--repo",
-                f"{owner}/{repo}",
-                "--json",
-                "number,state,closedAt,url",
-            ],
-            text=True,
-            timeout=60,
-        )
-    except subprocess.CalledProcessError as exc:
-        raise SystemExit(f"BLOCKED: gh issue view failed: {exc}") from exc
-    except (OSError, subprocess.TimeoutExpired) as exc:
-        raise SystemExit(f"BLOCKED: gh issue view error: {exc}") from exc
-    try:
-        payload = json.loads(raw)
-    except json.JSONDecodeError as exc:
-        raise SystemExit(f"BLOCKED: gh issue view returned non-JSON: {exc}") from exc
+    payload = _gh_json(["api", f"repos/{owner}/{repo}/issues/{number}"])
     return payload if isinstance(payload, dict) else {}
+
+
+def close_comment(fields: dict[str, str], *, evidence: str, cycle: int, reason: str) -> str:
+    """The closing comment. ``fields``: cluster-id, ownership, owning-repo, change, …"""
+    safe = {key: comment._require_safe(key, value) for key, value in fields.items()}
+    marker = (
+        f"<!-- l9-issue-remediation: cluster={safe['cluster-id']}; "
+        f"cycle={cycle}; status=fixed; close={reason} -->"
+    )
+    return f"""## l9-issue-remediation unblock
+
+**Cluster:** {safe["cluster-id"]}
+**Ownership:** {safe["ownership"]}
+**Owning repo:** {safe["owning-repo"]}
+**Change:** {safe["change"]}
+**Evidence:** {comment._clean(evidence)}
+**Unblocked for resume:** {safe["resume"]}
+**Remaining:** {safe["remaining"]}
+
+{marker}
+"""
+
+
+def close_with_evidence(owner: str, repo: str, number: int, body: str) -> dict:
+    """Post the evidence, close the issue if it is still open, and read the state back."""
+    state = str(_reread_issue(owner, repo, number).get("state") or "").upper()
+    posted = comment.post_once(owner, repo, number, body)
+    if state == "CLOSED":
+        return {"state_after": state, "idempotent": True, "comment": posted}
+    _gh_close(owner, repo, number)
+    after = str(_reread_issue(owner, repo, number).get("state") or "").upper()
+    if after != "CLOSED":
+        raise SystemExit("BLOCKED: issue remained open after close")
+    return {"state_after": after, "comment": posted}
 
 
 def main() -> int:
@@ -718,49 +696,22 @@ def main() -> int:
         )
     resolved_reason = validate_close(**kwargs)
 
-    if not args.dry_run:
-        current = _reread_issue(owner, repo, number)
-        if str(current.get("state") or "").upper() == "CLOSED":
-            print(
-                json.dumps(
-                    {
-                        "ok": True,
-                        "issue": issue_id,
-                        "action": "close",
-                        "reason": resolved_reason,
-                        "idempotent": True,
-                        "state_after": current.get("state"),
-                    }
-                )
-            )
-            return 0
-
-    cluster_id = comment._require_safe("cluster-id", args.cluster_id)
-    owning_repo = comment._require_safe("owning-repo", args.owning_repo)
-    change = comment._require_safe("change", args.change)
-    resume = comment._require_safe("resume", args.resume)
-    remaining = comment._require_safe("remaining", args.remaining)
-    evidence_ref = confirmation_evidence(
-        args.merged_pr or args.commit or args.proof or "",
-        args.current_code_confirmation or None,
+    body = close_comment(
+        {
+            "cluster-id": args.cluster_id,
+            "ownership": ownership,
+            "owning-repo": args.owning_repo,
+            "change": args.change,
+            "resume": args.resume,
+            "remaining": args.remaining,
+        },
+        evidence=confirmation_evidence(
+            args.merged_pr or args.commit or args.proof or "",
+            args.current_code_confirmation or None,
+        ),
+        cycle=args.cycle,
+        reason=resolved_reason,
     )
-
-    marker = (
-        f"<!-- l9-issue-remediation: cluster={cluster_id}; "
-        f"cycle={args.cycle}; status={args.status}; close={resolved_reason} -->"
-    )
-    body = f"""## l9-issue-remediation unblock
-
-**Cluster:** {cluster_id}
-**Ownership:** {ownership}
-**Owning repo:** {owning_repo}
-**Change:** {change}
-**Evidence:** {comment._clean(evidence_ref)}
-**Unblocked for resume:** {resume}
-**Remaining:** {remaining}
-
-{marker}
-"""
     payload = {
         "ok": True,
         "issue": issue_id,
@@ -776,21 +727,7 @@ def main() -> int:
         print(json.dumps(payload))
         return 0
 
-    token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
-    if not token:
-        raise SystemExit("BLOCKED: GITHUB_TOKEN or GH_TOKEN required to close issues")
-
-    existing = comment._list_comment_bodies(owner, repo, number, token)
-    if not comment.comment_already_posted(existing, body):
-        comment._post_comment(owner, repo, number, body, token)
-    _gh_close(owner, repo, number)
-    state = _reread_issue(owner, repo, number)
-    payload["state_after"] = state.get("state")
-    if str(state.get("state") or "").upper() != "CLOSED":
-        payload["ok"] = False
-        print(json.dumps(payload))
-        raise SystemExit("BLOCKED: issue remained open after close")
-    print(json.dumps(payload))
+    print(json.dumps({**payload, **close_with_evidence(owner, repo, number, body)}))
     return 0
 
 

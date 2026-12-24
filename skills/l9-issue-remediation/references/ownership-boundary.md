@@ -6,8 +6,8 @@ role: ownership_boundary
 tags: [issues, ownership, codebase, cross-repo]
 owner: igor_beylin
 status: active
-version: 1.2.0
-updated: 2026-12-12
+version: 1.3.0
+updated: 2026-12-24
 /L9_META -->
 
 # Ownership Boundary
@@ -29,9 +29,15 @@ Standing surfaces stay non-automatable: label `l9-cto-registry`, title
 body that begins with `<!-- l9-nightly-findings -->`. A defect that only
 mentions a tracker is not one. The scripts mark them at ingest from
 the row itself; do not write a verification record for one. A nightly tracker
-stays standing and
-records counted source findings as `candidate_findings`. The runner does not
+stays standing. Each finding it counts gets its own row in the run receipt and
+is verified and routed like an issue; until then it reads `UNVERIFIED`.
+Advisory findings are not counted. The runner does not
 close the tracker and does not open new GitHub issues.
+
+An issue whose body has the line
+`<!-- l9-remediation-item/v1 kind=run|security key={sha256} -->` is bot-managed.
+Fix its cause when that is CODEBASE. Its pull request carries `Refs`, not
+`Fixes`, and nobody closes it by hand.
 
 A workflow path in the body, a workflow `run:` invocation, or a GitHub
 Actions mention stays location evidence unless the repair itself must edit
@@ -75,14 +81,20 @@ Repair would change CI orchestration, infra, or enforcement.
 Read-only surfaces (never edit here): `.github/workflows/**`, action pins,
 runners, permissions, secrets wiring, branch protection, required checks.
 
-**Action:** cite evidence; note; continue other clusters. No workflow edits.
+**Action:** no workflow edits here. A label or a workflow path in the text is a
+hint, so an unverified issue still has to be verified. A verified defect in
+`.github/workflows/**` or `.github/actions/**` is handed to `l9-pr-remediation`
+([handoff-to-pr-remediation.md](handoff-to-pr-remediation.md)), which may patch
+those files (CANONICAL_LAW §6.2.24). Branch protection, rulesets, required-check
+settings and secrets are BLOCKED with an owner.
 
 ## HUMAN
 
 Needs product, architecture, legal, or security-exception judgment (e.g. where
 PostHog credentials should live).
 
-**Action:** name the decision; breadcrumb; leave issue open; do not fake-close.
+**Action:** record the blocker, owner and unblocking action; breadcrumb; leave
+issue open; continue other issues; do not fake-close.
 
 Mixed HUMAN plus CODEBASE stays HUMAN and is not automatable.
 

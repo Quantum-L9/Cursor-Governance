@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "l9.issue-remediation.actions/v1",
+  "title": "What this run did, keyed by cluster id or tracker finding id",
+  "type": "object",
+  "additionalProperties": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "commit": { "type": "string" },
+      "landed_pr": { "type": "string" },
+      "merged_pr": { "type": "string" },
+      "closed_issues": { "type": "array", "items": { "type": "string", "minLength": 1 } }
+    }
+  }
+}

@@ -159,6 +159,12 @@ governance MCP image deploys through l9-deploy, to C2 (`.l9/deployment.yaml`).
   and recovery revision: `reports/archive-retirement/retirement-receipt.json`.
 
 ### Fixed
+- `l9-issue-remediation` 1.9.0: fifteen findings from its first repository run. A workflow
+  defect is handed to `l9-pr-remediation` and answered with a receipt, each counted
+  tracker finding has its own row, a human blocker is recorded instead of waited on, and
+  issues that `l9-ci-core` closes itself are left to it. Inputs have schemas and
+  templates, files go to a run directory, GitHub is reached only through `gh api`, and
+  `post_merge.py` closes an issue with evidence once its fix is on the default branch.
 - `l9-issue-remediation` 1.8.0: CTO registries and nightly trackers are recognised at
   ingest instead of after a hand-written verification record, so they no longer hold a run
   open, draw a comment, outrank a defect or block the pull-request handoff. Fleet

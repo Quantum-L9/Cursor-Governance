@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Apply verification, cluster, and choose Converge actions.
+"""Apply verification, cluster, choose Converge actions and write the run receipt.
 
 Default mode writes the action plan and does not mutate GitHub.
 --apply may close only when next_action is close and evidence plus
@@ -12,22 +12,42 @@ import argparse
 import json
 import subprocess
 import sys
+from collections import Counter
 from pathlib import Path
 
 _HERE = Path(__file__).resolve().parent
 if str(_HERE) not in sys.path:
     sys.path.insert(0, str(_HERE))
 
-from cluster_rank import _validated_output, cluster_issues  # noqa: E402
-from converge_action import converge_complete, next_action  # noqa: E402
+from cluster_rank import cluster_issues  # noqa: E402
+from converge_action import HANDOFF, converge_complete, next_action  # noqa: E402
+from dispositions import (  # noqa: E402
+    build_receipt,
+    close_gaps,
+    finding_rows,
+    handoff_items,
+)
 from ownership import (  # noqa: E402
     apply_verification,
+    bot_managed_item,
     candidate_findings,
     derive_holds,
+    issue_text,
     mark_standing,
+    pipeline_paths,
     refuse_stale_pack,
 )
 from ownership import split_finding_units as split_units  # noqa: E402
+from pack_io import (  # noqa: E402
+    append_friction,
+    load_valid,
+    output_path,
+    read_friction,
+    read_json,
+    require_valid,
+    write_json,
+)
+from secret_redact import redact_secrets  # noqa: E402
 from session_ref import plan_session_ref  # noqa: E402
 
 
@@ -59,12 +79,17 @@ REFUSED_WRITE_STATUSES = frozenset(
 )
 
 
-def apply_memory_receipt(breadcrumb: dict, receipt: dict | None) -> dict:
+def apply_memory_receipt(breadcrumb: dict, receipt: dict | None, error: str = "") -> dict:
     """Mark closeout written only from an accepted native receipt naming a committed record.
 
     A rejected, quarantined or failed receipt is ``failed``. A receipt without an
     accepted status, a receipt id, a record id or a namespace is ``unwritten``.
+    ``error`` is the answer of the run's one attempt when memory gave no receipt.
     """
+    if error:
+        breadcrumb["closeout"] = "unknown"
+        breadcrumb["memory_error"] = error
+        return breadcrumb
     if not isinstance(receipt, dict) or not receipt:
         breadcrumb["namespace_used"] = "pending"
         breadcrumb["closeout"] = "unwritten"
@@ -134,15 +159,19 @@ def _action_record(issue: dict) -> dict:
         "architecture_reason": issue.get("architecture_reason"),
         "contract_holds": issue.get("contract_holds"),
         "verification_bound": issue.get("verification_bound"),
+        "bot_managed": issue.get("bot_managed"),
+        "pipeline_paths": pipeline_paths(verification),
     }
 
 
 def _cluster_action(actions: list[str]) -> str:
     for name in (
         "patch",
+        HANDOFF,
         "ask_human",
         "leave_contract",
         "close",
+        "await_publisher",
         "classify",
         "leave_ci",
         "leave_standing",
@@ -202,12 +231,17 @@ def run_converge(
     memory_authorized: bool = False,
     bound_repo: str = "",
     memory_receipt: dict | None = None,
+    memory_error: str = "",
 ) -> dict:
     """Classify, cluster, and choose next actions without mutating GitHub."""
     rows = [dict(row) for row in issues if isinstance(row, dict)]
     candidates: list[dict] = []
+    counted: list[dict] = []
     for row in rows:
         mark_standing(row)
+        item = row.get("bot_managed") or bot_managed_item(issue_text(row))
+        if item:
+            row["bot_managed"] = item
         record = _verification_for(row, verification)
         if isinstance(record, dict) and record:
             apply_verification(row, record)
@@ -237,6 +271,7 @@ def run_converge(
         if findings:
             row["candidate_findings"] = findings
             candidates.append({"id": row.get("id"), "candidate_findings": findings})
+            counted += finding_rows(row, verification, _action_record)
     clusters = cluster_issues(rows)
     by_id = {str(row.get("id") or ""): row for row in rows}
     planned: list[dict] = []
@@ -344,6 +379,7 @@ def run_converge(
         apply_memory_receipt(
             memory_breadcrumb(owner, authorized=memory_authorized),
             memory_receipt,
+            memory_error,
         )
         for owner in owners
         if owner
@@ -363,10 +399,18 @@ def run_converge(
         intent=intent,
         dry_run=dry_run,
     )
+    member_of = {
+        str(member["id"]): {**by_id[str(member["id"])], "next_action": member["next_action"]}
+        for cluster in planned
+        for member in cluster["members"]
+    }
+    completeness = close_gaps(completeness, list(member_of.values()), counted, actions or {})
     return {
         "clusters": planned,
         "issues": rows,
         "candidate_findings": candidates,
+        "findings": counted,
+        "pr_handoff_items": handoff_items([*member_of.values(), *counted]),
         "session_refs": session_refs,
         "memory": breadcrumbs,
         "comment_plan": comment_plan,
@@ -375,12 +419,68 @@ def run_converge(
     }
 
 
-def _load_issues(path: Path) -> list[dict]:
-    payload = json.loads(path.read_text(encoding="utf-8"))
+INVENTORY_FIELDS = ("complete", "partial", "errors", "issue_count", "unreadable_links")
+
+
+def _load_issues(path: Path) -> tuple[list[dict], dict]:
+    """The issue rows, and the inventory fields the handoff gate reads from the plan."""
+    payload = read_json(path, "issues")
     rows = payload.get("issues") if isinstance(payload, dict) else payload
     if not isinstance(rows, list):
         raise SystemExit("BLOCKED: issues payload must be a list or {issues: [...]}")
-    return [row for row in rows if isinstance(row, dict)]
+    inventory = payload if isinstance(payload, dict) else {}
+    return [row for row in rows if isinstance(row, dict)], {
+        key: inventory[key] for key in INVENTORY_FIELDS if key in inventory
+    }
+
+
+def verification_template(plan: dict) -> dict:
+    """One valid, empty record per issue and counted finding that still needs one."""
+    rows = [
+        member["id"]
+        for cluster in plan["clusters"]
+        for member in cluster["members"]
+        if member["next_action"] in {"report", "classify"}
+    ]
+    rows += [row["id"] for row in plan["findings"] if row["next_action"] in {"report", "classify"}]
+    return {
+        str(issue_id): {
+            "issue": str(issue_id),
+            "verdict": "unverified",
+            "tip_sha": "",
+            "tip_root": "",
+            "inspected_paths": [],
+            "observed": {},
+            "owning_repo": str(issue_id).split("#", 1)[0],
+            "repair_requires_workflow_edit": False,
+            "qualifying_evidence": False,
+            "current_code_confirmed": False,
+        }
+        for issue_id in rows
+    }
+
+
+def actions_template(plan: dict) -> dict:
+    """One valid, empty entry per cluster or finding that owes a landing or a close."""
+    owed = [c["id"] for c in plan["clusters"] if c["next_action"] in {"patch", "close"}]
+    owed += [row["id"] for row in plan["findings"] if row["next_action"] == "patch"]
+    empty = {"commit": "", "landed_pr": "", "merged_pr": "", "closed_issues": []}
+    return {str(key): dict(empty) for key in owed}
+
+
+def accept_handoffs(plan: dict, actions: dict, receipt: dict) -> dict:
+    """Record the items l9-pr-remediation accepted, at the revision this plan names."""
+    cluster_of = {
+        member["id"]: cluster["id"] for cluster in plan["clusters"] for member in cluster["members"]
+    }
+    wanted = {item["id"]: item["tip_sha"] for item in plan["pr_handoff_items"]}
+    merged = {key: dict(value) for key, value in actions.items()}
+    for item in receipt["items"]:
+        if item["state"] != "ACCEPTED" or wanted.get(item["id"]) != item["revision"]:
+            continue
+        done = merged.setdefault(cluster_of.get(item["id"], item["id"]), {})
+        done.setdefault("handed_off", []).append(item["id"])
+    return merged
 
 
 PROOF_VERDICTS = frozenset({"duplicate", "superseded", "not-reproducible", "does-not-exist"})
@@ -468,10 +568,24 @@ def _apply_closes(plan: dict, evidence: dict, *, intent: str = "converge") -> li
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--issues", required=True)
-    parser.add_argument("--verification", required=True)
-    parser.add_argument("--output", default="converge-actions.json")
-    parser.add_argument("--actions", default="")
+    parser.add_argument("--issues", help="issues.json from issue_ingest.py")
+    parser.add_argument("--verification", help="records matching schemas/verification.schema.json")
+    parser.add_argument("--output", default="", help="default: converge-actions.json by --issues")
+    parser.add_argument("--actions", default="", help="matches schemas/actions.schema.json")
+    parser.add_argument(
+        "--template",
+        choices=["verification", "actions"],
+        help="write a valid, empty input file for this run and stop",
+    )
+    parser.add_argument(
+        "--handoff-receipt", default="", help="answer of l9-pr-remediation accept_issue_handoff.py"
+    )
+    parser.add_argument(
+        "--friction",
+        default="",
+        metavar="STEP|WHAT|DID|EVIDENCE",
+        help="record one friction line now; alone, record it and stop",
+    )
     parser.add_argument("--todo-state", default="")
     parser.add_argument("--evidence", default="")
     parser.add_argument("--intent", choices=["converge", "diagnose"], default="converge")
@@ -480,23 +594,33 @@ def main() -> int:
     parser.add_argument("--require-complete", action="store_true")
     parser.add_argument("--memory-authorized", action="store_true")
     parser.add_argument("--memory-receipt", default="")
+    parser.add_argument(
+        "--memory-error", default="", help="answer of the run's one failed memory attempt"
+    )
     parser.add_argument("--bound-repo", default="")
     args = parser.parse_args()
     refuse_stale_pack(_HERE.parent / "SKILL.md")
 
+    if args.friction:
+        noted = append_friction(args.friction)
+        if not args.issues:
+            print(json.dumps({"ok": True, "friction": noted}))
+            return 0
+    if not args.issues or not (args.verification or args.template):
+        parser.error("--issues and --verification are required")
     issues_path = Path(args.issues)
-    verification_path = Path(args.verification)
-    if not issues_path.is_file():
-        raise SystemExit(f"BLOCKED: issues file missing: {issues_path}")
-    if not verification_path.is_file():
-        raise SystemExit(f"BLOCKED: verification file missing: {verification_path}")
-    verification = json.loads(verification_path.read_text(encoding="utf-8"))
-    if not isinstance(verification, dict):
-        raise SystemExit("BLOCKED: verification map must be an object keyed by issue id")
-    recorded = {}
-    if args.actions:
-        loaded = json.loads(Path(args.actions).read_text(encoding="utf-8"))
-        recorded = loaded if isinstance(loaded, dict) else {}
+    rows, inventory = _load_issues(issues_path)
+    verification = load_valid(Path(args.verification), "verification") if args.verification else {}
+    recorded = load_valid(Path(args.actions), "actions") if args.actions else {}
+    memory_error = " ".join(redact_secrets(args.memory_error).split())[:300]
+    if args.template:
+        plan = run_converge(rows, verification, dry_run=True)
+        make = verification_template if args.template == "verification" else actions_template
+        filled = require_valid(make(plan), args.template, "template")
+        name = f"{args.template}.json"
+        dest = write_json(output_path(args.output, name, beside=issues_path.parent), filled)
+        print(json.dumps({"ok": True, "records": len(filled), "output": str(dest)}))
+        return 0
     todo_state = {}
     if args.todo_state:
         loaded_todo = json.loads(Path(args.todo_state).read_text(encoding="utf-8"))
@@ -505,17 +629,23 @@ def main() -> int:
     if args.memory_receipt:
         loaded_receipt = json.loads(Path(args.memory_receipt).read_text(encoding="utf-8"))
         receipt = loaded_receipt if isinstance(loaded_receipt, dict) else None
+    preview = bool(args.dry_run) or args.intent == "diagnose"
+    if args.handoff_receipt:
+        answer = load_valid(Path(args.handoff_receipt), "pr-handoff-receipt")
+        recorded = accept_handoffs(run_converge(rows, verification, dry_run=True), recorded, answer)
     plan = run_converge(
-        _load_issues(issues_path),
+        rows,
         verification,
         actions=recorded,
         intent=args.intent,
-        dry_run=bool(args.dry_run) or args.intent == "diagnose",
+        dry_run=preview,
         todo_state=todo_state,
         memory_authorized=args.memory_authorized,
         bound_repo=args.bound_repo,
         memory_receipt=receipt,
+        memory_error=memory_error,
     )
+    plan = {**inventory, **plan}
     if args.apply and (args.dry_run or args.intent == "diagnose"):
         raise SystemExit(
             "BLOCKED: --apply mutates GitHub and cannot run with --dry-run or diagnose"
@@ -526,14 +656,27 @@ def main() -> int:
             loaded_evidence = json.loads(Path(args.evidence).read_text(encoding="utf-8"))
             evidence = loaded_evidence if isinstance(loaded_evidence, dict) else {}
         plan["close_results"] = _apply_closes(plan, evidence, intent=args.intent)
-        plan["completeness"] = converge_complete(
-            plan["clusters"],
-            {**(recorded or {}), **(plan.get("recorded") or {})},
-            intent=args.intent,
-            dry_run=False,
+        for cluster_id, done in (plan.get("recorded") or {}).items():
+            recorded[cluster_id] = {**(recorded.get(cluster_id) or {}), **done}
+        by_id = {str(row.get("id")): row for row in plan["issues"]}
+        plan["completeness"] = close_gaps(
+            converge_complete(plan["clusters"], recorded, intent=args.intent, dry_run=False),
+            [
+                {**by_id[member["id"]], "next_action": member["next_action"]}
+                for cluster in plan["clusters"]
+                for member in cluster["members"]
+            ],
+            plan["findings"],
+            recorded,
         )
-    dest = _validated_output(args.output)
-    dest.write_text(json.dumps(plan, indent=2) + "\n", encoding="utf-8")
+    dest = output_path(args.output, "converge-actions.json", beside=issues_path.parent)
+    write_json(dest, plan)
+    memory = f"UNKNOWN {memory_error}" if memory_error else "not attempted"
+    if receipt and plan["memory"]:
+        memory = str(plan["memory"][0]["closeout"])
+    run_receipt = build_receipt(plan, recorded, memory=memory, friction=read_friction())
+    require_valid(run_receipt, "run-receipt", "run receipt")
+    receipt_path = write_json(dest.with_name(f"{dest.stem}.receipt.json"), run_receipt)
     print(
         json.dumps(
             {
@@ -542,6 +685,16 @@ def main() -> int:
                 "mutated": plan["mutated"],
                 "completeness": plan["completeness"].get("status"),
                 "output": str(dest),
+                "receipt": str(receipt_path),
+                "dispositions": dict(
+                    Counter(
+                        row["disposition"]
+                        for row in [*run_receipt["dispositions"], *run_receipt["findings"]]
+                    )
+                ),
+                "blocked": run_receipt["blocked"],
+                "memory": memory,
+                "friction": run_receipt["friction"],
             }
         )
     )
