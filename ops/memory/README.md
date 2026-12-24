@@ -56,6 +56,7 @@ MemoryService  →  canonical store  →  outbox  →  optional Graphiti project
 | `hook_carrier.py` | the one hook-carrier decision: `hosted` (hook credential binds) / `relay` (cloud, unbound) / `local`; `L9_MEMORY_HOOK_CARRIER` override, unknown refused; `store_of` for supersession | reading or printing a credential value |
 | `hosted_hook_transport.py` | the hosted carrier (ADR-0055): client-credentials token for the `l9-memory-hooks` hook principal, one MCP `initialize` + `tools/call` per record to the onboarding `resource.identifier`, verdict `ok` / `refused` / `unavailable`; `drain` for the Stop hook | a host literal, a redirect, a cached token outside the process, a second door after a refusal |
 | `relay.py` | the relay outbox: queue, ack (hosted receipt UUID), reject (refusal), status | talking to memory |
+| `plan_write.py` | Strategic Plan records as Memory tool ARGUMENTS (`l9.strategic-plan-write.v1`, `PLAN_WRITE_CONTRACT.md`, ADR-0064): content-addressed parts and ordinary episode, candidate and outcome writes for `memory.write_agent`; the revision manifest for `memory.phase_lock` → `memory.write_governed`; `reassemble` for readers | memory I/O, a memory client, a network call, the admission decision (`ops/autonomy/strategic_plan.py admit` verifies the operator's grant), `supersedes` |
 
 ## Caller taxonomy (ADR-0033 two lanes; ADR-0030 items 7–9 as amended; CANONICAL_LAW §8.3 / §8.6)
 

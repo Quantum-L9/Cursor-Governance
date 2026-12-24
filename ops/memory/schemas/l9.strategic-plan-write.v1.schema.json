@@ -1,0 +1,217 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Quantum-L9/Cursor-Governance/ops/memory/schemas/l9.strategic-plan-write.v1.schema.json",
+  "title": "L9 Strategic Plan memory write arguments (l9.strategic-plan-write.v1)",
+  "description": "The ARGUMENT objects ops/memory/plan_write.py emits for the Memory tools: one memory.write_agent argument object (a Plan part, a planning episode, a revision candidate or an outcome-evidence record), a list of part argument objects (the parts of one revision), or the pair {phase_lock, write_governed} for one Plan revision manifest. The content of every record is the canonical JSON string of one object, already in the form Memory stores, so the stored content and its original_digest equal what was submitted. Memory write permission is never Strategic Authority: a part is inert until an admitted manifest names its digest, and the manifest pair is emitted for an admission only by ops/autonomy/strategic_plan.py admit, on the operator's own typed instruction for that exact subject. Enforced by ops/memory/plan_write.py, which this schema mirrors (tests/ops/memory/test_plan_write.py). Contract: ops/memory/PLAN_WRITE_CONTRACT.md.",
+  "anyOf": [
+    { "$ref": "#/$defs/write_agent_arguments" },
+    {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/part_arguments" },
+      "description": "The parts of one Plan revision: one per node, and one residual part when a relation's source is not a node of the revision."
+    },
+    { "$ref": "#/$defs/manifest_arguments" }
+  ],
+  "$defs": {
+    "namespace": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{1,62}$",
+      "not": { "enum": ["main", "master", "default", "test", "l9-workspace"] },
+      "description": "The namespace of the planner mode contract's plan_access.retrieval_key: the organization namespace quantum-l9 (Memory ADR-111)."
+    },
+    "repository": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*/[A-Za-z0-9_.-]+$",
+      "maxLength": 140,
+      "description": "The repository of the retrieval key, as owner/name. It is the record's provenance.repository."
+    },
+    "content": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64000,
+      "pattern": "^\\{",
+      "description": "The canonical JSON string of one record object (sorted keys, compact separators, UTF-8 kept), at most 64,000 characters, Memory's per-record limit."
+    },
+    "agent_tag": {
+      "type": "string",
+      "pattern": "^agent:[a-z0-9][a-z0-9-]{1,40}$",
+      "not": { "enum": ["agent:claude-code-desktop", "agent:claude-code-mobile"] }
+    },
+    "numeric_declarations": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": { "pattern": "^[0-9]{9,10}$" },
+      "additionalProperties": { "enum": ["epoch", "identifier"] },
+      "description": "Every bare 9- or 10-digit token in the content, declared so Memory keeps it verbatim instead of redacting it and quarantining the record."
+    },
+    "references": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 20,
+      "items": { "type": "string", "format": "uuid" }
+    },
+    "record": {
+      "type": "object",
+      "required": ["namespace", "repository", "content", "memory_class", "tags", "idempotency_key"],
+      "properties": {
+        "namespace": { "$ref": "#/$defs/namespace" },
+        "repository": { "$ref": "#/$defs/repository" },
+        "content": { "$ref": "#/$defs/content" },
+        "memory_class": { "enum": ["decision", "meta", "episodic", "observation"] },
+        "tags": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "uniqueItems": true,
+          "prefixItems": [{ "$ref": "#/$defs/agent_tag" }],
+          "description": "Exactly agent:<id>, the derived author, then the record-kind tag. No surface:, hook-surface:, actor: or claimed-* tag: the memory server stamps provenance."
+        },
+        "idempotency_key": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._:/#@-]{8,200}$"
+        },
+        "numeric_declarations": { "$ref": "#/$defs/numeric_declarations" },
+        "references": { "$ref": "#/$defs/references" },
+        "task_signature": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "dry_run": { "const": true }
+      }
+    },
+    "part_arguments": {
+      "allOf": [{ "$ref": "#/$defs/record" }],
+      "properties": {
+        "memory_class": { "const": "meta" },
+        "tags": { "prefixItems": [true, { "const": "strategic-plan-part" }] },
+        "idempotency_key": { "pattern": "^strategic-plan-part:[0-9a-f]{64}$" }
+      },
+      "propertyNames": {
+        "enum": [
+          "namespace",
+          "repository",
+          "content",
+          "memory_class",
+          "tags",
+          "idempotency_key",
+          "numeric_declarations",
+          "dry_run"
+        ]
+      },
+      "description": "memory.write_agent arguments for one l9.strategic-plan-part/v1 record. The key is the part's semantic digest, so the same part is one record."
+    },
+    "episode_arguments": {
+      "allOf": [{ "$ref": "#/$defs/record" }],
+      "properties": {
+        "memory_class": { "const": "episodic" },
+        "tags": { "prefixItems": [true, { "const": "strategic-planning-episode" }] },
+        "idempotency_key": { "pattern": "^strategic-planning-episode:[0-9a-f]{64}$" }
+      },
+      "propertyNames": {
+        "enum": [
+          "namespace",
+          "repository",
+          "content",
+          "memory_class",
+          "tags",
+          "idempotency_key",
+          "numeric_declarations",
+          "dry_run"
+        ]
+      },
+      "description": "memory.write_agent arguments for one l9.strategic-planning-episode/v1 artifact."
+    },
+    "candidate_arguments": {
+      "allOf": [{ "$ref": "#/$defs/record" }],
+      "properties": {
+        "memory_class": { "const": "meta" },
+        "tags": { "prefixItems": [true, { "const": "strategic-plan-revision-candidate" }] },
+        "idempotency_key": { "pattern": "^strategic-plan-revision-candidate:[0-9a-f]{64}$" }
+      },
+      "propertyNames": {
+        "enum": [
+          "namespace",
+          "repository",
+          "content",
+          "memory_class",
+          "tags",
+          "idempotency_key",
+          "numeric_declarations",
+          "dry_run"
+        ]
+      },
+      "description": "memory.write_agent arguments for one l9.strategic-plan-revision-candidate/v1 artifact. A stored candidate is still a candidate: none_until_admitted."
+    },
+    "outcome_arguments": {
+      "allOf": [{ "$ref": "#/$defs/record" }],
+      "properties": {
+        "memory_class": { "const": "observation" },
+        "tags": { "prefixItems": [true, { "const": "strategic-outcome-evidence" }] },
+        "idempotency_key": { "pattern": "^strategic-outcome-evidence:[0-9a-f]{64}$" }
+      },
+      "propertyNames": {
+        "enum": [
+          "namespace",
+          "repository",
+          "content",
+          "memory_class",
+          "tags",
+          "idempotency_key",
+          "numeric_declarations",
+          "dry_run"
+        ]
+      },
+      "description": "memory.write_agent arguments for one l9.strategic-outcome-evidence/v1 record."
+    },
+    "write_agent_arguments": {
+      "oneOf": [
+        { "$ref": "#/$defs/part_arguments" },
+        { "$ref": "#/$defs/episode_arguments" },
+        { "$ref": "#/$defs/candidate_arguments" },
+        { "$ref": "#/$defs/outcome_arguments" }
+      ]
+    },
+    "write_governed_arguments": {
+      "allOf": [{ "$ref": "#/$defs/record" }],
+      "required": ["task_signature"],
+      "properties": {
+        "memory_class": { "const": "decision" },
+        "tags": { "prefixItems": [true, { "const": "strategic-plan-revision" }] },
+        "idempotency_key": { "pattern": "^strategic-plan:.+:.+$" }
+      },
+      "propertyNames": {
+        "enum": [
+          "namespace",
+          "repository",
+          "content",
+          "memory_class",
+          "tags",
+          "idempotency_key",
+          "numeric_declarations",
+          "references",
+          "task_signature",
+          "dry_run"
+        ]
+      },
+      "description": "memory.write_governed arguments for one l9.strategic-plan-revision-manifest/v1 record. The key is strategic-plan:<plan_ref>:<revision_ref>; task_signature equals it; references names the predecessor manifest's record when the revision has a predecessor. supersedes is never sent: no agent door holds the MAINTAIN grant it needs."
+    },
+    "phase_lock_arguments": {
+      "type": "object",
+      "required": ["namespace", "task_signature", "ttl_seconds"],
+      "additionalProperties": false,
+      "properties": {
+        "namespace": { "$ref": "#/$defs/namespace" },
+        "task_signature": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "ttl_seconds": { "type": "integer", "minimum": 60, "maximum": 86400 }
+      },
+      "description": "memory.phase_lock arguments. The lock governs memory-write consistency only; it is never repository-write authority."
+    },
+    "manifest_arguments": {
+      "type": "object",
+      "required": ["phase_lock", "write_governed"],
+      "additionalProperties": false,
+      "properties": {
+        "phase_lock": { "$ref": "#/$defs/phase_lock_arguments" },
+        "write_governed": { "$ref": "#/$defs/write_governed_arguments" }
+      }
+    }
+  }
+}
