@@ -890,6 +890,14 @@ class ProjectionMode:
             if status == ADMITTED:
                 binding = yaml.safe_load((REPO / entry["binding"]).read_text("utf-8"))
                 views = [str(path) for path in binding_views(binding)]
+                if not views:
+                    # An admitted binding with nothing to read is not loadable. Fail closed
+                    # rather than index an empty list.
+                    record["status"] = "BLOCKED"
+                    record["reason"] = "BINDING_DECLARES_NO_VIEW"
+                    if entry["required"]:
+                        blockers.append(record)
+                    continue
                 item: dict[str, Any] = {
                     "ref": entry["ref"],
                     "views": views,

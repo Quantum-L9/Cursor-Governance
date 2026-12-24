@@ -1,0 +1,41 @@
+{
+  "schema": "l9.planner-strategic-value-admission-lock/v2",
+  "status": "admitted_source_digests_from_unattested_producer_run_not_consumer_binding",
+  "limitations": [
+    "The producer ran at a caller-asserted compiler revision (bundle.lock.json producer.revision_basis: caller_asserted); the digests below are that run's output.",
+    "No trusted replay attestation existed for this bundle when this lock was written (2026-12-24).",
+    "Downstream rung (DOWNSTREAM_USABLE, Quantum-L9/.github check_admission_closure.py --require downstream) for l9.projection/strategic-planner-value@2: not on record at .github a30754a60427402fd13bb99114f862acbf783a09; UNKNOWN."
+  ],
+  "repository": "Quantum-L9/.github",
+  "release": "v3.55.0",
+  "admission_revision": "88f6f96c2c1d7b61d7be3ede05df603f2174110b",
+  "adr": "ADR-046",
+  "projection_profile": "l9.projection/strategic-planner-value@2",
+  "projection_profile_digest": "sha256:6e8d62f1aac6a9ab751cb24355bac048d74a5103d63fe8612d57b6b74f64301b",
+  "composition_profile": "l9.compose/strategic-planner-value@2",
+  "model": "l9.strategic.value@1",
+  "contract": "l9.contract/strategic-value-assessment@1",
+  "new_global_invariants": ["L9-SV-001", "L9-SV-002"],
+  "required_source_classes": [
+    "authority_model",
+    "contracts",
+    "invariants",
+    "strategic_value_model",
+    "vocabulary"
+  ],
+  "producer_projection_digests": {
+    "authority_model": "sha256:9b72b0a699edf3b59af27c1051ad4108aa2ed48a9ecc78ebcad6f54b57f96bee",
+    "contracts": "sha256:5f2de79fbf497755d6d57a877bc55e3f386914fcbc5d2b83a6bb1502c8ffec97",
+    "invariants": "sha256:43920d5dd4d585267c64262de09648933479a0c5739d183cd2c0ed6331ba4af6",
+    "strategic_value_model": "sha256:391c54b3b094b00825116943a491b79d2eff242974b9c15e416ec51c3c7a283b",
+    "vocabulary": "sha256:694399c97e6b694191f26d868a345fc4e0d548833a088991afedd311fdc5845d"
+  },
+  "producer_composition_digest": "sha256:8b6b26003f500d454de29045015fd9698770dbe5ddea777537b4b39f962ea68b",
+  "composition_profile_digest": "sha256:03720697e9cb728f6bd6c4eacd6d21b69da3c334d1c91f2437a6a4a134d70d23",
+  "producer_compiler_revision": "5226b027546ae3b4693d594421e7fb53ed506583",
+  "evidence_paths": [
+    "docs/adr/ADR-046-admission-of-v3.55.0-cumulative-successor-and-f-hist-01-identities.md",
+    "generated/governance/strategic_planner_value/bundle.lock.json"
+  ],
+  "historical_predecessor_lock": "references/strategic-value-admission-lock.json"
+}

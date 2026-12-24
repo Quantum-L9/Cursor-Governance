@@ -9,10 +9,12 @@ Preserves the baseline's strategic reasoning, graph continuity and bounded plan 
 
 ## Owner handoff
 
-1. Register and commit this directory to `Cursor-Governance/skills/l9-strategic-plan/`, with the exact source and skill digest. That action is **for the operator**, not performed by this ZIP.
-2. Read `references/l9-consumer-binding.md` and propose an admitted canonical binding successor to blocked `l9.domain-consumer-binding/strategic-planner@1`. The old version is immutable. Resolve 14 predecessor selector dispositions, preserve the six mandatory and two task-conditional domains.
-3. Execute the actual L9 Semantic Compiler projection/composition, verification and consumer replay against the admitted `.github` revision. No generated projection or PASS receipt is inside this ZIP.
-4. Attach the resulting real bundle, manifests and receipts to the source skill, bind the installed host to the exact source revision, and **then** upload the skill with its projection as a new ChatGPT distribution. Until then this ZIP is source-ready and **not consumer bound**.
+Steps 1 and 2 of the original handoff are done; the rest are open and are tracked below.
+
+1. **Done.** The pack is committed and registered at `Cursor-Governance/skills/l9-strategic-plan/` (`ops/generated/skill-registry.json`), tier `explicit_only`. It is driven by the opt-in `/planner` mode (`commands/planner.md`, `governance/planner-mode/MODE.yaml`).
+2. **Done.** `l9.domain-consumer-binding/strategic-planner@2` is the admitted successor of the blocked `@1` (`Quantum-L9/.github` v3.60.0, ADR-052). `@1` stays admitted and immutable; do not edit it. See `references/l9-consumer-binding.md` for the 14 predecessor selector dispositions and the six required and two conditional domains.
+3. **Open.** The binding-level bundle `generated/governance/domain_bindings/strategic_planner/`, its compiler receipts and consumer replay. Only `tools/authority/produce_projection_bundle.py` with the real Semantic Compiler produces it. Planner mode verifies each required domain projection on its own; that is not this bundle.
+4. **Open.** Binding the installed host to the exact source revision and publishing a ChatGPT distribution with the verified projection material.
 5. For memory, use `references/l9-memory.md`. Reuse Memory's existing ingestion and topology publication interfaces; never use Supabase or direct graph writes.
 
 ## Existing tests (local, structural only)
@@ -21,9 +23,14 @@ Run from the `scripts/` directory: `python -m unittest discover -s . -p 'test_*.
 
 ## Distribution status
 
-- Source skill packaged: candidate
-- Cursor-Governance committed/registered: **NOT_RUN**
-- Canonical binding successor admitted: **NOT_RUN**
-- Domain projection and consumer replay: **NOT_RUN**
-- Graphiti Memory session round-trip: **NOT_RUN**
-- Fresh-session behavioral evaluation: **NOT_RUN**
+Statuses are for the repository at the commit that carries this file. A row says `NOT_RUN` until its own evidence exists; a green unit test is not that evidence.
+
+| Item | Status | Evidence |
+|---|---|---|
+| Committed and registered in Cursor-Governance | done | `ops/generated/skill-registry.json`, `skills/AUTONOMY_MANIFEST.yaml` |
+| Canonical binding successor `strategic-planner@2` admitted | done | `Quantum-L9/.github` `docs/semantic-foundation/v3.60.0/admission-decision.json` |
+| Required domain projections verified in planner mode | per session | `planner_mode.py on` then `consume` (`ADMITTED_AND_CURRENT` for every required binding) |
+| Binding-level bundle and consumer replay | **NOT_RUN** until `generated/governance/domain_bindings/strategic_planner/` exists and verifies |  |
+| Memory round-trip of a Plan revision | **NOT_RUN** |  |
+| Fresh-session behavioral evaluation (`references/acceptance-probes.md`) | **NOT_RUN** |  |
+| ChatGPT distribution published and pinned | **NOT_RUN** |  |

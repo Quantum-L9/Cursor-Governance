@@ -115,6 +115,24 @@ _ENGINE_ENV_DROP = frozenset(
 )
 
 
+#: Repositories that release only through their own merged receipt, and the workflow
+#: that checks it. Core's runner reads no receipt, so it would tag without one.
+RECEIPT_GATED = {
+    "quantum-l9/l9-graphiti-memory": ".github/workflows/release.yml",
+}
+
+
+def receipt_gate(slug: str) -> str:
+    """Why Core's runner must not release ``slug``; empty when it may."""
+    workflow = RECEIPT_GATED.get(slug.lower())
+    if workflow is None:
+        return ""
+    return (
+        f"{slug} releases through its own {workflow}, which its merged release receipt "
+        "starts; Core's runner would tag it without that receipt"
+    )
+
+
 class Refused(Exception):
     def __init__(self, code: int, message: str, *, final: bool = False) -> None:
         super().__init__(message)
@@ -357,6 +375,8 @@ def dispatch(
     The run is ``{"html_url": ..., "id": ...}``. ``id`` is absent when GitHub has
     not listed the run yet; ``html_url`` is then the workflow's run listing.
     """
+    if gate := receipt_gate(slug):
+        raise Refused(EXIT_REFUSED, gate)
     core, workflow, ref = pin["runner_repository"], pin["runner_workflow"], pin["runner_ref"]
     started = datetime.now(UTC) - timedelta(seconds=30)
     proc = _gh(

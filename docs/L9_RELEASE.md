@@ -126,6 +126,11 @@ nobody can tell whether this call made the merge. No other repository is planned
 or dispatched, no credential is added beyond the caller's own `gh`, and nothing
 is scheduled.
 
+A repository that releases only through its own merged receipt
+(`RECEIPT_GATED` in `ops/scripts/l9_release.py`, today `Quantum-L9/l9-graphiti-memory`)
+is skipped too, and `l9 release DISPATCH=1` refuses it: Core's runner reads no receipt,
+so it would tag without one. The trial, `DRY_RUN=1`, works there as elsewhere.
+
 A version that was already waiting on the commit the merge was made on is
 skipped. Its release is still running (the engine tags only after its build), it
 stopped, or nobody asked for it yet, and it may deploy to production. An

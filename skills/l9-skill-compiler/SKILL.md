@@ -8,8 +8,8 @@ metadata:
   tags: [l9, compiler, skill, exemplary, portability, packaging]
   owner: igor_beylin
   status: active
-  version: "3.9.0"
-  updated: "2026-11-02"
+  version: "3.9.1"
+  updated: "2026-12-24"
   license: Proprietary
   supersedes: l9-skill-compiler v2.0.0 (skill-compiler-v2 DAG runtime)
   targets: [claude-code, manus, cursor, agent-skills]
