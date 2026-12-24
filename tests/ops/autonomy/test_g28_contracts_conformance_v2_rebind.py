@@ -74,7 +74,7 @@ def _binding() -> dict:
 
 def _decisions() -> dict[str, dict]:
     records = (_binding().get("admission") or {}).get("decisions") or []
-    return {r.get("candidate_ref"): r for r in records if isinstance(r, dict)}
+    return {str(r.get("candidate_ref")): r for r in records if isinstance(r, dict)}
 
 
 def _admitted_revision() -> str:
@@ -178,7 +178,7 @@ def test_modes_and_the_cursor_host_select_v2(rel: str, key: str | None) -> None:
     doc = _yaml(rel)
     entries = (doc.get(key) or {}).get("projections") if key else doc.get("projections")
     refs = {e.get("ref") for e in entries or [] if isinstance(e, dict)}
-    assert V2 in refs, (rel, sorted(refs))
+    assert V2 in refs, (rel, sorted(map(str, refs)))
     assert V1 not in refs, rel
 
 
