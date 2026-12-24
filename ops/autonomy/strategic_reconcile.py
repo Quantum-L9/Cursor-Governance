@@ -8,9 +8,22 @@ FP-1 outcome 6 (MC-A330, MC-A359). Evidence flows upward; authority does not
 none``, and a ``propose_revision`` outcome still needs a separate revision candidate
 (``strategic_plan.py candidate``), which never self-admits.
 
-Every subcommand reads files the caller supplies and prints one JSON document. None opens the
+Every subcommand reads files the caller names and prints one JSON document. None opens the
 network, and none writes a Plan, Memory or State. Every document says ``authority_effect: none``.
 Rules are read from the bound projection and ``governance/planner-mode/MODE.yaml`` at run time.
+
+**What is verified, and what cannot be.** Each input is a local file expected to be the
+unmodified output of the tool named for it. This module verifies: a trigger's refs and digest
+against the evidence record beside them; a Command Center snapshot's ``digest`` and
+``integrity`` by the service's own rule; that a retrieval document says ``VERIFIED`` with a
+verified graph digest binding and admission and agrees with the revision it carries; a
+closure's digest under the declared rule and its binding to the episode's revision; and that
+the Current Meta View is an entry of the workspace's own consumption receipt whose digests
+equal the committed composed view that entry names. It cannot verify that a file was written
+by the tool it claims to come from (none is signed), that a merged pull request, State revision
+or Command Center record still stands at its source, that the consumption receipt was written
+in this session, or the authority and intent refs of an inaugural episode, which no admitted
+Plan carries yet.
 
 ``trigger`` turns one merged pull request, as returned by
 ``GET /repos/{owner}/{repo}/pulls/{number}``, into a ``trigger_sources`` item. It refuses a PR
@@ -20,12 +33,23 @@ reproduce it from those bytes.
 
 ``evidence`` builds the ``l9.planner-evidence/v1`` bundle from the existing readers' outputs:
 accepted ``trigger`` files, a ``planner_state.py`` snapshot, the Executive Intelligence Brief
-index (through ``ops/scripts/intelligence_index.py``) and Command Center exports
-(``make cc-export FORMAT=json``). An item's rung goes only as far as its source proves: a merged
-pull request proves ``implemented``; a higher rung needs a publisher record that states it
-(``readiness.rung`` with ``readiness.basis_ref`` on an available Command Center observation).
-State records and briefs are written by agents, so they never raise a rung. A source that could
-not be read is listed in ``unavailable_sources``; it is never dropped.
+index (through ``ops/scripts/intelligence_index.py``) and Command Center snapshots. An item's
+rung goes only as far as its source proves:
+
+- a merged pull request proves ``implemented``;
+- a Command Center ``health.deployments`` row whose l9-deploy run concluded ``success`` proves
+  ``deployed``; an ``exec.conformance`` receipt row with verdict ``pass``, grade ``canonical``
+  and Conformance's own verification proves ``qualified`` (``CC_RUNG_PROOFS``);
+- nothing any reader here consumes proves ``operational``, ``consumed`` or
+  ``demonstrated_value``. Those rungs are unreachable today and stay ``UNKNOWN``.
+
+A Command Center document is used only when its digest and integrity recompute. That is the
+full snapshot (``GET /api/snapshot``). The ``make cc-export`` hand-off carries the snapshot's
+digest without the fields that digest covers, so it cannot be checked and is recorded as
+``EXPORT_UNVERIFIABLE``. State records and briefs are written by agents and never raise a rung;
+a State item carries its locator and a fixed statement, never State payload text. A source that
+could not be read is listed in ``unavailable_sources``; it is never dropped. ``persistable`` is
+the bundle without any statement: refs, digests, sources, rungs and claim statuses only.
 
 ``closure`` derives the Affected Strategic Closure (``affected_strategic_closure_schema``) of
 one verified Plan revision for one set of triggers. The projection declares that it does not
@@ -46,8 +70,9 @@ kinds, and there is no score. A missing input is a refusal that names it.
   binds the absent revision the graph schema declares.
 - ``META_VIEW_SOURCE_UNDECLARED``: ``current_meta_view`` is required and the projection declares
   no source for it (F-3, ``META_VIEW_RULES``). Declared, the value is the composition profile
-  ref and composition digest of one composed projection this session consumed, proven by the
-  planner consumption receipt; otherwise ``META_VIEW_NOT_RESOLVED``. There is no absent value.
+  ref and composition digest of one composed projection listed in the workspace's consumption
+  receipt (``planner_mode.py consume``) and equal to the committed view that entry names;
+  otherwise ``META_VIEW_NOT_RESOLVED``. There is no absent value.
 - ``EPISODE_DIGEST_RULE_UNDECLARED``: ``episode_digest`` is required and the projection does not
   declare which content it binds (F-2, ``EPISODE_DIGEST_RULE``); this module will not invent
   that rule (L9-UNKNOWN-001).
@@ -56,14 +81,16 @@ On the projection bound today the last two always apply, so ``episode`` still re
 
 Usage: strategic_reconcile.py trigger --repo OWNER/NAME --evidence PR.json
        strategic_reconcile.py evidence [--trigger T.json ...] [--state SNAPSHOT.json]
-           [--cc-export EXPORT.json ...] [--intel-index INDEX.json | --no-intel]
+           [--cc-snapshot SNAPSHOT.json ...] [--intel-index INDEX.json | --no-intel]
        strategic_reconcile.py closure --revision RETRIEVAL.json --evidence BUNDLE.json
-           [--affects TRIGGER_REF=PLAN_REF ...] [--trigger-ref REF ...] [--closure-ref REF]
+           --satisfied-at RUNG [--affects TRIGGER_REF=PLAN_REF ...] [--trigger-ref REF ...]
+           [--closure-ref REF] [--accept-recorded-admission]
        strategic_reconcile.py classify --file ITEM.json [--revision RETRIEVAL.json]
+           [--accept-recorded-admission]
        strategic_reconcile.py episode --trigger TRIGGER.json [--revision RETRIEVAL.json]
-           [--reasoning R.json] [--meta-view COMPOSED.json --consumption RECEIPT.json]
+           [--reasoning R.json] [--workspace DIR [--meta-view-ref REF]]
            [--evidence BUNDLE.json] [--state SNAPSHOT.json] [--closure CLOSURE.json]
-           [--inaugural HEADER.json]
+           [--inaugural HEADER.json] [--accept-recorded-admission]
 Exit codes: 0 recorded, built, derived, classified or assembled; 1 refused or rejected; 2 the
 bound projection or MODE.yaml is unreadable; 3 closure derived but its digest is unbound.
 """
@@ -234,7 +261,9 @@ CONSUMPTION_SCHEMA_ID = "l9.planner-mode-consumption/v1"
 
 def canonical_json(value: Any) -> str:
     """The org ``canonical_json`` (projection_engine_contract binding_conventions)."""
-    return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return json.dumps(
+        value, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False
+    )
 
 
 def semantic_digest(value: Any) -> str:
@@ -301,11 +330,21 @@ def _short(value: Any, limit: int = 240) -> str:
     return text if len(text) <= limit else text[: limit - 1] + "…"
 
 
-def verified_revision(retrieval: Any) -> tuple[dict[str, Any] | None, str]:
-    """``(graph, "")`` for a VERIFIED retrieval document, else ``(None, why)``.
+#: Admission statuses of a retrieval document. ``RECORDED`` (the manifest cites an operator
+#: instruction this retrieval did not resolve) counts only when the caller says so.
+ADMISSION_VERIFIED = "VERIFIED"
+ADMISSION_RECORDED = "RECORDED"
 
-    The document is ``strategic_plan.py retrieve-verify``'s output. Only its own verdict is
-    read here; this module does not re-verify admission or lineage.
+
+def verified_revision(
+    retrieval: Any, *, accept_recorded_admission: bool = False
+) -> tuple[dict[str, Any] | None, str]:
+    """``(graph, "")`` for a retrieval document that shows an admitted revision, else why not.
+
+    The document is ``strategic_plan.py retrieve-verify``'s output. Its own verdicts are read,
+    not re-derived: status ``VERIFIED``, graph digest binding ``VERIFIED``, admission
+    ``VERIFIED`` (or ``RECORDED`` with ``accept_recorded_admission``), and the plan ref,
+    revision ref and graph digest it states must be those of the revision it carries.
     """
     if retrieval is None:
         return None, "no retrieval document was supplied"
@@ -315,60 +354,51 @@ def verified_revision(retrieval: Any) -> tuple[dict[str, Any] | None, str]:
         return None, f"retrieval status is {retrieval.get('status')!r}, not 'VERIFIED'"
     if retrieval.get("authority_effect") != "none":
         return None, "the retrieval document does not say authority_effect: none"
+    if retrieval.get("graph_digest_binding") != "VERIFIED":
+        return None, (
+            f"graph_digest_binding is {retrieval.get('graph_digest_binding')!r}: the graph "
+            "digest is not shown to bind the revision content"
+        )
+    admission = retrieval.get("admission")
+    admitted = admission.get("status") if isinstance(admission, dict) else None
+    if admitted == ADMISSION_RECORDED and not accept_recorded_admission:
+        return None, (
+            "admission is RECORDED, not re-verified; verify it or pass --accept-recorded-admission"
+        )
+    if admitted not in (ADMISSION_VERIFIED, ADMISSION_RECORDED):
+        return None, f"admission status is {admitted!r}"
     graph = retrieval.get("revision")
     if not isinstance(graph, dict):
         return None, "the retrieval document carries no revision"
-    for outer, inner in (
-        ("plan_ref", "plan_ref"),
-        ("revision_ref", "revision_ref"),
-        ("graph_digest", "graph_digest"),
-    ):
-        if not _is_ref(retrieval.get(outer)) or retrieval.get(outer) != graph.get(inner):
-            return None, f"retrieval {outer} does not match the revision it carries"
+    for field in ("plan_ref", "revision_ref", "graph_digest"):
+        if not _is_ref(retrieval.get(field)) or retrieval.get(field) != graph.get(field):
+            return None, f"retrieval {field} does not match the revision it carries"
     return graph, ""
 
 
 # --------------------------------------------------------------------------- evidence
 
 #: The rung names of the shared campaign interface (l9.planner-evidence/v1), lowest first.
+#: Foundation declares no readiness ladder (generated/governance/domain_evidence_provenance
+#: carries none), so these are interface names, not admitted vocabulary.
 RUNGS = ("implemented", "qualified", "deployed", "operational", "consumed", "demonstrated_value")
 UNKNOWN_RUNG = "UNKNOWN"
 CLAIM_STATUSES = ("observed", "hypothesized", "contradicted")
-
-#: Where the repository words a readiness ladder: the skill's reference (a skill reference,
-#: not Foundation vocabulary) and, if Foundation ever declares one, the evidence-provenance
-#: composed view under this key. Neither is restated here; both are read at run time.
-READINESS_SOURCE = REPO / "skills/l9-strategic-plan/references/priority.md"
-EVIDENCE_PROVENANCE = REPO / "generated/governance/domain_evidence_provenance/composed.json"
-READINESS_LADDER_KEY = "readiness_ladder"
-_LADDER_LINE = re.compile(r"Readiness is evidence-ordinal:\s*(?P<stages>[^.]+)\.")
-
-#: The one mapping table: an interface rung -> the stage of the skill's ladder it corresponds
-#: to. ``None``: the skill's ladder has no such stage. The skill's ``defined``, ``source
-#: present`` and ``local verified`` stages precede ``implemented`` and have no rung.
-RUNG_TO_SKILL_STAGE: Mapping[str, str | None] = {
-    UNKNOWN_RUNG: "unknown",
-    "implemented": "integrated",
-    "qualified": None,
-    "deployed": "hosted",
-    "operational": "operating",
-    "consumed": None,
-    "demonstrated_value": "outcome proven",
-}
-
-#: A publisher record states a rung in this field: ``{"rung": <name>, "basis_ref": <the
-#: receipt or record that proves it>}``. Read from Command Center observations only.
-RUNG_STATEMENT_FIELD = "readiness"
+PERSISTABLE_EVIDENCE_SCHEMA_ID = "l9.planner-evidence-record/v1"
 
 MERGED_PR = "merged_pull_request"
 STATE_REVISION = "state_revision"
 INTEL_BRIEF = "executive_intelligence_brief"
-CC_EXPORT = "command_center_export"
+CC_SNAPSHOT = "command_center_snapshot"
 CC_OBSERVATION = "command_center_observation"
+CC_RECORD = "command_center_record"
+#: l9-command-center snapshot.py SCHEMA_ID and export_brief.py:27.
+CC_SNAPSHOT_ID = "l9.command-center-snapshot.v1"
 CC_EXPORT_ID = "l9.command-center-export.v1"
 INTEL_MODULE = REPO / "ops/scripts/intelligence_index.py"
 
-#: Command Center observation state -> claim status. ``unavailable`` is not an item at all.
+#: Command Center observation state (model.py:21-27) -> claim status. ``unavailable`` is a
+#: source that could not be read, and ``not_applicable`` says nothing: neither is an item.
 _CC_CLAIM = {
     "available": "observed",
     "conflicting": "contradicted",
@@ -376,41 +406,13 @@ _CC_CLAIM = {
     "partial": "hypothesized",
 }
 
-
-def readiness_vocabulary() -> dict[str, Any]:
-    """The rung names in use, where they come from, and how they map to the skill's ladder."""
-    try:
-        match = _LADDER_LINE.search(READINESS_SOURCE.read_text(encoding="utf-8"))
-    except OSError:
-        match = None
-    skill = [stage.strip() for stage in match.group("stages").split("->")] if match else None
-    try:
-        payload = json.loads(EVIDENCE_PROVENANCE.read_text(encoding="utf-8"))["payload"]
-        foundation: Any = next(
-            (
-                part[READINESS_LADDER_KEY]
-                for part in payload.values()
-                if isinstance(part, dict) and READINESS_LADDER_KEY in part
-            ),
-            "NOT_DECLARED",
-        )
-    except (OSError, ValueError, KeyError, TypeError, AttributeError):
-        foundation = "UNREADABLE"
-    drift = [
-        stage
-        for stage in RUNG_TO_SKILL_STAGE.values()
-        if stage is not None and skill is not None and stage not in skill
-    ]
-    return {
-        "rungs": [*RUNGS],
-        "unknown": UNKNOWN_RUNG,
-        "source": f"{EVIDENCE_SCHEMA_ID} (campaign interface)",
-        "foundation_ladder": foundation,
-        "skill_ladder": skill if skill is not None else "UNREADABLE",
-        "skill_ladder_source": str(READINESS_SOURCE.relative_to(REPO)),
-        "rung_to_skill_stage": dict(RUNG_TO_SKILL_STAGE),
-        "mapping_drift": drift,
-    }
+#: consumer-contract.yaml scope_ref prefix -> what a State record is about. Read from the
+#: locator's own scope and object id (identity), never from the record's payload.
+_STATE_SCOPES = (
+    ("l9.cto.campaign/", "campaign"),
+    ("l9.session/", "session"),
+    ("l9.cto.repo/", "repo"),
+)
 
 
 def _item(
@@ -451,45 +453,40 @@ def _trigger_item(trigger: Mapping[str, Any]) -> dict[str, Any]:
     )
 
 
-def _state_statement(kind: str, summary: Mapping[str, Any]) -> tuple[str, list[str]]:
-    campaign = summary.get("campaign")
+def _state_subjects(scope: str, object_id: str) -> list[str]:
+    for prefix, subject in _STATE_SCOPES:
+        if scope.startswith(prefix):
+            name = scope.removeprefix(prefix)
+            refs = [f"{subject}:{name}"]
+            if subject == "campaign" and object_id.startswith("lane."):
+                refs.append(f"lane:{name}/{object_id.removeprefix('lane.')}")
+            return refs
+    return []
+
+
+def _state_statement(kind: str, summary: Mapping[str, Any]) -> str:
+    """A fixed sentence about one State record. No payload text: only its kind and yes/no facts."""
+    if kind == "lane":
+        blocked = isinstance(summary.get("blocker"), dict)
+        return f"State holds a lane record; it reports {'a' if blocked else 'no'} blocker."
     if kind == "campaign":
         decisions = summary.get("decisions")
         pending = decisions.get("pending") if isinstance(decisions, dict) else None
-        return (
-            f"State records campaign {campaign} as {summary.get('status')} with lanes "
-            f"{summary.get('lane_ids')} and {pending} pending decision(s).",
-            [f"campaign:{campaign}"],
-        )
-    if kind == "lane":
-        blocker = summary.get("blocker")
-        blocked = f"; blocker: {blocker.get('what')}" if isinstance(blocker, dict) else ""
-        return (
-            f"State records lane {summary.get('lane')} of campaign {campaign} in state "
-            f"{summary.get('state')!r} with pull requests {summary.get('prs')}{blocked}.",
-            [f"campaign:{campaign}", f"lane:{campaign}/{summary.get('lane')}"],
-        )
+        waiting = isinstance(pending, int) and pending > 0
+        return f"State holds a campaign record with {'' if waiting else 'no '}pending decisions."
     if kind == "ledger":
-        return (
-            f"State ledger of campaign {campaign}: {summary.get('open_count')} open and "
-            f"{summary.get('closed_count')} closed item(s).",
-            [f"campaign:{campaign}"],
-        )
+        count = summary.get("open_count")
+        open_items = isinstance(count, int) and count > 0
+        return f"State holds a ledger record with {'open' if open_items else 'no open'} items."
     if kind == "session":
-        return (
-            f"State records session {summary.get('session')} ({summary.get('actor')}) with "
-            f"objective: {summary.get('objective')}",
-            [f"session:{summary.get('session')}"],
-        )
+        return "State holds a session record."
     if kind == "reservations":
-        campaigns = summary.get("campaigns")
-        names = sorted(campaigns) if isinstance(campaigns, dict) else []
+        count = summary.get("reservation_count")
+        live = isinstance(count, int) and count > 0
         return (
-            f"State records {summary.get('reservation_count')} live reservation(s) in "
-            f"{summary.get('repo')} for campaigns {names}.",
-            [f"repo:{summary.get('repo')}"],
+            f"State holds a reservations record with {'live' if live else 'no live'} reservations."
         )
-    return "State holds this revision; its kind is not one the Planner summarises.", []
+    return "State holds this revision; its kind is not one the Planner summarises."
 
 
 def _state_items(snapshot: Any) -> tuple[list[dict[str, Any]], list[dict[str, str]]]:
@@ -499,9 +496,12 @@ def _state_items(snapshot: Any) -> tuple[list[dict[str, Any]], list[dict[str, st
         ]
     unavailable: list[dict[str, str]] = []
     if snapshot.get("status") != "OK":
-        reasons = "; ".join(str(r) for r in (snapshot.get("reasons") or []))
+        count = len(snapshot.get("reasons") or [])
         unavailable.append(
-            {"kind": "state", "reason": _short(f"{snapshot.get('status')}: {reasons}")}
+            {
+                "kind": "state",
+                "reason": f"{snapshot.get('status')}: {count} reason(s) in the snapshot",
+            }
         )
     for row in _dicts(snapshot.get("absent")):
         if row.get("outcome") != "NOT_FOUND":
@@ -525,19 +525,19 @@ def _state_items(snapshot: Any) -> tuple[list[dict[str, Any]], list[dict[str, st
             )
             continue
         summary = scope.get("summary")
-        statement, subjects = _state_statement(
-            str(scope.get("kind")), summary if isinstance(summary, dict) else {}
-        )
-        # State is execution status written by agents (lane states, ledger items). It is
-        # evidence of what State records, never of a readiness rung.
+        # State is execution status written by agents. An item cites the revision and says
+        # what kind of record it is; State's payload stays in State (Memory complements
+        # State and never mirrors it), and nothing here raises a rung.
         items.append(
             _item(
                 str(locator),
                 f"sha256:{digest}",
                 STATE_REVISION,
                 str(locator),
-                statement,
-                subject_refs=subjects,
+                _state_statement(
+                    str(scope.get("kind")), summary if isinstance(summary, dict) else {}
+                ),
+                subject_refs=_state_subjects(str(scope.get("scope")), str(scope.get("object"))),
             )
         )
     return items, unavailable
@@ -592,40 +592,128 @@ def _intel_items(index_path: Path | None) -> tuple[list[dict[str, Any]], list[di
     return items, []
 
 
-def _stated_rung(observation: Mapping[str, Any]) -> str:
-    """The rung the publisher's own record states, else ``UNKNOWN``. Text never counts."""
-    stated = observation.get(RUNG_STATEMENT_FIELD)
-    if (
-        observation.get("state") == "available"
-        and isinstance(stated, dict)
-        and stated.get("rung") in RUNGS
-        and _is_ref(stated.get("basis_ref"))
-    ):
-        return str(stated["rung"])
-    return UNKNOWN_RUNG
+def cc_snapshot_sealed(snapshot: Mapping[str, Any]) -> bool:
+    """Do ``digest`` and ``integrity`` recompute by the service's own rule?
+
+    l9-command-center ``snapshot.py:71-85``: ``digest`` is the sha256 of the canonical JSON
+    (``:65-68``: sorted keys, compact separators, UTF-8) of the snapshot without ``digest``,
+    ``generated_at`` and ``integrity``; ``integrity`` is the same over everything but itself.
+    """
+    try:
+        content = {
+            k: v for k, v in snapshot.items() if k not in ("digest", "generated_at", "integrity")
+        }
+        envelope = {k: v for k, v in snapshot.items() if k != "integrity"}
+        return snapshot.get("digest") == semantic_digest(content) and snapshot.get(
+            "integrity"
+        ) == semantic_digest(envelope)
+    except (TypeError, ValueError):
+        return False
 
 
-def _cc_items(export: Any, name: str) -> tuple[list[dict[str, Any]], list[dict[str, str]]]:
-    if (
-        not isinstance(export, dict)
-        or export.get("export") != CC_EXPORT_ID
-        or not _is_digest(export.get("digest"))
-        or not isinstance(export.get("views"), dict)
-    ):
-        reason = f"NOT_A_JSON_EXPORT: expected {CC_EXPORT_ID} (make cc-export FORMAT=json)"
-        return [], [{"kind": CC_EXPORT, "locator": name, "reason": reason}]
-    digest = export["digest"]
-    freshness = export.get("freshness")
-    stale = isinstance(freshness, dict) and freshness.get("stale") is True
+def _deployment_record(row: Mapping[str, Any]) -> dict[str, Any] | None:
+    names = [row.get(key) for key in ("project", "environment", "version", "commit", "repository")]
+    if not all(_is_ref(name) for name in names):
+        return None
+    project, environment, version, commit, repository = names
+    return {
+        "key": f"{project}/{environment}",
+        "subject_refs": [f"repo:{repository}", f"deployment:{project}/{environment}"],
+        "locator": row.get("url"),
+        "statement": f"l9-deploy run for {project} in {environment}: version {version} at "
+        f"{commit}, outcome {row.get('outcome')}.",
+        "proves": row.get("outcome") == "success",
+    }
+
+
+def _conformance_record(row: Mapping[str, Any]) -> dict[str, Any] | None:
+    product, digest = row.get("product"), row.get("receipt_digest")
+    if not _is_ref(product) or not _is_digest(digest):
+        return None
+    verdict, grade = row.get("overall_verdict"), row.get("evidence_grade")
+    return {
+        "key": f"{product}/{digest}",
+        "subject_refs": [f"product:{product}"],
+        "locator": row.get("link"),
+        "statement": f"Conformance receipt for {product}: verdict {verdict}, grade {grade}, "
+        f"{row.get('verification')}.",
+        "proves": verdict == "pass"
+        and grade == "canonical"
+        and row.get("verification") == "verified",
+    }
+
+
+#: The only Command Center records that prove a rung: ``metric_id -> (rung, key of the rows
+#: in the observation's detail, record reader)``. Every other observation, and every row
+#: that does not meet its reader's ``proves``, is carried at ``UNKNOWN``. Citations are to
+#: Quantum-L9/l9-command-center ``src/l9_command_center`` at 3a28c38.
+#:
+#: ``health.deployments`` -> deployed. The observation is derive_health.py:92-113 and its rows
+#: are current_source.py:325-334 over the l9-deploy plan fields of :356-362 (project,
+#: environment, version, commit, repository). ``outcome`` is GitHub's own conclusion of the
+#: deploy run (:330); ``success`` for a named project, environment, version and commit is a
+#: deployment record. The service's own limit applies: a rollback is not shown separately.
+#:
+#: ``exec.conformance`` -> qualified. The observation is derive_executive.py:271-294 and its
+#: rows are receipts_source.py:109-123. Qualification needs Conformance's passing verdict
+#: (l9-conformance receipt.py:52), the ``canonical`` grade (receipt.py:252; the service says
+#: a rehearsal grade is not qualification, derive_progressive.py:447) and Conformance's own
+#: verifier having run (receipts_source.py:92-106). The hosted service reads receipts over
+#: GitHub without that verifier (:142), so its rows are "not verified" and prove nothing.
+CC_RUNG_PROOFS: Mapping[str, tuple[str, str, Any]] = {
+    "health.deployments": ("deployed", "rows", _deployment_record),
+    "exec.conformance": ("qualified", "receipts", _conformance_record),
+}
+
+
+def _cc_document(document: Any) -> tuple[dict[str, Any] | None, bool, str]:
+    """``(snapshot, stale, "")`` for a verifiable Command Center snapshot, else why not.
+
+    Accepted: the snapshot itself, or the ``GET /api/snapshot`` payload ``{"snapshot",
+    "freshness"}`` (server.py:135-146). The ``make cc-export`` hand-off (export_brief.py:25-37)
+    quotes the snapshot's digest but omits fields that digest covers (schema, authority,
+    derivation_version, permissions, collection, most of fleet), so it cannot be recomputed.
+    """
+    if not isinstance(document, dict):
+        return (
+            None,
+            False,
+            "EXPORT_UNREADABLE: not a JSON object (a Markdown export cannot be read)",
+        )
+    if document.get("export") == CC_EXPORT_ID:
+        return (
+            None,
+            False,
+            (
+                f"EXPORT_UNVERIFIABLE: a {CC_EXPORT_ID} carries the snapshot digest without the "
+                "fields it covers; supply the snapshot (GET /api/snapshot)"
+            ),
+        )
+    freshness = document.get("freshness")
+    inner = document.get("snapshot")
+    snapshot: dict[str, Any] = inner if isinstance(inner, dict) else document
+    if snapshot.get("schema") != CC_SNAPSHOT_ID or not isinstance(snapshot.get("views"), dict):
+        return None, False, f"EXPORT_UNVERIFIABLE: not a {CC_SNAPSHOT_ID}"
+    if not cc_snapshot_sealed(snapshot):
+        return None, False, "EXPORT_UNVERIFIABLE: digest or integrity does not recompute"
+    return snapshot, isinstance(freshness, dict) and freshness.get("stale") is True, ""
+
+
+def _cc_items(document: Any, name: str) -> tuple[list[dict[str, Any]], list[dict[str, str]]]:
+    snapshot, stale, problem = _cc_document(document)
+    if snapshot is None:
+        return [], [{"kind": CC_SNAPSHOT, "locator": name, "reason": problem}]
+    digest = snapshot["digest"]
     items: list[dict[str, Any]] = []
     unavailable: list[dict[str, str]] = []
-    for view in sorted(export["views"]):
-        for observation in _dicts(export["views"][view]):
-            ref = f"cc:{digest}#{view}/{observation.get('metric_id')}"
+    for view in sorted(snapshot["views"]):
+        for observation in _dicts(snapshot["views"][view]):
+            metric = observation.get("metric_id")
+            ref = f"cc:{digest}#{view}/{metric}"
             state = observation.get("state")
             if state == "not_applicable":
                 continue
-            if state not in _CC_CLAIM or not _is_ref(observation.get("metric_id")):
+            if state not in _CC_CLAIM or not _is_ref(metric):
                 unavailable.append(
                     {
                         "kind": CC_OBSERVATION,
@@ -636,31 +724,77 @@ def _cc_items(export: Any, name: str) -> tuple[list[dict[str, Any]], list[dict[s
                 continue
             claim = "hypothesized" if stale and state == "available" else _CC_CLAIM[state]
             value = f"{observation.get('value')} {observation.get('unit') or ''}".strip()
+            locator = str(observation.get("source_locator") or digest)
             items.append(
                 _item(
                     ref,
                     semantic_digest(observation),
                     CC_OBSERVATION,
-                    str(observation.get("source_locator") or digest),
+                    locator,
                     f"{observation.get('label')}: {value} ({state}"
                     f"{', stale snapshot' if stale else ''}).",
-                    subject_refs=_refs(observation.get("subject_refs")),
-                    rung=UNKNOWN_RUNG if stale else _stated_rung(observation),
                     claim_status=claim,
                 )
             )
+            if str(metric) not in CC_RUNG_PROOFS:
+                continue
+            rung, rows_key, reader = CC_RUNG_PROOFS[str(metric)]
+            detail = observation.get("detail")
+            for row in _dicts(detail.get(rows_key) if isinstance(detail, dict) else None):
+                record = reader(row)
+                if record is None:
+                    unavailable.append(
+                        {"kind": CC_RECORD, "locator": ref, "reason": "RECORD_UNREADABLE"}
+                    )
+                    continue
+                current = state in ("available", "partial") and not stale
+                items.append(
+                    _item(
+                        f"{ref}/{record['key']}",
+                        semantic_digest(row),
+                        CC_RECORD,
+                        str(record["locator"] or locator),
+                        record["statement"],
+                        subject_refs=record["subject_refs"],
+                        rung=rung if record["proves"] and current else UNKNOWN_RUNG,
+                        claim_status="observed" if current else "hypothesized",
+                    )
+                )
     return items, unavailable
+
+
+def persistable_evidence(bundle: Mapping[str, Any]) -> dict[str, Any]:
+    """The bundle without free text: what may be written to Memory, and nothing else."""
+    return {
+        "schema": PERSISTABLE_EVIDENCE_SCHEMA_ID,
+        "items": [
+            {
+                key: item[key]
+                for key in ("ref", "digest", "source", "subject_refs", "rung", "claim_status")
+            }
+            for item in bundle["items"]
+        ],
+        "unavailable_sources": [
+            {
+                **{key: row[key] for key in ("kind", "locator") if key in row},
+                "reason": str(row.get("reason", "")).partition(":")[0],
+            }
+            for row in bundle["unavailable_sources"]
+        ],
+        "sources_not_supplied": list(bundle["sources_not_supplied"]),
+        "authority_effect": "none",
+    }
 
 
 def evidence_bundle(
     *,
     triggers: Sequence[tuple[str, Any]] = (),
     state: Any = None,
-    cc_exports: Sequence[tuple[str, Any]] = (),
+    cc_snapshots: Sequence[tuple[str, Any]] = (),
     intel: bool = True,
     intel_index: Path | None = None,
 ) -> dict[str, Any]:
-    """The ``l9.planner-evidence/v1`` bundle. ``triggers`` and ``cc_exports`` are
+    """The ``l9.planner-evidence/v1`` bundle. ``triggers`` and ``cc_snapshots`` are
     ``(name, loaded document or None when the file was unreadable)`` pairs."""
     items: list[dict[str, Any]] = []
     unavailable: list[dict[str, str]] = []
@@ -684,12 +818,12 @@ def evidence_bundle(
         unavailable += missing
     else:
         not_supplied.append(INTEL_BRIEF)
-    for name, export in cc_exports:
-        found, missing = _cc_items(export, name)
+    for name, document in cc_snapshots:
+        found, missing = _cc_items(document, name)
         items += found
         unavailable += missing
-    if not cc_exports:
-        not_supplied.append(CC_EXPORT)
+    if not cc_snapshots:
+        not_supplied.append(CC_SNAPSHOT)
     kept: dict[str, dict[str, Any]] = {}
     for item in items:
         earlier = kept.setdefault(item["ref"], item)
@@ -701,18 +835,36 @@ def evidence_bundle(
                     "reason": "CONFLICTING_DUPLICATE_REF: a second record with this ref is unused",
                 }
             )
-    return {
+    bundle: dict[str, Any] = {
         "schema": EVIDENCE_SCHEMA_ID,
         "items": [kept[ref] for ref in sorted(kept)],
         "unavailable_sources": unavailable,
         "sources_not_supplied": not_supplied,
-        "rung_vocabulary": readiness_vocabulary(),
+        "rungs": {
+            "names": [*RUNGS],
+            "unknown": UNKNOWN_RUNG,
+            "reachable": {
+                "implemented": MERGED_PR,
+                **{
+                    rung: f"{CC_RECORD}:{metric}"
+                    for metric, (rung, _k, _r) in CC_RUNG_PROOFS.items()
+                },
+            },
+            "unreachable": [
+                rung
+                for rung in RUNGS
+                if rung != "implemented"
+                and rung not in {r for r, _k, _f in CC_RUNG_PROOFS.values()}
+            ],
+        },
         "claim": (
             "A rung is assigned only as far as the cited source itself proves. UNKNOWN is not "
             "a low rung: it means no supplied source proves one."
         ),
         "authority_effect": "none",
     }
+    bundle["persistable"] = persistable_evidence(bundle)
+    return bundle
 
 
 # --------------------------------------------------------------------------- closure
@@ -755,14 +907,19 @@ def derive_closure(
     affects: Sequence[tuple[str, str]] = (),
     trigger_refs: Sequence[str] = (),
     closure_ref: str | None = None,
-    satisfied_at: str = "implemented",
+    satisfied_at: str,
+    accept_recorded_admission: bool = False,
 ) -> dict[str, Any]:
-    """The Affected Strategic Closure of one verified revision for one set of triggers."""
+    """The Affected Strategic Closure of one verified revision for one set of triggers.
+
+    ``satisfied_at`` is the rung the caller counts as satisfying a dependency. No rung is
+    declared a pass mark anywhere, so there is no default.
+    """
     closure_schema = load_projection(CLOSURE_SCHEMA)
     graph_schema = load_projection(strategic_plan.GRAPH_SCHEMA)
     candidate_schema = load_projection(strategic_plan.CANDIDATE_SCHEMA)
     reasons: list[str] = []
-    graph, why = verified_revision(retrieval)
+    graph, why = verified_revision(retrieval, accept_recorded_admission=accept_recorded_admission)
     if graph is None:
         reasons.append(f"PLAN_REVISION_ABSENT: {why}")
     elif strategic_plan.check_graph(graph, graph_schema, candidate_schema)["findings"]:
@@ -774,7 +931,7 @@ def derive_closure(
         reasons.append(f"RUNG_UNKNOWN: {satisfied_at!r}")
     items = _dicts(evidence.get("items")) if bundle_ok else []
     wanted = set(trigger_refs)
-    triggers = [
+    named = [
         item
         for item in items
         if (
@@ -785,7 +942,13 @@ def derive_closure(
         and _is_ref(item.get("ref"))
         and _is_digest(item.get("digest"))
     ]
-    for ref in sorted(wanted - {item["ref"] for item in triggers}):
+    # A trigger is a changed input that was observed. A hypothesis or a contradicted claim
+    # is not a change to reconcile against.
+    triggers = [item for item in named if item.get("claim_status") == "observed"]
+    for item in named:
+        if item not in triggers:
+            reasons.append(f"TRIGGER_REF_NOT_OBSERVED: {item['ref']} is {item.get('claim_status')}")
+    for ref in sorted(wanted - {item["ref"] for item in named}):
         reasons.append(f"TRIGGER_REF_UNKNOWN: {ref}")
     if not triggers:
         reasons.append("NO_TRIGGER_SOURCES")
@@ -868,7 +1031,12 @@ def derive_closure(
         "closure_ref": closure_ref
         or "closure:"
         + semantic_digest(
-            {"revision": graph["revision_ref"], "triggers": sorted(trigger_by_ref)}
+            {
+                "revision": graph["revision_ref"],
+                "graph_digest": graph["graph_digest"],
+                "triggers": sorted([ref, item["digest"]] for ref, item in trigger_by_ref.items()),
+                "affects": sorted([item_ref, plan_ref] for item_ref, plan_ref in affects),
+            }
         ).removeprefix("sha256:")[:32],
         "plan_ref": graph["plan_ref"],
         "plan_revision_ref": graph["revision_ref"],
@@ -910,8 +1078,9 @@ def derive_closure(
         binding = "UNBOUND"
         notes.append("CLOSURE_DIGEST_RULE_UNDECLARED")
     findings = schema_findings(document, closure_schema, "closure")
-    if binding == "UNBOUND":
-        findings = [f for f in findings if f != "closure: missing required 'closure_digest'"]
+    # Without a bound digest the document lacks a required field. That finding is reported,
+    # and is the only one a DERIVED_DIGEST_UNBOUND result may carry.
+    other_findings = [f for f in findings if f != "closure: missing required 'closure_digest'"]
     if not affected_refs:
         notes.append(
             "EMPTY_CLOSURE_UNPROVEN: no Plan node cites these triggers and none was declared "
@@ -980,11 +1149,10 @@ def derive_closure(
         ):
             eligible.append({"ref": ref, "kind": node["kind"], "satisfied_dependencies": met})
 
-    status = (
-        "REJECTED"
-        if findings
-        else ("DERIVED" if binding != "UNBOUND" else "DERIVED_DIGEST_UNBOUND")
-    )
+    if other_findings or (findings and binding != "UNBOUND"):
+        status = "REJECTED"
+    else:
+        status = "DERIVED" if binding != "UNBOUND" else "DERIVED_DIGEST_UNBOUND"
     return {
         "schema": CLOSURE_RESULT_SCHEMA_ID,
         "status": status,
@@ -1036,11 +1204,19 @@ def load_scope_discipline(path: Path = MODE_PATH) -> dict[str, Any]:
     return dict(discipline)
 
 
-def classify(item: Any, discipline: Mapping[str, Any], retrieval: Any = None) -> dict[str, Any]:
+def classify(
+    item: Any,
+    discipline: Mapping[str, Any],
+    retrieval: Any = None,
+    *,
+    accept_recorded_admission: bool = False,
+) -> dict[str, Any]:
     """ADVANCE, PARK or ESCALATE for one proposed item, or the refusal naming what is missing.
 
     The caller states the facts; this decides the label from them and checks nothing it was
-    not told. With a verified revision, the named goal and commitment must resolve in it.
+    not told. ``requires_material_change_in`` and ``lacks`` must both be stated, as lists
+    (empty when there is none): an omitted answer is not "no". With a verified revision, the
+    named goal and commitment must resolve in it.
     """
     base: dict[str, Any] = {
         "schema": CLASSIFICATION_SCHEMA_ID,
@@ -1058,7 +1234,20 @@ def classify(item: Any, discipline: Mapping[str, Any], retrieval: Any = None) ->
         return refused("ITEM_NOT_AN_OBJECT")
     if not _is_ref(item.get("item")):
         return refused("ITEM_NOT_STATED: say what is proposed")
-    escalates, lacks = item.get("requires_material_change_in", []), item.get("lacks", [])
+    unstated = [
+        reason
+        for key, reason in (
+            (
+                "requires_material_change_in",
+                "MATERIAL_CHANGE_NOT_STATED: say requires_material_change_in ([] when none)",
+            ),
+            ("lacks", "LACKS_NOT_STATED: say lacks ([] when nothing is lacking)"),
+        )
+        if key not in item
+    ]
+    if unstated:
+        return refused(*unstated)
+    escalates, lacks = item["requires_material_change_in"], item["lacks"]
     if not isinstance(escalates, list) or any(s not in ESCALATION_SUBJECTS for s in escalates):
         return refused(f"ESCALATION_SUBJECT_UNKNOWN: use {', '.join(ESCALATION_SUBJECTS)}")
     if not isinstance(lacks, list) or any(s not in PARK_LACKS for s in lacks):
@@ -1107,7 +1296,9 @@ def classify(item: Any, discipline: Mapping[str, Any], retrieval: Any = None) ->
         return refused(*missing)
     resolution = "NOT_CHECKED: no verified revision was supplied"
     if retrieval is not None:
-        graph, why = verified_revision(retrieval)
+        graph, why = verified_revision(
+            retrieval, accept_recorded_admission=accept_recorded_admission
+        )
         if graph is None:
             return refused(f"PLAN_REVISION_ABSENT: {why}")
         kinds = {node.get("ref"): node.get("kind") for node in _dicts(graph.get("nodes"))}
@@ -1139,6 +1330,21 @@ def classify(item: Any, discipline: Mapping[str, Any], retrieval: Any = None) ->
 PROPOSE_REVISION = "propose_revision"
 RECOMMENDED_FOR_CANDIDATE = "recommended_for_candidate"
 _WORKSPACE_LISTS = ("observations", "assumptions", "candidate_paths", "evaluations")
+#: Everything the reasoning input may carry. Any other key is refused, never ignored.
+_REASONING_FIELDS = frozenset(
+    {
+        "episode_ref",
+        "decision_question",
+        *_WORKSPACE_LISTS,
+        "material_unknowns",
+        "recommendation",
+        "hypotheses",
+        "expected_outcomes",
+    }
+)
+_RECOMMENDATION_FIELDS = frozenset(
+    {"outcome", "candidate_path_ref", "rationale_refs", "authority_effect"}
+)
 
 
 def absent_revision(graph_schema: Mapping[str, Any]) -> dict[str, str] | None:
@@ -1173,48 +1379,85 @@ def _inaugural(revision: Any, schema: Mapping[str, Any]) -> tuple[dict[str, str]
     return absent, ""
 
 
-def current_meta_view(
-    view: Any, consumption: Any, view_sha256: str | None = None
-) -> tuple[dict[str, str] | None, str]:
-    """``({ref, digest}, "")`` for a composed projection this session consumed, else why not.
+#: ``planner_mode.CONSUMPTION_REL``: where ``planner_mode.py consume`` writes its receipt.
+CONSUMPTION_REL = Path(".l9/planner-mode/consumption.json")
+#: Composed views are committed under this directory of the governance checkout.
+GOVERNANCE_VIEWS = "generated/governance/"
 
-    ``view`` is the composed projection; ``consumption`` is the receipt of
-    ``planner_mode.py consume``. The view counts only when the receipt of an ACTIVE session
-    lists its composition digest (and, when the file's sha256 is known, that sha256) and the
-    view's own content hashes to that digest.
+
+def _consumed_view(row: Mapping[str, Any]) -> tuple[dict[str, str] | None, str]:
+    """One receipt entry checked against the committed composed view it names.
+
+    Recomputed the way ``planner_mode.consumption_receipt`` built the entry: the file's
+    sha256, the view's own ``composition_digest`` and the digest its content hashes to must
+    all equal what the receipt recorded. The view is read from this checkout's
+    ``generated/governance``, whatever clone the receipt's absolute path points into.
     """
+    recorded = str(row.get("composed_view") or "").replace("\\", "/")
+    _head, found, tail = recorded.rpartition(GOVERNANCE_VIEWS)
+    root = (REPO / GOVERNANCE_VIEWS).resolve()
+    path = (root / tail).resolve()
+    if not found or not tail or not path.is_relative_to(root):
+        return None, "the receipt entry names no composed view under generated/governance/"
+    try:
+        data = path.read_bytes()
+        view = json.loads(data)
+    except (OSError, ValueError):
+        return None, "the committed composed view the receipt names is unreadable"
+    digest = view.get(COMPOSITION_DIGEST_KEY) if isinstance(view, dict) else None
     profile = view.get(COMPOSITION_PROFILE_KEY) if isinstance(view, dict) else None
     ref = profile.get("ref") if isinstance(profile, dict) else None
-    digest = view.get(COMPOSITION_DIGEST_KEY) if isinstance(view, dict) else None
     if not _is_ref(ref) or not _is_digest(digest):
-        return None, "no composed projection with a composition profile ref and digest was supplied"
-    if bound_digest(view, COMPOSITION_DIGEST_KEY) != digest:
-        # The same check planner_mode.py consume makes: the content must hash to the digest.
-        return None, "the composed projection's content does not hash to its composition digest"
+        return None, "the committed view has no composition profile ref and digest"
     if (
-        not isinstance(consumption, dict)
-        or consumption.get("schema") != CONSUMPTION_SCHEMA_ID
-        or consumption.get("mode") != "ACTIVE"
+        row.get(COMPOSITION_DIGEST_KEY) != digest
+        or row.get("file_sha256") != "sha256:" + hashlib.sha256(data).hexdigest()
+        or bound_digest(view, COMPOSITION_DIGEST_KEY) != digest
     ):
-        return None, f"no {CONSUMPTION_SCHEMA_ID} receipt of an ACTIVE session was supplied"
-    consumed = [
-        row
-        for row in _dicts(consumption.get("views"))
-        if row.get(COMPOSITION_DIGEST_KEY) == digest
-        and (view_sha256 is None or row.get("file_sha256") == view_sha256)
-    ]
-    if not consumed:
-        return None, "the consumption receipt does not list this composed projection"
+        return None, "the committed composed view is not the one the receipt recorded"
     return {"ref": str(ref), "digest": str(digest)}, ""
+
+
+def current_meta_view(
+    workspace: Path | None, view_ref: str | None = None
+) -> tuple[dict[str, str] | None, str]:
+    """``({ref, digest}, "")`` for one composed projection the workspace consumed, else why not.
+
+    Read from the workspace's own consumption receipt, never from a file the caller picks.
+    ``view_ref`` names the entry by its projection ref or by the view's composition profile
+    ref; it may be omitted only when the receipt lists exactly one view.
+    """
+    if workspace is None:
+        return None, "no workspace was named, so no consumption receipt was read"
+    try:
+        receipt = json.loads((workspace / CONSUMPTION_REL).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None, f"the workspace holds no readable {CONSUMPTION_REL} (planner_mode.py consume)"
+    if (
+        not isinstance(receipt, dict)
+        or receipt.get("schema") != CONSUMPTION_SCHEMA_ID
+        or receipt.get("mode") != "ACTIVE"
+    ):
+        return None, f"the receipt is not a {CONSUMPTION_SCHEMA_ID} of an ACTIVE session"
+    rows = _dicts(receipt.get("views"))
+    if view_ref is None:
+        if len(rows) != 1:
+            return None, f"the receipt lists {len(rows)} views; name one with --meta-view-ref"
+        return _consumed_view(rows[0])
+    for row in rows:
+        value, problem = _consumed_view(row)
+        if row.get("ref") == view_ref or (value is not None and value["ref"] == view_ref):
+            return value, problem
+    return None, f"the receipt lists no view named {view_ref}"
 
 
 def _episode_gate(
     revision: Any,
     triggers: Sequence[Any],
     schema: Mapping[str, Any],
-    meta_view: Any,
-    consumption: Any,
-    view_sha256: str | None = None,
+    workspace: Path | None,
+    meta_view_ref: str | None,
+    accept_recorded_admission: bool,
 ) -> tuple[list[str], dict[str, str], list[Any]]:
     """``(reasons, details, accepted triggers)``: each reason depends on its own input."""
     accepted = [item for item in triggers if trigger_is_valid(item)]
@@ -1222,18 +1465,16 @@ def _episode_gate(
     details: dict[str, str] = {}
     if not accepted:
         reasons.append("NO_TRIGGER_SOURCES")
-    graph, why = verified_revision(revision)
+    graph, why = verified_revision(revision, accept_recorded_admission=accept_recorded_admission)
     if graph is None:
         absent, inaugural_why = _inaugural(revision, schema)
         if absent is None:
             reasons.append("PLAN_REVISION_ABSENT")
-            details["PLAN_REVISION_ABSENT"] = "; ".join(
-                part for part in (why, inaugural_why) if part
-            )
+            details["PLAN_REVISION_ABSENT"] = "; ".join(p for p in (why, inaugural_why) if p)
     if not rule_declared(schema, *META_VIEW_RULES):
         reasons.append("META_VIEW_SOURCE_UNDECLARED")
     else:
-        _value, problem = current_meta_view(meta_view, consumption, view_sha256)
+        _value, problem = current_meta_view(workspace, meta_view_ref)
         if problem:
             reasons.append("META_VIEW_NOT_RESOLVED")
             details["META_VIEW_NOT_RESOLVED"] = problem
@@ -1247,14 +1488,16 @@ def episode_refusal(
     triggers: list[Any],
     *,
     schema: Mapping[str, Any] | None = None,
-    meta_view: Any = None,
-    consumption: Any = None,
+    workspace: Path | None = None,
+    meta_view_ref: str | None = None,
+    accept_recorded_admission: bool = False,
 ) -> dict[str, Any]:
     """Every reason an episode cannot be assembled from the given inputs.
 
     Only inputs that pass ``trigger_is_valid`` are counted as accepted trigger sources.
-    ``revision`` clears ``PLAN_REVISION_ABSENT`` only as a VERIFIED retrieval document. With no
-    reason left the status is ``INPUTS_ACCEPTED``: the gate is open, nothing is assembled yet.
+    ``revision`` clears ``PLAN_REVISION_ABSENT`` only as a retrieval document
+    :func:`verified_revision` accepts. With no reason left the status is ``INPUTS_ACCEPTED``:
+    the gate is open, nothing is assembled yet.
     """
     details: dict[str, str] = {}
     try:
@@ -1263,7 +1506,7 @@ def episode_refusal(
         reasons, accepted = ["PROJECTION_UNRESOLVED"], [t for t in triggers if trigger_is_valid(t)]
     else:
         reasons, details, accepted = _episode_gate(
-            revision, triggers, bound, meta_view, consumption
+            revision, triggers, bound, workspace, meta_view_ref, accept_recorded_admission
         )
     verdict: dict[str, Any] = {
         "schema": ASSEMBLY_SCHEMA_ID,
@@ -1275,6 +1518,28 @@ def episode_refusal(
     if details:
         verdict["details"] = details
     return verdict
+
+
+def _bound_closure(closure: Any, header: Mapping[str, Any]) -> tuple[dict[str, str] | None, str]:
+    """``({ref, digest}, "")`` for a closure bound to this episode's revision, else why not.
+
+    The closure must be of the same plan, revision and graph digest, conform to the projected
+    schema, and its ``closure_digest`` must recompute under the declared rule.
+    """
+    inner = closure.get("closure") if isinstance(closure, dict) else None
+    if not isinstance(inner, dict):
+        return None, "not a closure result"
+    for field in ("plan_ref", "plan_revision_ref", "plan_graph_digest"):
+        if inner.get(field) != header[field]:
+            return None, f"its {field} is not this episode's"
+    schema = load_projection(CLOSURE_SCHEMA)
+    if not rule_declared(schema, CLOSURE_DIGEST_RULE):
+        return None, "the projection declares no closure digest rule (CLOSURE_DIGEST_RULE)"
+    if schema_findings(inner, schema, "closure"):
+        return None, "it does not conform to affected_strategic_closure_schema"
+    if bound_digest(inner, "closure_digest") != inner.get("closure_digest"):
+        return None, "its closure_digest does not recompute"
+    return {"ref": inner["closure_ref"], "digest": inner["closure_digest"]}, ""
 
 
 def _known_refs(
@@ -1306,13 +1571,13 @@ def assemble_episode(
     revision: Any,
     triggers: Sequence[Any],
     reasoning: Any,
-    meta_view: Any = None,
-    consumption: Any = None,
-    meta_view_sha256: str | None = None,
+    workspace: Path | None = None,
+    meta_view_ref: str | None = None,
     evidence: Any = None,
     state: Any = None,
     closure: Any = None,
     inaugural: Any = None,
+    accept_recorded_admission: bool = False,
 ) -> dict[str, Any]:
     """One ``l9.strategic-planning-episode/v1`` document, or the refusal naming every reason.
 
@@ -1322,7 +1587,7 @@ def assemble_episode(
     """
     schema = load_projection(EPISODE_SCHEMA)
     reasons, details, accepted = _episode_gate(
-        revision, triggers, schema, meta_view, consumption, meta_view_sha256
+        revision, triggers, schema, workspace, meta_view_ref, accept_recorded_admission
     )
 
     def refused(status: str = "REFUSED", **extra: Any) -> dict[str, Any]:
@@ -1339,7 +1604,7 @@ def assemble_episode(
     if reasons:
         return refused()
 
-    graph, _why = verified_revision(revision)
+    graph, _why = verified_revision(revision, accept_recorded_admission=accept_recorded_admission)
     if graph is not None:
         header: dict[str, Any] = {
             "plan_ref": graph["plan_ref"],
@@ -1352,9 +1617,7 @@ def assemble_episode(
         plan_provenance: dict[str, Any] = {
             "manifest_record": revision.get("manifest_record"),
             "graph_digest_binding": revision.get("graph_digest_binding"),
-            "admission_status": (revision.get("admission") or {}).get("status")
-            if isinstance(revision.get("admission"), dict)
-            else None,
+            "admission_status": revision["admission"]["status"],
         }
     else:
         absent, _inaugural_why = _inaugural(revision, schema)
@@ -1363,6 +1626,16 @@ def assemble_episode(
             reasons.append(f"INAUGURAL_HEADER_MISSING: supply {', '.join(keys)}")
             return refused()
         assert absent is not None  # the gate admitted the inaugural case only when declared
+        if (
+            not _is_ref(revision.get("plan_ref"))
+            or revision.get("plan_ref") != inaugural["plan_ref"]
+        ):
+            # The retrieval proved absence for one plan lineage: the episode is about that one.
+            reasons.append(
+                "PLAN_REF_MISMATCH: the inaugural header's plan_ref is not the plan the "
+                "retrieval document proved absent"
+            )
+            return refused()
         header = {
             "plan_ref": inaugural["plan_ref"],
             "plan_revision_ref": absent["revision_ref"],
@@ -1371,27 +1644,21 @@ def assemble_episode(
         }
         plan_provenance = {"initialization": "absent_revision", "plan_revision": "PROVEN_ABSENT"}
 
-    view, _problem = current_meta_view(meta_view, consumption, meta_view_sha256)
+    view, _problem = current_meta_view(workspace, meta_view_ref)
     assert view is not None  # the gate returned no reason
 
     closure_ref: dict[str, str] | None = None
     if closure is not None:
-        inner = closure.get("closure") if isinstance(closure, dict) else None
-        if (
-            not isinstance(inner, dict)
-            or closure.get("status") != "DERIVED"
-            or not _is_digest(inner.get("closure_digest"))
-            or inner.get("plan_graph_digest") != header["plan_graph_digest"]
-        ):
-            reasons.append(
-                "CLOSURE_NOT_CITABLE: not a DERIVED closure of this revision with a bound digest"
-            )
-        else:
-            closure_ref = {"ref": inner["closure_ref"], "digest": inner["closure_digest"]}
+        closure_ref, problem = _bound_closure(closure, header)
+        if closure_ref is None:
+            reasons.append(f"CLOSURE_NOT_BOUND: {problem}")
 
     if not isinstance(reasoning, dict):
         reasons.append("REASONING_ABSENT: supply the episode's reasoning workspace")
         return refused()
+    for key in sorted(set(reasoning) - _REASONING_FIELDS):
+        # Nothing the caller wrote is dropped without saying so.
+        reasons.append(f"REASONING_FIELD_UNKNOWN: {key}")
     if not _is_ref(reasoning.get("episode_ref")):
         reasons.append("EPISODE_REF_MISSING")
     if not _is_ref(reasoning.get("decision_question")):
@@ -1411,6 +1678,9 @@ def assemble_episode(
         )
     if not isinstance(recommendation, dict) or recommendation.get("outcome") not in outcomes:
         reasons.append(f"RECOMMENDATION_OUTCOME_INVALID: use one of {outcomes}")
+    elif set(recommendation) - _RECOMMENDATION_FIELDS:
+        unknown = ", ".join(sorted(set(recommendation) - _RECOMMENDATION_FIELDS))
+        reasons.append(f"REASONING_FIELD_UNKNOWN: recommendation.{unknown}")
     elif recommendation.get("authority_effect", "none") != "none":
         reasons.append(
             "RECOMMENDATION_AUTHORITY_EFFECT: a recommendation has authority_effect none"
@@ -1573,7 +1843,9 @@ def main(argv: list[str] | None = None) -> int:
     evid = sub.add_parser("evidence", help="evidence bundle from the existing readers' outputs")
     evid.add_argument("--trigger", type=Path, action="append", default=[])
     evid.add_argument("--state", type=Path, default=None)
-    evid.add_argument("--cc-export", type=Path, action="append", default=[])
+    evid.add_argument(
+        "--cc-snapshot", "--cc-export", dest="cc_snapshot", type=Path, action="append", default=[]
+    )
     evid.add_argument("--intel-index", type=Path, default=None)
     evid.add_argument("--no-intel", action="store_true")
     clos = sub.add_parser("closure", help="affected strategic closure of one verified revision")
@@ -1582,16 +1854,19 @@ def main(argv: list[str] | None = None) -> int:
     clos.add_argument("--affects", action="append", default=[], metavar="TRIGGER_REF=PLAN_REF")
     clos.add_argument("--trigger-ref", action="append", default=[])
     clos.add_argument("--closure-ref", default=None)
-    clos.add_argument("--satisfied-at", default="implemented", choices=RUNGS)
+    clos.add_argument("--satisfied-at", required=True, choices=RUNGS)
+    clos.add_argument("--accept-recorded-admission", action="store_true")
     clas = sub.add_parser("classify", help="ADVANCE / PARK / ESCALATE for one proposed item")
     clas.add_argument("--file", type=Path, required=True)
     clas.add_argument("--revision", type=Path, default=None)
+    clas.add_argument("--accept-recorded-admission", action="store_true")
     epi = sub.add_parser("episode", help="assemble a planning episode (refuses per input)")
     epi.add_argument("--trigger", type=Path, action="append", default=[])
     epi.add_argument("--revision", type=Path, default=None)
     epi.add_argument("--reasoning", type=Path, default=None)
-    epi.add_argument("--meta-view", type=Path, default=None, help="one composed projection")
-    epi.add_argument("--consumption", type=Path, default=None, help="planner consume receipt")
+    epi.add_argument("--workspace", type=Path, default=None, help="holds the consume receipt")
+    epi.add_argument("--meta-view-ref", default=None, help="which consumed view")
+    epi.add_argument("--accept-recorded-admission", action="store_true")
     epi.add_argument("--evidence", type=Path, default=None)
     epi.add_argument("--state", type=Path, default=None)
     epi.add_argument("--closure", type=Path, default=None)
@@ -1613,7 +1888,7 @@ def main(argv: list[str] | None = None) -> int:
             bundle = evidence_bundle(
                 triggers=[_source(path) for path in args.trigger],
                 state=state,
-                cc_exports=[_source(path) for path in args.cc_export],
+                cc_snapshots=[_source(path) for path in args.cc_snapshot],
                 intel=not args.no_intel,
                 intel_index=args.intel_index,
             )
@@ -1627,28 +1902,30 @@ def main(argv: list[str] | None = None) -> int:
                 trigger_refs=args.trigger_ref,
                 closure_ref=args.closure_ref,
                 satisfied_at=args.satisfied_at,
+                accept_recorded_admission=args.accept_recorded_admission,
             )
             print(json.dumps(result, indent=2, sort_keys=True, ensure_ascii=False))
             return {"DERIVED": 0, "DERIVED_DIGEST_UNBOUND": 3}.get(result["status"], 1)
         if args.command == "classify":
-            verdict = classify(_read(args.file), load_scope_discipline(), optional(args.revision))
+            verdict = classify(
+                _read(args.file),
+                load_scope_discipline(),
+                optional(args.revision),
+                accept_recorded_admission=args.accept_recorded_admission,
+            )
             print(json.dumps(verdict, indent=2, sort_keys=True, ensure_ascii=False))
             return 0 if verdict["status"] == "CLASSIFIED" else 1
         result = assemble_episode(
             revision=optional(args.revision),
             triggers=[_read(path) for path in args.trigger],
             reasoning=optional(args.reasoning),
-            meta_view=optional(args.meta_view),
-            consumption=optional(args.consumption),
-            meta_view_sha256=(
-                "sha256:" + hashlib.sha256(args.meta_view.read_bytes()).hexdigest()
-                if args.meta_view is not None
-                else None
-            ),
+            workspace=args.workspace,
+            meta_view_ref=args.meta_view_ref,
             evidence=optional(args.evidence),
             state=optional(args.state),
             closure=optional(args.closure),
             inaugural=optional(args.inaugural),
+            accept_recorded_admission=args.accept_recorded_admission,
         )
     except Refused as exc:
         print(json.dumps({"status": "REFUSED", "reason": str(exc)}, sort_keys=True))
