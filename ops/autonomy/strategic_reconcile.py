@@ -35,7 +35,10 @@ proof against the machine it runs on. So:
   closure, whether or not ``--trigger-ref`` names it.
 - proofs: only items with ``provenance: fetched_in_process``, made by ``evidence --live`` or
   ``closure --live``. Ranking (``--satisfied-at``, ``newly_eligible``) reads ``rung`` only,
-  and a contradiction counts only when a check made in this process found it.
+  and a contradiction counts only when a check made in this process found it. What a trigger
+  file says never contradicts a Plan node: only GitHub answering that a pull request is not
+  merged does, and only for a node that cites that pull request, or a commit GitHub says is
+  its head or merge commit.
 
 A verified Plan revision has one source, ``_verified_revision``: the admission verifier
 (``strategic_plan.retrieve_verify_file``, ADR-0064) run in this process on a Memory read bundle
@@ -53,7 +56,8 @@ Whenever a bundle was read, the output has a ``plan_reading`` block: the reader'
 ``status``, ``reasons``, ``revision_ref``, ``withdrawn`` and ``warnings`` (such as
 ``HEAD_ADMISSION_WITHDRAWN``, ``REVOKED_ANCESTOR``, ``DUPLICATE_MANIFEST``), repeated and not
 interpreted. A revision can be VERIFIED because the one stored over it was withdrawn; the
-block is where that is said.
+block is where that is said. It is kept when another input is then refused or unreadable, and
+an episode carries it in its own ``provenance``.
 
 Other inputs are checked as far as they can be and are otherwise trusted as the unmodified
 output of their tool: a closure is derived again by the episode itself, and a supplied closure
@@ -109,12 +113,16 @@ in-process instead.
 ``classify`` labels one proposed item ADVANCE, PARK or ESCALATE by the definitions and the
 ``promotion_rule`` of MODE.yaml ``scope_discipline``. The labels are mode-local, never Plan node
 kinds, and there is no score. A missing input is a refusal that names it. Without ``--bundle``
-nothing is checked against the Plan and an ADVANCE says so; a ``--bundle`` that gives no verified
-revision refuses the classification, whatever the label would be.
+nothing is checked against the Plan, and ``basis.plan_resolution`` of every label says
+``NOT_CHECKED``. With it, that field says how each named ref resolves in the verified revision,
+and a ref that does not resolve as what it is named for refuses the classification, as does a
+``--bundle`` that gives no verified revision, whatever the label would be.
 
 ``episode`` assembles a planning episode. Each refusal depends on its own input:
 
-- ``NO_TRIGGER_SOURCES``: no supplied file is a valid ``trigger`` output.
+- ``NO_TRIGGER_SOURCES``: no supplied file is a valid ``trigger`` output, or with ``--live``
+  none could be confirmed (the details say why).
+- ``TRIGGER_CONTRADICTED``: with ``--live``, GitHub's answer contradicts a trigger file.
 - ``PLAN_REVISION_ABSENT``: no ``--bundle``, or the reader proved absence. ``PROVEN_ABSENT``
   clears it only when the projection declares the inaugural case (Foundation obligation F-1,
   ``INAUGURAL_EPISODE_RULE``); the episode then binds the absent revision the graph schema
@@ -131,12 +139,17 @@ revision refuses the classification, whatever the label would be.
 
 On the projection bound today the last two always apply, so ``episode`` still refuses.
 
-The episode derives the affected closure itself from the verified revision and the triggers it
-accepted, once ``--live`` has confirmed every one of them with GitHub, and cites that; without
-``--live`` it cites no closure. ``--closure FILE`` is a cross-check only: it must equal the
-closure derived here (``--affects`` and ``--closure-ref`` as they were given to ``closure``),
-or the episode refuses with ``CLOSURE_NOT_BOUND``. ``--evidence`` and ``--state`` bundles are
-shape-checked before use (``EVIDENCE_INVALID``, ``STATE_SNAPSHOT_INVALID``).
+With ``--live`` a trigger counts, and is cited, only when GitHub confirmed it in this run. One
+that could not be confirmed (a failed fetch, a merge into another branch) is listed under
+``unconfirmed_triggers`` with the reason, in the output and in the episode's provenance, and
+is not among its trigger sources. Without ``--live`` the triggers are the files' claims.
+
+The episode derives the affected closure itself from the verified revision and the triggers
+GitHub confirmed, and cites that; without ``--live`` it cites no closure. ``--closure FILE`` is
+a cross-check only: it must equal the closure derived here (``--affects`` and
+``--closure-ref`` as they were given to ``closure``), or the episode refuses with
+``CLOSURE_NOT_BOUND``. ``--evidence`` and ``--state`` bundles are shape-checked before use
+(``EVIDENCE_INVALID``, ``STATE_SNAPSHOT_INVALID``).
 
 Usage: strategic_reconcile.py trigger --repo OWNER/NAME --evidence PR.json
        strategic_reconcile.py evidence [--trigger T.json ...] [--state SNAPSHOT.json]
@@ -369,8 +382,8 @@ class _Retrieval:
     """A ``VERIFIED`` retrieval verdict the admission verifier produced in this process.
 
     Only :func:`_verified_revision` mints one. Every function that needs a verified revision
-    accepts this type and nothing else: a document that merely says ``VERIFIED``, from a file
-    or from a caller, is a claim and is refused.
+    accepts exactly this type: a document that merely says ``VERIFIED``, from a file or from a
+    caller, is a claim and is refused, and so is a subclass, which could skip the token.
     """
 
     __slots__ = ("document",)
@@ -454,9 +467,9 @@ def verified_revision(retrieval: Any) -> tuple[dict[str, Any] | None, str]:
     """
     if retrieval is None:
         return None, "no Memory read bundle was supplied (--bundle)"
-    if isinstance(retrieval, RevisionRefused):
+    if type(retrieval) is RevisionRefused:
         return None, retrieval.reason
-    if not isinstance(retrieval, _Retrieval):
+    if type(retrieval) is not _Retrieval:
         return None, NOT_VERIFIED_HERE
     document = retrieval.document
     if document.get("schema") != strategic_plan.RETRIEVAL_SCHEMA:
@@ -488,7 +501,7 @@ def _refusal_code(retrieval: Any) -> str:
     absence; a read that failed, or proved less than VERIFIED, is never reported as "no Plan"."""
     if retrieval is None:
         return PLAN_REVISION_ABSENT
-    if isinstance(retrieval, RevisionRefused) and retrieval.document["status"] == PROVEN_ABSENT:
+    if type(retrieval) is RevisionRefused and retrieval.document["status"] == PROVEN_ABSENT:
         return PLAN_REVISION_ABSENT
     return PLAN_REVISION_NOT_VERIFIED
 
@@ -503,7 +516,7 @@ def plan_reading(retrieval: Any) -> dict[str, Any]:
     The reader's own fields as it emitted them. Nothing here interprets them: a withdrawal
     over the head changes no label, closure or episode, and is never left out.
     """
-    if not isinstance(retrieval, (_Retrieval, RevisionRefused)):
+    if type(retrieval) not in (_Retrieval, RevisionRefused):
         return {}
     return {"plan_reading": {key: retrieval.document[key] for key in _READING_KEYS}}
 
@@ -800,11 +813,13 @@ def _verify_trigger(
         item["live_check"] = {
             "outcome": "FILE_DISAGREES_WITH_PUBLISHER",
             "fields": differs,
+            "merged": pull.get("merged"),
             "publisher": publisher,
         }
     if {"merged", "head_sha", "merge_commit_sha"} & set(differs):
         # GitHub does not have this pull request merged with these commits: the file's
-        # claim is contradicted by a check made in this process.
+        # claim is contradicted by a check made in this process. That says the FILE is wrong;
+        # whether it says anything about a Plan node is :func:`_contradicts`.
         item["claim_status"] = "contradicted"
         item["rung_reason"] = "FILE_DISAGREES_WITH_PUBLISHER"
         return False
@@ -1417,9 +1432,11 @@ def evidence_bundle(
     kept: dict[str, dict[str, Any]] = {}
     for item in items:
         earlier = kept.setdefault(item["ref"], item)
+        if item.get("provenance") == FETCHED and earlier.get("provenance") != FETCHED:
+            # What the publisher confirmed is the proof, whatever order the files came in: a
+            # wrong file about the same pull request never displaces it.
+            kept[item["ref"]] = item
         if earlier is item or earlier["digest"] == item["digest"]:
-            if item.get("provenance") == FETCHED and earlier.get("provenance") != FETCHED:
-                kept[item["ref"]] = item  # the fetched copy of the same record is the proof
             continue
         unavailable.append(
             {
@@ -1522,6 +1539,35 @@ def _linked(item: Mapping[str, Any], ref: str, nodes: Mapping[str, Mapping[str, 
     return ref in about or bool(set(_refs((nodes.get(ref) or {}).get("evidence_refs"))) & about)
 
 
+def _contradicts(item: Mapping[str, Any], ref: str, nodes: Mapping[str, Mapping[str, Any]]) -> bool:
+    """Does what this process fetched contradict what ``ref`` rests on?
+
+    A fetched observation the publisher itself reports conflicting contradicts what it is
+    linked to. A contradicted trigger file is different: its ref, locator and SHAs are the
+    file's own words, so none of them is read here. It counts only when GitHub answered that
+    the pull request is not merged, and only against a node that cites that pull request, or
+    a commit GitHub says is its head or merge commit. A file with a wrong SHA about a merged
+    pull request is a wrong file, and says nothing about any node.
+    """
+    if item.get("claim_status") != "contradicted" or not _counts(item):
+        return False
+    if item["source"].get("kind") != MERGED_PR:
+        return _linked(item, ref, nodes)
+    check = item["live_check"]
+    if check.get("merged") is not False:
+        return False
+    fetched = check["publisher"]
+    repo = fetched["repository"]
+    pull = f"pr:{repo}#{fetched['pull_request']}@"
+    commits = {
+        f"commit:{repo}@{fetched[key]}"
+        for key in ("head_sha", "merge_commit_sha")
+        if _is_ref(fetched[key])
+    }
+    cited = {ref, *_refs((nodes.get(ref) or {}).get("evidence_refs"))}
+    return any(entry.startswith(pull) or entry in commits for entry in cited)
+
+
 def _item_problem(item: Any) -> str | None:
     """Why one bundle item cannot be reasoned over, or None. Checked before anything reads it."""
     if not isinstance(item, dict):
@@ -1558,7 +1604,7 @@ def derive_closure(
     graph_schema = strategic_plan.load_schema(strategic_plan.GRAPH_SCHEMA)
     candidate_schema = strategic_plan.load_schema(strategic_plan.CANDIDATE_SCHEMA)
     reasons: list[str] = []
-    if not isinstance(evidence, _InProcessEvidence):
+    if type(evidence) is not _InProcessEvidence:
         # Not built in this process: whatever its items say, they are claims.
         evidence = claims_only(evidence)
     graph, why = verified_revision(retrieval)
@@ -1782,13 +1828,7 @@ def derive_closure(
     gone = {row["ref"] for row in superseded}
     unnecessary: list[dict[str, Any]] = []
     for ref in nodes:
-        contradicting = [
-            item["ref"]
-            for item in items
-            if item.get("claim_status") == "contradicted"
-            and _counts(item)
-            and _linked(item, ref, nodes)
-        ]
+        contradicting = [item["ref"] for item in items if _contradicts(item, ref, nodes)]
         if contradicting:
             unnecessary.append(
                 {"ref": ref, "reason": "contradicting_evidence", "evidence_refs": contradicting}
@@ -1836,9 +1876,7 @@ def derive_closure(
                 and item.get("provenance") == FETCHED
                 and _rank(item.get("rung")) >= floor
             ]
-            if not proof or any(
-                item.get("claim_status") == "contradicted" and _counts(item) for item in linked
-            ):
+            if not proof or any(_contradicts(item, target, nodes) for item in items):
                 break
             best = max(proof, key=lambda item: _rank(item.get("rung")))
             met.append({"target_ref": target, "evidence_ref": best["ref"], "rung": best["rung"]})
@@ -1917,6 +1955,44 @@ def load_scope_discipline(path: Path = MODE_PATH) -> dict[str, Any]:
     return dict(discipline)
 
 
+NOT_CHECKED = "NOT_CHECKED"
+NOT_NAMED = "NOT_NAMED"
+RESOLVED = "RESOLVED"
+EXTERNAL_NOT_CHECKED = "EXTERNAL_NOT_CHECKED"
+
+
+def _plan_resolution(
+    item: Mapping[str, Any], graph: Mapping[str, Any] | None
+) -> tuple[dict[str, str], str]:
+    """``(how each Plan ref the item names resolves, "")``, or why one of them refuses it.
+
+    The goal must be a ``strategic_goal`` of the verified revision. The support may be an
+    obligation that lives outside the Plan, so one that is no Plan node is reported as
+    ``EXTERNAL_NOT_CHECKED``; one that is a node must be a ``strategic_commitment``.
+    """
+    refs = {key: item.get(key) for key in ("advances_goal_ref", "supported_by_ref")}
+    for key, value in refs.items():
+        if value is not None and not _is_ref(value):
+            return {}, f"PLAN_REF_INVALID: {key} is not a reference"
+    if graph is None:
+        why = "no Memory read bundle was supplied (--bundle)"
+        named = {key: NOT_NAMED if ref is None else NOT_CHECKED for key, ref in refs.items()}
+        return {"status": NOT_CHECKED, "reason": why, **named}, ""
+    kinds = {node.get("ref"): node.get("kind") for node in _dicts(graph.get("nodes"))}
+    goal, support = refs["advances_goal_ref"], refs["supported_by_ref"]
+    if goal is not None and kinds.get(goal) != "strategic_goal":
+        return {}, "GOAL_REF_NOT_A_PLAN_GOAL: it is not a strategic_goal of the revision"
+    if kinds.get(support) not in (None, "strategic_commitment"):
+        return {}, "SUPPORT_REF_NOT_A_COMMITMENT: it is a Plan node of another kind"
+    return {
+        "status": "CHECKED",
+        "advances_goal_ref": NOT_NAMED if goal is None else RESOLVED,
+        "supported_by_ref": NOT_NAMED
+        if support is None
+        else (RESOLVED if support in kinds else EXTERNAL_NOT_CHECKED),
+    }, ""
+
+
 def classify(
     item: Any,
     discipline: Mapping[str, Any],
@@ -1927,8 +2003,9 @@ def classify(
     The caller states the facts; this decides the label from them and checks nothing it was
     not told. ``requires_material_change_in`` and ``lacks`` must both be stated, as lists
     (empty when there is none): an omitted answer is not "no". With a verified revision, the
-    named goal and commitment must resolve in it. A retrieval that verified no revision
-    refuses every label: the caller asked for this Plan, and there is none to classify against.
+    goal and commitment the item names must resolve in it, whatever the label. A retrieval
+    that verified no revision refuses every label: the caller asked for this Plan, and there
+    is none to classify against.
     """
     base: dict[str, Any] = {
         "schema": CLASSIFICATION_SCHEMA_ID,
@@ -1976,13 +2053,16 @@ def classify(
             return refused(f"{_refusal_code(retrieval)}: {why}")
 
     def labelled(label: str, basis: dict[str, Any], **extra: Any) -> dict[str, Any]:
+        resolution, problem = _plan_resolution(item, graph)
+        if problem:
+            return refused(problem)
         return {
             **base,
             "status": "CLASSIFIED",
             "label": label,
             "definition": " ".join(str(discipline["labels"][label]).split()),
             "item": _short(item["item"]),
-            "basis": basis,
+            "basis": {**basis, "plan_resolution": resolution},
             **extra,
         }
 
@@ -2016,20 +2096,6 @@ def classify(
     ]
     if missing:
         return refused(*missing)
-    resolution = "NOT_CHECKED: no Memory read bundle was supplied"
-    if graph is not None:
-        kinds = {node.get("ref"): node.get("kind") for node in _dicts(graph.get("nodes"))}
-        if kinds.get(item["advances_goal_ref"]) != "strategic_goal":
-            return refused("GOAL_REF_NOT_A_PLAN_GOAL: it is not a strategic_goal of the revision")
-        support = kinds.get(item["supported_by_ref"])
-        if support not in (None, "strategic_commitment"):
-            return refused("SUPPORT_REF_NOT_A_COMMITMENT: it is a Plan node of another kind")
-        resolution = (
-            "goal and commitment resolve in the verified revision"
-            if support
-            else "goal resolves in the verified revision; the supporting obligation is external "
-            "to the Plan and was not checked"
-        )
     return labelled(
         "ADVANCE",
         {
@@ -2037,7 +2103,6 @@ def classify(
             "supported_by_ref": item["supported_by_ref"],
             "next_proof": _short(item["next_proof"]),
             "displaces": _short(item["displaces"]),
-            "plan_resolution": resolution,
         },
     )
 
@@ -2066,7 +2131,7 @@ _RECOMMENDATION_FIELDS = frozenset(
 
 def _inaugural(revision: Any, schema: dict[str, Any]) -> tuple[dict[str, str] | None, str]:
     """``(absent revision, "")`` when an inaugural episode is expressible, else ``(None, why)``."""
-    document = revision.document if isinstance(revision, RevisionRefused) else {}
+    document = revision.document if type(revision) is RevisionRefused else {}
     if not (
         document.get("schema") == strategic_plan.RETRIEVAL_SCHEMA
         and document.get("status") == PROVEN_ABSENT
@@ -2231,6 +2296,51 @@ def episode_refusal(
     return verdict
 
 
+def _confirm_triggers(
+    triggers: Sequence[Any], live: LiveFetchers
+) -> tuple[list[Any], list[str], list[dict[str, str]], LiveFetchers]:
+    """``(confirmed, contradictions, unconfirmed, fetchers)`` for the valid trigger files.
+
+    Each file is judged on its own against GitHub's answer, so one that repeats another's ref
+    with other content cannot pass as it. The returned fetchers replay the answers of this
+    run: what the episode's closure is derived from is what the triggers were judged by.
+    """
+    answers: dict[str, Any] = {}
+
+    def github(path: str) -> Any:
+        if path not in answers:
+            answers[path] = live.github(path)
+        return answers[path]
+
+    replay = LiveFetchers(
+        github=github,
+        command_center=live.command_center,
+        now=live.now,
+        cc_windows=(),  # an episode needs the pull requests confirmed, nothing else
+        github_fetched_with=live.github_fetched_with,
+    )
+    confirmed: list[Any] = []
+    contradictions: list[str] = []
+    unconfirmed: list[dict[str, str]] = []
+    for trigger in triggers:
+        if not trigger_is_valid(trigger):
+            continue
+        ref = trigger["trigger_source"]["ref"]
+        judged = evidence_bundle(triggers=[(ref, trigger)], intel=False, live=replay)
+        (item,) = judged["items"]
+        if item["provenance"] == FETCHED:
+            confirmed.append(trigger)
+        elif item["claim_status"] == "contradicted":
+            contradictions.append(
+                f"TRIGGER_CONTRADICTED: {ref}: {item['rung_reason']}: GitHub's answer differs in "
+                f"{', '.join(item['live_check']['fields'])}"
+            )
+        else:
+            reason = item.get("rung_reason") or judged["unavailable_sources"][0]["reason"]
+            unconfirmed.append({"ref": ref, "status": "claim", "reason": reason})
+    return confirmed, contradictions, unconfirmed, replay
+
+
 def _episode_closure(
     revision: Any,
     accepted: Sequence[Mapping[str, Any]],
@@ -2243,7 +2353,7 @@ def _episode_closure(
     """``({ref, digest} or None, problem)``: the closure this episode derives for itself.
 
     Derived in-process with :func:`derive_closure` from the verified revision and the
-    accepted triggers, once GitHub has confirmed every one of them in this run (``live``).
+    accepted triggers, which with ``live`` are the ones GitHub confirmed in this run.
     Trigger files alone are claims and seed no closure, so without ``live`` none is cited.
     A supplied closure file is never the source: it is compared with the derived document in
     canonical JSON and must be equal, so a file edited by hand and re-digested is refused.
@@ -2254,19 +2364,9 @@ def _episode_closure(
 
     if live is None:
         return uncited("the episode's triggers were not confirmed in this process (--live)")
-    own_live = LiveFetchers(
-        github=live.github,
-        command_center=live.command_center,
-        now=live.now,
-        cc_windows=(),  # a closure needs the pull requests confirmed, nothing else
-        github_fetched_with=live.github_fetched_with,
-    )
     evidence = evidence_bundle(
-        triggers=[(t["trigger_source"]["ref"], t) for t in accepted], intel=False, live=own_live
+        triggers=[(t["trigger_source"]["ref"], t) for t in accepted], intel=False, live=live
     )
-    confirmed = {item["ref"] for item in evidence["items"] if item["provenance"] == FETCHED}
-    if confirmed != {t["trigger_source"]["ref"] for t in accepted}:
-        return uncited("GitHub did not confirm every trigger this episode cites")
     derived = derive_closure(
         revision,
         evidence,
@@ -2520,7 +2620,17 @@ def assemble_episode(
     recommended for a revision candidate.
     """
     schema = strategic_plan.load_schema(strategic_plan.EPISODE_SCHEMA)
+    contradictions: list[str] = []
+    unconfirmed: list[dict[str, str]] = []
+    if live is not None:
+        triggers, contradictions, unconfirmed, live = _confirm_triggers(triggers, live)
     reasons, details, accepted = _episode_gate(revision, triggers, schema, workspace, meta_view_ref)
+    if unconfirmed and not accepted:
+        details["NO_TRIGGER_SOURCES"] = "; ".join(
+            f"{row['ref']}: {row['reason']}" for row in unconfirmed
+        )
+    reasons = [*contradictions, *reasons]
+    listed = {"unconfirmed_triggers": unconfirmed} if live is not None else {}
 
     def refused(status: str = "REFUSED", **extra: Any) -> dict[str, Any]:
         return {
@@ -2529,6 +2639,7 @@ def assemble_episode(
             "reasons": reasons,
             **({"details": details} if details else {}),
             **extra,
+            **listed,
             **plan_reading(revision),
             "authority_effect": "none",
             "trigger_sources_accepted": len(accepted),
@@ -2726,6 +2837,8 @@ def assemble_episode(
             "producer_role": (schema.get("instance_semantics") or {}).get("producer_role"),
             "schema_artifact_id": schema.get("artifact_id"),
             "plan": plan_provenance,
+            **plan_reading(revision),
+            **listed,
             "evidence_bundle_digest": semantic_digest(evidence) if evidence is not None else None,
             "state_refs": sorted(
                 scope["state_ref"]
@@ -2765,6 +2878,7 @@ def assemble_episode(
             "to store it, pass the episode document to `python -m ops.memory.plan_write episode "
             "--file`, which prints the memory.write_agent arguments; nothing was written here"
         ),
+        **listed,
         **plan_reading(revision),
         "writes": "none",
         "authority_effect": "none",
@@ -2854,7 +2968,15 @@ def main(argv: list[str] | None = None) -> int:
     def optional(path: Path | None) -> Any:
         return _read(path) if path is not None else None
 
+    revision: _Retrieval | RevisionRefused | None = None
+
+    def refusal(status: str, reason: str) -> None:
+        # The Plan is read first: what was read of it is said whatever else went wrong.
+        printed = {"status": status, "reason": reason, **plan_reading(revision)}
+        print(json.dumps(printed, sort_keys=True))
+
     try:
+        revision = _verified_revision(getattr(args, "bundle", None), MODE_PATH)
         if args.command == "trigger":
             out = trigger_source(_read(args.evidence), args.repo)
             print(json.dumps({"status": "RECORDED", **out}, indent=2, sort_keys=True))
@@ -2871,7 +2993,7 @@ def main(argv: list[str] | None = None) -> int:
                 intel_index=args.intel_index,
                 live=_live(args) if args.live else None,
             )
-            print(json.dumps(bundle, indent=2, sort_keys=True, ensure_ascii=False))
+            print(json.dumps(bundle, indent=2, sort_keys=True))
             return 0
         if args.command == "closure":
             if args.live == (args.evidence is not None) or (args.trigger and not args.live):
@@ -2880,7 +3002,7 @@ def main(argv: list[str] | None = None) -> int:
                     "--trigger files (fetched in-process), not both and not neither"
                 )
             result = derive_closure(
-                _verified_revision(args.bundle, MODE_PATH),
+                revision,
                 evidence_bundle(
                     triggers=[_source(path) for path in args.trigger], intel=False, live=_live(args)
                 )
@@ -2891,18 +3013,18 @@ def main(argv: list[str] | None = None) -> int:
                 closure_ref=args.closure_ref,
                 satisfied_at=args.satisfied_at,
             )
-            print(json.dumps(result, indent=2, sort_keys=True, ensure_ascii=False))
+            print(json.dumps(result, indent=2, sort_keys=True))
             return {"DERIVED": 0, "DERIVED_DIGEST_UNBOUND": 3}.get(result["status"], 1)
         if args.command == "classify":
             verdict = classify(
                 _read(args.file),
                 load_scope_discipline(),
-                _verified_revision(args.bundle, MODE_PATH),
+                revision,
             )
-            print(json.dumps(verdict, indent=2, sort_keys=True, ensure_ascii=False))
+            print(json.dumps(verdict, indent=2, sort_keys=True))
             return 0 if verdict["status"] == "CLASSIFIED" else 1
         result = assemble_episode(
-            revision=_verified_revision(args.bundle, MODE_PATH),
+            revision=revision,
             triggers=[_read(path) for path in args.trigger],
             reasoning=optional(args.reasoning),
             workspace=args.workspace,
@@ -2916,20 +3038,19 @@ def main(argv: list[str] | None = None) -> int:
             live=_live(args) if args.live else None,
         )
     except Refused as exc:
-        print(json.dumps({"status": "REFUSED", "reason": str(exc)}, sort_keys=True))
+        refusal("REFUSED", str(exc))
         return 1
     except (strategic_plan.ProjectionUnreadable, ModeUnreadable) as exc:
-        print(json.dumps({"status": "UNRESOLVED", "reason": str(exc)}, sort_keys=True))
+        refusal("UNRESOLVED", str(exc))
         return 2
     except (OSError, ValueError) as exc:
-        print(json.dumps({"status": "REFUSED", "reason": f"UNREADABLE: {exc.__class__.__name__}"}))
+        refusal("REFUSED", f"UNREADABLE: {exc.__class__.__name__}")
         return 1
     except (TypeError, AttributeError, KeyError, IndexError, RecursionError) as exc:
         # A malformed input file is a refusal, never a traceback.
-        reason = f"MALFORMED_INPUT: {exc.__class__.__name__}"
-        print(json.dumps({"status": "REFUSED", "reason": reason}))
+        refusal("REFUSED", f"MALFORMED_INPUT: {exc.__class__.__name__}")
         return 1
-    print(json.dumps(result, indent=2, sort_keys=True, ensure_ascii=False))
+    print(json.dumps(result, indent=2, sort_keys=True))
     return 0 if result["status"] == "ASSEMBLED" else 1
 
 

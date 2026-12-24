@@ -991,7 +991,7 @@ def main(argv: list[str] | None = None) -> int:
         reason = f"MALFORMED_INPUT: {exc.__class__.__name__}"
         print(json.dumps({"status": "REFUSED", "reason": reason}))
         return 1
-    print(json.dumps(document, indent=2, sort_keys=True, ensure_ascii=False))
+    print(json.dumps(document, indent=2, sort_keys=True))
     return {"OK": 0, STATE_UNAVAILABLE: 2}.get(document["status"], 3)
 
 

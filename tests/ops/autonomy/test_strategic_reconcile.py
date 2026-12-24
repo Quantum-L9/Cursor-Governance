@@ -1264,6 +1264,91 @@ def test_a_contradiction_github_itself_made_in_this_process_does_count() -> None
     assert read_back["status"] == "REFUSED" and "possibly_unnecessary" not in read_back
 
 
+def _forged_triggers() -> dict[str, tuple[dict[str, Any], dict[str, Any], str]]:
+    """The reviewer's two files (N1): what each says, what GitHub answers, and where."""
+    six = pull(number=6, merged=False, merge_commit_sha=None, head={"sha": "3" * 40})
+    return {
+        # Gives a real merge commit to a pull request that never merged.
+        "another pull request on a real merge commit": (
+            strategic_reconcile.trigger_source(
+                pull(number=6, head={"sha": "2" * 40}), GOVERNANCE_REPO
+            ),
+            six,
+            f"repos/{GOVERNANCE_REPO}/pulls/6",
+        ),
+        "the right pull request with a wrong merge commit": (
+            strategic_reconcile.trigger_source(pull(merge_commit_sha="9" * 40), GOVERNANCE_REPO),
+            pull(),
+            PULL_PATH,
+        ),
+    }
+
+
+@pytest.mark.parametrize("name", [*_forged_triggers()])
+@pytest.mark.parametrize("cited", [TRIGGER_REF, f"commit:{GOVERNANCE_REPO}@{MERGE}"])
+def test_a_forged_trigger_file_contradicts_no_plan_node(name: str, cited: str) -> None:
+    """C1 rests on the pull request GitHub confirms; a second, wrong file changes nothing."""
+    forged, answer, path = _forged_triggers()[name]
+    fetchers = live(pulls={PULL_PATH: pull(), path: answer})
+    revision = retrieval(revision=graph(C1=[cited]))
+    alone = closure(retrieval=revision, evidence=bundle(live=fetchers))
+    assert [row["ref"] for row in alone["newly_eligible"]] == ["C5"]
+    good, bad = ("good.json", trigger()), ("forged.json", forged)
+    for triggers in ([good, bad], [bad, good]):  # whatever order the files come in
+        evidence = bundle(triggers=triggers, live=fetchers)
+        result = closure(retrieval=revision, evidence=evidence, trigger_refs=[TRIGGER_REF])
+        for key in ("closure", "possibly_unnecessary", "newly_eligible", "superseded"):
+            assert result[key] == alone[key], key
+        assert "contradicting_evidence" not in json.dumps(result)
+
+
+def test_an_unmerged_pull_request_contradicts_only_what_github_ties_to_it() -> None:
+    """GitHub answers: pull request 6 is not merged, its head is 3…, its merge commit is null."""
+    forged, answer, path = _forged_triggers()["another pull request on a real merge commit"]
+    evidence = bundle(
+        triggers=[("good.json", trigger()), ("forged.json", forged)],
+        live=live(pulls={PULL_PATH: pull(), path: answer}),
+    )
+    for cited, counts in (
+        (f"pr:{GOVERNANCE_REPO}#6@{'3' * 40}", True),  # the pull request GitHub answered about
+        (f"commit:{GOVERNANCE_REPO}@{'3' * 40}", True),  # the head GitHub gave for it
+        (f"commit:{GOVERNANCE_REPO}@{'2' * 40}", False),  # the head only the file gave
+        (f"commit:{GOVERNANCE_REPO}@{MERGE}", False),  # the merge commit only the file gave
+        (f"pr:{GOVERNANCE_REPO}#66@{'3' * 40}", False),  # another number
+    ):
+        result = closure(
+            retrieval=retrieval(revision=graph(T1=[cited])),
+            evidence=evidence,
+            trigger_refs=[TRIGGER_REF],
+        )
+        named = {row["ref"]: row["reason"] for row in result["possibly_unnecessary"]}
+        assert (named.get("T1") == "contradicting_evidence") is counts, cited
+
+
+def test_a_subclass_of_a_minted_type_is_a_claim() -> None:
+    """A subclass can skip the token, so exactly the minted types count (review, SR:459)."""
+
+    class Verdict(strategic_reconcile._Retrieval):
+        def __init__(self, document: dict[str, Any]) -> None:
+            self.document = document
+
+    class Absence(strategic_reconcile.RevisionRefused):
+        def __init__(self, document: dict[str, Any]) -> None:
+            self.document = document
+
+    class Evidence(strategic_reconcile._InProcessEvidence):
+        def __init__(self, document: dict[str, Any]) -> None:
+            dict.__init__(self, document)
+
+    for forged in (Verdict(retrieval_document()), Absence(retrieval_document("PROVEN_ABSENT"))):
+        assert strategic_reconcile.verified_revision(forged) == (None, NOT_VERIFIED_HERE)
+        verdict = strategic_reconcile.episode_refusal(forged, [trigger()])
+        assert "PLAN_REVISION_NOT_VERIFIED" in verdict["reasons"]
+        assert "plan_reading" not in verdict
+    refused = closure(evidence=Evidence(dict(proven())))
+    assert refused["reasons"][0].startswith("TRIGGER_IS_A_CLAIM")
+
+
 def test_only_this_modules_own_bundle_builder_mints_in_process_evidence() -> None:
     assert isinstance(proven(), strategic_reconcile._InProcessEvidence)
     with pytest.raises(TypeError, match="only evidence_bundle mints"):
@@ -1883,7 +1968,7 @@ def test_advance_names_goal_support_next_proof_and_displacement() -> None:
     verdict = strategic_reconcile.classify(ADVANCING, DISCIPLINE)
     assert verdict["basis"]["advances_goal_ref"] == "G1"
     assert verdict["basis"]["displaces"] == "the manual rehydration checklist"
-    assert verdict["basis"]["plan_resolution"].startswith("NOT_CHECKED")
+    assert verdict["basis"]["plan_resolution"]["status"] == "NOT_CHECKED"
     assert "name the goal it advances" in verdict["promotion_rule"]
 
 
@@ -1969,7 +2054,8 @@ def test_a_material_change_escalates_even_when_everything_else_is_named() -> Non
     item = {**ADVANCING, "requires_material_change_in": ["strategic_intent"]}
     verdict = strategic_reconcile.classify(item, DISCIPLINE)
     assert verdict["label"] == "ESCALATE"
-    assert verdict["basis"] == {"requires_material_change_in": ["strategic_intent"]}
+    assert verdict["basis"]["requires_material_change_in"] == ["strategic_intent"]
+    assert set(verdict["basis"]) == {"requires_material_change_in", "plan_resolution"}
 
 
 def test_an_unknown_subject_is_refused_not_guessed() -> None:
@@ -1990,11 +2076,16 @@ def test_an_unknown_subject_is_refused_not_guessed() -> None:
 def test_with_a_verified_revision_the_named_goal_must_be_a_goal_of_it() -> None:
     ok = strategic_reconcile.classify(ADVANCING, DISCIPLINE, retrieval())
     assert ok["label"] == "ADVANCE"
-    assert ok["basis"]["plan_resolution"].startswith("goal and commitment resolve")
+    checked = {"status": "CHECKED", "advances_goal_ref": "RESOLVED"}
+    assert ok["basis"]["plan_resolution"] == {**checked, "supported_by_ref": "RESOLVED"}
     external = strategic_reconcile.classify(
         {**ADVANCING, "supported_by_ref": "ledger:c1/L-3"}, DISCIPLINE, retrieval()
     )
-    assert "external to the Plan" in external["basis"]["plan_resolution"]
+    # A mandatory obligation may live outside the Plan: said, not refused and not vouched for.
+    assert external["basis"]["plan_resolution"] == {
+        **checked,
+        "supported_by_ref": "EXTERNAL_NOT_CHECKED",
+    }
     for change, reason in (
         ({"advances_goal_ref": "C1"}, "GOAL_REF_NOT_A_PLAN_GOAL"),
         ({"advances_goal_ref": "nowhere"}, "GOAL_REF_NOT_A_PLAN_GOAL"),
@@ -2008,6 +2099,26 @@ def test_with_a_verified_revision_the_named_goal_must_be_a_goal_of_it() -> None:
         assert verdict["status"] == "REFUSED" and "label" not in verdict
         assert verdict["reasons"] == ["PLAN_REVISION_NOT_VERIFIED: REJECTED"]
         assert verdict["plan_reading"]["status"] == "REJECTED"
+
+
+@pytest.mark.parametrize("item", [ADVANCING, PARKING, ESCALATING])
+def test_every_label_says_whether_the_plan_was_checked(item: dict[str, Any]) -> None:
+    """Review N3: PARK and ESCALATE said nothing, and passed an unresolvable goal unremarked."""
+    bare = strategic_reconcile.classify(item, DISCIPLINE)["basis"]["plan_resolution"]
+    assert bare["status"] == "NOT_CHECKED" and "--bundle" in bare["reason"]
+    verdict = strategic_reconcile.classify(item, DISCIPLINE, retrieval())
+    resolution = verdict["basis"]["plan_resolution"]
+    for key in ("advances_goal_ref", "supported_by_ref"):
+        expected = ("NOT_CHECKED", "RESOLVED") if key in item else ("NOT_NAMED", "NOT_NAMED")
+        assert (bare[key], resolution[key]) == expected
+    for change, reason in (
+        ({"advances_goal_ref": "NOPE"}, "GOAL_REF_NOT_A_PLAN_GOAL"),
+        ({"supported_by_ref": "T1"}, "SUPPORT_REF_NOT_A_COMMITMENT"),
+        ({"supported_by_ref": 5}, "PLAN_REF_INVALID" if item is not ADVANCING else "SUPPORT_NOT"),
+    ):
+        refused = strategic_reconcile.classify({**item, **change}, DISCIPLINE, retrieval())
+        assert refused["status"] == "REFUSED" and "label" not in refused
+        assert refused["reasons"][0].startswith(reason)
 
 
 def test_a_mode_contract_without_the_three_labels_cannot_classify(tmp_path: Path) -> None:
@@ -2486,17 +2597,85 @@ def test_an_episode_cites_a_closure_only_for_triggers_github_confirmed_in_this_r
 ) -> None:
     """Trigger files are claims and seed no closure: without a live confirmation none is cited."""
     declare_all(monkeypatch)
-    derived = closure()
-    for fetchers in (None, live(pulls={PULL_PATH: pull(merged=False)}), live(failing=(PULL_PATH,))):
-        result = assemble(ws, live=fetchers)
-        assert result["status"] == "ASSEMBLED", result
-        assert "affected_closure" not in result["episode"]
-        refused = assemble(ws, live=fetchers, closure=derived)
-        assert refused["status"] == "REFUSED"
-        assert refused["reasons"][0].startswith("CLOSURE_NOT_BOUND")
+    result = assemble(ws, live=None)
+    assert result["status"] == "ASSEMBLED", result
+    assert "affected_closure" not in result["episode"]
+    refused = assemble(ws, live=None, closure=closure())
+    assert refused["status"] == "REFUSED"
+    assert refused["reasons"][0].startswith("CLOSURE_NOT_BOUND")
     calls: list[str] = []
     assert "affected_closure" in assemble(ws, live=live(calls=calls))["episode"]
     assert calls == [PULL_PATH, REPO_PATH]  # the pull request and its repository; nothing else
+
+
+@pytest.mark.parametrize(
+    ("answer", "fields"),
+    [
+        (pull(merged=False), "merged"),
+        (pull(merge_commit_sha="b" * 40), "merge_commit_sha"),
+        (pull(head={"sha": "a" * 40}), "head_sha"),
+    ],
+)
+def test_a_live_episode_refuses_a_trigger_github_contradicts(
+    ws: Path, monkeypatch: pytest.MonkeyPatch, answer: dict[str, Any], fields: str
+) -> None:
+    """Review N2. This used to be ASSEMBLED with the trigger counted and no word about it."""
+    declare_all(monkeypatch)
+    result = assemble(ws, live=live(pulls={PULL_PATH: answer}))
+    assert result["status"] == "REFUSED" and "episode" not in result
+    assert result["reasons"][0] == (
+        f"TRIGGER_CONTRADICTED: {TRIGGER_REF}: FILE_DISAGREES_WITH_PUBLISHER: GitHub's answer "
+        f"differs in {fields}"
+    )
+    assert result["trigger_sources_accepted"] == 0
+
+
+def test_a_live_episode_lists_a_trigger_it_could_not_confirm_and_never_counts_it(
+    ws: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    declare_all(monkeypatch)
+    side = pull(base={"ref": "release/9"})
+    for fetchers, reason in (
+        (live(failing=(PULL_PATH,)), "LIVE_FETCH_FAILED: gh api exited 1"),
+        (live(pulls={PULL_PATH: side}), "MERGED_TO_NON_DEFAULT_BASE"),
+    ):
+        # The only trigger: nothing is left to make an episode of, and the reason is said.
+        result = assemble(ws, live=fetchers)
+        assert (result["status"], result["reasons"]) == ("REFUSED", ["NO_TRIGGER_SOURCES"])
+        assert result["details"]["NO_TRIGGER_SOURCES"] == f"{TRIGGER_REF}: {reason}"
+        assert result["trigger_sources_accepted"] == 0
+        assert result["unconfirmed_triggers"] == [
+            {"ref": TRIGGER_REF, "status": "claim", "reason": reason}
+        ]
+    # Beside a confirmed one, it is listed in the output and in the record, and cited nowhere.
+    seven = f"repos/{GOVERNANCE_REPO}/pulls/7"
+    other = strategic_reconcile.trigger_source(pull(number=7), GOVERNANCE_REPO)
+    ref = other["trigger_source"]["ref"]
+    result = assemble(ws, triggers=[other, trigger()], live=live(failing=(seven,)))
+    assert result["status"] == "ASSEMBLED", result
+    assert result["trigger_sources_accepted"] == 1
+    assert result["episode"]["trigger_sources"] == [trigger()["trigger_source"]]
+    (row,) = result["unconfirmed_triggers"]
+    assert (row["ref"], row["status"]) == (ref, "claim")
+    assert result["episode"]["provenance"]["unconfirmed_triggers"] == [row]
+    assert "affected_closure" in result["episode"]
+    citing = reasoning(observations=[{"ref": "o1", "statement": "s", "source_refs": [ref]}])
+    refused = assemble(
+        ws, triggers=[other, trigger()], live=live(failing=(seven,)), reasoning=citing
+    )
+    assert refused["reasons"] == [f"OBSERVATION_SOURCE_UNKNOWN: o1 cites {ref}"]
+
+
+def test_a_wrong_file_cannot_pass_as_the_confirmed_trigger_whose_ref_it_repeats(
+    ws: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    declare_all(monkeypatch)
+    wrong = strategic_reconcile.trigger_source(pull(merge_commit_sha="9" * 40), GOVERNANCE_REPO)
+    assert wrong["trigger_source"]["ref"] == TRIGGER_REF
+    for triggers in ([trigger(), wrong], [wrong, trigger()]):
+        result = assemble(ws, triggers=triggers)
+        assert result["status"] == "REFUSED"
+        assert result["reasons"][0].startswith(f"TRIGGER_CONTRADICTED: {TRIGGER_REF}")
 
 
 def test_a_supplied_closure_file_is_only_a_cross_check_never_the_source(
@@ -3048,8 +3227,6 @@ def test_cli_a_json_document_too_deep_to_read_is_a_refusal_not_a_recursion_error
     for args in (
         ["trigger", "--repo", "o/r", "--evidence", str(deep)],
         ["classify", "--file", str(deep)],
-        ["closure", "--bundle", files["bundle"], "--evidence", str(deep)]
-        + ["--satisfied-at", "deployed"],
         ["episode", "--trigger", str(deep)],
         ["episode", "--trigger", files["trigger"], "--reasoning", str(deep)],
     ):
@@ -3058,9 +3235,20 @@ def test_cli_a_json_document_too_deep_to_read_is_a_refusal_not_a_recursion_error
             "status": "REFUSED",
             "reason": "UNREADABLE: ValueError",
         }
-    # The reader does not catch it, so as a Memory read bundle it is refused here by type.
+    # What was read of the Plan is still said when another input is unreadable.
+    for args in (
+        ["closure", "--satisfied-at", "deployed", "--evidence", str(deep)],
+        ["classify", "--file", str(deep)],
+        ["episode", "--trigger", files["trigger"], "--reasoning", str(tmp_path / "gone.json")],
+        ["closure", "--satisfied-at", "deployed"],
+    ):
+        assert main([*args, "--bundle", files["bundle"]]) == 1, args
+        printed = json.loads(capsys.readouterr().out)
+        assert printed["status"] == "REFUSED"
+        assert printed["plan_reading"]["status"] == "RETRIEVAL_FAILED"
+    # As the Memory read bundle itself it is refused, by the reader or here, never a traceback.
     assert main(["classify", "--file", files["item"], "--bundle", str(deep)]) == 1
-    assert json.loads(capsys.readouterr().out)["reason"] == "MALFORMED_INPUT: RecursionError"
+    assert json.loads(capsys.readouterr().out)["status"] == "REFUSED"
     # As an evidence source it is recorded as unreadable, like any other unreadable source.
     assert main(["evidence", "--no-intel", "--trigger", str(deep), "--state", str(deep)]) == 0
     printed = json.loads(capsys.readouterr().out)
@@ -3227,7 +3415,11 @@ def test_a_revision_the_operator_admitted_runs_every_command(hosted: Any, ruled:
     }, out
     classified, closed, assembled = (out[name][1] for name in ("classify", "closure", "episode"))
     assert classified["label"] == "ADVANCE"
-    assert classified["basis"]["plan_resolution"].startswith("goal and commitment resolve")
+    assert classified["basis"]["plan_resolution"] == {
+        "status": "CHECKED",
+        "advances_goal_ref": "RESOLVED",
+        "supported_by_ref": "RESOLVED",
+    }
     assert closed["status"] == "DERIVED"
     assert closed["closure"]["plan_revision_ref"] == R1["revision_ref"]
     assert closed["closure"]["plan_graph_digest"] == R1["graph_digest"]
@@ -3288,7 +3480,24 @@ def test_a_withdrawn_head_runs_on_the_revision_beneath_and_every_output_says_so(
         assert [w.partition(":")[0] for w in reading["warnings"]] == ["HEAD_ADMISSION_WITHDRAWN"]
         assert reading == {key: read[key] for key in reading}  # the reader's words, unchanged
     assert out["closure"][1]["closure"]["plan_revision_ref"] == R1["revision_ref"]
-    assert out["episode"][1]["episode"]["plan_revision_ref"] == R1["revision_ref"]
+    episode = out["episode"][1]["episode"]
+    assert episode["plan_revision_ref"] == R1["revision_ref"]
+    # The record itself says it, not only what was printed around it, and Memory takes it.
+    assert episode["provenance"]["plan_reading"] == out["episode"][1]["plan_reading"]
+    arguments = pw.episode_arguments(episode, key=fx.KEY, agent_id=fx.AGENT)
+    assert json.loads(arguments["content"]) == episode
+
+
+def test_an_odd_error_text_keeps_the_readers_status_and_is_printed_escaped(hosted: Any) -> None:
+    """Review N4: a lone surrogate in the bundle's error lost PERMISSION_DENIED, or crashed."""
+    for outcome, status in (
+        ("DENIED", "PERMISSION_DENIED"),
+        ("UNAVAILABLE", "SERVICE_UNAVAILABLE"),
+        ("ERROR", "RETRIEVAL_FAILED"),
+    ):
+        out = hosted(fx.bundle([], outcome=outcome, error="no \ud800 grant"))
+        _refused_everywhere(out, "PLAN_REVISION_NOT_VERIFIED", status)
+        assert "no \ud800 grant" in out["episode"][1]["plan_reading"]["reasons"][0]
 
 
 def test_a_revoked_ancestor_and_a_duplicate_manifest_are_carried_as_warnings(
