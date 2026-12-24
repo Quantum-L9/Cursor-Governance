@@ -20,10 +20,10 @@ UNVERIFIED = frozenset({"report", "classify"})
 
 def next_action(record: dict) -> str:
     """Return the required next step for one verified issue or cluster."""
-    if record.get("verification_bound") is False:
-        return "report"
     if record.get("standing") is True:
         return "leave_standing"
+    if record.get("verification_bound") is False:
+        return "report"
     ownership = str(record.get("ownership") or "").strip().upper()
     verdict = str(record.get("verdict") or "").strip()
     if ownership == "CI_PIPELINE":

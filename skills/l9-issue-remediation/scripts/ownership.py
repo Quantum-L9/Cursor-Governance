@@ -31,6 +31,10 @@ _EXTERNAL_LABELS = frozenset({"external", "upstream", "vendor", "third-party"})
 _FALSE_LABELS = frozenset({"false-positive", "false_positive", "invalid"})
 _CODEBASE_LABELS = frozenset({"bug", "defect", "regression", "codebase"})
 _STANDING_LABELS = frozenset({"l9-cto-registry"})
+# Written by their producers: ops/autonomy/cto_claims.py and l9-ci-core's nightly sink.
+_REGISTRY_TITLE = "L9 CTO lane registry"
+_NIGHTLY_TITLE = "Nightly findings (Core central scan)"
+_NIGHTLY_MARKER = "<!-- l9-nightly-findings -->"
 
 _CI_PHRASES = (
     ".github/workflows",
@@ -89,7 +93,7 @@ _CONTRACT_HOLD = re.compile(
     re.IGNORECASE,
 )
 _COUNTED_SKIP = re.compile(r"^(lint/|biome)", re.IGNORECASE)
-CONTRACT_VERSION = "1.7.0"
+CONTRACT_VERSION = "1.8.0"
 _FINDING = re.compile(r"`([^`]+)`[^\n]*\bin\s+`([^`]+)`")
 _ALERT = re.compile(r"\[#(\d+)\]|#(\d+)")
 
@@ -129,15 +133,37 @@ def _issue_blob(issue: dict) -> str:
     )
 
 
+def is_nightly_tracker(issue: dict) -> bool:
+    """True for the tracker itself, never for a defect that mentions it.
+
+    A standing surface is skipped without verification, so a loose match (a title
+    prefix, or the marker quoted in prose) would skip a real defect silently.
+    """
+    if str(issue.get("title") or "").strip() == _NIGHTLY_TITLE:
+        return True
+    return issue_text(issue).lstrip().startswith(_NIGHTLY_MARKER)
+
+
 def is_standing_surface(issue: dict) -> bool:
     """True for CTO registries and nightly findings trackers."""
     labels = {name.lower() for name in _label_names(issue.get("labels"))}
     if labels & _STANDING_LABELS:
         return True
-    title = str(issue.get("title") or "").strip()
-    if title == "L9 CTO lane registry" or title.startswith("Nightly findings"):
+    if str(issue.get("title") or "").strip() == _REGISTRY_TITLE:
         return True
-    return "<!-- l9-nightly-findings -->" in issue_text(issue)
+    return is_nightly_tracker(issue)
+
+
+def mark_standing(issue: dict) -> dict:
+    """Mark a standing surface from its own label, title or marker.
+
+    There is no defect to verify on a registry or tracker, so this needs no
+    verification record. It never unmarks a row.
+    """
+    if is_standing_surface(issue):
+        issue["standing"] = True
+        issue["ownership"] = "UNKNOWN"
+    return issue
 
 
 def classify_ownership(issue: dict) -> str:
@@ -368,12 +394,10 @@ def raise_verified_severity(issue: dict) -> dict:
 
 def candidate_findings(issue: dict) -> list[dict]:
     """Return counted nightly findings that name a source path."""
-    title = str(issue.get("title") or "")
-    body = issue_text(issue)
-    if not (title.startswith("Nightly findings") or "<!-- l9-nightly-findings -->" in body):
+    if not is_nightly_tracker(issue):
         return []
     findings: list[dict] = []
-    for line in body.splitlines():
+    for line in issue_text(issue).splitlines():
         match = _FINDING.search(line)
         if not match:
             continue
