@@ -153,7 +153,7 @@ def test_production_targets_c2_privately_with_a_pinned_host_key_and_public_caddy
     # owned by the image's numeric uid, or the non_root container cannot write it.
     uid, gid = _image_user()
     assert target["host"] == {
-        "docker": "verify",
+        "docker": "managed",
         "backup_tools": "none",
         "prerequisites": {
             "directories": [

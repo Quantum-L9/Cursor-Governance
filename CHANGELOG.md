@@ -31,6 +31,8 @@ deploy to the rebuilt C2.
 - **The C2 deployment contract pins the rebuilt C2.** C2 was rebuilt on 2026-12-24 and
   has a new SSH host key. l9-deploy reads the contract from the released tag and refuses
   a host whose key differs, so no earlier version can deploy there.
+- The C2 contract declares `docker: managed`, as l9-deploy ADR 0013 requires on C2, so
+  this service can deploy to a rebuilt host that has no Docker yet.
 - A safety gate that times out or crashes refuses the action instead of allowing it
   (#2332).
 - The hosted memory hook principal holds only the five operations it calls (#2338).

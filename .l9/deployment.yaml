@@ -129,7 +129,9 @@ targets:
       ssh: {user: l9deploy, port: 22}
       host_key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFM29p3jRz8V87LTyq1szc+nTwJ3+ivR5bYpwuo7jALy
     host:
-      docker: verify
+      # l9-deploy ADR 0013: `managed` on C2. `verify` only checks, so it cannot deploy
+      # first to a rebuilt host, which has no Docker.
+      docker: managed
       backup_tools: none
       # The persistent volume (scratch, the only one) is a bind mount of
       # /srv/l9/data/cursor-governance/scratch. Docker creates a missing one owned
