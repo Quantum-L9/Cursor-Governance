@@ -6,7 +6,7 @@ acceptance criteria, authority ceiling)" (``governance/planner-mode/MODE.yaml``
 ``plan_access.coding_agents``). Strategy flows down through scoped projections; authority does
 not flow up (founder-promotion 07:83-91).
 
-``_assemble_handoff`` assembles that handoff for one node of a Strategic Plan revision:
+``_assemble_handoff`` assembles that handoff for one node of the verified Plan revision:
 
 - from the Plan: ``goal`` (the node's statement), ``scope`` (the revision's scope) and
   ``causal_context`` (every relation touching the node, with the statement of each local end so
@@ -21,9 +21,10 @@ candidate is refused there).
 Admission (campaign SPA-01, PR-4). A handoff is cut only from a revision whose admission was
 verified in this process. A file is never proof: a retrieval document, a bare revision or a
 candidate that a caller wrote is not admission evidence, and no path here prints an admission
-as verified from one. ``build_handoff`` takes the verifier's own result,
-``verification = (status, revision, admission)`` as ``strategic_views.verified_revision``
-returns it, and cuts a handoff only when the status is ``VERIFIED``, the admission object is
+as verified from one. ``build_handoff`` and ``_assemble_handoff`` take the verifier's own
+result, a private type that only ``strategic_views.verified_revision`` mints (a caller-built
+status, revision and admission are refused, ``VERIFIER_RESULT_NOT_MINTED``), and cut a handoff
+only when its status is ``VERIFIED``, the admission object is
 ``VERIFIED`` and names its manifest record, the revision is ``STRUCTURE_VALID`` and its graph
 digest recomputes under the coverage rule the bound projection declares
 (``GRAPH_DIGEST_UNBOUND`` where it declares none). Otherwise it refuses with
@@ -54,12 +55,16 @@ nothing, starts no session and activates no other mode.
 Usage: strategic_handoff.py handoff --bundle MEMORY_READ.json --node REF \\
            --acceptance-criteria AC.json --authority-ceiling TEXT
        strategic_handoff.py handoff --revision R.json ...   (always refused: no admission evidence)
-Exit codes: 0 handoff assembled (admission VERIFIED in-process only), 1 refused.
+An option given twice is refused and options cannot be abbreviated.
+
+Exit codes:
+  0   handoff assembled, admission VERIFIED in-process only.
+  1   refused: a REFUSED envelope names every reason.
+  64  usage error (unknown, missing or abbreviated option); argparse prints usage to stderr.
 """
 
 from __future__ import annotations
 
-import argparse
 import json
 import sys
 from pathlib import Path
@@ -108,8 +113,47 @@ def _issuer_reasons(acceptance_criteria: Any, authority_ceiling: Any) -> list[st
     return reasons
 
 
-def _assemble_handoff(
+def _structural_reasons(
     revision: Any,
+    node_ref: Any,
+    acceptance_criteria: Any,
+    authority_ceiling: Any,
+    graph: dict[str, Any],
+    candidate: dict[str, Any],
+) -> list[str]:
+    """Every structural reason these inputs would be refused for. Builds nothing.
+
+    The node is looked up only when the revision is ``STRUCTURE_VALID``.
+    """
+    verdict = strategic_plan.check_graph(revision, graph, candidate)
+    revision_valid = verdict["status"] == "STRUCTURE_VALID"
+    reasons: list[str] = []
+    if not revision_valid:
+        reasons.append("REVISION_INVALID: " + "; ".join(verdict["findings"]))
+    reasons += _issuer_reasons(acceptance_criteria, authority_ceiling)
+    refs = {node["ref"] for node in revision["nodes"]} if revision_valid else set()
+    if revision_valid and not (isinstance(node_ref, str) and node_ref in refs):
+        reasons.append(f"NODE_NOT_FOUND: {node_ref!r} is not a node of this revision")
+    return reasons
+
+
+def _walk(revision: dict[str, Any], start: str, relation: str) -> list[str]:
+    """Refs reached from *start* along *relation* (source to target), transitively, sorted."""
+    reached: set[str] = set()
+    frontier = [start]
+    while frontier:
+        at = frontier.pop()
+        for rel in revision["relations"]:
+            found = rel["target_ref"]
+            if rel["relation"] == relation and rel["source_ref"] == at and found not in reached:
+                reached.add(found)
+                frontier.append(found)
+    reached.discard(start)
+    return sorted(reached)
+
+
+def _assemble_handoff(
+    verification: Any,
     node_ref: Any,
     acceptance_criteria: Any,
     authority_ceiling: Any,
@@ -117,29 +161,57 @@ def _assemble_handoff(
     graph: dict[str, Any] | None = None,
     candidate: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """The bounded handoff for *node_ref*, without the admission check. Never writes.
+    """The bounded handoff for *node_ref* of the verified revision. Never writes.
 
-    Private: it does not verify that *revision* is admitted. Use ``build_handoff``.
-    Raises one HandoffRefused naming every structural reason found; the node is looked up only
-    when the revision is ``STRUCTURE_VALID``.
+    The only function here that builds a handoff, and it builds one only from *verification*,
+    the result ``strategic_views.verified_revision`` returned in this process: a bare revision
+    or a caller-built result is refused before anything is assembled, so the
+    ``VERIFIED_IN_PROCESS`` stamp is written from that type and nothing else. Raises one
+    HandoffRefused naming every reason: REVISION_ADMISSION_UNVERIFIABLE and its sub-reasons
+    first when admission is not shown, then every structural reason, or PROJECTION_UNRESOLVED
+    when the bound projection cannot be read.
     """
-    graph = graph or strategic_plan.load_schema(strategic_plan.GRAPH_SCHEMA)
-    candidate = candidate or strategic_plan.load_schema(strategic_plan.CANDIDATE_SCHEMA)
-    verdict = strategic_plan.check_graph(revision, graph, candidate)
-    revision_valid = verdict["status"] == "STRUCTURE_VALID"
+    sub_reasons: list[str] = []
     reasons: list[str] = []
-    if not revision_valid:
-        reasons.append("REVISION_INVALID: " + "; ".join(verdict["findings"]))
-    reasons += _issuer_reasons(acceptance_criteria, authority_ceiling)
-    nodes = {node["ref"]: node for node in revision["nodes"]} if revision_valid else {}
-    if revision_valid and not (isinstance(node_ref, str) and node_ref in nodes):
-        reasons.append(f"NODE_NOT_FOUND: {node_ref!r} is not a node of this revision")
-    if reasons:
+    subject: dict[str, Any] | None = None
+    admitted: dict[str, Any] | None = None
+    try:
+        graph = graph or strategic_plan.load_schema(strategic_plan.GRAPH_SCHEMA)
+        candidate = candidate or strategic_plan.load_schema(strategic_plan.CANDIDATE_SCHEMA)
+        try:
+            subject, admitted = strategic_views.require_verified(
+                verification, {"graph": graph, "candidate": candidate}
+            )
+        except strategic_views.ViewsRefused as exc:
+            sub_reasons.extend(exc.reasons)
+        if admitted is not None and admitted["manifest_record_id"] is None:
+            sub_reasons.append("MANIFEST_RECORD_MISSING: the admission names no manifest record")
+        if subject is not None:
+            reasons = _structural_reasons(
+                subject, node_ref, acceptance_criteria, authority_ceiling, graph, candidate
+            )
+        else:
+            # Admission was not shown. A revision that came back with the refusal is still
+            # judged structurally so every reason is named; nothing is assembled from it.
+            claimed = strategic_views.claimed_revision(verification)
+            named = (
+                _structural_reasons(
+                    claimed, node_ref, acceptance_criteria, authority_ceiling, graph, candidate
+                )
+                if claimed is not None
+                else _issuer_reasons(acceptance_criteria, authority_ceiling)
+            )
+            reasons = [reason for reason in named if reason not in sub_reasons]
+    except strategic_plan.ProjectionUnreadable as exc:
+        reasons.append(f"PROJECTION_UNRESOLVED: {exc}")
+    if sub_reasons:
+        raise HandoffRefused(REVISION_ADMISSION_UNVERIFIABLE, *sub_reasons, *reasons)
+    if reasons or subject is None or admitted is None:
         raise HandoffRefused(*reasons)
-    criteria = list(acceptance_criteria)
+    nodes = {node["ref"]: node for node in subject["nodes"]}
     node = nodes[node_ref]
     context = []
-    for rel in revision["relations"]:
+    for rel in subject["relations"]:
         ends = (rel["source_ref"], rel["target_ref"], rel.get("hypothesis_ref"))
         if node_ref not in ends:
             continue
@@ -159,15 +231,25 @@ def _assemble_handoff(
     return {
         "schema": "l9.planner-bounded-handoff/v1",
         "goal": node["statement"],
-        "scope": revision["scope"],
-        "acceptance_criteria": criteria,
+        "advances_toward": [
+            {"ref": ref, "kind": nodes[ref]["kind"], "statement": nodes[ref]["statement"]}
+            if ref in nodes
+            else {"ref": ref, "kind": "external_reference"}
+            for ref in _walk(subject, node_ref, "advances")
+        ],
+        "scope": subject["scope"],
+        "acceptance_criteria": list(acceptance_criteria),
         # One object: the issuer's text never travels apart from the fact that nothing checked it.
         "authority_ceiling": {"stated_by_issuer": authority_ceiling, "check": CEILING_UNVERIFIED},
         "causal_context": context,
+        "dependency_closure": _walk(subject, node_ref, "depends_on"),
+        "admission_evidence": ADMISSION_VERIFIED,
         "source": {
-            "plan_ref": revision["plan_ref"],
-            "revision_ref": revision["revision_ref"],
-            "graph_digest": revision["graph_digest"],
+            "plan_ref": subject["plan_ref"],
+            "revision_ref": subject["revision_ref"],
+            "graph_digest": subject["graph_digest"],
+            "graph_digest_binding": strategic_views.VERIFIED,
+            "manifest_record_id": admitted["manifest_record_id"],
             "node_ref": node_ref,
             "node_kind": node["kind"],
         },
@@ -183,21 +265,6 @@ def _assemble_handoff(
     }
 
 
-def _walk(revision: dict[str, Any], start: str, relation: str) -> list[str]:
-    """Refs reached from *start* along *relation* (source to target), transitively, sorted."""
-    reached: set[str] = set()
-    frontier = [start]
-    while frontier:
-        at = frontier.pop()
-        for rel in revision["relations"]:
-            found = rel["target_ref"]
-            if rel["relation"] == relation and rel["source_ref"] == at and found not in reached:
-                reached.add(found)
-                frontier.append(found)
-    reached.discard(start)
-    return sorted(reached)
-
-
 def build_handoff(
     revision: Any,
     node_ref: Any,
@@ -210,109 +277,74 @@ def build_handoff(
 ) -> dict[str, Any]:
     """The bounded handoff for *node_ref* from an admitted revision. Never writes.
 
-    *verification* is ``(status, revision, admission)`` exactly as
-    ``strategic_views.verified_revision`` returned it in this process; the revision is the one
-    inside it and *revision* must then be None. Without it this always raises: a bare revision
-    proves no admission. Raises one HandoffRefused naming every reason:
-    REVISION_ADMISSION_UNVERIFIABLE and its sub-reasons first when admission is not shown (a
-    verifier status is carried verbatim), then every structural reason, or PROJECTION_UNRESOLVED
-    when the bound projection cannot be read. No other exception escapes for a projection fault.
+    *verification* is the result ``strategic_views.verified_revision`` returned in this
+    process; the revision is the one inside it and *revision* must then be None. Without it
+    this always raises: a bare revision proves no admission, whatever it says. Raises one
+    HandoffRefused naming every reason (see ``_assemble_handoff``). No other exception escapes
+    for a projection fault.
     """
-    sub_reasons: list[str] = []
-    reasons: list[str] = []
-    subject: Any = revision
-    admission: Any = None
-    status: Any = None
-    if verification is None:
-        sub_reasons.append(ADMISSION_EVIDENCE_ABSENT)
-    elif not (isinstance(verification, tuple) and len(verification) == 3):
-        sub_reasons.append("VERIFIER_RESULT_INVALID: not a (status, revision, admission) result")
-        subject = None
-    else:
-        status, subject, admission = verification
-        if revision is not None:
-            sub_reasons.append(
-                "REVISION_SOURCE_AMBIGUOUS: with a verifier result the revision is the one "
-                "inside it; a second revision is not accepted"
-            )
-    admitted: dict[str, Any] | None = None
-    handoff: dict[str, Any] | None = None
+    if verification is not None and revision is None:
+        return _assemble_handoff(
+            verification,
+            node_ref,
+            acceptance_criteria,
+            authority_ceiling,
+            graph=graph,
+            candidate=candidate,
+        )
+    sub_reason = (
+        ADMISSION_EVIDENCE_ABSENT
+        if verification is None
+        else "REVISION_SOURCE_AMBIGUOUS: with a verifier result the revision is the one inside "
+        "it; a second revision is not accepted"
+    )
     try:
-        graph = graph or strategic_plan.load_schema(strategic_plan.GRAPH_SCHEMA)
-        candidate = candidate or strategic_plan.load_schema(strategic_plan.CANDIDATE_SCHEMA)
-        if isinstance(verification, tuple) and len(verification) == 3:
-            try:
-                subject, admitted = strategic_views.require_verified(
-                    status, subject, admission, {"graph": graph, "candidate": candidate}
-                )
-            except strategic_views.ViewsRefused as exc:
-                sub_reasons.extend(exc.reasons)
-            if admitted is not None and admitted["manifest_record_id"] is None:
-                sub_reasons.append(
-                    "MANIFEST_RECORD_MISSING: the admission names no manifest record"
-                )
-        if verification is not None and subject is None:
-            # No revision came back from the verifier: only the issuer's inputs can be judged.
-            reasons.extend(_issuer_reasons(acceptance_criteria, authority_ceiling))
-        else:
-            try:
-                handoff = _assemble_handoff(
-                    subject,
-                    node_ref,
-                    acceptance_criteria,
-                    authority_ceiling,
-                    graph=graph,
-                    candidate=candidate,
-                )
-            except HandoffRefused as exc:
-                reasons.extend(reason for reason in exc.reasons if reason not in sub_reasons)
+        reasons = _structural_reasons(
+            revision,
+            node_ref,
+            acceptance_criteria,
+            authority_ceiling,
+            graph or strategic_plan.load_schema(strategic_plan.GRAPH_SCHEMA),
+            candidate or strategic_plan.load_schema(strategic_plan.CANDIDATE_SCHEMA),
+        )
     except strategic_plan.ProjectionUnreadable as exc:
-        reasons.append(f"PROJECTION_UNRESOLVED: {exc}")
-    if sub_reasons:
-        raise HandoffRefused(REVISION_ADMISSION_UNVERIFIABLE, *sub_reasons, *reasons)
-    if reasons or handoff is None or admitted is None or not isinstance(subject, dict):
-        raise HandoffRefused(*reasons)
-    nodes = {node["ref"]: node for node in subject["nodes"]}
-    handoff["advances_toward"] = [
-        {"ref": ref, "kind": nodes[ref]["kind"], "statement": nodes[ref]["statement"]}
-        if ref in nodes
-        else {"ref": ref, "kind": "external_reference"}
-        for ref in _walk(subject, node_ref, "advances")
-    ]
-    handoff["dependency_closure"] = _walk(subject, node_ref, "depends_on")
-    handoff["admission_evidence"] = ADMISSION_VERIFIED
-    handoff["source"]["manifest_record_id"] = admitted["manifest_record_id"]
-    handoff["source"]["graph_digest_binding"] = strategic_views.VERIFIED
-    return handoff
+        reasons = [f"PROJECTION_UNRESOLVED: {exc}"]
+    raise HandoffRefused(REVISION_ADMISSION_UNVERIFIABLE, sub_reason, *reasons)
 
 
 def _exactly_one(values: list[Any], flag: str) -> list[str]:
-    if len(values) == 1:
-        return []
-    if flag == "--node":
+    if flag == "--node" and len(values) != 1:
         return [
             f"NODE_AMBIGUOUS: --node was given {len(values)} times; a handoff is for exactly "
             "one node"
         ]
-    return [f"ARGUMENT_REPEATED: {flag} was given {len(values)} times; give it once"]
+    return strategic_views.given_once(values, flag)
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="strategic_handoff.py")
+    parser = strategic_views.UsageParser(prog="strategic_handoff.py")
     sub = parser.add_subparsers(dest="command", required=True)
     cut = sub.add_parser("handoff", help="bounded handoff for one node of an admitted revision")
     source = cut.add_mutually_exclusive_group(required=True)
     source.add_argument(
-        "--bundle", type=Path, help="Memory read bundle; admission is verified in-process"
+        "--bundle",
+        type=Path,
+        action="append",
+        help="Memory read bundle; admission is verified in-process",
     )
     source.add_argument(
-        "--revision", type=Path, help="a bare revision: always refused, it proves no admission"
+        "--revision",
+        type=Path,
+        action="append",
+        help="a bare revision: always refused, it proves no admission",
     )
     cut.add_argument("--node", action="append", required=True)
     cut.add_argument("--acceptance-criteria", type=Path, action="append", required=True)
     cut.add_argument("--authority-ceiling", action="append", required=True)
     args = parser.parse_args(argv)
     reasons = [
+        *strategic_views.given_once(args.bundle, "--bundle"),
+        *strategic_views.given_once(args.revision, "--revision"),
         *_exactly_one(args.node, "--node"),
         *_exactly_one(args.acceptance_criteria, "--acceptance-criteria"),
         *_exactly_one(args.authority_ceiling, "--authority-ceiling"),
@@ -324,10 +356,10 @@ def main(argv: list[str] | None = None) -> int:
             revision, verification = None, None
             if args.bundle is not None:
                 verification = strategic_views.verified_revision(
-                    args.bundle, strategic_views.load_mode()
+                    args.bundle[0], strategic_views.load_mode()
                 )
             else:
-                revision = json.loads(args.revision.read_text(encoding="utf-8"))
+                revision = json.loads(args.revision[0].read_text(encoding="utf-8"))
             handoff = build_handoff(
                 revision,
                 args.node[0],

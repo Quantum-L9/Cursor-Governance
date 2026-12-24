@@ -1,7 +1,8 @@
 """Scoped downstream handoff from one Plan node (FP-1 S5a; admission evidence SPA-01 PR-4).
 
-A handoff is cut only from a revision whose admission was verified in-process. Tests build the
-verifier's result ``(status, revision, admission)``; the CLI cannot read one from a file.
+A handoff is cut only from a revision whose admission was verified in-process. Tests mint the
+verifier's result through the module's private constructor, imported explicitly below; no CLI
+argument and no file can.
 """
 
 from __future__ import annotations
@@ -19,6 +20,7 @@ sys.path.insert(0, str(REPO / "ops" / "autonomy"))
 
 import strategic_handoff  # noqa: E402
 import strategic_views  # noqa: E402
+from strategic_views import _mint  # noqa: E402  (test-only: the verifier's private constructor)
 
 D = "sha256:" + "2" * 64
 CEILING = "Edit ops/autonomy/strategic_plan.py and its tests only; no merge, no Memory write."
@@ -68,11 +70,15 @@ def revision() -> dict[str, Any]:
 
 
 def build(**overrides: Any) -> dict[str, Any]:
+    """``_assemble_handoff`` on a minted, VERIFIED result for *revision* (digest bound)."""
+    graph = overrides.pop("revision", None) or revision()
     args: dict[str, Any] = {
-        "revision": revision(),
+        "verification": verified(bind(graph)),
         "node_ref": "n:commit",
         "acceptance_criteria": CRITERIA,
         "authority_ceiling": CEILING,
+        "graph": BOUND["graph"],
+        "candidate": BOUND["candidate"],
     }
     args.update(overrides)
     return strategic_handoff._assemble_handoff(**args)
@@ -83,10 +89,13 @@ def test_handoff_carries_exactly_the_bounded_fields() -> None:
     assert set(handoff) == {
         "schema",
         "goal",
+        "advances_toward",
         "scope",
         "acceptance_criteria",
         "authority_ceiling",
         "causal_context",
+        "dependency_closure",
+        "admission_evidence",
         "source",
         "authority_effect",
         "claim",
@@ -141,6 +150,31 @@ def test_authority_ceiling_must_be_supplied(ceiling: Any) -> None:
 def test_unknown_node_is_refused() -> None:
     with pytest.raises(strategic_handoff.HandoffRefused, match="NODE_NOT_FOUND"):
         build(node_ref="n:missing")
+
+
+def test_the_assembler_refuses_a_bare_revision_or_a_caller_built_result() -> None:
+    # Review r2 finding 4: _assemble_handoff was importable and took any revision.
+    graph = bind(revision())
+    admission = verified().admission
+    forgeries: list[Any] = [
+        graph,
+        ("VERIFIED", graph, admission),
+        ["VERIFIED", graph, admission],
+        {"status": "VERIFIED", "revision": graph, "admission": admission},
+        strategic_views._Verification("VERIFIED", graph, admission),
+        copy.deepcopy(verified(graph)),
+        None,
+    ]
+    for forged in forgeries:
+        with pytest.raises(strategic_handoff.HandoffRefused) as refused:
+            build(verification=forged)
+        reasons = refused.value.reasons
+        assert reasons[0] == strategic_handoff.REVISION_ADMISSION_UNVERIFIABLE
+        assert reasons[1].startswith("VERIFIER_RESULT_NOT_MINTED")
+        assert len(reasons) == 2
+        with pytest.raises(strategic_handoff.HandoffRefused) as refused:
+            cut(forged) if forged is not None else build(verification=None)
+        assert refused.value.reasons[1].startswith("VERIFIER_RESULT_NOT_MINTED")
 
 
 def test_invalid_revision_or_candidate_is_refused() -> None:
@@ -315,8 +349,8 @@ def deep_revision() -> dict[str, Any]:
     return bind(doc)
 
 
-def verified(graph: dict[str, Any] | None = None, **admission: Any) -> tuple[Any, Any, Any]:
-    """What the in-process verifier returns for an admitted head: (status, revision, admission)."""
+def verified(graph: dict[str, Any] | None = None, **admission: Any) -> Any:
+    """What the in-process verifier returns for an admitted head, minted as it would mint it."""
     block = {
         "status": "VERIFIED",
         "manifest_record_id": "mem:manifest-1",
@@ -324,7 +358,7 @@ def verified(graph: dict[str, Any] | None = None, **admission: Any) -> tuple[Any
         "graph_digest_binding": "VERIFIED",
     }
     block.update(admission)
-    return ("VERIFIED", graph if graph is not None else deep_revision(), block)
+    return _mint("VERIFIED", graph if graph is not None else deep_revision(), block)
 
 
 def cut(result: Any = None, **overrides: Any) -> dict[str, Any]:
@@ -391,12 +425,13 @@ def test_the_handoff_is_one_node_never_the_graph() -> None:
 )
 def test_every_verifier_status_but_verified_refuses_and_is_carried_verbatim(status: str) -> None:
     # Even with a well-formed revision and a VERIFIED-looking admission beside it.
-    reasons = refusal((status, deep_revision(), {"status": "VERIFIED", "manifest_record_id": "m"}))
+    stated = {"status": "VERIFIED", "manifest_record_id": "m"}
+    reasons = refusal(_mint(status, deep_revision(), stated))
     assert reasons[0] == strategic_handoff.REVISION_ADMISSION_UNVERIFIABLE
     assert reasons[1].startswith(f"{status}: ")
     assert len(reasons) == 2
     # With no revision back from the verifier, only the issuer's inputs are judged beside it.
-    reasons = refusal((status, None, None), acceptance_criteria=[])
+    reasons = refusal(_mint(status, None, None), acceptance_criteria=[])
     assert [r.split(":", 1)[0] for r in reasons[1:]] == [status, "ACCEPTANCE_CRITERIA_MISSING"]
 
 
@@ -406,7 +441,7 @@ def test_every_verifier_status_but_verified_refuses_and_is_carried_verbatim(stat
 )
 def test_a_verified_status_without_a_verified_admission_refuses(admission: Any) -> None:
     # RECORDED is a citation, not a verification: no flag accepts it.
-    reasons = refusal(("VERIFIED", deep_revision(), admission))
+    reasons = refusal(_mint("VERIFIED", deep_revision(), admission))
     assert reasons[0] == strategic_handoff.REVISION_ADMISSION_UNVERIFIABLE
     assert reasons[1].startswith("ADMISSION_UNVERIFIED")
     assert len(reasons) == 2
@@ -464,7 +499,7 @@ def test_a_second_revision_or_a_malformed_verifier_result_is_refused() -> None:
     for malformed in ({"status": "VERIFIED"}, ("VERIFIED",), ["VERIFIED", deep_revision(), {}], 7):
         reasons = refusal(malformed)
         assert reasons[0] == strategic_handoff.REVISION_ADMISSION_UNVERIFIABLE
-        assert reasons[1].startswith("VERIFIER_RESULT_INVALID")
+        assert reasons[1].startswith("VERIFIER_RESULT_NOT_MINTED")
 
 
 def test_with_admission_shown_only_the_structural_reasons_are_named() -> None:
@@ -557,8 +592,13 @@ def test_cli_has_no_flag_that_accepts_a_stated_admission(
     for flags in (("--accept-recorded-admission",), ("--retrieval", "x.json")):
         with pytest.raises(SystemExit) as stopped:
             strategic_handoff.main(_cli(tmp_path, "--node", "n:commit", *flags))
-        assert stopped.value.code == 2
+        assert stopped.value.code == 64
         capsys.readouterr()
+    for abbreviated in (("--nod", "n:goal"), ("--authority-ceil", "everything")):
+        with pytest.raises(SystemExit) as stopped:
+            strategic_handoff.main(_cli(tmp_path, "--node", "n:commit", *abbreviated))
+        assert stopped.value.code == 64
+        assert "usage:" in capsys.readouterr().err
 
 
 def test_cli_assembles_only_from_an_in_process_verification(
@@ -603,3 +643,10 @@ def test_cli_refuses_node_given_more_than_once(
     assert json.loads(capsys.readouterr().out)["reasons"] == [
         "ARGUMENT_REPEATED: --authority-ceiling was given 2 times; give it once"
     ]
+    for flag in ("--bundle", "--revision"):
+        argv = _cli(tmp_path, "--node", "n:commit", source=flag)
+        argv += [flag, argv[2]]
+        assert strategic_handoff.main(argv) == 1
+        assert json.loads(capsys.readouterr().out)["reasons"] == [
+            f"ARGUMENT_REPEATED: {flag} was given 2 times; give it once"
+        ]

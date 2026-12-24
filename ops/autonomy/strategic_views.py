@@ -15,10 +15,11 @@ output (everything is sorted; no clock is read).
    is on this branch's base. It is not, so today it returns ``ADMISSION_VERIFIER_UNAVAILABLE``
    and the CLI refuses with a non-zero exit. A retrieval document, a bare revision or a revision
    candidate written to a file is never accepted as admission evidence. ``render`` takes the
-   verifier's result (status, revision, admission) as arguments so the derivations stay
-   testable; the CLI cannot supply them from a file. Every status but ``VERIFIED`` is its own
-   refusal, carried verbatim: ``PROVEN_ABSENT`` says there is no authoritative Plan, never an
-   empty-looking one.
+   verifier's result as a private type that only ``_verified_revision`` mints; a caller-built
+   status, revision and admission are refused (``VERIFIER_RESULT_NOT_MINTED``), and the
+   ``in_process`` stamps are written only from that type. Every status but ``VERIFIED`` is its
+   own refusal, carried verbatim: ``PROVEN_ABSENT`` says there is no authoritative Plan, never
+   an empty-looking one.
 2. *Evidence.* Only evidence fetched in-process from its authoritative publisher may carry a
    ranking ``rung``. Everything that arrives through ``--evidence FILE`` is a ``source_claim``:
    it is shown, with its source kind and locator beside every evidence ref, and it never changes
@@ -26,9 +27,12 @@ output (everything is sorted; no clock is read).
    ``executive_focus`` candidate and never seeds a closure. With only file evidence every
    readiness is ``UNKNOWN``. ``render`` takes fetched items as ``proofs``; no fetcher exists
    here and the CLI passes none (a later ``--live`` will call the reconcile slice's fetch).
-   A State snapshot file (``--state``) is treated the same way: cited by locator as stated,
-   moving nothing. Absent evidence is not negative evidence: an empty bundle or an unavailable
-   source leaves a dependency ``UNKNOWN`` and never blocks a node.
+   A State snapshot file (``--state``) and a previous views document (``--previous``) are
+   treated the same way: shown as stated, moving nothing. In particular what a previous
+   document says was fetched before never makes a trigger, a closure seed or a focus item;
+   changed evidence is what this run fetched that the revision does not cite. Absent evidence
+   is not negative evidence: an empty bundle or an unavailable source leaves a dependency
+   ``UNKNOWN`` and never blocks a node.
 
 The graph digest is verified over the content here: the views render only when the bound
 projection declares the coverage rule for ``graph_digest`` and the digest recomputes. Where the
@@ -59,6 +63,9 @@ field):
   Ordinal, tied to this revision, never a number. File evidence is listed as ``source_claim``.
 - ``parallel_lanes``: connected components of the dependency relation among targets that are
   neither superseded nor blocked; lanes joined by ``conflicts_with`` are alternatives.
+  "Startable" means only that no dependency among the Plan's relations is undecided. It is not
+  a priority, a schedule or a recommendation to start, and a target that fetched evidence
+  already proves a rung for is listed as already evidenced instead.
 - ``portfolio_continuity``: active, waiting, blocked and superseded nodes, the State scopes cited
   by locator (a withdrawn scope is rendered as withdrawn), and what carried over, appeared or
   disappeared since ``--previous``.
@@ -81,8 +88,10 @@ revision it bound, its decision question, assumptions, candidate paths and dispo
 evaluations, material Unknowns, recommendation outcome and the later outcome-evidence records
 that reference it. A reference is matched exactly, never by text, and a record never matches
 itself; with none the outcome is ``UNKNOWN``. An invalid or unvalidatable record is kept and
-marked, never dropped. It is a listing of what a bundle file holds: it verifies no admission,
-is not a second reasoning engine and mutates nothing.
+marked, never dropped. It is a listing of what a bundle file holds
+(``provenance: AS_STATED_BY_BUNDLE_DOCUMENT``): it verifies no record and no admission, repeats
+the file's own words only under ``*_as_stated`` fields and ``as_stated`` objects, is not a
+second reasoning engine and mutates nothing.
 
 Every malformed input is a ``REFUSED`` envelope with a named reason, never a traceback. Every
 document printed here carries ``authority_effect: "none"``.
@@ -90,8 +99,13 @@ document printed here carries ``authority_effect: "none"``.
 Usage: strategic_views.py render --bundle MEMORY_READ.json [--evidence EVIDENCE.json]
            [--state STATE_SNAPSHOT.json] [--previous PREVIOUS_VIEWS.json] [--view NAME ...]
        strategic_views.py episodes --bundle MEMORY_READ.json
-Exit codes: 0 rendered (admission VERIFIED in-process only) or episodes listed, 1 refused,
-2 a bound projection is unreadable.
+An option given twice is refused (``ARGUMENT_REPEATED``) and options cannot be abbreviated.
+
+Exit codes:
+  0   render: rendered, admission VERIFIED in-process only. episodes: listed.
+  1   refused: a REFUSED envelope names every reason.
+  2   a bound projection is unreadable (status UNRESOLVED).
+  64  usage error (unknown, missing or abbreviated option); argparse prints usage to stderr.
 """
 
 from __future__ import annotations
@@ -103,7 +117,7 @@ import sys
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, NoReturn
 
 try:
     import yaml
@@ -179,6 +193,11 @@ GRAPH_DIGEST_RULE = (
 #: The provenance an evidence item carries when this process fetched it from its publisher.
 FETCHED = "fetched_in_process"
 CALLER_FILE = "caller_supplied_file"
+AS_STATED_BY_PREVIOUS = "AS_STATED_BY_PREVIOUS_DOCUMENT"
+AS_STATED_BY_STATE = "AS_STATED_BY_STATE_DOCUMENT"
+AS_STATED_BY_BUNDLE = "AS_STATED_BY_BUNDLE_DOCUMENT"
+#: argparse usage errors (EX_USAGE), so exit 2 means only an unreadable bound projection.
+USAGE_EXIT = 64
 
 PLAN_MODEL = "strategic_plan_model"
 CLOSURE_SCHEMA = "affected_strategic_closure_schema"
@@ -216,10 +235,25 @@ def semantic_digest(value: Any) -> str:
     return "sha256:" + hashlib.sha256(canonical_json(value).encode("utf-8")).hexdigest()
 
 
-def _digest_or_none(value: Any) -> str | None:
-    """The digest of a supplied document, or None when it is not canonical JSON."""
+def _order_free(value: Any) -> Any:
+    """*value* with every list sorted, so a digest of it ignores the order a file used."""
+    if isinstance(value, dict):
+        return {key: _order_free(inner) for key, inner in value.items()}
+    if isinstance(value, list):
+        return sorted(
+            (_order_free(inner) for inner in value),
+            key=lambda inner: json.dumps(inner, sort_keys=True),
+        )
+    return value
+
+
+def _digest_or_none(value: Any, *, order_free: bool = False) -> str | None:
+    """The digest of a supplied document, or None when it is not canonical JSON.
+
+    With *order_free* the digest identifies the content whatever order its lists came in.
+    """
     try:
-        return semantic_digest(value)
+        return semantic_digest(_order_free(value) if order_free else value)
     except (TypeError, ValueError, RecursionError):
         return None
 
@@ -309,22 +343,63 @@ def _texts(value: Any) -> bool:
 # --------------------------------------------------------------------------- admission
 
 
-def _verified_revision(bundle_path: Path, mode_contract: dict[str, Any]) -> tuple[str, Any, Any]:
-    """``(status, revision, admission)`` for the Plan head of one Memory read bundle.
+_SEAL = object()
+
+
+@dataclass(frozen=True)
+class _Verification:
+    """The verifier's result: ``status``, ``revision`` and ``admission``.
+
+    Only :func:`_mint` builds one, and only :func:`_verified_revision` calls it. ``render``,
+    ``require_verified`` and the handoff refuse anything else (``VERIFIER_RESULT_NOT_MINTED``),
+    so a caller-built triple, a dict or a look-alike never reaches a derivation and never gets
+    the ``in_process`` stamps. No CLI argument and no input file can produce one.
+    """
+
+    status: Any
+    revision: Any
+    admission: Any
+    seal: Any = None
+
+
+def _mint(status: Any, revision: Any, admission: Any) -> _Verification:
+    """The module-private constructor of a verifier result. Tests import it by this name."""
+    return _Verification(status, revision, admission, _SEAL)
+
+
+def _minted(result: Any) -> bool:
+    return type(result) is _Verification and result.seal is _SEAL
+
+
+def claimed_revision(result: Any) -> Any:
+    """The revision a verifier result carries, whatever its status; None for anything else.
+
+    For naming structural reasons beside a refusal only. It is never evidence of admission.
+    """
+    return result.revision if _minted(result) else None
+
+
+def _verified_revision(bundle_path: Path, mode_contract: dict[str, Any]) -> _Verification:
+    """The verifier's result for the Plan head of one Memory read bundle.
 
     The one seam through which a revision and its admission reach the views and the handoff.
     The verifier (``strategic_plan.retrieve_verify``) is not on this branch's base, and nothing
     else may stand in for it, so today the answer is always ``ADMISSION_VERIFIER_UNAVAILABLE``
     with no revision: neither *bundle_path* nor *mode_contract* is trusted for anything.
 
-    Next round this reads the bundle, takes the retrieval key from *mode_contract*
-    (``plan_access.retrieval_key``), calls ``strategic_plan.retrieve_verify`` in-process and
-    returns its status with the reassembled revision and an admission object
-    ``{status, manifest_record_id, lineage, graph_digest_binding}`` built from its result.
-    The statuses are :data:`VERIFIER_STATUSES`; only ``VERIFIED`` renders.
+    Contract for the change that opens this seam. It reads the bundle, takes the retrieval key
+    from *mode_contract* (``plan_access.retrieval_key``) and calls
+    ``strategic_plan.retrieve_verify`` in this process. The operator events and the local
+    instruction that function checks an admission against come only from the host transcript
+    reader ``strategic_plan`` itself uses (as its own ``retrieve-verify`` command does), never
+    from a file, a CLI argument, the bundle or an environment variable: an admission that a
+    caller wrote must not verify. It returns that function's status with the reassembled
+    revision and an admission object ``{status, manifest_record_id, lineage,
+    graph_digest_binding}`` built from its result. The statuses are
+    :data:`VERIFIER_STATUSES`; only ``VERIFIED`` renders.
     """
     del bundle_path, mode_contract
-    return ADMISSION_VERIFIER_UNAVAILABLE, None, None
+    return _mint(ADMISSION_VERIFIER_UNAVAILABLE, None, None)
 
 
 #: The name other modules call (strategic_handoff.py).
@@ -376,14 +451,23 @@ def graph_digest_binding(revision: dict[str, Any], graph_schema: dict[str, Any])
 
 
 def require_verified(
-    status: Any, revision: Any, admission: Any, schemas: dict[str, dict[str, Any]]
+    result: Any, schemas: dict[str, dict[str, Any]]
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     """The revision and a checked admission summary of a VERIFIED verifier result.
 
-    Raises ViewsRefused for every other status (the status is the reason, verbatim), for an
-    admission object that is not VERIFIED or is malformed, for a revision that is not
-    ``STRUCTURE_VALID`` and for a graph digest that is unbound or does not recompute.
+    *result* must be what ``_verified_revision`` returned in this process. Raises ViewsRefused
+    for anything else (``VERIFIER_RESULT_NOT_MINTED``), for every status but VERIFIED (the
+    status is the reason, verbatim), for an admission object that is not VERIFIED or is
+    malformed, for a revision that is not ``STRUCTURE_VALID`` and for a graph digest that is
+    unbound or does not recompute.
     """
+    if not _minted(result):
+        raise ViewsRefused(
+            "VERIFIER_RESULT_NOT_MINTED: a revision and its admission are accepted only as the "
+            "result _verified_revision returned in this process; a caller-built status, "
+            "revision and admission prove nothing"
+        )
+    status, revision, admission = result.status, result.revision, result.admission
     if status != VERIFIED:
         if isinstance(status, str) and status in VERIFIER_STATUSES:
             raise ViewsRefused(f"{status}: {_STATUS_MEANING[status]}")
@@ -708,6 +792,8 @@ def _check_state(doc: Any) -> dict[str, Any]:
                 item["state_ref_before"] or "",
                 item["state_ref_now"] or "",
                 item["change"],
+                item.get("outcome", ""),
+                item.get("before_resolution", ""),
             ),
         ),
         "absent": absent,
@@ -1029,7 +1115,14 @@ def _executive_focus(
     for ref in targets:
         if ref in seeds:
             sources = [t["evidence"] for t in triggers if ref in t["subject_refs"]]
-            candidates.append(("changed_evidence", ref, "its fetched evidence changed", sources))
+            candidates.append(
+                (
+                    "changed_evidence",
+                    ref,
+                    "fetched evidence about it is not cited by this revision",
+                    sources,
+                )
+            )
     order = ("commitment", "unblocking_prerequisite", "changed_evidence")
     ranked: list[tuple[str, str, str, list[dict[str, str]]]] = []
     for rule_class in order:
@@ -1044,9 +1137,11 @@ def _executive_focus(
         "rule": (
             "At most three items, ordered by structural class only: strategic commitments, "
             "then targets that other nodes depend on with no undecided dependency of their own "
-            "that no fetched evidence satisfies, then targets whose fetched evidence changed. "
-            "No number ranks them; inside a class the order is by ref and is reported as a tie. "
-            "The class order is this tool's own; evidence read from a file creates no item."
+            "that no fetched evidence satisfies, then targets with fetched evidence this "
+            "revision does not cite. No number ranks them; inside a class the order is by ref "
+            "and is reported as a tie. The class order is this tool's own. Nothing read from a "
+            "file creates an item: not an evidence file, a State snapshot or a previous views "
+            "document."
         ),
         "protected_frontier_source": (
             "strategic_commitment nodes; the admitted Plan graph schema carries no separate "
@@ -1233,14 +1328,28 @@ def _evidence_and_readiness(
             unknowns.add(view, ref, f"cited evidence {missing} is not in the supplied evidence")
         return found
 
-    every = (*evidence.proofs, *evidence.claims)
+    marked = [
+        *((FETCHED, item) for item in evidence.proofs),
+        *((CALLER_FILE, item) for item in evidence.claims),
+    ]
+
+    def named_by(ref: str) -> list[str]:
+        """Which kind of evidence names *ref*: fetched in-process, a caller file, or both."""
+        return sorted(
+            {
+                provenance
+                for provenance, item in marked
+                if evidence.linked(plan, ref, (item,)) or ref in item["subject_refs"]
+            }
+        )
+
     targets = [entry(ref) for ref in plan.by_role("target")]
     others = [
-        entry(ref)
+        {**entry(ref), "listed_because_named_by": named_by(ref)}
         for ref in sorted(plan.nodes)
-        if plan.roles[ref] != "target" and evidence.linked(plan, ref, every)
+        if plan.roles[ref] != "target" and named_by(ref)
     ]
-    subjects = {ref for item in every for ref in item["subject_refs"]}
+    subjects = {ref for _, item in marked for ref in item["subject_refs"]}
     return {
         **plan.cites(),
         "rule": (
@@ -1248,21 +1357,23 @@ def _evidence_and_readiness(
             "with each evidence ref's source kind and locator. Ordinal and tied to this "
             "revision; never a percentage or a number. Hypothesized evidence proves no rung; "
             "contradicting evidence is listed beside it. What a supplied file states is listed "
-            "under source_claim and changes no readiness."
+            "under source_claim and changes no readiness. Every list that mixes the two marks "
+            "each entry fetched_in_process or caller_supplied_file."
         ),
         "ladder": list(RUNGS),
         "ranking_evidence": "fetched_in_process" if evidence.proofs else "none",
         "targets": targets,
         "other_nodes": others,
-        "evidence_about_no_plan_node": sorted(
-            {
-                item["ref"]: _cite(item)
-                for item in every
-                if not any(ref in plan.nodes for ref in item["subject_refs"])
-            }.values(),
-            key=lambda found: found["ref"],
-        ),
-        "external_subject_refs": sorted(ref for ref in subjects if ref not in plan.nodes),
+        "evidence_about_no_plan_node": [
+            {**_cite(item), "provenance": provenance}
+            for provenance, item in sorted(marked, key=lambda pair: (pair[1]["ref"], pair[0]))
+            if not any(ref in plan.nodes for ref in item["subject_refs"])
+        ],
+        "external_subject_refs": [
+            {"ref": ref, "named_by": named_by(ref)}
+            for ref in sorted(subjects)
+            if ref not in plan.nodes
+        ],
         "unavailable_sources": list(evidence.unavailable),
     }
 
@@ -1323,8 +1434,9 @@ def _parallel_lanes(plan: _Plan, evidence: _Evidence, unknowns: _Unknowns) -> di
         "shared workers, runtimes, approvals and operator attention are not Plan graph content; "
         "lane independence here is dependency and conflict independence only",
     )
+    rung = {ref: _readiness(plan, evidence, ref)["readiness"] for ref in members}
     startable = {
-        lane: sorted(ref for ref in found if status[ref] == "eligible")
+        lane: sorted(ref for ref in found if status[ref] == "eligible" and rung[ref] == UNKNOWN)
         for lane, found in lanes.items()
     }
     return {
@@ -1332,16 +1444,26 @@ def _parallel_lanes(plan: _Plan, evidence: _Evidence, unknowns: _Unknowns) -> di
         "rule": (
             "Targets that are neither superseded nor blocked, grouped into connected components "
             "of the dependency relation (depends_on, and enables read from target to source, "
-            "followed through any node). A lane's startable targets are those with no undecided "
-            "dependency; the others wait inside it. Two lanes joined by conflicts_with are "
-            "alternatives, never parallel work; the Plan does not say which."
+            "followed through any node). Startable means only that no dependency among the "
+            "Plan's relations is undecided: it is not a priority, a schedule or a "
+            "recommendation to start. A target for which fetched evidence already proves a "
+            "rung is listed under already_evidenced_targets with that rung, never as "
+            "startable; the others wait inside the lane. Two lanes joined by conflicts_with "
+            "are alternatives, never parallel work; the Plan does not say which."
         ),
         "lanes": [
             {
                 "lane": lane,
                 "targets": sorted(found),
                 "startable_targets": startable[lane],
-                "waiting_targets": sorted(ref for ref in found if status[ref] == "waiting"),
+                "waiting_targets": sorted(
+                    ref for ref in found if status[ref] == "waiting" and rung[ref] == UNKNOWN
+                ),
+                "already_evidenced_targets": [
+                    {"ref": ref, "readiness": rung[ref], "status": status[ref]}
+                    for ref in sorted(found)
+                    if rung[ref] != UNKNOWN
+                ],
                 "goals": sorted(
                     {
                         rel["target_ref"]
@@ -1362,7 +1484,7 @@ def _parallel_lanes(plan: _Plan, evidence: _Evidence, unknowns: _Unknowns) -> di
             }
             for lane, found in sorted(lanes.items())
         ],
-        "parallel_now": [
+        "no_undecided_dependency": [
             lane for lane in sorted(lanes) if lane not in conflicted and startable[lane]
         ],
         "alternatives": alternatives,
@@ -1463,6 +1585,7 @@ def _portfolio_continuity(
         before_state = set(previous["basis"].get("state_refs", []))
         now_state = set(_state_refs(state))
         since = {
+            "previous_basis": AS_STATED_BY_PREVIOUS,
             "previous_revision_ref": previous["revision_ref"],
             "nodes": {
                 "carried_over": sorted(before & nodes),
@@ -1490,7 +1613,8 @@ def _portfolio_continuity(
             "Targets and commitments by dependency status, supersession from the graph, State "
             "scopes cited by locator as a supplied snapshot file states them (payloads are "
             "never copied, and a file moves no Plan node), and the difference from the "
-            "previous views document when one is supplied."
+            "previous views document when one is supplied. That document is a file too: the "
+            "difference is shown as stated by it and moves nothing."
         ),
         "revision": {
             "revision_ref": plan.doc["revision_ref"],
@@ -1535,12 +1659,12 @@ def _strategic_change_impact(
             "no evidence was fetched in-process: changed evidence is UNKNOWN. A supplied file "
             "is a source_claim and seeds no closure",
         )
-    if previous is None:
+    else:
         unknowns.add(
             view,
-            "previous",
-            "no previous views supplied: evidence the revision already cites cannot be "
-            "compared with an earlier reading",
+            "earlier_reading",
+            "a fetched item the revision already cites is not listed as changed: no trusted "
+            "earlier reading exists to compare it with (a previous views document is a file)",
         )
     seeds = {ref for item in triggers for ref in item["subject_refs"] if ref in plan.nodes}
     unresolved = sorted(
@@ -1560,9 +1684,10 @@ def _strategic_change_impact(
             "consumer-local traversal is UNVERIFIED against whatever it now declares",
         )
     state_changes: list[dict[str, Any]] = []
-    state_basis = UNKNOWN
+    state_basis = stated_basis = UNKNOWN
     if state is not None and state["status"] != STATE_UNAVAILABLE:
-        state_basis = state["changed_since_basis"]
+        state_basis = AS_STATED_BY_STATE
+        stated_basis = state["changed_since_basis"]
         digests = {s["state_ref"]: s["digest"] for s in state["scopes"] if s["state_ref"]}
         for change in state["changes"]:
             refs = {change["state_ref_before"], change["state_ref_now"]} - {None}
@@ -1581,14 +1706,26 @@ def _strategic_change_impact(
                     ),
                 }
             )
-        if state_basis != "SINCE":
+        if stated_basis != "SINCE":
             unknowns.add(
                 view,
                 "state",
-                f"the State snapshot's changed-since basis is {state_basis}: no earlier "
-                "snapshot was compared, so no State change is known",
+                f"the State snapshot states its changed-since basis as {stated_basis}: no "
+                "earlier snapshot was compared, so no State change is known",
             )
-    before = previous["basis"].get("evidence_items", []) if previous is not None else None
+    stated: list[dict[str, Any]] = [
+        {**row, "seeds_closure": False, "about": "file_evidence", "stated_by": CALLER_FILE}
+        for row in _changes(plan, evidence.claims, None)
+    ]
+    if previous is not None:
+        for about, items, key in (
+            ("fetched_evidence", evidence.proofs, "proof_items"),
+            ("file_evidence", evidence.claims, "evidence_items"),
+        ):
+            stated += [
+                {**row, "seeds_closure": False, "about": about, "stated_by": AS_STATED_BY_PREVIOUS}
+                for row in _changes(plan, items, previous["basis"].get(key, []))
+            ]
     hit = set(affected)
     return {
         **plan.cites(),
@@ -1597,16 +1734,13 @@ def _strategic_change_impact(
             "closure adds every node whose justification may depend on a seed: the source of a "
             "depends_on or advances relation into it, and the target of an enables relation "
             "from it or under it. A reconsideration frontier only: it decides nothing and "
-            "marks nothing stale. Evidence and State read from a file are listed under "
-            "source_claim and state_changes and seed nothing."
+            "marks nothing stale. Changed means fetched in this run and not cited by the "
+            "revision. Evidence and State read from a file are listed under source_claim and "
+            "state_changes and seed nothing; so is every comparison with a previous views "
+            "document, which is a file and is shown only as stated by it."
         ),
-        "trigger_basis": (
-            "none"
-            if not evidence.proofs
-            else "previous_views"
-            if previous is not None
-            else "revision_evidence_refs"
-        ),
+        "trigger_basis": "revision_evidence_refs" if evidence.proofs else "none",
+        "previous_basis": AS_STATED_BY_PREVIOUS if previous is not None else None,
         "trigger_sources": triggers,
         "seed_refs": sorted(seeds),
         "affected_plan_refs": affected,
@@ -1623,11 +1757,10 @@ def _strategic_change_impact(
             }
         ),
         "unresolved_refs": unresolved,
-        "source_claim": [
-            {**item, "seeds_closure": False} for item in _changes(plan, evidence.claims, before)
-        ],
+        "source_claim": stated,
         "state_changes": state_changes,
         "state_changes_basis": state_basis,
+        "changed_since_basis_as_stated": stated_basis,
         "closure": {
             "plan_ref": plan.doc["plan_ref"],
             "plan_revision_ref": plan.doc["revision_ref"],
@@ -1644,9 +1777,7 @@ def _strategic_change_impact(
 
 
 def render(
-    status: Any,
-    revision: Any,
-    admission: Any,
+    result: Any,
     *,
     evidence: Any = None,
     proofs: Any = None,
@@ -1658,10 +1789,11 @@ def render(
 ) -> dict[str, Any]:
     """The views document for one verifier result. Pure: reads its arguments, writes nothing.
 
-    *status*, *revision* and *admission* are what ``_verified_revision`` returned in this
-    process; nothing here reads them from a file. *evidence* is a caller-supplied bundle file
-    (claims only). *proofs* are evidence items this process fetched from their publisher, the
-    only ranking evidence; no caller of this module supplies them yet.
+    *result* is what ``_verified_revision`` returned in this process (a caller-built status,
+    revision and admission are refused). *evidence*, *state* and *previous* are caller-supplied
+    files: claims that rank nothing, seed nothing and move nothing. *proofs* are evidence items
+    this process fetched from their publisher, the only ranking evidence; no caller of this
+    module supplies them yet.
 
     Raises ViewsRefused with every reason, or strategic_plan.ProjectionUnreadable.
     """
@@ -1685,7 +1817,7 @@ def render(
             reasons.extend(exc.reasons)
             return None
 
-    verified = attempt(require_verified, status, revision, admission, schemas)
+    verified = attempt(require_verified, result, schemas)
     kinds = attempt(_vocabulary, schemas["graph"])
     checked = attempt(_check_evidence, evidence) if evidence is not None else ([], [])
     fetched = attempt(_check_proofs, proofs) if proofs is not None else []
@@ -1711,8 +1843,9 @@ def render(
         unavailable=tuple(checked[1]),
     )
     unknowns = _Unknowns()
-    earlier = previous["basis"].get("proof_items", []) if previous is not None else None
-    triggers = _changes(plan, found.proofs, earlier)
+    # Triggers come from this run's fetched evidence against the revision alone. A previous
+    # views document is a file: what it says was fetched before never makes or removes one.
+    triggers = _changes(plan, found.proofs, None)
     seeds = {ref for item in triggers for ref in item["subject_refs"] if ref in plan.nodes}
     focus = _executive_focus(plan, found, seeds, triggers)
     focus_refs = [item["ref"] for item in focus["items"]]
@@ -1738,7 +1871,7 @@ def render(
         "manifest_record_id": admitted["manifest_record_id"],
         "evidence": "present" if found.supplied else "absent",
         "evidence_provenance": CALLER_FILE if found.supplied else None,
-        "evidence_digest": _digest_or_none(evidence) if found.supplied else None,
+        "evidence_digest": _digest_or_none(evidence, order_free=True) if found.supplied else None,
         "evidence_items": [_stored(item) for item in found.claims],
         "ranking_evidence": "present" if found.proofs else "absent",
         "proof_items": [_stored(item) for item in found.proofs],
@@ -1750,7 +1883,7 @@ def render(
             else "present"
         ),
         "state_provenance": CALLER_FILE if snapshot is not None else None,
-        "state_digest": _digest_or_none(state) if snapshot is not None else None,
+        "state_digest": (_digest_or_none(state, order_free=True) if snapshot is not None else None),
         "state_refs": _state_refs(snapshot),
         "node_refs": sorted(plan.nodes),
     }
@@ -1796,7 +1929,12 @@ def _refreshed_from(
     changed = sorted(key for key in now if now[key] != before[key])
     if not changed:
         return None
-    return {"previous": before, "current": now, "changed": changed}
+    return {
+        "previous": before,
+        "previous_basis": AS_STATED_BY_PREVIOUS,
+        "current": now,
+        "changed": changed,
+    }
 
 
 # --------------------------------------------------------------------------- episodes
@@ -1870,9 +2008,9 @@ def _check_records(records: Any) -> list[dict[str, Any]]:
         references = record.get("references")
         if references is not None and not _texts(references):
             findings.append(f"{where}.references: must be a list of strings")
-        created = record.get("created_at")
-        if created is not None and not isinstance(created, str):
-            findings.append(f"{where}.created_at: must be a string or null")
+        for field in ("created_at", "status", "original_digest"):
+            if record.get(field) is not None and not isinstance(record[field], str):
+                findings.append(f"{where}.{field}: must be a string or null")
     if findings:
         raise ViewsRefused(f"{label}: " + "; ".join(findings))
     return records
@@ -1960,10 +2098,12 @@ def episodes(
                     {
                         "record_id": found["record_id"],
                         "matched_by": by,
-                        "evidence_ref": item.get("ref"),
-                        "rung": item.get("rung", UNKNOWN),
-                        "claim_status": item.get("claim_status", UNKNOWN),
-                        "statement": item.get("statement"),
+                        "as_stated": {
+                            "evidence_ref": item.get("ref"),
+                            "rung": item.get("rung", UNKNOWN),
+                            "claim_status": item.get("claim_status", UNKNOWN),
+                            "statement": item.get("statement"),
+                        },
                     }
                 )
         if verdict != "VALID":
@@ -1978,35 +2118,38 @@ def episodes(
                 "episode_ref": ref,
                 "record": {
                     "record_id": record_id,
-                    "original_digest": record.get("original_digest"),
-                    "created_at": record.get("created_at"),
-                    "status": record.get("status"),
+                    "original_digest_as_stated": record.get("original_digest"),
+                    "created_at_as_stated": record.get("created_at"),
+                    "status_as_stated": record.get("status"),
                 },
                 "validation": verdict,
                 "findings": findings,
-                "plan": {
-                    "plan_ref": doc.get("plan_ref"),
-                    "plan_revision_ref": doc.get("plan_revision_ref"),
-                    "plan_graph_digest": doc.get("plan_graph_digest"),
-                },
-                "episode_digest": doc.get("episode_digest"),
                 "episode_digest_binding": "UNVERIFIED",
-                "decision_question": workspace.get("decision_question"),
-                "assumptions": _listed(
-                    workspace.get("assumptions"), ("ref", "statement", "status")
-                ),
-                "candidate_paths": _listed(
-                    workspace.get("candidate_paths"), ("ref", "statement", "disposition")
-                ),
-                "evaluations": _listed(
-                    workspace.get("evaluations"), ("ref", "subject_ref", "result")
-                ),
-                "material_unknowns": workspace.get("material_unknowns"),
-                "recommendation": {
-                    "outcome": recommendation.get("outcome"),
-                    "candidate_path_ref": recommendation.get("candidate_path_ref"),
+                # Everything below is the record's own content, repeated and not judged.
+                "as_stated": {
+                    "plan": {
+                        "plan_ref": doc.get("plan_ref"),
+                        "plan_revision_ref": doc.get("plan_revision_ref"),
+                        "plan_graph_digest": doc.get("plan_graph_digest"),
+                    },
+                    "episode_digest": doc.get("episode_digest"),
+                    "decision_question": workspace.get("decision_question"),
+                    "assumptions": _listed(
+                        workspace.get("assumptions"), ("ref", "statement", "status")
+                    ),
+                    "candidate_paths": _listed(
+                        workspace.get("candidate_paths"), ("ref", "statement", "disposition")
+                    ),
+                    "evaluations": _listed(
+                        workspace.get("evaluations"), ("ref", "subject_ref", "result")
+                    ),
+                    "material_unknowns": workspace.get("material_unknowns"),
+                    "recommendation": {
+                        "outcome": recommendation.get("outcome"),
+                        "candidate_path_ref": recommendation.get("candidate_path_ref"),
+                    },
                 },
-                "outcome": "RECORDED" if later else UNKNOWN,
+                "outcome": "OUTCOME_RECORD_PRESENT" if later else UNKNOWN,
                 "outcome_evidence": later,
             }
         )
@@ -2026,11 +2169,12 @@ def episodes(
         ),
         "unknowns": unknowns,
         "consumer": "strategic_plan_metacognitive_reasoner",
-        "provenance": CALLER_FILE,
+        "provenance": AS_STATED_BY_BUNDLE,
         "authority_effect": "none",
         "claim": (
             "A read-only ordering of the planning episodes one bundle file holds and the "
-            "outcome evidence that references them. It verifies no record and no admission. "
+            "outcome evidence that references them. It verifies no record and no admission: "
+            "every *_as_stated field and every as_stated object repeats what the file says. "
             "NO_EPISODES proves absence only when complete is true. It analyses nothing, ranks "
             "nothing and changes neither an episode nor the Plan."
         ),
@@ -2048,36 +2192,71 @@ def _read(path: Path, label: str) -> Any:
         raise ViewsRefused(f"UNREADABLE: {label} ({exc.__class__.__name__})") from exc
 
 
+class UsageParser(argparse.ArgumentParser):
+    """A parser whose usage errors exit :data:`USAGE_EXIT`, with no option abbreviations."""
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        kwargs["allow_abbrev"] = False
+        super().__init__(*args, **kwargs)
+
+    def error(self, message: str) -> NoReturn:
+        self.print_usage(sys.stderr)
+        self.exit(USAGE_EXIT, f"{self.prog}: error: {message}\n")
+
+
+def given_once(values: list[Any] | None, flag: str) -> list[str]:
+    """A refusal when *flag* was given more than once: the last one never wins silently."""
+    if values is None or len(values) == 1:
+        return []
+    return [f"ARGUMENT_REPEATED: {flag} was given {len(values)} times; give it once"]
+
+
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="strategic_views.py")
+    parser = UsageParser(prog="strategic_views.py")
     sub = parser.add_subparsers(dest="command", required=True)
     show = sub.add_parser("render", help="the seven Planner views of the verified Plan head")
     show.add_argument(
-        "--bundle", type=Path, required=True, help="Memory read bundle; admission is verified"
+        "--bundle",
+        type=Path,
+        action="append",
+        required=True,
+        help="Memory read bundle; admission is verified in-process",
     )
-    show.add_argument("--evidence", type=Path, default=None, help="claims only: never ranks")
-    show.add_argument("--state", type=Path, default=None, help="State snapshot, cited as stated")
-    show.add_argument("--previous", type=Path, default=None)
+    show.add_argument("--evidence", type=Path, action="append", help="claims only: never ranks")
+    show.add_argument("--state", type=Path, action="append", help="State snapshot, cited as stated")
+    show.add_argument(
+        "--previous", type=Path, action="append", help="previous views, compared as stated"
+    )
     show.add_argument("--view", action="append", default=None)
     past = sub.add_parser("episodes", help="read-only episode continuity for the Meta-Planner")
-    past.add_argument("--bundle", type=Path, required=True)
+    past.add_argument("--bundle", type=Path, action="append", required=True)
     args = parser.parse_args(argv)
     schema = EPISODES_SCHEMA if args.command == "episodes" else SCHEMA
     try:
         if args.command == "episodes":
-            document = episodes(_read(args.bundle, "bundle"))
+            repeated = given_once(args.bundle, "--bundle")
+            if repeated:
+                raise ViewsRefused(*repeated)
+            document = episodes(_read(args.bundle[0], "bundle"))
         else:
+            files = {"evidence": args.evidence, "state": args.state, "previous": args.previous}
+            repeated = [
+                *given_once(args.bundle, "--bundle"),
+                *(
+                    reason
+                    for name, paths in files.items()
+                    for reason in given_once(paths, f"--{name}")
+                ),
+            ]
+            if repeated:
+                raise ViewsRefused(*repeated)
             optional = {
-                name: _read(path, name) if path is not None else None
-                for name, path in (
-                    ("evidence", args.evidence),
-                    ("state", args.state),
-                    ("previous", args.previous),
-                )
+                name: _read(paths[0], name) if paths else None for name, paths in files.items()
             }
             mode = load_mode()
-            status, revision, admission = _verified_revision(args.bundle, mode)
-            document = render(status, revision, admission, views=args.view, mode=mode, **optional)
+            document = render(
+                _verified_revision(args.bundle[0], mode), views=args.view, mode=mode, **optional
+            )
     except ViewsRefused as exc:
         refusal = {"schema": schema, "status": "REFUSED", "reasons": exc.reasons}
         print(json.dumps({**refusal, "authority_effect": "none"}, indent=2, sort_keys=True))

@@ -1,8 +1,9 @@
 """The seven Planner views and the Meta-Planner episode continuity record (SPA-01 PR-4).
 
-The derivations are exercised through ``strategic_views.render`` with the verifier's result
-built here (status, revision, admission): tests may construct it, the CLI may not read it from
-a file. Ranking evidence is passed as ``proofs`` (fetched in-process); a file is a claim.
+The derivations are exercised through ``strategic_views.render`` with a verifier result minted
+here through the module's private constructor, imported explicitly below: tests may do that,
+no CLI argument and no file can. Ranking evidence is passed as ``proofs`` (fetched in-process);
+a file is a claim.
 """
 
 from __future__ import annotations
@@ -21,6 +22,7 @@ sys.path.insert(0, str(REPO / "ops" / "autonomy"))
 
 import strategic_plan  # noqa: E402
 import strategic_views  # noqa: E402
+from strategic_views import _mint  # noqa: E402  (test-only: the verifier's private constructor)
 
 RULE = strategic_views.GRAPH_DIGEST_RULE
 REAL = strategic_views.load_schemas()
@@ -142,8 +144,8 @@ def graph() -> dict[str, Any]:
 GRAPH_DIGEST = graph()["graph_digest"]
 
 
-def verified(revision: dict[str, Any] | None = None, **admission: Any) -> tuple[Any, Any, Any]:
-    """What the in-process verifier returns for an admitted head: (status, revision, admission)."""
+def verified(revision: dict[str, Any] | None = None, **admission: Any) -> Any:
+    """What the in-process verifier returns for an admitted head, minted as it would mint it."""
     block = {
         "status": "VERIFIED",
         "manifest_record_id": "mem:m2",
@@ -154,7 +156,7 @@ def verified(revision: dict[str, Any] | None = None, **admission: Any) -> tuple[
         "graph_digest_binding": "VERIFIED",
     }
     block.update(admission)
-    return ("VERIFIED", revision if revision is not None else graph(), block)
+    return _mint("VERIFIED", revision if revision is not None else graph(), block)
 
 
 def item(
@@ -318,10 +320,10 @@ def state() -> dict[str, Any]:
     }
 
 
-def render(result: tuple[Any, Any, Any] | None = None, **kwargs: Any) -> dict[str, Any]:
+def render(result: Any = None, **kwargs: Any) -> dict[str, Any]:
     kwargs.setdefault("schemas", SCHEMAS)
     kwargs.setdefault("mode", MODE)
-    return strategic_views.render(*(result or verified()), **kwargs)
+    return strategic_views.render(result if result is not None else verified(), **kwargs)
 
 
 def full() -> dict[str, Any]:
@@ -329,7 +331,7 @@ def full() -> dict[str, Any]:
     return render(proofs=proofs(), evidence=evidence_file(), state=state())
 
 
-def refused(result: tuple[Any, Any, Any] | None = None, **kwargs: Any) -> list[str]:
+def refused(result: Any = None, **kwargs: Any) -> list[str]:
     with pytest.raises(strategic_views.ViewsRefused) as caught:
         render(result, **kwargs)
     return caught.value.reasons
@@ -413,11 +415,15 @@ def test_the_same_inputs_give_the_same_output_in_any_input_order() -> None:
     for found in (*shuffled_proofs, *shuffled_file["items"]):
         rng.shuffle(found["subject_refs"])
     second = render(proofs=shuffled_proofs, evidence=shuffled_file, state=shuffled_state)
-    # The evidence and State digests identify the documents as supplied; everything derived
-    # from them is identical.
-    skip = ("evidence_digest", "state_digest")
-    assert json.dumps(without(second, *skip), sort_keys=True) == json.dumps(
-        without(first, *skip), sort_keys=True
+    # Byte-identical, the evidence and State digests included: they ignore a file's list order.
+    assert json.dumps(second, sort_keys=True) == json.dumps(first, sort_keys=True)
+    assert second["basis"]["evidence_digest"] == first["basis"]["evidence_digest"]
+    assert second["basis"]["state_digest"] == first["basis"]["state_digest"]
+    assert (
+        render(
+            previous=first, proofs=shuffled_proofs, evidence=shuffled_file, state=shuffled_state
+        )["refreshed_from"]
+        is None
     )
     assert json.dumps(full(), sort_keys=True) == json.dumps(first, sort_keys=True)
 
@@ -436,9 +442,11 @@ def test_reordering_the_graph_changes_only_its_digest() -> None:
 
 def test_rendering_mutates_none_of_its_inputs() -> None:
     result, inputs = verified(), (proofs(), evidence_file(), state())
-    before = copy.deepcopy((result, inputs))
+    before = copy.deepcopy((result.revision, result.admission, inputs))
     render(result, proofs=inputs[0], evidence=inputs[1], state=inputs[2])
-    assert (result, inputs) == before
+    assert (result.revision, result.admission, inputs) == before
+    # A copy of a minted result is not a minted result.
+    assert refused(copy.deepcopy(result))[0].startswith("VERIFIER_RESULT_NOT_MINTED")
 
 
 def test_views_carry_no_number_readiness_and_priority_are_never_numeric() -> None:
@@ -487,12 +495,49 @@ def test_today_the_verifier_is_unavailable_whatever_the_bundle_file_says(tmp_pat
         "utf-8",
     )
     for path in (forged, tmp_path / "absent.json"):
-        assert strategic_views._verified_revision(path, MODE) == (
+        result = strategic_views._verified_revision(path, MODE)
+        assert (result.status, result.revision, result.admission) == (
             "ADMISSION_VERIFIER_UNAVAILABLE",
             None,
             None,
         )
+        assert refused(result)[0].startswith("ADMISSION_VERIFIER_UNAVAILABLE: ")
     assert strategic_views.verified_revision is strategic_views._verified_revision
+
+
+class _LookAlike:
+    """Carries the same three attributes as the verifier's result, and is not one."""
+
+    def __init__(self, status: Any, revision: Any, admission: Any) -> None:
+        self.status, self.revision, self.admission, self.seal = status, revision, admission, None
+
+
+def test_only_a_result_the_verifier_minted_is_accepted() -> None:
+    # Review finding 4: a caller-built triple used to be stamped admission_verified in_process.
+    status, revision, admission = "VERIFIED", graph(), verified().admission
+    forgeries: list[Any] = [
+        (status, revision, admission),
+        [status, revision, admission],
+        {"status": status, "revision": revision, "admission": admission},
+        _LookAlike(status, revision, admission),
+        strategic_views._Verification(status, revision, admission),
+        strategic_views._Verification(status, revision, admission, object()),
+        None,
+        "VERIFIED",
+    ]
+    for forged in forgeries:
+        with pytest.raises(strategic_views.ViewsRefused) as caught:
+            strategic_views.render(forged, schemas=SCHEMAS, mode=MODE)
+        assert len(caught.value.reasons) == 1
+        assert caught.value.reasons[0].startswith("VERIFIER_RESULT_NOT_MINTED")
+        assert strategic_views.claimed_revision(forged) is None
+    minted = verified()
+    assert render(minted)["basis"]["admission_verified"] == "in_process"
+    # A minted refusal cannot be edited into a VERIFIED one.
+    unavailable = strategic_views._verified_revision(Path("bundle.json"), MODE)
+    with pytest.raises(AttributeError):
+        unavailable.status = "VERIFIED"  # type: ignore[misc]
+    assert refused(unavailable)[0].startswith("ADMISSION_VERIFIER_UNAVAILABLE")
 
 
 @pytest.mark.parametrize(
@@ -500,13 +545,13 @@ def test_today_the_verifier_is_unavailable_whatever_the_bundle_file_says(tmp_pat
 )
 def test_every_status_but_verified_is_its_own_refusal_carried_verbatim(status: str) -> None:
     # Even with a well-formed revision and a VERIFIED-looking admission beside it.
-    reasons = refused((status, graph(), {"status": "VERIFIED"}))
+    reasons = refused(_mint(status, graph(), {"status": "VERIFIED"}))
     assert len(reasons) == 1
     assert reasons[0].startswith(f"{status}: ")
 
 
 def test_proven_absence_says_there_is_no_plan_never_an_empty_one() -> None:
-    reasons = refused(("PROVEN_ABSENT", None, None))
+    reasons = refused(_mint("PROVEN_ABSENT", None, None))
     assert len(reasons) == 1
     assert reasons[0].startswith("PROVEN_ABSENT: ")
     assert "There is no authoritative Plan" in reasons[0]
@@ -515,7 +560,7 @@ def test_proven_absence_says_there_is_no_plan_never_an_empty_one() -> None:
 
 @pytest.mark.parametrize("status", [None, "verified", "OK", 1, ["VERIFIED"], {"s": 1}])
 def test_an_unknown_status_is_refused(status: Any) -> None:
-    reasons = refused((status, graph(), {"status": "VERIFIED"}))
+    reasons = refused(_mint(status, graph(), {"status": "VERIFIED"}))
     assert reasons[0].startswith("REVISION_NOT_VERIFIED")
 
 
@@ -524,7 +569,7 @@ def test_an_unknown_status_is_refused(status: Any) -> None:
     [None, {}, {"status": "RECORDED"}, {"status": "UNVERIFIED"}, "VERIFIED", {"status": True}],
 )
 def test_a_verified_status_without_a_verified_admission_is_refused(admission: Any) -> None:
-    reasons = refused(("VERIFIED", graph(), admission))
+    reasons = refused(_mint("VERIFIED", graph(), admission))
     assert reasons[0].startswith("ADMISSION_UNVERIFIED")
 
 
@@ -630,7 +675,7 @@ def placement(doc: dict[str, Any]) -> dict[str, Any]:
         "focus": [(i["ref"], i["rule_class"]) for i in views["executive_focus"]["items"]],
         "focus_not_shown": views["executive_focus"]["not_shown"],
         "lanes": views["parallel_lanes"]["lanes"],
-        "parallel_now": views["parallel_lanes"]["parallel_now"],
+        "no_undecided_dependency": views["parallel_lanes"]["no_undecided_dependency"],
         "seeds": views["strategic_change_impact"]["seed_refs"],
         "triggers": views["strategic_change_impact"]["trigger_sources"],
         "affected": views["strategic_change_impact"]["affected_plan_refs"],
@@ -771,7 +816,7 @@ def test_a_malformed_evidence_bundle_is_refused_not_repaired(mutate: Any, expect
 
 def test_every_malformed_input_is_named_together_with_the_verifier_refusal() -> None:
     reasons = refused(
-        ("ADMISSION_VERIFIER_UNAVAILABLE", None, None),
+        _mint("ADMISSION_VERIFIER_UNAVAILABLE", None, None),
         evidence={"schema": "x"},
         state={"schema": "x"},
         previous={"schema": "x"},
@@ -811,7 +856,8 @@ def _mutated(doc: Any, path: tuple[Any, ...], new: Any) -> Any:
 @pytest.mark.parametrize("name", ["evidence", "state", "previous", "proofs", "admission"])
 def test_no_wrongly_typed_input_ever_escapes_as_anything_but_a_refusal(name: str) -> None:
     # Review finding 4, generalised: every value of every input replaced by every wrong type.
-    status, revision, admission = verified()
+    minted = verified()
+    status, revision, admission = minted.status, minted.revision, minted.admission
     base: dict[str, Any] = {
         "proofs": proofs(),
         "evidence": evidence_file(),
@@ -824,7 +870,7 @@ def test_no_wrongly_typed_input_ever_escapes_as_anything_but_a_refusal(name: str
     for path in _paths(base[name]):
         for new in WRONG_TYPES:
             inputs = {**base, name: _mutated(base[name], path, new)}
-            result = (status, revision, inputs.pop("admission"))
+            result = _mint(status, revision, inputs.pop("admission"))
             try:
                 json.dumps(render(result, **inputs))
                 rendered += 1
@@ -1108,8 +1154,27 @@ def test_readiness_is_the_highest_rung_fetched_observed_evidence_proves() -> Non
     assert targets["t:06"]["readiness"] == "UNKNOWN"
     assert targets["t:05"]["evidence"] == [cite("e:8", "state", LANE_3)]
     assert targets["t:02"]["unresolved_evidence_refs"] == ["e:missing"]
-    assert view["external_subject_refs"] == ["x:gate"]
-    assert cite("e:6") in view["evidence_about_no_plan_node"]
+    # Lists that mix fetched and file evidence mark each entry.
+    assert view["external_subject_refs"] == [
+        {"ref": "x:gate", "named_by": ["caller_supplied_file", "fetched_in_process"]}
+    ]
+    assert view["evidence_about_no_plan_node"] == [
+        {**cite("e:6"), "provenance": "caller_supplied_file"},
+        {**cite("e:6"), "provenance": "fetched_in_process"},
+    ]
+    assert view["other_nodes"] == []
+    marked = render(
+        proofs=[item("e:20", ["g:workforce"], "UNKNOWN")],
+        evidence=evidence_file([item("e:21", ["c:1", "x:only-a-file"], "deployed")]),
+    )["views"]["evidence_and_readiness"]
+    assert [(n["ref"], n["listed_because_named_by"]) for n in marked["other_nodes"]] == [
+        ("c:1", ["caller_supplied_file"]),
+        ("g:workforce", ["fetched_in_process"]),
+    ]
+    assert marked["other_nodes"][0]["readiness"] == "UNKNOWN"
+    assert marked["external_subject_refs"] == [
+        {"ref": "x:only-a-file", "named_by": ["caller_supplied_file"]}
+    ]
     assert view["unavailable_sources"] == [{"kind": "command_center", "reason": "HTTP 503"}]
 
 
@@ -1140,9 +1205,20 @@ def test_parallel_lanes_are_dependency_components_of_unblocked_targets() -> None
         "t:09": ["t:09", "t:10"],
         "t:11": ["t:11"],
     }
-    assert lanes["t:01"]["startable_targets"] == ["t:01", "t:02", "t:03"]
+    # A target fetched evidence already proves a rung for is listed as such, never as startable.
+    assert lanes["t:01"]["startable_targets"] == ["t:02", "t:03"]
+    assert lanes["t:01"]["already_evidenced_targets"] == [
+        {"ref": "t:01", "readiness": "deployed", "status": "eligible"}
+    ]
     assert lanes["t:04"]["startable_targets"] == ["t:04"]
-    assert lanes["t:04"]["waiting_targets"] == ["t:05"]
+    assert lanes["t:04"]["waiting_targets"] == []
+    assert lanes["t:04"]["already_evidenced_targets"] == [
+        {"ref": "t:05", "readiness": "implemented", "status": "waiting"}
+    ]
+    assert lanes["t:09"]["startable_targets"] == ["t:10"]
+    # An observed item whose own rung is UNKNOWN proves no rung: t:06 stays startable.
+    assert lanes["t:06"]["startable_targets"] == ["t:06"]
+    assert lanes["t:06"]["already_evidenced_targets"] == []
     assert lanes["t:01"]["goals"] == ["g:continuity"]
     assert lanes["t:09"]["goals"] == ["g:continuity", "g:mission"]
     assert view["not_in_lanes"] == [{"ref": "t:08", "status": "superseded"}]
@@ -1156,13 +1232,15 @@ def test_without_fetched_evidence_the_lanes_stand_and_dependents_wait_inside_the
         assert lanes["t:01"]["targets"] == ["t:01", "t:02", "t:03"]
         assert lanes["t:01"]["startable_targets"] == ["t:01"]
         assert lanes["t:01"]["waiting_targets"] == ["t:02", "t:03"]
-        assert view["parallel_now"] == ["t:01", "t:04", "t:09", "t:11"]
+        assert lanes["t:01"]["already_evidenced_targets"] == []
+        assert view["no_undecided_dependency"] == ["t:01", "t:04", "t:09", "t:11"]
+        assert "parallel_now" not in view
 
 
 def test_conflicting_lanes_are_alternatives_never_parallel() -> None:
     doc = full()
     view = doc["views"]["parallel_lanes"]
-    assert view["parallel_now"] == ["t:01", "t:04", "t:09", "t:11"]
+    assert view["no_undecided_dependency"] == ["t:01", "t:04", "t:09", "t:11"]
     assert view["alternatives"] == [
         {
             "relation_ref": "r:40",
@@ -1175,8 +1253,29 @@ def test_conflicting_lanes_are_alternatives_never_parallel() -> None:
     assert lanes["t:06"]["conflicts_with_lanes"] == ["t:07"]
     assert lanes["t:07"]["conflicts_with_lanes"] == ["t:06"]
     for conflict in view["alternatives"]:
-        assert not set(conflict["lanes"]) & set(view["parallel_now"])
+        assert not set(conflict["lanes"]) & set(view["no_undecided_dependency"])
     assert any(subject == "resources" for subject, _ in unknown_reasons(doc, "parallel_lanes"))
+
+
+def test_startable_is_not_a_recommendation_and_never_lists_an_evidenced_target() -> None:
+    # Review finding 3: t:11 with fetched demonstrated_value was still startable and listed.
+    fetched = [*proofs(), item("e:done", ["t:11"], "demonstrated_value")]
+    view = render(proofs=fetched)["views"]["parallel_lanes"]
+    lane = next(found for found in view["lanes"] if found["lane"] == "t:11")
+    assert lane["startable_targets"] == [] and lane["waiting_targets"] == []
+    assert lane["already_evidenced_targets"] == [
+        {"ref": "t:11", "readiness": "demonstrated_value", "status": "eligible"}
+    ]
+    assert "t:11" not in view["no_undecided_dependency"]
+    assert view["no_undecided_dependency"] == ["t:01", "t:04", "t:09"]
+    rule = view["rule"]
+    assert "Startable means only that no dependency among the Plan's relations is undecided" in rule
+    assert "not a priority, a schedule or a recommendation to start" in rule
+    assert "already_evidenced_targets" in rule
+    # The same top rung stated by a file changes nothing: t:11 stays startable.
+    stated = render(evidence=evidence_file(fetched))["views"]["parallel_lanes"]
+    lane = next(found for found in stated["lanes"] if found["lane"] == "t:11")
+    assert lane["startable_targets"] == ["t:11"] and lane["already_evidenced_targets"] == []
 
 
 def test_a_blocked_target_is_in_no_lane_and_a_path_through_another_node_joins_two() -> None:
@@ -1302,6 +1401,23 @@ def test_a_withdrawn_state_scope_is_rendered_as_withdrawn_and_refuses_nothing() 
     assert changes[2]["source_claim_plan_refs"] == ["t:05"]
 
 
+def test_duplicate_state_changes_are_ordered_by_a_total_key() -> None:
+    pairs = [
+        {"state_ref_before": GONE, "state_ref_now": None, "outcome": "NOT_FOUND"},
+        {"state_ref_before": GONE, "state_ref_now": None, "outcome": "FORBIDDEN"},
+        {"state_ref_before": GONE, "state_ref_now": None},
+    ]
+    seen = set()
+    for order in ([0, 1, 2], [2, 1, 0], [1, 0, 2]):
+        snapshot = state()
+        snapshot["changed_since"] = [pairs[index] for index in order]
+        doc = render(state=snapshot)
+        listed = doc["views"]["portfolio_continuity"]["withdrawn_state_scopes"]
+        assert [found.get("outcome") for found in listed] == [None, "FORBIDDEN", "NOT_FOUND"]
+        seen.add(json.dumps(doc, sort_keys=True))
+    assert len(seen) == 1
+
+
 def test_a_state_change_from_a_file_seeds_no_closure() -> None:
     quiet = state()
     quiet["changed_since"] = []
@@ -1313,7 +1429,14 @@ def test_a_state_change_from_a_file_seeds_no_closure() -> None:
     baseline["changed_since_basis"] = "BASELINE"
     baseline["changed_since"] = []
     doc = render(state=baseline)
-    assert doc["views"]["strategic_change_impact"]["state_changes_basis"] == "BASELINE"
+    impact = doc["views"]["strategic_change_impact"]
+    # The basis printed is the provenance; what the file says of itself is kept as stated.
+    assert impact["state_changes_basis"] == "AS_STATED_BY_STATE_DOCUMENT"
+    assert impact["changed_since_basis_as_stated"] == "BASELINE"
+    since = render(state=state())["views"]["strategic_change_impact"]
+    assert since["state_changes_basis"] == "AS_STATED_BY_STATE_DOCUMENT"
+    assert since["changed_since_basis_as_stated"] == "SINCE"
+    assert render()["views"]["strategic_change_impact"]["state_changes_basis"] == "UNKNOWN"
     assert any(
         subject == "state" and "BASELINE" in reason
         for subject, reason in unknown_reasons(doc, "strategic_change_impact")
@@ -1527,36 +1650,165 @@ def test_change_impact_without_previous_is_measured_against_the_revision() -> No
     assert not any(c["seeds_closure"] for c in view["source_claim"])
 
 
-def test_change_impact_with_previous_is_the_fetched_evidence_difference() -> None:
+def impact_placement(doc: dict[str, Any]) -> dict[str, Any]:
+    impact = doc["views"]["strategic_change_impact"]
+    return {
+        "trigger_basis": impact["trigger_basis"],
+        "triggers": impact["trigger_sources"],
+        "seeds": impact["seed_refs"],
+        "affected": impact["affected_plan_refs"],
+        "unresolved": impact["unresolved_refs"],
+        "focus": [(i["ref"], i["rule_class"]) for i in doc["views"]["executive_focus"]["items"]],
+        "focus_not_shown": doc["views"]["executive_focus"]["not_shown"],
+    }
+
+
+GHOST = {
+    "ref": "e:ghost",
+    "digest": digest("9"),
+    "source_kind": "agent_report",
+    "locator": "chat",
+    "subject_refs": ["t:04", "t:11"],
+}
+
+
+def no_commitments() -> dict[str, Any]:
+    """The graph without commitments, so a changed_evidence focus item would be visible."""
+    doc = graph()
+    doc["nodes"] = [n for n in doc["nodes"] if not n["ref"].startswith("c:")]
+    doc["relations"] = [
+        r
+        for r in doc["relations"]
+        if not (r["source_ref"].startswith("c:") or r["target_ref"].startswith("c:"))
+    ]
+    return bind(doc)
+
+
+def test_a_previous_document_carries_no_proof_and_seeds_nothing() -> None:
+    # Review r2 finding 1: with no proofs in this run, proof_items in the --previous file made
+    # seeds, an affected closure and a changed_evidence focus item citing agent_report.
+    result = verified(no_commitments())
+    baseline = render(result)
+    previous = copy.deepcopy(baseline)
+    previous["basis"]["proof_items"] = [GHOST]
+    doc = render(result, previous=previous)
+    assert impact_placement(doc) == impact_placement(baseline)
+    impact = doc["views"]["strategic_change_impact"]
+    assert impact["trigger_basis"] == "none"
+    assert impact["trigger_sources"] == [] and impact["seed_refs"] == []
+    assert impact["affected_plan_refs"] == []
+    assert not [
+        i for i in doc["views"]["executive_focus"]["items"] if i["rule_class"] == "changed_evidence"
+    ]
+    assert placement(doc) == placement(baseline)
+    # It is shown, as what the previous document states, and seeds nothing.
+    assert impact["previous_basis"] == "AS_STATED_BY_PREVIOUS_DOCUMENT"
+    assert impact["source_claim"] == [
+        {
+            "evidence": {"ref": "e:ghost", "source_kind": "agent_report", "locator": "chat"},
+            "digest": digest("9"),
+            "change": "withdrawn",
+            "subject_refs": ["t:04", "t:11"],
+            "seeds_closure": False,
+            "about": "fetched_evidence",
+            "stated_by": "AS_STATED_BY_PREVIOUS_DOCUMENT",
+        }
+    ]
+    # An honest previous document full of proof_items makes no trigger either.
+    honest = render(result, proofs=proofs())
+    assert len(honest["basis"]["proof_items"]) == 8
+    doc = render(result, previous=honest)
+    assert impact_placement(doc) == impact_placement(baseline)
+    rows = doc["views"]["strategic_change_impact"]["source_claim"]
+    assert [row["change"] for row in rows] == ["withdrawn"] * 8
+    assert baseline["views"]["strategic_change_impact"]["previous_basis"] is None
+
+
+def test_what_a_previous_document_omits_makes_no_trigger_when_proofs_exist() -> None:
+    # Review r2 finding 1, second half: emptying proof_items in the file yielded 8 triggers.
+    result = verified(no_commitments())
+    fetched = render(result, proofs=proofs())
+    expected = impact_placement(fetched)
+    assert expected["trigger_basis"] == "revision_evidence_refs"
+    # Seven of the eight fetched items are not cited by the revision; that is the whole basis.
+    assert [t["evidence"]["ref"] for t in expected["triggers"]] == [
+        "e:2",
+        "e:3",
+        "e:4",
+        "e:5",
+        "e:6",
+        "e:7",
+        "e:8",
+    ]
+    emptied = copy.deepcopy(fetched)
+    emptied["basis"]["proof_items"] = []
+    ghosted = copy.deepcopy(fetched)
+    ghosted["basis"]["proof_items"].append({**GHOST, "subject_refs": ["t:11"]})
+    for previous in (fetched, emptied, ghosted):
+        doc = render(result, proofs=proofs(), previous=previous)
+        assert impact_placement(doc) == expected
+        assert placement(doc) == placement(fetched)
+        rows = doc["views"]["strategic_change_impact"]["source_claim"]
+        assert not any(row["seeds_closure"] for row in rows)
+        assert {row["stated_by"] for row in rows} <= {"AS_STATED_BY_PREVIOUS_DOCUMENT"}
+    # The comparison is still shown, labelled: eight "added" rows against the emptied file.
+    rows = render(result, proofs=proofs(), previous=emptied)["views"]["strategic_change_impact"][
+        "source_claim"
+    ]
+    assert [(row["change"], row["about"]) for row in rows] == [("added", "fetched_evidence")] * 8
+    rows = render(result, proofs=proofs(), previous=ghosted)["views"]["strategic_change_impact"][
+        "source_claim"
+    ]
+    assert [(row["evidence"]["ref"], row["change"]) for row in rows] == [("e:ghost", "withdrawn")]
+
+
+def test_a_real_evidence_change_since_a_previous_render_is_shown_only_as_stated() -> None:
     previous = full()
     changed = proofs()
     changed[3]["digest"] = digest("9")  # e:4, about t:09
-    changed = [i for i in changed if i["ref"] != "e:7"]  # withdrawn
+    changed = [i for i in changed if i["ref"] != "e:7"]  # no longer fetched
     changed.append(item("e:11", ["g:workforce"], "UNKNOWN"))
-    view = render(proofs=changed, previous=previous)["views"]["strategic_change_impact"]
-    assert view["trigger_basis"] == "previous_views"
-    assert [(t["evidence"], t["change"]) for t in view["trigger_sources"]] == [
-        (cite("e:11"), "added"),
-        (cite("e:4"), "digest_changed"),
-        (cite("e:7"), "withdrawn"),
+    doc = render(proofs=changed, previous=previous)
+    view = doc["views"]["strategic_change_impact"]
+    # Triggers are what this run fetched that the revision does not cite, nothing else.
+    assert view["trigger_basis"] == "revision_evidence_refs"
+    assert impact_placement(doc) == impact_placement(render(proofs=changed))
+    assert [t["evidence"]["ref"] for t in view["trigger_sources"]] == [
+        "e:11",
+        "e:2",
+        "e:3",
+        "e:4",
+        "e:5",
+        "e:6",
+        "e:8",
     ]
-    assert view["seed_refs"] == ["g:workforce", "t:06", "t:09"]
-    # A changed goal reaches everything that advances it; t:09 reaches what it enables.
-    assert view["affected_plan_refs"] == [
-        "g:workforce",
-        "t:04",
-        "t:05",
-        "t:06",
-        "t:07",
-        "t:09",
-        "t:10",
+    assert view["previous_basis"] == "AS_STATED_BY_PREVIOUS_DOCUMENT"
+    stated = [
+        (row["evidence"], row["change"], row["about"])
+        for row in view["source_claim"]
+        if row["stated_by"] == "AS_STATED_BY_PREVIOUS_DOCUMENT"
     ]
+    assert stated == [
+        (cite("e:11"), "added", "fetched_evidence"),
+        (cite("e:4"), "digest_changed", "fetched_evidence"),
+        (cite("e:7"), "withdrawn", "fetched_evidence"),
+        # The previous render was given the same items as a file; this one was given none.
+        *[(cite(f"e:{n}"), "withdrawn", "file_evidence") for n in range(1, 8)],
+        (cite("e:8", "state", LANE_3), "withdrawn", "file_evidence"),
+    ]
+    assert (
+        "earlier_reading",
+        "a fetched item the revision already cites is not listed as changed: no trusted earlier "
+        "reading exists to compare it with (a previous views document is a file)",
+    ) in unknown_reasons(doc, "strategic_change_impact")
 
 
 def test_no_changed_input_is_an_empty_closure_not_an_error() -> None:
-    view = render(proofs=proofs(), previous=full())["views"]["strategic_change_impact"]
-    assert view["trigger_sources"] == []
-    assert view["affected_plan_refs"] == []
+    # Nothing fetched, or only what the revision already cites: an empty closure, no refusal.
+    for kwargs in ({}, {"proofs": [item("e:1", ["t:01"], "deployed")]}):
+        view = render(**kwargs)["views"]["strategic_change_impact"]  # type: ignore[arg-type]
+        assert view["trigger_sources"] == []
+        assert view["affected_plan_refs"] == []
 
 
 def test_the_closure_traversal_is_marked_unverified_if_upstream_declares_an_algorithm() -> None:
@@ -1633,8 +1885,48 @@ def test_cli_has_no_way_to_supply_a_revision_or_an_admission_from_a_file(
     for flag in ("--revision", "--retrieval", "--admission", "--proofs"):
         with pytest.raises(SystemExit) as stopped:
             strategic_views.main(["render", flag, str(path)])
-        assert stopped.value.code == 2
+        assert stopped.value.code == 64
         capsys.readouterr()
+
+
+def test_cli_usage_errors_exit_64_and_never_2(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    paths = _inputs(tmp_path)
+    bundle_arg = ["--bundle", str(paths["bundle"])]
+    usage_errors: list[list[str]] = [
+        [],
+        ["render"],
+        ["render", *bundle_arg, "--unknown"],
+        ["render", "--bun", str(paths["bundle"])],  # abbreviations are not accepted
+        ["render", *bundle_arg, "--ev", str(paths["evidence"])],
+        ["episodes"],
+        ["episodes", "--bund", str(paths["bundle"])],
+        ["nothing"],
+    ]
+    for argv in usage_errors:
+        with pytest.raises(SystemExit) as stopped:
+            strategic_views.main(argv)
+        assert stopped.value.code == strategic_views.USAGE_EXIT == 64
+        assert "usage:" in capsys.readouterr().err
+
+
+def test_cli_refuses_an_option_given_twice(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    paths = _inputs(tmp_path)
+    bundle_arg = ["--bundle", str(paths["bundle"])]
+    for name in ("bundle", "evidence", "state", "previous"):
+        twice = [f"--{name}", str(paths["bundle"]), f"--{name}", str(paths["bundle"])]
+        argv = ["render", *twice] if name == "bundle" else ["render", *bundle_arg, *twice]
+        assert strategic_views.main(argv) == 1
+        out = json.loads(capsys.readouterr().out)
+        assert out["status"] == "REFUSED"
+        assert out["reasons"] == [f"ARGUMENT_REPEATED: --{name} was given 2 times; give it once"]
+    assert strategic_views.main(["episodes", *bundle_arg, *bundle_arg]) == 1
+    out = json.loads(capsys.readouterr().out)
+    assert out["schema"] == "l9.planner-episode-continuity/v1"
+    assert out["reasons"] == ["ARGUMENT_REPEATED: --bundle was given 2 times; give it once"]
 
 
 def test_cli_names_malformed_and_unreadable_inputs_inside_the_envelope(
@@ -1803,7 +2095,7 @@ def test_episodes_are_ordered_and_carry_what_the_meta_planner_reads() -> None:
     assert doc["status"] == "RECORD"
     assert doc["authority_effect"] == "none"
     assert doc["consumer"] == "strategic_plan_metacognitive_reasoner"
-    assert doc["provenance"] == "caller_supplied_file"
+    assert doc["provenance"] == "AS_STATED_BY_BUNDLE_DOCUMENT"
     assert "verifies no record and no admission" in doc["claim"]
     assert doc["complete"] is True
     assert doc["order"] == "Memory created_at, then record_id"
@@ -1812,38 +2104,42 @@ def test_episodes_are_ordered_and_carry_what_the_meta_planner_reads() -> None:
     assert first["validation"] == "VALID"
     assert first["record"] == {
         "record_id": "mem:e1",
-        "original_digest": digest("8"),
-        "created_at": "2026-12-23T10:00:00Z",
-        "status": "active",
+        "original_digest_as_stated": digest("8"),
+        "created_at_as_stated": "2026-12-23T10:00:00Z",
+        "status_as_stated": "active",
     }
-    assert first["plan"] == {
+    stated = first["as_stated"]
+    assert stated["plan"] == {
         "plan_ref": "plan:l9",
         "plan_revision_ref": "plan:l9@r1",
         "plan_graph_digest": GRAPH_DIGEST,
     }
     assert first["episode_digest_binding"] == "UNVERIFIED"
-    assert first["decision_question"] == "What should episode:1 decide?"
-    assert first["assumptions"] == [
+    assert stated["decision_question"] == "What should episode:1 decide?"
+    assert stated["assumptions"] == [
         {"ref": "a:1", "statement": "State stays reachable", "status": "provisional"}
     ]
-    assert [(p["ref"], p["disposition"]) for p in first["candidate_paths"]] == [
+    assert [(p["ref"], p["disposition"]) for p in stated["candidate_paths"]] == [
         ("p:1", "considered"),
         ("p:2", "rejected"),
     ]
-    assert first["evaluations"] == [{"ref": "v:1", "subject_ref": "p:1", "result": "favorable"}]
-    assert first["recommendation"] == {"outcome": "retain_current_plan", "candidate_path_ref": None}
+    assert stated["evaluations"] == [{"ref": "v:1", "subject_ref": "p:1", "result": "favorable"}]
+    assert stated["recommendation"] == {
+        "outcome": "retain_current_plan",
+        "candidate_path_ref": None,
+    }
 
 
 def test_outcome_evidence_is_matched_by_reference_and_unknown_otherwise() -> None:
     doc = continuity(bundle(standard_records()))
     first, second = doc["episodes"]
-    assert first["outcome"] == "RECORDED"
+    assert first["outcome"] == "OUTCOME_RECORD_PRESENT"
     assert [(o["record_id"], o["matched_by"]) for o in first["outcome_evidence"]] == [
         ("mem:o1", ["record_reference"]),
         ("mem:o2", ["subject_ref"]),
     ]
-    assert first["outcome_evidence"][0]["rung"] == "operational"
-    assert first["outcome_evidence"][0]["evidence_ref"] == "e:o1"
+    assert first["outcome_evidence"][0]["as_stated"]["rung"] == "operational"
+    assert first["outcome_evidence"][0]["as_stated"]["evidence_ref"] == "e:o1"
     # No record references the second episode: its outcome stays Unknown.
     assert second["outcome"] == "UNKNOWN"
     assert second["outcome_evidence"] == []
@@ -1881,7 +2177,7 @@ def test_an_invalid_record_is_kept_and_marked_never_dropped() -> None:
     assert third["episode_ref"] == "episode:3"
     assert any("missing required 'workspace'" in f for f in third["findings"])
     assert any("'priority' is not a declared field" in f for f in third["findings"])
-    assert third["decision_question"] is None
+    assert third["as_stated"]["decision_question"] is None
     assert fourth["validation"] == "INVALID"
     assert fourth["episode_ref"] is None
     assert fourth["findings"] == ["content is not one JSON object"]
@@ -1930,7 +2226,7 @@ def test_a_well_formed_episode_is_never_invalid_under_the_projected_schema() -> 
     found = doc["episodes"][0]
     # VALID once the structural validator judges every declared type; UNVALIDATABLE until then.
     assert found["validation"] in ("VALID", "UNVALIDATABLE"), found["findings"]
-    assert found["decision_question"] == "What should episode:1 decide?"
+    assert found["as_stated"]["decision_question"] == "What should episode:1 decide?"
 
 
 def test_absence_of_episodes_is_proven_only_by_a_complete_empty_read() -> None:
@@ -1976,6 +2272,10 @@ def test_the_bundle_must_be_read_by_the_declared_key() -> None:
         ("record_id", None),
         ("record_id", ["mem:e1"]),
         ("created_at", 20261224),
+        ("status", {"admission": "VERIFIED"}),
+        ("status", 1),
+        ("original_digest", {"admission": "VERIFIED"}),
+        ("original_digest", ["sha256"]),
     ],
 )
 def test_a_record_field_of_the_wrong_type_is_refused_never_matched_loosely(
@@ -2005,6 +2305,53 @@ def test_no_wrongly_typed_bundle_value_ever_escapes_as_anything_but_a_refusal() 
                 assert exc.reasons
                 refusals += 1
     assert refusals and listed
+
+
+def test_what_the_bundle_states_is_echoed_only_as_stated() -> None:
+    # Review r2 finding 2: a file made the output print "status": "VERIFIED" under its own name.
+    records = standard_records()
+    records[0]["status"] = "VERIFIED"
+    records[0]["original_digest"] = "ADMITTED_AND_VERIFIED"
+    forged = episode("episode:1", "plan:l9@r1")
+    forged["recommendation"]["outcome"] = "VERIFIED"
+    forged["workspace"]["assumptions"][0]["status"] = "ADMITTED"
+    records[1]["content"] = json.dumps(forged)
+    records[1]["status"] = "ADMITTED"
+    claimed = outcome("e:o1", ["t:01"])
+    claimed["evidence"]["rung"] = "VERIFIED"
+    claimed["evidence"]["claim_status"] = "ADMITTED"
+    records[2]["content"] = json.dumps(claimed)
+    doc = continuity(bundle(records))
+    assert doc["provenance"] == "AS_STATED_BY_BUNDLE_DOCUMENT"
+    assert doc["authority_effect"] == "none"
+    assert doc["episodes"][1]["record"]["status_as_stated"] == "VERIFIED"
+    assert doc["episodes"][1]["record"]["original_digest_as_stated"] == "ADMITTED_AND_VERIFIED"
+    assert doc["episodes"][0]["outcome_evidence"][0]["as_stated"]["rung"] == "VERIFIED"
+
+    echoed: list[str] = []
+
+    def walk(value: Any, stated: bool, path: str) -> None:
+        if isinstance(value, dict):
+            for key, inner in value.items():
+                walk(
+                    inner,
+                    stated or key == "as_stated" or key.endswith("_as_stated"),
+                    f"{path}.{key}",
+                )
+        elif isinstance(value, list):
+            for index, inner in enumerate(value):
+                walk(inner, stated, f"{path}[{index}]")
+        elif isinstance(value, str) and (value == "VERIFIED" or value.startswith("ADMITTED")):
+            assert stated, f"{path} prints {value!r} as a word of this tool's own"
+            echoed.append(path)
+
+    walk({k: v for k, v in doc.items() if k != "claim"}, False, "doc")
+    assert len(echoed) == 7
+    # No status of this tool's own is ever VERIFIED or ADMITTED.
+    assert doc["status"] == "RECORD"
+    assert {e["validation"] for e in doc["episodes"]} <= {"VALID", "INVALID", "UNVALIDATABLE"}
+    assert {e["outcome"] for e in doc["episodes"]} <= {"OUTCOME_RECORD_PRESENT", "UNKNOWN"}
+    assert {e["episode_digest_binding"] for e in doc["episodes"]} == {"UNVERIFIED"}
 
 
 def test_a_string_of_references_never_matches_by_substring() -> None:
