@@ -38,7 +38,9 @@ max_mutation_lanes: 128
 max_parallel: 480
 native_subagent_limit: 480
 audit_bind: scripts/require_audit.py
-audit_hold_merge: same_head_mutation_eligible
+audit_source: pr_comments_then_file       # review comments first; an audit file is optional
+audit_holds: [findings_open, unknown]     # only the PRs they name
+unaudited: reported_not_blocking          # no comment, no file, no CI failure (founder rule, 2026-12-24)
 subagent_prefetch: ops/hooks/graphiti-prefetch.sh
 subagent_close: ops/hooks/graphiti-session-end.sh
 merge_now_owner: ops/autonomy/pr_fleet.py

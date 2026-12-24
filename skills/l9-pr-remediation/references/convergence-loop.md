@@ -14,7 +14,7 @@ updated: 2026-12-19
 
 ## Purpose
 
-After publishing the **single** planned commit (made by `publish_cycle.py`, verified and pushed by the `make pr` gate), continue the next independent PR **and** start MERGE_NOW for any PR already in `merge_now` once `hold_merge` is false. Independent non-overlapping remediations stay concurrent. **Own the subscribed PRs until they are merged through the one merge command or reported MERGE_PENDING (strict mode adds who may cause that merge: [merge-authority-strict.md](merge-authority-strict.md)). Poll remediating PRs.** The human is not watching. Do not stop with a reinvoke YNP because required checks are still running.
+After publishing the **single** planned commit (made by `publish_cycle.py`, verified and pushed by the `make pr` gate), continue the next independent PR **and** start MERGE_NOW for any PR already in `merge_now` (it leaves out held PRs). Independent non-overlapping remediations stay concurrent. **Own the subscribed PRs until they are merged through the one merge command or reported MERGE_PENDING (strict mode adds who may cause that merge: [merge-authority-strict.md](merge-authority-strict.md)). Poll remediating PRs.** The human is not watching. Do not stop with a reinvoke YNP because required checks are still running.
 
 **Replies come before acceptance, never after it.** A lane replies to and resolves its PR's threads the moment its own push lands, then writes its result document. Accepting that document (`pr_fleet.py accept`) comes after the lane has replied and never gates the replies: the parent never holds or batches a lane's replies until it accepts, and never waits for all lanes. A lane's only GitHub output is those replies and resolutions.
 

@@ -132,3 +132,66 @@ def test_lane_worktree_is_fixed_per_repository_and_branch(
     path = pr_fleet.lane_worktree("Quantum-L9/Cursor-Governance", "agent/x/y z")
     assert path == tmp_path / "Quantum-L9__Cursor-Governance" / "agent_x_y_z"
     assert pr_fleet.lane_worktree("Quantum-L9/Cursor-Governance", "agent/x/y z") == path
+
+
+def _pr_state_bind() -> dict:
+    """require_audit.py over three PRs: one with an open audit comment, two without an audit."""
+    return {
+        "hold_merge": True,
+        "hold_all": False,
+        "eligible_prs": [1],
+        "held_prs": [],
+        "stale_prs": [],
+        "cleared_prs": [],
+        "unaudited_prs": [2, 3],
+        "states": {
+            "1": {"state": "findings_open", "findings": ["F-1-1"]},
+            "2": {"state": "unaudited", "findings": []},
+            "3": {"state": "unaudited", "findings": []},
+        },
+        "eligible_units": [
+            {"finding_id": "F-1-1", "pr": 1, "head_sha": "a" * 40, "write_surfaces": ["ops/a.py"]}
+        ],
+        "bound_heads": {"1": "a" * 40, "2": "b" * 40, "3": "c" * 40},
+    }
+
+
+def test_an_unaudited_green_pr_merges_while_another_is_held(tmp_path: Path) -> None:
+    receipt = _census()
+    receipt["prs"][1]["board"] = "merge"
+    receipt["prs"].append(
+        {
+            "number": 3,
+            "headRefOid": "c" * 40,
+            "headRefName": "feat/three",
+            "files": ["ops/c.py"],
+            "board": "fix",
+        }
+    )
+    receipt["merge_order"] = [1, 2, 3]
+    path = tmp_path / "audit-bind.json"
+    path.write_text(json.dumps(_pr_state_bind()), encoding="utf-8")
+    heads = {1: "a" * 40, 2: "b" * 40, 3: "c" * 40}
+    bind = pr_fleet.load_audit_bind(path, live_heads=heads)
+    assert bind["unaudited_prs"] == [2, 3]
+    assert bind["states"]["2"]["state"] == "unaudited"
+    updated = pr_fleet.apply_audit_bind(receipt, bind)
+    assert updated["merge_now"] == [2]
+    # The finding goes first; the unaudited PR with a red check is fixed like any other.
+    assert updated["waves"]["first_wave"]["remediate"] == [1, 3]
+
+
+def test_a_per_pr_bind_replaces_only_that_prs_state() -> None:
+    fresh = {
+        **_pr_state_bind(),
+        "eligible_prs": [],
+        "eligible_units": [],
+        "unaudited_prs": [],
+        "cleared_prs": [1],
+        "states": {"1": {"state": "findings_resolved", "findings": []}},
+        "bound_heads": {"1": "d" * 40},
+    }
+    merged = pr_fleet.merge_pr_bind(_pr_state_bind(), fresh, [1])
+    assert merged["states"]["1"]["state"] == "findings_resolved"
+    assert merged["states"]["2"]["state"] == "unaudited"
+    assert merged["cleared_prs"] == [1] and merged["unaudited_prs"] == [2, 3]

@@ -14,11 +14,11 @@ updated: 2026-12-19
 
 `ops/autonomy/pr_fleet.py` names the largest safe wave; the main agent launches
 it natively. Merge-train lanes (`merge_now`) start as soon as the oldest green
-PRs are safe **and** `hold_merge` is false — they do not wait for REMEDIATE_ALL.
-Same-head `/l9-pr-audit` `mutation_eligible` units (`require_audit.py`) enter
-`first_wave.remediate` first, concurrently when claims do not conflict, and set
-`hold_merge`. Independent non-overlapping remediations launch in the same wave
-whether or not an audit packet exists. Host `subagentStart` runs
+PRs are safe — they do not wait for REMEDIATE_ALL. PRs with an open audit finding
+(`require_audit.py` state `findings_open`, read from the PR's comments) enter
+`first_wave.remediate` first, concurrently when claims do not conflict, and are held:
+`merge_now` leaves out exactly those PRs. An `unaudited` PR is not held. Independent
+non-overlapping remediations launch in the same wave. Host `subagentStart` runs
 `graphiti-prefetch.sh` before the write gate; host `subagentStop` runs
 `graphiti-session-end.sh`. No Program Execution, no
 campaign, no admission token, no lease store. Safety comes from three things
@@ -71,7 +71,7 @@ GOV_PY="${GOV_PY:-$PWD/.venv/bin/python}"
   --audit-bind .l9/pr/audit-bind.json
 # wave 1, all assignments in one call per kind; --record writes the lifecycle
 # assignment the results gateway loads; --prompt renders the Task prompt
-# skip --kind merge while hold_merge is true or the plan is merge_disabled
+# merge_now already leaves out held PRs; skip --kind merge only when merge_disabled
 "$GOV_PY" ops/autonomy/pr_fleet.py assign --repo {owner}/{repo} --kind merge --record --prompt --json
 "$GOV_PY" ops/autonomy/pr_fleet.py assign --repo {owner}/{repo} --kind remediate --record --prompt --json
 "$GOV_PY" ops/autonomy/pr_fleet.py assign --repo {owner}/{repo} --kind recon --record --prompt --json
@@ -83,13 +83,13 @@ using its `cursor.managed_task_type` and `prompt` (profile caps). `--record`
 must write `.l9/pr/assignments/` before launch. Serializing independent ready
 lanes is a protocol violation. Main agent afterwards: one status read of
 each PR in `first_wave.poll`, continue independent work, and launch `--kind merge` the moment
-`hold_merge` is false for that PR and `merge_now` grows. On every poll, a PR whose
-same-head `remediation-handoff.json` appeared since its last bind is bound alone and
-launched at once, without a fleet re-plan:
+`merge_now` grows. On every poll, a PR that gained audit comments (or a
+`remediation-handoff.json`) since its last bind is bound alone and launched at once,
+without a fleet re-plan:
 
 ```bash
 "$GOV_PY" skills/l9-pr-remediation/scripts/require_audit.py --repo {owner}/{repo} \
-  --heads '{"{n}": "{head}"}' --handoff {path} --output .l9/pr/audit-bind-{n}.json
+  --heads '{"{n}": "{head}"}' --output .l9/pr/audit-bind-{n}.json
 "$GOV_PY" ops/autonomy/pr_fleet.py apply-bind --repo {owner}/{repo} --pr {n} --json \
   --audit-bind .l9/pr/audit-bind-{n}.json
 # → launch_remediate: assign --kind remediate --pr {n} --record --prompt, launch now

@@ -687,6 +687,9 @@ def load_audit_bind(
         "no_audit_required": doc.get("no_audit_required") is True,
         "held_prs": _held_numbers(doc),
         "hold_all": doc.get("hold_all") is True,
+        "cleared_prs": sorted(_int_set(doc.get("cleared_prs"))),
+        "unaudited_prs": sorted(_int_set(doc.get("unaudited_prs"))),
+        "states": dict(doc.get("states") or {}),
         "stale_prs": [
             int(n) for n in (doc.get("stale_prs") or []) if str(n).isdigit() or isinstance(n, int)
         ],
@@ -1053,7 +1056,7 @@ def merge_pr_bind(
     named = {int(n) for n in numbers}
     base = dict(prior or {})
     merged = dict(base)
-    for key in ("eligible_prs", "held_prs", "stale_prs", "cleared_prs"):
+    for key in ("eligible_prs", "held_prs", "stale_prs", "cleared_prs", "unaudited_prs"):
         kept = _int_set(base.get(key)) - named
         merged[key] = sorted(kept | (_int_set(fresh.get(key)) & named))
     heads = {str(k): v for k, v in (base.get("bound_heads") or {}).items()}
@@ -1067,6 +1070,11 @@ def merge_pr_bind(
         if str(number) not in {str(k) for k, v in (fresh.get("bound_heads") or {}).items()}:
             heads.pop(str(number), None)
     merged["bound_heads"] = heads
+    fresh_states = fresh.get("states") or {}
+    merged["states"] = {
+        **{k: v for k, v in (base.get("states") or {}).items() if k not in map(str, named)},
+        **{k: v for k, v in fresh_states.items() if k in map(str, named)},
+    }
     surfaces = {
         str(n): paths
         for n, paths in surfaces_by_pr(base.get("write_surfaces")).items()

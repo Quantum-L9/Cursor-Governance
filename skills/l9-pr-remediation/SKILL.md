@@ -24,7 +24,7 @@ One pack, two intents: **Diagnose** (read-only readiness) or **Converge** (behin
 
 | Intent | Mutates | Triggers | Behavior |
 |--------|---------|----------|----------|
-| **Diagnose** | no | review / readiness / blockers / `/pr` / “ready to merge?” | Bind same-head audit when present; fetch PR+reviews+CI; overlap advisory; slim verdict; **never** commit/push/merge |
+| **Diagnose** | no | review / readiness / blockers / `/pr` / “ready to merge?” | Read each PR's audit state from its comments; fetch PR+reviews+CI; overlap advisory; slim verdict; **never** commit/push/merge |
 | **Converge** | yes | `/l9-pr-remediation` / fix / remediate / babysit / merge failing PRs | Fleet plan → catch-up (`catch_up.py`, parent before child) → audit-eligible then independent remediations in parallel, fixing without waiting for CI → thread replies the moment each lane's push lands → oldest-safe merge trains through the one merge command |
 | **Converge (no merge)** | yes, never merges | "do not merge" / "no merge" / `--no-merge` with a Converge trigger | Same run with `pr_fleet.py plan --no-merge` (`merge_disabled: true`): catch-up and remediation run, every merge lane is skipped; end state is every open PR merge-ready |
 
@@ -65,7 +65,7 @@ Prose never recomputes what these helpers compute. Each one is read-only advice 
 | Plan gate (every ingested id has a disposition) | `scripts/validate_plan.py` | editing mid-census |
 | Gate A–F latch | `scripts/gate_receipt.py` | checklist-only progress |
 | Above-paygrade issue body / create | `scripts/issue_handoff.py` | asking the human to unblock |
-| Same-head audit bind / merge hold; one PR bound as its audit lands | `scripts/require_audit.py` + `pr_fleet.py apply-bind [--pr N]` | merge while `hold_merge`; a fleet re-plan to start one PR |
+| Audit state per PR, from its comments first and an audit file second; the merge hold; one PR bound as its audit lands | `scripts/require_audit.py` + `pr_fleet.py apply-bind [--pr N]` | merge a held PR; hold a PR for being `unaudited`; hold the fleet for one PR; a fleet re-plan to start one PR |
 | Is this PR still open at my head (one REST read) | `scripts/pr_live.py check` | test or publish onto a merged, closed, or moved PR |
 | Carry a parent fix up its stack | `scripts/stack_propagate.py` | hand-merge layers, or test them in series |
 | Subagent hydrate before write | host `subagentStart` → `ops/hooks/graphiti-prefetch.sh` | spawn a mutating Task without prefetch |
@@ -80,11 +80,11 @@ Prose never recomputes what these helpers compute. Each one is read-only advice 
 
 ## Diagnose
 
-Read-only. Bind a same-head `/l9-pr-audit` packet when one exists (`scripts/require_audit.py`; absent or stale is not STOP), ingest once with `scripts/ingest_signals.py`, then follow the manifest's `diagnose` entry. Never commit, push, edit or merge.
+Read-only. Read each PR's audit state (`scripts/require_audit.py`; no audit is not STOP), ingest once with `scripts/ingest_signals.py`, then follow the manifest's `diagnose` entry. Never commit, push, edit or merge.
 
 ## Converge — Inputs → Actions
 
-The audit handoff comes first: `scripts/require_audit.py` sets `hold_merge`, and `hold_merge: true` blocks every merge lane until the same-head `mutation_eligible` units are published. Every other signal arrives through `scripts/ingest_signals.py` (CI, reviews, code-review agents, scanners). The laws, the hot path, the defaults and the failure rules are the manifest's `converge` entry; the signal table is in that entry's laws reference.
+The audit comes first, and it lives on the pull request. `scripts/require_audit.py` reads each open PR's review comments first, then any audit file, and gives every PR one state: `findings_open`, `findings_resolved`, `audit_clean`, `unaudited` or `unknown`. Only `findings_open` and `unknown` hold, and only the PRs they name (`hold_merge`); `merge_now` already leaves those out. An open finding is remediated first. No comment and no audit file: fix the CI failure if there is one; if there is none, the PR is `unaudited`, which is reported and never blocks (founder rule, 2026-12-24). Every other signal arrives through `scripts/ingest_signals.py` (CI, reviews, code-review agents, scanners). The laws, the hot path, the defaults and the failure rules are the manifest's `converge` entry; the signal table is in that entry's laws reference.
 
 ## Pack validation
 
