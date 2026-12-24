@@ -133,6 +133,14 @@ BUNDLES: dict[str, dict[str, Any]] = {
         "composition_profile": "l9.compose/strategic-metacognition@2",
         "output": Path("generated/governance/strategic_metacognition"),
     },
+    # Strategic Planner numerical Strategic Value role projection (Quantum-L9/.github v3.55.0,
+    # ADR-046), successor of strategic-planner-value@1. skills/l9-strategic-plan loads it only for
+    # a quantified Strategic Value claim (planner-agent doc 05 B5, D3); planner mode does not
+    # select it, so no MODE.yaml names it.
+    "l9.projection/strategic-planner-value@2": {
+        "composition_profile": "l9.compose/strategic-planner-value@2",
+        "output": Path("generated/governance/strategic_planner_value"),
+    },
 }
 
 # Canonical domain consumer bindings (Quantum-L9/.github ADR-033) this repository materializes,

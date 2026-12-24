@@ -1,0 +1,121 @@
+# L9_META
+#   l9_schema: 1
+#   repo: Quantum-L9/Cursor-Governance
+#   path: governance/projection-bindings/strategic-planner-value.yaml
+#   layer: governance
+#   owner: governance-control-plane
+#   status: active
+#   version: 1.0.0
+#   updated: 2026-12-24
+# Same shape as governance/projection-bindings/strategic-planning-context.yaml and verified by
+# the same binding-parameterized adapter over the one shared consumer verifier. It is the
+# current numerical Strategic Value context of skills/l9-strategic-plan; the historical V1
+# lock (skills/l9-strategic-plan/references/strategic-value-admission-lock.json) stays for
+# historical replay only.
+integration:
+  integration_id: L9.CG.STRATEGIC_PLAN.STRATEGIC_PLANNER_VALUE.002
+  version: 1.0.0
+  artifact_class: runtime_integration_binding
+  status: active
+  semantic_owner: governance/projection-bindings/strategic-planner-value.yaml
+purpose:
+  assertion: >-
+    Bind the Strategic Planner numerical Strategic Value role projection from
+    Quantum-L9/.github into skills/l9-strategic-plan as a separate, explicitly loaded input, used
+    only when an assessment asserts objective-relative quantitative Strategic Value: a bundle the
+    canonical compiler produced and this repository only verifies. Planner mode does not select
+    it; it loads per stated task requirement only. It grants no plan admission, no execution
+    permission and no Strategic Authority. It executes no selector, composes no payload, authors
+    no schema, scores nothing, and never substitutes another input (the V1 profile included)
+    when this one is unavailable.
+input:
+  name: strategic_planner_value
+  authority:
+    repository: Quantum-L9/.github
+    projection_profile_ref: l9.projection/strategic-planner-value@2
+    # Admitted in Quantum-L9/.github v3.55.0 (ADR-046, merged as #349, 88f6f96c); the entry is
+    # unchanged at the admitted head 218057b0 (v3.62.0) and at .github main a30754a. Digest: the
+    # producer's _canonical_digest of the registered entry.
+    projection_profile_digest: sha256:6e8d62f1aac6a9ab751cb24355bac048d74a5103d63fe8612d57b6b74f64301b
+    projection_profile_class: consumer
+    projection_profile_consumer: strategic-planner
+    composition_profile_ref: l9.compose/strategic-planner-value@2
+    composition_profile_digest: sha256:03720697e9cb728f6bd6c4eacd6d21b69da3c334d1c91f2437a6a4a134d70d23
+    projection_payload_schema: l9.projection.strategic-planner-value/v2
+    composed_payload_schema: l9.composed-projection.strategic-planner-value/v2
+    expected_source_classes:
+      - strategic_value_model
+      - vocabulary
+      - invariants
+      - contracts
+      - authority_model
+  bundle:
+    path: generated/governance/strategic_planner_value
+    lock: bundle.lock.json
+    composed_view: composed.json
+  producer:
+    compiler: l9-semantic-compiler
+    driver: tools/authority/produce_projection_bundle.py
+    ci: .github/workflows/l9-projection-bundle-verify.yml
+    trusted_replay: .github/workflows/l9-projection-bundle-trusted-replay.yml
+    cg_produces: false
+  verifier: skills/l9-global-architect/scripts/verify_architecture_intelligence.py
+  shared_verifier: skills/l9-coding-agent/scripts/verify_canonical_binding.py
+admission:
+  resolved_independently_of: bundle.lock.json
+  resolver: skills/l9-coding-agent/scripts/verify_canonical_binding.py#resolve_admission
+  authority_main_ref: refs/remotes/origin/main
+  effect_when_absent: ADMISSION_UNRESOLVED (ADMISSION_DECISION_RECORD_ABSENT); integration is never admission.
+  # These records carry Foundation's admitting decision and author none: ADR-046 at 88f6f96c,
+  # admitting session session_0144YsS2u9QRagLBMTLstqma (the same record
+  # governance/authority-bindings/auditor-execution.yaml cites for auditor-execution@2).
+  decisions:
+    - candidate_ref: l9.projection/strategic-planner-value@2
+      candidate_digest: sha256:6e8d62f1aac6a9ab751cb24355bac048d74a5103d63fe8612d57b6b74f64301b
+      decision: admit
+      admitted_revision: 88f6f96c2c1d7b61d7be3ede05df603f2174110b
+      decided_at: "2026-12-09"
+      authority_ref: >-
+        Quantum-L9/.github ADR-046 @88f6f96c, admitting session session_0144YsS2u9QRagLBMTLstqma:
+        the repository owner confirmed admission of Semantic Foundation v3.55.0, including
+        l9.projection/strategic-planner-value@2, on 2026-12-09 (Quantum-L9/.github#345, merged by
+        #349 as 88f6f96c); bound for skills/l9-strategic-plan as its numerical Strategic Value
+        context, loaded per stated task requirement through planner mode
+        (governance/planner-mode/MODE.yaml), campaign STRATEGIC-PLANNER-ACTIVATION-01.
+    - candidate_ref: l9.compose/strategic-planner-value@2
+      candidate_digest: sha256:03720697e9cb728f6bd6c4eacd6d21b69da3c334d1c91f2437a6a4a134d70d23
+      decision: admit
+      admitted_revision: 88f6f96c2c1d7b61d7be3ede05df603f2174110b
+      decided_at: "2026-12-09"
+      authority_ref: >-
+        Quantum-L9/.github ADR-046 @88f6f96c, admitting session session_0144YsS2u9QRagLBMTLstqma:
+        the repository owner confirmed admission of Semantic Foundation v3.55.0, including
+        l9.compose/strategic-planner-value@2, on 2026-12-09 (Quantum-L9/.github#345, merged by
+        #349 as 88f6f96c); bound for skills/l9-strategic-plan as its numerical Strategic Value
+        context, loaded per stated task requirement through planner mode
+        (governance/planner-mode/MODE.yaml), campaign STRATEGIC-PLANNER-ACTIVATION-01.
+load_condition:
+  # Conditional, never mode-required: planner mode's selection does not name this projection,
+  # so the mode being ACTIVE loads nothing here. It loads one task at a time, when that task
+  # asserts an applicable quantified Strategic Value claim.
+  when:
+    - planner_mode_task_requirement
+  requires_all:
+    - the task asserts an applicable objective-relative quantified Strategic Value claim
+    - verifier.status == ADMITTED_AND_CURRENT (mode admitted)
+  repository_presence_alone_loads: false
+  loads: the composed view only; each namespace is one source projection exactly as produced
+failure_behavior:
+  BUNDLE_VERIFIED: not admitted law; admitted mode reads nothing.
+  BLOCKED: proceed without this context; a quantified Strategic Value claim that depends on it is a typed Unknown.
+  REJECTED: no part of the bundle may be read; report the refusal reason.
+  STALE: the bundle must not be treated as current; regeneration belongs to the producer.
+  fallback:
+    partial_bundle: forbidden
+    historical_v1_profile_as_current_law: forbidden
+    model_reconstruction_from_memory_or_repository_reads: forbidden
+forbidden_duplication:
+  - selector_execution
+  - projection_or_composition_by_cursor_governance
+  - payload_schema_authoring_or_reinterpretation
+  - numerical_scoring_or_weighting
