@@ -3936,8 +3936,8 @@ def plan_admission_instruction(
             f"the host holds no transcript for session {session} under its transcript root, "
             "so nothing can corroborate the receipt"
         )
-    provenance = entry.get("provenance") if isinstance(entry.get("provenance"), dict) else {}
-    named = str(provenance.get("transcript_path") or "")
+    provenance = entry.get("provenance")
+    named = str(provenance.get("transcript_path") or "") if isinstance(provenance, dict) else ""
     try:
         named_path = Path(named).expanduser().resolve(strict=True) if named else None
     except OSError:
