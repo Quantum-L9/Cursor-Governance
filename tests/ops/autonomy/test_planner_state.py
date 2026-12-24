@@ -302,11 +302,16 @@ class _Faults:
         self.raises: dict[tuple[str, str], Exception] = {}
         self.pages: dict[str, list[dict[str, Any]]] = {}
         self.event_requests: list[dict[str, Any]] = []
+        #: ``(scope, object_id) -> the whole answer`` of one ``state.get``.
+        self.answers: dict[tuple[str, str], Any] = {}
 
     def call(self, action: str, request: dict[str, Any]) -> dict[str, Any]:
         key = (action, request.get("scope_ref", ""))
         if key in self.raises:
             raise self.raises[key]
+        answered = (request.get("scope_ref", ""), request.get("object_id", ""))
+        if action == "state.get" and "revision" not in request and answered in self.answers:
+            return self.answers[answered]
         if key in self.problems:
             return {"status": "failed", "code": self.problems[key], "scope_ref": key[1]}
         if action == "state.events":
@@ -617,11 +622,17 @@ def test_resync_required_is_named_and_answered_by_the_aggregate_reread(state: An
     assert "cursor" not in requests[1]
 
 
-def test_an_invalid_saved_cursor_is_named_and_the_scope_is_read_again(state: Any) -> None:
+@pytest.mark.parametrize(
+    "code", ["CURSOR_INVALID", "CURSOR_SCOPE_MISMATCH", "CURSOR_CONSUMER_MISMATCH"]
+)
+def test_a_saved_cursor_state_rejects_is_named_and_the_scope_is_read_again(
+    state: Any, code: str
+) -> None:
+    assert code in planner_state.CURSOR_REJECTED
     first = _snap(state, campaigns=["c1"])
     scope = backend.campaign_scope("c1")
     port = _Faults(state)
-    port.pages[scope] = [{"status": "failed", "code": "CURSOR_INVALID", "scope_ref": scope}]
+    port.pages[scope] = [{"status": "failed", "code": code, "scope_ref": scope}]
     second = _snap(port, campaigns=["c1"], since=first)
     (page,) = [p for p in second["events"] if p["scope"] == scope]
     assert page["cursor_invalid"] is True
@@ -638,6 +649,162 @@ def test_a_since_document_this_module_did_not_write_is_refused(state: Any) -> No
     bad = {"schema": planner_state.PERSISTABLE_SCHEMA, "scopes": [{"state_ref": "not-a-locator"}]}
     with pytest.raises(planner_state.SinceInvalid, match="SINCE_INVALID"):
         _snap(state, campaigns=["c1"], since=bad)
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"scopes": 5},
+        {"scopes": "text"},
+        {"scopes": {"a": 1}},
+        {"scopes": [5]},
+        {"scopes": [{"state_ref": 5}]},
+        {"scopes": [{"state_ref": ["a"]}]},
+        {"scopes": [], "cursors": "x"},
+        {"scopes": [], "cursors": [5]},
+        {"scopes": [], "cursors": [{"scope": "s", "cursor": 9}]},
+    ],
+)
+def test_a_since_document_of_the_wrong_shape_is_a_refusal_never_a_traceback(
+    state: Any,
+    fields: dict[str, Any],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    document = {"schema": planner_state.PERSISTABLE_SCHEMA, **fields}
+    with pytest.raises(planner_state.SinceInvalid, match="SINCE_INVALID"):
+        _snap(state, campaigns=["c1"], since=document)
+    since = tmp_path / "since.json"
+    since.write_text(json.dumps(document), "utf-8")
+    monkeypatch.delenv(backend.SWITCH_ENV, raising=False)
+    assert planner_state.main(["snapshot", "--campaign", "c1", "--since", str(since)]) == 1
+    printed = json.loads(capsys.readouterr().out)
+    assert printed["status"] == "REFUSED"
+    assert printed["reason"].startswith("SINCE_INVALID")
+
+
+def test_a_json_document_too_deep_to_read_is_a_refusal(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    since = tmp_path / "deep.json"
+    since.write_text("[" * 100_000 + "]" * 100_000, "utf-8")
+    assert planner_state.main(["snapshot", "--campaign", "c1", "--since", str(since)]) == 1
+    assert json.loads(capsys.readouterr().out)["reason"] == "UNREADABLE: RecursionError"
+
+
+@pytest.mark.parametrize(
+    ("answer", "detail"),
+    [
+        (
+            {"contract_version": "1.0", "payload_status": "present", "payload": {}},
+            "WITHOUT_STATE_REF",
+        ),
+        ({"state_ref": {"scope_ref": "s", "object_id": "o"}, "payload": {}}, "WITHOUT_STATE_REF"),
+        ({"state_ref": "a string", "payload": {}}, "WITHOUT_STATE_REF"),
+        (["not", "an", "object"], "NOT_AN_OBJECT"),
+        (None, "NOT_AN_OBJECT"),
+    ],
+)
+def test_an_answer_without_a_state_ref_is_unavailable_with_a_named_reason(
+    state: Any, answer: Any, detail: str
+) -> None:
+    port = _Faults(state)
+    scope = backend.campaign_scope("c1")
+    port.answers[(scope, "ledger")] = answer
+    document = _snap(port, campaigns=["c1"])
+    (row,) = [r for r in document["absent"] if (r["scope"], r["object"]) == (scope, "ledger")]
+    assert (row["outcome"], row["detail"]) == ("STATE_UNAVAILABLE", f"state:ANSWER_{detail}")
+    assert document["status"] == "PARTIAL"
+    assert (scope, "campaign") in _by_object(document)  # the rest was still read
+
+
+def test_an_event_answer_that_is_not_an_object_is_unavailable(state: Any) -> None:
+    port = _Faults(state)
+    scope = backend.campaign_scope("c1")
+    port.pages[scope] = [["not", "a", "page"]]  # type: ignore[list-item]
+    document = _snap(port, campaigns=["c1"])
+    (page,) = [p for p in document["events"] if p["scope"] == scope]
+    assert (page["outcome"], page["detail"]) == ("STATE_UNAVAILABLE", "state:ANSWER_NOT_AN_OBJECT")
+
+
+def test_a_revision_whose_locator_does_not_fit_is_reported_uncitable() -> None:
+    """A locator is never truncated: a scope too long to cite is named STATE_REF_UNCITABLE."""
+    double = _sb.PublishedContractState()
+    name = "x" * 250
+    choice = backend.BackendChoice("state", [], backend.CtoStateStore(double))
+    assert not backend.sync_campaign(choice, _campaign(name, "L1", "session_a"), _decisions())
+    document = _snap(double, campaigns=[name])
+    scope = backend.campaign_scope(name)
+    assert f"STATE_REF_UNCITABLE: {scope}|campaign" in document["reasons"]
+    entry = _by_object(document)[(scope, "campaign")]
+    assert entry["state_ref"] is None
+    assert entry["revision"] == 0 and len(entry["digest"]) == 64
+    assert document["persistable"]["scopes"] == []  # nothing uncitable is persisted
+
+
+def test_a_port_that_declares_no_principal_reads_no_journal(state: Any) -> None:
+    class NoPrincipal:
+        def call(self, action: str, request: dict[str, Any]) -> dict[str, Any]:
+            return state.call(action, request)
+
+    document = _snap(NoPrincipal(), campaigns=["c1"])
+    assert document["status"] == "PARTIAL"
+    assert any(r.startswith("EVENT_CONSUMER_UNRESOLVED") for r in document["reasons"])
+    assert document["events"] == []
+    assert document["persistable"]["cursors"] == []
+    assert {action for action, _ in state.calls} == {"state.get"}
+
+
+def test_a_tombstoned_object_is_reported_withdrawn_with_its_event(state: Any) -> None:
+    """State no longer holds a lane the last snapshot cited: an observation, not a gap."""
+    first = _snap(state, campaigns=["c1"])
+    scope, lane = backend.campaign_scope("c1"), backend.lane_object("L1")
+    (before,) = [s for s in first["scopes"] if s["object"] == lane]
+    live = state.objects[(scope, lane)][-1]
+    tombstone = {
+        "contract_version": "1.0",
+        "event_id": "evt-tombstone",
+        "journal_seq": len(state.journal[scope]) + 1,
+        "event_kind": "tombstoned",
+        "state_ref": {
+            "contract_version": "1.0",
+            "object_id": lane,
+            "scope_ref": scope,
+            "revision": before["revision"] + 1,
+            "state_digest": live["state_digest"],
+            "schema_ref": live["schema_ref"],
+            "schema_digest": live["schema_digest"],
+            "lifecycle": "tombstoned",
+        },
+        "prior_revision": before["revision"],
+        "operation_id": "op-tombstone",
+        "principal_ref": state.principal,
+        "committed_at": "2026-12-12T04:00:00Z",
+    }
+    port = _Faults(state)
+    port.answers[(scope, lane)] = {"status": "failed", "code": "OBJECT_NOT_FOUND"}
+    port.pages[scope] = [
+        {
+            "contract_version": "1.0",
+            "scope_ref": scope,
+            "consumer_ref": state.principal,
+            "events": [tombstone],
+            "next_cursor": f"cur:{scope}:{state.principal}:{tombstone['journal_seq']}",
+            "coverage": "complete",
+            "high_water_seq": tombstone["journal_seq"],
+            "observed_at": "2026-12-12T04:00:01Z",
+        }
+    ]
+    second = _snap(port, campaigns=["c1"], since=first)
+    (change,) = second["changed_since"]
+    assert change["state_ref_before"] == before["state_ref"]
+    assert change["state_ref_now"] is None
+    assert (change["outcome"], change["withdrawn"]) == ("NOT_FOUND", True)
+    (page,) = [p for p in second["events"] if p["scope"] == scope]
+    assert [(e["event_kind"], e["object"]) for e in page["events"]] == [("tombstoned", lane)]
+    assert page["events_of_uncited_objects"] == 0
+    assert page["events_at_or_before_cited_revision"] == 0
 
 
 def test_a_bounded_baseline_never_reports_old_history_as_change(

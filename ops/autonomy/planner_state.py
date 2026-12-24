@@ -397,6 +397,19 @@ def record_kind(scope: str, object_id: str) -> str:
 # --------------------------------------------------------------------------- the walk
 
 
+def _has_state_ref(found: Mapping[str, Any]) -> bool:
+    """Does a ``state.get`` answer carry the StateRef a citation is built from?"""
+    ref = found.get("state_ref")
+    return (
+        isinstance(ref, dict)
+        and isinstance(ref.get("scope_ref"), str)
+        and isinstance(ref.get("object_id"), str)
+        and isinstance(ref.get("revision"), int)
+        and not isinstance(ref.get("revision"), bool)
+        and isinstance(ref.get("state_digest"), str)
+    )
+
+
 class _Walk:
     """One bounded discovery walk over a read-only store."""
 
@@ -428,9 +441,18 @@ class _Walk:
             outcome, detail = classify_failure(exc)
             read = Read(scope, object_id, outcome, detail=detail)
         else:
-            if found.get("status") == "failed":
+            if not isinstance(found, dict):
+                read = Read(
+                    scope, object_id, STATE_UNAVAILABLE, detail="state:ANSWER_NOT_AN_OBJECT"
+                )
+            elif found.get("status") == "failed":
                 outcome, detail = classify_problem(found)
                 read = Read(scope, object_id, outcome, detail=detail)
+            elif not _has_state_ref(found):
+                # An answer that names no revision cannot be cited, so nothing was read.
+                read = Read(
+                    scope, object_id, STATE_UNAVAILABLE, detail="state:ANSWER_WITHOUT_STATE_REF"
+                )
             else:
                 read = Read(scope, object_id, FOUND, result=found)
         self.reads[key] = read
@@ -558,6 +580,9 @@ def read_events(
         except Exception as exc:  # noqa: BLE001 - any transport failure means the journal was not read
             out["outcome"], out["detail"] = classify_failure(exc)
             return out
+        if not isinstance(page, dict):
+            out["outcome"], out["detail"] = STATE_UNAVAILABLE, "state:ANSWER_NOT_AN_OBJECT"
+            return out
         if page.get("status") == "failed":
             code = str(page.get("code") or "")
             if code in CURSOR_REJECTED and current is not None and not out["cursor_invalid"]:
@@ -622,21 +647,28 @@ def load_since(document: Any) -> dict[str, Any]:
         document = document.get("persistable")
     if not isinstance(document, dict) or document.get("schema") != PERSISTABLE_SCHEMA:
         raise SinceInvalid(f"SINCE_INVALID: not a {PERSISTABLE_SCHEMA} or {SNAPSHOT_SCHEMA}")
+    listed, saved = document.get("scopes", []), document.get("cursors", [])
+    if not isinstance(listed, list) or not isinstance(saved, list):
+        raise SinceInvalid("SINCE_INVALID: scopes and cursors must be lists")
     scopes: list[dict[str, Any]] = []
-    for row in document.get("scopes") or []:
+    for row in listed:
+        locator = row.get("state_ref") if isinstance(row, dict) else None
         try:
-            revision = state_ref.parse(row["state_ref"])
-        except (KeyError, TypeError, state_ref.StateRefError) as exc:
+            if not isinstance(locator, str):
+                raise state_ref.StateRefError("not a string")
+            revision = state_ref.parse(locator)
+        except state_ref.StateRefError as exc:
             raise SinceInvalid(f"SINCE_INVALID: a scope carries no State locator ({exc})") from exc
-        scopes.append({"state_ref": row["state_ref"], "revision": revision})
+        scopes.append({"state_ref": locator, "revision": revision})
     cursors: dict[str, str] = {}
-    for row in document.get("cursors") or []:
-        if (
+    for row in saved:
+        if not (
             isinstance(row, dict)
             and isinstance(row.get("scope"), str)
             and isinstance(row.get("cursor"), str)
         ):
-            cursors[row["scope"]] = row["cursor"]
+            raise SinceInvalid("SINCE_INVALID: a cursor row needs a scope and a cursor string")
+        cursors[row["scope"]] = row["cursor"]
     return {"scopes": scopes, "cursors": cursors}
 
 
@@ -676,6 +708,9 @@ def _changed_since(walk: _Walk, since: Mapping[str, Any], port: backend.StatePor
         if now is None:
             read = walk.reads.get(key)
             change["outcome"] = read.outcome if read else "NOT_READ"
+            # State answering "no such object" for a revision it once held is a withdrawal,
+            # a real observation, not a gap in the read.
+            change["withdrawn"] = change["outcome"] == NOT_FOUND
         else:
             # Is the revision the last episode cited still the one State holds? A store that
             # was redeployed empty answers not_found or digest_mismatch here.
@@ -846,18 +881,23 @@ def snapshot(
                 # Only what moved past the revision the last snapshot cited is a change. An
                 # event at or before it is history the caller already holds, whatever the
                 # saved cursor's position was (a bounded earlier read leaves it short of the
-                # head); an event of an object this snapshot does not cite has no "now".
+                # head). An object the last snapshot cited and State no longer holds was
+                # withdrawn (tombstoned): its events are kept, and changed_since reports it with
+                # ``state_ref_now: null``. Only an object neither snapshot cites has no "now".
                 kept: list[dict[str, Any]] = []
                 earlier = uncited = 0
                 for event in page["events"]:
                     key = (scope, str(event.get("object")))
                     revision = event.get("revision")
-                    if key not in walk.entries:
-                        uncited += 1
-                    elif key in cited and not (isinstance(revision, int) and revision > cited[key]):
-                        earlier += 1
-                    else:
+                    if key in cited:
+                        if isinstance(revision, int) and revision > cited[key]:
+                            kept.append(event)
+                        else:
+                            earlier += 1
+                    elif key in walk.entries:
                         kept.append(event)
+                    else:
+                        uncited += 1
                 page["events"], page["events_truncated"] = _bounded(kept)
                 page["events_at_or_before_cited_revision"] = earlier
                 page["events_of_uncited_objects"] = uncited
@@ -943,8 +983,13 @@ def main(argv: list[str] | None = None) -> int:
     except SinceInvalid as exc:
         print(json.dumps({"status": "REFUSED", "reason": str(exc)}, sort_keys=True))
         return 1
-    except (OSError, ValueError) as exc:
+    except (OSError, ValueError, RecursionError) as exc:
         print(json.dumps({"status": "REFUSED", "reason": f"UNREADABLE: {exc.__class__.__name__}"}))
+        return 1
+    except (TypeError, AttributeError, KeyError, IndexError) as exc:
+        # An answer or input of an unexpected shape is a refusal, never a traceback.
+        reason = f"MALFORMED_INPUT: {exc.__class__.__name__}"
+        print(json.dumps({"status": "REFUSED", "reason": reason}))
         return 1
     print(json.dumps(document, indent=2, sort_keys=True, ensure_ascii=False))
     return {"OK": 0, STATE_UNAVAILABLE: 2}.get(document["status"], 3)
