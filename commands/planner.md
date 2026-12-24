@@ -102,7 +102,10 @@ print JSON, and change nothing unless stated.
 | `python -m ops.memory.plan_write {parts,manifest --draft,episode,candidate,outcome,revocation,reassemble,normalise}` (under `$HOME/.cursor-governance`) | the Memory arguments for one Plan record, or the graph a manifest and its parts stand for. It builds arguments and calls nothing. An admitted manifest comes only from `admit`. A revocation record is evidence a reader checks against the operator's typed `revoke strategic plan admission <sha256:…>`; without that typed line it withdraws nothing |
 | `strategic_handoff.py handoff --revision … --node … --acceptance-criteria … --authority-ceiling …` | the bounded, read-only handoff for one Plan node of an admitted revision; today it refuses every input, because no admission can be verified yet |
 | `strategic_reconcile.py trigger --repo OWNER/NAME --evidence FILE` | one merged pull request as a reconciliation trigger source |
-| `strategic_reconcile.py episode [--trigger FILE] [--revision FILE]` | a planning episode; today it refuses every input and names each missing one |
+| `strategic_reconcile.py episode [--trigger FILE] [--bundle BUNDLE.json] [--live]` | a planning episode over the verified Plan revision; today it refuses every input and names each missing one |
+| `strategic_reconcile.py closure --bundle BUNDLE.json --satisfied-at RUNG --live --trigger FILE` | which Plan nodes a proven change affects. Only evidence fetched live from its publisher counts; an evidence file is shown as a claim and moves nothing. Today it refuses: no revision reads `VERIFIED` |
+| `strategic_reconcile.py classify --file FILE [--bundle BUNDLE.json]` | ADVANCE, PARK or ESCALATE, with the hypothesis and wake condition each needs. Without `--bundle` it says the Plan was not checked |
+| `planner_state.py snapshot [--campaign REF] [--session ID] [--repo OWNER/NAME] [--since FILE]` | what execution state records, read-only from State. `STATE_UNAVAILABLE` is not an empty answer. Needs `L9_CTO_STATE=1` |
 
 A refusal is the answer. Report it with its reason; do not work around it, and do not look for
 an input that makes a command pass when the table says it refuses every input today.
