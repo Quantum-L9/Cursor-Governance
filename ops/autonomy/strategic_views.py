@@ -3,49 +3,72 @@
 
 ``governance/planner-mode/MODE.yaml`` ``views`` names exactly seven mode-local views and
 ``behavioral_scope.may`` lets the mode derive them "from plan relations and current evidence".
-``render`` computes them. Every view derives from ONE verified Strategic Plan revision (the
-``l9.strategic-plan-retrieval/v1`` document of ``strategic_plan.py retrieve-verify``) plus,
-when supplied, one evidence bundle (``l9.planner-evidence/v1``) and one State snapshot
-(``l9.planner-state-snapshot/v1``). No view has a store of its own, nothing is written, and the
-same inputs give byte-identical output (everything is sorted; no clock is read).
+``render`` computes them from ONE Strategic Plan revision whose admission was verified in this
+process. No view has a store of its own, nothing is written, and the same inputs give the same
+output (everything is sorted; no clock is read).
+
+**A file is never proof.** Two rules follow, and every path here keeps them.
+
+1. *Admission.* Views render only when the revision's admission was verified in-process, by
+   ``_verified_revision``. That function is the one seam: it will call
+   ``strategic_plan.retrieve_verify`` on a Memory read bundle (``--bundle``) once that verifier
+   is on this branch's base. It is not, so today it returns ``ADMISSION_VERIFIER_UNAVAILABLE``
+   and the CLI refuses with a non-zero exit. A retrieval document, a bare revision or a revision
+   candidate written to a file is never accepted as admission evidence. ``render`` takes the
+   verifier's result (status, revision, admission) as arguments so the derivations stay
+   testable; the CLI cannot supply them from a file. Every status but ``VERIFIED`` is its own
+   refusal, carried verbatim: ``PROVEN_ABSENT`` says there is no authoritative Plan, never an
+   empty-looking one.
+2. *Evidence.* Only evidence fetched in-process from its authoritative publisher may carry a
+   ranking ``rung``. Everything that arrives through ``--evidence FILE`` is a ``source_claim``:
+   it is shown, with its source kind and locator beside every evidence ref, and it never changes
+   a readiness, never moves a node between waiting, active and blocked, never creates an
+   ``executive_focus`` candidate and never seeds a closure. With only file evidence every
+   readiness is ``UNKNOWN``. ``render`` takes fetched items as ``proofs``; no fetcher exists
+   here and the CLI passes none (a later ``--live`` will call the reconcile slice's fetch).
+   A State snapshot file (``--state``) is treated the same way: cited by locator as stated,
+   moving nothing. Absent evidence is not negative evidence: an empty bundle or an unavailable
+   source leaves a dependency ``UNKNOWN`` and never blocks a node.
+
+The graph digest is verified over the content here: the views render only when the bound
+projection declares the coverage rule for ``graph_digest`` and the digest recomputes. Where the
+rule is not declared the refusal is ``GRAPH_DIGEST_UNBOUND``; a mismatch is
+``GRAPH_DIGEST_MISMATCH``.
 
 Semantics stay owned by Quantum-L9/.github. The four node kinds and five relations are read at
 run time from the projected ``strategic_plan_graph_schema``; a projection that no longer
 declares exactly those is refused (``GRAPH_VOCABULARY_DRIFT``). The view list is read from MODE
 and refused when it is not exactly the seven computed here (``MODE_VIEWS_DRIFT``).
 
-Refusals (status ``REFUSED``, every reason named, no views):
-
-- the retrieval status is not ``VERIFIED``. ``PROVEN_ABSENT`` is reported as
-  ``NO_AUTHORITATIVE_PLAN``: there is no authoritative Plan, never an empty-looking one. A bare
-  revision file or a revision candidate is not retrieval evidence;
-- the revision inside it is not ``STRUCTURE_VALID`` or its identity differs from the document's;
-- an evidence bundle, State snapshot or previous views document that is malformed.
-
-How each view is derived (the rule is also stated inside the view):
+How each view is derived (each view states its rule, cites ``revision_ref`` and
+``graph_digest``, and says that its ordering is a presentation rule of this tool, not a Plan
+field):
 
 - ``mission_and_goals``: goal nodes, each with the target nodes whose ``advances`` relation
   points at it. The mission root is the one goal that advances no other local goal; when the
   graph has several, they are listed as top-level goals and no root is invented.
 - ``executive_focus``: at most three items, ordered by structural class only, never by a number
-  (MODE ``must_not: invent_numerical_priority_weights``; ``references/priority.md`` forbids
-  counting graph edges as benefit): commitments, then targets other nodes depend on that have no
-  unmet dependency of their own and no observed evidence yet, then targets whose evidence
-  changed. Inside a class the order is by ref and is reported as a tie.
-- ``dependencies_and_unlocks``: per node its ``depends_on`` (each satisfied by observed evidence,
-  unsatisfied, contested or UNKNOWN) and what it ``enables``; blocked and waiting items with
-  owner and wake trigger where the State snapshot or the graph provides them, else UNKNOWN.
-- ``evidence_and_readiness``: per target the highest rung its observed evidence proves, by the
-  rung names the evidence bundle carries. Ordinal, tied to this revision, never a number.
-- ``parallel_lanes``: connected components of the dependency relation among eligible targets;
-  lanes joined by ``conflicts_with`` are alternatives, never parallel work.
+  (MODE ``must_not: invent_numerical_priority_weights``): commitments, then targets other nodes
+  depend on that have no undecided dependency of their own and that no fetched evidence
+  satisfies, then targets whose fetched evidence changed. Inside a class the order is by ref and
+  is reported as a tie. The class order is consumer-local.
+- ``dependencies_and_unlocks``: per node its ``depends_on`` (satisfied, contested or contradicted
+  by fetched evidence, else UNKNOWN) and what it ``enables``; blocked and waiting items with
+  their wake trigger. An owner is shown only as a ``source_claim`` of the State snapshot.
+- ``evidence_and_readiness``: per target the highest rung its fetched, observed evidence proves.
+  Ordinal, tied to this revision, never a number. File evidence is listed as ``source_claim``.
+- ``parallel_lanes``: connected components of the dependency relation among targets that are
+  neither superseded nor blocked; lanes joined by ``conflicts_with`` are alternatives.
 - ``portfolio_continuity``: active, waiting, blocked and superseded nodes, the State scopes cited
-  by locator, and what carried over, appeared or disappeared since ``--previous``.
-- ``strategic_change_impact``: the affected strategic closure of the changed evidence.
+  by locator (a withdrawn scope is rendered as withdrawn), and what carried over, appeared or
+  disappeared since ``--previous``.
+- ``strategic_change_impact``: the affected strategic closure of the changed fetched evidence.
 
-Fail-closed seams, each opened by a declaration and not by a code change here:
+Fail-closed seams, each opened by a declaration or a merged dependency, not by a change here:
 
-- ``closure_digest`` is not computed: Quantum-L9/.github declares no digest coverage rule.
+- ``ADMISSION_VERIFIER_UNAVAILABLE``: opens when ``_verified_revision`` calls the verifier.
+- ``GRAPH_DIGEST_UNBOUND`` and ``closure_digest``/``episode_digest`` not computed: Quantum-L9/
+  .github declares no digest coverage rule yet.
 - The closure traversal is consumer-local: the projected ``affected_strategic_closure_schema``
   says ``closure_algorithm_is_not_defined_by_this_schema``. ``affected_closure`` is one small
   pure function so it can be replaced by ``strategic_reconcile.py``'s once both have merged.
@@ -56,16 +79,19 @@ Fail-closed seams, each opened by a declaration and not by a code change here:
 of one Memory read bundle (``l9.strategic-plan-memory-read/v1``) in order, each with the Plan
 revision it bound, its decision question, assumptions, candidate paths and dispositions,
 evaluations, material Unknowns, recommendation outcome and the later outcome-evidence records
-that reference it. A reference is matched exactly, never by text; with none the outcome is
-``UNKNOWN``. An invalid or unvalidatable record is kept and marked, never dropped. It is not a
-second reasoning engine and it mutates nothing.
+that reference it. A reference is matched exactly, never by text, and a record never matches
+itself; with none the outcome is ``UNKNOWN``. An invalid or unvalidatable record is kept and
+marked, never dropped. It is a listing of what a bundle file holds: it verifies no admission,
+is not a second reasoning engine and mutates nothing.
 
-Every document printed here carries ``authority_effect: "none"``.
+Every malformed input is a ``REFUSED`` envelope with a named reason, never a traceback. Every
+document printed here carries ``authority_effect: "none"``.
 
-Usage: strategic_views.py render --revision VERIFIED_REVISION.json [--evidence EVIDENCE.json]
+Usage: strategic_views.py render --bundle MEMORY_READ.json [--evidence EVIDENCE.json]
            [--state STATE_SNAPSHOT.json] [--previous PREVIOUS_VIEWS.json] [--view NAME ...]
        strategic_views.py episodes --bundle MEMORY_READ.json
-Exit codes: 0 rendered, 1 refused, 2 a bound projection is unreadable.
+Exit codes: 0 rendered (admission VERIFIED in-process only) or episodes listed, 1 refused,
+2 a bound projection is unreadable.
 """
 
 from __future__ import annotations
@@ -74,6 +100,7 @@ import argparse
 import hashlib
 import json
 import sys
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -93,7 +120,6 @@ MODE_PATH = REPO / "governance/planner-mode/MODE.yaml"
 
 SCHEMA = "l9.planner-views/v1"
 EPISODES_SCHEMA = "l9.planner-episode-continuity/v1"
-RETRIEVAL_SCHEMA = "l9.strategic-plan-retrieval/v1"
 EVIDENCE_SCHEMA = "l9.planner-evidence/v1"
 STATE_SCHEMA = "l9.planner-state-snapshot/v1"
 MEMORY_READ_SCHEMA = "l9.strategic-plan-memory-read/v1"
@@ -126,15 +152,48 @@ UNKNOWN = "UNKNOWN"
 FOCUS_LIMIT = 3
 STATE_UNAVAILABLE = "STATE_UNAVAILABLE"
 
+VERIFIED = "VERIFIED"
+ADMISSION_VERIFIER_UNAVAILABLE = "ADMISSION_VERIFIER_UNAVAILABLE"
+#: What ``_verified_revision`` may return. Only VERIFIED renders; each other one is a refusal.
+VERIFIER_STATUSES = (
+    VERIFIED,
+    "PROVEN_ABSENT",
+    "ADMISSION_UNVERIFIED",
+    "HEAD_UNCERTAIN",
+    "ADMISSION_REVOKED",
+    "REJECTED",
+    "PLAN_HEAD_AMBIGUOUS",
+    "RETRIEVAL_FAILED",
+    "PERMISSION_DENIED",
+    "SERVICE_UNAVAILABLE",
+    ADMISSION_VERIFIER_UNAVAILABLE,
+)
+#: The declared values of ``graph_digest_binding`` (campaign interface, Verified revision).
+DIGEST_BINDINGS = (VERIFIED, "UNVERIFIED")
+#: The ``semantic_rules`` entry of the projected graph schema that says what ``graph_digest``
+#: covers. Proposed upstream (F-2) and not admitted yet; it is looked up in the bound
+#: projection at run time and never assumed. Next round: ``strategic_plan.digest_binding``.
+GRAPH_DIGEST_RULE = (
+    "graph_digest_is_semantic_digest_of_this_document_without_its_graph_digest_field"
+)
+#: The provenance an evidence item carries when this process fetched it from its publisher.
+FETCHED = "fetched_in_process"
+CALLER_FILE = "caller_supplied_file"
+
 PLAN_MODEL = "strategic_plan_model"
 CLOSURE_SCHEMA = "affected_strategic_closure_schema"
 EPISODE_SCHEMA = "strategic_planning_episode_schema"
 ENABLES_RULE = "material_causal_enables_claims_remain_attributable_to_a_strategic_hypothesis"
 CLOSURE_ALGORITHM_UNDECLARED = "closure_algorithm_is_not_defined_by_this_schema"
 
-SATISFIED = "satisfied_by_evidence"
-UNSATISFIED = "unsatisfied"
+SATISFIED = "satisfied_by_fetched_evidence"
 CONTESTED = "contested"
+CONTRADICTED = "contradicted_by_fetched_evidence"
+
+PRESENTATION = (
+    "The ordering, grouping and classes in this view are presentation rules of this tool "
+    "(strategic_views.py), not Plan fields."
+)
 
 
 class ViewsRefused(Exception):
@@ -145,15 +204,27 @@ class ViewsRefused(Exception):
         self.reasons = list(reasons)
 
 
+# Next round: import canonical_json and semantic_digest from ops/memory/plan_write.py.
 def canonical_json(value: Any) -> str:
     """The org ``canonical_json`` form."""
-    return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return json.dumps(
+        value, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False
+    )
 
 
 def semantic_digest(value: Any) -> str:
     return "sha256:" + hashlib.sha256(canonical_json(value).encode("utf-8")).hexdigest()
 
 
+def _digest_or_none(value: Any) -> str | None:
+    """The digest of a supplied document, or None when it is not canonical JSON."""
+    try:
+        return semantic_digest(value)
+    except (TypeError, ValueError, RecursionError):
+        return None
+
+
+# Next round: strategic_plan.load_payload.
 def _payload(name: str, root: Path | None = None) -> dict[str, Any]:
     """The ``payload`` of one projected source that is not a schema definition."""
     path = (root or strategic_plan.PROJECTIONS) / f"{name}.projection.json"
@@ -190,17 +261,18 @@ def load_mode(path: Path | None = None) -> dict[str, Any]:
 
 def mode_views(mode: dict[str, Any]) -> list[str]:
     """MODE ``views``; refused unless it is exactly the seven this module computes."""
-    declared = mode.get("views")
+    declared = mode.get("views") if isinstance(mode, dict) else None
     if (
         not isinstance(declared, list)
         or len(declared) != len(VIEW_NAMES)
-        or sorted(str(item) for item in declared) != sorted(VIEW_NAMES)
+        or not all(isinstance(item, str) for item in declared)
+        or sorted(declared) != sorted(VIEW_NAMES)
     ):
         raise ViewsRefused(
             f"MODE_VIEWS_DRIFT: MODE.yaml views is {declared!r}; this module computes exactly "
             f"{list(VIEW_NAMES)}"
         )
-    return [str(item) for item in declared]
+    return list(declared)
 
 
 def _vocabulary(graph: dict[str, Any]) -> dict[str, str]:
@@ -210,18 +282,152 @@ def _vocabulary(graph: dict[str, Any]) -> dict[str, str]:
         relations = graph["properties"]["relations"]["items"]["fields"]["relation"]["enum"]
     except (KeyError, TypeError) as exc:
         raise ViewsRefused(f"GRAPH_VOCABULARY_UNDECLARED: {exc!r}") from exc
+    if not isinstance(kinds, list) or not isinstance(relations, list):
+        raise ViewsRefused("GRAPH_VOCABULARY_UNDECLARED: kind and relation enums must be lists")
     by_role: dict[str, str] = {}
     for role in ROLES:
         hits = [k for k in kinds if isinstance(k, str) and (k == role or k.endswith("_" + role))]
         if len(hits) != 1:
             raise ViewsRefused(f"GRAPH_VOCABULARY_DRIFT: no single node kind for {role!r}: {kinds}")
         by_role[role] = hits[0]
-    if len(kinds) != len(ROLES) or sorted(relations) != sorted(RELATIONS):
+    if len(kinds) != len(ROLES) or sorted(str(item) for item in relations) != sorted(RELATIONS):
         raise ViewsRefused(
             f"GRAPH_VOCABULARY_DRIFT: the projection declares kinds {kinds} and relations "
             f"{relations}; the views are defined over four kinds and {list(RELATIONS)}"
         )
     return by_role
+
+
+def _is_text(value: Any) -> bool:
+    return isinstance(value, str) and bool(value.strip())
+
+
+def _texts(value: Any) -> bool:
+    return isinstance(value, list) and all(_is_text(item) for item in value)
+
+
+# --------------------------------------------------------------------------- admission
+
+
+def _verified_revision(bundle_path: Path, mode_contract: dict[str, Any]) -> tuple[str, Any, Any]:
+    """``(status, revision, admission)`` for the Plan head of one Memory read bundle.
+
+    The one seam through which a revision and its admission reach the views and the handoff.
+    The verifier (``strategic_plan.retrieve_verify``) is not on this branch's base, and nothing
+    else may stand in for it, so today the answer is always ``ADMISSION_VERIFIER_UNAVAILABLE``
+    with no revision: neither *bundle_path* nor *mode_contract* is trusted for anything.
+
+    Next round this reads the bundle, takes the retrieval key from *mode_contract*
+    (``plan_access.retrieval_key``), calls ``strategic_plan.retrieve_verify`` in-process and
+    returns its status with the reassembled revision and an admission object
+    ``{status, manifest_record_id, lineage, graph_digest_binding}`` built from its result.
+    The statuses are :data:`VERIFIER_STATUSES`; only ``VERIFIED`` renders.
+    """
+    del bundle_path, mode_contract
+    return ADMISSION_VERIFIER_UNAVAILABLE, None, None
+
+
+#: The name other modules call (strategic_handoff.py).
+verified_revision = _verified_revision
+
+_STATUS_MEANING = {
+    "PROVEN_ABSENT": (
+        "retrieval proved absence (an empty, complete listing). There is no authoritative "
+        "Plan, so there are no views; this is not an empty Plan"
+    ),
+    "ADMISSION_UNVERIFIED": (
+        "a revision is claimed but its admission did not verify; a claim is not the Plan"
+    ),
+    "HEAD_UNCERTAIN": "a verified head exists but a possibly newer claim was left unchecked",
+    "ADMISSION_REVOKED": "the admission of the head revision was withdrawn",
+    "REJECTED": "the records under the key do not form an admitted revision",
+    "PLAN_HEAD_AMBIGUOUS": "more than one admitted head; the current revision is not unique",
+    "RETRIEVAL_FAILED": "the Memory read failed; this says nothing about the Plan",
+    "PERMISSION_DENIED": "the Memory read was denied; this says nothing about the Plan",
+    "SERVICE_UNAVAILABLE": "Memory was unavailable; this says nothing about the Plan",
+    ADMISSION_VERIFIER_UNAVAILABLE: (
+        "admission is verified only in-process by strategic_plan.retrieve_verify on a Memory "
+        "read bundle, and that verifier is not available on this base. A retrieval document, "
+        "a bare revision or a candidate read from a file is never admission evidence"
+    ),
+}
+
+
+def graph_digest_binding(revision: dict[str, Any], graph_schema: dict[str, Any]) -> str:
+    """``VERIFIED`` when *revision*'s content recomputes to its ``graph_digest``; refused else.
+
+    The digest is computed only under the coverage rule the bound projection declares. Without
+    that declaration nothing binds the content to the digest it is cited by, and the refusal is
+    ``GRAPH_DIGEST_UNBOUND``.
+    """
+    listed = graph_schema.get("semantic_rules")
+    if not isinstance(listed, list) or GRAPH_DIGEST_RULE not in listed:
+        raise ViewsRefused(
+            "GRAPH_DIGEST_UNBOUND: the bound projection declares no coverage rule for "
+            f"graph_digest ({GRAPH_DIGEST_RULE}), so the content cannot be bound to the digest "
+            "it is cited by and is not rendered"
+        )
+    body = {key: value for key, value in revision.items() if key != "graph_digest"}
+    if _digest_or_none(body) != revision.get("graph_digest"):
+        raise ViewsRefused(
+            "GRAPH_DIGEST_MISMATCH: the revision content does not recompute to its graph_digest"
+        )
+    return VERIFIED
+
+
+def require_verified(
+    status: Any, revision: Any, admission: Any, schemas: dict[str, dict[str, Any]]
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """The revision and a checked admission summary of a VERIFIED verifier result.
+
+    Raises ViewsRefused for every other status (the status is the reason, verbatim), for an
+    admission object that is not VERIFIED or is malformed, for a revision that is not
+    ``STRUCTURE_VALID`` and for a graph digest that is unbound or does not recompute.
+    """
+    if status != VERIFIED:
+        if isinstance(status, str) and status in VERIFIER_STATUSES:
+            raise ViewsRefused(f"{status}: {_STATUS_MEANING[status]}")
+        raise ViewsRefused(
+            f"REVISION_NOT_VERIFIED: {status!r} is not a verifier status; views are derived "
+            "only from a VERIFIED revision"
+        )
+    reasons: list[str] = []
+    summary: dict[str, Any] = {"status": VERIFIED, "manifest_record_id": None, "lineage": []}
+    if not isinstance(admission, dict) or admission.get("status") != VERIFIED:
+        found = admission.get("status") if isinstance(admission, dict) else admission
+        reasons.append(
+            f"ADMISSION_UNVERIFIED: the admission object is {found!r}, not a VERIFIED admission"
+        )
+    else:
+        record_id = admission.get("manifest_record_id")
+        if record_id is not None and not _is_text(record_id):
+            reasons.append("ADMISSION_OBJECT_INVALID: manifest_record_id must be a reference")
+        summary["manifest_record_id"] = record_id if _is_text(record_id) else None
+        lineage = admission.get("lineage", [])
+        if not isinstance(lineage, list) or not all(
+            isinstance(item, dict) and _is_text(item.get("revision_ref")) for item in lineage
+        ):
+            reasons.append(
+                "ADMISSION_OBJECT_INVALID: lineage must list objects that name a revision_ref"
+            )
+        else:
+            summary["lineage"] = [item["revision_ref"] for item in lineage]
+        stated = admission.get("graph_digest_binding")
+        if stated is not None and not (isinstance(stated, str) and stated in DIGEST_BINDINGS):
+            reasons.append(
+                f"GRAPH_DIGEST_BINDING_INVALID: {stated!r} is not one of {list(DIGEST_BINDINGS)}"
+            )
+    verdict = strategic_plan.check_graph(revision, schemas["graph"], schemas["candidate"])
+    if verdict["status"] != "STRUCTURE_VALID" or not isinstance(revision, dict):
+        reasons.append("REVISION_INVALID: " + "; ".join(verdict["findings"]))
+        raise ViewsRefused(*reasons)
+    try:
+        graph_digest_binding(revision, schemas["graph"])
+    except ViewsRefused as exc:
+        reasons.extend(exc.reasons)
+    if reasons:
+        raise ViewsRefused(*reasons)
+    return revision, summary
 
 
 # --------------------------------------------------------------------------- inputs
@@ -245,6 +451,13 @@ class _Plan:
         node = self.nodes[ref]
         return {"ref": ref, "kind": node["kind"], "statement": node["statement"]}
 
+    def cites(self) -> dict[str, str]:
+        return {
+            "revision_ref": self.doc["revision_ref"],
+            "graph_digest": self.doc["graph_digest"],
+            "ordering": PRESENTATION,
+        }
+
 
 def _plan(revision: dict[str, Any], kinds: dict[str, str]) -> _Plan:
     role_of = {kind: role for role, kind in kinds.items()}
@@ -266,56 +479,11 @@ def _plan(revision: dict[str, Any], kinds: dict[str, str]) -> _Plan:
     )
 
 
-def _is_text(value: Any) -> bool:
-    return isinstance(value, str) and bool(value.strip())
-
-
-def _verified_revision(retrieval: Any, schemas: dict[str, dict[str, Any]]) -> dict[str, Any]:
-    """The revision of a VERIFIED retrieval document; refused otherwise."""
-    if not isinstance(retrieval, dict) or retrieval.get("schema") != RETRIEVAL_SCHEMA:
-        raise ViewsRefused(
-            f"RETRIEVAL_DOCUMENT_INVALID: views are derived only from a {RETRIEVAL_SCHEMA} "
-            "document (strategic_plan.py retrieve-verify); a bare revision or a revision "
-            "candidate is not retrieval evidence"
-        )
-    status = retrieval.get("status")
-    if status == "PROVEN_ABSENT":
-        raise ViewsRefused(
-            "NO_AUTHORITATIVE_PLAN: retrieval proved absence (an empty, complete listing). "
-            "There is no authoritative Plan, so there are no views; this is not an empty Plan"
-        )
-    if status != "VERIFIED":
-        raise ViewsRefused(
-            f"REVISION_NOT_VERIFIED: retrieval status is {status!r}; views are derived only "
-            "from a VERIFIED revision, and an unverified retrieval says nothing about the Plan"
-        )
-    revision = retrieval.get("revision")
-    verdict = strategic_plan.check_graph(revision, schemas["graph"], schemas["candidate"])
-    if verdict["status"] != "STRUCTURE_VALID" or not isinstance(revision, dict):
-        raise ViewsRefused("REVISION_INVALID: " + "; ".join(verdict["findings"]))
-    mismatched = [
-        key
-        for key in ("plan_ref", "revision_ref", "graph_digest")
-        if retrieval.get(key) != revision.get(key)
-    ]
-    if mismatched:
-        raise ViewsRefused(
-            "RETRIEVAL_IDENTITY_MISMATCH: the document and its revision disagree on "
-            + ", ".join(mismatched)
-        )
-    return revision
-
-
-def _check_evidence(doc: Any) -> list[dict[str, Any]]:
-    """The items of a well-formed evidence bundle, sorted by ref; refused otherwise."""
-    findings: list[str] = []
-    if not isinstance(doc, dict) or doc.get("schema") != EVIDENCE_SCHEMA:
-        raise ViewsRefused(f"EVIDENCE_INVALID: not a {EVIDENCE_SCHEMA} document")
-    items = doc.get("items")
+def _check_items(items: Any, label: str) -> list[dict[str, Any]]:
+    """Well-formed evidence items, sorted by ref; refused otherwise. Every used field is typed."""
     if not isinstance(items, list):
-        raise ViewsRefused("EVIDENCE_INVALID: items must be a list")
-    if not isinstance(doc.get("unavailable_sources", []), list):
-        findings.append("unavailable_sources must be a list")
+        raise ViewsRefused(f"{label}: items must be a list")
+    findings: list[str] = []
     seen: set[str] = set()
     for index, item in enumerate(items):
         where = f"items[{index}]"
@@ -339,39 +507,216 @@ def _check_evidence(doc: Any) -> list[dict[str, Any]]:
             or not _is_text(source.get("locator"))
         ):
             findings.append(f"{where}.source: needs a kind and a locator")
-        subjects = item.get("subject_refs")
-        if not isinstance(subjects, list) or not all(_is_text(ref) for ref in subjects):
+        if not _texts(item.get("subject_refs")):
             findings.append(f"{where}.subject_refs: must be a list of references")
-        if item.get("rung") not in (*RUNGS, UNKNOWN):
-            findings.append(f"{where}.rung: {item.get('rung')!r} is not a known rung")
-        if item.get("claim_status") not in CLAIMS:
-            findings.append(f"{where}.claim_status: {item.get('claim_status')!r} is not known")
+        rung = item.get("rung")
+        if not (isinstance(rung, str) and rung in (*RUNGS, UNKNOWN)):
+            findings.append(f"{where}.rung: {rung!r} is not a known rung")
+        claim = item.get("claim_status")
+        if not (isinstance(claim, str) and claim in CLAIMS):
+            findings.append(f"{where}.claim_status: {claim!r} is not known")
+        stated = item.get("source_claim")
+        if stated is not None and not isinstance(stated, dict):
+            findings.append(f"{where}.source_claim: must be an object or null")
     if findings:
-        raise ViewsRefused("EVIDENCE_INVALID: " + "; ".join(findings))
+        raise ViewsRefused(f"{label}: " + "; ".join(findings))
     return sorted(items, key=lambda item: str(item["ref"]))
 
 
-def _check_state(doc: Any) -> list[dict[str, Any]]:
-    """The scopes of a well-formed State snapshot, sorted; refused otherwise."""
-    if not isinstance(doc, dict) or doc.get("schema") != STATE_SCHEMA:
-        raise ViewsRefused(f"STATE_SNAPSHOT_INVALID: not a {STATE_SCHEMA} document")
-    if doc.get("status") not in ("OK", "PARTIAL", STATE_UNAVAILABLE):
-        raise ViewsRefused(f"STATE_SNAPSHOT_INVALID: status {doc.get('status')!r} is not known")
-    scopes = doc.get("scopes", [])
-    changed = doc.get("changed_since", [])
-    if (
-        not isinstance(scopes, list)
-        or not all(isinstance(item, dict) for item in scopes)
-        or not isinstance(changed, list)
-        or not all(isinstance(item, dict) for item in changed)
+def _check_evidence(doc: Any) -> tuple[list[dict[str, Any]], list[dict[str, str]]]:
+    """``(claims, unavailable sources)`` of a well-formed evidence bundle file.
+
+    Every item becomes a claim: the rung the file states is kept only as ``claimed_rung`` and
+    ranks nothing, whatever provenance the file asserts for itself.
+    """
+    label = "EVIDENCE_INVALID"
+    if not isinstance(doc, dict) or doc.get("schema") != EVIDENCE_SCHEMA:
+        raise ViewsRefused(f"{label}: not a {EVIDENCE_SCHEMA} document")
+    unavailable = doc.get("unavailable_sources", [])
+    if not isinstance(unavailable, list) or not all(
+        isinstance(item, dict) and _is_text(item.get("kind")) and _is_text(item.get("reason"))
+        for item in unavailable
     ):
-        raise ViewsRefused("STATE_SNAPSHOT_INVALID: scopes and changed_since must list objects")
-    if not all(_is_text(pair.get("state_ref_now")) for pair in changed):
-        raise ViewsRefused("STATE_SNAPSHOT_INVALID: every changed_since names state_ref_now")
-    return sorted(scopes, key=lambda item: (str(item.get("state_ref")), str(item.get("scope"))))
+        raise ViewsRefused(f"{label}: unavailable_sources must list objects with kind and reason")
+    claims = []
+    for item in _check_items(doc.get("items"), label):
+        stated, inner = item["rung"], item.get("source_claim")
+        if (
+            stated == UNKNOWN
+            and isinstance(inner, dict)
+            and isinstance(inner.get("rung"), str)
+            and inner["rung"] in RUNGS
+        ):
+            stated = inner["rung"]
+        claims.append(
+            {
+                "ref": item["ref"],
+                "digest": item["digest"],
+                "source": {"kind": item["source"]["kind"], "locator": item["source"]["locator"]},
+                "subject_refs": sorted(set(item["subject_refs"])),
+                "claimed_rung": stated,
+                "claim_status": item["claim_status"],
+            }
+        )
+    sources = sorted(
+        ({"kind": item["kind"], "reason": item["reason"]} for item in unavailable),
+        key=lambda item: (item["kind"], item["reason"]),
+    )
+    return claims, sources
 
 
-def _check_previous(doc: Any, plan_ref: str) -> dict[str, Any]:
+def _check_proofs(items: Any) -> list[dict[str, Any]]:
+    """Evidence this process fetched from its publisher: the only items that may rank."""
+    label = "PROOF_INVALID"
+    proofs = _check_items(items, label)
+    stray = [item["ref"] for item in proofs if item.get("provenance") != FETCHED]
+    if stray:
+        raise ViewsRefused(
+            f"{label}: {', '.join(stray)} do not carry provenance {FETCHED!r}; only evidence "
+            "fetched in-process may rank"
+        )
+    return [{**item, "subject_refs": sorted(set(item["subject_refs"]))} for item in proofs]
+
+
+def _check_state(doc: Any) -> dict[str, Any]:
+    """A State snapshot as ``planner_state.py`` emits it, normalised and sorted; refused else."""
+    label = "STATE_SNAPSHOT_INVALID"
+    if not isinstance(doc, dict) or doc.get("schema") != STATE_SCHEMA:
+        raise ViewsRefused(f"{label}: not a {STATE_SCHEMA} document")
+    status = doc.get("status")
+    if not (isinstance(status, str) and status in ("OK", "PARTIAL", STATE_UNAVAILABLE)):
+        raise ViewsRefused(f"{label}: status {status!r} is not known")
+    findings: list[str] = []
+    reasons = doc.get("reasons", [])
+    if not isinstance(reasons, list) or not all(isinstance(item, str) for item in reasons):
+        findings.append("reasons must be a list of strings")
+        reasons = []
+    basis = doc.get("changed_since_basis")
+    if basis is not None and not _is_text(basis):
+        findings.append("changed_since_basis must be a string")
+    scopes: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    raw_scopes = doc.get("scopes", [])
+    if not isinstance(raw_scopes, list):
+        findings.append("scopes must be a list")
+        raw_scopes = []
+    for index, scope in enumerate(raw_scopes):
+        where = f"scopes[{index}]"
+        if not isinstance(scope, dict):
+            findings.append(f"{where}: must be an object")
+            continue
+        ref, digest, summary = scope.get("state_ref"), scope.get("digest"), scope.get("summary")
+        bad = [
+            name
+            for name, ok in (
+                ("state_ref", ref is None or _is_text(ref)),
+                ("scope", _is_text(scope.get("scope"))),
+                ("object", _is_text(scope.get("object"))),
+                ("digest", digest is None or _is_text(digest)),
+                ("summary", summary is None or isinstance(summary, dict)),
+            )
+            if not ok
+        ]
+        if bad:
+            findings.append(f"{where}: {', '.join(bad)} malformed")
+            continue
+        if ref is not None and ref in seen:
+            findings.append(f"{where}.state_ref: {ref!r} appears more than once")
+            continue
+        if ref is not None:
+            seen.add(ref)
+        summary = summary or {}
+        label_value = next(
+            (summary[key] for key in ("status", "state") if _is_text(summary.get(key))), UNKNOWN
+        )
+        blocker = summary.get("blocker")
+        owner = blocker.get("owner") if isinstance(blocker, dict) else None
+        scopes.append(
+            {
+                "state_ref": ref,
+                "scope": scope["scope"],
+                "object": scope["object"],
+                "digest": digest if digest is not None else UNKNOWN,
+                "status": label_value,
+                "owner": owner if _is_text(owner) else None,
+            }
+        )
+    changes: list[dict[str, Any]] = []
+    raw_changes = doc.get("changed_since", [])
+    if not isinstance(raw_changes, list):
+        findings.append("changed_since must be a list")
+        raw_changes = []
+    for index, pair in enumerate(raw_changes):
+        where = f"changed_since[{index}]"
+        if not isinstance(pair, dict):
+            findings.append(f"{where}: must be an object")
+            continue
+        was, now = pair.get("state_ref_before"), pair.get("state_ref_now")
+        extras = {key: pair.get(key) for key in ("outcome", "before_resolution")}
+        if (
+            not all(value is None or _is_text(value) for value in (was, now))
+            or (was is None and now is None)
+            or not all(value is None or _is_text(value) for value in extras.values())
+        ):
+            findings.append(
+                f"{where}: needs a state_ref_before or a state_ref_now, each a string or null"
+            )
+            continue
+        change = "appeared" if was is None else "withdrawn" if now is None else "changed"
+        entry: dict[str, Any] = {
+            "change": change,
+            "state_ref_before": was,
+            "state_ref_now": now,
+        }
+        entry.update({key: value for key, value in extras.items() if value is not None})
+        changes.append(entry)
+    absent: list[dict[str, str]] = []
+    raw_absent = doc.get("absent", [])
+    if not isinstance(raw_absent, list) or not all(
+        isinstance(item, dict)
+        and all(_is_text(item.get(key)) for key in ("scope", "object", "outcome"))
+        for item in raw_absent
+    ):
+        findings.append("absent must list objects with scope, object and outcome")
+    else:
+        absent = sorted(
+            (
+                {"scope": item["scope"], "object": item["object"], "outcome": item["outcome"]}
+                for item in raw_absent
+            ),
+            key=lambda item: (item["scope"], item["object"], item["outcome"]),
+        )
+    if findings:
+        raise ViewsRefused(f"{label}: " + "; ".join(findings))
+    return {
+        "status": status,
+        "reasons": list(reasons),
+        "changed_since_basis": basis if _is_text(basis) else UNKNOWN,
+        "scopes": sorted(
+            scopes,
+            key=lambda item: (
+                item["scope"],
+                item["object"],
+                item["state_ref"] or "",
+                item["digest"],
+                item["status"],
+            ),
+        ),
+        "changes": sorted(
+            changes,
+            key=lambda item: (
+                item["state_ref_before"] or "",
+                item["state_ref_now"] or "",
+                item["change"],
+            ),
+        ),
+        "absent": absent,
+    }
+
+
+def _check_previous(doc: Any) -> dict[str, Any]:
+    """A previously rendered views document, every field this module reads typed; refused else."""
+    label = "PREVIOUS_VIEWS_INVALID"
     if (
         not isinstance(doc, dict)
         or doc.get("schema") != SCHEMA
@@ -379,24 +724,67 @@ def _check_previous(doc: Any, plan_ref: str) -> dict[str, Any]:
         or not isinstance(doc.get("basis"), dict)
         or not isinstance(doc.get("views"), dict)
     ):
-        raise ViewsRefused(f"PREVIOUS_VIEWS_INVALID: not a rendered {SCHEMA} document")
-    if doc.get("plan_ref") != plan_ref:
-        raise ViewsRefused(
-            f"PREVIOUS_VIEWS_OTHER_PLAN: previous views are of {doc.get('plan_ref')!r}, "
-            f"not {plan_ref!r}"
-        )
+        raise ViewsRefused(f"{label}: not a rendered {SCHEMA} document")
+    basis, findings = doc["basis"], []
+    for key in ("plan_ref", "revision_ref", "graph_digest"):
+        if not _is_text(doc.get(key)):
+            findings.append(f"{key} must be a string")
+    for key in ("evidence_digest", "state_digest"):
+        if basis.get(key) is not None and not _is_text(basis.get(key)):
+            findings.append(f"basis.{key} must be a string or null")
+    for key in ("node_refs", "state_refs"):
+        if not _texts(basis.get(key, [])):
+            findings.append(f"basis.{key} must be a list of strings")
+    for key in ("evidence_items", "proof_items"):
+        items = basis.get(key, [])
+        if not isinstance(items, list) or not all(
+            isinstance(item, dict)
+            and _is_text(item.get("ref"))
+            and _is_text(item.get("digest"))
+            and _is_text(item.get("source_kind"))
+            and _is_text(item.get("locator"))
+            and _texts(item.get("subject_refs"))
+            for item in items
+        ):
+            findings.append(
+                f"basis.{key} must list objects with ref, digest, source_kind, locator and "
+                "subject_refs"
+            )
+    focus = doc["views"].get("executive_focus")
+    if focus is not None and not (
+        isinstance(focus, dict)
+        and isinstance(focus.get("items"), list)
+        and all(isinstance(item, dict) and _is_text(item.get("ref")) for item in focus["items"])
+    ):
+        findings.append("views.executive_focus.items must list objects that name a ref")
+    if findings:
+        raise ViewsRefused(f"{label}: " + "; ".join(findings))
     return doc
+
+
+def _cite(item: dict[str, Any]) -> dict[str, str]:
+    """An evidence ref with its source kind and locator beside it."""
+    return {
+        "ref": item["ref"],
+        "source_kind": item["source"]["kind"],
+        "locator": item["source"]["locator"],
+    }
 
 
 @dataclass(frozen=True)
 class _Evidence:
-    present: bool
-    items: tuple[dict[str, Any], ...]
+    """``proofs`` were fetched in-process and may rank; ``claims`` came from a file and may not."""
 
-    def linked(self, plan: _Plan, ref: str) -> list[dict[str, Any]]:
+    supplied: bool
+    claims: tuple[dict[str, Any], ...]
+    proofs: tuple[dict[str, Any], ...]
+    unavailable: tuple[dict[str, str], ...]
+
+    @staticmethod
+    def linked(plan: _Plan, ref: str, items: tuple[dict[str, Any], ...]) -> list[dict[str, Any]]:
         """Items about *ref*: it is a subject, or the node itself cites the item."""
         cited = set(plan.nodes.get(ref, {}).get("evidence_refs") or [])
-        return [item for item in self.items if ref in item["subject_refs"] or item["ref"] in cited]
+        return [item for item in items if ref in item["subject_refs"] or item["ref"] in cited]
 
 
 class _Unknowns:
@@ -418,45 +806,47 @@ class _Unknowns:
 
 
 def _readiness(plan: _Plan, evidence: _Evidence, ref: str) -> dict[str, Any]:
-    """The highest rung observed evidence proves for *ref*. Ordinal; never a number."""
+    """The highest rung fetched, observed evidence proves for *ref*. Ordinal; never a number.
+
+    Reads ``proofs`` only. What a file states is listed under ``source_claim`` and ranks nothing.
+    """
     cited = sorted(plan.nodes.get(ref, {}).get("evidence_refs") or [])
-    if not evidence.present:
-        return {
-            "readiness": UNKNOWN,
-            "evidence_refs": [],
-            "rungs_evidenced": {},
-            "hypothesized_refs": [],
-            "contradicted_by": [],
-            "unresolved_evidence_refs": cited,
-        }
-    linked = evidence.linked(plan, ref)
-    known = {item["ref"] for item in evidence.items}
-    proven: dict[str, list[str]] = {}
+    linked = evidence.linked(plan, ref, evidence.proofs)
+    known = {item["ref"] for item in (*evidence.proofs, *evidence.claims)}
+    proven: dict[str, list[dict[str, str]]] = {}
     for item in linked:
         if item["claim_status"] == "observed" and item["rung"] in RUNGS:
-            proven.setdefault(item["rung"], []).append(item["ref"])
+            proven.setdefault(item["rung"], []).append(_cite(item))
     top = max(proven, key=RUNGS.index) if proven else UNKNOWN
     return {
         "readiness": top,
-        "evidence_refs": proven.get(top, []),
+        "evidence": proven.get(top, []),
         "rungs_evidenced": {rung: proven[rung] for rung in RUNGS if rung in proven},
-        "hypothesized_refs": [i["ref"] for i in linked if i["claim_status"] == "hypothesized"],
-        "contradicted_by": [i["ref"] for i in linked if i["claim_status"] == "contradicted"],
-        "unresolved_evidence_refs": [ref for ref in cited if ref not in known],
+        "hypothesized": [_cite(i) for i in linked if i["claim_status"] == "hypothesized"],
+        "contradicted_by": [_cite(i) for i in linked if i["claim_status"] == "contradicted"],
+        "source_claim": [
+            {
+                "evidence": _cite(item),
+                "rung": item["claimed_rung"],
+                "claim_status": item["claim_status"],
+            }
+            for item in evidence.linked(plan, ref, evidence.claims)
+        ],
+        "unresolved_evidence_refs": [found for found in cited if found not in known],
     }
 
 
 def _evidence_state(plan: _Plan, evidence: _Evidence, ref: str) -> str:
-    """Whether observed evidence satisfies *ref*. No rung is a pass mark: none is declared."""
-    if not evidence.present:
-        return UNKNOWN
-    found = _readiness(plan, evidence, ref)
-    if found["readiness"] != UNKNOWN:
-        return CONTESTED if found["contradicted_by"] else SATISFIED
-    if ref not in plan.nodes and not found["contradicted_by"]:
-        # reference_rules.unresolved_external_reference_result: unknown.
-        return UNKNOWN
-    return UNSATISFIED
+    """What fetched evidence says about *ref*. Absent evidence is UNKNOWN, never negative.
+
+    Consumer-local: any observed rung satisfies, because no rung is declared as a pass mark.
+    """
+    linked = evidence.linked(plan, ref, evidence.proofs)
+    observed = any(i["claim_status"] == "observed" and i["rung"] in RUNGS for i in linked)
+    contradicted = any(i["claim_status"] == "contradicted" for i in linked)
+    if observed:
+        return CONTESTED if contradicted else SATISFIED
+    return CONTRADICTED if contradicted else UNKNOWN
 
 
 def _node_status(plan: _Plan, evidence: _Evidence, ref: str) -> str:
@@ -468,7 +858,7 @@ def _node_status(plan: _Plan, evidence: _Evidence, ref: str) -> str:
         for rel in plan.of("depends_on")
         if rel["source_ref"] == ref
     ]
-    if any(state in (UNSATISFIED, CONTESTED) for state in states):
+    if any(state in (CONTRADICTED, CONTESTED) for state in states):
         return "blocked"
     return "waiting" if UNKNOWN in states else "eligible"
 
@@ -500,79 +890,39 @@ def affected_closure(relations: tuple[dict[str, Any], ...], seeds: set[str]) -> 
     return reached
 
 
-def _triggers(
-    plan: _Plan,
-    evidence: _Evidence,
-    state: dict[str, Any] | None,
-    previous: dict[str, Any] | None,
-    unknowns: _Unknowns,
-) -> tuple[str, list[dict[str, Any]]]:
-    """The changed inputs: evidence against ``--previous`` (else against the revision), State."""
-    view = "strategic_change_impact"
-    triggers: list[dict[str, Any]] = []
-    before = None
-    if previous is not None and isinstance(previous["basis"].get("evidence_items"), list):
-        before = {
-            item["ref"]: item for item in previous["basis"]["evidence_items"] if "ref" in item
-        }
-    if not evidence.present:
-        unknowns.add(view, "evidence", "no evidence bundle supplied: changed evidence is UNKNOWN")
-        basis = "none"
-    elif before is not None:
-        basis = "previous_views"
-        for item in evidence.items:
-            old = before.get(item["ref"])
-            if old is None or old.get("digest") != item["digest"]:
-                change = "added" if old is None else "digest_changed"
-                triggers.append(_trigger(item["ref"], item["digest"], change, item["subject_refs"]))
-        current = {item["ref"] for item in evidence.items}
-        for ref in sorted(set(before) - current):
-            old = before[ref]
-            triggers.append(
-                _trigger(ref, old.get("digest", UNKNOWN), "withdrawn", old.get("subject_refs", []))
-            )
-    else:
-        basis = "revision_evidence_refs"
+def _stored(item: dict[str, Any]) -> dict[str, Any]:
+    """What ``basis`` keeps of one evidence item, for a later ``--previous`` comparison."""
+    return {**_cite(item), "digest": item["digest"], "subject_refs": list(item["subject_refs"])}
+
+
+def _changes(
+    plan: _Plan, items: tuple[dict[str, Any], ...], before: list[dict[str, Any]] | None
+) -> list[dict[str, Any]]:
+    """What changed among *items*: against *before* when given, else against the revision."""
+    found: list[dict[str, Any]] = []
+    if before is None:
         cited = {ref for node in plan.nodes.values() for ref in node.get("evidence_refs") or []}
-        for item in evidence.items:
-            if item["ref"] not in cited:
-                triggers.append(
-                    _trigger(
-                        item["ref"], item["digest"], "not_cited_by_revision", item["subject_refs"]
-                    )
-                )
-        unknowns.add(
-            view,
-            "evidence",
-            "no previous views supplied: evidence the revision already cites cannot be "
-            "compared with an earlier reading",
-        )
-    if state is not None and state.get("status") != STATE_UNAVAILABLE:
-        digests = {scope.get("state_ref"): scope.get("digest") for scope in state["scopes"]}
-        for pair in sorted(
-            state.get("changed_since", []), key=lambda item: str(item.get("state_ref_now"))
-        ):
-            now, was = pair.get("state_ref_now"), pair.get("state_ref_before")
-            subjects = sorted(
-                {
-                    ref
-                    for item in evidence.items
-                    if item["source"]["locator"] in (now, was)
-                    for ref in item["subject_refs"]
-                }
-            )
-            digest = digests.get(now)
-            triggers.append(
-                _trigger(
-                    str(now), digest if isinstance(digest, str) else UNKNOWN, "state", subjects
-                )
-            )
-            triggers[-1]["state_ref_before"] = was
-    return basis, sorted(triggers, key=lambda item: (item["ref"], item["change"]))
+        found = [
+            _change(_cite(item), item["digest"], "not_cited_by_revision", item["subject_refs"])
+            for item in items
+            if item["ref"] not in cited
+        ]
+    else:
+        earlier = {item["ref"]: item for item in before}
+        for item in items:
+            old = earlier.get(item["ref"])
+            if old is None or old["digest"] != item["digest"]:
+                change = "added" if old is None else "digest_changed"
+                found.append(_change(_cite(item), item["digest"], change, item["subject_refs"]))
+        for ref in sorted(set(earlier) - {item["ref"] for item in items}):
+            old = earlier[ref]
+            cite = {"ref": ref, "source_kind": old["source_kind"], "locator": old["locator"]}
+            found.append(_change(cite, old["digest"], "withdrawn", old["subject_refs"]))
+    return sorted(found, key=lambda item: (item["evidence"]["ref"], item["change"]))
 
 
-def _trigger(ref: str, digest: str, change: str, subjects: list[str]) -> dict[str, Any]:
-    return {"ref": ref, "digest": digest, "change": change, "subject_refs": sorted(subjects)}
+def _change(cite: dict[str, str], digest: str, change: str, subjects: list[str]) -> dict[str, Any]:
+    return {"evidence": cite, "digest": digest, "change": change, "subject_refs": sorted(subjects)}
 
 
 # --------------------------------------------------------------------------- the seven views
@@ -618,6 +968,7 @@ def _mission_and_goals(plan: _Plan, unknowns: _Unknowns) -> dict[str, Any]:
         listed.append(entry)
     advancing = {rel["source_ref"] for rel in advances}
     return {
+        **plan.cites(),
         "rule": (
             "Goals with the targets whose advances relation points at them. The mission root "
             "is the one goal that advances no other local goal; several such goals are listed "
@@ -645,14 +996,14 @@ def _executive_focus(
 ) -> dict[str, Any]:
     depends = plan.of("depends_on")
     advances = plan.of("advances")
-    candidates: list[tuple[str, str, str]] = []
+    candidates: list[tuple[str, str, str, list[dict[str, str]]]] = []
     for ref in plan.by_role("commitment"):
         if ref in plan.superseded:
             continue
         toward = sorted(rel["target_ref"] for rel in advances if rel["source_ref"] == ref)
         reason = "strategic commitment: a path chosen for pursuit under Strategic Authority"
         candidates.append(
-            ("commitment", ref, reason + (f"; advances {', '.join(toward)}" if toward else ""))
+            ("commitment", ref, reason + (f"; advances {', '.join(toward)}" if toward else ""), [])
         )
     targets = [ref for ref in plan.by_role("target") if ref not in plan.superseded]
     for ref in targets:
@@ -670,31 +1021,32 @@ def _executive_focus(
                 (
                     "unblocking_prerequisite",
                     ref,
-                    f"{', '.join(dependents)} depend on it, it has no unmet dependency of its "
-                    "own and no observed evidence satisfies it yet",
+                    f"{', '.join(dependents)} depend on it, it has no undecided dependency of "
+                    "its own and no fetched evidence satisfies it",
+                    [],
                 )
             )
     for ref in targets:
         if ref in seeds:
-            sources = sorted(t["ref"] for t in triggers if ref in t["subject_refs"])
-            candidates.append(
-                ("changed_evidence", ref, "its evidence changed: " + ", ".join(sources))
-            )
+            sources = [t["evidence"] for t in triggers if ref in t["subject_refs"]]
+            candidates.append(("changed_evidence", ref, "its fetched evidence changed", sources))
     order = ("commitment", "unblocking_prerequisite", "changed_evidence")
-    ranked: list[tuple[str, str, str]] = []
+    ranked: list[tuple[str, str, str, list[dict[str, str]]]] = []
     for rule_class in order:
-        for item in sorted(c for c in candidates if c[0] == rule_class):
+        for item in sorted((c for c in candidates if c[0] == rule_class), key=lambda c: c[1]):
             if item[1] not in {found[1] for found in ranked}:
                 ranked.append(item)
     shown = ranked[:FOCUS_LIMIT]
     cut = ranked[FOCUS_LIMIT:]
     tied = {item[0] for item in shown} & {item[0] for item in cut}
     return {
+        **plan.cites(),
         "rule": (
             "At most three items, ordered by structural class only: strategic commitments, "
-            "then targets that other nodes depend on with no unmet dependency of their own and "
-            "no observed evidence yet, then targets whose evidence changed. No number ranks "
-            "them; inside a class the order is by ref and is reported as a tie."
+            "then targets that other nodes depend on with no undecided dependency of their own "
+            "that no fetched evidence satisfies, then targets whose fetched evidence changed. "
+            "No number ranks them; inside a class the order is by ref and is reported as a tie. "
+            "The class order is this tool's own; evidence read from a file creates no item."
         ),
         "protected_frontier_source": (
             "strategic_commitment nodes; the admitted Plan graph schema carries no separate "
@@ -705,9 +1057,10 @@ def _executive_focus(
                 **plan.brief(ref),
                 "rule_class": rule_class,
                 "reason": reason,
+                "evidence": sources,
                 "tie_broken_by_ref": rule_class in tied,
             }
-            for rule_class, ref, reason in shown
+            for rule_class, ref, reason, sources in shown
         ],
         "ties": [
             {
@@ -723,22 +1076,30 @@ def _executive_focus(
     }
 
 
-def _owners(plan: _Plan, evidence: _Evidence, state: dict[str, Any] | None) -> dict[str, Any]:
-    """Node ref -> the blocker owner a State scope names for it, where one does."""
-    found: dict[str, Any] = {}
-    if state is None or state.get("status") == STATE_UNAVAILABLE:
+def _owner_claims(
+    plan: _Plan, evidence: _Evidence, state: dict[str, Any] | None
+) -> dict[str, dict[str, Any]]:
+    """Node ref -> the blocker owner a State snapshot file states for it. A claim, never proof."""
+    found: dict[str, dict[str, Any]] = {}
+    if state is None or state["status"] == STATE_UNAVAILABLE:
         return found
     for scope in state["scopes"]:
-        summary = scope.get("summary")
-        blocker = summary.get("blocker") if isinstance(summary, dict) else None
-        owner = blocker.get("owner") if isinstance(blocker, dict) else None
-        if not _is_text(owner) or not _is_text(scope.get("state_ref")):
+        if scope["owner"] is None or scope["state_ref"] is None:
             continue
-        for item in evidence.items:
-            if item["source"]["locator"] == scope["state_ref"]:
-                for ref in item["subject_refs"]:
-                    if ref in plan.nodes:
-                        found.setdefault(ref, {"owner": owner, "owner_source": scope["state_ref"]})
+        for item in (*evidence.proofs, *evidence.claims):
+            if item["source"]["locator"] != scope["state_ref"]:
+                continue
+            for ref in item["subject_refs"]:
+                if ref in plan.nodes:
+                    found.setdefault(
+                        ref,
+                        {
+                            "owner": scope["owner"],
+                            "state_ref": scope["state_ref"],
+                            "linked_by": _cite(item),
+                            "basis": "stated by a caller-supplied State snapshot file",
+                        },
+                    )
     return found
 
 
@@ -751,7 +1112,7 @@ def _dependencies_and_unlocks(
 ) -> dict[str, Any]:
     view = "dependencies_and_unlocks"
     depends, enables = plan.of("depends_on"), plan.of("enables")
-    owners = _owners(plan, evidence, state)
+    owners = _owner_claims(plan, evidence, state)
     nodes: list[dict[str, Any]] = []
     blocked: list[dict[str, Any]] = []
     waiting: list[dict[str, Any]] = []
@@ -777,39 +1138,35 @@ def _dependencies_and_unlocks(
             if rel["source_ref"] == ref
         ]
         required_by = sorted(rel["source_ref"] for rel in depends if rel["target_ref"] == ref)
+        status = _node_status(plan, evidence, ref)
         if needs or unlocks or required_by:
             nodes.append(
                 {
                     "ref": ref,
                     "kind": plan.nodes[ref]["kind"],
-                    "status": _node_status(plan, evidence, ref),
+                    "status": status,
                     "depends_on": needs,
                     "enables": unlocks,
                     "required_by": required_by,
                 }
             )
-        status = _node_status(plan, evidence, ref)
         if status not in ("blocked", "waiting"):
             continue
-        unmet = sorted(n["target_ref"] for n in needs if n["state"] in (UNSATISFIED, CONTESTED))
+        against = sorted(n["target_ref"] for n in needs if n["state"] in (CONTRADICTED, CONTESTED))
         unknown = sorted(n["target_ref"] for n in needs if n["state"] == UNKNOWN)
-        owner = owners.get(ref)
-        if owner is None:
-            unknowns.add(
-                view, ref, "owner UNKNOWN: neither the graph nor the State snapshot names one"
-            )
+        unknowns.add(view, ref, "owner UNKNOWN: the Plan graph names none")
         for found in unknown:
-            unknowns.add(view, ref, f"dependency {found} has no evidence to judge it by")
+            unknowns.add(view, ref, f"dependency {found} has no fetched evidence to judge it by")
         entry = {
             **plan.brief(ref),
-            "unmet_dependencies": unmet,
+            "contradicted_dependencies": against,
             "unknown_dependencies": unknown,
-            "owner": owner["owner"] if owner else UNKNOWN,
-            "owner_source": owner["owner_source"] if owner else UNKNOWN,
+            "owner": UNKNOWN,
+            "owner_source_claim": owners.get(ref),
             "wake_trigger": {
                 "kind": "dependency_evidence",
-                "refs": unmet + unknown,
-                "meaning": "observed evidence for these dependencies",
+                "refs": against + unknown,
+                "meaning": "fetched, observed evidence for these dependencies",
             },
         }
         (blocked if status == "blocked" else waiting).append(entry)
@@ -817,11 +1174,15 @@ def _dependencies_and_unlocks(
     for item in untraced:
         unknowns.add(view, item["relation_ref"], "untraced enables: " + item["reason"])
     return {
+        **plan.cites(),
         "rule": (
-            "A dependency is satisfied_by_evidence when observed evidence proves any rung for "
-            "it, contested when evidence also contradicts it, unsatisfied when the supplied "
-            "bundle has none, UNKNOWN without a bundle or for an external reference. No rung "
-            "is a pass mark: none is declared, so the rung reached is shown beside the state."
+            "A dependency is satisfied_by_fetched_evidence when evidence this process fetched "
+            "proves any rung for it, contested when fetched evidence also contradicts it, "
+            "contradicted_by_fetched_evidence when it only contradicts it, and UNKNOWN "
+            "otherwise. That any rung satisfies is this tool's own rule: no rung is declared "
+            "as a pass mark. Absent evidence is UNKNOWN and blocks nothing; evidence read from "
+            "a file decides nothing. A node is blocked only by contradicting fetched evidence "
+            "and waiting while a dependency is UNKNOWN."
         ),
         "nodes": nodes,
         "blocked": blocked,
@@ -832,7 +1193,8 @@ def _dependencies_and_unlocks(
 
 def _untraced_enables(plan: _Plan, model: dict[str, Any]) -> list[dict[str, Any]]:
     """``enables`` relations not attributable to a current Strategic Hypothesis node."""
-    if not (model.get("relation_rules") or {}).get(ENABLES_RULE):
+    rules = model.get("relation_rules")
+    if not isinstance(rules, dict) or not rules.get(ENABLES_RULE):
         return []
     found = []
     for rel in plan.of("enables"):
@@ -850,54 +1212,58 @@ def _untraced_enables(plan: _Plan, model: dict[str, Any]) -> list[dict[str, Any]
 
 
 def _evidence_and_readiness(
-    plan: _Plan, evidence: _Evidence, evidence_doc: dict[str, Any] | None, unknowns: _Unknowns
+    plan: _Plan, evidence: _Evidence, unknowns: _Unknowns
 ) -> dict[str, Any]:
     view = "evidence_and_readiness"
-    if not evidence.present:
-        unknowns.add(view, "evidence", "no evidence bundle supplied: every readiness is UNKNOWN")
-    unavailable = sorted(
-        (
-            {"kind": str(item.get("kind")), "reason": str(item.get("reason"))}
-            for item in (evidence_doc or {}).get("unavailable_sources", [])
-            if isinstance(item, dict)
-        ),
-        key=lambda item: (item["kind"], item["reason"]),
-    )
-    for item in unavailable:
-        unknowns.add(view, item["kind"], f"evidence source unavailable: {item['reason']}")
+    if not evidence.proofs:
+        unknowns.add(
+            view,
+            "evidence",
+            "no evidence was fetched in-process: every readiness is UNKNOWN. A supplied file "
+            "is a source_claim and proves no rung",
+        )
+    for source in evidence.unavailable:
+        unknowns.add(view, source["kind"], f"evidence source unavailable: {source['reason']}")
 
     def entry(ref: str) -> dict[str, Any]:
         found = {"ref": ref, "kind": plan.nodes[ref]["kind"], **_readiness(plan, evidence, ref)}
-        if found["readiness"] == UNKNOWN and evidence.present:
-            unknowns.add(view, ref, "no observed evidence proves a rung for it")
+        if found["readiness"] == UNKNOWN and evidence.proofs:
+            unknowns.add(view, ref, "no fetched, observed evidence proves a rung for it")
         for missing in found["unresolved_evidence_refs"]:
             unknowns.add(view, ref, f"cited evidence {missing} is not in the supplied evidence")
         return found
 
+    every = (*evidence.proofs, *evidence.claims)
     targets = [entry(ref) for ref in plan.by_role("target")]
     others = [
         entry(ref)
         for ref in sorted(plan.nodes)
-        if plan.roles[ref] != "target" and (evidence.linked(plan, ref) if evidence.present else [])
+        if plan.roles[ref] != "target" and evidence.linked(plan, ref, every)
     ]
-    subjects = {ref for item in evidence.items for ref in item["subject_refs"]}
+    subjects = {ref for item in every for ref in item["subject_refs"]}
     return {
+        **plan.cites(),
         "rule": (
-            "Per target, the highest rung that observed evidence about it proves, with the "
-            "evidence refs. Ordinal and tied to this revision; never a percentage or a number. "
-            "Hypothesized evidence proves no rung; contradicting evidence is listed beside it."
+            "Per target, the highest rung that evidence fetched in-process and observed proves, "
+            "with each evidence ref's source kind and locator. Ordinal and tied to this "
+            "revision; never a percentage or a number. Hypothesized evidence proves no rung; "
+            "contradicting evidence is listed beside it. What a supplied file states is listed "
+            "under source_claim and changes no readiness."
         ),
         "ladder": list(RUNGS),
-        "revision_ref": plan.doc["revision_ref"],
+        "ranking_evidence": "fetched_in_process" if evidence.proofs else "none",
         "targets": targets,
         "other_nodes": others,
-        "evidence_about_no_plan_node": [
-            item["ref"]
-            for item in evidence.items
-            if not any(ref in plan.nodes for ref in item["subject_refs"])
-        ],
+        "evidence_about_no_plan_node": sorted(
+            {
+                item["ref"]: _cite(item)
+                for item in every
+                if not any(ref in plan.nodes for ref in item["subject_refs"])
+            }.values(),
+            key=lambda found: found["ref"],
+        ),
         "external_subject_refs": sorted(ref for ref in subjects if ref not in plan.nodes),
-        "unavailable_sources": unavailable,
+        "unavailable_sources": list(evidence.unavailable),
     }
 
 
@@ -921,22 +1287,22 @@ def _parallel_lanes(plan: _Plan, evidence: _Evidence, unknowns: _Unknowns) -> di
         return reached
 
     status = {ref: _node_status(plan, evidence, ref) for ref in plan.by_role("target")}
-    eligible = [ref for ref, found in status.items() if found == "eligible"]
-    reach = {ref: upstream(ref) for ref in eligible}
-    lane_of = {ref: ref for ref in eligible}
+    members = sorted(ref for ref, found in status.items() if found in ("eligible", "waiting"))
+    reach = {ref: upstream(ref) for ref in members}
+    lane_of = {ref: ref for ref in members}
 
     def lead(ref: str) -> str:
         while lane_of[ref] != ref:
             ref = lane_of[ref]
         return ref
 
-    for first in eligible:
-        for second in eligible:
+    for first in members:
+        for second in members:
             if first < second and (second in reach[first] or first in reach[second]):
                 low, high = sorted((lead(first), lead(second)))
                 lane_of[high] = low
     lanes: dict[str, list[str]] = {}
-    for ref in eligible:
+    for ref in members:
         lanes.setdefault(lead(ref), []).append(ref)
     alternatives: list[dict[str, Any]] = []
     within: list[dict[str, Any]] = []
@@ -957,22 +1323,30 @@ def _parallel_lanes(plan: _Plan, evidence: _Evidence, unknowns: _Unknowns) -> di
         "shared workers, runtimes, approvals and operator attention are not Plan graph content; "
         "lane independence here is dependency and conflict independence only",
     )
+    startable = {
+        lane: sorted(ref for ref in found if status[ref] == "eligible")
+        for lane, found in lanes.items()
+    }
     return {
+        **plan.cites(),
         "rule": (
-            "Eligible targets (not superseded, no unsatisfied or UNKNOWN dependency) grouped "
-            "into connected components of the dependency relation (depends_on, and enables "
-            "read from target to source, followed through any node). Two lanes joined by "
-            "conflicts_with are alternatives, never parallel work; the Plan does not say which."
+            "Targets that are neither superseded nor blocked, grouped into connected components "
+            "of the dependency relation (depends_on, and enables read from target to source, "
+            "followed through any node). A lane's startable targets are those with no undecided "
+            "dependency; the others wait inside it. Two lanes joined by conflicts_with are "
+            "alternatives, never parallel work; the Plan does not say which."
         ),
         "lanes": [
             {
                 "lane": lane,
-                "targets": sorted(members),
+                "targets": sorted(found),
+                "startable_targets": startable[lane],
+                "waiting_targets": sorted(ref for ref in found if status[ref] == "waiting"),
                 "goals": sorted(
                     {
                         rel["target_ref"]
                         for rel in advances
-                        if rel["source_ref"] in members
+                        if rel["source_ref"] in found
                         and plan.roles.get(rel["target_ref"]) == "goal"
                     }
                 ),
@@ -986,18 +1360,26 @@ def _parallel_lanes(plan: _Plan, evidence: _Evidence, unknowns: _Unknowns) -> di
                     }
                 ),
             }
-            for lane, members in sorted(lanes.items())
+            for lane, found in sorted(lanes.items())
         ],
-        "parallel_now": [lane for lane in sorted(lanes) if lane not in conflicted],
+        "parallel_now": [
+            lane for lane in sorted(lanes) if lane not in conflicted and startable[lane]
+        ],
         "alternatives": alternatives,
         "conflicts_within_a_lane": within,
         "conflicts_outside_lanes": outside,
         "not_in_lanes": [
             {"ref": ref, "status": found}
             for ref, found in sorted(status.items())
-            if found != "eligible"
+            if found not in ("eligible", "waiting")
         ],
     }
+
+
+def _state_refs(state: dict[str, Any] | None) -> list[str]:
+    if state is None or state["status"] == STATE_UNAVAILABLE:
+        return []
+    return sorted(scope["state_ref"] for scope in state["scopes"] if scope["state_ref"])
 
 
 def _portfolio_continuity(
@@ -1005,7 +1387,7 @@ def _portfolio_continuity(
     evidence: _Evidence,
     state: dict[str, Any] | None,
     previous: dict[str, Any] | None,
-    lineage: Any,
+    lineage: list[str],
     focus: list[str],
     unknowns: _Unknowns,
 ) -> dict[str, Any]:
@@ -1021,44 +1403,50 @@ def _portfolio_continuity(
             by_status[_node_status(plan, evidence, ref)].append(ref)
     nodes = set(plan.nodes)
     execution: Any
+    withdrawn: list[dict[str, Any]] = []
+    absent: list[dict[str, str]] = []
     if state is None:
         execution = UNKNOWN
         unknowns.add(view, "state", "no State snapshot supplied: execution state is UNKNOWN")
-    elif state.get("status") == STATE_UNAVAILABLE:
+    elif state["status"] == STATE_UNAVAILABLE:
         execution = STATE_UNAVAILABLE
         unknowns.add(
             view, "state", "State is unavailable: execution state is UNKNOWN, not 'nothing there'"
         )
     else:
-        execution = []
-        for scope in state["scopes"]:
-            summary = scope.get("summary") if isinstance(scope.get("summary"), dict) else {}
-            label = next(
-                (summary[key] for key in ("status", "state") if _is_text(summary.get(key))),
-                UNKNOWN,
+        execution = [
+            {
+                "state_ref": scope["state_ref"] or UNKNOWN,
+                "scope": scope["scope"],
+                "object": scope["object"],
+                "digest": scope["digest"],
+                "status": scope["status"],
+                "source_claim_plan_refs": sorted(
+                    {
+                        ref
+                        for item in (*evidence.proofs, *evidence.claims)
+                        if scope["state_ref"] and item["source"]["locator"] == scope["state_ref"]
+                        for ref in item["subject_refs"]
+                        if ref in nodes
+                    }
+                ),
+            }
+            for scope in state["scopes"]
+        ]
+        withdrawn = [item for item in state["changes"] if item["change"] == "withdrawn"]
+        absent = state["absent"]
+        for item in withdrawn:
+            unknowns.add(
+                view,
+                item["state_ref_before"],
+                f"this State scope is withdrawn ({item.get('outcome', UNKNOWN)}): what it "
+                "recorded is no longer held, which is not evidence that the work is done",
             )
-            execution.append(
-                {
-                    "state_ref": scope.get("state_ref") or UNKNOWN,
-                    "scope": str(scope.get("scope")),
-                    "object": str(scope.get("object")),
-                    "digest": scope.get("digest") if _is_text(scope.get("digest")) else UNKNOWN,
-                    "status": label,
-                    "plan_refs": sorted(
-                        {
-                            ref
-                            for item in evidence.items
-                            if _is_text(scope.get("state_ref"))
-                            and item["source"]["locator"] == scope["state_ref"]
-                            for ref in item["subject_refs"]
-                            if ref in nodes
-                        }
-                    ),
-                }
-            )
-        if state.get("status") == "PARTIAL":
-            reasons = "; ".join(str(item) for item in state.get("reasons") or [])
+        if state["status"] == "PARTIAL":
+            reasons = "; ".join(state["reasons"])
             unknowns.add(view, "state", f"State snapshot is PARTIAL: {reasons}")
+        if any(scope["state_ref"] is None for scope in state["scopes"]):
+            unknowns.add(view, "state", "a State scope has no citable locator (state_ref null)")
     unknowns.add(
         view,
         "parked",
@@ -1069,16 +1457,13 @@ def _portfolio_continuity(
     if previous is None:
         unknowns.add(view, "previous", "no previous views supplied: carry-over is UNKNOWN")
     else:
-        before = set(previous["basis"].get("node_refs") or [])
-        was_focus = [
-            item.get("ref")
-            for item in (previous["views"].get("executive_focus") or {}).get("items", [])
-            if isinstance(item, dict)
-        ]
-        before_state = set(previous["basis"].get("state_refs") or [])
+        before = set(previous["basis"].get("node_refs", []))
+        focus_before = previous["views"].get("executive_focus")
+        was_focus = {item["ref"] for item in focus_before["items"]} if focus_before else set()
+        before_state = set(previous["basis"].get("state_refs", []))
         now_state = set(_state_refs(state))
         since = {
-            "previous_revision_ref": previous.get("revision_ref"),
+            "previous_revision_ref": previous["revision_ref"],
             "nodes": {
                 "carried_over": sorted(before & nodes),
                 "appeared": sorted(nodes - before),
@@ -1086,11 +1471,11 @@ def _portfolio_continuity(
             },
             "executive_focus": (
                 {
-                    "carried_over": sorted(set(was_focus) & set(focus)),
-                    "appeared": sorted(set(focus) - set(was_focus)),
-                    "dropped": sorted(set(was_focus) - set(focus)),
+                    "carried_over": sorted(was_focus & set(focus)),
+                    "appeared": sorted(set(focus) - was_focus),
+                    "dropped": sorted(was_focus - set(focus)),
                 }
-                if "executive_focus" in previous["views"]
+                if focus_before is not None
                 else UNKNOWN
             ),
             "state_refs": {
@@ -1100,17 +1485,17 @@ def _portfolio_continuity(
             },
         }
     return {
+        **plan.cites(),
         "rule": (
             "Targets and commitments by dependency status, supersession from the graph, State "
-            "scopes cited by locator (payloads are never copied), and the difference from the "
+            "scopes cited by locator as a supplied snapshot file states them (payloads are "
+            "never copied, and a file moves no Plan node), and the difference from the "
             "previous views document when one is supplied."
         ),
         "revision": {
             "revision_ref": plan.doc["revision_ref"],
             "predecessor_revision_ref": plan.doc.get("predecessor_revision_ref"),
-            "lineage": [
-                str(item.get("revision_ref")) for item in lineage or [] if isinstance(item, dict)
-            ],
+            "lineage": lineage,
         },
         "active": by_status["eligible"],
         "waiting": by_status["waiting"],
@@ -1126,36 +1511,47 @@ def _portfolio_continuity(
             if rel["target_ref"] not in plan.nodes
         ],
         "execution_state": execution,
+        "execution_state_basis": CALLER_FILE if isinstance(execution, list) else UNKNOWN,
+        "withdrawn_state_scopes": withdrawn,
+        "state_not_found": absent,
         "since_previous": since,
     }
 
 
-def _state_refs(state: dict[str, Any] | None) -> list[str]:
-    if state is None or state.get("status") == STATE_UNAVAILABLE:
-        return []
-    return sorted(str(s["state_ref"]) for s in state["scopes"] if _is_text(s.get("state_ref")))
-
-
 def _strategic_change_impact(
     plan: _Plan,
-    basis: str,
+    evidence: _Evidence,
+    state: dict[str, Any] | None,
+    previous: dict[str, Any] | None,
     triggers: list[dict[str, Any]],
     closure: dict[str, Any],
     unknowns: _Unknowns,
 ) -> dict[str, Any]:
     view = "strategic_change_impact"
+    if not evidence.proofs:
+        unknowns.add(
+            view,
+            "evidence",
+            "no evidence was fetched in-process: changed evidence is UNKNOWN. A supplied file "
+            "is a source_claim and seeds no closure",
+        )
+    if previous is None:
+        unknowns.add(
+            view,
+            "previous",
+            "no previous views supplied: evidence the revision already cites cannot be "
+            "compared with an earlier reading",
+        )
     seeds = {ref for item in triggers for ref in item["subject_refs"] if ref in plan.nodes}
     unresolved = sorted(
         {ref for item in triggers for ref in item["subject_refs"] if ref not in plan.nodes}
-        | {item["ref"] for item in triggers if not item["subject_refs"]}
+        | {item["evidence"]["ref"] for item in triggers if not item["subject_refs"]}
     )
     affected = sorted(affected_closure(plan.relations, seeds) & set(plan.nodes))
     for ref in unresolved:
         unknowns.add(view, ref, "does not resolve to a Plan-owned claim of this revision")
-    for item in triggers:
-        if item["digest"] == UNKNOWN:
-            unknowns.add(view, item["ref"], "the changed input's digest is UNKNOWN")
-    declared = (closure.get("closure_rules") or {}).get(CLOSURE_ALGORITHM_UNDECLARED) is True
+    rules = closure.get("closure_rules")
+    declared = isinstance(rules, dict) and rules.get(CLOSURE_ALGORITHM_UNDECLARED) is True
     if not declared:
         unknowns.add(
             view,
@@ -1163,15 +1559,54 @@ def _strategic_change_impact(
             "the projected closure schema no longer says the algorithm is undefined: this "
             "consumer-local traversal is UNVERIFIED against whatever it now declares",
         )
+    state_changes: list[dict[str, Any]] = []
+    state_basis = UNKNOWN
+    if state is not None and state["status"] != STATE_UNAVAILABLE:
+        state_basis = state["changed_since_basis"]
+        digests = {s["state_ref"]: s["digest"] for s in state["scopes"] if s["state_ref"]}
+        for change in state["changes"]:
+            refs = {change["state_ref_before"], change["state_ref_now"]} - {None}
+            state_changes.append(
+                {
+                    **change,
+                    "digest_now": digests.get(change["state_ref_now"], UNKNOWN),
+                    "source_claim_plan_refs": sorted(
+                        {
+                            ref
+                            for item in (*evidence.proofs, *evidence.claims)
+                            if item["source"]["locator"] in refs
+                            for ref in item["subject_refs"]
+                            if ref in plan.nodes
+                        }
+                    ),
+                }
+            )
+        if state_basis != "SINCE":
+            unknowns.add(
+                view,
+                "state",
+                f"the State snapshot's changed-since basis is {state_basis}: no earlier "
+                "snapshot was compared, so no State change is known",
+            )
+    before = previous["basis"].get("evidence_items", []) if previous is not None else None
     hit = set(affected)
     return {
+        **plan.cites(),
         "rule": (
-            "Changed evidence seeds the Plan nodes it is about; the closure adds every node "
-            "whose justification may depend on a seed: the source of a depends_on or advances "
-            "relation into it, and the target of an enables relation from it or under it. A "
-            "reconsideration frontier only: it decides nothing and marks nothing stale."
+            "Changed evidence that this process fetched seeds the Plan nodes it is about; the "
+            "closure adds every node whose justification may depend on a seed: the source of a "
+            "depends_on or advances relation into it, and the target of an enables relation "
+            "from it or under it. A reconsideration frontier only: it decides nothing and "
+            "marks nothing stale. Evidence and State read from a file are listed under "
+            "source_claim and state_changes and seed nothing."
         ),
-        "trigger_basis": basis,
+        "trigger_basis": (
+            "none"
+            if not evidence.proofs
+            else "previous_views"
+            if previous is not None
+            else "revision_evidence_refs"
+        ),
         "trigger_sources": triggers,
         "seed_refs": sorted(seeds),
         "affected_plan_refs": affected,
@@ -1188,6 +1623,11 @@ def _strategic_change_impact(
             }
         ),
         "unresolved_refs": unresolved,
+        "source_claim": [
+            {**item, "seeds_closure": False} for item in _changes(plan, evidence.claims, before)
+        ],
+        "state_changes": state_changes,
+        "state_changes_basis": state_basis,
         "closure": {
             "plan_ref": plan.doc["plan_ref"],
             "plan_revision_ref": plan.doc["revision_ref"],
@@ -1204,40 +1644,75 @@ def _strategic_change_impact(
 
 
 def render(
-    retrieval: Any,
+    status: Any,
+    revision: Any,
+    admission: Any,
+    *,
     evidence: Any = None,
+    proofs: Any = None,
     state: Any = None,
     previous: Any = None,
     views: list[str] | None = None,
-    *,
     schemas: dict[str, dict[str, Any]] | None = None,
     mode: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """The views document for one VERIFIED retrieval. Pure: reads its arguments, writes nothing.
+    """The views document for one verifier result. Pure: reads its arguments, writes nothing.
+
+    *status*, *revision* and *admission* are what ``_verified_revision`` returned in this
+    process; nothing here reads them from a file. *evidence* is a caller-supplied bundle file
+    (claims only). *proofs* are evidence items this process fetched from their publisher, the
+    only ranking evidence; no caller of this module supplies them yet.
 
     Raises ViewsRefused with every reason, or strategic_plan.ProjectionUnreadable.
     """
     declared = mode_views(mode if mode is not None else load_mode())
+    if views is not None and not (
+        isinstance(views, list) and all(isinstance(name, str) for name in views)
+    ):
+        raise ViewsRefused("VIEW_UNKNOWN: view names must be a list of strings")
     selected = list(views) if views else declared
     unknown_views = sorted(set(selected) - set(VIEW_NAMES))
     if unknown_views:
         raise ViewsRefused(f"VIEW_UNKNOWN: {', '.join(unknown_views)}")
     schemas = schemas or load_schemas()
-    revision = _verified_revision(retrieval, schemas)
-    plan = _plan(revision, _vocabulary(schemas["graph"]))
+    reasons: list[str] = []
+
+    def attempt(check: Callable[..., Any], *args: Any) -> Any:
+        """One input judged on its own, so every malformed input is named together."""
+        try:
+            return check(*args)
+        except ViewsRefused as exc:
+            reasons.extend(exc.reasons)
+            return None
+
+    verified = attempt(require_verified, status, revision, admission, schemas)
+    kinds = attempt(_vocabulary, schemas["graph"])
+    checked = attempt(_check_evidence, evidence) if evidence is not None else ([], [])
+    fetched = attempt(_check_proofs, proofs) if proofs is not None else []
+    snapshot = attempt(_check_state, state) if state is not None else None
+    previous = attempt(_check_previous, previous) if previous is not None else None
+    if (
+        verified is not None
+        and previous is not None
+        and previous["plan_ref"] != verified[0]["plan_ref"]
+    ):
+        reasons.append(
+            f"PREVIOUS_VIEWS_OTHER_PLAN: previous views are of {previous['plan_ref']!r}, "
+            f"not {verified[0]['plan_ref']!r}"
+        )
+    if reasons or verified is None or kinds is None or checked is None or fetched is None:
+        raise ViewsRefused(*reasons)
+    revision, admitted = verified
+    plan = _plan(revision, kinds)
     found = _Evidence(
-        present=evidence is not None,
-        items=tuple(_check_evidence(evidence)) if evidence is not None else (),
+        supplied=evidence is not None,
+        claims=tuple(checked[0]),
+        proofs=tuple(fetched),
+        unavailable=tuple(checked[1]),
     )
-    state_digest = None
-    if state is not None:
-        scopes = _check_state(state)
-        state_digest = semantic_digest(state)
-        state = {**state, "scopes": scopes}
-    if previous is not None:
-        previous = _check_previous(previous, revision["plan_ref"])
     unknowns = _Unknowns()
-    basis_name, triggers = _triggers(plan, found, state, previous, unknowns)
+    earlier = previous["basis"].get("proof_items", []) if previous is not None else None
+    triggers = _changes(plan, found.proofs, earlier)
     seeds = {ref for item in triggers for ref in item["subject_refs"] if ref in plan.nodes}
     focus = _executive_focus(plan, found, seeds, triggers)
     focus_refs = [item["ref"] for item in focus["items"]]
@@ -1245,57 +1720,59 @@ def render(
         "mission_and_goals": _mission_and_goals(plan, unknowns),
         "executive_focus": focus,
         "dependencies_and_unlocks": _dependencies_and_unlocks(
-            plan, found, state, schemas["model"], unknowns
+            plan, found, snapshot, schemas["model"], unknowns
         ),
-        "evidence_and_readiness": _evidence_and_readiness(plan, found, evidence, unknowns),
+        "evidence_and_readiness": _evidence_and_readiness(plan, found, unknowns),
         "parallel_lanes": _parallel_lanes(plan, found, unknowns),
         "portfolio_continuity": _portfolio_continuity(
-            plan, found, state, previous, retrieval.get("lineage"), focus_refs, unknowns
+            plan, found, snapshot, previous, admitted["lineage"], focus_refs, unknowns
         ),
         "strategic_change_impact": _strategic_change_impact(
-            plan, basis_name, triggers, schemas["closure"], unknowns
+            plan, found, snapshot, previous, triggers, schemas["closure"], unknowns
         ),
     }
-    admission = retrieval.get("admission")
     basis = {
-        "revision_status": retrieval["status"],
-        "admission_status": admission.get("status") if isinstance(admission, dict) else UNKNOWN,
-        "evidence": "present" if evidence is not None else "absent",
-        "evidence_digest": semantic_digest(evidence) if evidence is not None else None,
-        "evidence_items": [
-            {"ref": i["ref"], "digest": i["digest"], "subject_refs": sorted(i["subject_refs"])}
-            for i in found.items
-        ],
+        "revision_status": VERIFIED,
+        "admission_status": VERIFIED,
+        "admission_verified": "in_process",
+        "manifest_record_id": admitted["manifest_record_id"],
+        "evidence": "present" if found.supplied else "absent",
+        "evidence_provenance": CALLER_FILE if found.supplied else None,
+        "evidence_digest": _digest_or_none(evidence) if found.supplied else None,
+        "evidence_items": [_stored(item) for item in found.claims],
+        "ranking_evidence": "present" if found.proofs else "absent",
+        "proof_items": [_stored(item) for item in found.proofs],
         "state": (
             "absent"
-            if state is None
+            if snapshot is None
             else STATE_UNAVAILABLE
-            if state.get("status") == STATE_UNAVAILABLE
+            if snapshot["status"] == STATE_UNAVAILABLE
             else "present"
         ),
-        "state_digest": state_digest,
-        "state_refs": _state_refs(state),
+        "state_provenance": CALLER_FILE if snapshot is not None else None,
+        "state_digest": _digest_or_none(state) if snapshot is not None else None,
+        "state_refs": _state_refs(snapshot),
         "node_refs": sorted(plan.nodes),
     }
-    document: dict[str, Any] = {
+    return {
         "schema": SCHEMA,
         "status": "RENDERED",
         "plan_ref": revision["plan_ref"],
         "revision_ref": revision["revision_ref"],
         "graph_digest": revision["graph_digest"],
-        "graph_digest_binding": retrieval.get("graph_digest_binding", "UNVERIFIED"),
+        "graph_digest_binding": VERIFIED,
         "basis": basis,
         "views": {name: computed[name] for name in VIEW_NAMES if name in selected},
         "unknowns": unknowns.listing(selected),
         "refreshed_from": _refreshed_from(previous, revision, basis),
         "authority_effect": "none",
         "claim": (
-            "Derived, disposable readings of one verified Plan revision and the supplied "
-            "evidence and State snapshot. They change nothing in the Plan, rank nothing by "
+            "Derived, disposable readings of one Plan revision whose admission and graph "
+            "digest were verified in this process. Only evidence fetched in-process ranks; a "
+            "supplied file is a source_claim. They change nothing in the Plan, rank nothing by "
             "number and confer no Strategic Authority."
         ),
     }
-    return document
 
 
 def _refreshed_from(
@@ -1305,8 +1782,8 @@ def _refreshed_from(
     if previous is None:
         return None
     before = {
-        "revision_ref": previous.get("revision_ref"),
-        "graph_digest": previous.get("graph_digest"),
+        "revision_ref": previous["revision_ref"],
+        "graph_digest": previous["graph_digest"],
         "evidence_digest": previous["basis"].get("evidence_digest"),
         "state_digest": previous["basis"].get("state_digest"),
     }
@@ -1326,7 +1803,8 @@ def _refreshed_from(
 
 
 def _retrieval_tags(mode: dict[str, Any]) -> dict[str, Any]:
-    key = (mode.get("plan_access") or {}).get("retrieval_key")
+    access = mode.get("plan_access") if isinstance(mode, dict) else None
+    key = access.get("retrieval_key") if isinstance(access, dict) else None
     tags = key.get("tags") if isinstance(key, dict) else None
     if (
         not isinstance(key, dict)
@@ -1345,6 +1823,7 @@ def _episode_validation(doc: Any, schema: dict[str, Any]) -> tuple[str, list[str
     """VALID | UNVALIDATABLE | INVALID under the projected episode schema."""
     findings: list[str] = []
     spec = {"fields": schema["properties"], "required": schema.get("required", [])}
+    # Next round: the public strategic_plan.check_episode(doc, schema) replaces this private call.
     strategic_plan._check_record("episode", doc, spec, findings)
     if not findings:
         return "VALID", findings
@@ -1367,6 +1846,38 @@ def _listed(value: Any, keys: tuple[str, ...]) -> list[dict[str, Any]]:
     return [{key: item.get(key) for key in keys} for item in value if isinstance(item, dict)]
 
 
+def _check_records(records: Any) -> list[dict[str, Any]]:
+    """Memory records with every field this module reads typed; refused otherwise."""
+    label = "MEMORY_READ_INVALID"
+    if not isinstance(records, list):
+        raise ViewsRefused(f"{label}: records must be a list of objects")
+    findings: list[str] = []
+    seen: set[str] = set()
+    for index, record in enumerate(records):
+        where = f"records[{index}]"
+        if not isinstance(record, dict):
+            findings.append(f"{where}: must be an object")
+            continue
+        record_id = record.get("record_id")
+        if not _is_text(record_id):
+            findings.append(f"{where}.record_id: must be a non-empty string")
+        elif record_id in seen:
+            findings.append(f"{where}.record_id: duplicate {record_id!r}")
+        else:
+            seen.add(str(record_id))
+        if not _texts(record.get("tags")):
+            findings.append(f"{where}.tags: must be a list of strings")
+        references = record.get("references")
+        if references is not None and not _texts(references):
+            findings.append(f"{where}.references: must be a list of strings")
+        created = record.get("created_at")
+        if created is not None and not isinstance(created, str):
+            findings.append(f"{where}.created_at: must be a string or null")
+    if findings:
+        raise ViewsRefused(f"{label}: " + "; ".join(findings))
+    return records
+
+
 def episodes(
     bundle: Any, *, mode: dict[str, Any] | None = None, schema: dict[str, Any] | None = None
 ) -> dict[str, Any]:
@@ -1376,7 +1887,7 @@ def episodes(
     if not isinstance(bundle, dict) or bundle.get("schema") != MEMORY_READ_SCHEMA:
         raise ViewsRefused(f"MEMORY_READ_INVALID: not a {MEMORY_READ_SCHEMA} document")
     outcome = bundle.get("outcome")
-    if outcome not in ("RECORDS", "EMPTY"):
+    if not (isinstance(outcome, str) and outcome in ("RECORDS", "EMPTY")):
         raise ViewsRefused(
             f"MEMORY_READ_{outcome}: the read did not succeed ({bundle.get('error')!r}); this "
             "says nothing about which episodes exist"
@@ -1388,9 +1899,7 @@ def episodes(
                 f"MEMORY_READ_OTHER_KEY: the bundle was read with {field} "
                 f"{query.get(field)!r}, not the declared {key[field]!r}"
             )
-    records = bundle.get("records")
-    if not isinstance(records, list) or not all(isinstance(item, dict) for item in records):
-        raise ViewsRefused("MEMORY_READ_INVALID: records must be a list of objects")
+    records = _check_records(bundle.get("records"))
     schema = schema or strategic_plan.load_schema(EPISODE_SCHEMA)
     complete = bundle.get("complete") is True
     unknowns: list[dict[str, str]] = []
@@ -1404,8 +1913,8 @@ def episodes(
 
     def tagged(tag: str) -> list[dict[str, Any]]:
         return sorted(
-            (r for r in records if tag in (r.get("tags") or [])),
-            key=lambda r: (str(r.get("created_at") or "~"), str(r.get("record_id"))),
+            (r for r in records if tag in r["tags"]),
+            key=lambda r: (r.get("created_at") or "~", r["record_id"]),
         )
 
     outcomes = [(record, _content(record)) for record in tagged(outcome_tag)]
@@ -1426,27 +1935,30 @@ def episodes(
             doc["recommendation"] if isinstance(doc.get("recommendation"), dict) else {}
         )
         ref = doc.get("episode_ref") if _is_text(doc.get("episode_ref")) else None
+        record_id = record["record_id"]
         later = []
         for found, observed in outcomes:
+            if found["record_id"] == record_id:
+                continue  # a record carrying both tags never matches itself
             cited = observed.get("evidence") if isinstance(observed, dict) else None
             item: dict[str, Any] = cited if isinstance(cited, dict) else {}
-            record_id = record.get("record_id")
+            subjects = item.get("subject_refs")
             by = [
                 name
                 for name, hit in (
+                    ("record_reference", record_id in (found.get("references") or [])),
                     (
-                        "record_reference",
-                        record_id is not None and record_id in (found.get("references") or []),
+                        "subject_ref",
+                        ref is not None and isinstance(subjects, list) and ref in subjects,
                     ),
-                    ("subject_ref", ref is not None and ref in (item.get("subject_refs") or [])),
                 )
                 if hit
             ]
             if by:
-                matched.add(str(found.get("record_id")))
+                matched.add(found["record_id"])
                 later.append(
                     {
-                        "record_id": found.get("record_id"),
+                        "record_id": found["record_id"],
                         "matched_by": by,
                         "evidence_ref": item.get("ref"),
                         "rung": item.get("rung", UNKNOWN),
@@ -1457,7 +1969,7 @@ def episodes(
         if verdict != "VALID":
             unknowns.append(
                 {
-                    "subject": str(record.get("record_id")),
+                    "subject": record_id,
                     "reason": f"episode record is {verdict}: " + "; ".join(findings),
                 }
             )
@@ -1465,7 +1977,7 @@ def episodes(
             {
                 "episode_ref": ref,
                 "record": {
-                    "record_id": record.get("record_id"),
+                    "record_id": record_id,
                     "original_digest": record.get("original_digest"),
                     "created_at": record.get("created_at"),
                     "status": record.get("status"),
@@ -1510,17 +2022,17 @@ def episodes(
         "order": "Memory created_at, then record_id",
         "episodes": listed,
         "outcome_evidence_matching_no_episode": sorted(
-            str(found.get("record_id"))
-            for found, _ in outcomes
-            if str(found.get("record_id")) not in matched
+            found["record_id"] for found, _ in outcomes if found["record_id"] not in matched
         ),
         "unknowns": unknowns,
         "consumer": "strategic_plan_metacognitive_reasoner",
+        "provenance": CALLER_FILE,
         "authority_effect": "none",
         "claim": (
-            "A read-only ordering of recorded planning episodes and the outcome evidence that "
-            "references them. NO_EPISODES proves absence only when complete is true. It analyses "
-            "nothing, ranks nothing and changes neither an episode nor the Plan."
+            "A read-only ordering of the planning episodes one bundle file holds and the "
+            "outcome evidence that references them. It verifies no record and no admission. "
+            "NO_EPISODES proves absence only when complete is true. It analyses nothing, ranks "
+            "nothing and changes neither an episode nor the Plan."
         ),
     }
 
@@ -1539,15 +2051,18 @@ def _read(path: Path, label: str) -> Any:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="strategic_views.py")
     sub = parser.add_subparsers(dest="command", required=True)
-    show = sub.add_parser("render", help="the seven Planner views of one verified revision")
-    show.add_argument("--revision", type=Path, required=True)
-    show.add_argument("--evidence", type=Path, default=None)
-    show.add_argument("--state", type=Path, default=None)
+    show = sub.add_parser("render", help="the seven Planner views of the verified Plan head")
+    show.add_argument(
+        "--bundle", type=Path, required=True, help="Memory read bundle; admission is verified"
+    )
+    show.add_argument("--evidence", type=Path, default=None, help="claims only: never ranks")
+    show.add_argument("--state", type=Path, default=None, help="State snapshot, cited as stated")
     show.add_argument("--previous", type=Path, default=None)
     show.add_argument("--view", action="append", default=None)
     past = sub.add_parser("episodes", help="read-only episode continuity for the Meta-Planner")
     past.add_argument("--bundle", type=Path, required=True)
     args = parser.parse_args(argv)
+    schema = EPISODES_SCHEMA if args.command == "episodes" else SCHEMA
     try:
         if args.command == "episodes":
             document = episodes(_read(args.bundle, "bundle"))
@@ -1560,16 +2075,25 @@ def main(argv: list[str] | None = None) -> int:
                     ("previous", args.previous),
                 )
             }
-            document = render(_read(args.revision, "revision"), views=args.view, **optional)
+            mode = load_mode()
+            status, revision, admission = _verified_revision(args.bundle, mode)
+            document = render(status, revision, admission, views=args.view, mode=mode, **optional)
     except ViewsRefused as exc:
-        refusal = {"schema": SCHEMA, "status": "REFUSED", "reasons": exc.reasons}
-        if args.command == "episodes":
-            refusal["schema"] = EPISODES_SCHEMA
+        refusal = {"schema": schema, "status": "REFUSED", "reasons": exc.reasons}
         print(json.dumps({**refusal, "authority_effect": "none"}, indent=2, sort_keys=True))
         return 1
     except strategic_plan.ProjectionUnreadable as exc:
         print(json.dumps({"status": "UNRESOLVED", "reason": str(exc)}, sort_keys=True))
         return 2
+    except RecursionError:
+        # A document nested too deeply to walk is malformed input, not a crash.
+        refusal = {
+            "schema": schema,
+            "status": "REFUSED",
+            "reasons": ["UNREADABLE: nested too deep"],
+        }
+        print(json.dumps({**refusal, "authority_effect": "none"}, indent=2, sort_keys=True))
+        return 1
     print(json.dumps(document, indent=2, sort_keys=True))
     return 0
 
