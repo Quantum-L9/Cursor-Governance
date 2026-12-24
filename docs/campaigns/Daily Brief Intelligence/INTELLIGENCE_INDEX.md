@@ -48,7 +48,7 @@ object id, so `path@blob_sha` names exact bytes), `sections`, `finding_ids` and 
 | Reader | Step |
 | --- | --- |
 | Every CTO, the Master included | The check-in line (`cto_campaign.py tick --checkin-text`, `checkin_text()`) now begins: read the shared intelligence with `intelligence_index.py latest`, then run the tick. |
-| Planner | [`commands/planner.md`](../../commands/planner.md) "Default screen" reads it first. |
+| Planner | [`commands/planner.md`](../../../commands/planner.md) "Default screen" reads it first. |
 
 ## Commands
 

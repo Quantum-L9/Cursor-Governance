@@ -176,11 +176,15 @@ def _contract_with(tmp_path: Path, extra: dict[str, str]) -> Path:
 def test_the_committed_numerical_value_entry_reports_binding_absent_until_its_bundle_lands(
     active: Path,
 ) -> None:
+    # The entry names a binding a later slice commits. Before that: BINDING_ABSENT. After: the
+    # binding's own verdict decides, and BINDING_ABSENT must be gone. Both are asserted; no skip.
     binding = REPO / "governance/projection-bindings/strategic-planner-value.yaml"
-    if binding.is_file():
-        pytest.skip("the strategic-planner-value binding is committed; this guard has served")
     report = load(active, VALUE)
-    assert (report["status"], report["reason"]) == ("BLOCKED", "BINDING_ABSENT")
+    if binding.is_file():
+        assert report["status"] == "LOADED"
+        assert "strategic_planner_value" in report["load"]["composed_view"]
+    else:
+        assert (report["status"], report["reason"]) == ("BLOCKED", "BINDING_ABSENT")
 
 
 def test_blocked_when_the_binding_file_binds_another_profile(tmp_path: Path) -> None:
@@ -217,11 +221,12 @@ def test_contract_refuses_a_conditional_binding_outside_the_repository(binding: 
         planner_mode.check_conditional(contract)
 
 
-def test_an_undeclared_ref_is_refused_before_any_verifier_runs(tmp_path: Path) -> None:
+def test_an_undeclared_ref_is_refused_before_any_verifier_runs(active: Path) -> None:
     def explode(_binding: Path, _root: Path | None) -> dict[str, Any]:
         raise AssertionError("no verifier may run for a ref the contract does not declare")
 
-    report = load(tmp_path, "l9.projection/unknown@1", verify=explode)
+    # An ACTIVE workspace: here the old ordering would have run all seven verifiers first.
+    report = load(active, "l9.projection/unknown@1", verify=explode)
     assert (report["status"], report["reason"]) == ("REFUSED", "NOT_A_CONDITIONAL_PROJECTION")
 
 
@@ -231,8 +236,80 @@ def test_loading_writes_nothing(active: Path) -> None:
 
     before = tree()
     assert load(active, CONFORMANCE)["status"] == "LOADED"
-    assert load(active, IDENTITY, verify=verifier(**{"identity-attribution": "STALE"}))
+    blocked = load(active, IDENTITY, verify=verifier(**{"identity-attribution": "STALE"}))
+    assert blocked["status"] == "BLOCKED"
     assert tree() == before
+
+
+@pytest.mark.parametrize(
+    ("body", "reason"),
+    [
+        ("- not\n- a mapping\n", "BINDING_MALFORMED"),
+        (": : not yaml : [\n", "BINDING_MALFORMED"),
+        ("schema: x\ninput: {}\n", "BINDING_MALFORMED"),
+    ],
+)
+def test_a_malformed_binding_file_is_blocked_not_a_traceback(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, body: str, reason: str
+) -> None:
+    # A fake repository root holding only the contract's bindings plus one malformed binding.
+    fake = tmp_path / "repo"
+    (fake / "governance/projection-bindings").mkdir(parents=True)
+    (fake / "governance/projection-bindings/broken.yaml").write_text(body, "utf-8")
+    path = _contract_with(
+        tmp_path,
+        {"ref": "l9.projection/broken@1", "binding": "governance/projection-bindings/broken.yaml"},
+    )
+    workspace = tmp_path / "ws"
+    workspace.mkdir()
+    MODE.request(workspace, session_id=SID, contract_path=path)
+    real = projection_mode.REPO
+
+    class Root(type(real)):  # type: ignore[misc]
+        def __truediv__(self, other: Any) -> Path:
+            return (fake if str(other).endswith("broken.yaml") else real) / other
+
+    monkeypatch.setattr(projection_mode, "REPO", Root(real))
+    report = load(workspace, "l9.projection/broken@1", contract_path=path)
+    assert (report["status"], report["reason"]) == ("BLOCKED", reason)
+
+
+def test_a_binding_that_declares_no_view_is_blocked(
+    active: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    real = projection_mode.binding_views
+
+    def no_view_for_the_conditional_binding(binding: dict[str, Any]) -> list[Path]:
+        ref, _verifier = projection_mode.binding_profile(binding)
+        return [] if ref == CONFORMANCE else real(binding)
+
+    monkeypatch.setattr(projection_mode, "binding_views", no_view_for_the_conditional_binding)
+    report = load(active, CONFORMANCE)
+    assert (report["status"], report["reason"]) == ("BLOCKED", "BINDING_DECLARES_NO_VIEW")
+
+
+def test_a_required_binding_that_declares_no_view_blocks_the_mode(
+    active: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The shared engine indexed views[0] and raised IndexError on an admitted binding with none.
+    monkeypatch.setattr(projection_mode, "binding_views", lambda _binding: [])
+    status = MODE.evaluate(active, session_id=SID, verify=verifier())
+    assert status["mode"] == "BLOCKED" and status["load"] == []
+    assert {b["reason"] for b in status["blockers"]} == {"BINDING_DECLARES_NO_VIEW"}
+
+
+def test_an_unreadable_contract_is_a_refusal_not_an_exception(active: Path, tmp_path: Path) -> None:
+    broken = tmp_path / "MODE.yaml"
+    broken.write_text("schema: something-else\n", "utf-8")
+    report = load(active, CONFORMANCE, contract_path=broken)
+    assert (report["status"], report["mode"]) == ("REFUSED", "REJECTED")
+
+
+def test_contract_refuses_a_retrieval_key_whose_tag_disagrees_with_the_manifest_kind() -> None:
+    contract = copy.deepcopy(MODE.load_contract())
+    contract["plan_access"]["retrieval_key"]["tag"] = "something-else"
+    with pytest.raises(planner_mode.ContractError, match="RETRIEVAL_KEY_TAG_DISAGREES"):
+        planner_mode.check_conditional(contract)
 
 
 def test_cli_exits_3_when_blocked_and_1_when_refused(

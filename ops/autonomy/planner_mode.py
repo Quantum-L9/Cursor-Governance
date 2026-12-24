@@ -289,6 +289,11 @@ def check_conditional(contract: dict[str, Any]) -> list[dict[str, str]]:
     entries = section.get("projections")
     if not isinstance(entries, list) or not entries:
         raise ContractError("CONDITIONAL_PROJECTIONS_EMPTY")
+    key = (contract.get("plan_access") or {}).get("retrieval_key")
+    if isinstance(key, dict) and "tag" in key:
+        # The Plan's one key and the manifest kind are the same tag, stated twice; keep them so.
+        if key["tag"] != (key.get("tags") or {}).get("revision_manifest"):
+            raise ContractError("RETRIEVAL_KEY_TAG_DISAGREES_WITH_REVISION_MANIFEST")
     selected = {entry["ref"] for entry in contract["selection"]["projections"]}
     seen: set[str] = set()
     checked: list[dict[str, str]] = []
@@ -503,11 +508,21 @@ def conditional_load(
     }
     if not report["task_requirement"]:
         return {**report, "status": "REFUSED", "reason": "TASK_REQUIREMENT_MISSING"}
-    # A property of the contract alone, so it is answered before any verifier runs.
-    declared = {
-        entry["ref"]: entry["binding"]
-        for entry in check_conditional(MODE.load_contract(contract_path))
-    }
+    # A property of the contract alone, so it is answered before any verifier runs. An
+    # unreadable or malformed contract is a refusal like any other, never an exception.
+    try:
+        declared = {
+            entry["ref"]: entry["binding"]
+            for entry in check_conditional(MODE.load_contract(contract_path))
+        }
+    except ContractError as exc:
+        return {
+            **report,
+            "status": "REFUSED",
+            "reason": "NOT_ACTIVE",
+            "mode": "REJECTED",
+            "mode_reason": str(exc),
+        }
     if ref not in declared:
         return {**report, "status": "REFUSED", "reason": "NOT_A_CONDITIONAL_PROJECTION"}
     status = MODE.evaluate(
