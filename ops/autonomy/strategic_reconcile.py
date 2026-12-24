@@ -21,22 +21,32 @@ API, a snapshot from the Command Center through ``ops/command_center_client.py``
 names three readers (``status``, ``read``, ``export``) and none of them returns the full
 snapshot, so this module calls the client's own ``fetch`` with ``/api/snapshot``. A named
 snapshot reader is an obligation for the client's owner; no second HTTP client is added here.
-So:
+A live fetch trusts this host's ``gh`` binary (asked for ``github.com`` only, its path recorded
+beside every answer) and this host's network, so it is evidence fetched by this process, not
+proof against the machine it runs on. So:
 
 - claims: trigger files, a ``planner_state.py`` snapshot, the brief index, a Command Center
   snapshot or export file, and an evidence bundle read back from a file. Each item keeps what
-  its file asserts in ``source_claim`` and has ``rung: UNKNOWN``.
+  its file asserts in ``source_claim`` (a rung, a claim status) and is ``rung: UNKNOWN``,
+  ``claim_status: hypothesized``. A claim ranks nothing, contradicts nothing and seeds no
+  closure, whether or not ``--trigger-ref`` names it.
 - proofs: only items with ``provenance: fetched_in_process``, made by ``evidence --live`` or
-  ``closure --live``. Ranking (``--satisfied-at``, ``newly_eligible``) reads ``rung`` only.
+  ``closure --live``. Ranking (``--satisfied-at``, ``newly_eligible``) reads ``rung`` only,
+  and a contradiction counts only when a check made in this process found it.
+
+A verified Plan revision has one source, ``_verified_revision``: the admission verifier run in
+this process on a Memory read bundle. No subcommand reads a retrieval verdict from a file, and
+today that seam refuses with ``ADMISSION_VERIFIER_UNAVAILABLE`` (the verifier,
+``strategic_plan.retrieve_verify``, is not in this tree yet).
 
 Other inputs are checked as far as they can be and are otherwise trusted as the unmodified
-output of their tool: a retrieval document must say ``VERIFIED`` with a verified graph digest
-binding and admission and agree with the revision it carries; a closure is derived again by
-the episode itself, and a supplied closure file must equal that; the Current Meta View must be
-an entry of the workspace's consumption receipt whose digests equal the committed composed
-view it names. This module cannot verify that those files came from their tools, that the
-consumption receipt was written in this session, or the authority and intent refs of an
-inaugural episode, which no admitted Plan carries yet.
+output of their tool: a closure is derived again by the episode itself, and a supplied closure
+file must equal that; an evidence bundle or State snapshot an episode cites must have the
+shape its tool writes; the Current Meta View must be an entry of the workspace's consumption
+receipt whose digests equal the committed composed view it names. This module cannot verify
+that those files came from their tools, that the consumption receipt was written in this
+session, or the authority and intent refs of an inaugural episode, which no admitted Plan
+carries yet.
 
 ``trigger`` turns one merged pull request, as returned by
 ``GET /repos/{owner}/{repo}/pulls/{number}``, into a ``trigger_sources`` item. It refuses a PR
@@ -50,14 +60,19 @@ reproduce it from those bytes.
 ``--live`` it makes no network call and every item has ``rung: UNKNOWN``. With ``--live``:
 
 - ``implemented``: GitHub REST ``GET repos/{o}/{r}/pulls/{n}`` (``gh api``, REST only) answers
-  merged with the head and merge commit SHAs the trigger file states. A different answer marks
-  the item ``contradicted``.
+  merged, with the head and merge commit SHAs the trigger file names, into the branch
+  ``GET repos/{o}/{r}`` names as the default. Every compared value is GitHub's: a file that
+  differs is reported ``FILE_DISAGREES_WITH_PUBLISHER`` (and ``contradicted`` when it differs
+  on the merge or its commits), and a merge into another branch is ``UNKNOWN`` with
+  ``MERGED_TO_NON_DEFAULT_BASE``.
 - ``deployed``: a fetched Command Center ``health.deployments`` row whose l9-deploy run
   concluded ``success`` in the ``production`` environment and whose commit is, or by GitHub's
   compare contains, the merge commit of a pull request verified above. The same repository
   alone is never enough.
 - ``qualified``: a fetched ``exec.conformance`` receipt row with verdict ``pass``, grade
-  ``canonical`` and Conformance's own verification.
+  ``canonical`` and Conformance's own verification, whose ``source_revision`` is, or by
+  GitHub's compare contains, such a merge commit. Otherwise the row stays ``UNKNOWN`` with
+  ``CONFORMANCE_ROW_NOT_BOUND_TO_SUBJECT``.
 - ``operational``, ``consumed``, ``demonstrated_value``: no publisher record proves them.
   They are unreachable and stay ``UNKNOWN``.
 
@@ -74,9 +89,8 @@ define the closure algorithm, so the reachability used here is mode-local and is
 document's provenance. ``newly_eligible``, ``superseded`` and ``possibly_unnecessary`` are
 derived from it and are not authoritative. A bundle read from ``--evidence FILE`` is claims
 only, so nothing becomes ``newly_eligible`` from it; ``--live --trigger`` builds the evidence
-in-process instead. ``closure`` and ``classify --revision`` accept only a retrieval document
-with a ``VERIFIED`` graph digest binding, which nothing can produce until the graph digest
-rule is admitted (F-2): until then both refuse on every real retrieval, as ``episode`` does.
+in-process instead. ``closure`` and ``classify --revision`` take their revision from
+``_verified_revision`` only, so today both refuse, as ``episode`` does.
 
 ``classify`` labels one proposed item ADVANCE, PARK or ESCALATE by the definitions and the
 ``promotion_rule`` of MODE.yaml ``scope_discipline``. The labels are mode-local, never Plan node
@@ -85,8 +99,9 @@ kinds, and there is no score. A missing input is a refusal that names it.
 ``episode`` assembles a planning episode. Each refusal depends on its own input:
 
 - ``NO_TRIGGER_SOURCES``: no supplied file is a valid ``trigger`` output.
-- ``PLAN_REVISION_ABSENT``: no ``l9.strategic-plan-retrieval/v1`` document with status
-  ``VERIFIED`` was supplied. A ``PROVEN_ABSENT`` one clears it only when the projection declares
+- ``PLAN_REVISION_ABSENT``: ``_verified_revision`` produced no ``VERIFIED`` retrieval verdict
+  (today: ``ADMISSION_VERIFIER_UNAVAILABLE``). A ``PROVEN_ABSENT`` one clears it only when the
+  projection declares
   the inaugural case (Foundation obligation F-1, ``INAUGURAL_EPISODE_RULE``); the episode then
   binds the absent revision the graph schema declares.
 - ``META_VIEW_SOURCE_UNDECLARED``: ``current_meta_view`` is required and the projection declares
@@ -101,9 +116,11 @@ kinds, and there is no score. A missing input is a refusal that names it.
 On the projection bound today the last two always apply, so ``episode`` still refuses.
 
 The episode derives the affected closure itself from the verified revision and the triggers it
-accepted, and cites that. ``--closure FILE`` is a cross-check only: it must equal the closure
-derived here (``--affects`` and ``--closure-ref`` as they were given to ``closure``), or the
-episode refuses with ``CLOSURE_NOT_BOUND``.
+accepted, once ``--live`` has confirmed every one of them with GitHub, and cites that; without
+``--live`` it cites no closure. ``--closure FILE`` is a cross-check only: it must equal the
+closure derived here (``--affects`` and ``--closure-ref`` as they were given to ``closure``),
+or the episode refuses with ``CLOSURE_NOT_BOUND``. ``--evidence`` and ``--state`` bundles are
+shape-checked before use (``EVIDENCE_INVALID``, ``STATE_SNAPSHOT_INVALID``).
 
 Usage: strategic_reconcile.py trigger --repo OWNER/NAME --evidence PR.json
        strategic_reconcile.py evidence [--trigger T.json ...] [--state SNAPSHOT.json]
@@ -130,7 +147,9 @@ import argparse
 import hashlib
 import importlib.util
 import json
+import os
 import re
+import shutil
 import sys
 from collections.abc import Callable, Mapping, Sequence
 from datetime import UTC, datetime, timedelta
@@ -360,8 +379,76 @@ def _short(value: Any, limit: int = 240) -> str:
     return text if len(text) <= limit else text[: limit - 1] + "…"
 
 
-#: Admission statuses of a retrieval document. ``RECORDED`` (the manifest cites an operator
-#: instruction this retrieval did not resolve) counts only when the caller says so.
+#: Minted only inside this module. Whatever carries it was produced in this process: it was
+#: not read back from a file, and a caller cannot construct it from a document.
+_MINT = object()
+
+
+class _Retrieval:
+    """A retrieval verdict the admission verifier produced in this process.
+
+    Only :func:`_verified_revision` mints one. Every function that needs a verified revision
+    accepts this type and nothing else: a document that merely says ``VERIFIED``, from a file
+    or from a caller, is a claim and is refused.
+    """
+
+    __slots__ = ("document",)
+
+    def __init__(self, document: Mapping[str, Any], token: object) -> None:
+        if token is not _MINT:
+            raise TypeError("only _verified_revision mints a retrieval verdict")
+        self.document = dict(document)
+
+
+class RevisionRefused:
+    """Why the seam produced no verified revision. Carried to the refusal that names it."""
+
+    def __init__(self, reason: str) -> None:
+        self.reason = reason
+
+
+class _InProcessEvidence(dict[str, Any]):
+    """An evidence bundle built by :func:`evidence_bundle` in this process.
+
+    Only that function mints one. A plain mapping, such as a bundle read back from a file, is
+    a set of claims whatever its items say about themselves, and ranks and seeds nothing.
+    """
+
+    def __init__(self, document: Mapping[str, Any], token: object) -> None:
+        if token is not _MINT:
+            raise TypeError("only evidence_bundle mints an in-process evidence bundle")
+        super().__init__(document)
+
+
+ADMISSION_VERIFIER_UNAVAILABLE = (
+    "ADMISSION_VERIFIER_UNAVAILABLE: a verified Plan revision comes only from the admission "
+    "verifier run in this process; a retrieval document read from a file or passed by a "
+    "caller is a claim"
+)
+
+
+def _verified_revision(
+    bundle_path: Path | None, mode_contract: Mapping[str, Any] | None
+) -> _Retrieval | RevisionRefused | None:
+    """The one source of a verified Plan revision (or of a proven absence).
+
+    Today it refuses with ``ADMISSION_VERIFIER_UNAVAILABLE``: the verifier,
+    ``strategic_plan.retrieve_verify``, is not in this tree yet. Nothing else in this module
+    may mint a :class:`_Retrieval`, and no subcommand reads a retrieval verdict from a file.
+
+    The next change calls ``strategic_plan.retrieve_verify`` here, in-process, on the Memory
+    read bundle at ``bundle_path`` under the retrieval key of ``mode_contract``, with operator
+    events taken only from the host transcript reader that function uses: never from a file
+    and never from a CLI argument. Its verdict is minted as a :class:`_Retrieval`.
+    """
+    if bundle_path is None:
+        return None
+    del mode_contract  # read by the verifier when it lands
+    return RevisionRefused(ADMISSION_VERIFIER_UNAVAILABLE)
+
+
+#: Admission statuses of a retrieval verdict. ``RECORDED`` (the manifest cites an operator
+#: instruction the retrieval did not resolve) counts only when the caller says so.
 ADMISSION_VERIFIED = "VERIFIED"
 ADMISSION_RECORDED = "RECORDED"
 
@@ -369,27 +456,32 @@ ADMISSION_RECORDED = "RECORDED"
 def verified_revision(
     retrieval: Any, *, accept_recorded_admission: bool = False
 ) -> tuple[dict[str, Any] | None, str]:
-    """``(graph, "")`` for a retrieval document that shows an admitted revision, else why not.
+    """``(graph, "")`` for a retrieval verdict that shows an admitted revision, else why not.
 
-    The document is ``strategic_plan.py retrieve-verify``'s output. Its own verdicts are read,
-    not re-derived: status ``VERIFIED``, graph digest binding ``VERIFIED``, admission
-    ``VERIFIED`` (or ``RECORDED`` with ``accept_recorded_admission``), and the plan ref,
-    revision ref and graph digest it states must be those of the revision it carries.
+    Accepts only a :class:`_Retrieval`. Its verdicts are then read, not re-derived: status
+    ``VERIFIED``, graph digest binding ``VERIFIED``, admission ``VERIFIED`` (or ``RECORDED``
+    with ``accept_recorded_admission``), and the plan ref, revision ref and graph digest it
+    states must be those of the revision it carries.
     """
     if retrieval is None:
         return None, "no retrieval document was supplied"
-    if not isinstance(retrieval, dict) or retrieval.get("schema") != RETRIEVAL_SCHEMA_ID:
-        return None, f"the supplied document is not a {RETRIEVAL_SCHEMA_ID}"
-    if retrieval.get("status") != "VERIFIED":
-        return None, f"retrieval status is {retrieval.get('status')!r}, not 'VERIFIED'"
-    if retrieval.get("authority_effect") != "none":
+    if isinstance(retrieval, RevisionRefused):
+        return None, retrieval.reason
+    if not isinstance(retrieval, _Retrieval):
+        return None, ADMISSION_VERIFIER_UNAVAILABLE
+    document = retrieval.document
+    if document.get("schema") != RETRIEVAL_SCHEMA_ID:
+        return None, f"the verdict is not a {RETRIEVAL_SCHEMA_ID}"
+    if document.get("status") != "VERIFIED":
+        return None, f"retrieval status is {document.get('status')!r}, not 'VERIFIED'"
+    if document.get("authority_effect") != "none":
         return None, "the retrieval document does not say authority_effect: none"
-    if retrieval.get("graph_digest_binding") != "VERIFIED":
+    if document.get("graph_digest_binding") != "VERIFIED":
         return None, (
-            f"graph_digest_binding is {retrieval.get('graph_digest_binding')!r}: the graph "
+            f"graph_digest_binding is {document.get('graph_digest_binding')!r}: the graph "
             "digest is not shown to bind the revision content"
         )
-    admission = retrieval.get("admission")
+    admission = document.get("admission")
     admitted = admission.get("status") if isinstance(admission, dict) else None
     if admitted == ADMISSION_RECORDED and not accept_recorded_admission:
         return None, (
@@ -397,11 +489,11 @@ def verified_revision(
         )
     if admitted not in (ADMISSION_VERIFIED, ADMISSION_RECORDED):
         return None, f"admission status is {admitted!r}"
-    graph = retrieval.get("revision")
+    graph = document.get("revision")
     if not isinstance(graph, dict):
         return None, "the retrieval document carries no revision"
     for field in ("plan_ref", "revision_ref", "graph_digest"):
-        if not _is_ref(retrieval.get(field)) or retrieval.get(field) != graph.get(field):
+        if not _is_ref(document.get(field)) or document.get(field) != graph.get(field):
             return None, f"retrieval {field} does not match the revision it carries"
     return graph, ""
 
@@ -473,30 +565,50 @@ CC_STALE_AFTER = {
 }
 #: The environment the service treats as production (derive_actions.py:135).
 CC_PRODUCTION = "production"
-#: The only GitHub REST paths live mode asks for.
+#: The only GitHub REST paths live mode asks for: a repository, one of its pull requests,
+#: and a comparison of two full commit SHAs.
 _REST_PATH = re.compile(
-    r"^repos/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/"
-    r"(pulls/[1-9][0-9]*|compare/[0-9a-f]{40}\.\.\.[0-9a-f]{40})$"
+    r"^repos/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+"
+    r"(|/pulls/[1-9][0-9]*|/compare/[0-9a-f]{40}\.\.\.[0-9a-f]{40})$"
 )
+#: The one host live mode asks, whatever this machine's ``gh`` is configured for.
+GITHUB_HOST = "github.com"
+#: Environment that would send ``gh`` to another host or hand it another host's token.
+GH_HOST_OVERRIDES = ("GH_HOST", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN", "GH_REPO")
 
 
 class FetchFailed(Exception):
     """A live fetch did not return the publisher's answer; the message names why."""
 
 
+def gh_binary() -> str | None:
+    """The ``gh`` executable this process would run, resolved on ``PATH``."""
+    return shutil.which("gh")
+
+
 def github_rest(path: str) -> Any:
-    """One GitHub REST GET through ``gh api``. REST only: never GraphQL, never ``gh pr``."""
+    """One GitHub REST GET through ``gh api``. REST only: never GraphQL, never ``gh pr``.
+
+    Always asks ``github.com``: the host is named on the command line and the environment's
+    host overrides are removed from the child process. The binary is whatever ``gh`` this
+    machine resolves, so the answer is fetched by this process, not proven against the machine.
+    """
     import subprocess  # noqa: PLC0415 - only live mode starts a process
 
     if not _REST_PATH.match(path):
         raise FetchFailed("REST_PATH_REFUSED")
+    binary = gh_binary()
+    if binary is None:
+        raise FetchFailed("gh is not installed")
+    environment = {k: v for k, v in os.environ.items() if k not in GH_HOST_OVERRIDES}
     try:
         done = subprocess.run(  # noqa: S603 - a fixed argv; the path matched _REST_PATH
-            ["gh", "api", "--method", "GET", path],  # noqa: S607
+            [binary, "api", "--hostname", GITHUB_HOST, "--method", "GET", path],
             capture_output=True,
             text=True,
             check=False,
             timeout=60,
+            env=environment,
         )
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise FetchFailed(f"gh api: {exc.__class__.__name__}") from exc
@@ -557,11 +669,16 @@ class LiveFetchers:
         command_center: Callable[[str], Any] = command_center_snapshot,
         now: Callable[[], datetime] = lambda: datetime.now(UTC),
         cc_windows: tuple[str, ...] = CC_LIVE_WINDOWS,
+        github_fetched_with: str | None = None,
     ) -> None:
         self.github = github
         self.command_center = command_center
         self.now = now
         self.cc_windows = cc_windows
+        #: What answered for GitHub: the resolved ``gh`` binary, recorded beside every answer.
+        self.github_fetched_with = github_fetched_with or (
+            f"{gh_binary() or 'gh (not found)'} api --hostname {GITHUB_HOST}"
+        )
 
 
 def _stamp(moment: datetime) -> str:
@@ -629,44 +746,66 @@ def _verify_trigger(
     live: LiveFetchers,
     unavailable: list[dict[str, str]],
 ) -> bool:
-    """Ask GitHub about the pull request. True when it merged with the SHAs the file states."""
+    """Ask GitHub about the pull request. True when GitHub's own answer proves ``implemented``.
+
+    The rung is decided from what GitHub returned, never from the file: merged, with the head
+    and merge commit the file names, into the repository's default branch. A file that states
+    anything else is reported ``FILE_DISAGREES_WITH_PUBLISHER`` and GitHub's value is kept.
+    """
     evidence = trigger["evidence"]
-    path = f"repos/{evidence['repository']}/pulls/{evidence['pull_request']}"
+    repo = evidence["repository"]
+    path = f"repos/{repo}/pulls/{evidence['pull_request']}"
     try:
         pull = live.github(path)
-        if not isinstance(pull, dict):
+        repository = live.github(f"repos/{repo}")
+        if not isinstance(pull, dict) or not isinstance(repository, dict):
             raise FetchFailed("GitHub answered no object")
+        default_branch = repository.get("default_branch")
+        if not _is_ref(default_branch):
+            raise FetchFailed("GitHub named no default branch")
     except FetchFailed as exc:
         unavailable.append(
             {"kind": MERGED_PR, "locator": item["ref"], "reason": f"LIVE_FETCH_FAILED: {exc}"}
         )
         return False
-    head = pull.get("head")
+    head, base = pull.get("head"), pull.get("base")
     fetched = {
         "merged": pull.get("merged") is True,
         "head_sha": head.get("sha") if isinstance(head, dict) else None,
         "merge_commit_sha": pull.get("merge_commit_sha"),
+        "base_ref": base.get("ref") if isinstance(base, dict) else None,
+        "merged_at": pull.get("merged_at"),
     }
-    differs = [key for key, value in fetched.items() if value != evidence[key]]
+    publisher = {
+        "source": "GitHub REST",
+        "fetched_with": live.github_fetched_with,
+        "request": f"GET {path}",
+        "repository": repo,
+        "pull_request": evidence["pull_request"],
+        **{key: fetched[key] for key in ("head_sha", "merge_commit_sha", "base_ref", "merged_at")},
+        "default_branch": default_branch,
+    }
+    differs = [key for key, value in fetched.items() if value != evidence.get(key)]
     if differs:
-        # GitHub does not say what the file says: the file's claim is contradicted.
+        item["live_check"] = {
+            "outcome": "FILE_DISAGREES_WITH_PUBLISHER",
+            "fields": differs,
+            "publisher": publisher,
+        }
+    if {"merged", "head_sha", "merge_commit_sha"} & set(differs):
+        # GitHub does not have this pull request merged with these commits: the file's
+        # claim is contradicted by a check made in this process.
         item["claim_status"] = "contradicted"
-        item["live_check"] = {"outcome": "MISMATCH", "fields": differs, "request": f"GET {path}"}
+        item["rung_reason"] = "FILE_DISAGREES_WITH_PUBLISHER"
         return False
-    _proved(
-        item,
-        "implemented",
-        live.now(),
-        {
-            "source": "GitHub REST",
-            "request": f"GET {path}",
-            "repository": evidence["repository"],
-            "pull_request": evidence["pull_request"],
-            "head_sha": fetched["head_sha"],
-            "merge_commit_sha": fetched["merge_commit_sha"],
-            "merged_at": pull.get("merged_at"),
-        },
-    )
+    if fetched["base_ref"] != default_branch:
+        # Merged, but into a branch that is not the repository's default: not in the product.
+        item["rung_reason"] = "MERGED_TO_NON_DEFAULT_BASE"
+        item.setdefault(
+            "live_check", {"outcome": "MERGED_TO_NON_DEFAULT_BASE", "publisher": publisher}
+        )
+        return False
+    _proved(item, "implemented", live.now(), publisher)
     return True
 
 
@@ -864,6 +1003,8 @@ def _conformance_record(row: Mapping[str, Any]) -> dict[str, Any] | None:
         and grade == "canonical"
         and row.get("verification") == "verified",
         "basis": "a canonical conformance pass verified by Conformance's own verifier",
+        "repository": None,
+        "commit": row.get("source_revision"),
         "identifiers": {
             key: row.get(key) for key in ("product", "receipt_digest", "source_revision")
         },
@@ -943,6 +1084,13 @@ def _cc_stale(snapshot: Mapping[str, Any], window: str, moment: datetime) -> boo
         return True
 
 
+#: Held-back reason of a row that states its rung but is tied to no verified pull request.
+NOT_BOUND = {
+    "deployed": "DEPLOYMENT_ROW_NOT_BOUND_TO_SUBJECT",
+    "qualified": "CONFORMANCE_ROW_NOT_BOUND_TO_SUBJECT",
+}
+
+
 def _contains(
     record: Mapping[str, Any],
     verified: Sequence[Mapping[str, Any]],
@@ -950,17 +1098,23 @@ def _contains(
     unavailable: list[dict[str, str]],
     locator: str,
 ) -> list[dict[str, Any]]:
-    """The verified pull requests whose merge commit the deployed commit is or contains."""
+    """The verified pull requests whose merge commit the record's commit is or contains.
+
+    A deployment row is compared within its own repository. A conformance row names no
+    repository, so its ``source_revision`` is compared in each verified pull request's.
+    """
     tied: list[dict[str, Any]] = []
-    deployed = str(record["commit"])
+    commit = record.get("commit")
+    if not (isinstance(commit, str) and SHA.match(commit)):
+        return tied
     for trigger in verified:
         evidence = trigger["evidence"]
         merge_sha = evidence["merge_commit_sha"]
-        if evidence["repository"] != record["repository"]:
+        if record.get("repository") not in (None, evidence["repository"]):
             continue
-        basis = "the deployed commit is the merge commit"
-        if deployed != merge_sha:
-            path = f"repos/{evidence['repository']}/compare/{merge_sha}...{deployed}"
+        basis = "its commit is the merge commit"
+        if commit != merge_sha:
+            path = f"repos/{evidence['repository']}/compare/{merge_sha}...{commit}"
             try:
                 compared = live.github(path)
             except FetchFailed as exc:
@@ -972,11 +1126,11 @@ def _contains(
                     }
                 )
                 continue
-            # base...head: "ahead" or "identical" means the deployed head contains the base.
+            # base...head: "ahead" or "identical" means the head contains the base.
             status = compared.get("status") if isinstance(compared, dict) else None
             if status not in ("ahead", "identical"):
                 continue
-            basis = f"GitHub compare says the deployed commit is {status} of the merge commit"
+            basis = f"GitHub compare says its commit is {status} of the merge commit"
         tied.append({"trigger": trigger["trigger_source"], "basis": basis})
     return tied
 
@@ -1061,22 +1215,23 @@ def _cc_items(
                     "metric_id": metric,
                     **record["identifiers"],
                 }
-                if rung == "deployed":
-                    # The same repository is not the same change: the deployed commit must
-                    # be, or contain, a merge commit GitHub confirmed in this run.
-                    tied = _contains(record, verified, live, unavailable, row_item["ref"])
-                    if not tied:
-                        continue
-                    row_item["subject_refs"] = sorted(
-                        {
-                            ref_
-                            for t in tied
-                            for ref_ in (t["trigger"]["ref"], t["trigger"]["change_ref"])
-                        }
-                    )
-                    publisher["linkage"] = [
-                        {"pull_request": t["trigger"]["ref"], "basis": t["basis"]} for t in tied
-                    ]
+                # The same repository or product is not the same change: the row's commit
+                # must be, or contain, a merge commit GitHub confirmed in this run.
+                tied = _contains(record, verified, live, unavailable, row_item["ref"])
+                if not tied:
+                    row_item["rung_reason"] = NOT_BOUND[rung]
+                    continue
+                row_item["subject_refs"] = sorted(
+                    {
+                        ref_
+                        for t in tied
+                        for ref_ in (t["trigger"]["ref"], t["trigger"]["change_ref"])
+                    }
+                )
+                publisher["linkage"] = [
+                    {"pull_request": t["trigger"]["ref"], "basis": t["basis"]} for t in tied
+                ]
+                publisher["linkage_fetched_with"] = live.github_fetched_with
                 _proved(row_item, rung, live.now(), publisher)
     return items
 
@@ -1143,6 +1298,8 @@ _PERSISTABLE_ITEM_KEYS = (
     "source_claim",
     "provenance",
     "claim_status",
+    "rung_reason",
+    "live_check",
     "fetched_at",
     "publisher",
 )
@@ -1168,6 +1325,33 @@ def persistable_evidence(bundle: Mapping[str, Any]) -> dict[str, Any]:
     }
 
 
+EVIDENCE_CLAIM = (
+    "rung is assigned only from what this run fetched itself from the publisher. "
+    "source_claim is what a supplied file asserts and proves nothing. UNKNOWN is not a "
+    "low rung: it means nothing fetched proves one."
+)
+
+
+def _rung_legend() -> dict[str, Any]:
+    """The fixed ``rungs`` block of every bundle: which rung a live run can reach, and how."""
+    return {
+        "names": [*RUNGS],
+        "unknown": UNKNOWN_RUNG,
+        "reachable_only_live": {
+            "implemented": "GitHub REST: the pull request merged into the default branch",
+            "deployed": "Command Center health.deployments row in production that is or "
+            "contains a verified merge commit (" + CC_FETCH_NOTE + ")",
+            "qualified": "Command Center exec.conformance row: pass, canonical, verified, "
+            "whose source revision is or contains a verified merge commit",
+        },
+        "unreachable": [
+            rung
+            for rung in RUNGS
+            if rung != "implemented" and rung not in {r for r, _k, _f in CC_RUNG_PROOFS.values()}
+        ],
+    }
+
+
 def evidence_bundle(
     *,
     triggers: Sequence[tuple[str, Any]] = (),
@@ -1176,7 +1360,7 @@ def evidence_bundle(
     intel: bool = True,
     intel_index: Path | None = None,
     live: LiveFetchers | None = None,
-) -> dict[str, Any]:
+) -> _InProcessEvidence:
     """The ``l9.planner-evidence/v1`` bundle. ``triggers`` and ``cc_snapshots`` are
     ``(name, loaded document or None when the file was unreadable)`` pairs.
 
@@ -1240,56 +1424,60 @@ def evidence_bundle(
         "items": [kept[ref] for ref in sorted(kept)],
         "unavailable_sources": unavailable,
         "sources_not_supplied": not_supplied,
-        "rungs": {
-            "names": [*RUNGS],
-            "unknown": UNKNOWN_RUNG,
-            "reachable_only_live": {
-                "implemented": "GitHub REST pull request, equal to the trigger file",
-                "deployed": "Command Center health.deployments row in production that is or "
-                "contains a verified merge commit (" + CC_FETCH_NOTE + ")",
-                "qualified": "Command Center exec.conformance row: pass, canonical, verified",
-            },
-            "unreachable": [
-                rung
-                for rung in RUNGS
-                if rung != "implemented"
-                and rung not in {r for r, _k, _f in CC_RUNG_PROOFS.values()}
-            ],
-        },
-        "claim": (
-            "rung is assigned only from what this run fetched itself from the publisher. "
-            "source_claim is what a supplied file asserts and proves nothing. UNKNOWN is not a "
-            "low rung: it means nothing fetched proves one."
-        ),
+        "rungs": _rung_legend(),
+        "claim": EVIDENCE_CLAIM,
         "authority_effect": "none",
     }
     bundle["persistable"] = persistable_evidence(bundle)
-    return bundle
+    return _InProcessEvidence(bundle, _MINT)
+
+
+#: What an in-process check adds to an item. Read back from a file, none of it is evidence.
+_IN_PROCESS_FIELDS = ("live_check", "rung_reason", "fetched_at", "publisher")
 
 
 def claims_only(bundle: Any) -> Any:
-    """A bundle that was read from a file: every rung it states becomes a ``source_claim``.
+    """A bundle that was read from a file: whatever an item says of itself becomes a claim.
 
-    A bundle file is as easy to write by hand as any other, so ranking never reads its rungs.
+    A bundle file is as easy to write by hand as any other. So its rungs and its claim
+    statuses move into ``source_claim``, every item becomes ``UNKNOWN`` / ``hypothesized`` /
+    ``caller_supplied_file``, and what an in-process check would have added is removed. Such
+    a bundle ranks nothing, contradicts nothing and seeds no closure.
     """
     if not isinstance(bundle, dict) or not isinstance(bundle.get("items"), list):
         return bundle
     items: list[Any] = []
     for item in bundle["items"]:
-        if isinstance(item, dict) and item.get("rung") in RUNGS:
-            item = {
-                **item,
-                "source_claim": {
-                    "rung": item["rung"],
-                    "basis": "stated by an evidence bundle file",
-                },
-                "rung": UNKNOWN_RUNG,
-                "provenance": CALLER_FILE,
-            }
-        elif isinstance(item, dict):
-            item = {**item, "rung": UNKNOWN_RUNG, "provenance": CALLER_FILE}
-        items.append(item)
+        if not isinstance(item, dict):
+            items.append(item)
+            continue
+        earlier = item.get("source_claim")
+        claim: dict[str, Any] = dict(earlier) if isinstance(earlier, dict) else {}
+        if item.get("rung") in RUNGS:
+            claim["rung"] = item["rung"]
+        if item.get("claim_status") in CLAIM_STATUSES:
+            claim["claim_status"] = item["claim_status"]
+        claim["basis"] = "stated by an evidence bundle file"
+        demoted = {key: value for key, value in item.items() if key not in _IN_PROCESS_FIELDS}
+        demoted.update(
+            rung=UNKNOWN_RUNG,
+            claim_status="hypothesized",
+            provenance=CALLER_FILE,
+            source_claim=claim,
+        )
+        items.append(demoted)
     return {**bundle, "items": items, "mode": "files_only"}
+
+
+def _counts(item: Mapping[str, Any]) -> bool:
+    """May this item move anything: was its content, or its contradiction, made in-process?
+
+    Only meaningful inside a bundle :func:`evidence_bundle` built; :func:`derive_closure`
+    turns every other bundle into claims first.
+    """
+    return item.get("provenance") == FETCHED or (
+        item.get("claim_status") == "contradicted" and isinstance(item.get("live_check"), dict)
+    )
 
 
 # --------------------------------------------------------------------------- closure
@@ -1361,6 +1549,9 @@ def derive_closure(
     graph_schema = load_projection(strategic_plan.GRAPH_SCHEMA)
     candidate_schema = load_projection(strategic_plan.CANDIDATE_SCHEMA)
     reasons: list[str] = []
+    if not isinstance(evidence, _InProcessEvidence):
+        # Not built in this process: whatever its items say, they are claims.
+        evidence = claims_only(evidence)
     graph, why = verified_revision(retrieval, accept_recorded_admission=accept_recorded_admission)
     if graph is None:
         reasons.append(f"PLAN_REVISION_ABSENT: {why}")
@@ -1394,12 +1585,25 @@ def derive_closure(
         and _is_ref(item.get("ref"))
         and _is_digest(item.get("digest"))
     ]
-    # A trigger is a changed input that was observed. A hypothesis or a contradicted claim
-    # is not a change to reconcile against.
-    triggers = [item for item in named if item.get("claim_status") == "observed"]
+    # A trigger is a changed input this process fetched from its publisher and found
+    # observed. A claim from a file, a hypothesis or a contradicted claim seeds nothing.
+    triggers = [
+        item
+        for item in named
+        if item.get("provenance") == FETCHED and item.get("claim_status") == "observed"
+    ]
     for item in named:
-        if item not in triggers:
+        if item in triggers:
+            continue
+        if item.get("provenance") == FETCHED or _counts(item):
             reasons.append(f"TRIGGER_REF_NOT_OBSERVED: {item['ref']} is {item.get('claim_status')}")
+        elif isinstance(item.get("rung_reason"), str):
+            # Checked in this process, and the publisher's answer proves no rung.
+            reasons.append(f"TRIGGER_NOT_PROVEN: {item['ref']}: {item['rung_reason']}")
+        else:
+            reasons.append(
+                f"TRIGGER_IS_A_CLAIM: {item['ref']} was not fetched in this process (--live)"
+            )
     for ref in sorted(wanted - {item["ref"] for item in named}):
         reasons.append(f"TRIGGER_REF_UNKNOWN: {ref}")
     if not triggers:
@@ -1529,8 +1733,8 @@ def derive_closure(
                     for item in triggers
                 )
             ),
-            "plan_manifest_record": retrieval.get("manifest_record"),
-            "plan_graph_digest_binding": retrieval.get("graph_digest_binding"),
+            "plan_manifest_record": retrieval.document.get("manifest_record"),
+            "plan_graph_digest_binding": retrieval.document.get("graph_digest_binding"),
         },
     }
     notes: list[str] = []
@@ -1568,7 +1772,9 @@ def derive_closure(
         contradicting = [
             item["ref"]
             for item in items
-            if item.get("claim_status") == "contradicted" and _linked(item, ref, nodes)
+            if item.get("claim_status") == "contradicted"
+            and _counts(item)
+            and _linked(item, ref, nodes)
         ]
         if contradicting:
             unnecessary.append(
@@ -1617,7 +1823,9 @@ def derive_closure(
                 and item.get("provenance") == FETCHED
                 and _rank(item.get("rung")) >= floor
             ]
-            if not proof or any(item.get("claim_status") == "contradicted" for item in linked):
+            if not proof or any(
+                item.get("claim_status") == "contradicted" and _counts(item) for item in linked
+            ):
                 break
             best = max(proof, key=lambda item: _rank(item.get("rung")))
             met.append({"target_ref": target, "evidence_ref": best["ref"], "rung": best["rung"]})
@@ -1653,6 +1861,22 @@ LABELS = ("ADVANCE", "PARK", "ESCALATE")
 #: The subjects MODE's ESCALATE definition names, and the lacks its PARK definition names.
 ESCALATION_SUBJECTS = ("strategic_intent", "commitments", "hard_constraints", "authority")
 PARK_LACKS = ("current_dependency", "accepted_priority", "authorization")
+
+
+#: Everything a proposed item may state. Any other key is refused, never ignored.
+_CLASSIFY_FIELDS = frozenset(
+    {
+        "item",
+        "advances_goal_ref",
+        "supported_by_ref",
+        "next_proof",
+        "displaces",
+        "requires_material_change_in",
+        "lacks",
+        "hypothesis",
+        "wake_condition",
+    }
+)
 
 
 class ModeUnreadable(Exception):
@@ -1707,6 +1931,10 @@ def classify(
 
     if not isinstance(item, dict):
         return refused("ITEM_NOT_AN_OBJECT")
+    unknown = sorted(str(key) for key in set(item) - _CLASSIFY_FIELDS)
+    if unknown:
+        # Nothing the caller wrote is ignored without saying so.
+        return refused(f"ITEM_FIELD_UNKNOWN: {', '.join(unknown)}")
     if not _is_ref(item.get("item")):
         return refused("ITEM_NOT_STATED: say what is proposed")
     unstated = [
@@ -1837,13 +2065,12 @@ def absent_revision(graph_schema: Mapping[str, Any]) -> dict[str, str] | None:
 
 def _inaugural(revision: Any, schema: Mapping[str, Any]) -> tuple[dict[str, str] | None, str]:
     """``(absent revision, "")`` when an inaugural episode is expressible, else ``(None, why)``."""
+    document = revision.document if isinstance(revision, _Retrieval) else {}
     if not (
-        isinstance(revision, dict)
-        and revision.get("schema") == RETRIEVAL_SCHEMA_ID
-        and revision.get("status") == "PROVEN_ABSENT"
+        document.get("schema") == RETRIEVAL_SCHEMA_ID and document.get("status") == "PROVEN_ABSENT"
     ):
         return None, ""
-    if revision.get("authority_effect") != "none":
+    if document.get("authority_effect") != "none":
         return None, "the absence document does not say authority_effect: none"
     if not rule_declared(schema, INAUGURAL_EPISODE_RULE):
         return None, "the projection does not declare the inaugural case (INAUGURAL_EPISODE_RULE)"
@@ -2005,17 +2232,38 @@ def _episode_closure(
     affects: Sequence[tuple[str, str]],
     closure_ref: str | None,
     accept_recorded_admission: bool,
+    live: LiveFetchers | None,
 ) -> tuple[dict[str, str] | None, str]:
     """``({ref, digest} or None, problem)``: the closure this episode derives for itself.
 
-    Derived in-process from the verified revision and the accepted triggers with
-    :func:`derive_closure`. A supplied closure file is never the source: it is compared with
-    the derived document in canonical JSON and must be equal, so a file edited by hand and
-    re-digested is refused. Without a bound digest there is nothing to cite.
+    Derived in-process with :func:`derive_closure` from the verified revision and the
+    accepted triggers, once GitHub has confirmed every one of them in this run (``live``).
+    Trigger files alone are claims and seed no closure, so without ``live`` none is cited.
+    A supplied closure file is never the source: it is compared with the derived document in
+    canonical JSON and must be equal, so a file edited by hand and re-digested is refused.
     """
+
+    def uncited(why: str) -> tuple[None, str]:
+        return None, f"CLOSURE_NOT_BOUND: {why}" if supplied is not None else ""
+
+    if live is None:
+        return uncited("the episode's triggers were not confirmed in this process (--live)")
+    own_live = LiveFetchers(
+        github=live.github,
+        command_center=live.command_center,
+        now=live.now,
+        cc_windows=(),  # a closure needs the pull requests confirmed, nothing else
+        github_fetched_with=live.github_fetched_with,
+    )
+    evidence = evidence_bundle(
+        triggers=[(t["trigger_source"]["ref"], t) for t in accepted], intel=False, live=own_live
+    )
+    confirmed = {item["ref"] for item in evidence["items"] if item["provenance"] == FETCHED}
+    if confirmed != {t["trigger_source"]["ref"] for t in accepted}:
+        return uncited("GitHub did not confirm every trigger this episode cites")
     derived = derive_closure(
         revision,
-        evidence_bundle(triggers=[(t["trigger_source"]["ref"], t) for t in accepted], intel=False),
+        evidence,
         affects=affects,
         closure_ref=closure_ref,
         satisfied_at=None,
@@ -2049,6 +2297,176 @@ def _episode_closure(
     if derived["status"] != "DERIVED":
         return None, ""
     return {"ref": own["closure_ref"], "digest": own["closure_digest"]}, ""
+
+
+_EVIDENCE_KEYS: Mapping[str, Any] = {
+    "schema": str,
+    "mode": str,
+    "items": list,
+    "unavailable_sources": list,
+    "sources_not_supplied": list,
+    "rungs": dict,
+    "claim": str,
+    "authority_effect": str,
+    "persistable": dict,
+}
+#: Every key :func:`_item` writes, then what an in-process check may add.
+_ITEM_KEYS: Mapping[str, Any] = {
+    "ref": str,
+    "digest": str,
+    "source": dict,
+    "subject_refs": list,
+    "context_refs": list,
+    "rung": str,
+    "source_claim": (dict, type(None)),
+    "provenance": str,
+    "claim_status": str,
+    "statement": str,
+}
+_ITEM_OPTIONAL: Mapping[str, Any] = {
+    "rung_reason": str,
+    "live_check": dict,
+    "fetched_at": str,
+    "publisher": dict,
+}
+_STATE_KEYS: Mapping[str, Any] = {
+    "schema": str,
+    "status": str,
+    "reasons": list,
+    "scopes": list,
+    "absent": list,
+    "authority_effect": str,
+}
+_STATE_OPTIONAL: Mapping[str, Any] = {
+    "backend": (str, type(None)),
+    "coverage": dict,
+    "roots": list,
+    "events": list,
+    "changed_since_basis": str,
+    "changed_since": list,
+    "persistable": (dict, type(None)),
+}
+_SCOPE_KEYS: Mapping[str, Any] = {
+    "state_ref": (str, type(None)),
+    "scope": str,
+    "object": str,
+    "kind": str,
+    "revision": int,
+    "digest": str,
+    "summary": dict,
+}
+_SCOPE_OPTIONAL: Mapping[str, Any] = {"lifecycle": (str, type(None))}
+_STATE_LOCATOR = re.compile(r"^state:.+\|[A-Za-z0-9][A-Za-z0-9._:-]*@[0-9]+#[0-9a-f]{64}$")
+_HEX64 = re.compile(r"^[0-9a-f]{64}$")
+
+
+def _shape(
+    record: Any, required: Mapping[str, Any], optional: Mapping[str, Any], label: str
+) -> list[str]:
+    """Every way ``record`` departs from a key -> type table. A bool is never an int."""
+    if not isinstance(record, dict):
+        return [f"{label} is not an object"]
+    problems = [f"{label} has no {key}" for key in required if key not in record]
+    for key, value in record.items():
+        kinds = required.get(key, optional.get(key))
+        if kinds is None:
+            problems.append(f"{label} has an unknown field {key!r}")
+        elif not isinstance(value, kinds) or isinstance(value, bool):
+            problems.append(f"{label}.{key} has the wrong type")
+    return problems
+
+
+def _strings(value: Any) -> bool:
+    return isinstance(value, list) and all(isinstance(entry, str) for entry in value)
+
+
+def _item_shape(item: Any, label: str) -> list[str]:
+    found = _shape(item, _ITEM_KEYS, _ITEM_OPTIONAL, label)
+    if found:
+        return found
+    source, claim = item["source"], item["source_claim"]
+    if set(source) != {"kind", "locator"} or not _strings(list(source.values())):
+        found.append(f"{label}.source is not a kind and a locator")
+    if not _is_ref(item["ref"]) or not _is_digest(item["digest"]):
+        found.append(f"{label} has no ref and sha256 digest")
+    if not _strings(item["subject_refs"]) or not _strings(item["context_refs"]):
+        found.append(f"{label} has refs that are not strings")
+    if item["rung"] not in (*RUNGS, UNKNOWN_RUNG):
+        found.append(f"{label}.rung is not a rung")
+    if item["claim_status"] not in CLAIM_STATUSES:
+        found.append(f"{label}.claim_status is not a claim status")
+    if item["provenance"] not in (CALLER_FILE, FETCHED):
+        found.append(f"{label}.provenance is unknown")
+    if claim is not None and not (
+        claim.get("rung", RUNGS[0]) in RUNGS
+        and all(isinstance(k, str) and isinstance(v, str) for k, v in claim.items())
+    ):
+        found.append(f"{label}.source_claim is not a claim")
+    return found
+
+
+def evidence_problems(evidence: Any) -> list[str]:
+    """Every way a document is not an ``l9.planner-evidence/v1`` bundle as ``evidence`` prints it.
+
+    Shape, vocabulary and the parts that are a function of the rest (the rung legend, the
+    claim sentence, ``persistable``). It says the file is a bundle, never that it is true.
+    """
+    problems = _shape(evidence, _EVIDENCE_KEYS, {}, "the bundle")
+    if problems:
+        return problems
+    if evidence["schema"] != EVIDENCE_SCHEMA_ID or evidence["authority_effect"] != "none":
+        problems.append(f"the bundle is not a {EVIDENCE_SCHEMA_ID} with authority_effect none")
+    if evidence["mode"] not in ("files_only", "live"):
+        problems.append("the bundle has an unknown mode")
+    if evidence["rungs"] != _rung_legend() or evidence["claim"] != EVIDENCE_CLAIM:
+        problems.append("the bundle's rung legend or claim is not the one this tool writes")
+    if not _strings(evidence["sources_not_supplied"]):
+        problems.append("the bundle.sources_not_supplied is not a list of strings")
+    for index, row in enumerate(evidence["unavailable_sources"]):
+        if not isinstance(row, dict) or not all(
+            isinstance(key, str) and isinstance(value, str) for key, value in row.items()
+        ):
+            problems.append(f"unavailable source {index} is not an object of strings")
+    for index, item in enumerate(evidence["items"]):
+        problems += _item_shape(item, f"item {index}")
+    if not problems and evidence["persistable"] != persistable_evidence(evidence):
+        problems.append("the bundle's persistable form is not derived from its items")
+    return problems
+
+
+def state_snapshot_problems(state: Any) -> list[str]:
+    """Every way a document is not an ``l9.planner-state-snapshot/v1`` as planner_state prints it.
+
+    Shape and locators only. A record's ``summary`` is kind-specific and is not read here.
+    """
+    problems = _shape(state, _STATE_KEYS, _STATE_OPTIONAL, "the snapshot")
+    if problems:
+        return problems
+    if state["schema"] != STATE_SNAPSHOT_SCHEMA_ID or state["authority_effect"] != "none":
+        problems.append(
+            f"the snapshot is not a {STATE_SNAPSHOT_SCHEMA_ID} with authority_effect none"
+        )
+    if state["status"] not in ("OK", "PARTIAL", "STATE_UNAVAILABLE"):
+        problems.append("the snapshot has an unknown status")
+    if not _strings(state["reasons"]):
+        problems.append("the snapshot.reasons is not a list of strings")
+    if not all(isinstance(row, dict) for row in state["absent"]):
+        problems.append("the snapshot.absent has a row that is not an object")
+    for index, scope in enumerate(state["scopes"]):
+        label = f"scope {index}"
+        found = _shape(scope, _SCOPE_KEYS, _SCOPE_OPTIONAL, label)
+        if not found:
+            locator = scope["state_ref"]
+            if not _HEX64.match(scope["digest"]) or scope["revision"] < 0:
+                found.append(f"{label} has no revision and digest")
+            elif locator is not None and not (
+                _STATE_LOCATOR.match(locator)
+                and locator.startswith(f"state:{scope['scope']}|{scope['object']}@")
+                and locator.endswith(f"@{scope['revision']}#{scope['digest']}")
+            ):
+                found.append(f"{label}.state_ref is not the locator of its own revision")
+        problems += found
+    return problems
 
 
 def _known_refs(
@@ -2089,6 +2507,7 @@ def assemble_episode(
     closure_ref: str | None = None,
     inaugural: Any = None,
     accept_recorded_admission: bool = False,
+    live: LiveFetchers | None = None,
 ) -> dict[str, Any]:
     """One ``l9.strategic-planning-episode/v1`` document, or the refusal naming every reason.
 
@@ -2126,9 +2545,9 @@ def assemble_episode(
             "objective_refs": graph.get("objective_refs"),
         }
         plan_provenance: dict[str, Any] = {
-            "manifest_record": revision.get("manifest_record"),
-            "graph_digest_binding": revision.get("graph_digest_binding"),
-            "admission_status": revision["admission"]["status"],
+            "manifest_record": revision.document.get("manifest_record"),
+            "graph_digest_binding": revision.document.get("graph_digest_binding"),
+            "admission_status": revision.document["admission"]["status"],
         }
     else:
         absent, _inaugural_why = _inaugural(revision, schema)
@@ -2139,7 +2558,7 @@ def assemble_episode(
         assert absent is not None  # the gate admitted the inaugural case only when declared
         # ``plan_ref: null`` is how the retrieval says no revision of any plan lineage exists
         # under the retrieval key, which covers this plan. A named plan must be this one.
-        if revision.get("plan_ref") not in (None, inaugural["plan_ref"]):
+        if revision.document.get("plan_ref") not in (None, inaugural["plan_ref"]):
             reasons.append(
                 "PLAN_REF_MISMATCH: the retrieval document proved another plan absent, not "
                 "the inaugural header's plan_ref"
@@ -2156,11 +2575,27 @@ def assemble_episode(
     view, _problem = current_meta_view(workspace, meta_view_ref)
     assert view is not None  # the gate returned no reason
 
+    # A bundle that is cited must be a bundle: an edited or truncated one is refused here,
+    # before anything reads a ref or a locator out of it.
+    for code, found in (
+        ("EVIDENCE_INVALID", evidence_problems(evidence) if evidence is not None else []),
+        ("STATE_SNAPSHOT_INVALID", state_snapshot_problems(state) if state is not None else []),
+    ):
+        reasons += [f"{code}: {problem}" for problem in found[:5]]
+    if reasons:
+        return refused()
+
     cited_closure: dict[str, str] | None = None
     if graph is None:
         # An inaugural episode has no revision to derive a closure from.
         if closure is not None:
             reasons.append("CLOSURE_NOT_BOUND: no Plan revision exists to derive a closure from")
+    elif strategic_plan.check_graph(
+        graph,
+        load_projection(strategic_plan.GRAPH_SCHEMA),
+        load_projection(strategic_plan.CANDIDATE_SCHEMA),
+    )["findings"]:
+        reasons.append("REVISION_INVALID: the verified revision does not pass strategic_plan check")
     else:
         cited_closure, problem = _episode_closure(
             revision,
@@ -2169,6 +2604,7 @@ def assemble_episode(
             affects=affects,
             closure_ref=closure_ref,
             accept_recorded_admission=accept_recorded_admission,
+            live=live,
         )
         if problem:
             reasons.append(problem)
@@ -2333,7 +2769,27 @@ def assemble_episode(
 
 
 def _read(path: Path) -> Any:
-    return json.loads(path.read_text(encoding="utf-8"))
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except RecursionError as exc:
+        # A document nested too deeply to decode is unreadable, not a crash.
+        raise ValueError("document nested too deeply") from exc
+
+
+def _mode_contract() -> dict[str, Any] | None:
+    """The planner mode contract the admission verifier reads its retrieval key from."""
+    import yaml  # noqa: PLC0415 - only a --revision needs it
+
+    try:
+        contract = yaml.safe_load(MODE_PATH.read_text(encoding="utf-8"))
+    except (OSError, yaml.YAMLError):
+        return None
+    return contract if isinstance(contract, dict) else None
+
+
+def _cli_revision(path: Path | None) -> _Retrieval | RevisionRefused | None:
+    """``--revision`` always goes through the seam; no verdict is ever read from the file."""
+    return _verified_revision(path, _mode_contract()) if path is not None else None
 
 
 def _source(path: Path) -> tuple[str, Any]:
@@ -2355,7 +2811,8 @@ def _affects(values: Sequence[str]) -> list[tuple[str, str]]:
 
 
 def _live(args: argparse.Namespace) -> LiveFetchers:
-    return LiveFetchers(cc_windows=tuple(args.cc_window) or CC_LIVE_WINDOWS)
+    windows = getattr(args, "cc_window", None)
+    return LiveFetchers(cc_windows=tuple(windows) if windows else CC_LIVE_WINDOWS)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -2400,6 +2857,7 @@ def main(argv: list[str] | None = None) -> int:
     epi.add_argument("--state", type=Path, default=None)
     epi.add_argument("--closure", type=Path, default=None, help="cross-checked, never trusted")
     epi.add_argument("--affects", action="append", default=[], metavar="TRIGGER_REF=PLAN_REF")
+    epi.add_argument("--live", action="store_true", help="confirm the triggers with GitHub")
     epi.add_argument("--closure-ref", default=None)
     epi.add_argument("--inaugural", type=Path, default=None)
     args = parser.parse_args(argv)
@@ -2433,7 +2891,7 @@ def main(argv: list[str] | None = None) -> int:
                     "--trigger files (fetched in-process), not both and not neither"
                 )
             result = derive_closure(
-                _read(args.revision),
+                _cli_revision(args.revision),
                 evidence_bundle(
                     triggers=[_source(path) for path in args.trigger], intel=False, live=_live(args)
                 )
@@ -2451,13 +2909,13 @@ def main(argv: list[str] | None = None) -> int:
             verdict = classify(
                 _read(args.file),
                 load_scope_discipline(),
-                optional(args.revision),
+                _cli_revision(args.revision),
                 accept_recorded_admission=args.accept_recorded_admission,
             )
             print(json.dumps(verdict, indent=2, sort_keys=True, ensure_ascii=False))
             return 0 if verdict["status"] == "CLASSIFIED" else 1
         result = assemble_episode(
-            revision=optional(args.revision),
+            revision=_cli_revision(args.revision),
             triggers=[_read(path) for path in args.trigger],
             reasoning=optional(args.reasoning),
             workspace=args.workspace,
@@ -2469,6 +2927,7 @@ def main(argv: list[str] | None = None) -> int:
             closure_ref=args.closure_ref,
             inaugural=optional(args.inaugural),
             accept_recorded_admission=args.accept_recorded_admission,
+            live=_live(args) if args.live else None,
         )
     except Refused as exc:
         print(json.dumps({"status": "REFUSED", "reason": str(exc)}, sort_keys=True))
@@ -2479,7 +2938,7 @@ def main(argv: list[str] | None = None) -> int:
     except (OSError, ValueError) as exc:
         print(json.dumps({"status": "REFUSED", "reason": f"UNREADABLE: {exc.__class__.__name__}"}))
         return 1
-    except (TypeError, AttributeError, KeyError, IndexError) as exc:
+    except (TypeError, AttributeError, KeyError, IndexError, RecursionError) as exc:
         # A malformed input file is a refusal, never a traceback.
         reason = f"MALFORMED_INPUT: {exc.__class__.__name__}"
         print(json.dumps({"status": "REFUSED", "reason": reason}))

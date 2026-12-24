@@ -94,12 +94,15 @@ def test_episode_refuses_and_names_every_missing_input() -> None:
     ]
 
 
-def test_only_a_verified_retrieval_document_clears_the_plan_revision_refusal() -> None:
-    """The old seam cleared it for any non-null revision; now the document must be VERIFIED."""
-    verdict = strategic_reconcile.episode_refusal({"schema": "x"}, [{"trigger_source": {}}])
-    assert verdict["status"] == "REFUSED"
-    assert "PLAN_REVISION_ABSENT" in verdict["reasons"]
-    assert "not a l9.strategic-plan-retrieval/v1" in verdict["details"]["PLAN_REVISION_ABSENT"]
+def test_only_a_minted_retrieval_verdict_clears_the_plan_revision_refusal() -> None:
+    """A document clears nothing, whatever it says: only the in-process verifier's verdict does."""
+    for document in ({"schema": "x"}, retrieval_document()):
+        verdict = strategic_reconcile.episode_refusal(document, [{"trigger_source": {}}])
+        assert verdict["status"] == "REFUSED"
+        assert "PLAN_REVISION_ABSENT" in verdict["reasons"]
+        assert verdict["details"]["PLAN_REVISION_ABSENT"].startswith(
+            "ADMISSION_VERIFIER_UNAVAILABLE"
+        )
     for status in ("RETRIEVAL_FAILED", "PLAN_HEAD_AMBIGUOUS", "PROVEN_ABSENT", "REJECTED"):
         verdict = strategic_reconcile.episode_refusal(retrieval(status=status), [])
         assert "PLAN_REVISION_ABSENT" in verdict["reasons"], status
@@ -238,7 +241,21 @@ def graph(**evidence_refs: list[str]) -> dict[str, Any]:
     }
 
 
-def retrieval(status: str = "VERIFIED", **overrides: Any) -> dict[str, Any]:
+def minted(document: dict[str, Any]) -> Any:
+    """Test-only factory: the verdict the admission verifier would mint in-process.
+
+    Production has one source of it, ``strategic_reconcile._verified_revision``, which refuses
+    today. No file and no CLI argument produces one; these tests stand in for the verifier.
+    """
+    return strategic_reconcile._Retrieval(document, strategic_reconcile._MINT)
+
+
+def retrieval(status: str = "VERIFIED", **overrides: Any) -> Any:
+    """A minted retrieval verdict over :func:`retrieval_document`."""
+    return minted(retrieval_document(status, **overrides))
+
+
+def retrieval_document(status: str = "VERIFIED", **overrides: Any) -> dict[str, Any]:
     """The shape ``strategic_plan.py retrieve-verify`` prints (shared interface)."""
     document: dict[str, Any] = {
         "schema": "l9.strategic-plan-retrieval/v1",
@@ -438,6 +455,8 @@ def cc_export(snapshot: dict[str, Any]) -> dict[str, Any]:
 
 
 PULL_PATH = "repos/Quantum-L9/Cursor-Governance/pulls/2122"
+REPO_PATH = "repos/Quantum-L9/Cursor-Governance"
+FETCHED_WITH = "/stub/bin/gh api --hostname github.com"
 FETCHED_AT = "2026-12-24T10:05:00Z"
 
 
@@ -448,9 +467,11 @@ def live(
     failing: tuple[str, ...] = (),
     now: str = FETCHED_AT,
     calls: list[str] | None = None,
+    repositories: dict[str, Any] | None = None,
 ) -> Any:
     """Stubbed publishers: what GitHub and the Command Center would answer. No network."""
     answers = {PULL_PATH: pull()} if pulls is None else pulls
+    repos = {REPO_PATH: {"default_branch": "main"}} if repositories is None else repositories
 
     def github(path: str) -> Any:
         if calls is not None:
@@ -459,6 +480,8 @@ def live(
             raise strategic_reconcile.FetchFailed("gh api exited 1")
         if "/compare/" in path:
             return {"status": (compare or {}).get(path.rpartition("...")[2], "diverged")}
+        if path in repos:
+            return repos[path]
         if path not in answers:
             raise strategic_reconcile.FetchFailed("gh api exited 1")
         return answers[path]
@@ -476,6 +499,7 @@ def live(
         command_center=command_center,
         now=lambda: datetime.fromisoformat(now.replace("Z", "+00:00")).astimezone(UTC),
         cc_windows=tuple(snapshots or ()),
+        github_fetched_with=FETCHED_WITH,
     )
 
 
@@ -554,20 +578,24 @@ def test_implemented_is_proved_only_by_github_answering_what_the_file_says() -> 
     calls: list[str] = []
     document = bundle(live=live(calls=calls))
     assert document["mode"] == "live"
-    assert calls == [PULL_PATH]
+    assert calls == [PULL_PATH, REPO_PATH]
     (item,) = document["items"]
     assert item["rung"] == "implemented"
     assert item["provenance"] == "fetched_in_process"
     assert item["fetched_at"] == FETCHED_AT
     assert item["publisher"] == {
         "source": "GitHub REST",
+        "fetched_with": FETCHED_WITH,
         "request": f"GET {PULL_PATH}",
         "repository": "Quantum-L9/Cursor-Governance",
         "pull_request": 2122,
         "head_sha": HEAD,
         "merge_commit_sha": MERGE,
+        "base_ref": "main",
         "merged_at": "2026-12-14T12:51:11Z",
+        "default_branch": "main",
     }
+    assert "live_check" not in item and "rung_reason" not in item
     assert document["unavailable_sources"] == []
 
 
@@ -589,9 +617,71 @@ def test_a_trigger_file_github_does_not_confirm_is_contradicted(
     (item,) = bundle(live=live(pulls={PULL_PATH: answer}))["items"]
     assert (item["rung"], item["claim_status"]) == ("UNKNOWN", "contradicted")
     assert item["provenance"] == "caller_supplied_file"
-    assert item["live_check"]["outcome"] == "MISMATCH"
+    assert item["rung_reason"] == "FILE_DISAGREES_WITH_PUBLISHER"
+    assert item["live_check"]["outcome"] == "FILE_DISAGREES_WITH_PUBLISHER"
     assert item["live_check"]["fields"] == fields
+    assert item["live_check"]["publisher"]["fetched_with"] == FETCHED_WITH
     assert "publisher" not in item
+
+
+def test_a_pull_merged_into_another_branch_is_not_implemented() -> None:
+    """GitHub's own base and default branch decide: a merge into a side branch ships nothing."""
+    side = pull(base={"ref": "release/9"})
+    # The file says the same as GitHub: nothing disagrees, and still no rung.
+    filed = strategic_reconcile.trigger_source(side, GOVERNANCE_REPO)
+    (item,) = bundle(triggers=[("t.json", filed)], live=live(pulls={PULL_PATH: side}))["items"]
+    assert (item["rung"], item["rung_reason"]) == ("UNKNOWN", "MERGED_TO_NON_DEFAULT_BASE")
+    assert (item["claim_status"], item["provenance"]) == ("observed", "caller_supplied_file")
+    assert item["live_check"]["outcome"] == "MERGED_TO_NON_DEFAULT_BASE"
+    assert item["live_check"]["publisher"]["base_ref"] == "release/9"
+    assert item["live_check"]["publisher"]["default_branch"] == "main"
+    assert "publisher" not in item and "fetched_at" not in item
+    # The file claims main; GitHub says the side branch. GitHub's value is the one used.
+    (lying,) = bundle(live=live(pulls={PULL_PATH: side}))["items"]
+    assert (lying["rung"], lying["rung_reason"]) == ("UNKNOWN", "MERGED_TO_NON_DEFAULT_BASE")
+    assert lying["live_check"]["outcome"] == "FILE_DISAGREES_WITH_PUBLISHER"
+    assert lying["live_check"]["fields"] == ["base_ref"]
+    # The default branch is whatever the repository answer names, not a literal "main".
+    trunk = live(pulls={PULL_PATH: side}, repositories={REPO_PATH: {"default_branch": "release/9"}})
+    (shipped,) = bundle(triggers=[("t.json", filed)], live=trunk)["items"]
+    assert shipped["rung"] == "implemented"
+    assert shipped["publisher"]["default_branch"] == "release/9"
+    # Such an item seeds no closure either.
+    result = closure(evidence=bundle(live=live(pulls={PULL_PATH: side})))
+    assert result["status"] == "REFUSED"
+    assert result["reasons"] == [
+        f"TRIGGER_NOT_PROVEN: {TRIGGER_REF}: MERGED_TO_NON_DEFAULT_BASE",
+        "NO_TRIGGER_SOURCES",
+    ]
+
+
+def test_a_file_that_disagrees_with_github_is_reported_and_githubs_value_wins() -> None:
+    """The base ref and the merge time compared are the fetched ones, never the file's."""
+    filed = strategic_reconcile.trigger_source(
+        pull(base={"ref": "release/9"}, merged_at="2020-01-01T00:00:00Z"), GOVERNANCE_REPO
+    )
+    assert strategic_reconcile.trigger_is_valid(filed)
+    (item,) = bundle(triggers=[("t.json", filed)], live=live())["items"]
+    assert item["rung"] == "implemented"  # GitHub: merged into main, the default branch
+    assert item["claim_status"] == "observed"
+    assert item["live_check"]["outcome"] == "FILE_DISAGREES_WITH_PUBLISHER"
+    assert item["live_check"]["fields"] == ["base_ref", "merged_at"]
+    assert (item["publisher"]["base_ref"], item["publisher"]["merged_at"]) == (
+        "main",
+        "2026-12-14T12:51:11Z",
+    )
+
+
+@pytest.mark.parametrize(
+    "repositories",
+    [{}, {REPO_PATH: {"name": "Cursor-Governance"}}, {REPO_PATH: ["not", "an", "object"]}],
+)
+def test_without_githubs_default_branch_nothing_is_implemented(repositories: Any) -> None:
+    document = bundle(live=live(repositories=repositories))
+    (item,) = document["items"]
+    assert (item["rung"], item["provenance"]) == ("UNKNOWN", "caller_supplied_file")
+    (row,) = document["unavailable_sources"]
+    assert row["reason"].startswith("LIVE_FETCH_FAILED")
 
 
 def test_a_failed_fetch_leaves_the_claim_unproved_and_says_so() -> None:
@@ -731,10 +821,21 @@ def _executive_views() -> dict[str, list[dict[str, Any]]]:
     return {
         "executive": [
             _receipts(
-                receipt("l9.state"),
-                receipt("l9.gate", verification="not verified (read over GitHub)"),
-                receipt("l9.memory", evidence_grade="candidate_authority_rehearsal"),
-                receipt("l9.deploy", overall_verdict="unresolved"),
+                receipt("l9.state", source_revision=MERGE),
+                receipt("l9.later", source_revision=LATER),
+                receipt("l9.unbound"),
+                receipt("l9.unstated", source_revision=None),
+                receipt(
+                    "l9.gate",
+                    source_revision=MERGE,
+                    verification="not verified (read over GitHub)",
+                ),
+                receipt(
+                    "l9.memory",
+                    source_revision=MERGE,
+                    evidence_grade="candidate_authority_rehearsal",
+                ),
+                receipt("l9.deploy", source_revision=MERGE, overall_verdict="unresolved"),
                 state="partial",
             )
         ]
@@ -770,7 +871,12 @@ def test_a_command_center_file_states_claims_and_proves_no_rung() -> None:
         for name in ("merge-commit", "contains-it", "behind-it", "other-repo")
     }
     qualified = [tail for tail, claim in claims.items() if claim and claim["rung"] == "qualified"]
-    assert [tail.split("/")[2] for tail in qualified] == ["l9.state"]
+    assert sorted(tail.split("/")[2] for tail in qualified) == [
+        "l9.later",
+        "l9.state",
+        "l9.unbound",
+        "l9.unstated",
+    ]
     assert claims["health/health.services"] is None  # an invented field is not a claim either
     reasons = sorted((row["kind"], row["reason"][:11]) for row in document["unavailable_sources"])
     assert reasons == [
@@ -788,9 +894,10 @@ def test_deployed_is_proved_only_by_a_fetched_production_row_that_contains_the_m
     assert row["subject_refs"] == sorted([TRIGGER_REF, trigger()["trigger_source"]["change_ref"]])
     assert row["context_refs"] == ["deployment:merge-commit/production", f"repo:{GOVERNANCE_REPO}"]
     assert row["publisher"]["linkage"] == [
-        {"pull_request": TRIGGER_REF, "basis": "the deployed commit is the merge commit"}
+        {"pull_request": TRIGGER_REF, "basis": "its commit is the merge commit"}
     ]
     assert row["publisher"]["commit"] == MERGE
+    assert row["publisher"]["linkage_fetched_with"] == FETCHED_WITH
     contains = items["health/health.deployments/contains-it/production"]
     assert contains["rung"] == "deployed"
     assert "ahead of the merge commit" in contains["publisher"]["linkage"][0]["basis"]
@@ -806,12 +913,15 @@ def test_deployed_is_proved_only_by_a_fetched_production_row_that_contains_the_m
         assert other["rung"] == "UNKNOWN", name
         assert other["subject_refs"] == [], name
         assert "publisher" not in other, name
+    behind = items["health/health.deployments/behind-it/production"]
+    assert behind["rung_reason"] == "DEPLOYMENT_ROW_NOT_BOUND_TO_SUBJECT"
+    assert "rung_reason" not in items["health/health.deployments/failed/production"]
     assert items["health/health.deployments/staging/staging"]["source_claim"] is None
     assert (
         items["health/health.deployments/behind-it/production"]["source_claim"]["rung"]
         == "deployed"
     )
-    compared = [call for call in calls if "/compare/" in call]
+    compared = [call for call in calls[: calls.index("cc:today")] if "/compare/" in call]
     assert compared == [
         f"repos/{GOVERNANCE_REPO}/compare/{MERGE}...{LATER}",
         f"repos/{GOVERNANCE_REPO}/compare/{MERGE}...{'b' * 40}",
@@ -819,25 +929,63 @@ def test_deployed_is_proved_only_by_a_fetched_production_row_that_contains_the_m
     assert "cc:now" in calls and "cc:today" in calls
 
 
-def test_qualified_is_proved_only_by_a_fetched_verified_canonical_pass() -> None:
-    items = by_tail(_fetched())
+def _receipt_row(items: dict[str, dict[str, Any]], product: str) -> dict[str, Any]:
+    (row,) = [i for t, i in items.items() if t.startswith(f"executive/exec.conformance/{product}/")]
+    return row
+
+
+def test_qualified_is_proved_only_by_a_verified_pass_bound_to_the_merge() -> None:
+    """A verified canonical pass qualifies the change only when its source revision is, or by
+    GitHub's compare contains, the merge commit GitHub confirmed."""
+    calls: list[str] = []
+    items = by_tail(_fetched(calls=calls))
     qualified = [tail for tail, item in items.items() if item["rung"] == "qualified"]
-    assert [tail.split("/")[2] for tail in qualified] == ["l9.state"]
-    row = items[qualified[0]]
+    assert sorted(tail.split("/")[2] for tail in qualified) == ["l9.later", "l9.state"]
+    subject = sorted([TRIGGER_REF, trigger()["trigger_source"]["change_ref"]])
+    row = _receipt_row(items, "l9.state")
     assert row["provenance"] == "fetched_in_process"
     assert row["publisher"]["product"] == "l9.state"
-    assert row["subject_refs"] == []  # a product is context: only a Plan citation ties it
+    assert row["publisher"]["source_revision"] == MERGE
+    assert row["subject_refs"] == subject
+    assert row["publisher"]["linkage"] == [
+        {"pull_request": TRIGGER_REF, "basis": "its commit is the merge commit"}
+    ]
+    later = _receipt_row(items, "l9.later")
+    assert later["subject_refs"] == subject
+    assert "ahead of the merge commit" in later["publisher"]["linkage"][0]["basis"]
+    # A verified canonical pass of some other revision says nothing about this change.
+    for product in ("l9.unbound", "l9.unstated"):
+        unbound = _receipt_row(items, product)
+        assert unbound["rung"] == "UNKNOWN", product
+        assert unbound["rung_reason"] == "CONFORMANCE_ROW_NOT_BOUND_TO_SUBJECT", product
+        assert unbound["source_claim"]["rung"] == "qualified", product
+        assert unbound["subject_refs"] == [] and "publisher" not in unbound, product
+    # A row the publisher does not mark verified, canonical and passing states nothing,
+    # even at the merge commit itself.
     for product in ("l9.gate", "l9.memory", "l9.deploy"):
-        (other,) = [
-            i for t, i in items.items() if t.startswith(f"executive/exec.conformance/{product}/")
-        ]
+        other = _receipt_row(items, product)
         assert other["rung"] == "UNKNOWN", product
+        assert other["source_claim"] is None and "rung_reason" not in other, product
+    compared = [call for call in calls[calls.index("cc:today") :] if "/compare/" in call]
+    assert compared == [
+        f"repos/{GOVERNANCE_REPO}/compare/{MERGE}...{LATER}",
+        f"repos/{GOVERNANCE_REPO}/compare/{MERGE}...{'e' * 40}",
+    ]  # the unverified rows and the row with no revision are never compared
     for tail in (
         "health/health.deployments",
         "health/health.services",
         "executive/exec.conformance",
     ):
         assert items[tail]["rung"] == "UNKNOWN"  # observations and their text prove nothing
+
+
+def test_a_conformance_row_is_never_qualified_without_a_confirmed_merge() -> None:
+    for fetchers in ({"pulls": {PULL_PATH: pull(merged=False)}}, {"failing": (PULL_PATH,)}):
+        row = _receipt_row(by_tail(_fetched(**fetchers)), "l9.state")
+        assert (row["rung"], row["rung_reason"]) == (
+            "UNKNOWN",
+            "CONFORMANCE_ROW_NOT_BOUND_TO_SUBJECT",
+        )
 
 
 def test_the_same_repository_is_not_the_same_change() -> None:
@@ -857,7 +1005,7 @@ def test_the_same_repository_is_not_the_same_change() -> None:
         assert rungs == expected
     document = _fetched(failing=(f"repos/{GOVERNANCE_REPO}/compare/",))
     reasons = [row["reason"].partition(":")[0] for row in document["unavailable_sources"]]
-    assert reasons.count("LINKAGE_FETCH_FAILED") == 2
+    assert reasons.count("LINKAGE_FETCH_FAILED") == 4  # two deployment rows, two receipts
     untriggered = bundle(triggers=[], live=live(snapshots={"now": cc_snapshot(_health_views())}))
     assert {item["rung"] for item in untriggered["items"]} == {"UNKNOWN"}
 
@@ -968,12 +1116,14 @@ def test_a_forged_snapshot_and_a_hand_written_trigger_rank_nothing() -> None:
                 satisfied_at=rung,
                 trigger_refs=refs,
             )
-            assert result["newly_eligible"] == [], (rung, refs)
-            assert any(r.startswith("ELIGIBILITY_NEEDS_LIVE_EVIDENCE") for r in result["reasons"])
+            # A claim seeds no closure at all: nothing is affected, eligible or unnecessary.
+            assert result["status"] == "REFUSED", (rung, refs)
+            assert any(r.startswith("TRIGGER_IS_A_CLAIM") for r in result["reasons"])
+            assert not {"closure", "newly_eligible", "possibly_unnecessary"} & set(result)
     # In live mode GitHub does not know the hand-written pull request: still nothing.
     checked = bundle(triggers=[("written.json", written)], live=live())
     assert [item["rung"] for item in checked["items"]] == ["UNKNOWN"]
-    assert closure(evidence=checked)["newly_eligible"] == []
+    assert closure(evidence=checked)["status"] == "REFUSED"
 
 
 def test_a_bundle_read_back_from_a_file_is_claims_only() -> None:
@@ -982,16 +1132,131 @@ def test_a_bundle_read_back_from_a_file_is_claims_only() -> None:
     read_back = strategic_reconcile.claims_only(json.loads(json.dumps(fetched)))
     (item,) = read_back["items"]
     assert (item["rung"], item["provenance"]) == ("UNKNOWN", "caller_supplied_file")
+    assert item["claim_status"] == "hypothesized"
     assert item["source_claim"] == {
         "rung": "implemented",
+        "claim_status": "observed",
         "basis": "stated by an evidence bundle file",
     }
-    assert closure(evidence=read_back)["newly_eligible"] == []
-    # Editing a file so that it says "fetched" changes nothing once it has been read back.
-    edited = json.loads(json.dumps(bundle()))
+    assert not {"publisher", "fetched_at", "live_check", "rung_reason"} & set(item)
+    assert closure(evidence=read_back)["status"] == "REFUSED"
+    # Editing a file so that it says "fetched" changes nothing, with or without claims_only:
+    # a bundle this process did not build is demoted before anything reads it.
+    edited = json.loads(json.dumps(fetched))
     edited["items"][0].update(rung="demonstrated_value", provenance="fetched_in_process")
-    result = closure(evidence=strategic_reconcile.claims_only(edited), satisfied_at="implemented")
-    assert result["newly_eligible"] == []
+    for evidence in (edited, strategic_reconcile.claims_only(edited)):
+        result = closure(evidence=evidence, satisfied_at="implemented")
+        assert result["status"] == "REFUSED"
+        assert result["reasons"] == [
+            f"TRIGGER_IS_A_CLAIM: {TRIGGER_REF} was not fetched in this process (--live)",
+            "NO_TRIGGER_SOURCES",
+        ]
+
+
+def _handwritten_item(ref: str, claim_status: str, subject_refs: list[str]) -> dict[str, Any]:
+    """An item nobody fetched, dressed as if a live check had produced it."""
+    return {
+        "ref": ref,
+        "digest": "sha256:" + "9" * 64,
+        "source": {"kind": "command_center_observation", "locator": ref},
+        "subject_refs": subject_refs,
+        "context_refs": [],
+        "rung": "deployed",
+        "source_claim": None,
+        "provenance": "fetched_in_process",
+        "claim_status": claim_status,
+        "statement": "written by hand",
+        "live_check": {"outcome": "FILE_DISAGREES_WITH_PUBLISHER", "fields": ["merged"]},
+        "fetched_at": FETCHED_AT,
+        "publisher": {"source": "GitHub REST"},
+    }
+
+
+def test_a_hand_written_contradiction_in_a_bundle_file_moves_nothing() -> None:
+    """Review reproduction: ``claim_status: contradicted, subject_refs: [G1, C4]`` in a bundle
+    file once printed G1 and C4 as possibly unnecessary."""
+    written = json.loads(json.dumps(proven()))
+    written["items"].append(_handwritten_item("cc:hand#written", "contradicted", ["G1", "C4"]))
+    demoted = strategic_reconcile.claims_only(written)
+    assert [item["claim_status"] for item in demoted["items"]] == ["hypothesized"] * 2
+    assert demoted["items"][1]["source_claim"]["claim_status"] == "contradicted"
+    assert not {"live_check", "publisher", "fetched_at"} & set(demoted["items"][1])
+    for evidence in (written, demoted):
+        result = closure(evidence=evidence)
+        assert result["status"] == "REFUSED"
+        assert "possibly_unnecessary" not in result and "closure" not in result
+    # Beside a trigger GitHub confirmed in this process, a contradiction that no in-process
+    # check made (a file's own word) is a row labelled as a claim: it marks nothing.
+    conflict = observation("exec.assurance", state="conflicting", conflicts=[{"source": "a"}])
+    sealed = cc_snapshot({"executive": [conflict]})
+    ref = f"cc:{sealed['digest']}#executive/exec.assurance"
+    filed = proven(cc_snapshots=[("s.json", sealed)])
+    assert by_ref(filed)[ref]["claim_status"] == "contradicted"
+    assert by_ref(filed)[ref]["provenance"] == "caller_supplied_file"
+    result = closure(
+        retrieval=retrieval(revision=graph(T1=[ref], G1=[ref], C4=[ref])), evidence=filed
+    )
+    assert result["status"] in ("DERIVED", "DERIVED_DIGEST_UNBOUND")
+    reasons = {row["ref"]: row["reason"] for row in result["possibly_unnecessary"]}
+    assert "contradicting_evidence" not in reasons.values()
+    assert [row["ref"] for row in result["newly_eligible"]] == ["C5"]  # unchanged by the claim
+
+
+def test_a_hand_written_observed_item_named_as_a_trigger_seeds_no_closure() -> None:
+    """Review reproduction: such an item named by ``--trigger-ref`` once gave ``affected: [C6]``."""
+    written = json.loads(json.dumps(proven()))
+    written["items"].append(_handwritten_item("cc:hand#written", "observed", ["C6"]))
+    for evidence in (written, strategic_reconcile.claims_only(written)):
+        result = closure(evidence=evidence, trigger_refs=["cc:hand#written"])
+        assert result["status"] == "REFUSED"
+        assert result["reasons"] == [
+            "TRIGGER_IS_A_CLAIM: cc:hand#written was not fetched in this process (--live)",
+            "NO_TRIGGER_SOURCES",
+        ]
+        assert "closure" not in result
+    # A file claim carried in a bundle this process built is no trigger either.
+    sealed = cc_snapshot(_health_views())
+    filed = proven(cc_snapshots=[("s.json", sealed)])
+    row = by_tail(filed)["health/health.deployments/merge-commit/production"]
+    assert (row["claim_status"], row["provenance"]) == ("observed", "caller_supplied_file")
+    result = closure(evidence=filed, trigger_refs=[row["ref"]])
+    assert result["status"] == "REFUSED"
+    assert result["reasons"][0].startswith(f"TRIGGER_IS_A_CLAIM: {row['ref']}")
+
+
+def test_a_contradiction_github_itself_made_in_this_process_does_count() -> None:
+    """The other side of the rule: a live check that contradicts a file is evidence."""
+    denied = strategic_reconcile.trigger_source(pull(number=7), GOVERNANCE_REPO)
+    ref = denied["trigger_source"]["ref"]
+    fetchers = live(
+        pulls={PULL_PATH: pull(), f"repos/{GOVERNANCE_REPO}/pulls/7": pull(number=7, merged=False)}
+    )
+    evidence = bundle(triggers=[("t.json", trigger()), ("denied.json", denied)], live=fetchers)
+    item = by_ref(evidence)[ref]
+    assert (item["claim_status"], item["provenance"]) == ("contradicted", "caller_supplied_file")
+    assert item["live_check"]["outcome"] == "FILE_DISAGREES_WITH_PUBLISHER"
+    revision = retrieval(revision=graph(T1=[ref]))
+    # Named by default it is no trigger, and the refusal says what GitHub answered.
+    refused = closure(retrieval=revision, evidence=evidence)
+    assert refused["reasons"] == [f"TRIGGER_REF_NOT_OBSERVED: {ref} is contradicted"]
+    result = closure(retrieval=revision, evidence=evidence, trigger_refs=[TRIGGER_REF])
+    unnecessary = {row["ref"]: row["reason"] for row in result["possibly_unnecessary"]}
+    assert unnecessary["T1"] == "contradicting_evidence"
+    # The same rows read back from a file are claims again and mark nothing.
+    read_back = closure(
+        retrieval=revision, evidence=json.loads(json.dumps(evidence)), trigger_refs=[TRIGGER_REF]
+    )
+    assert read_back["status"] == "REFUSED" and "possibly_unnecessary" not in read_back
+
+
+def test_only_this_modules_own_bundle_builder_mints_in_process_evidence() -> None:
+    assert isinstance(proven(), strategic_reconcile._InProcessEvidence)
+    with pytest.raises(TypeError, match="only evidence_bundle mints"):
+        strategic_reconcile._InProcessEvidence(dict(proven()), "fetched_in_process")
+    with pytest.raises(TypeError, match="only _verified_revision mints"):
+        strategic_reconcile._Retrieval(retrieval_document(), "VERIFIED")
+    # A copy is a plain mapping again, and ranks nothing.
+    assert closure(evidence=dict(proven()))["status"] == "REFUSED"
 
 
 def test_a_hand_written_file_with_a_wrong_digest_is_not_even_a_claim() -> None:
@@ -1022,34 +1287,65 @@ def test_the_cc_export_hand_off_cannot_be_verified_so_it_is_not_even_a_claim() -
     assert reasons == ["EXPORT_UNVERIFIABLE", "EXPORT_UNREADABLE"]
 
 
-def test_github_is_asked_over_rest_only_and_only_for_the_two_paths(
+def test_github_is_asked_over_rest_only_on_github_com_and_only_for_three_paths(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     import subprocess
 
     seen: list[list[str]] = []
+    environments: list[dict[str, str]] = []
 
-    def run(argv: list[str], **_kwargs: Any) -> Any:
+    def run(argv: list[str], **kwargs: Any) -> Any:
         seen.append(argv)
+        environments.append(kwargs["env"])
         return subprocess.CompletedProcess(argv, 0, stdout=json.dumps(pull()), stderr="")
 
     monkeypatch.setattr(subprocess, "run", run)
+    monkeypatch.setattr(strategic_reconcile.shutil, "which", lambda name: f"/resolved/bin/{name}")
+    # Whatever this machine's gh is pointed at, the child is asked for github.com only.
+    for name in strategic_reconcile.GH_HOST_OVERRIDES:
+        monkeypatch.setenv(name, "ghe.example.invalid")
+    monkeypatch.setenv("L9_UNRELATED_SETTING", "kept")
+    assert set(strategic_reconcile.GH_HOST_OVERRIDES) >= {
+        "GH_HOST",
+        "GH_ENTERPRISE_TOKEN",
+        "GITHUB_ENTERPRISE_TOKEN",
+    }
     assert strategic_reconcile.github_rest(PULL_PATH)["number"] == 2122
     compare = f"repos/{GOVERNANCE_REPO}/compare/{MERGE}...{LATER}"
     strategic_reconcile.github_rest(compare)
-    assert seen == [
-        ["gh", "api", "--method", "GET", PULL_PATH],
-        ["gh", "api", "--method", "GET", compare],
-    ]
-    for refused in ("graphql", "repos/o/r/pulls/1/merge", "repos/o/r/issues/1", "user", "-X POST"):
+    strategic_reconcile.github_rest(REPO_PATH)
+    prefix = ["/resolved/bin/gh", "api", "--hostname", "github.com", "--method", "GET"]
+    assert seen == [[*prefix, PULL_PATH], [*prefix, compare], [*prefix, REPO_PATH]]
+    for environment in environments:
+        assert not set(strategic_reconcile.GH_HOST_OVERRIDES) & set(environment)
+        assert environment["L9_UNRELATED_SETTING"] == "kept"
+    # The binary that answered is recorded beside the publisher of every GitHub answer.
+    fetchers = strategic_reconcile.LiveFetchers()
+    assert fetchers.github_fetched_with == "/resolved/bin/gh api --hostname github.com"
+    for refused in (
+        "graphql",
+        "repos/o/r/pulls/1/merge",
+        "repos/o/r/issues/1",
+        "repos/o/r/",
+        "repos/o",
+        "user",
+        "-X POST",
+        "--hostname=evil.invalid",
+    ):
         with pytest.raises(strategic_reconcile.FetchFailed, match="REST_PATH_REFUSED"):
             strategic_reconcile.github_rest(refused)
-    assert len(seen) == 2  # a refused path starts no process
+    assert len(seen) == 3  # a refused path starts no process
     monkeypatch.setattr(
         subprocess, "run", lambda argv, **_k: subprocess.CompletedProcess(argv, 1, "", "HTTP 404")
     )
     with pytest.raises(strategic_reconcile.FetchFailed, match="gh api exited 1"):
         strategic_reconcile.github_rest(PULL_PATH)
+    monkeypatch.setattr(strategic_reconcile.shutil, "which", lambda _name: None)
+    with pytest.raises(strategic_reconcile.FetchFailed, match="gh is not installed"):
+        strategic_reconcile.github_rest(PULL_PATH)
+    assert seen[3:] == []
+    assert "gh (not found)" in strategic_reconcile.LiveFetchers().github_fetched_with
 
 
 def test_the_command_center_is_reached_only_through_the_existing_client(
@@ -1331,9 +1627,10 @@ def _contradicted() -> tuple[dict[str, Any], dict[str, Any]]:
         state="conflicting",
         conflicts=[{"source": "a", "value": 1}, {"source": "b", "value": 2}],
     )
-    sealed = cc_snapshot({"executive": [conflict]})
+    sealed = cc_snapshot({"executive": [conflict]}, kind="today")
     ref = f"cc:{sealed['digest']}#executive/exec.assurance"
-    return retrieval(revision=graph(T1=[ref])), proven(cc_snapshots=[("s.json", sealed)])
+    # Fetched in this process: only then does the service's "conflicting" count.
+    return retrieval(revision=graph(T1=[ref])), proven(live=live(snapshots={"today": sealed}))
 
 
 def test_the_three_derived_lists_follow_relations_and_evidence_only() -> None:
@@ -1431,7 +1728,15 @@ def test_only_an_observed_item_may_be_named_a_trigger(tmp_path: Path) -> None:
     result = closure(evidence=evidence, trigger_refs=[INTEL_FINDING])
     assert result["status"] == "REFUSED"
     assert result["reasons"] == [
-        f"TRIGGER_REF_NOT_OBSERVED: {INTEL_FINDING} is hypothesized",
+        f"TRIGGER_IS_A_CLAIM: {INTEL_FINDING} was not fetched in this process (--live)",
+        "NO_TRIGGER_SOURCES",
+    ]
+    # Fetched, and what was fetched is a conflict: not a change to reconcile against.
+    _revision, conflicting = _contradicted()
+    (conflict,) = [i for i in conflicting["items"] if i["claim_status"] == "contradicted"]
+    result = closure(evidence=conflicting, trigger_refs=[conflict["ref"]])
+    assert result["reasons"] == [
+        f"TRIGGER_REF_NOT_OBSERVED: {conflict['ref']} is contradicted",
         "NO_TRIGGER_SOURCES",
     ]
     named = closure(evidence=evidence, trigger_refs=[TRIGGER_REF])
@@ -1562,6 +1867,17 @@ def test_advance_names_goal_support_next_proof_and_displacement() -> None:
     assert verdict["basis"]["displaces"] == "the manual rehydration checklist"
     assert verdict["basis"]["plan_resolution"].startswith("NOT_CHECKED")
     assert "name the goal it advances" in verdict["promotion_rule"]
+
+
+def test_an_unknown_key_is_a_refusal_that_names_it_never_dropped() -> None:
+    verdict = strategic_reconcile.classify(
+        {**ADVANCING, "priority": "p0", "advances_goal": "G1"}, DISCIPLINE
+    )
+    assert verdict["status"] == "REFUSED"
+    assert verdict["reasons"] == ["ITEM_FIELD_UNKNOWN: advances_goal, priority"]
+    for item in (ADVANCING, PARKING, ESCALATING):
+        assert set(item) <= strategic_reconcile._CLASSIFY_FIELDS
+        assert strategic_reconcile.classify(item, DISCIPLINE)["status"] == "CLASSIFIED"
 
 
 @pytest.mark.parametrize(
@@ -1762,6 +2078,8 @@ def teach_the_two_types(monkeypatch: pytest.MonkeyPatch) -> None:
 
     This is the one call ``schema_findings`` depends on. Everything else is the real checker.
     """
+    # Left as is until PR #2349 lands: the public checker ``strategic_plan.check_episode``
+    # knows these two types, ``schema_findings`` will call it, and this stand-in is removed.
     real = strategic_plan._check_value
 
     def taught(where: str, value: Any, spec: dict[str, Any], findings: list[str]) -> None:
@@ -1786,6 +2104,7 @@ def assemble(ws: Path | None, **overrides: Any) -> dict[str, Any]:
         "workspace": ws,
         "evidence": bundle(state=state_snapshot()),
         "state": state_snapshot(),
+        "live": live(),  # GitHub (stubbed) confirms the trigger, so a closure can be cited
     }
     kwargs.update(overrides)
     return strategic_reconcile.assemble_episode(**kwargs)
@@ -1859,7 +2178,7 @@ def test_with_the_rules_declared_a_schema_valid_episode_is_assembled(
     assert episode["workspace"]["material_unknowns"] == reasoning()["material_unknowns"]
     assert STATE_LOCATOR in episode["provenance"]["state_refs"]
     assert episode["provenance"]["plan"] == {
-        "manifest_record": retrieval()["manifest_record"],
+        "manifest_record": retrieval_document()["manifest_record"],
         "graph_digest_binding": "VERIFIED",
         "admission_status": "VERIFIED",
     }
@@ -2104,7 +2423,7 @@ def test_an_inaugural_episode_accepts_key_wide_absence_and_refuses_another_plans
     declare_all(monkeypatch)
     teach_the_two_types(monkeypatch)
     key_wide = retrieval(status="PROVEN_ABSENT")
-    assert key_wide["plan_ref"] is None  # the Memory lane's shape: no revision of any plan
+    assert key_wide.document["plan_ref"] is None  # the Memory lane's shape: no plan is named
     assert assemble(ws, revision=key_wide, inaugural=HEADER)["status"] == "ASSEMBLED"
     same = retrieval(status="PROVEN_ABSENT", plan_ref=PLAN)
     assert assemble(ws, revision=same, inaugural=HEADER)["status"] == "ASSEMBLED"
@@ -2120,10 +2439,17 @@ def test_an_absence_document_must_say_it_has_no_authority_effect(
     declare_all(monkeypatch)
     teach_the_two_types(monkeypatch)
     bare = {"schema": "l9.strategic-plan-retrieval/v1", "status": "PROVEN_ABSENT", "plan_ref": PLAN}
-    for document in (bare, retrieval(status="PROVEN_ABSENT", authority_effect="admit")):
-        result = assemble(ws, revision=document, inaugural=HEADER)
+    for verdict in (minted(bare), retrieval(status="PROVEN_ABSENT", authority_effect="admit")):
+        result = assemble(ws, revision=verdict, inaugural=HEADER)
         assert result["reasons"] == ["PLAN_REVISION_ABSENT"]
         assert "authority_effect: none" in result["details"]["PLAN_REVISION_ABSENT"]
+    # An absence document nobody verified in this process proves no absence.
+    for document in (bare, retrieval_document(status="PROVEN_ABSENT")):
+        result = assemble(ws, revision=document, inaugural=HEADER)
+        assert result["reasons"] == ["PLAN_REVISION_ABSENT"]
+        assert result["details"]["PLAN_REVISION_ABSENT"].startswith(
+            "ADMISSION_VERIFIER_UNAVAILABLE"
+        )
 
 
 def test_the_absent_revision_is_read_from_the_projection_never_assumed(
@@ -2149,7 +2475,11 @@ def test_the_absent_revision_is_read_from_the_projection_never_assumed(
 def _closure_for_another_trigger() -> dict[str, Any]:
     """A closure of the same revision, derived for a pull request the episode does not cite."""
     other = strategic_reconcile.trigger_source(pull(number=9999), "Quantum-L9/other-repo")
-    return closure(evidence=bundle(triggers=[("other.json", other)]))
+    confirmed = live(
+        pulls={"repos/Quantum-L9/other-repo/pulls/9999": pull(number=9999)},
+        repositories={"repos/Quantum-L9/other-repo": {"default_branch": "main"}},
+    )
+    return closure(evidence=bundle(triggers=[("other.json", other)], live=confirmed))
 
 
 def test_the_episode_derives_its_own_closure_and_cites_that(
@@ -2178,6 +2508,25 @@ def test_the_episode_derives_its_own_closure_and_cites_that(
     assert result["episode"]["affected_closure"]["ref"] == "closure:named"
     refused = assemble(ws, closure=declared)
     assert refused["reasons"][0].startswith("CLOSURE_NOT_BOUND")
+
+
+def test_an_episode_cites_a_closure_only_for_triggers_github_confirmed_in_this_run(
+    ws: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Trigger files are claims and seed no closure: without a live confirmation none is cited."""
+    declare_all(monkeypatch)
+    teach_the_two_types(monkeypatch)
+    derived = closure()
+    for fetchers in (None, live(pulls={PULL_PATH: pull(merged=False)}), live(failing=(PULL_PATH,))):
+        result = assemble(ws, live=fetchers)
+        assert result["status"] == "ASSEMBLED", result
+        assert "affected_closure" not in result["episode"]
+        refused = assemble(ws, live=fetchers, closure=derived)
+        assert refused["status"] == "REFUSED"
+        assert refused["reasons"][0].startswith("CLOSURE_NOT_BOUND")
+    calls: list[str] = []
+    assert "affected_closure" in assemble(ws, live=live(calls=calls))["episode"]
+    assert calls == [PULL_PATH, REPO_PATH]  # the pull request and its repository; nothing else
 
 
 def test_a_supplied_closure_file_is_only_a_cross_check_never_the_source(
@@ -2264,9 +2613,10 @@ def test_an_episode_over_a_revision_the_checker_rejects_is_refused(
     declare_all(monkeypatch)
     teach_the_two_types(monkeypatch)
     broken = retrieval(revision={**graph(), "nodes": []})
-    result = assemble(ws, revision=broken)
-    assert result["status"] == "REFUSED"
-    assert result["reasons"][0].startswith("CLOSURE_NOT_DERIVED: REVISION_INVALID")
+    for fetchers in (live(), None):
+        result = assemble(ws, revision=broken, live=fetchers)
+        assert result["status"] == "REFUSED"
+        assert result["reasons"][0].startswith("REVISION_INVALID")
 
 
 def test_an_unreadable_projection_is_a_named_refusal_not_a_crash(
@@ -2293,12 +2643,25 @@ def _cli_files(tmp_path: Path) -> dict[str, str]:
         "state": _write(tmp_path / "state.json", state_snapshot()),
         "snapshot": _write(tmp_path / "snapshot.json", cc_snapshot(_cc_views())),
         "export": _write(tmp_path / "export.json", cc_export(cc_snapshot(_cc_views()))),
-        "revision": _write(tmp_path / "revision.json", retrieval()),
+        "revision": _write(tmp_path / "revision.json", retrieval_document()),
         "item": _write(tmp_path / "item.json", ADVANCING),
         "reasoning": _write(tmp_path / "reasoning.json", reasoning()),
         "intel": str(_intel_index(tmp_path)),
         "workspace": str(workspace(tmp_path / "ws", CONTEXT_ENTRY)),
     }
+
+
+def stand_in_for_the_verifier(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Replace the seam, as the next change does: the verifier's verdict, minted in-process.
+
+    The file named by ``--revision`` stands for the Memory read bundle the verifier will be
+    given. The real seam mints nothing today, and no CLI argument reaches this stand-in.
+    """
+
+    def verifier(bundle_path: Path | None, _mode_contract: Any) -> Any:
+        return None if bundle_path is None else minted(json.loads(bundle_path.read_text("utf-8")))
+
+    monkeypatch.setattr(strategic_reconcile, "_verified_revision", verifier)
 
 
 def _run_every_subcommand(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> dict[str, Any]:
@@ -2317,8 +2680,11 @@ def _run_every_subcommand(tmp_path: Path, capsys: pytest.CaptureFixture[str]) ->
     with pytest.raises(SystemExit):
         main(args)  # no --satisfied-at: no pass mark is assumed
     capsys.readouterr()
-    assert main(["classify", "--file", files["item"], "--revision", files["revision"]]) == 0
+    out["classify_exit"] = main(["classify", "--file", files["item"]])
     out["classify"] = json.loads(capsys.readouterr().out)
+    args = ["classify", "--file", files["item"], "--revision", files["revision"]]
+    out["classify_revision_exit"] = main(args)
+    out["classify_revision"] = json.loads(capsys.readouterr().out)
     idea = _write(tmp_path / "idea.json", {"item": "idea"})
     assert main(["classify", "--file", idea]) == 1
     capsys.readouterr()
@@ -2332,38 +2698,99 @@ def _run_every_subcommand(tmp_path: Path, capsys: pytest.CaptureFixture[str]) ->
     return out
 
 
-def test_cli_evidence_closure_classify_and_episode(
+UNAVAILABLE = "PLAN_REVISION_ABSENT: ADMISSION_VERIFIER_UNAVAILABLE"
+
+
+def test_the_seam_is_the_only_source_of_a_verified_revision_and_refuses_today(
+    tmp_path: Path,
+) -> None:
+    seam = strategic_reconcile._verified_revision
+    assert seam(None, {}) is None  # no --revision: nothing was asked
+    written = Path(_write(tmp_path / "revision.json", retrieval_document()))
+    for contract in (None, {}, strategic_reconcile._mode_contract()):
+        refusal = seam(written, contract)
+        assert isinstance(refusal, strategic_reconcile.RevisionRefused)
+        assert refusal.reason.startswith("ADMISSION_VERIFIER_UNAVAILABLE")
+    graph_found, why = strategic_reconcile.verified_revision(seam(written, None))
+    assert graph_found is None and why.startswith("ADMISSION_VERIFIER_UNAVAILABLE")
+    # The mode contract the verifier will read its retrieval key from is the real one.
+    assert "scope_discipline" in strategic_reconcile._mode_contract()
+    source = (REPO / "ops/autonomy/strategic_reconcile.py").read_text("utf-8")
+    assert "_Retrieval(" not in source  # nothing in the module constructs one yet
+    assert source.count(", _MINT)") == 1  # the one mint: evidence_bundle's own bundle
+    assert "strategic_plan.retrieve_verify" in (seam.__doc__ or "")
+    assert "never from a file" in (seam.__doc__ or "")
+
+
+def test_cli_no_subcommand_runs_on_a_hand_written_verified_retrieval_file(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    """The file says VERIFIED everywhere. Nothing downstream runs on it, or repeats it."""
     out = _run_every_subcommand(tmp_path, capsys)
     assert out["evidence"]["mode"] == "files_only"
     assert {item["rung"] for item in out["evidence"]["items"]} == {"UNKNOWN"}  # files are claims
     claimed = {i["source_claim"]["rung"] for i in out["evidence"]["items"] if i["source_claim"]}
     assert claimed == {"implemented", "deployed", "qualified"}
-    assert out["closure"]["newly_eligible"] == []
     reasons = [row["reason"].partition(":")[0] for row in out["evidence"]["unavailable_sources"]]
     assert reasons.count("EXPORT_UNVERIFIABLE") == 1
     assert reasons.count("EXPORT_UNREADABLE") == 1
-    # F-2 is undeclared on the bound projection: derived, digest unbound, exit 3.
-    assert (out["closure_exit"], out["closure"]["status"]) == (3, "DERIVED_DIGEST_UNBOUND")
-    assert out["classify"]["label"] == "ADVANCE"
+    assert (out["closure_exit"], out["closure"]["status"]) == (1, "REFUSED")
+    assert out["closure"]["reasons"][0].startswith(UNAVAILABLE)
+    assert any(r.startswith("TRIGGER_IS_A_CLAIM") for r in out["closure"]["reasons"])
+    assert (out["classify_exit"], out["classify"]["label"]) == (0, "ADVANCE")  # no revision asked
+    assert (out["classify_revision_exit"], out["classify_revision"]["status"]) == (1, "REFUSED")
+    assert out["classify_revision"]["reasons"][0].startswith(UNAVAILABLE)
     assert out["episode_exit"] == 1
     assert out["episode"]["reasons"] == [
+        "PLAN_REVISION_ABSENT",
         "META_VIEW_SOURCE_UNDECLARED",
         "EPISODE_DIGEST_RULE_UNDECLARED",
     ]
+    assert out["episode"]["details"]["PLAN_REVISION_ABSENT"].startswith(
+        "ADMISSION_VERIFIER_UNAVAILABLE"
+    )
+    for name in ("closure", "classify_revision", "episode"):
+        printed = json.dumps(out[name])
+        assert '"VERIFIED"' not in printed and "plan_graph_digest_binding" not in printed, name
 
 
-def test_cli_assembles_from_the_workspace_receipt_once_the_rules_are_declared(
+def test_cli_declared_rules_do_not_open_the_seam(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     declare_all(monkeypatch)
     teach_the_two_types(monkeypatch)
     out = _run_every_subcommand(tmp_path, capsys)
-    assert (out["closure_exit"], out["closure"]["status"]) == (0, "DERIVED")
-    assert out["episode_exit"] == 0
-    assert out["episode"]["status"] == "ASSEMBLED"
+    assert (out["closure_exit"], out["closure"]["status"]) == (1, "REFUSED")
+    assert (out["episode_exit"], out["episode"]["reasons"]) == (1, ["PLAN_REVISION_ABSENT"])
+
+
+def test_cli_assembles_once_the_rules_are_declared_and_the_verifier_answers(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    declare_all(monkeypatch)
+    teach_the_two_types(monkeypatch)
+    stand_in_for_the_verifier(monkeypatch)
+    calls: list[str] = []
+    monkeypatch.setattr(strategic_reconcile, "_live", lambda _args: live(calls=calls))
+    out = _run_every_subcommand(tmp_path, capsys)
+    # A bundle file is claims whatever the revision: it seeds no closure.
+    assert (out["closure_exit"], out["closure"]["status"]) == (1, "REFUSED")
+    assert all(
+        r.startswith(("TRIGGER_IS_A_CLAIM", "NO_TRIGGER")) for r in out["closure"]["reasons"]
+    )
+    assert (out["classify_revision_exit"], out["classify_revision"]["label"]) == (0, "ADVANCE")
+    assert (out["episode_exit"], out["episode"]["status"]) == (0, "ASSEMBLED")
     assert out["episode"]["episode"]["current_meta_view"] == CONTEXT_META
+    assert "affected_closure" not in out["episode"]["episode"]  # no --live: no closure cited
+    assert calls == []
+    files = _cli_files(tmp_path)
+    args = ["episode", "--trigger", files["trigger"], "--revision", files["revision"]]
+    args += ["--reasoning", files["reasoning"], "--workspace", files["workspace"], "--live"]
+    args += ["--evidence", str(tmp_path / "evidence.json"), "--state", files["state"]]
+    assert strategic_reconcile.main(args) == 0
+    assembled = json.loads(capsys.readouterr().out)
+    assert assembled["episode"]["affected_closure"]["digest"].startswith("sha256:")
+    assert calls == [PULL_PATH, REPO_PATH]
 
 
 def test_cli_live_mode_fetches_in_process_and_only_then_ranks(
@@ -2383,13 +2810,22 @@ def test_cli_live_mode_fetches_in_process_and_only_then_ranks(
     assert calls[0] == PULL_PATH
 
     base = ["closure", "--revision", files["revision"], "--satisfied-at", "deployed"]
+    # Live evidence alone is not enough: the revision still has to come from the verifier.
+    assert main([*base, "--live", "--trigger", files["trigger"]]) == 1
+    assert json.loads(capsys.readouterr().out)["reasons"] == [
+        f"{UNAVAILABLE}: a verified Plan revision comes only from the admission verifier run "
+        "in this process; a retrieval document read from a file or passed by a caller is a claim"
+    ]
+    stand_in_for_the_verifier(monkeypatch)
     assert main([*base, "--live", "--trigger", files["trigger"]]) == 3  # F-2: digest unbound
     fetched = json.loads(capsys.readouterr().out)
     assert [row["ref"] for row in fetched["newly_eligible"]] == ["C5"]
     # The same evidence written to a file and read back is claims only.
     saved = _write(tmp_path / "live-evidence.json", evidence)
-    assert main([*base, "--evidence", saved]) == 3
-    assert json.loads(capsys.readouterr().out)["newly_eligible"] == []
+    assert main([*base, "--evidence", saved]) == 1
+    read_back = json.loads(capsys.readouterr().out)
+    assert read_back["status"] == "REFUSED" and "newly_eligible" not in read_back
+    assert read_back["reasons"][0].startswith("TRIGGER_IS_A_CLAIM")
     for wrong in (
         base,
         [*base, "--live", "--trigger", files["trigger"], "--evidence", saved],
@@ -2415,7 +2851,7 @@ def test_cli_prints_a_refusal_for_a_malformed_bundle_never_a_traceback(
             assert strategic_reconcile.main([*base, "--evidence", path, *extra]) == 1
             printed = json.loads(capsys.readouterr().out)
             assert printed["status"] == "REFUSED"
-            assert printed["reasons"][0].startswith("EVIDENCE_INVALID: item 0")
+            assert any(r.startswith("EVIDENCE_INVALID: item 0") for r in printed["reasons"])
     for document in ([1], "text", {"schema": "l9.planner-evidence/v1", "items": {"a": 1}}):
         path = _write(tmp_path / "odd.json", document)
         assert strategic_reconcile.main([*base, "--evidence", path]) == 1
@@ -2478,6 +2914,7 @@ def test_no_subcommand_opens_a_socket_starts_a_process_or_writes_a_file(
     monkeypatch.undo()
     declare_all(monkeypatch)
     teach_the_two_types(monkeypatch)
+    stand_in_for_the_verifier(monkeypatch)
     bundle_path = _write(tmp_path / "evidence.json", json.loads(evidence))
     for module, names in (
         (socket, ("socket", "create_connection", "getaddrinfo")),
@@ -2488,8 +2925,8 @@ def test_no_subcommand_opens_a_socket_starts_a_process_or_writes_a_file(
     for name in ("write_text", "write_bytes", "mkdir", "unlink", "rename", "replace", "touch"):
         monkeypatch.setattr(Path, name, trap(f"Path.{name}"))
     args = ["closure", "--revision", str(base / "revision.json"), "--evidence", bundle_path]
-    assert main([*args, "--satisfied-at", "implemented"]) == 0
-    capsys.readouterr()
+    assert main([*args, "--satisfied-at", "implemented"]) == 1  # a bundle file is claims
+    assert json.loads(capsys.readouterr().out)["status"] == "REFUSED"
     args = ["episode", "--trigger", str(base / "trigger.json")]
     args += ["--revision", str(base / "revision.json"), "--reasoning", str(base / "reasoning.json")]
     args += ["--workspace", str(base / "ws"), "--evidence", bundle_path]
@@ -2497,3 +2934,191 @@ def test_no_subcommand_opens_a_socket_starts_a_process_or_writes_a_file(
     assert main(args) == 0
     assert json.loads(capsys.readouterr().out)["status"] == "ASSEMBLED"
     assert calls == []
+
+
+# =========================================================================== final review
+
+
+_OTHER_TYPES: tuple[Any, ...] = (None, 5, "x", [1], {"k": 1}, True)
+
+
+def _paths(document: Any, prefix: tuple[Any, ...] = (), skip: tuple[str, ...] = ()) -> Any:
+    """Every key and index path of a JSON document, not descending below a ``skip`` key."""
+    if isinstance(document, dict):
+        for key, value in document.items():
+            yield (*prefix, key)
+            if key not in skip:
+                yield from _paths(value, (*prefix, key), skip)
+    elif isinstance(document, list):
+        for index, value in enumerate(document):
+            yield (*prefix, index)
+            yield from _paths(value, (*prefix, index), skip)
+
+
+def _malformed(document: Any, valid_as_null: tuple[str, ...], skip: tuple[str, ...] = ()) -> Any:
+    """Malformed copies: each key deleted, and each value replaced by one of another JSON type."""
+    for path in _paths(document, skip=skip):
+        parent = copied = json.loads(json.dumps(document))
+        for step in path[:-1]:
+            parent = parent[step]
+        original = parent[path[-1]]
+        for value in _OTHER_TYPES:
+            if type(value) is type(original) or (value is None and path[-1] in valid_as_null):
+                continue
+            parent[path[-1]] = value
+            yield path, value, json.loads(json.dumps(copied))
+        if isinstance(parent, dict):  # a list one row shorter is another valid document
+            del parent[path[-1]]
+            yield path, "<deleted>", copied
+
+
+def test_a_mutated_evidence_or_state_bundle_is_refused_never_assembled(
+    ws: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Review reproduction: 1407 of 1428 mutated bundles once gave ASSEMBLED. Now none does."""
+    declare_all(monkeypatch)
+    teach_the_two_types(monkeypatch)
+    unreadable = [("trigger.json", trigger()), ("broken.json", {"not": "a trigger"})]
+    evidence = json.loads(json.dumps(bundle(triggers=unreadable, state=state_snapshot())))
+    assert evidence["unavailable_sources"] and len(evidence["items"]) > 1
+    assert strategic_reconcile.evidence_problems(evidence) == []
+    assert strategic_reconcile.state_snapshot_problems(state_snapshot()) == []
+    assert assemble(ws, evidence=evidence)["status"] == "ASSEMBLED"
+    counts = {"evidence": 0, "state": 0}
+    for name, document, code, nullable, skip in (
+        ("evidence", evidence, "EVIDENCE_INVALID", ("source_claim",), ()),
+        ("state", state_snapshot(), "STATE_SNAPSHOT_INVALID", ("state_ref",), ("summary",)),
+    ):
+        for path, value, mutated in _malformed(document, nullable, skip):
+            result = assemble(ws, **{name: mutated})
+            assert result["status"] == "REFUSED", (name, path, value)
+            assert "episode" not in result
+            assert all(reason.startswith(code) for reason in result["reasons"]), (path, value)
+            counts[name] += 1
+    assert counts["evidence"] > 700 and counts["state"] > 100, counts
+
+
+def test_evidence_and_state_bundles_as_their_tools_print_them_are_accepted() -> None:
+    for document in (bundle(), proven(), _fetched(), bundle(triggers=[], state=state_snapshot())):
+        assert strategic_reconcile.evidence_problems(json.loads(json.dumps(document))) == []
+    for bad, why in (
+        ([1], "the bundle is not an object"),
+        ({**bundle(), "extra": 1}, "the bundle has an unknown field 'extra'"),
+        ({**bundle(), "mode": "offline"}, "the bundle has an unknown mode"),
+    ):
+        assert strategic_reconcile.evidence_problems(bad)[0] == why
+    moved = state_snapshot()
+    moved["scopes"][0]["revision"] += 1  # the locator no longer names this revision
+    assert strategic_reconcile.state_snapshot_problems(moved) == [
+        "scope 0.state_ref is not the locator of its own revision"
+    ]
+
+
+def test_cli_a_mutated_bundle_is_refused_through_the_command_line_too(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    declare_all(monkeypatch)
+    teach_the_two_types(monkeypatch)
+    stand_in_for_the_verifier(monkeypatch)
+    files = _cli_files(tmp_path)
+    base = ["episode", "--trigger", files["trigger"], "--revision", files["revision"]]
+    base += ["--reasoning", files["reasoning"], "--workspace", files["workspace"]]
+    good = json.loads(json.dumps(bundle(state=state_snapshot())))
+    evidence = _write(tmp_path / "evidence.json", good)
+    assert strategic_reconcile.main([*base, "--evidence", evidence, "--state", files["state"]]) == 0
+    capsys.readouterr()
+    good["items"][0]["rung"] = "implemented and then some"
+    broken_state = {**state_snapshot(), "scopes": [{"state_ref": STATE_LOCATOR}]}
+    for flag, document, code in (
+        ("--evidence", good, "EVIDENCE_INVALID: item 0.rung is not a rung"),
+        ("--state", broken_state, "STATE_SNAPSHOT_INVALID: scope 0 has no scope"),
+    ):
+        args = [*base, "--evidence", evidence, "--state", files["state"]]
+        args[args.index(flag) + 1] = _write(tmp_path / "mutated.json", document)
+        assert strategic_reconcile.main(args) == 1
+        assert json.loads(capsys.readouterr().out)["reasons"][0] == code
+
+
+def test_cli_a_json_document_too_deep_to_read_is_a_refusal_not_a_recursion_error(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    deep = tmp_path / "deep.json"
+    deep.write_text("[" * 100_000 + "]" * 100_000, "utf-8")
+    files = _cli_files(tmp_path)
+    main = strategic_reconcile.main
+    for args in (
+        ["trigger", "--repo", "o/r", "--evidence", str(deep)],
+        ["classify", "--file", str(deep)],
+        ["closure", "--revision", str(deep), "--evidence", str(deep), "--satisfied-at", "deployed"],
+        ["episode", "--trigger", str(deep)],
+        ["episode", "--trigger", files["trigger"], "--reasoning", str(deep)],
+    ):
+        assert main(args) == 1, args
+        assert json.loads(capsys.readouterr().out) == {
+            "status": "REFUSED",
+            "reason": "UNREADABLE: ValueError",
+        }
+    # As an evidence source it is recorded as unreadable, like any other unreadable source.
+    assert main(["evidence", "--no-intel", "--trigger", str(deep), "--state", str(deep)]) == 0
+    printed = json.loads(capsys.readouterr().out)
+    assert printed["items"] == [] and len(printed["unavailable_sources"]) == 2
+
+
+def test_cli_an_input_no_reader_expected_is_malformed_input_never_a_traceback(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A brief index whose entry lists ``sections: 5`` breaks its own reader with a TypeError."""
+    index = json.loads(_intel_index(tmp_path).read_text("utf-8"))
+    index["entries"][1]["sections"] = 5
+    path = _write(tmp_path / "odd-index.json", index)
+    assert strategic_reconcile.main(["evidence", "--intel-index", path]) == 1
+    assert json.loads(capsys.readouterr().out) == {
+        "status": "REFUSED",
+        "reason": "MALFORMED_INPUT: TypeError",
+    }
+
+
+def test_a_command_center_row_without_its_identifiers_is_record_unreadable() -> None:
+    """A fetched row that lacks the fields its record is read from is named, never guessed."""
+    views = {
+        "health": [_deployments(deployment("ok"), deployment("no-commit", commit=None))],
+        "executive": [_receipts(receipt("l9.state", receipt_digest="not-a-digest"))],
+    }
+    for document in (
+        bundle(triggers=[], cc_snapshots=[("s.json", cc_snapshot(views))]),
+        _fetched(snapshots={"now": cc_snapshot(views)}),
+    ):
+        rows = [r for r in document["unavailable_sources"] if r["reason"] == "RECORD_UNREADABLE"]
+        assert [(r["kind"], r["locator"].partition("#")[2]) for r in rows] == [
+            ("command_center_record", "executive/exec.conformance"),
+            ("command_center_record", "health/health.deployments"),
+        ]
+        tails = set(by_tail(document))
+        assert "health/health.deployments/ok/production" in tails
+        assert not any("no-commit" in tail or "l9.state" in tail for tail in tails)
+
+
+def test_an_episode_refuses_when_the_projected_enums_drop_the_values_it_writes(
+    ws: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    declare_all(monkeypatch)
+    teach_the_two_types(monkeypatch)
+    declared = strategic_reconcile.load_projection
+
+    def renamed(name: str) -> dict[str, Any]:
+        schema = json.loads(json.dumps(declared(name)))
+        if name == EPISODE:
+            outcomes = schema["properties"]["recommendation"]["fields"]["outcome"]
+            outcomes["enum"] = [
+                "propose_a_revision" if value == "propose_revision" else value
+                for value in outcomes["enum"]
+            ]
+        return schema
+
+    assert assemble(ws)["status"] == "ASSEMBLED"
+    monkeypatch.setattr(strategic_reconcile, "load_projection", renamed)
+    result = assemble(ws)
+    assert result["status"] == "REFUSED"
+    assert result["reasons"][0] == (
+        "SCHEMA_VOCABULARY_CHANGED: the projected enums no longer carry these values"
+    )

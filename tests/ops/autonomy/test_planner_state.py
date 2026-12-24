@@ -898,3 +898,19 @@ def test_cli_prints_the_snapshot_and_refuses_a_bad_since(
     assert "SINCE_INVALID" in json.loads(capsys.readouterr().out)["reason"]
     assert planner_state.main(["snapshot", "--since", str(tmp_path / "absent.json")]) == 1
     assert {action for action, _ in state.calls} == {"state.get", "state.events"}
+
+
+def test_every_snapshot_this_reader_prints_passes_the_episodes_shape_check(state: Any) -> None:
+    """``strategic_reconcile.py episode --state`` refuses a snapshot of any other shape."""
+    import strategic_reconcile
+
+    first = _snap(state, campaigns=["c1"], sessions=["session_a"], repos=[REPO])
+    snapshots = [
+        first,
+        _snap(state, campaigns=["c1", "absent-campaign"], since=first),
+        planner_state.snapshot(campaigns=["c1"], env={}, port_factory=lambda _tenant: state),
+    ]
+    assert [s["status"] for s in snapshots] == ["OK", "PARTIAL", "STATE_UNAVAILABLE"]
+    for snapshot in snapshots:
+        printed = json.loads(json.dumps(snapshot))
+        assert strategic_reconcile.state_snapshot_problems(printed) == []
