@@ -89,7 +89,7 @@ _CONTRACT_HOLD = re.compile(
     re.IGNORECASE,
 )
 _COUNTED_SKIP = re.compile(r"^(lint/|biome)", re.IGNORECASE)
-CONTRACT_VERSION = "1.7.0"
+CONTRACT_VERSION = "1.8.0"
 _FINDING = re.compile(r"`([^`]+)`[^\n]*\bin\s+`([^`]+)`")
 _ALERT = re.compile(r"\[#(\d+)\]|#(\d+)")
 
@@ -138,6 +138,18 @@ def is_standing_surface(issue: dict) -> bool:
     if title == "L9 CTO lane registry" or title.startswith("Nightly findings"):
         return True
     return "<!-- l9-nightly-findings -->" in issue_text(issue)
+
+
+def mark_standing(issue: dict) -> dict:
+    """Mark a standing surface from its own label, title or marker.
+
+    There is no defect to verify on a registry or tracker, so this needs no
+    verification record. It never unmarks a row.
+    """
+    if is_standing_surface(issue):
+        issue["standing"] = True
+        issue["ownership"] = "UNKNOWN"
+    return issue
 
 
 def classify_ownership(issue: dict) -> str:

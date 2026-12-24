@@ -26,7 +26,9 @@ CODEBASE, including an unlabeled issue that names `scripts/`, `tests/`,
 location evidence unless the repair itself must edit `.github/workflows/**`.
 Standing surfaces stay non-automatable: label `l9-cto-registry`, title
 `L9 CTO lane registry`, titles that start with `Nightly findings`, and body
-marker `<!-- l9-nightly-findings -->`. A nightly tracker stays standing and
+marker `<!-- l9-nightly-findings -->`. The scripts mark them at ingest from
+the row itself; do not write a verification record for one. A nightly tracker
+stays standing and
 records counted source findings as `candidate_findings`. The runner does not
 close the tracker and does not open new GitHub issues.
 

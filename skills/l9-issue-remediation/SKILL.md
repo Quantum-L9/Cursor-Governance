@@ -9,8 +9,8 @@ metadata:
   tags: [l9, issues, github, diagnose, remediation, cross-repo, unblock, graphiti, fleet]
   owner: igor_beylin
   status: active
-  version: 1.7.0
-  updated: 2026-12-13
+  version: 1.8.0
+  updated: 2026-12-24
 ---
 
 # Issue Remediation
@@ -38,11 +38,10 @@ multiple-choice (**A** first) and resume.
 
 An inspection request must not widen into mutation.
 
-Converge uses the pack whose `SKILL.md` version matches this contract.
-Until `1.7.0` is on `main`, the command names the execution checkout that
-contains this pack. Do not load a `1.3.0`, `1.5.0`, or `1.6.0` copy for this
-contract. A loaded `SKILL.md` whose version is not `1.7.0` is a stale pack
-and the load path refuses it.
+Converge uses the pack whose `SKILL.md` version equals `CONTRACT_VERSION` in
+`scripts/ownership.py`. Any other version is a stale pack and the load path
+refuses it. A pack that is not on `main` yet is used only from the execution
+checkout the command names.
 
 ## Host-native Task admission
 
@@ -56,6 +55,9 @@ and, when a recorded assignment exists, the prompt MUST contain
 
 Default fleet = **all non-archived `Quantum-L9/*` repositories** discovered via `gh`
 (`scripts/fleet_discover.py`). Not `ops/graphiti/group_registry.yaml`.
+Where the organization listing is refused, as in a cloud session, the script
+derives the fleet from issue search: every non-archived repository with an open
+issue. `source` in `fleet.json` names the route; do not hand-build a fleet.
 
 User may narrow to `{owner}/{repo}` or `{owner}/{repo}#{n}`.
 

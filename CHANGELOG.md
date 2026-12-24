@@ -159,6 +159,10 @@ governance MCP image deploys through l9-deploy, to C2 (`.l9/deployment.yaml`).
   and recovery revision: `reports/archive-retirement/retirement-receipt.json`.
 
 ### Fixed
+- `l9-issue-remediation` 1.8.0: CTO registries and nightly trackers are recognised at
+  ingest instead of after a hand-written verification record, so they no longer hold a run
+  open, draw a comment, outrank a defect or block the pull-request handoff. Fleet
+  discovery falls back to issue search where the organization listing is refused.
 - **Manus session start now binds its machine prerequisites (adapter):** the
   installer is the SessionStart path because Manus fires no hook, but it left
   three things the later gates assume to the operator. `session_env.sh`
