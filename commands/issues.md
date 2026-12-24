@@ -55,7 +55,7 @@ Cursor: this command or the skill name; both load the same SSOT pack.
    confirmation bound to the current default-branch tip shows the defect is
    gone. Do not close because a fix is only on an open PR. `status=fixed`
    with qualifying evidence must not stay OPEN. A Converge mutation run with
-   automatable `exists` issues and no close, commit, or landed PR is
+   automatable `exists` issues and no close or landed PR is
    incomplete.
 7. HUMAN/ARCHITECTURE/EXTERNAL leftover → record the blocker, its owner and the
    unblocking action in the run receipt, and go on with every other issue. Never

@@ -1,5 +1,5 @@
 {
-  "generation_id": "5b6cefb7049f9ce1a0e7af06dfbe5c15c84099fd696b8f9bae9b41885b02bc50",
+  "generation_id": "1215d0e901692ab5726445bb965043d54d83949e8c5de88ab6e93a54885353bb",
   "generator": "ops/scripts/build_claude_skill_registry.py",
   "regenerate": "make claude-skill-registry",
   "routing": {
@@ -1407,9 +1407,9 @@
       "invocation": "explicit_only",
       "name": "l9-issue-remediation",
       "path": "skills/l9-issue-remediation",
-      "reason": "/issues and /l9-issue-remediation are remediator Converge on pack 1.9.0 (verify-before-trust, bind verification to tip SHA and observed facts, derive architecture holds and contract holds from evidence, split independent defects into finding units, classify after verification, fetch linked issues, cluster only a shared defect, run converge_run.py, drain all clusters at max autonomy, record human blockers with owner and unblocking action without waiting, land on matching PRs or origin/main, close verified already-fixed issues when named evidence and observed current-code confirmation show the defect is gone, settle issues after their PR merges, hand PRs this run created and verified workflow defects to /l9-pr-remediation while HUMAN/EXTERNAL/CI_PIPELINE leftovers stay reported). /issues diagnose remains hint-routeable auditor. High blast radius, explicit only.",
+      "reason": "/issues and /l9-issue-remediation are remediator Converge on pack 1.9.1 (verify-before-trust, bind verification to tip SHA and observed facts, derive architecture holds and contract holds from evidence, split independent defects into finding units, classify after verification, fetch linked issues, cluster only a shared defect, run converge_run.py, drain all clusters at max autonomy, record human blockers with owner and unblocking action without waiting, land on matching PRs or origin/main, close verified already-fixed issues when named evidence and observed current-code confirmation show the defect is gone, settle issues after their PR merges, hand PRs this run created and verified workflow defects to /l9-pr-remediation while HUMAN/EXTERNAL/CI_PIPELINE leftovers stay reported). /issues diagnose remains hint-routeable auditor. High blast radius, explicit only.",
       "skill_md": "skills/l9-issue-remediation/SKILL.md",
-      "skill_sha256": "7f9aabfa68c3c86ea224272a670800dffd386826ed65a954a507e595ffb8af47",
+      "skill_sha256": "359623d855ee0be6ad310fefceace1e05e0daf7e01a2245b656a17665249cab6",
       "user_invocable": true,
       "when_to_use": ""
     },
@@ -1805,6 +1805,6 @@
     }
   ],
   "source": "skills/AUTONOMY_MANIFEST.yaml",
-  "source_manifest_sha256": "416911f40aeda43399b70fb910e83d5047ae404409bec5d008f69cc7199e49cf",
-  "source_skill_corpus_sha256": "8a595927c99995db0ede6f96b0a448a7c2ab3694eee3cf343abdbeeedbf515ca"
+  "source_manifest_sha256": "0f7186b3b698ae6b4df7c7a1b231a568b26e16b9fc8a1d1bc43cd8de93957a0b",
+  "source_skill_corpus_sha256": "664ec7dab4c1090d2245a13a5f916e08fa419a4cb6e2710f6a0ea7bdcda2a171"
 }

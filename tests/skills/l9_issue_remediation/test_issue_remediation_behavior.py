@@ -1880,6 +1880,7 @@ def test_finding_units_split_independent_defects() -> None:
 
 
 def test_held_actions_are_drained() -> None:
+    blocker = {"name": "no owner", "owner": "founder", "unblock_action": "name one"}
     for action in ("ask_human", "leave_standing", "leave_ci", "leave_contract"):
         result = converge_action.converge_complete(
             [
@@ -1888,6 +1889,7 @@ def test_held_actions_are_drained() -> None:
                     "automatable": True,
                     "verdict": "exists",
                     "next_action": action,
+                    "verification": {"blocker": blocker},
                 }
             ],
             {},

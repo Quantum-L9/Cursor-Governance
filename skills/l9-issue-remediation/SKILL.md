@@ -9,7 +9,7 @@ metadata:
   tags: [l9, issues, github, diagnose, remediation, cross-repo, unblock, graphiti, fleet]
   owner: igor_beylin
   status: active
-  version: 1.9.0
+  version: 1.9.1
   updated: 2026-12-24
 ---
 
@@ -60,7 +60,9 @@ inside a governance clone is refused. Set the variable for a second run in the
 same session.
 
 Do not hand-write an input shape. `--template` writes a valid, empty file, and
-every input is validated on load against `schemas/` with a named error:
+every input is validated on load against `schemas/` with a named error.
+`actions.json` is keyed by receipt row, never by cluster: a pull request counts
+only for the issue, finding or unit it is recorded on:
 
 | File | Written by |
 |------|------------|
@@ -139,17 +141,18 @@ Before claiming Converge done:
    `Fixes`, `Closes`, and `Resolves` stay the landing identity for a new fix
    PR. A nonempty string is not proof. Re-read issue state after close.
    An issue whose fix is on an open pull request is `FIX_PUBLISHED`, not
-   fixed. After the merge run `scripts/post_merge.py --merged-pr {url} --apply`:
-   it confirms the fix at the default-branch tip, then closes each issue the
-   pull request names with a closing keyword, with the evidence, or reports why
-   not. `Refs` never closes an issue, and neither does a keyword in code, an HTML
-   comment or a quoted line. An issue reopened after the merge, or closed as not
-   planned or duplicate, is `LEFT_ALONE` with the reason. A pull request that
-   names no issue is `NAMES_NO_ISSUE`, not a success. A standing tracker, a pull request and a
-   bot-managed issue (`l9-remediation-item/v1` marker, written by its
-   publisher) are never closed by this pack; the publisher closes the last on
-   the next green run. Pass the result to `converge_run.py --post-merge`: only
-   that makes a row `FIXED`.
+   fixed. After the merge run
+   `scripts/post_merge.py --merged-pr {url} --actions actions.json --apply`:
+   it confirms the fix at the default-branch tip, then closes with the evidence
+   each issue that `actions.json` ties to that pull request and that the pull
+   request closes by keyword, or reports why not. The pull request's text is no
+   authority: an issue it names without a record is `NAMED_ONLY` and is not
+   touched. One guard, `refuse_unclosable`, serves both closing scripts. It
+   refuses a standing tracker, a pull request, a bot-managed issue
+   (`l9-remediation-item/v1` marker, written by its publisher, which closes it on
+   the next green run), an issue reopened after the fix landed, and one closed as
+   not planned or duplicate. Pass the result to `converge_run.py --post-merge`:
+   only that makes a row `FIXED`, and what did not close holds the run.
 4. **Root session-reference markdown** (`TODO.md`) — update **only if the file
    already exists** in that repo. Never create it. Update it only in a
    checkout this run already owns. If the file exists and no such checkout is
@@ -263,8 +266,8 @@ No tarballs, run-report schemas, or issue-file bundles.
    closes in that turn. `exists` and codebase-owned opens a worktree,
    applies the smallest fix, verifies locally, commits once, and lands on a
    matching open PR or a new PR against `origin/main`. A Converge mutation
-   run with automatable `exists` issues and no close, commit, or landed PR
-   is `INCOMPLETE_CONVERGE`. An automatable already-fixed issue whose next
+   run with automatable `exists` issues and no close or landed PR
+   is `INCOMPLETE_CONVERGE`; a commit alone is unfinished work. An automatable already-fixed issue whose next
    action is close and that was not closed is also `INCOMPLETE_CONVERGE`.
 5. **Fix** only `exists` items (concurrent when independent).
    [fix-engine.md](references/fix-engine.md) (**Lesson Recall**).
@@ -284,7 +287,10 @@ No tarballs, run-report schemas, or issue-file bundles.
 - Automatable clusters drained (verified, closed, or fixed)
 - Every remaining HUMAN / ARCHITECTURE / EXTERNAL / CI_PIPELINE issue is
   BLOCKED in the run receipt with its blocker, owner and unblocking action
-- Every counted tracker finding has its own row with a disposition; none is `UNVERIFIED`
+- Every counted tracker finding and every unit of a split issue has its own row
+  with a disposition; none is `UNVERIFIED`
+- Every fix is on a pull request recorded for that row. `FIX_COMMITTED`, a commit
+  without one, holds the run
 - Every verified resolved issue is CLOSED on GitHub in the same turn when
   evidence names that issue and current-code confirmation shows the defect
   is gone

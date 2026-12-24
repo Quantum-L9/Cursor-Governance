@@ -16,9 +16,7 @@ HUMANISH = frozenset({"HUMAN", "EXTERNAL", "ARCHITECTURE"})
 
 #: Work that waits on someone else. The run records the blocker and goes on.
 BLOCKED_ACTIONS = frozenset({"ask_human", "leave_ci", "leave_contract"})
-DRAINED = BLOCKED_ACTIONS | {"leave_standing", "await_publisher"}
 HANDOFF = "handoff_pr_remediation"
-UNVERIFIED = frozenset({"report", "classify"})
 
 
 def next_action(record: dict) -> str:
@@ -60,120 +58,39 @@ def next_action(record: dict) -> str:
     return "report"
 
 
-def _incomplete(cluster_id: str, **extra: object) -> dict:
-    return {
-        "complete": False,
-        "status": "INCOMPLETE_CONVERGE",
-        "cluster": cluster_id,
-        "exit_code": 2,
-        **extra,
-    }
-
-
-def _member_needs_patch(member: dict) -> bool:
-    if member.get("next_action") == "patch":
-        return True
-    units = member.get("finding_units")
-    return any(
-        isinstance(unit, dict)
-        and unit.get("next_action") == "patch"
-        and unit.get("automatable") is not False
-        for unit in (units if isinstance(units, list) else [])
-    )
-
-
 def converge_complete(
     clusters: list[dict],
     actions: dict | None = None,
     *,
     intent: str = "converge",
     dry_run: bool = False,
+    issues: list[dict] | None = None,
+    findings: list[dict] | None = None,
+    inventory: dict | None = None,
 ) -> dict:
-    """Mark a mutation run incomplete while any required member outcome is outstanding.
+    """``dispositions.run_status`` over planned clusters; this module decides nothing itself.
 
-    With planned members, every member whose next action is ``close`` must be in
-    the recorded ``closed_issues`` and any patchable member or finding unit needs
-    a recorded commit or landed PR. A cluster-wide ``closed`` stands for a single
-    required closure only, so one closed member never drains its siblings.
+    Without ``issues`` the planned members carry their own fields, and a cluster without
+    members is one row. A caller that passes no ``inventory`` vouches for a whole one.
     """
-    if intent != "converge" or dry_run:
-        return {"complete": True, "status": "REPORT_ALLOWED", "exit_code": 0}
-    recorded = actions or {}
-    # Verification is Converge's first obligation. A member still at report or
-    # classify was never verified (or never classified after verification), so
-    # the run has work left whatever its cluster's automatable flag says.
-    unverified = sorted(
-        str(member.get("id") or "")
-        for cluster in clusters
-        for member in (cluster.get("members") or [])
-        if isinstance(member, dict) and member.get("next_action") in UNVERIFIED
+    from dispositions import issue_rows, run_status
+
+    planned = [
+        {**row, "members": row.get("members") or [{"next_action": "", **row}]} for row in clusters
+    ]
+    members = [member for row in planned for member in row["members"]]
+    return run_status(
+        [*issue_rows(planned, members if issues is None else issues), *(findings or [])],
+        actions or {},
+        {"complete": True} if inventory is None else inventory,
+        preview=intent != "converge" or dry_run,
     )
-    if unverified:
-        first = next(
-            str(cluster.get("id") or "")
-            for cluster in clusters
-            for member in (cluster.get("members") or [])
-            if isinstance(member, dict) and member.get("next_action") in UNVERIFIED
-        )
-        return _incomplete(first, outstanding=unverified, reason="unverified")
-    for cluster in clusters:
-        cluster_id = str(cluster.get("id") or "")
-        done = recorded.get(cluster_id) or {}
-        action = str(cluster.get("next_action") or "")
-        members = [m for m in (cluster.get("members") or []) if isinstance(m, dict)]
-        # Member obligations bind whatever the cluster flag says: a cluster held
-        # by one HUMAN member can still carry a verified CODEBASE patch or close.
-        if members:
-            required = sorted(
-                str(m.get("id") or "") for m in members if m.get("next_action") == "close"
-            )
-            closed = {str(item) for item in (done.get("closed_issues") or [])}
-            if not closed and done.get("closed") and len(required) == 1:
-                closed = set(required)
-            outstanding = [issue for issue in required if issue not in closed]
-            if outstanding:
-                return _incomplete(cluster_id, outstanding=outstanding)
-            handed = {str(item) for item in (done.get("handed_off") or [])}
-            waiting = sorted(
-                str(m.get("id") or "") for m in members if m.get("next_action") == HANDOFF
-            )
-            if set(waiting) - handed:
-                return _incomplete(
-                    cluster_id,
-                    outstanding=sorted(set(waiting) - handed),
-                    reason="handoff_not_accepted",
-                )
-            if any(_member_needs_patch(m) for m in members) and not (
-                done.get("commit") or done.get("landed_pr")
-            ):
-                return _incomplete(cluster_id, outstanding=["patch"])
-            if (
-                cluster.get("automatable")
-                and action not in DRAINED | {HANDOFF}
-                and str(cluster.get("verdict") or "") == "exists"
-                and not required
-                and not (closed or done.get("commit") or done.get("landed_pr"))
-            ):
-                return _incomplete(cluster_id)
-            continue
-        if not cluster.get("automatable"):
-            continue
-        if action in DRAINED:
-            continue
-        if action == "close" and not done.get("closed"):
-            return _incomplete(cluster_id)
-        verdict = str(cluster.get("verdict") or "")
-        if verdict != "exists":
-            continue
-        if not (done.get("closed") or done.get("commit") or done.get("landed_pr")):
-            return _incomplete(cluster_id)
-    return {"complete": True, "status": "COMPLETE", "exit_code": 0}
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--record", help="JSON object for next_action")
-    parser.add_argument("--clusters", help="JSON list or {clusters: [...]} for completeness")
+    parser.add_argument("--clusters", help="plan written by converge_run.py; prints its status")
     parser.add_argument("--actions", default="", help="JSON object of recorded cluster actions")
     parser.add_argument("--intent", choices=["converge", "diagnose"], default="converge")
     parser.add_argument("--dry-run", action="store_true")
@@ -185,7 +102,8 @@ def main() -> int:
     if not args.clusters:
         raise SystemExit("BLOCKED: provide --record or --clusters")
     loaded = json.loads(Path(args.clusters).read_text(encoding="utf-8"))
-    clusters = loaded.get("clusters") if isinstance(loaded, dict) else loaded
+    plan = loaded if isinstance(loaded, dict) else {"clusters": loaded}
+    clusters = plan.get("clusters")
     if not isinstance(clusters, list):
         raise SystemExit("BLOCKED: clusters payload must be a list")
     actions = {}
@@ -196,6 +114,9 @@ def main() -> int:
         actions if isinstance(actions, dict) else {},
         intent=args.intent,
         dry_run=args.dry_run,
+        issues=plan.get("issues"),
+        findings=plan.get("findings"),
+        inventory=plan,
     )
     print(json.dumps(result))
     return int(result.get("exit_code") or 0)

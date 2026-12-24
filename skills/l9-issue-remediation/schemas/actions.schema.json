@@ -1,15 +1,19 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "l9.issue-remediation.actions/v1",
-  "title": "What this run did, keyed by cluster id or tracker finding id",
+  "title": "What this run did, keyed by receipt row: an issue, a counted finding, or a unit of a split issue",
   "type": "object",
+  "propertyNames": { "pattern": "^[^#]+#[0-9]+(/.+)?$" },
   "additionalProperties": {
     "type": "object",
     "additionalProperties": false,
     "properties": {
       "commit": { "type": "string", "pattern": "^([0-9a-f]{7,40})?$" },
-      "landed_pr": { "type": "string" },
-      "closed_issues": { "type": "array", "items": { "type": "string", "minLength": 1 } }
+      "landed_pr": {
+        "type": "string",
+        "pattern": "^((https://github.com/)?[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(/pull/|#)[1-9][0-9]*)?$"
+      },
+      "closed": { "type": "boolean" }
     }
   }
 }

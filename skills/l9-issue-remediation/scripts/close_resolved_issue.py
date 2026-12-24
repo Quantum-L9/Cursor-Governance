@@ -25,7 +25,7 @@ if str(_HERE) not in sys.path:
 
 import post_issue_comment as comment  # noqa: E402
 from ownership import bot_managed_item, is_standing_surface  # noqa: E402
-from pack_io import gh_api, refuse  # noqa: E402
+from pack_io import gh_api, gh_pages, refuse  # noqa: E402
 
 HUMANISH = frozenset({"HUMAN", "EXTERNAL"})
 ALLOWED_HUMAN_REASONS = frozenset(
@@ -162,7 +162,6 @@ def observe_merged_pr(merged_pr: str, issue_id: str) -> dict:
     return {
         "merged": merged,
         "text": text,
-        "parts": parts,
         "names": evidence_names_issue(text, issue_id, observed_repo=repo),
         "addresses": evidence_addresses_issue(text, issue_id, observed_repo=repo),
         "repo": repo,
@@ -212,7 +211,9 @@ def observe_default_branch_commit(commit: str, issue_id: str) -> dict:
     status = str((comparison or {}).get("status") or "") if isinstance(comparison, dict) else ""
     on_default = status in {"ahead", "identical"}
     text = message
+    committer = (commit_payload.get("commit") or {}).get("committer") or {}
     return {
+        "committed_at": str(committer.get("date") or ""),
         "on_default_branch": on_default,
         "sha": resolved,
         "text": text,
@@ -559,17 +560,35 @@ def _reread_issue(owner: str, repo: str, number: int) -> dict:
     return payload if isinstance(payload, dict) else {}
 
 
-def refuse_unclosable(issue_id: str, live: dict) -> None:
-    """Raise when the live record is one this pack never closes, whatever names it."""
-    if not live.get("state"):
+def refuse_unclosable(issue_id: str, live: dict, fixed_at: str = "") -> None:
+    """Raise when the live record is one this pack never closes, whatever names it.
+
+    The only place that refuses for what an issue is; both closing scripts call it.
+    ``fixed_at`` is when the fix landed. An issue reopened after that, or with either
+    time unknown, says the fix did not hold, and stays as its reader left it.
+    """
+    state = str(live.get("state") or "").lower()
+    why = str(live.get("state_reason") or "").lower()
+    if not state:
         raise refuse("ISSUE_UNREADABLE", issue_id)
     if live.get("pull_request"):
         raise refuse("NOT_AN_ISSUE", f"{issue_id} is a pull request")
     if is_standing_surface(live):
         raise refuse("STANDING_TRACKER", f"{issue_id} tracks other work and stays open")
+    repo, _, number = issue_id.rpartition("#")
     creator = str((live.get("user") or {}).get("login") or "")
-    if bot_managed_item(str(live.get("body") or ""), creator, _issue_repo(issue_id)):
+    if bot_managed_item(str(live.get("body") or ""), creator, repo):
         raise refuse("BOT_MANAGED", f"the publisher of {issue_id} closes it")
+    if state == "closed" and why in {"not_planned", "duplicate"}:
+        raise refuse(f"CLOSED_AS_{why.upper()}", f"{issue_id} was closed for another reason")
+    if state == "open" and why == "reopened":
+        times = [
+            str(event.get("created_at") or "")
+            for event in gh_pages(f"repos/{repo}/issues/{number}/events")
+            if event.get("event") == "reopened"
+        ]
+        if not (times and all(times) and fixed_at > max(times)):
+            raise refuse("REOPENED_AFTER_MERGE", f"{issue_id} was reopened after the fix landed")
 
 
 def close_comment(fields: dict[str, str], *, evidence: str, cycle: int, reason: str) -> str:
@@ -593,10 +612,10 @@ def close_comment(fields: dict[str, str], *, evidence: str, cycle: int, reason: 
 """
 
 
-def close_with_evidence(owner: str, repo: str, number: int, body: str) -> dict:
+def close_with_evidence(owner: str, repo: str, number: int, body: str, fixed_at: str = "") -> dict:
     """Post the evidence, close the issue if it is still open, and read the state back."""
     live = _reread_issue(owner, repo, number)
-    refuse_unclosable(f"{owner}/{repo}#{number}", live)
+    refuse_unclosable(f"{owner}/{repo}#{number}", live, fixed_at)
     state = str(live["state"]).upper()
     posted = comment.post_once(owner, repo, number, body)
     if state == "CLOSED":
@@ -651,6 +670,7 @@ def main() -> int:
     default_branch_state: bool | None = None
     addresses_state: bool | None = True if args.addresses_issue else None
     observed_repo: str | None = None
+    fixed_at = ""
     if merged_pr:
         observed = observe_merged_pr(merged_pr, issue_id)
         if not observed["merged"]:
@@ -658,6 +678,7 @@ def main() -> int:
         merged_pr = f"{merged_pr}\n{observed['text']}"
         merged_state = True
         addresses_state = bool(observed["addresses"])
+        fixed_at = observed["merged_at"]
         observed_repo = str(observed["repo"])
     if commit_ref:
         observed_commit = observe_default_branch_commit(commit_ref, issue_id)
@@ -666,6 +687,7 @@ def main() -> int:
         commit_ref = str(observed_commit["text"])
         default_branch_state = True
         addresses_state = bool(observed_commit["addresses"])
+        fixed_at = fixed_at or observed_commit["committed_at"]
     observed_tip = None
     if (args.reason or "already-fixed") == "already-fixed" and (merged_pr or commit_ref):
         observed_tip = observe_default_branch_tip(issue_id)
@@ -708,7 +730,7 @@ def main() -> int:
             observed_tip,
         )
     resolved_reason = validate_close(**kwargs)
-    refuse_unclosable(issue_id, _reread_issue(owner, repo, number))
+    refuse_unclosable(issue_id, _reread_issue(owner, repo, number), fixed_at)
 
     body = close_comment(
         {
@@ -741,7 +763,7 @@ def main() -> int:
         print(json.dumps(payload))
         return 0
 
-    print(json.dumps({**payload, **close_with_evidence(owner, repo, number, body)}))
+    print(json.dumps({**payload, **close_with_evidence(owner, repo, number, body, fixed_at)}))
     return 0
 
 

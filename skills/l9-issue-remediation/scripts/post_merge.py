@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""After a merge: confirm the fix at the default-branch tip and settle each issue.
+"""After a merge: confirm the fix at the default-branch tip and settle the run's issues.
 
-``FIX_PUBLISHED`` ends here. Only an issue the merged pull request names with a closing
-keyword is a candidate; ``Refs`` never closes anything, and neither does a keyword in
-code, an HTML comment or a quote. The fix is confirmed when the merge commit is on the
-default branch and every file the pull request changed still has its merged content at the
-tip. A file changed since the merge proves nothing either way, so that issue needs a
-``--confirmation`` record read from the code. A pull request that names no issue is
-``NAMES_NO_ISSUE`` with exit 2, never an empty success.
+``FIX_PUBLISHED`` ends here. The run's own record, ``--actions``, says which issues a merged
+pull request fixes. Its text can only narrow that set: a recorded issue closes when the pull
+request also names it with a closing keyword, and an issue it names without a record is
+``NAMED_ONLY``. The fix is confirmed when the merge commit is on the default branch and every
+file the pull request changed still has its merged content at the tip. A file changed since
+the merge proves nothing either way, so that issue needs a ``--confirmation`` record read
+from the code.
 
 Without ``--apply`` nothing is written. Each issue ends as one state:
 
@@ -17,10 +17,12 @@ Without ``--apply`` nothing is written. Each issue ends as one state:
 - ``AWAITING_PUBLISHER_CLOSE``: bot-managed; its publisher closes it
 - ``LEFT_ALONE``: closed as not planned or duplicate, or reopened after the merge;
   neither commented on nor closed, whatever a confirmation says
-- ``LEFT_OPEN``: only referenced, so not read and not touched
-- ``NOT_CLOSED``: with the reason; a standing tracker or a pull request always ends here
+- ``NAMED_ONLY``: the run has no record of it, so it is not read and not touched
+- ``NOT_CLOSED``: with the reason
 
-``converge_run.py --post-merge`` reads the result; it is the only way to a FIXED row.
+A pull request the run did not record exits 2 as ``NOTHING_RECORDED``, or as
+``NAMES_NO_ISSUE`` when it names none either. ``converge_run.py --post-merge`` reads the
+result; it is the only way to a FIXED row.
 """
 
 from __future__ import annotations
@@ -40,7 +42,9 @@ from cluster_rank import stable_cluster_id  # noqa: E402
 from pack_io import (  # noqa: E402
     gh_api,
     gh_pages,
+    load_valid,
     output_path,
+    pr_ref,
     read_json,
     refuse,
     require_valid,
@@ -51,32 +55,18 @@ _NAMES_ISSUE = re.compile(
     r"(?i)\b(fix(?:e[sd])?|close[sd]?|resolve[sd]?|refs):?[ \t]+"
     r"(?:https://github\.com/([\w.-]+/[\w.-]+)/issues/|([\w.-]+/[\w.-]+)?#)(\d+)"
 )
-# What GitHub does not act on: a code fence, an HTML comment, a code span, a quoted line.
-# One alternation, so whichever opens first swallows the others up to its own end.
-_NOT_PROSE = re.compile(
-    r"^ {0,3}(`{3,}|~{3,})[^`\n]*(?:\n(?!^ {0,3}\1[`~]*[ \t]*$)[^\n]*)*(?:\n[^\n]*)?"
-    r"|<!--.*?(?:-->|\Z)"
-    r"|(?<!`)(`+)(?!`)(?:(?!\n[ \t]*\n).)+?(?<!`)\2(?!`)"
-    r"|^ {0,3}>[^\n]*",
-    re.MULTILINE | re.DOTALL,
-)
+
 
 RESULT_SCHEMA = "l9.issue-remediation.post-merge/v1"
 
 
-def named_issues(parts: list[str], repo: str) -> tuple[list[str], list[str]]:
-    """Issues the pull request closes, and those it only references, as ``owner/repo#n``.
-
-    ``parts`` are its title, body and commit messages, each read on its own. The title
-    counts because it becomes the message of the merge commit.
-    """
-    closing: dict[str, None] = {}
-    referenced: dict[str, None] = {}
-    for part in parts:
-        for keyword, url, slug, number in _NAMES_ISSUE.findall(_NOT_PROSE.sub("|", part)):
-            group = referenced if keyword.lower() == "refs" else closing
-            group[f"{url or slug or repo}#{number}"] = None
-    return list(closing), [issue_id for issue_id in referenced if issue_id not in closing]
+def named_issues(text: str, repo: str) -> dict[str, bool]:
+    """Every issue the pull request names, and whether with a closing keyword."""
+    named: dict[str, bool] = {}
+    for keyword, url, slug, number in _NAMES_ISSUE.findall(text):
+        issue_id = f"{url or slug or repo}#{number}".lower()
+        named[issue_id] = named.get(issue_id, False) or keyword.lower() != "refs"
+    return named
 
 
 def _blobs(repo: str, sha: str) -> dict[str, str]:
@@ -119,35 +109,23 @@ def confirm_at_tip(repo: str, number: str, merge_sha: str, tip: str) -> dict:
     }
 
 
-def reopened_after(repo: str, number: str, merged_at: str) -> bool:
-    """Whether the issue was last reopened after the merge; unknown counts as after."""
-    times = [
-        str(event.get("created_at") or "")
-        for event in gh_pages(f"repos/{repo}/issues/{number}/events")
-        if event.get("event") == "reopened"
-    ]
-    return not all(times) or max(times, default="~") > merged_at
+#: What a refusal of the closing guard means here; any other one is NOT_CLOSED.
+_REFUSED_AS = {
+    "BOT_MANAGED": "AWAITING_PUBLISHER_CLOSE",
+    "REOPENED_AFTER_MERGE": "LEFT_ALONE",
+    "CLOSED_AS_NOT_PLANNED": "LEFT_ALONE",
+    "CLOSED_AS_DUPLICATE": "LEFT_ALONE",
+}
 
 
 def settle(issue_id: str, pr: dict, given: dict, *, apply: bool) -> dict:
-    """Settle one named issue. Raises SystemExit with the reason it stays as it is."""
+    """Settle one recorded issue. Raises SystemExit with the reason it stays as it is."""
     repo, _, number = issue_id.rpartition("#")
     owner, _, name = repo.partition("/")
     live = close._reread_issue(owner, name, int(number))
-    try:
-        close.refuse_unclosable(issue_id, live)
-    except SystemExit as exc:
-        if "BLOCKED: BOT_MANAGED:" in str(exc):
-            return {"issue": issue_id, "state": "AWAITING_PUBLISHER_CLOSE"}
-        raise
-    why = str(live.get("state_reason") or "")
-    left = ""
-    if str(live["state"]).lower() == "closed" and why in {"not_planned", "duplicate"}:
-        left = f"CLOSED_AS_{why.upper()}"
-    elif why == "reopened" and reopened_after(repo, number, pr["merged_at"]):
-        left = "REOPENED_AFTER_MERGE"
-    if left:
-        return {"issue": issue_id, "state": "LEFT_ALONE", "reason": left}
+    close.refuse_unclosable(issue_id, live, pr["merged_at"])
+    if not pr["named"].get(issue_id.lower()):
+        raise refuse("NOT_NAMED", "the pull request has no closing keyword for it")
     text = close.observe_issue_text(owner, name, int(number))
     if repo.lower() != pr["repo"].lower() and not given:
         raise refuse("FOREIGN_ISSUE", "needs its own --confirmation from its repository")
@@ -193,7 +171,7 @@ def settle(issue_id: str, pr: dict, given: dict, *, apply: bool) -> dict:
         cycle=1,
         reason=reason,
     )
-    done = close.close_with_evidence(owner, name, int(number), body)
+    done = close.close_with_evidence(owner, name, int(number), body, pr["merged_at"])
     return {
         **row,
         "state": "CLOSED_AT_MERGE" if done.get("idempotent") else "CLOSED",
@@ -201,32 +179,45 @@ def settle(issue_id: str, pr: dict, given: dict, *, apply: bool) -> dict:
     }
 
 
-def settle_all(pr_url: str, confirmations: dict, *, apply: bool) -> dict:
-    match = close._PR_URL.search(pr_url or "")
-    if not match:
-        raise refuse("INVALID_PR", "--merged-pr must be a pull request URL")
-    repo, number = match.groups()
-    seen = close.observe_merged_pr(pr_url, f"{repo}#0")
+def settle_all(pr_url: str, record: dict, confirmations: dict, *, apply: bool) -> dict:
+    repo, number = pr_ref(pr_url)
+    url = f"https://github.com/{repo}/pull/{number}"
+    seen = close.observe_merged_pr(url, f"{repo}#0")
     if not seen["merged"]:
         raise refuse("NOT_MERGED", f"{repo}#{number}; its issues stay FIX_PUBLISHED")
     pr = {
         "repo": repo,
         "number": number,
-        "url": f"https://github.com/{repo}/pull/{number}",
+        "url": url,
         "text": seen["text"],
+        "named": named_issues(seen["text"], repo),
         "merge_commit_sha": seen["merge_commit_sha"],
         "merged_at": seen["merged_at"],
     }
-    closing, referenced = named_issues(seen["parts"], repo)
-    rows = [{"issue": issue_id, "state": "LEFT_OPEN"} for issue_id in referenced]
-    for issue_id in closing:
+    mine = [
+        row_id
+        for row_id, done in record.items()
+        if done.get("landed_pr") and pr_ref(done["landed_pr"].lower()) == (repo.lower(), number)
+    ]
+    rows = []
+    # A finding or a unit is not an issue: its row stays FIX_PUBLISHED until re-verified.
+    for issue_id in (row_id for row_id in mine if re.fullmatch(r"[^#]+#[0-9]+", row_id)):
         try:
             rows.append(settle(issue_id, pr, confirmations.get(issue_id) or {}, apply=apply))
         except SystemExit as exc:
-            rows.append({"issue": issue_id, "state": "NOT_CLOSED", "reason": str(exc)})
+            code = str(exc).removeprefix("BLOCKED: ").partition(":")[0]
+            state = _REFUSED_AS.get(code, "NOT_CLOSED")
+            reason = str(exc) if state == "NOT_CLOSED" else code
+            rows.append({"issue": issue_id, "state": state, "reason": reason})
+    recorded = {row_id.lower() for row_id in mine}
+    rows += [
+        {"issue": issue_id, "state": "NAMED_ONLY"}
+        for issue_id in pr["named"]
+        if issue_id not in recorded
+    ]
     return {
         "schema": RESULT_SCHEMA,
-        "outcome": "SETTLED" if rows else "NAMES_NO_ISSUE",
+        "outcome": "SETTLED" if mine else ("NOTHING_RECORDED" if rows else "NAMES_NO_ISSUE"),
         "merged_pr": pr["url"],
         "merge_commit": pr["merge_commit_sha"],
         "issues": rows,
@@ -236,6 +227,9 @@ def settle_all(pr_url: str, confirmations: dict, *, apply: bool) -> dict:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--merged-pr", required=True, help="pull request URL")
+    parser.add_argument(
+        "--actions", required=True, help="the run's record; matches schemas/actions.schema.json"
+    )
     parser.add_argument(
         "--confirmation",
         default="",
@@ -247,13 +241,14 @@ def main() -> int:
     given = read_json(Path(args.confirmation), "confirmation") if args.confirmation else {}
     if not isinstance(given, dict):
         raise refuse("INVALID_CONFIRMATION", "expected an object keyed by issue id")
+    record = load_valid(Path(args.actions), "actions")
     result = require_valid(
-        settle_all(args.merged_pr, given, apply=args.apply), "post-merge", "result"
+        settle_all(args.merged_pr, record, given, apply=args.apply), "post-merge", "result"
     )
     dest = write_json(output_path(args.output, "post-merge.json"), result)
     print(json.dumps({**result, "output": str(dest)}))
     unsettled = any(row["state"] == "NOT_CLOSED" for row in result["issues"])
-    return 2 if unsettled or result["outcome"] == "NAMES_NO_ISSUE" else 0
+    return 2 if unsettled or result["outcome"] != "SETTLED" else 0
 
 
 if __name__ == "__main__":

@@ -103,7 +103,7 @@ _CONTRACT_HOLD = re.compile(
     re.IGNORECASE,
 )
 _COUNTED_SKIP = re.compile(r"^(lint/|biome)", re.IGNORECASE)
-CONTRACT_VERSION = "1.9.0"
+CONTRACT_VERSION = "1.9.1"
 _FINDING = re.compile(r"`([^`]+)`[^\n]*\bin\s+`([^`]+)`")
 _ALERT = re.compile(r"\[#(\d+)\]|#(\d+)")
 _VULNERABILITY = re.compile(r"^- `([^`=\s]+==[^`\s]+)` \[([^\]\s]+)\]\(")

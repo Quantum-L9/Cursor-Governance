@@ -20,8 +20,8 @@ PR green/merge is owned by `l9-pr-remediation` and may start for the PRs
 this issue run created. A mutation Converge checks completeness unless
 `--dry-run` is explicit or the intent is diagnose. `ask_human`,
 `leave_standing`, `leave_ci`, and `leave_contract` count as drained. An
-automatable patch with no close, commit, or landed PR is
-`INCOMPLETE_CONVERGE`. An issue that names independent defects splits into
+automatable patch with no close or landed PR is `INCOMPLETE_CONVERGE`; a commit
+that is on no pull request is unfinished. An issue that names independent defects splits into
 finding units. The parent stays open until every unit is resolved, held, or
 left as a contract hold. HUMAN, EXTERNAL, and CI_PIPELINE leftovers stay
 open and reported. See [handoff-to-pr-remediation.md](handoff-to-pr-remediation.md).
@@ -42,11 +42,11 @@ open and reported. See [handoff-to-pr-remediation.md](handoff-to-pr-remediation.
 | PRs this run created and only leftovers remain (intent=converge) | **Chain** `/l9-pr-remediation` for those PRs; report leftovers |
 | complete inventory and `open_issues == 0` | **Chain** `/l9-pr-remediation` |
 | automatable clusters remain | Next cluster / next cycle |
-| automatable `exists` issues with no close, commit, or landed PR | `INCOMPLETE_CONVERGE`; do not finish as a report |
+| automatable `exists` issues with no close or landed PR, committed or not | `INCOMPLETE_CONVERGE`; do not finish as a report |
 | automatable already-fixed issue whose next action is close and that was not closed | `INCOMPLETE_CONVERGE`; do not finish as a report |
 | only HUMAN / ARCHITECTURE / EXTERNAL / CI_PIPELINE remain | Each is BLOCKED in the receipt with its blocker, owner and unblocking action ([human-blocker-mcq.md](human-blocker-mcq.md)). The run is finished; it does not wait. |
 | a verified workflow defect (`handoff_pr_remediation`) | Hand it off and pass the receipt back; `handoff_not_accepted` until `l9-pr-remediation` answers ACCEPTED |
-| a pull request of this run merged | `post_merge.py --merged-pr {url} --apply` |
+| a pull request of this run merged | `post_merge.py --merged-pr {url} --actions actions.json --apply`, then `converge_run.py --post-merge` |
 | a resolved verdict without its evidence flags | `UNVERIFIED`: finish the verification record; `INCOMPLETE_CONVERGE` |
 | partial or errored inventory | `INCOMPLETE_CONVERGE` (`inventory_incomplete`); do not chain; do not report CLEAN |
 | a tracker states more findings than it lists readably | `INCOMPLETE_CONVERGE` (`findings_unread`); read them where the tracker points |
