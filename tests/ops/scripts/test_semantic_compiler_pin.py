@@ -114,8 +114,11 @@ def test_disagreeing_bundle_locks_have_no_consumer_pin(env: dict[str, Path]) -> 
 
 
 def test_no_bundle_lock_has_no_consumer_pin(env: dict[str, Path]) -> None:
-    with pytest.raises(scp.PinError, match="no bundle lock"):
+    with pytest.raises(scp.PinError, match="no bundle lock") as refused:
         scp.consumer_pin(env["repo"])
+    # The refusal names every place a lock is looked for.
+    for glob in (scp.BUNDLE_GLOB, *scp.BINDING_BUNDLE_GLOBS):
+        assert glob in str(refused.value)
 
 
 def _binding_locks(repo: Path, binding: str, revision: str, *, domain_revision: str) -> None:

@@ -361,7 +361,7 @@ admission records, the V2 lock (`limitations`) and
 `skills/l9-strategic-plan/references/strategic-value-admitted-binding.md` each state that. The
 founder decides by merging or not.
 
-**If Foundation relays FAIL,** make V1 current again with two edits and nothing else:
+**If Foundation relays FAIL,** making V1 current again takes three things:
 
 - [`skills/l9-strategic-plan/scripts/verify_sv_binding.py`](../../../../skills/l9-strategic-plan/scripts/verify_sv_binding.py):
   the one switch `CURRENT_GENERATION = "v2"` becomes `"v1"`. Every `law_status`, the default
@@ -370,6 +370,15 @@ founder decides by merging or not.
   "Admitted Strategic Value consumer binding": the sentence beginning "The current SV context is
   `Quantum-L9/.github` v3.55.0 (ADR-046)" goes back to naming the v3.32.0 pair as the retained
   verifier's binding.
+- The tests that pin the current generation, in
+  [`skills/l9-strategic-plan/scripts/test_sv_binding.py`](../../../../skills/l9-strategic-plan/scripts/test_sv_binding.py).
+  Find them by running that file after the flip: every failure is one. Flipping only the
+  constant fails 50 of its 72 tests: all of `CurrentGenerationTests` (its fixture builds a V2
+  lock, request and bundle), `GenerationSwitchTests` (it asserts the constant reads `"v2"`),
+  two `CommandLineTests` cases and one `HistoricalGenerationTests` case. `BindingTests`, the V1
+  replay cases, keep passing. `GenerationSwitchTests` already runs the verifier with the constant
+  flipped and holds that the default profile pair, lock, request schema, verdict token,
+  `law_status` and `--historical` choices follow it.
 
 The `@2` bundle, binding and lock can stay in place unread: the binding is a per-task conditional
 input and no mode selects it.

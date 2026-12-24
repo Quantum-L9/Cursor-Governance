@@ -85,9 +85,9 @@ admission:
         tree 4ab86c409d815ff912b5c2d5ceb8bea290281dd2; Quantum-L9/.github#345, merged by #349 as
         88f6f96c). Downstream rung (DOWNSTREAM_USABLE, Foundation's check_admission_closure.py
         --require downstream) for this subject: not on record at .github a30754a; UNKNOWN.
-        bound for skills/l9-strategic-plan as its numerical Strategic Value context, loaded per
-        stated task requirement through planner mode (governance/planner-mode/MODE.yaml),
-        campaign STRATEGIC-PLANNER-ACTIVATION-01.
+        This record is bound for skills/l9-strategic-plan as its numerical Strategic Value
+        context, loaded per stated task requirement through planner mode
+        (governance/planner-mode/MODE.yaml), campaign STRATEGIC-PLANNER-ACTIVATION-01.
     - candidate_ref: l9.compose/strategic-planner-value@2
       candidate_digest: sha256:03720697e9cb728f6bd6c4eacd6d21b69da3c334d1c91f2437a6a4a134d70d23
       decision: admit
@@ -100,9 +100,9 @@ admission:
         tree 4ab86c409d815ff912b5c2d5ceb8bea290281dd2; Quantum-L9/.github#345, merged by #349 as
         88f6f96c). Downstream rung (DOWNSTREAM_USABLE, Foundation's check_admission_closure.py
         --require downstream) for this subject: not on record at .github a30754a; UNKNOWN.
-        bound for skills/l9-strategic-plan as its numerical Strategic Value context, loaded per
-        stated task requirement through planner mode (governance/planner-mode/MODE.yaml),
-        campaign STRATEGIC-PLANNER-ACTIVATION-01.
+        This record is bound for skills/l9-strategic-plan as its numerical Strategic Value
+        context, loaded per stated task requirement through planner mode
+        (governance/planner-mode/MODE.yaml), campaign STRATEGIC-PLANNER-ACTIVATION-01.
 load_condition:
   # Conditional, never mode-required: planner mode's selection does not name this projection,
   # so the mode being ACTIVE loads nothing here. It loads one task at a time, when that task

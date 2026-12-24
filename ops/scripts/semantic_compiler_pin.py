@@ -82,7 +82,8 @@ def consumer_pin(repo: Path = REPO_ROOT) -> dict[str, str]:
             lock.parent.relative_to(repo / BUNDLES_ROOT).as_posix()
         )
     if not seen:
-        raise PinError(f"no bundle lock under {repo} ({BUNDLE_GLOB})")
+        globs = ", ".join((BUNDLE_GLOB, *BINDING_BUNDLE_GLOBS))
+        raise PinError(f"no bundle lock under {repo} ({globs})")
     if len(seen) > 1:
         detail = "; ".join(f"{r[:12]} {v}: {', '.join(b)}" for (r, v), b in sorted(seen.items()))
         raise PinError(f"bundle locks disagree on the compiler pin ({detail})")
