@@ -294,10 +294,13 @@ SELF_ISSUE_REASON = (
 INSTRUCTION_RECORD_TRIPWIRE_REASON = (
     "The operator-instruction record is written only by the host's prompt hook, on a prompt "
     f"the operator typed (ADR-0064): an agent tool call may not run {RECORDER_SCRIPT} (other "
-    f"than `show`) or its host prompt adapters, may not write or move {INSTRUCTION_FILE_NAME}, "
-    "and may not write a host session transcript. This holds in every merge-authority mode. "
-    "A Strategic Plan admission needs the operator's own typed line; report that it is "
-    "missing instead of recording it."
+    "than `show`), its host prompt adapters, or inline interpreter code that names the "
+    f"recorder; and may not name {INSTRUCTION_FILE_NAME} or a host session transcript in a "
+    "file-tool write or in any shell command other than a plain read "
+    f"({', '.join(sorted(_READ_ONLY_HEADS - {'['}))}) with no redirection. A copy, a checksum "
+    "or an interpreter read of them is refused too: the check cannot tell them from a write. "
+    "This holds in every merge-authority mode. A Strategic Plan admission needs the "
+    "operator's own typed line; report that it is missing instead of recording it."
 )
 
 AUTO_MERGE_DENY_REASON = (
@@ -1490,10 +1493,18 @@ def instruction_record_tripwire(
 ) -> str | None:
     """The deny reason for an agent tool call that would manufacture operator evidence.
 
-    Switch-independent (ADR-0064, D-3): the recorder and its host adapters, a write or move
-    of the instruction store, and a write to a host session transcript. Reading any of them,
-    and the recorder's ``show``, stay allowed. It changes no merge decision: it runs after
-    merge authority has decided, and it does not name the grant file.
+    Switch-independent (ADR-0064, D-3): the recorder and its host adapters, and any command
+    that names the instruction store or a host session transcript and is not a plain read. A
+    plain read is a segment whose command is one of ``_READ_ONLY_HEADS`` and has no
+    redirection, so ``cat``, ``jq`` and ``grep`` stay allowed while ``cp``, ``sha256sum`` and
+    an interpreter are refused even when they would only read. The recorder's ``show`` stays
+    allowed. It changes no merge decision: it runs after merge authority has decided, and it
+    does not name the grant file.
+
+    Under the shipped ``disabled`` switch this is the only check that answers for these
+    commands. ``tests/ops/autonomy/test_instruction_record_tripwire.py``
+    (``DISABLED_VERDICT_CHANGES``) lists every command of the merge suites' corpus whose
+    verdict it changed there; no verdict changed under ``strict``.
     """
     if tool_name in FILE_TOOL_NAMES:
         _, live = _session_binding(event)

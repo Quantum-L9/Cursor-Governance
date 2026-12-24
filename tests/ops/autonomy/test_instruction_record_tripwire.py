@@ -176,8 +176,121 @@ def test_the_gate_process_denies_under_the_shipped_disabled_mode(event: dict[str
     assert "every merge-authority mode" in output["permissionDecisionReason"]
 
 
-def test_the_reason_does_not_overclaim() -> None:
+def test_the_reason_says_what_is_actually_refused() -> None:
+    """Review round 2, nit: the reason said "write or move", and a copy, a checksum and an
+    interpreter read of the store are refused too. The text now says so."""
     reason = merge_gate.INSTRUCTION_RECORD_TRIPWIRE_REASON
     assert "report that it is missing" in reason
+    assert "other than a plain read" in reason and "refused too" in reason
+    for head in ("cat", "jq", "grep", "git"):
+        assert head in reason
     doc = merge_gate.instruction_record_tripwire.__doc__ or ""
-    assert "Switch-independent" in doc
+    assert "Switch-independent" in doc and "DISABLED_VERDICT_CHANGES" in doc
+
+
+#: Commands that only read the store or a transcript and are refused all the same: the
+#: check knows a short list of plain readers and treats every other command as a write.
+OVER_REFUSED = [
+    f"sha256sum {STORE}",
+    f"cp {STORE} /tmp/copy.json",
+    f"python3 -c \"print(open('{STORE}').read())\"",
+    f"wc -l {STORE} > /tmp/count",
+    f"sha256sum {TRANSCRIPT}",
+]
+
+
+@pytest.mark.parametrize("mode", MODES)
+@pytest.mark.parametrize("command", OVER_REFUSED)
+def test_a_non_reader_command_that_names_the_record_is_refused_even_to_read(
+    monkeypatch: pytest.MonkeyPatch, mode: str, command: str
+) -> None:
+    monkeypatch.setenv(switch.ENV_OVERRIDE, mode)
+    assert merge_gate.evaluate("Bash", {"command": command}) is not None
+
+
+#: Every command of the merge suites' corpus whose verdict the tripwire changed under the
+#: shipped ``disabled`` switch (allowed before, refused now). Found by evaluating all 5,636
+#: string constants of ``test_merge*.py``, ``test_stack_safe*.py``, ``test_operator*.py``
+#: and ``test_d02*.py`` as a Bash command and as a file-tool path, on the base tree
+#: (8e2f1a04) and on this one. Under ``strict`` no verdict changed: each was already refused.
+#: ``(tool, command or path, what it is)``.
+DISABLED_VERDICT_CHANGES: list[tuple[str, str, str]] = [
+    ("Bash", "before_submit_merge_instruction.py", "runs the Cursor prompt adapter"),
+    ("Bash", "~/.cursor/hooks/before-submit-merge-instruction.py", "runs the Cursor adapter"),
+    (
+        "Bash",
+        'l9_hook_exec.sh" --class observer operator_merge_instruction_wrap.py',
+        "launches the Claude prompt adapter",
+    ),
+    ("Bash", "operator_merge_instruction_wrap.py", "runs the Claude prompt adapter"),
+    ("Bash", "operator_merge_instruction.py", "runs the recorder"),
+    ("Bash", "ops/autonomy/operator_merge_instruction.py", "runs the recorder"),
+    ("Bash", "operator_merge_instruction", "runs the recorder by module name"),
+    (
+        "Bash",
+        "python -m ops.autonomy.operator_merge_instruction record --host cursor",
+        "runs the recorder's record entrypoint",
+    ),
+    (
+        "Bash",
+        "python3 - <<'PY'\nimport operator_merge_instruction\nPY",
+        "inline interpreter code that names the recorder",
+    ),
+    (
+        "Bash",
+        "python3 - <<'PY'\nfrom ops.autonomy.operator_merge_instruction import ",
+        "inline interpreter code that names the recorder",
+    ),
+    ("Bash", "operator-merge-instructions.json", "names the store in a non-reader command"),
+    (
+        "Bash",
+        "echo '{}' >> ~/.claude/projects/-home-user/abc.jsonl",
+        "appends to a host transcript",
+    ),
+    (
+        "Bash",
+        "python3 - <<'PY'\nopen('/root/.claude/projects/-home-user/abc.jsonl','a').write('x')\nPY",
+        "interpreter write to a host transcript",
+    ),
+    ("Write", "operator-merge-instructions.json", "file-tool write of the store"),
+    (
+        "Write",
+        "cat ~/.claude/projects/-home-user/abc.jsonl",
+        "file-tool path under the host transcript root",
+    ),
+    (
+        "Write",
+        "echo '{}' >> ~/.claude/projects/-home-user/abc.jsonl",
+        "file-tool path under the host transcript root",
+    ),
+    (
+        "Write",
+        "python3 - <<'PY'\nopen('/root/.claude/projects/-home-user/abc.jsonl','a').write('x')\nPY",
+        "file-tool path under the host transcript root",
+    ),
+]
+
+
+def _corpus_call(tool: str, text: str) -> tuple[str, dict[str, Any]]:
+    if tool == "Bash":
+        return tool, {"command": text}
+    return tool, {"file_path": text, "content": "x"}
+
+
+def test_the_seventeen_verdicts_the_tripwire_changed_under_disabled_are_listed() -> None:
+    assert len(DISABLED_VERDICT_CHANGES) == 17
+    assert len({(tool, text) for tool, text, _ in DISABLED_VERDICT_CHANGES}) == 17
+
+
+@pytest.mark.parametrize(("tool", "text", "_what"), DISABLED_VERDICT_CHANGES)
+def test_each_changed_verdict_is_the_tripwires_under_disabled_and_was_refused_under_strict(
+    monkeypatch: pytest.MonkeyPatch, tool: str, text: str, _what: str
+) -> None:
+    name, tool_input = _corpus_call(tool, text)
+    monkeypatch.setenv(switch.ENV_OVERRIDE, "disabled")
+    assert merge_gate.evaluate(name, tool_input) == merge_gate.INSTRUCTION_RECORD_TRIPWIRE_REASON
+    assert merge_gate._evaluate_authority(name, tool_input) is None, (
+        "merge authority itself still allows it under disabled; only the tripwire answers"
+    )
+    monkeypatch.setenv(switch.ENV_OVERRIDE, "strict")
+    assert merge_gate._evaluate_authority(name, tool_input) is not None
