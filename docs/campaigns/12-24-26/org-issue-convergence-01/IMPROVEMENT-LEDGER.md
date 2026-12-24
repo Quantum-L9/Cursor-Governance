@@ -41,6 +41,17 @@ The 51 trackers are 29 CTO lane registries and 22 nightly findings trackers.
   refused with HTTP 403. It now falls back to issue search and stays fail-closed when the
   search is partial, malformed or over GitHub's 1,000-result cap.
 
+### Found by auditing the first version of this change
+
+CI and 153 skill tests passed on that version (`15b0c5d3`). Probing it by hand found two
+defects, both repaired before merge:
+
+- An ordinary defect titled `Nightly findings ...`, or quoting the tracker's marker, was
+  treated as a tracker, so the run reported `COMPLETE` without anyone verifying it. The
+  scripts now match the exact title, or a body that begins with the marker.
+- The search fallback accepted a response without a total, and repositories it could not
+  read or that belong to another owner, as a complete fleet. It now refuses them.
+
 ### Observed, not repaired here
 
 - **OIC-3.** `validate_skill_pack.py` reports an unfinished marker for Python variables

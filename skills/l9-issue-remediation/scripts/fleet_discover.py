@@ -24,6 +24,9 @@ from pathlib import Path
 _GH_OWNER_RE = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})")
 PAGE_GUARD = 50
 SEARCH_PAGE = 100
+_SEARCH_REPO_RE = re.compile(
+    r"https://api\.github\.com/repos/([A-Za-z0-9-]+)/([A-Za-z0-9._-]*[A-Za-z0-9_-])"
+)
 #: GitHub search never returns more than this many results for one query.
 SEARCH_CAP = 1000
 
@@ -99,6 +102,15 @@ def discover(org: str, limit: int) -> tuple[list[dict], bool, list[str]]:
     return out, complete, errors
 
 
+def _search_repository(item: object, org: str) -> str | None:
+    """``owner/name`` of one search result, or None when it is not a repository of org."""
+    url = str(item.get("repository_url") or "") if isinstance(item, dict) else ""
+    match = _SEARCH_REPO_RE.fullmatch(url)
+    if match is None or match.group(1).lower() != org.lower():
+        return None
+    return f"{match.group(1)}/{match.group(2)}"
+
+
 def discover_by_issue_search(org: str) -> tuple[list[dict], bool, list[str]]:
     """Return the non-archived repositories that have an open issue."""
     query = f"org:{org} is:issue state:open archived:false"
@@ -120,17 +132,19 @@ def discover_by_issue_search(org: str) -> tuple[list[dict], bool, list[str]]:
             ]
         )
         items = payload.get("items") if isinstance(payload, dict) else None
-        if not isinstance(items, list):
+        count = payload.get("total_count") if isinstance(payload, dict) else None
+        if not isinstance(items, list) or not isinstance(count, int):
             return [], False, ["BLOCKED: unexpected issue search payload"]
-        total = int(payload.get("total_count") or 0) if page == 1 else total
+        total = count if page == 1 else total
         if payload.get("incomplete_results"):
             return [], False, ["BLOCKED: GitHub reported incomplete issue search results"]
         seen += len(items)
         for item in items:
-            name = str(item.get("repository_url") or "").split("/repos/", 1)[-1]
-            if "/" in name:
-                stamp = str(item.get("updated_at") or "")
-                updated[name] = max(stamp, updated.get(name, ""))
+            name = _search_repository(item, org)
+            if name is None:
+                return [], False, ["BLOCKED: issue search returned an unusable repository"]
+            stamp = str(item.get("updated_at") or "")
+            updated[name] = max(stamp, updated.get(name, ""))
         if len(items) < SEARCH_PAGE:
             break
     repos = [

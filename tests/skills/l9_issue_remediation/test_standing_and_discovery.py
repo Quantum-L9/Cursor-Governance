@@ -77,6 +77,22 @@ def test_ingest_does_not_mark_an_ordinary_issue_standing() -> None:
     assert not issue.get("standing")
 
 
+@pytest.mark.parametrize(
+    ("title", "body"),
+    [
+        ("Nightly findings job crashes on main", "The dispatch job raises KeyError."),
+        ("Tracker counts are stale", "The marker `<!-- l9-nightly-findings -->` is doubled."),
+        ("L9 CTO lane registry drops a lane", "register() loses the second lane."),
+    ],
+    ids=["title-prefix", "quoted-marker", "registry-prefix"],
+)
+def test_a_defect_about_a_tracker_is_never_skipped(title: str, body: str) -> None:
+    issues = _ingest({**DEFECT, "title": title, "body": body})
+    assert not issues[0].get("standing")
+    plan = converge_run.run_converge(issues, {})
+    assert plan["completeness"]["outstanding"] == [f"{REPO_NAME}#129"]
+
+
 def test_unverified_trackers_do_not_make_the_run_incomplete() -> None:
     plan = converge_run.run_converge(_ingest(REGISTRY, NIGHTLY), {})
     assert plan["completeness"]["complete"] is True
@@ -191,8 +207,25 @@ def test_discovery_falls_back_to_issue_search(monkeypatch: pytest.MonkeyPatch) -
         _page(["acme/a"], 1, incomplete=True),
         _page(["acme/a"] * 100, 1001),
         ["not", "a", "search", "payload"],
+        {"items": _page(["acme/a"], 1)["items"]},
+        {**_page(["acme/a"], 1), "total_count": "many"},
+        {**_page([], 1), "items": [None]},
+        {**_page([], 1), "items": [{"updated_at": "x"}]},
+        _page(["other/x"], 1),
+        _page(["../../etc"], 1),
     ],
-    ids=["short", "github-incomplete", "over-search-cap", "malformed"],
+    ids=[
+        "short",
+        "github-incomplete",
+        "over-search-cap",
+        "malformed",
+        "no-total",
+        "bad-total",
+        "bad-item",
+        "no-repository",
+        "foreign-owner",
+        "traversal",
+    ],
 )
 def test_a_partial_search_is_never_a_complete_fleet(
     monkeypatch: pytest.MonkeyPatch, page: object
