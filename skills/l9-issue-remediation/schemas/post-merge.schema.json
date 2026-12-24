@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "l9.issue-remediation.post-merge/v1",
+  "title": "What post_merge.py did with each issue a merged pull request names",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "merged_pr", "merge_commit", "issues"],
+  "properties": {
+    "schema": { "const": "l9.issue-remediation.post-merge/v1" },
+    "merged_pr": { "type": "string", "pattern": "^https://github.com/[^/]+/[^/]+/pull/[0-9]+$" },
+    "merge_commit": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
+    "issues": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["issue", "state"],
+        "properties": {
+          "issue": { "type": "string", "pattern": "^[^#]+#[0-9]+$" },
+          "state": {
+            "enum": [
+              "CLOSED",
+              "CLOSED_AT_MERGE",
+              "WOULD_CLOSE",
+              "AWAITING_PUBLISHER_CLOSE",
+              "LEFT_OPEN",
+              "NOT_CLOSED"
+            ]
+          },
+          "reason": { "type": "string" },
+          "tip": { "type": "string" },
+          "observed": { "type": "object" },
+          "comment": { "type": "object" }
+        }
+      }
+    }
+  }
+}

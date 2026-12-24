@@ -93,9 +93,12 @@ def test_a_defect_about_a_tracker_is_never_skipped(title: str, body: str) -> Non
     assert plan["completeness"]["outstanding"] == [f"{REPO_NAME}#129"]
 
 
-def test_unverified_trackers_do_not_make_the_run_incomplete() -> None:
+def test_a_tracker_owes_nothing_but_its_counted_findings_do() -> None:
+    assert converge_run.run_converge(_ingest(REGISTRY), {})["completeness"]["complete"] is True
     plan = converge_run.run_converge(_ingest(REGISTRY, NIGHTLY), {})
-    assert plan["completeness"]["complete"] is True
+    # CTO ruling [OIC-S5]: a counted finding nobody verified holds the run.
+    assert plan["completeness"]["complete"] is False
+    assert plan["completeness"]["outstanding"] == [f"{REPO_NAME}#110/11"]
     for member in _members(plan).values():
         assert member["next_action"] == "leave_standing"
         assert member["comment"] is False

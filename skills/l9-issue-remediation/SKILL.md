@@ -72,7 +72,9 @@ Record friction when it happens, not at the end:
 `converge_run.py --friction "{step}|{what}|{did}|{evidence}"`. The run receipt
 (`converge-actions.receipt.json`) carries one disposition per issue and per
 counted tracker finding, the blockers, unreadable links, the memory result and
-the collected friction.
+the collected friction. `UNVERIFIED` is a recorded state, not a finished one: a
+counted finding nobody verified keeps the run `INCOMPLETE_CONVERGE`, as an
+unverified issue does.
 
 ## Fleet law
 
@@ -134,9 +136,12 @@ Before claiming Converge done:
    An issue whose fix is on an open pull request is `FIX_PUBLISHED`, not
    fixed. After the merge run `scripts/post_merge.py --merged-pr {url} --apply`:
    it confirms the fix at the default-branch tip, then closes each issue the
-   pull request names with the evidence, or reports why not. A bot-managed
-   issue (`l9-remediation-item/v1` marker) is never closed by hand; its
-   publisher closes it on the next green run.
+   pull request names with a closing keyword, with the evidence, or reports why
+   not. `Refs` never closes an issue. A standing tracker, a pull request and a
+   bot-managed issue (`l9-remediation-item/v1` marker, written by its
+   publisher) are never closed by this pack; the publisher closes the last on
+   the next green run. Pass the result to `converge_run.py --post-merge`: only
+   that makes a row `FIXED`.
 4. **Root session-reference markdown** (`TODO.md`) — update **only if the file
    already exists** in that repo. Never create it. Update it only in a
    checkout this run already owns. If the file exists and no such checkout is
@@ -271,7 +276,7 @@ No tarballs, run-report schemas, or issue-file bundles.
 - Automatable clusters drained (verified, closed, or fixed)
 - Every remaining HUMAN / ARCHITECTURE / EXTERNAL / CI_PIPELINE issue is
   BLOCKED in the run receipt with its blocker, owner and unblocking action
-- Every counted tracker finding has its own row: a disposition or `UNVERIFIED`
+- Every counted tracker finding has its own row with a disposition; none is `UNVERIFIED`
 - Every verified resolved issue is CLOSED on GitHub in the same turn when
   evidence names that issue and current-code confirmation shows the defect
   is gone
@@ -316,6 +321,7 @@ No tarballs, run-report schemas, or issue-file bundles.
 - [schemas/corrective-prs.schema.json](schemas/corrective-prs.schema.json)
 - [schemas/pr-handoff.schema.json](schemas/pr-handoff.schema.json)
 - [schemas/pr-handoff-receipt.schema.json](schemas/pr-handoff-receipt.schema.json)
+- [schemas/post-merge.schema.json](schemas/post-merge.schema.json)
 - [schemas/run-receipt.schema.json](schemas/run-receipt.schema.json)
 - [scripts/post_issue_comment.py](scripts/post_issue_comment.py)
 - [scripts/close_resolved_issue.py](scripts/close_resolved_issue.py)

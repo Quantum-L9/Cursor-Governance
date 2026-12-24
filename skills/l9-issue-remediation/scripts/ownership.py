@@ -36,11 +36,14 @@ _REGISTRY_TITLE = "L9 CTO lane registry"
 _NIGHTLY_TITLE = "Nightly findings (Core central scan)"
 _NIGHTLY_MARKER = "<!-- l9-nightly-findings -->"
 # Written by l9-ci-core tools/remediation_items.py, which closes the issue itself on the
-# next green run. The marker is a line of its own; a quoted or fenced copy is prose.
+# next green run. It recognises an item by marker and creator, and writes the marker as the
+# last line of the body. The first identity publishes everywhere, the second in l9-deploy.
+_ITEM_PUBLISHER = "l9-nightly-dispatch[bot]"
+_ITEM_PUBLISHER_OF = {"quantum-l9/l9-deploy": "github-actions[bot]"}
 _BOT_MARKER = re.compile(
     r"^<!-- l9-remediation-item/v1 kind=(run|security) key=([0-9a-f]{64}) -->[ \t]*$"
 )
-_FENCE = re.compile(r"^ {0,3}(```|~~~)")
+_FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
 _PIPELINE_PATH = re.compile(r"(?<![\w./-])(\.github/(?:workflows|actions)/[\w./-]*\w)")
 
 _CI_PHRASES = (
@@ -161,15 +164,32 @@ def is_standing_surface(issue: dict) -> bool:
     return is_nightly_tracker(issue)
 
 
-def bot_managed_item(text: str) -> dict | None:
-    """``{kind, key}`` of the publisher's marker in an issue body, or None."""
-    fence = ""
-    for line in (text or "").splitlines():
-        opened = _FENCE.match(line)
-        if opened:
-            fence = "" if fence == opened.group(1) else (fence or opened.group(1))
-            continue
-        match = None if fence else _BOT_MARKER.match(line)
+def _unfenced_lines(text: str) -> list[str]:
+    """Lines outside code fences. A fence ends at the same character, at least as long."""
+    lines, fence = [], ""
+    for line in text.splitlines():
+        mark = _FENCE.match(line)
+        if not fence and mark:
+            fence = mark.group(1)
+        elif not fence:
+            lines.append(line)
+        elif mark and mark.group(1).startswith(fence) and not mark.group(2).strip():
+            fence = ""
+    return lines
+
+
+def bot_managed_item(body: str, creator: str, repo: str) -> dict | None:
+    """``{kind, key}`` of a remediation item, from its body and its creator, or None.
+
+    The last line counts even inside a fence: the publisher cuts a long body short, which
+    can leave a fence open above the marker it always writes last.
+    """
+    if creator not in {_ITEM_PUBLISHER, _ITEM_PUBLISHER_OF.get(repo.lower())}:
+        return None
+    text = body or ""
+    last = [line for line in text.splitlines() if line.strip()][-1:]
+    for line in [*last, *_unfenced_lines(text)]:
+        match = _BOT_MARKER.match(line)
         if match:
             return {"kind": match.group(1), "key": match.group(2)}
     return None

@@ -30,12 +30,15 @@ body that begins with `<!-- l9-nightly-findings -->`. A defect that only
 mentions a tracker is not one. The scripts mark them at ingest from
 the row itself; do not write a verification record for one. A nightly tracker
 stays standing. Each finding it counts gets its own row in the run receipt and
-is verified and routed like an issue; until then it reads `UNVERIFIED`.
+is verified and routed like an issue; until then it reads `UNVERIFIED` and
+keeps the run incomplete.
 Advisory findings are not counted. The runner does not
 close the tracker and does not open new GitHub issues.
 
 An issue whose body has the line
-`<!-- l9-remediation-item/v1 kind=run|security key={sha256} -->` is bot-managed.
+`<!-- l9-remediation-item/v1 kind=run|security key={sha256} -->` and whose creator
+is its publisher (`l9-nightly-dispatch[bot]`, or `github-actions[bot]` in
+l9-deploy) is bot-managed. Only the body counts, never a comment.
 Fix its cause when that is CODEBASE. Its pull request carries `Refs`, not
 `Fixes`, and nobody closes it by hand.
 

@@ -1,5 +1,5 @@
 {
-  "generation_id": "c39114ca49ed719bf9757a8dd01ff7b871654d4df2de99be1af6c3281e8139de",
+  "generation_id": "0b5ba97299e46f3ce0e28e8dbc3f6701660e148bd9aeca1b93c71c2c3521ff2e",
   "generator": "ops/scripts/build_claude_skill_registry.py",
   "regenerate": "make claude-skill-registry",
   "routing": {
@@ -1409,7 +1409,7 @@
       "path": "skills/l9-issue-remediation",
       "reason": "/issues and /l9-issue-remediation are remediator Converge on pack 1.9.0 (verify-before-trust, bind verification to tip SHA and observed facts, derive architecture holds and contract holds from evidence, split independent defects into finding units, classify after verification, fetch linked issues, cluster only a shared defect, run converge_run.py, drain all clusters at max autonomy, record human blockers with owner and unblocking action without waiting, land on matching PRs or origin/main, close verified already-fixed issues when named evidence and observed current-code confirmation show the defect is gone, settle issues after their PR merges, hand PRs this run created and verified workflow defects to /l9-pr-remediation while HUMAN/EXTERNAL/CI_PIPELINE leftovers stay reported). /issues diagnose remains hint-routeable auditor. High blast radius, explicit only.",
       "skill_md": "skills/l9-issue-remediation/SKILL.md",
-      "skill_sha256": "19235beaed3581188f43a086ae551f463d0ddd87f966dcbea5f28593f05c7625",
+      "skill_sha256": "a23374aa284d3f1a063d1aa4640912877eb8b8d71dde3d009ddf9f3bb7757524",
       "user_invocable": true,
       "when_to_use": ""
     },
@@ -1806,5 +1806,5 @@
   ],
   "source": "skills/AUTONOMY_MANIFEST.yaml",
   "source_manifest_sha256": "416911f40aeda43399b70fb910e83d5047ae404409bec5d008f69cc7199e49cf",
-  "source_skill_corpus_sha256": "88931b2044958c96e839bb8d641404ca20ff0c3bebfbfe176800d6cd6c4b5bbe"
+  "source_skill_corpus_sha256": "a3405a79ce8a917dd7c92d1e8c6c537be087924b7b28d805cf21c2bc205d866c"
 }

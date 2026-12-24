@@ -2160,6 +2160,7 @@ def test_meta_injector_qualification_is_read_only(tmp_path: Path) -> None:
     # Pack 1.9.0 adds one row per counted finding and the handoff work orders.
     assert set(payload) - set(golden) == {"findings", "pr_handoff_items"}
     assert [row["finding"] for row in payload["findings"]] == findings
+    assert payload["pr_handoff_items"] == []
 
 
 def test_meta_injector_converge_without_patch_is_incomplete() -> None:

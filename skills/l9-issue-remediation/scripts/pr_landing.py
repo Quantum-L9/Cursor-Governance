@@ -256,8 +256,10 @@ def main() -> int:
         repo, number = args.issue.rsplit("#", 1)
         open_prs = open_pull_requests(repo)
         issue = gh_api(f"repos/{repo}/issues/{number}")
-        body = str(issue.get("body") or "") if isinstance(issue, dict) else ""
-        bot_managed = bot_managed or bot_managed_item(body) is not None
+        issue = issue if isinstance(issue, dict) else {}
+        creator = str((issue.get("user") or {}).get("login") or "")
+        item = bot_managed_item(str(issue.get("body") or ""), creator, repo)
+        bot_managed = bot_managed or item is not None
     depends_on = None
     if args.depends_on_json:
         depends_on = parse_json(args.depends_on_json, "--depends-on-json")

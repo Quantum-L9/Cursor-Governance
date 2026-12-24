@@ -60,12 +60,12 @@ Cursor: this command or the skill name; both load the same SSOT pack.
 7. HUMAN/ARCHITECTURE/EXTERNAL leftover → record the blocker, its owner and the
    unblocking action in the run receipt, and go on with every other issue. Never
    prompt or wait. HUMAN/EXTERNAL/CI_PIPELINE leftovers stay open and reported.
-8. Invoke `/l9-pr-remediation` for PRs this run created:
+8. Hand the PRs this run created and any workflow defect to
+   `/l9-pr-remediation`: run the gate, then the `next` command it prints:
 
 ```bash
 python3 skills/l9-issue-remediation/scripts/open_issues_gate.py \
-  --intent converge --issues issues.json --created-prs {n} \
-  --corrective-prs corrective-prs.json
+  --intent converge --issues converge-actions.json --pr {url}
 ```
 
 Do not wait for every HUMAN/EXTERNAL/CI_PIPELINE issue to close. Report those

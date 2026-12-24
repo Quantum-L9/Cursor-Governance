@@ -29,6 +29,7 @@ HEAD = "c" * 40
 KEY = "ab" * 32
 MARKER = f"<!-- l9-remediation-item/v1 kind=run key={KEY} -->"
 WORKFLOW = ".github/workflows/feedback.yml"
+PUBLISHER = "l9-nightly-dispatch[bot]"
 
 FAKE_GH = """#!{python}
 import json, os, sys
@@ -113,6 +114,7 @@ class Run:
     def ok(self, script: str | Path, *args: str, code: int = 0) -> dict:
         done = self(script, *args)
         assert done.returncode == code, done.stdout + done.stderr
+        assert done.stdout.strip(), f"no answer: {done.stderr}"
         answer: dict = json.loads(done.stdout.strip().splitlines()[-1])
         return answer
 
@@ -124,19 +126,24 @@ class Run:
         loaded: dict = json.loads((self.dir / name).read_text(encoding="utf-8"))
         return loaded
 
-    def ingest(self, *issues: dict, code: int = 0) -> dict:
-        self.routes({f"repos/{APP}/issues": list(issues), **self.comments(*issues)})
-        return self.ok("issue_ingest.py", "--repo", APP, "--output", "issues.json", code=code)
+    def ingest(self, *issues: dict, code: int = 0, repo: str = APP) -> dict:
+        self.routes({f"repos/{repo}/issues": list(issues), **self.comments(*issues, repo=repo)})
+        return self.ok("issue_ingest.py", "--repo", repo, "--output", "issues.json", code=code)
 
     @staticmethod
-    def comments(*issues: dict) -> dict[str, Any]:
-        return {f"repos/{APP}/issues/{row['number']}/comments": [] for row in issues}
+    def comments(*issues: dict, repo: str = APP) -> dict[str, Any]:
+        return {f"repos/{repo}/issues/{row['number']}/comments": [] for row in issues}
 
     def converge(self, records: dict, *args: str, code: int = 0) -> dict:
         given = self.write("verification.json", records)
         argv = ["--issues", "issues.json", "--verification", given, "--output", "plan.json"]
         self.ok("converge_run.py", *argv, *args, code=code)
+        assert (self.dir / "plan.receipt.json").exists(), "no disposition is recorded per issue"
         return self.read("plan.receipt.json")
+
+    def offers(self, script: str, option: str) -> bool:
+        """True when the script documents the option, so a test can say it is missing."""
+        return option in self(script, "--help").stdout
 
 
 @pytest.fixture
@@ -144,8 +151,21 @@ def run(tmp_path: Path) -> Run:
     return Run(tmp_path)
 
 
-def _issue(number: int, title: str = "Defect", body: str = "`src/a.py` fails") -> dict:
-    return {"number": number, "title": title, "body": body, "labels": [], "state": "open"}
+def _issue(
+    number: int, title: str = "Defect", body: str = "`src/a.py` fails", by: str = "someone"
+) -> dict:
+    return {
+        "number": number,
+        "title": title,
+        "body": body,
+        "labels": [],
+        "state": "open",
+        "user": {"login": by},
+    }
+
+
+def _registry(number: int = 84) -> dict:
+    return {**_issue(number, "L9 CTO lane registry"), "labels": [{"name": "l9-cto-registry"}]}
 
 
 def _tracker(number: int = 110) -> dict:
@@ -172,6 +192,11 @@ def _record(path: str = "src/a.py", verdict: str = "exists", **extra: object) ->
     }
 
 
+def _resolved(path: str = "src/a.py") -> dict:
+    evidence = {"qualifying_evidence": True, "current_code_confirmed": True}
+    return _record(path, "already-fixed", **evidence)
+
+
 def _by_id(rows: list[dict]) -> dict[str, dict]:
     return {row["id"]: row for row in rows}
 
@@ -181,15 +206,16 @@ def _by_id(rows: list[dict]) -> dict[str, dict]:
 
 def test_finding_01_a_workflow_mention_is_never_drained_unverified(run: Run) -> None:
     """Shaped like l9-semantic-compiler-engine#242: it only names a workflow."""
-    run.ingest(_issue(242, "CI run failure", f"- Workflow: `{WORKFLOW}`\n\n{MARKER}\n"))
+    run.ingest(_issue(242, "CI run failure", f"- Workflow: `{WORKFLOW}`\n\n{MARKER}\n", PUBLISHER))
     receipt = run.converge({}, code=2)
     assert receipt["status"] == "INCOMPLETE_CONVERGE"
     assert receipt["dispositions"][0]["disposition"] == "UNVERIFIED"
 
 
 def test_finding_01_a_source_cause_behind_a_ci_failure_is_patched(run: Run) -> None:
-    run.ingest(_issue(242, "CI run failure", f"- Workflow: `{WORKFLOW}`\n\n{MARKER}\n"))
-    run.converge({f"{APP}#242": _record("src/rules.py")}, code=2)
+    run.ingest(_issue(242, "CI run failure", f"- Workflow: `{WORKFLOW}`\n\n{MARKER}\n", PUBLISHER))
+    run.write("verification.json", {f"{APP}#242": _record("src/rules.py")})
+    run.ok("converge_run.py", *PLAN, code=2)
     member = run.read("plan.json")["clusters"][0]["members"][0]
     assert (member["ownership"], member["next_action"]) == ("CODEBASE", "patch")
 
@@ -199,7 +225,7 @@ def _handoff(run: Run, **live: object) -> tuple[dict, dict]:
     run.ingest(_tracker())
     records = {
         f"{APP}#110/11": _record(WORKFLOW),
-        f"{APP}#110/118": _record("src/rules.py", "already-fixed", qualifying_evidence=True),
+        f"{APP}#110/118": _resolved("src/rules.py"),
     }
     receipt = run.converge(records, code=2)
     assert _by_id(receipt["findings"])[f"{APP}#110/11"]["disposition"] == "HANDOFF_OWED"
@@ -223,7 +249,7 @@ def test_finding_01_a_workflow_defect_is_handed_off_and_accepted(run: Run) -> No
     order = item["work_order"]
     assert order["edit_paths"] == [WORKFLOW]
     assert order["pull_request_carries"] == f"Refs {APP}#110"
-    assert order["publish"].endswith("make pr")
+    assert order.get("publish").endswith("make pr")
     receipt = run.converge(records, "--handoff-receipt", answer["receipt"])
     assert receipt["status"] == "COMPLETE"
     assert _by_id(receipt["findings"])[f"{APP}#110/11"]["disposition"] == "HANDED_OFF"
@@ -237,7 +263,7 @@ def test_finding_01_an_ordinary_workflow_issue_also_waits_for_acceptance(run: Ru
     assert receipt["dispositions"][0]["disposition"] == "HANDOFF_OWED"
     assert run.read("plan.json")["completeness"]["reason"] == "handoff_not_accepted"
     (item,) = run.read("plan.json")["pr_handoff_items"]
-    assert item["issue_reference"] == f"Fixes {APP}#5"
+    assert item.get("issue_reference") == f"Fixes {APP}#5"
     answer = {"id": f"{APP}#5", "state": "ACCEPTED", "revision": TIP, "reason": "ok", "next": ""}
     given = {
         "schema": "l9.pr-remediation.issue-handoff-receipt/v1",
@@ -289,24 +315,42 @@ def test_finding_01_an_acceptance_of_another_revision_does_not_count(run: Run) -
 
 
 def test_finding_02_each_counted_finding_has_a_row(run: Run) -> None:
+    """UNVERIFIED is recorded, and it holds the run as an unverified issue does."""
     run.ingest(_tracker())
-    receipt = run.converge({})
+    receipt = run.converge({}, code=2)
     (tracker,) = receipt["dispositions"]
     assert tracker["disposition"] == "STANDING_TRACKER"
     rows = _by_id(receipt["findings"])
     assert set(rows) == {f"{APP}#110/118", f"{APP}#110/11"}, "advisory findings are not counted"
     assert {row["disposition"] for row in rows.values()} == {"UNVERIFIED"}
     assert rows[f"{APP}#110/118"]["rule"] == "py/bad-tag-filter"
+    completeness = run.read("plan.json")["completeness"]
+    assert receipt["status"] == completeness["status"] == "INCOMPLETE_CONVERGE"
+    assert completeness["reason"] == "unverified"
+    assert set(completeness["outstanding"]) == set(rows)
 
 
 def test_finding_02_a_verified_source_finding_is_owed_a_fix(run: Run) -> None:
     run.ingest(_tracker())
-    records = {f"{APP}#110/118": _record("src/rules.py")}
+    finding = f"{APP}#110/118"
+    records = {finding: _record("src/rules.py"), f"{APP}#110/11": _resolved(WORKFLOW)}
     receipt = run.converge(records, code=2)
-    assert _by_id(receipt["findings"])[f"{APP}#110/118"]["disposition"] == "FIX_OWED"
-    landed = run.write("actions.json", {f"{APP}#110/118": {"landed_pr": f"{APP}#7"}})
+    assert _by_id(receipt["findings"])[finding]["disposition"] == "FIX_OWED"
+    landed = run.write("actions.json", {finding: {"landed_pr": f"{APP}#7"}})
     receipt = run.converge(records, "--actions", landed)
-    assert _by_id(receipt["findings"])[f"{APP}#110/118"]["disposition"] == "FIX_PUBLISHED"
+    assert _by_id(receipt["findings"])[finding]["disposition"] == "FIX_PUBLISHED"
+
+
+def test_finding_02_only_full_evidence_satisfies_a_resolved_finding(run: Run) -> None:
+    run.ingest(_tracker())
+    first, second = f"{APP}#110/118", f"{APP}#110/11"
+    weak = _record("src/rules.py", "already-fixed", qualifying_evidence=True)
+    receipt = run.converge({first: weak, second: _resolved(WORKFLOW)}, code=2)
+    rows = _by_id(receipt["findings"])
+    assert rows[first]["disposition"] == "UNVERIFIED"
+    assert rows[second]["disposition"] == "ALREADY_SATISFIED"
+    receipt = run.converge({first: _resolved("src/rules.py"), second: _resolved(WORKFLOW)})
+    assert receipt["status"] == "COMPLETE"
 
 
 # --- 3: a human blocker is recorded, never waited on ----------------------------
@@ -346,58 +390,134 @@ def test_finding_03_a_label_alone_blocks_nothing(run: Run) -> None:
 
 
 def test_finding_03_the_skill_never_tells_a_run_to_wait() -> None:
-    texts = [PACK / "SKILL.md", *(PACK / "references").glob("*.md")]
+    command = REPO / "commands" / "issues.md"
+    texts = [PACK / "SKILL.md", command, *(PACK / "references").glob("*.md")]
     for path in texts:
         text = " ".join(path.read_text(encoding="utf-8").split()).lower()
         for phrase in ("resume after the letter", "then resume", "resume after the answer"):
             assert phrase not in text, (path.name, phrase)
+    assert "--issues converge-actions.json --pr {url}" in command.read_text(encoding="utf-8")
 
 
 # --- 4: bot-managed issues ------------------------------------------------------
 
 
 @pytest.mark.parametrize(
-    ("body", "managed"),
+    ("body", "by", "managed"),
     [
-        (f"text\n\n{MARKER}\n", True),
-        (f"{MARKER}\r\ntext", True),
-        (MARKER.replace("kind=run", "kind=security"), True),
-        (f"The marker `{MARKER}` is doubled.", False),
-        (f"> {MARKER}", False),
-        (f"```\n{MARKER}\n```", False),
-        (MARKER.replace(KEY, KEY[:-1]), False),
-        (MARKER.replace("kind=run", "kind=other"), False),
+        (f"text\n\n{MARKER}\n", PUBLISHER, True),
+        (f"{MARKER}\r\ntext", PUBLISHER, True),
+        (MARKER.replace("kind=run", "kind=security"), PUBLISHER, True),
+        (f"```\nlog\n\n(truncated)\n\n{MARKER}\n", PUBLISHER, True),
+        (f"text\n\n{MARKER}\n", "someone", False),
+        (f"text\n\n{MARKER}\n", "github-actions[bot]", False),
+        (f"The marker `{MARKER}` is doubled.", PUBLISHER, False),
+        (f"> {MARKER}", PUBLISHER, False),
+        (f"```\n{MARKER}\n```", PUBLISHER, False),
+        (f"````\n```\n{MARKER}\n```\n````\ntext", PUBLISHER, False),
+        (f"````\n```\ntext\n{MARKER}\n````\ntext", PUBLISHER, False),
+        (MARKER.replace(KEY, KEY[:-1]), PUBLISHER, False),
+        (MARKER.replace("kind=run", "kind=other"), PUBLISHER, False),
     ],
-    ids=["last-line", "crlf", "security", "inline", "quoted", "fenced", "short-key", "kind"],
+    ids=[
+        "last-line",
+        "crlf",
+        "security",
+        "cut-inside-a-fence",
+        "a-person",
+        "another-bot",
+        "inline",
+        "quoted",
+        "fenced",
+        "nested-fence",
+        "shorter-fence-does-not-close",
+        "short-key",
+        "kind",
+    ],
 )
-def test_finding_04_the_marker_is_recognised_at_ingest(run: Run, body: str, managed: bool) -> None:
-    run.ingest(_issue(9, body=body))
+def test_finding_04_the_marker_is_recognised_at_ingest(
+    run: Run, body: str, by: str, managed: bool
+) -> None:
+    run.ingest(_issue(9, body=body, by=by))
     assert bool(run.read("issues.json")["issues"][0].get("bot_managed")) is managed
 
 
-def test_finding_04_a_bot_managed_issue_is_never_closed_by_hand(run: Run) -> None:
-    issue = _issue(9, body=f"`src/a.py`\n\n{MARKER}")
-    run.ingest(issue)
-    fixed = _record(verdict="already-fixed", qualifying_evidence=True, current_code_confirmed=True)
-    receipt = run.converge({f"{APP}#9": fixed})
+@pytest.mark.parametrize(
+    ("repo", "managed"), [("Quantum-L9/l9-deploy", True), ("Quantum-L9/l9-ci-core", False)]
+)
+def test_finding_04_the_second_publisher_counts_only_in_its_repository(
+    run: Run, repo: str, managed: bool
+) -> None:
+    run.ingest(_issue(9, body=MARKER, by="github-actions[bot]"), repo=repo)
+    assert bool(run.read("issues.json")["issues"][0].get("bot_managed")) is managed
+
+
+def test_finding_04_a_bot_managed_issue_awaits_its_publisher(run: Run) -> None:
+    run.ingest(_issue(9, body=f"`src/a.py`\n\n{MARKER}", by=PUBLISHER))
+    receipt = run.converge({f"{APP}#9": _resolved()})
     assert receipt["dispositions"][0]["disposition"] == "AWAITING_PUBLISHER_CLOSE"
-    run.routes(_merged_routes(9, issue))
-    done = run(
+
+
+def _protected() -> list[Any]:
+    return [
+        pytest.param(_issue(9, body=MARKER, by=PUBLISHER), "BOT_MANAGED", id="bot-managed"),
+        pytest.param(_tracker(9), "STANDING_TRACKER", id="nightly"),
+        pytest.param(_registry(9), "STANDING_TRACKER", id="registry"),
+        pytest.param(_issue(9), "", id="plain-issue"),
+        pytest.param({**_issue(9), "pull_request": {"url": "x"}}, "NOT_AN_ISSUE", id="pr"),
+    ]
+
+
+def _close(run: Run, *extra: str) -> subprocess.CompletedProcess[str]:
+    return run(
         "close_resolved_issue.py",
         *("--issue", f"{APP}#9", "--cluster-id", "c", "--ownership", "CODEBASE"),
         *("--owning-repo", APP, "--change", "x", "--resume", "none"),
         *("--merged-pr", f"https://github.com/{APP}/pull/7"),
         *("--current-code-confirmation", json.dumps(_confirmation(9))),
+        *extra,
     )
-    assert done.returncode != 0
-    assert "BOT_MANAGED" in done.stderr
+
+
+@pytest.mark.parametrize(("issue", "reason"), _protected())
+def test_finding_04_neither_closer_touches_a_protected_issue(
+    run: Run, issue: dict, reason: str
+) -> None:
+    """F-2350-1 and F-2350-6a: whatever names it, and in the dry run as in the live run."""
+    run.routes(_merged_routes(9, issue))
+    dry = _close(run, "--dry-run")
+    assert run.calls("PATCH") == run.calls("POST") == []
+    if not reason:
+        assert dry.returncode == 0, dry.stderr
+        assert _close(run).returncode == 0
+        assert len(run.calls("PATCH")) == 1
+        return
+    live = _close(run)
+    assert dry.returncode == live.returncode != 0
+    assert dry.stderr == live.stderr
+    assert reason in live.stderr
+    code = 0 if reason == "BOT_MANAGED" else 2
+    (row,) = run.ok("post_merge.py", *POST_MERGE, "--apply", code=code)["issues"]
+    if reason == "BOT_MANAGED":
+        assert row["state"] == "AWAITING_PUBLISHER_CLOSE"
+    else:
+        assert (row["state"], reason in row["reason"]) == ("NOT_CLOSED", True)
     assert run.calls("PATCH") == run.calls("POST") == []
 
 
+def test_finding_04_a_marker_in_a_comment_is_not_a_marker(run: Run) -> None:
+    routes = _merged_routes(9, _issue(9, by=PUBLISHER))
+    routes[f"repos/{APP}/issues/9/comments"] = [{"body": MARKER}]
+    run.routes(routes)
+    (row,) = run.ok("post_merge.py", *POST_MERGE)["issues"]
+    assert row["state"] == "WOULD_CLOSE"
+
+
 def test_finding_04_its_pull_request_references_and_does_not_close_it(run: Run) -> None:
-    run.routes({f"repos/{APP}/pulls": [], f"repos/{APP}/issues/9": _issue(9, body=MARKER)})
+    issue = _issue(9, body=MARKER, by=PUBLISHER)
+    run.routes({f"repos/{APP}/pulls": [], f"repos/{APP}/issues/9": issue})
     landing = run.ok("pr_landing.py", "--issue", f"{APP}#9")
-    assert landing["issue_reference"] == f"Refs {APP}#9"
+    assert landing.get("issue_reference") == f"Refs {APP}#9"
 
 
 # --- 5: the verification record has a schema ------------------------------------
@@ -508,7 +628,7 @@ def _ingest_linked(run: Run, *issues: dict) -> tuple[dict, dict[str, dict]]:
 
 @pytest.mark.parametrize("suffix", ["", f"\n{MARKER}"], ids=["tracker", "bot-managed"])
 def test_finding_07_links_of_quoting_issues_are_not_followed(run: Run, suffix: str) -> None:
-    issue = _tracker() if not suffix else _issue(9)
+    issue = _tracker() if not suffix else _issue(9, by=PUBLISHER)
     issue["body"] += f"\nsee Quantum-L9/x#1{suffix}"
     answer, _ = _ingest_linked(run, issue)
     assert (answer["complete"], answer["unreadable_links"]) == (True, 0)
@@ -542,7 +662,11 @@ def _pull(number: int, body: str, **extra: object) -> dict:
 def test_finding_08_landing_reads_the_open_pull_requests(run: Run) -> None:
     run.routes({f"repos/{APP}/pulls": [_pull(7, "Fixes #5")], f"repos/{APP}/issues/5": _issue(5)})
     landing = run.ok("pr_landing.py", "--issue", f"{APP}#5")
-    assert (landing["action"], landing["pr"], landing["head"]) == ("push_existing", 7, "fix/x")
+    assert (landing["action"], landing.get("pr"), landing.get("head")) == (
+        "push_existing",
+        7,
+        "fix/x",
+    )
 
 
 @pytest.mark.parametrize(
@@ -565,7 +689,7 @@ def test_finding_08_a_file_is_still_an_offline_input(run: Run) -> None:
 def test_finding_11_the_publish_step_follows_the_registered_role(run: Run) -> None:
     def publish() -> str:
         offline = ("--issue", f"{APP}#5", "--open-prs-json", "[]")
-        return str(run.ok("pr_landing.py", *offline)["publish"])
+        return str(run.ok("pr_landing.py", *offline).get("publish"))
 
     run.env["L9_SESSION_ROLE_DIR"] = str(run.home / "roles")
     assert publish() == "PR_REMEDIATE=0 make pr"
@@ -579,7 +703,36 @@ def test_finding_11_the_publish_step_follows_the_registered_role(run: Run) -> No
 # --- 9: every input shape has a schema and a template ----------------------------
 
 
-def test_finding_09_actions_have_a_template_and_a_schema(run: Run) -> None:
+PLAN = ("--issues", "issues.json", "--verification", "verification.json", "--output", "plan.json")
+
+
+def _covering(run: Run) -> str:
+    """The corrective rows of cycle 1, as a file: both packs take this input."""
+    row = {"repo": APP, "number": 7, "state": "OPEN", "title": "Fix", "body": "Fixes #5"}
+    return run.write("prs.json", [{**row, "head_sha": HEAD}])
+
+
+def test_finding_09_a_misspelled_actions_file_is_refused(run: Run) -> None:
+    """On main the typo is accepted, and the plan is written as if it said something."""
+    run.ingest(_issue(5))
+    run.write("verification.json", {f"{APP}#5": _record()})
+    bad = run.write("bad.json", {"cluster-x": {"landed": "typo"}})
+    done = run("converge_run.py", *PLAN, "--actions", bad)
+    assert not (run.dir / "plan.json").exists()
+    assert "BLOCKED: INVALID_ACTIONS:" in done.stderr
+
+
+def test_finding_09_a_corrective_row_without_usable_fields_is_refused(run: Run) -> None:
+    """On main the row is ignored, and the gate answers as if none had been given."""
+    run.ingest(_issue(5))
+    argv = ("--intent", "converge", "--issues", "issues.json", "--created-prs", "1")
+    bad = run.write("bad.json", [{"pr": 7}])
+    gate = run.ok("open_issues_gate.py", *argv, "--corrective-prs", bad, code=2)
+    assert "INVALID_CORRECTIVE_PRS" in gate["reason"]
+
+
+def test_finding_09_the_actions_template_completes_a_run(run: Run) -> None:
+    assert run.offers("converge_run.py", "--template"), "the actions file has no template"
     run.ingest(_issue(5))
     records = {f"{APP}#5": _record()}
     run.converge(records, code=2)
@@ -590,21 +743,15 @@ def test_finding_09_actions_have_a_template_and_a_schema(run: Run) -> None:
     run.converge(records, "--actions", made["output"], code=2)
     actions[cluster]["landed_pr"] = f"https://github.com/{APP}/pull/7"
     assert run.converge(records, "--actions", run.write("a.json", actions))["status"] == "COMPLETE"
-    bad = run.write("bad.json", {cluster: {"landed": "typo"}})
-    done = run("converge_run.py", *argv, "--actions", bad)
-    assert "BLOCKED: INVALID_ACTIONS:" in done.stderr
 
 
-def test_finding_09_corrective_prs_have_a_template_and_a_schema(run: Run) -> None:
-    run.ingest(_issue(5))
+def test_finding_09_the_corrective_template_reads_the_pull_request(run: Run) -> None:
+    assert run.offers("open_issues_gate.py", "--template"), "the corrective rows have no template"
     run.routes({f"repos/{APP}/pulls/7": _pull(7, "Fixes #5")})
-    argv = ("--intent", "converge", "--issues", "issues.json")
-    made = run.ok("open_issues_gate.py", *argv, "--template", "corrective-prs", "--pr", f"{APP}#7")
+    argv = ("--intent", "converge", "--template", "corrective-prs", "--pr", f"{APP}#7")
+    made = run.ok("open_issues_gate.py", *argv)
     (row,) = json.loads(Path(made["output"]).read_text())
     assert (row["number"], row["state"], row["head_sha"]) == (7, "OPEN", HEAD)
-    bad = run.write("bad.json", [{"pr": 7}])
-    gate = run.ok("open_issues_gate.py", *argv, "--corrective-prs", bad, code=2)
-    assert "INVALID_CORRECTIVE_PRS" in gate["reason"]
 
 
 # --- 10: comments go through gh api ----------------------------------------------
@@ -638,22 +785,26 @@ def test_finding_10_dry_run_reaches_nothing(run: Run) -> None:
 
 @pytest.mark.parametrize("name", ["issues.json", "plan.json"])
 def test_finding_12_the_gate_accepts_both_pack_outputs(run: Run, name: str) -> None:
+    """On main: issues.json gives automatable_issues_remain, plan.json inventory_incomplete."""
     run.ingest(_issue(5), _tracker())
-    run.converge({f"{APP}#5": _record()}, code=2)
-    run.routes({f"repos/{APP}/pulls/7": _pull(7, "Fixes #5")})
-    argv = ("--intent", "converge", "--issues", name)
-    gate = run.ok("open_issues_gate.py", *argv, "--pr", f"{APP}#7")
+    run.write("verification.json", {f"{APP}#5": _record()})
+    run.ok("converge_run.py", *PLAN, code=2)
+    argv = ("--intent", "converge", "--issues", name, "--created-prs", "1")
+    done = run("open_issues_gate.py", *argv, "--corrective-prs", _covering(run))
+    gate = json.loads(done.stdout)
     assert gate["reason"] == "corrective_prs_awaiting_landing"
+    assert done.returncode == 0
     (item,) = json.loads(Path(gate["handoff"]).read_text())["items"]
     assert (item["pr"], item["head_sha"], item["issues"]) == (7, HEAD, [f"{APP}#5"])
 
 
 def test_finding_12_an_uncovered_unverified_issue_still_blocks(run: Run) -> None:
-    run.ingest(_issue(5), _issue(6))
-    run.routes({f"repos/{APP}/pulls/7": _pull(7, "Fixes #5")})
-    argv = ("--intent", "converge", "--issues", "issues.json")
-    gate = run.ok("open_issues_gate.py", *argv, "--pr", f"{APP}#7", code=2)
-    assert gate["chain"] is False
+    """On main an unverified issue is skipped as soon as a labelled one is covered."""
+    run.ingest({**_issue(5), "labels": [{"name": "bug"}]}, _issue(6))
+    argv = ("--intent", "converge", "--issues", "issues.json", "--created-prs", "1")
+    done = run("open_issues_gate.py", *argv, "--corrective-prs", _covering(run))
+    assert json.loads(done.stdout)["chain"] is False
+    assert done.returncode == 2
 
 
 # --- 13: published is not merged, and the merge is followed up ---------------------
@@ -669,11 +820,14 @@ def _confirmation(number: int) -> dict:
     }
 
 
-def _merged_routes(number: int, issue: dict, *, tip_blob: str = "1") -> dict[str, Any]:
+def _merged_routes(
+    number: int, issue: dict, *, tip_blob: str = "1", text: str = ""
+) -> dict[str, Any]:
     def tree(blob: str) -> dict:
         return {"truncated": False, "tree": [{"path": "src/a.py", "type": "blob", "sha": blob}]}
 
-    pull = _pull(7, f"Fixes #{number}", state="closed", merged_at="x", merge_commit_sha=MERGE)
+    merged = {"state": "closed", "merged_at": "x", "merge_commit_sha": MERGE}
+    pull = _pull(7, text or f"Fixes #{number}", **merged)
     return {
         f"repos/{APP}": {"default_branch": "main"},
         f"repos/{APP}/commits/main": {"sha": TIP},
@@ -700,8 +854,16 @@ def test_finding_13_a_published_fix_is_not_fixed(run: Run) -> None:
     landed = {"landed_pr": f"{APP}#7"}
     receipt = run.converge(records, "--actions", run.write("a.json", {cluster: landed}))
     assert receipt["dispositions"][0]["disposition"] == "FIX_PUBLISHED"
-    landed["merged_pr"] = f"{APP}#7"
-    receipt = run.converge(records, "--actions", run.write("a.json", {cluster: landed}))
+    # A string that claims the merge is no input at all: only a read pull request counts.
+    claimed = run.write("a.json", {cluster: {**landed, "merged_pr": f"{APP}#7"}})
+    done = run("converge_run.py", *PLAN, "--actions", claimed)
+    assert "BLOCKED: INVALID_ACTIONS:" in done.stderr
+    run.routes(_merged_routes(5, _issue(5)))
+    run.ok("post_merge.py", *POST_MERGE)
+    receipt = run.converge(records, "--post-merge", "pm.json", code=2)
+    assert receipt["dispositions"][0]["disposition"] == "FIX_OWED", "a preview settles nothing"
+    run.ok("post_merge.py", *POST_MERGE, "--apply")
+    receipt = run.converge(records, "--post-merge", "pm.json")
     assert receipt["dispositions"][0]["disposition"] == "FIXED"
 
 
@@ -718,6 +880,31 @@ def test_finding_13_post_merge_confirms_then_closes(run: Run) -> None:
     assert run.calls("PATCH")[0]["body"]["state"] == "closed"
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        f"Refs {APP}#110",
+        "Refs #12",
+        "Refs #5 (first part only)",
+        "refs https://github.com/{}/issues/5",
+    ],
+    ids=["tracker", "pull-request", "partial", "url"],
+)
+def test_finding_13_a_reference_never_closes_anything(run: Run, text: str) -> None:
+    run.routes(_merged_routes(5, _issue(5), text=text.format(APP)))
+    (row,) = run.ok("post_merge.py", *POST_MERGE, "--apply")["issues"]
+    assert row["state"] == "LEFT_OPEN"
+    assert run.calls("PATCH") == run.calls("POST") == []
+
+
+@pytest.mark.parametrize("word", ["Fix", "fixes", "Fixed", "close", "Closes", "resolved"])
+def test_finding_13_every_closing_keyword_is_a_candidate(run: Run, word: str) -> None:
+    run.routes(_merged_routes(5, _issue(5), text=f"{word} #5\nRefs #5\nRefs #6"))
+    rows = run.ok("post_merge.py", *POST_MERGE)["issues"]
+    states = {row["issue"]: row["state"] for row in rows}
+    assert states == {f"{APP}#5": "WOULD_CLOSE", f"{APP}#6": "LEFT_OPEN"}
+
+
 def test_finding_13_an_issue_the_merge_closed_still_gets_its_evidence(run: Run) -> None:
     run.routes(_merged_routes(5, {**_issue(5), "state": "closed"}))
     (row,) = run.ok("post_merge.py", *POST_MERGE, "--apply")["issues"]
@@ -731,16 +918,14 @@ def test_finding_13_an_issue_the_merge_closed_still_gets_its_evidence(run: Run) 
     [
         (_issue(5), "2", "NOT_CLOSED", "FIX_CHANGED_SINCE_MERGE"),
         (_issue(5, body="stays open until released"), "1", "NOT_CLOSED", "done criteria"),
-        (_issue(5, body=MARKER), "1", "AWAITING_PUBLISHER_CLOSE", ""),
     ],
-    ids=["changed-since", "held", "bot-managed"],
+    ids=["changed-since", "held"],
 )
 def test_finding_13_an_unconfirmed_issue_stays_open(
     run: Run, issue: dict, blob: str, state: str, reason: str
 ) -> None:
     run.routes(_merged_routes(5, issue, tip_blob=blob))
-    code = 2 if state == "NOT_CLOSED" else 0
-    (row,) = run.ok("post_merge.py", *POST_MERGE, "--apply", code=code)["issues"]
+    (row,) = run.ok("post_merge.py", *POST_MERGE, "--apply", code=2)["issues"]
     assert row["state"] == state
     assert reason in row.get("reason", "")
     assert run.calls("POST") == run.calls("PATCH") == []
@@ -793,7 +978,7 @@ def test_finding_13_the_pr_handoff_is_answered_with_a_receipt(
 @pytest.mark.parametrize("reference", [f"Refs {APP}#110", "no issue named"])
 def test_finding_13_no_open_pull_request_is_left_out_silently(run: Run, reference: str) -> None:
     run.ingest(_tracker())
-    run.converge({})
+    run.converge({}, code=2)
     run.routes({f"repos/{APP}/pulls/7": _pull(7, reference)})
     argv = ("--intent", "converge", "--issues", "plan.json", "--pr", f"{APP}#7")
     gate = run.ok("open_issues_gate.py", *argv)
@@ -808,7 +993,7 @@ def test_finding_13_no_open_pull_request_is_left_out_silently(run: Run, referenc
 
 
 def test_finding_14_a_dead_memory_connector_is_recorded_once(run: Run) -> None:
-    run.ingest(_tracker())
+    run.ingest(_registry())
     error = "502 SdkHttpError Authorization: Bearer abc123"
     receipt = run.converge({}, "--memory-error", error)
     assert receipt["memory"].startswith("UNKNOWN 502 SdkHttpError")
@@ -823,7 +1008,7 @@ def test_finding_14_a_dead_memory_connector_is_recorded_once(run: Run) -> None:
 def test_finding_15_friction_is_appended_and_collected(run: Run) -> None:
     run.ok("converge_run.py", "--friction", "ingest | no run dir | used scratch | a.py:1 | b")
     run.ok("converge_run.py", "--friction", "landing|inline JSON|passed inline|pr_landing.py:173")
-    run.ingest(_tracker())
+    run.ingest(_registry())
     noted = run.converge({})["friction"]
     assert [row["step"] for row in noted] == ["ingest", "landing"]
     assert noted[0]["evidence"] == "a.py:1 | b"

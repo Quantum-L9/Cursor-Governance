@@ -216,7 +216,8 @@ def _normalize(full_name: str, issue: dict, comments: list[dict] | None = None) 
         normalized["ownership"] = str(issue.get("ownership")).upper()
     else:
         normalized["ownership"] = classify_ownership(normalized)
-    item = bot_managed_item(str(issue.get("body") or ""))
+    normalized["author"] = str((issue.get("user") or {}).get("login") or "")
+    item = bot_managed_item(str(issue.get("body") or ""), normalized["author"], full_name)
     if item:
         normalized["bot_managed"] = item
     if issue.get("disproof_evidence"):

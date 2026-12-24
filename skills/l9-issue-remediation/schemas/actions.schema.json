@@ -9,7 +9,6 @@
     "properties": {
       "commit": { "type": "string" },
       "landed_pr": { "type": "string" },
-      "merged_pr": { "type": "string" },
       "closed_issues": { "type": "array", "items": { "type": "string", "minLength": 1 } }
     }
   }

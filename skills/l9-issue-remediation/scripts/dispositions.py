@@ -83,21 +83,21 @@ def _disposition(row: dict, done: dict) -> str:
     if action == HANDOFF:
         return "HANDED_OFF" if row["id"] in (done.get("handed_off") or []) else "HANDOFF_OWED"
     if action == "patch":
-        if done.get("merged_pr"):
+        # Only post_merge.py, which read the merged pull request, settles an issue.
+        if row["id"] in (done.get("settled") or []):
             return "FIXED"
         # A pull request is not a landing: the issue stays open until the merge.
         return "FIX_PUBLISHED" if done.get("landed_pr") else "FIX_OWED"
     if action == "close":
-        closed = row["id"] in (done.get("closed_issues") or [])
+        # A finding has no issue of its own to close, so its evidence settles it.
+        closed = row.get("tracker") or row["id"] in (done.get("closed_issues") or [])
         return _CLOSED_AS.get(verdict, "ALREADY_SATISFIED") if closed else "CLOSE_OWED"
-    if row.get("tracker") and verdict == "already-fixed":
-        return "ALREADY_SATISFIED"
     return "UNVERIFIED"
 
 
 def _evidence(row: dict, done: dict) -> str:
     record = _verification(row)
-    landed = done.get("merged_pr") or done.get("landed_pr") or done.get("commit")
+    landed = done.get("landed_pr") or done.get("commit")
     if landed:
         return str(landed)
     if row.get("bind_error"):
@@ -138,22 +138,31 @@ def blocked_rows(rows: list[dict]) -> list[dict]:
     return out
 
 
-def _owed_findings(findings: list[dict], actions: dict) -> list[str]:
-    owed = []
-    for row in findings:
-        done = actions.get(row["id"]) or {}
-        if _disposition(row, done) in {"FIX_OWED", "HANDOFF_OWED"} and not done.get("commit"):
-            owed.append(row["id"])
-    return owed
+def _findings_as(findings: list[dict], actions: dict, wanted: set[str]) -> list[str]:
+    return [
+        row["id"] for row in findings if _disposition(row, actions.get(row["id"]) or {}) in wanted
+    ]
 
 
 def close_gaps(completeness: dict, issues: list[dict], findings: list[dict], actions: dict) -> dict:
-    """Hold a finished verdict back while a finding is owed or a blocker is unnamed."""
+    """Hold a finished verdict back while a finding is unverified or owed, or a blocker unnamed.
+
+    ``UNVERIFIED`` is a recorded state, not a finished one: a counted finding nobody
+    verified holds the run exactly as an unverified issue does.
+    """
     if completeness.get("status") != "COMPLETE":
         return completeness
-    owed = _owed_findings(findings, actions)
+    owed = [
+        issue_id
+        for issue_id in _findings_as(findings, actions, {"FIX_OWED", "HANDOFF_OWED"})
+        if not (actions.get(issue_id) or {}).get("commit")
+    ]
     unnamed = [row["id"] for row in blocked_rows([*issues, *findings]) if row["missing"]]
-    for reason, outstanding in (("finding_owed", owed), ("blocker_unnamed", unnamed)):
+    for reason, outstanding in (
+        ("unverified", _findings_as(findings, actions, {"UNVERIFIED"})),
+        ("finding_owed", owed),
+        ("blocker_unnamed", unnamed),
+    ):
         if outstanding:
             return {
                 "complete": False,

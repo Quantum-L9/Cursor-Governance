@@ -2,8 +2,9 @@
 """Close a GitHub issue that is already resolved — evidence-gated.
 
 Posts the canonical unblock comment (status=fixed), then closes the issue over REST.
-An issue a merge already closed still gets the comment. A bot-managed issue is refused:
-its publisher closes it.
+An issue a merge already closed still gets the comment. A standing tracker, a bot-managed
+issue and a pull request are refused whatever the evidence says. ``--dry-run`` reads and
+refuses exactly as the live run does; only the comment and the close are left out.
 HUMAN/EXTERNAL require superseded|duplicate|already-fixed|not-reproducible|does-not-exist
 plus proof that names the issue.
 Never prints tokens. Stdlib + gh CLI.
@@ -23,8 +24,8 @@ if str(_HERE) not in sys.path:
     sys.path.insert(0, str(_HERE))
 
 import post_issue_comment as comment  # noqa: E402
-from ownership import bot_managed_item  # noqa: E402
-from pack_io import gh_api  # noqa: E402
+from ownership import bot_managed_item, is_standing_surface  # noqa: E402
+from pack_io import gh_api, refuse  # noqa: E402
 
 HUMANISH = frozenset({"HUMAN", "EXTERNAL"})
 ALLOWED_HUMAN_REASONS = frozenset(
@@ -401,8 +402,6 @@ def validate_close(
     """Return the resolved reason or raise SystemExit."""
     if status != "fixed":
         raise SystemExit("BLOCKED: close requires --status fixed")
-    if bot_managed_item(issue_text or ""):
-        raise SystemExit("BLOCKED: BOT_MANAGED: the issue's publisher closes it")
     if on_pr and not merged_pr and not commit:
         raise SystemExit("BLOCKED: an open PR is not closure evidence")
     if missing_condition and (reason in {"not-reproducible", "does-not-exist"} or not reason):
@@ -558,6 +557,19 @@ def _reread_issue(owner: str, repo: str, number: int) -> dict:
     return payload if isinstance(payload, dict) else {}
 
 
+def refuse_unclosable(issue_id: str, live: dict) -> None:
+    """Raise when the live record is one this pack never closes, whatever names it."""
+    if not live.get("state"):
+        raise refuse("ISSUE_UNREADABLE", issue_id)
+    if live.get("pull_request"):
+        raise refuse("NOT_AN_ISSUE", f"{issue_id} is a pull request")
+    if is_standing_surface(live):
+        raise refuse("STANDING_TRACKER", f"{issue_id} tracks other work and stays open")
+    creator = str((live.get("user") or {}).get("login") or "")
+    if bot_managed_item(str(live.get("body") or ""), creator, _issue_repo(issue_id)):
+        raise refuse("BOT_MANAGED", f"the publisher of {issue_id} closes it")
+
+
 def close_comment(fields: dict[str, str], *, evidence: str, cycle: int, reason: str) -> str:
     """The closing comment. ``fields``: cluster-id, ownership, owning-repo, change, …"""
     safe = {key: comment._require_safe(key, value) for key, value in fields.items()}
@@ -581,7 +593,9 @@ def close_comment(fields: dict[str, str], *, evidence: str, cycle: int, reason: 
 
 def close_with_evidence(owner: str, repo: str, number: int, body: str) -> dict:
     """Post the evidence, close the issue if it is still open, and read the state back."""
-    state = str(_reread_issue(owner, repo, number).get("state") or "").upper()
+    live = _reread_issue(owner, repo, number)
+    refuse_unclosable(f"{owner}/{repo}#{number}", live)
+    state = str(live["state"]).upper()
     posted = comment.post_once(owner, repo, number, body)
     if state == "CLOSED":
         return {"state_after": state, "idempotent": True, "comment": posted}
@@ -675,16 +689,13 @@ def main() -> int:
         issue_text=args.issue_text or None,
         bound_repo=args.bound_repo or None,
     )
-    if not args.dry_run:
-        # A live close reads the hold conditions itself. Caller text may add a
-        # hold, never remove one.
-        live_text = observe_issue_text(owner, repo, number)
-        kwargs["issue_text"] = "\n".join(part for part in (live_text, args.issue_text) if part)
+    # The hold conditions are read live. Caller text may add a hold, never remove one.
+    live_text = observe_issue_text(owner, repo, number)
+    kwargs["issue_text"] = "\n".join(part for part in (live_text, args.issue_text) if part)
     if args.intent == "diagnose" and not diagnose_may_close(**kwargs):
         raise SystemExit("BLOCKED: Diagnose refuses a weak close")
     if (
-        not args.dry_run
-        and (args.reason or "already-fixed") == "already-fixed"
+        (args.reason or "already-fixed") == "already-fixed"
         and (merged_pr or commit_ref)
         and observed_tip
     ):
@@ -695,6 +706,7 @@ def main() -> int:
             observed_tip,
         )
     resolved_reason = validate_close(**kwargs)
+    refuse_unclosable(issue_id, _reread_issue(owner, repo, number))
 
     body = close_comment(
         {

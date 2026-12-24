@@ -29,10 +29,8 @@ from dispositions import (  # noqa: E402
 )
 from ownership import (  # noqa: E402
     apply_verification,
-    bot_managed_item,
     candidate_findings,
     derive_holds,
-    issue_text,
     mark_standing,
     pipeline_paths,
     refuse_stale_pack,
@@ -239,9 +237,6 @@ def run_converge(
     counted: list[dict] = []
     for row in rows:
         mark_standing(row)
-        item = row.get("bot_managed") or bot_managed_item(issue_text(row))
-        if item:
-            row["bot_managed"] = item
         record = _verification_for(row, verification)
         if isinstance(record, dict) and record:
             apply_verification(row, record)
@@ -464,8 +459,22 @@ def actions_template(plan: dict) -> dict:
     """One valid, empty entry per cluster or finding that owes a landing or a close."""
     owed = [c["id"] for c in plan["clusters"] if c["next_action"] in {"patch", "close"}]
     owed += [row["id"] for row in plan["findings"] if row["next_action"] == "patch"]
-    empty = {"commit": "", "landed_pr": "", "merged_pr": "", "closed_issues": []}
+    empty = {"commit": "", "landed_pr": "", "closed_issues": []}
     return {str(key): dict(empty) for key in owed}
+
+
+def accept_post_merge(plan: dict, actions: dict, result: dict) -> dict:
+    """Record the issues post_merge.py closed after it read the merged pull request."""
+    cluster_of = {
+        member["id"]: cluster["id"] for cluster in plan["clusters"] for member in cluster["members"]
+    }
+    merged = {key: dict(value) for key, value in actions.items()}
+    for row in result["issues"]:
+        if row["state"] in {"CLOSED", "CLOSED_AT_MERGE"} and row["issue"] in cluster_of:
+            done = merged.setdefault(cluster_of[row["issue"]], {})
+            done["landed_pr"] = result["merged_pr"]
+            done.setdefault("settled", []).append(row["issue"])
+    return merged
 
 
 def accept_handoffs(plan: dict, actions: dict, receipt: dict) -> dict:
@@ -580,6 +589,7 @@ def main() -> int:
     parser.add_argument(
         "--handoff-receipt", default="", help="answer of l9-pr-remediation accept_issue_handoff.py"
     )
+    parser.add_argument("--post-merge", default="", help="result of post_merge.py --apply")
     parser.add_argument(
         "--friction",
         default="",
@@ -633,6 +643,11 @@ def main() -> int:
     if args.handoff_receipt:
         answer = load_valid(Path(args.handoff_receipt), "pr-handoff-receipt")
         recorded = accept_handoffs(run_converge(rows, verification, dry_run=True), recorded, answer)
+    if args.post_merge:
+        settled = load_valid(Path(args.post_merge), "post-merge")
+        recorded = accept_post_merge(
+            run_converge(rows, verification, dry_run=True), recorded, settled
+        )
     plan = run_converge(
         rows,
         verification,
