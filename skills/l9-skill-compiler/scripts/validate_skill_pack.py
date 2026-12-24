@@ -5,8 +5,11 @@ from __future__ import annotations
 
 import argparse
 import ast
+import io
+import keyword
 import re
 import sys
+import tokenize
 from pathlib import Path
 from typing import Any
 
@@ -37,10 +40,87 @@ FRONTMATTER_PROFILES = {
 DESC_MIN, DESC_MAX = 150, 500
 TRIGGER_CLAUSES = ("use when", "use for")
 UNFINISHED = re.compile(
-    r"(?im)^\s*(?:[-*]\s*)?(?:TODO|FIXME|TBD|PLACEHOLDER|LOREM IPSUM|COMING SOON)\b\s*[:\[]?"
+    r"(?im)^\s*(?:[-*]\s*)?(?P<marker>TODO|FIXME|TBD|PLACEHOLDER|LOREM IPSUM|COMING SOON)\b\s*[:\[]?"
 )
 LINK = re.compile(r"\[[^\]]+\]\(([^)]+)\)")
 SKIP_UNFINISHED = {"CHANGELOG.md"}
+
+
+_SKIP_TOKENS = {tokenize.INDENT, tokenize.DEDENT, tokenize.NL, tokenize.NEWLINE, tokenize.COMMENT}
+_FSTRING_START = getattr(tokenize, "FSTRING_START", None)
+_FSTRING_END = getattr(tokenize, "FSTRING_END", None)
+
+
+def _python_identifier_uses(text: str) -> set[tuple[int, int]] | None:
+    """Positions (row, column) where a name is used as an identifier, or None if not Python.
+
+    A marker word is code only when the tokens around it say so: `todo = [n]`,
+    `todo.append(f)`, `todo: list[int] = []`, `tbd,`, `- todo`, `*todo`, and a parameter
+    or dict key inside brackets (`placeholder: str,`). It is still an
+    unfinished marker when it stands alone on its row (`TODO`), opens a label with no
+    assignment (`TODO: implement`), is followed by another word (`Coming soon`), or lies
+    on a row inside a string that began on an earlier row. A file that does not parse as
+    Python has no identifiers: every marker in it is reported.
+    """
+    try:
+        ast.parse(text)
+        tokens = list(tokenize.generate_tokens(io.StringIO(text).readline))
+    except (tokenize.TokenError, SyntaxError, ValueError):
+        return None
+    in_string: set[int] = set()
+    fstring_rows: list[int] = []
+    for tok in tokens:
+        if tok.type == tokenize.STRING:
+            in_string.update(range(tok.start[0] + 1, tok.end[0] + 1))
+        elif _FSTRING_START is not None and tok.type == _FSTRING_START:
+            fstring_rows.append(tok.start[0])
+        elif _FSTRING_END is not None and tok.type == _FSTRING_END and fstring_rows:
+            in_string.update(range(fstring_rows.pop() + 1, tok.end[0] + 1))
+    code = [t for t in tokens if t.type not in _SKIP_TOKENS and t.type != tokenize.ENDMARKER]
+    uses: set[tuple[int, int]] = set()
+    depth = 0
+    for i, tok in enumerate(code):
+        bracketed = depth > 0
+        if tok.type == tokenize.OP and tok.string in "([{":
+            depth += 1
+        elif tok.type == tokenize.OP and tok.string in ")]}":
+            depth = max(0, depth - 1)
+        row = tok.start[0]
+        if tok.type != tokenize.NAME or row in in_string:
+            continue
+        before = code[i - 1] if i and code[i - 1].end[0] == row else None
+        after = code[i + 1] if i + 1 < len(code) and code[i + 1].start[0] == row else None
+        if after is None:
+            used = before is not None
+        elif after.type == tokenize.NAME:
+            used = keyword.iskeyword(after.string)
+        elif after.type == tokenize.OP and after.string == ":":
+            rest = [t for t in code[i + 2 :] if t.start[0] == row]
+            used = (
+                bracketed
+                or before is not None
+                or any(t.type == tokenize.OP and t.string == "=" for t in rest)
+            )
+        else:
+            used = after.type == tokenize.OP
+        if used:
+            uses.add(tok.start)
+    return uses
+
+
+def has_unfinished_marker(text: str, *, python: bool = False) -> bool:
+    """True when a line opens with an unfinished marker that is not a Python identifier use."""
+    uses = _python_identifier_uses(text) if python else None
+    for match in UNFINISHED.finditer(text):
+        if uses is None:
+            return True
+        start = match.start("marker")
+        row = text.count("\n", 0, start) + 1
+        column = start - (text.rfind("\n", 0, start) + 1)
+        if (row, column) not in uses:
+            return True
+    return False
+
 
 #: A backticked path in SKILL.md is a resource reference when it starts with one
 #: of the pack's resource directories or names a pack root file. The directories
@@ -223,7 +303,7 @@ def validate(root: Path, profile: str = "l9") -> list[str]:
             and p.name not in SKIP_UNFINISHED
         ):
             text = p.read_text(encoding="utf-8", errors="replace")
-            if UNFINISHED.search(text):
+            if has_unfinished_marker(text, python=p.suffix.lower() == ".py"):
                 errors.append(f"unfinished marker in {p.relative_to(root)}")
         if p.suffix.lower() == ".md":
             for target in local_links(p):

@@ -3,11 +3,11 @@ schema: 1
 parent: l9-skill-compiler
 layer: operator
 role: overview
-version: 3.9.0
+version: 3.9.1
 status: active
 -->
 
-# L9 Skill Compiler v3.9.0
+# L9 Skill Compiler v3.9.1
 
 A compiler for turning prompts, SOPs, workflows, kernels, and older skills into standalone skill packs, classified honestly as `exemplary`, `strong`, `developing`, `failed`, or `mine_for_components_only`.
 
