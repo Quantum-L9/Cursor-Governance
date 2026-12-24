@@ -6,8 +6,8 @@ role: finding_classifier
 tags: [issues, classify, cluster, severity, leverage]
 owner: igor_beylin
 status: active
-version: 1.2.0
-updated: 2026-12-12
+version: 1.3.0
+updated: 2026-12-24
 /L9_META -->
 
 # Finding Classifier
@@ -73,8 +73,9 @@ highest leverage first:
 
 Ignore UNKNOWN / HUMAN / EXTERNAL / CI_PIPELINE / ARCHITECTURE-only clusters
 for mutation (Diagnose may still list them). They remain OPEN unless
-evidence-closed. After the automatable queue is empty, ask recommended-A
-questions ([human-blocker-mcq.md](human-blocker-mcq.md)) and resume.
+evidence-closed. HUMAN, EXTERNAL and settings blockers are recorded with an
+owner and an unblocking action ([human-blocker-mcq.md](human-blocker-mcq.md)); a
+workflow defect is handed to `l9-pr-remediation`. The run waits for neither.
 
 Independent owning repos may run in parallel; dependent clusters stay serial.
 

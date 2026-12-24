@@ -1,6 +1,6 @@
 ---
 name: l9-issue-remediation
-description: remediator for open github issues across all non-archived quantum-l9 repos — verify each issue is real before trusting it, drain clusters until a human architecture blocker, ask a recommended multiple-choice (A first), then resume. close phantoms; land real fixes on a matching or stacked pr. use when the user runs /issues or /l9-issue-remediation, or asks to fix, remediate, unblock, or converge open issues.
+description: remediator for open github issues across all non-archived quantum-l9 repos — verify each issue is real before trusting it, drain every cluster, record a human blocker with its owner and unblocking action, and keep going. close phantoms; land real fixes on a matching or stacked pr. use when the user runs /issues or /l9-issue-remediation, or asks to fix, remediate, unblock, or converge open issues.
 disable-model-invocation: true
 metadata:
   skill_schema: 1
@@ -9,7 +9,7 @@ metadata:
   tags: [l9, issues, github, diagnose, remediation, cross-repo, unblock, graphiti, fleet]
   owner: igor_beylin
   status: active
-  version: 1.8.0
+  version: 1.9.0
   updated: 2026-12-24
 ---
 
@@ -20,9 +20,9 @@ metadata:
 Sibling to `l9-pr-remediation` for **GitHub Issues** across the Quantum-L9 fleet.
 Two intents: **Diagnose** (auditor) or **Converge** (remediator). No packaging
 theater. Converge runs at **max autonomy**: verify every issue, drain all
-automatable clusters, do not stop between them. Stop only when a human
-(architecture / product / external) is required — then ask a recommended
-multiple-choice (**A** first) and resume.
+automatable clusters, do not stop between them. An issue that needs a human
+(architecture / product / external) is recorded as BLOCKED with the blocker,
+its owner and the unblocking action, and the run goes on. It never waits.
 
 | Intent | Mutates | Triggers | Behavior |
 |--------|---------|----------|----------|
@@ -50,6 +50,36 @@ carry a managed `subagent_type` (`l9-issue-remediation` or `generalPurpose`)
 and, when a recorded assignment exists, the prompt MUST contain
 `assignment_id: <id>`. Do not launch a prose-only Task. Do not set
 `L9_SURFACE_GUARD=0`. The host-native gate stays fail-closed.
+
+## Run files
+
+Every script writes into one run directory and prints the path:
+`L9_ISSUE_RUN_DIR`, else one directory per host session under
+`~/.l9/issue-remediation/runs/`. It is outside every git work tree, and a path
+inside a governance clone is refused. Set the variable for a second run in the
+same session.
+
+Do not hand-write an input shape. `--template` writes a valid, empty file, and
+every input is validated on load against `schemas/` with a named error:
+
+| File | Written by |
+|------|------------|
+| `verification.json` | `converge_run.py --issues issues.json --template verification` |
+| `actions.json` | `converge_run.py --issues issues.json --verification verification.json --template actions` |
+| corrective pull requests | `open_issues_gate.py --pr {url}` reads them live; `--template corrective-prs` writes the file |
+
+Record friction when it happens, not at the end:
+`converge_run.py --friction "{step}|{what}|{did}|{evidence}"`. The run receipt
+(`converge-actions.receipt.json`) carries one disposition per issue and per
+counted tracker finding, the blockers, unreadable links, the memory result and
+the collected friction. `UNVERIFIED` is a recorded state, not a finished one. The
+status is computed from the receipt's own rows: `COMPLETE` needs a whole inventory
+and every row, issue or counted finding, in a settled state. `STATES` in
+`scripts/dispositions.py` is the one list of states and what each means for the
+run, and `holds` in the receipt names everything that keeps it open. A resolved
+verdict without its evidence flags is `UNVERIFIED`. A known vulnerability a tracker
+lists is a counted finding, and a tracker that states more findings than it lists
+readably is `TRACKER_UNREAD`.
 
 ## Fleet law
 
@@ -82,7 +112,10 @@ Before claiming Converge done:
    (`l9-memory write` or `memory.write_agent`). Closeout requires the write
    receipt and records `namespace_used` from that receipt. A missing receipt
    leaves memory closeout unwritten. A failed memory write is reported and
-   does not rewrite a verified resolution as unresolved.
+   does not rewrite a verified resolution as unresolved. Make one attempt. If
+   memory does not answer, pass its error to `converge_run.py --memory-error`,
+   which records `memory: UNKNOWN {error}`, and go on. Never retry in a loop
+   and never reroute the write.
 2. **Issue comment** — required on classified, held, closed, or patched
    issues in each touched cluster
    ([references/unblock-breadcrumb.md](references/unblock-breadcrumb.md)).
@@ -105,6 +138,18 @@ Before claiming Converge done:
    close comment includes the tip, inspected paths, and observed facts.
    `Fixes`, `Closes`, and `Resolves` stay the landing identity for a new fix
    PR. A nonempty string is not proof. Re-read issue state after close.
+   An issue whose fix is on an open pull request is `FIX_PUBLISHED`, not
+   fixed. After the merge run `scripts/post_merge.py --merged-pr {url} --apply`:
+   it confirms the fix at the default-branch tip, then closes each issue the
+   pull request names with a closing keyword, with the evidence, or reports why
+   not. `Refs` never closes an issue, and neither does a keyword in code, an HTML
+   comment or a quoted line. An issue reopened after the merge, or closed as not
+   planned or duplicate, is `LEFT_ALONE` with the reason. A pull request that
+   names no issue is `NAMES_NO_ISSUE`, not a success. A standing tracker, a pull request and a
+   bot-managed issue (`l9-remediation-item/v1` marker, written by its
+   publisher) are never closed by this pack; the publisher closes the last on
+   the next green run. Pass the result to `converge_run.py --post-merge`: only
+   that makes a row `FIXED`.
 4. **Root session-reference markdown** (`TODO.md`) — update **only if the file
    already exists** in that repo. Never create it. Update it only in a
    checkout this run already owns. If the file exists and no such checkout is
@@ -132,9 +177,9 @@ never close” is not authority.
 | Cross-repo links | body refs, titles, labels, comments | Route owner via [cross-repo-routing.md](references/cross-repo-routing.md) |
 | Codebase defects | owning repo source/tests | Fix at obvious owner; local verify; land on PR |
 | Fix belongs on open PR | [pr-landing.md](references/pr-landing.md) | Push that branch when identity matches |
-| Else | no identity match | `PR_REMEDIATE=0 make pr` against `origin/main`; stack only on a genuine unmerged parent |
-| PRs this run created | `open_issues_gate.py --intent converge --issues issues.json --created-prs N --corrective-prs corrective-prs.json` | Chain **`l9-pr-remediation`** for those PRs only when remaining open issues are HUMAN/EXTERNAL/CI_PIPELINE leftovers; report those leftovers |
-| Human/external / architecture | product/secrets/SSOT move | Drain other clusters; then [human-blocker-mcq.md](references/human-blocker-mcq.md) (**A** = recommended); resume after the letter |
+| Else | no identity match | The `publish` command `pr_landing.py` prints for this session's registered role: `PR_REMEDIATE=1 make pr` for a CTO swarm child, `PR_REMEDIATE=0 make pr` otherwise, against `origin/main`; stack only on a genuine unmerged parent |
+| PRs this run created, workflow defects | `open_issues_gate.py --intent converge --issues converge-actions.json --pr {url}` | Writes `pr-handoff.json` and prints the `l9-pr-remediation` command that answers it with a receipt; report the leftovers |
+| Human/external / architecture | product/secrets/SSOT move | Record the blocker, owner and unblocking action ([human-blocker-mcq.md](references/human-blocker-mcq.md)); go on with every other issue |
 | Phantom / stale / already-fixed issue | [issue-verify.md](references/issue-verify.md) | Close in this turn only with issue-bound revision evidence; keep unreproducible failures open |
 
 ## Converge — Outputs (per cycle that changes code)
@@ -158,9 +203,8 @@ No tarballs, run-report schemas, or issue-file bundles.
 
 1. **Max autonomy.** Default `max_clusters_per_invoke: all`, highest
    leverage first. Do not stop between issues. Per-cluster max 3 cycles.
-   Never start cycle 4 on one cluster. Stop the invoke only when the next
-   step is impossible without a human — then
-   [human-blocker-mcq.md](references/human-blocker-mcq.md) and resume.
+   Never start cycle 4 on one cluster. A human blocker is recorded, never
+   waited on ([human-blocker-mcq.md](references/human-blocker-mcq.md)).
 2. **Verify before trust.** Recreate the live GitHub issue and prove the
    defect in the owning repo ([issue-verify.md](references/issue-verify.md))
    before any patch. Close verified already-fixed, duplicate, superseded,
@@ -168,7 +212,10 @@ No tarballs, run-report schemas, or issue-file bundles.
    and intermittent failures open, with the missing condition recorded.
    Agents invent issues — do not assume OPEN means correct.
 3. **Codebase only** in owning repo(s). Never edit `.github/workflows/**`,
-   branch protection, org secrets policy, or CI-only infra. Note and skip.
+   branch protection, org secrets policy, or CI-only infra. A verified
+   defect in a workflow or action file is handed to `l9-pr-remediation`,
+   which may patch it (CANONICAL_LAW §6.2.24). Settings, rulesets and
+   secrets are recorded as BLOCKED.
 4. **Ownership before edit.** Load [ownership-boundary.md](references/ownership-boundary.md).
    Classify after verification with `classify_after_verification`. An
    unlabeled defect in source, tests, pins, or scripts becomes CODEBASE
@@ -193,15 +240,17 @@ No tarballs, run-report schemas, or issue-file bundles.
 12. **Breadcrumb law** is part of Done When. A failed memory write or
     `TODO.md` update is reported and does not undo a verified resolution.
 13. **Do not invent** root session-reference markdown files.
-14. **Architecture stays human.** Recommend the optimal path as **A**; do not
-    implement a new architecture until they pick a letter.
+14. **Architecture stays human.** Name the recommended path as **A** in the
+    blocker's unblocking action; do not implement a new architecture until
+    they pick a letter. Do not wait for it.
 
 ## Hot Path (Converge)
 
 0. **Bind target + resume.** Fleet or explicit repo. Reuse cycle markers
    (`<!-- l9-issue-remediation:... -->`).
 1. **Discover gates (read-only)** in the owning repo.
-2. **Ingest + linked fetch** — `issue_ingest.py --fetch-linked`, then verify,
+2. **Ingest + linked fetch** — `issue_ingest.py --fetch-linked`, then verify
+   (fill the records `converge_run.py --template verification` writes),
    then `scripts/converge_run.py`. The runner classifies after verification,
    clusters linked issues only when they share one defect, chooses
    `next_action`, and reports completeness. Refresh changed issues between
@@ -225,15 +274,17 @@ No tarballs, run-report schemas, or issue-file bundles.
 8. **Breadcrumbs** — memory + comments with evidence + **close if evidence qualifies** + conditional session-ref.
 9. **Re-ingest + gate** — [convergence-loop.md](references/convergence-loop.md).
    Next automatable cluster immediately. HUMAN/ARCHITECTURE leftover →
-   [human-blocker-mcq.md](references/human-blocker-mcq.md), then resume.
-   Chain `/l9-pr-remediation` when `open_issues_gate.py` says `chain: true`.
+   record it as BLOCKED and go on. When `open_issues_gate.py` says
+   `chain: true`, run its `next` command, pass the receipt back with
+   `converge_run.py --handoff-receipt`, then chain `/l9-pr-remediation`.
    A report is the closeout after the automatable queue is drained.
 
 ## Done When (Converge)
 
 - Automatable clusters drained (verified, closed, or fixed)
-- Remaining HUMAN / ARCHITECTURE / EXTERNAL / CI_PIPELINE presented as
-  recommended-A questions or reported leftovers; queue resumes after letters
+- Every remaining HUMAN / ARCHITECTURE / EXTERNAL / CI_PIPELINE issue is
+  BLOCKED in the run receipt with its blocker, owner and unblocking action
+- Every counted tracker finding has its own row with a disposition; none is `UNVERIFIED`
 - Every verified resolved issue is CLOSED on GitHub in the same turn when
   evidence names that issue and current-code confirmation shows the defect
   is gone
@@ -270,6 +321,16 @@ No tarballs, run-report schemas, or issue-file bundles.
 - [references/handoff-to-pr-remediation.md](references/handoff-to-pr-remediation.md)
 - [references/unblock-breadcrumb.md](references/unblock-breadcrumb.md)
 - [references/validation-checklist.md](references/validation-checklist.md)
+- [scripts/pack_io.py](scripts/pack_io.py)
+- [scripts/dispositions.py](scripts/dispositions.py)
+- [scripts/post_merge.py](scripts/post_merge.py)
+- [schemas/verification.schema.json](schemas/verification.schema.json)
+- [schemas/actions.schema.json](schemas/actions.schema.json)
+- [schemas/corrective-prs.schema.json](schemas/corrective-prs.schema.json)
+- [schemas/pr-handoff.schema.json](schemas/pr-handoff.schema.json)
+- [schemas/pr-handoff-receipt.schema.json](schemas/pr-handoff-receipt.schema.json)
+- [schemas/post-merge.schema.json](schemas/post-merge.schema.json)
+- [schemas/run-receipt.schema.json](schemas/run-receipt.schema.json)
 - [scripts/post_issue_comment.py](scripts/post_issue_comment.py)
 - [scripts/close_resolved_issue.py](scripts/close_resolved_issue.py)
 - [scripts/cluster_rank.py](scripts/cluster_rank.py)
@@ -286,7 +347,7 @@ No tarballs, run-report schemas, or issue-file bundles.
 org: Quantum-L9
 fleet: non_archived_via_gh
 max_clusters_per_invoke: all
-max_autonomy: until_human_blocker
+max_autonomy: record_blocker_and_continue
 recommend_letter: A
 verify_before_trust: true
 max_cycles: 3
@@ -314,7 +375,8 @@ pr_policy: land_then_chain_created_prs  # never merge here
 
 ### Converge
 - Unknown owning repo → do not mutate; ask or Diagnose escalate
-- Memory write fails → report the failure; still post comments; do not rewrite a verified resolution
+- Memory write fails → one attempt, record `memory: UNKNOWN {error}`, still post comments; do not rewrite a verified resolution
+- A linked issue cannot be read → that issue's linkage is `UNREADABLE`; the inventory stays complete
 - `status=fixed` still OPEN after a qualifying close → re-read state and retry close
 - HUMAN / EXTERNAL / CI_PIPELINE leftovers remain OPEN and reported; chain
   `/l9-pr-remediation` for PRs this run created

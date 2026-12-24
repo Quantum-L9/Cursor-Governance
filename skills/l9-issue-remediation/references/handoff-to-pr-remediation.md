@@ -6,8 +6,8 @@ role: pr_handoff
 tags: [issues, pr, handoff, l9-pr-remediation]
 owner: igor_beylin
 status: active
-version: 1.3.0
-updated: 2026-12-12
+version: 1.4.0
+updated: 2026-12-24
 /L9_META -->
 
 # Handoff to l9-pr-remediation
@@ -32,20 +32,35 @@ handoff-eligible.
 
 ```bash
 python3 skills/l9-issue-remediation/scripts/open_issues_gate.py \
-  --intent converge --issues issues.json --created-prs {n} \
-  --corrective-prs corrective-prs.json
+  --intent converge --issues converge-actions.json --pr {url}
 ```
 
-`--corrective-prs` is the JSON list of corrective pull requests whose
-identities cover CODEBASE issues that stay open until the fix lands. Each
-row names the pull request repository, number, state, and the issue it
-fixes. Pass that file whenever a corrective pull request is still open or
-already merged and the covered issue remains open. `--created-prs` alone
-does not establish that coverage. Omit `--corrective-prs` only when no
-issue is awaiting that landing.
+`--pr` reads one corrective pull request live; repeat it for each pull request
+this run opened. `--corrective-prs` takes the same rows from a file
+(`schemas/corrective-prs.schema.json`). `--created-prs` alone does not
+establish that an issue is covered.
 
-- `chain: true` → invoke `/l9-pr-remediation` Converge on each owning repo
-  that has the PRs this run created.
+## The handoff and its receipt
+
+On `chain: true` the gate writes `pr-handoff.json`
+(`schemas/pr-handoff.schema.json`) and prints the command that answers it:
+
+```bash
+python3 skills/l9-pr-remediation/scripts/accept_issue_handoff.py --handoff pr-handoff.json
+```
+
+| Item | Input | ACCEPTED means | Otherwise |
+|------|-------|----------------|-----------|
+| `corrective_pr` | repository, number, head, issues | open at that head; the receipt names the audit state and the fleet command | `MERGED` (run `post_merge.py`), `PR_CLOSED`, `STALE_HEAD` |
+| `workflow_defect` | repository, inspected tip, workflow files, observed facts | files may be patched and are unchanged; the receipt carries a work order | `PROTECTED_PATH`, `STALE_PATH` |
+
+`UNREAD` means GitHub did not answer. An item without an answer is not handed
+off. Pass the receipt back with `converge_run.py --handoff-receipt`: a workflow
+defect keeps the run incomplete until its item is ACCEPTED at the tip the plan
+names.
+
+- `chain: true` → run the printed `next` command, then invoke
+  `/l9-pr-remediation` Converge on each owning repo with an ACCEPTED item.
 - `PARTIAL_INVENTORY` → **do not** start that skill.
 - `DIAGNOSE_NO_CHAIN` → **do not** start that skill.
 - HUMAN / EXTERNAL / CI_PIPELINE leftovers stay OPEN and are reported.

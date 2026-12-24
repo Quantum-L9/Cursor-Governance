@@ -6,8 +6,8 @@ role: issue_handoff
 tags: [pr, issues, handoff, l9-issue-remediation, cursor-subagents, autonomy]
 owner: igor_beylin
 status: active
-version: 1.1.1
-updated: 2026-12-18
+version: 1.2.0
+updated: 2026-12-24
 /L9_META -->
 
 # Above-paygrade issue handoff
@@ -68,6 +68,20 @@ Dry-run omits `--create` and still writes the body. `gh issue create` is the hel
    agent still never runs `gh pr merge`. The issue pack may invoke this
    skill for PRs that issue run created. HUMAN, EXTERNAL, and CI_PIPELINE
    leftovers stay open and reported.
+
+## Inbound: work the issue pack hands over
+
+`l9-issue-remediation` hands its corrective pull requests and verified workflow
+defects over as `pr-handoff.json`. Answer it before Converge:
+
+```bash
+python3 skills/l9-pr-remediation/scripts/accept_issue_handoff.py --handoff pr-handoff.json
+```
+
+The receipt answers each item ACCEPTED, MERGED, REFUSED or UNREAD with the reason
+and the next step. An accepted `workflow_defect` carries a work order: the files to
+patch, where the fix lands, the issue line the pull request carries and the publish
+command. No pull request carries such a defect yet, so the fix may open one.
 
 ## Forbidden
 

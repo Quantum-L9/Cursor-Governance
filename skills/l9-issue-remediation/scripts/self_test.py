@@ -351,9 +351,9 @@ def test_open_issues_gate() -> None:
 
 
 def test_comment_sends_user_agent() -> None:
-    src = (ROOT / "scripts" / "post_issue_comment.py").read_text(encoding="utf-8")
-    if "User-Agent" not in src or "Quantum-L9-l9-issue-remediation" not in src:
-        _fail("post_issue_comment.py must send the skill User-Agent")
+    src = (ROOT / "scripts" / "pack_io.py").read_text(encoding="utf-8")
+    if 'USER_AGENT = "User-Agent: Quantum-L9-l9-issue-remediation"' not in src:
+        _fail("pack_io.gh_api must send the skill User-Agent")
 
 
 def test_skill_defaults() -> None:
@@ -363,13 +363,13 @@ def test_skill_defaults() -> None:
         "close_resolved: true",
         "close_now_same_turn: true",
         "verify_before_trust: true",
-        "max_autonomy: until_human_blocker",
+        "max_autonomy: record_blocker_and_continue",
         "recommend_letter: A",
         "issue-verify.md",
         "human-blocker-mcq.md",
         "pr-landing.md",
         "close_resolved_issue.py",
-        "version: 1.8.0",
+        "version: 1.9.0",
         "converge_action.py",
         "converge_run.py",
     ):

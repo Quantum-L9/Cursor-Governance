@@ -6,8 +6,8 @@ role: fix_engine
 tags: [issues, fix, verify, commit]
 owner: igor_beylin
 status: active
-version: 1.2.0
-updated: 2026-12-12
+version: 1.3.0
+updated: 2026-12-24
 /L9_META -->
 
 # Fix Engine
@@ -63,7 +63,7 @@ Issue-Remediation-Cycle: {owner}/{repo}#{issue}/cycle-{N}
 
 8. Land the commit per [pr-landing.md](pr-landing.md) (`scripts/pr_landing.py`):
    matching open PR by exact same-repo issue identity → `git push` that
-   branch; else `PR_REMEDIATE=0 make pr` against `origin/main`; stack only
+   branch; else the `publish` command it prints, against `origin/main`; stack only
    when this fix depends on an unmerged parent. PR body lists `Fixes #n`
    for every cluster issue.
 9. Close the issue only when evidence names that issue and the owning

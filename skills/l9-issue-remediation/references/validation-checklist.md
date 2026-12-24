@@ -6,8 +6,8 @@ role: validation_checklist
 tags: [issues, validation, done-when]
 owner: igor_beylin
 status: active
-version: 1.2.0
-updated: 2026-12-12
+version: 1.3.0
+updated: 2026-12-24
 /L9_META -->
 
 # Validation Checklist
@@ -40,7 +40,11 @@ updated: 2026-12-12
 
 - [ ] `max_clusters_per_invoke: all` — leverage-ranked queue, not sticky ≤ 1
 - [ ] `verify_before_trust: true` — recreate live issue; close verified resolved defects; remediate only if `exists`
-- [ ] Do not stop between automatable issues; HUMAN/ARCHITECTURE uses recommended-A MCQ then resume
+- [ ] Do not stop between issues; a HUMAN/ARCHITECTURE/EXTERNAL issue is BLOCKED with blocker, owner and unblocking action, and nothing waits
+- [ ] Every counted tracker finding has its own row; a bot-managed issue is never closed by hand
+- [ ] A workflow defect is handed off with an ACCEPTED receipt, not a comment
+- [ ] After a merge `post_merge.py` settles each issue the pull request names
+- [ ] Inputs come from `--template` and match `schemas/`; friction is recorded when it happens
 - [ ] Ownership classified after verification before edit; HUMAN / EXTERNAL / standing registries / nightly trackers / true CI_PIPELINE stay non-automatable
 - [ ] After verification, an unlabeled source, test, pin, or script defect becomes CODEBASE when the repair does not edit workflows
 - [ ] Linked Quantum-L9 issues are fetched before clustering
