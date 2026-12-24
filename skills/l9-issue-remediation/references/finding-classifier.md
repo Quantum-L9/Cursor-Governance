@@ -34,7 +34,9 @@ blocking impact, such as a held publication, a blocked witness, or a blocked
 activation. A bare `blocks` phrase does not raise severity. Standing
 surfaces stay at their current severity. Rank critical severity and
 credential exposure first, then ask_human and patch clusters, then other
-non-standing clusters, then standing surfaces. Nightly candidates keep
+non-standing clusters, then standing surfaces. A standing surface ranks last
+even when its text mentions a credential: it quotes other work, and the flag
+stays on the cluster for the report. Nightly candidates keep
 counted findings and omit rules that start with `lint/` and biome advisory
 notes. Credential-like candidates keep only `rule`, `path`, and `alert_id`.
 
