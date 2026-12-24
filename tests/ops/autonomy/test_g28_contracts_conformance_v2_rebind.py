@@ -13,8 +13,8 @@ Encodes, at the admitted ``Quantum-L9/.github`` head:
    40-hex ``admitted_revision``), never a placeholder.
 4. Every produced bundle lock pins that admitted revision, one compiler (``5226b027`` 0.20.0
    since AUDITOR-REBIND-REPIN; ``eeac5d28`` 0.10.0 before), and its
-   own bytes, for all 14 bundles (master ruling: architecture_intelligence included, none
-   excluded, none left STALE).
+   own bytes, for every bundle the driver registers (14 at authoring, 18 since 2026-12-24;
+   master ruling: architecture_intelligence included, none excluded, none left STALE).
 5. A stale or mismatched digest, an un-admitted record, and a MODE/binding ref mismatch each
    fail closed in the real resolver and loader.
 
@@ -191,7 +191,7 @@ def test_the_coding_agent_digest_pin_is_v2() -> None:
 
 
 def test_trusted_replay_covers_every_driver_bundle_exactly() -> None:
-    """All 14 bundles are replayed, each under the profile the driver produces it from."""
+    """Every driver bundle is replayed, each under the profile the driver produces it from."""
     workflow = (REPO / ".github/workflows/l9-projection-bundle-trusted-replay.yml").read_text(
         encoding="utf-8"
     )
@@ -251,7 +251,7 @@ def _produced() -> dict[str, Path]:
     return {p: REPO / str(cfg["output"]) for p, cfg in _driver().BUNDLES.items()}
 
 
-def test_all_fifteen_bundles_are_produced_none_excluded() -> None:
+def test_all_eighteen_bundles_are_produced_none_excluded() -> None:
     """Master ruling (2026-12-01): G28 re-produces every bundle, architecture_intelligence included.
 
     Fourteen at authoring; #1419 added auditor-execution@1, which G28 requires; v3.59.0 (ADR-051)
