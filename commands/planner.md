@@ -1,6 +1,6 @@
 ---
 name: planner
-version: "1.0.0"
+version: "1.1.0"
 description: "Planner mode — opt-in binding of the strategic-planning projections and Plan Keeper context"
 ---
 
@@ -8,8 +8,9 @@ description: "Planner mode — opt-in binding of the strategic-planning projecti
 
 Turns on planner mode for this session: L9's strategic navigation plane. It binds the canonical
 strategic-planning semantics from admitted `Quantum-L9/.github` projections and drives the
-`l9-strategic-plan` skill (`skills/l9-strategic-plan/SKILL.md`) against the persistent Strategic
-Plan and current evidence. It is a sibling of `/architect` and `/lcto`, never always on, and
+`l9-strategic-plan` skill against the persistent Strategic Plan and current evidence. The skill
+is explicit-only, so the mode reads it by path: `$HOME/.cursor-governance/skills/l9-strategic-plan/SKILL.md`
+(the governance clone, whatever workspace this session is in). It is a sibling of `/architect` and `/lcto`, never always on, and
 not the default operating plane. Contract: `governance/planner-mode/MODE.yaml`.
 
 ## Bound projections (all required)
@@ -28,6 +29,17 @@ The six domains are the required set of `l9.domain-consumer-binding/strategic-pl
 Plan Keeper context's declared consumer is `plan_keeper`: reading it confers no Strategic
 Authority.
 
+## Conditional projections (per task, never because the mode is on)
+
+`contracts-conformance@2`, `identity-attribution@1` and the numerical Strategic Value role
+projection `strategic-planner-value@2` are declared under `conditional_projections` in the
+contract. Load one only when the task in front of you needs it, and say why:
+
+`"$HOME/.cursor-governance/.venv/bin/python" "$HOME/.cursor-governance/ops/autonomy/planner_mode.py" load-conditional --workspace "$PWD" --ref <ref> --task-requirement "<why this task needs it>"`
+
+`LOADED` gives the composed view to read. `REFUSED` or `BLOCKED` (mode not active, binding not
+committed, verifier not `ADMITTED_AND_CURRENT`) means a claim that needs it stays Unknown.
+
 ## Execution
 
 1. From the workspace you are working in (do not change directory), run:
@@ -41,8 +53,9 @@ Authority.
      `"$HOME/.cursor-governance/.venv/bin/python" "$HOME/.cursor-governance/ops/autonomy/planner_mode.py" consume --workspace "$PWD"`,
      which writes `.l9/planner-mode/consumption.json` (`l9.planner-mode-consumption/v1`) only
      when every view's composition digest matches its verifier's, and refuses otherwise. Then
-     follow `skills/l9-strategic-plan/SKILL.md`. Cite the composition digest and source class
-     for every claim. The receipt attests the read; it confers no Strategic Authority.
+     read and follow `$HOME/.cursor-governance/skills/l9-strategic-plan/SKILL.md`. Cite the
+     composition digest and source class for every claim. The receipt attests the read; it
+     confers no Strategic Authority.
    - `BLOCKED`: report every `blockers[]` entry verbatim. Do not cite a blocked projection and
      do not reconstruct it from memory or repository reads.
    - `REJECTED` or `STALE`: stop and report. `STALE` means the mode contract changed after the
@@ -52,16 +65,45 @@ Authority.
 
 ## Default screen
 
-Once ACTIVE, open with one compact executive view: the mission root, at most three protected
-attention items with their reason, then the independent parallel lanes, the blocked or
-waiting items (owner and wake trigger), and the evidence that changed since the last session
-(with its affected closure). Read the shared intelligence first:
+Once ACTIVE, open with one compact executive view built from the seven views of the contract:
+the mission root (`mission_and_goals`), at most three protected attention items with their
+reason (`executive_focus`), the blocked or waiting items with owner and wake trigger
+(`dependencies_and_unlocks`), the evidence that changed since the last session
+(`evidence_and_readiness`) with its affected closure (`strategic_change_impact`), the
+independent lanes (`parallel_lanes`), and what carried over or was parked across the portfolio
+(`portfolio_continuity`). Every view derives from the one retrieved Plan revision; none has a
+store of its own.
+
+Read the shared intelligence first:
 `"$HOME/.cursor-governance/.venv/bin/python" "$HOME/.cursor-governance/ops/scripts/intelligence_index.py" latest`
-prints the newest Executive Intelligence Brief entries from
-`docs/progress-reports/intelligence-index.json` with their finding ids; cite a finding by its id
-and the entry's `path@blob_sha`. It is evidence, never authority. Classify new work as `ADVANCE`, `PARK` or `ESCALATE` (mode-local
-labels, not Plan node types). Retrieve the Plan through the authorized Memory connector; when
-graph intelligence reports disabled, use search, hydrate and get only and say so.
+prints the newest Executive Intelligence Brief entries from the committed index
+(`docs/campaigns/Daily Brief Intelligence/intelligence-index.json`) with their finding ids; cite
+a finding by its id and the entry's `path@blob_sha`. It is evidence, never authority. Classify
+new work as `ADVANCE`, `PARK` or `ESCALATE` (mode-local labels, not Plan node types).
+
+Retrieve the Plan through the authorized Memory connector by the contract's
+`plan_access.retrieval_key` (namespace, repository, tag). An empty and complete listing is the
+only proof that no Plan exists; a failed, denied or unavailable call is reported as exactly
+that. When graph intelligence reports disabled, use list, get, search and hydrate only and say
+so.
+
+## Tools the mode drives
+
+All are under `$HOME/.cursor-governance/ops/autonomy/`, run with the governance interpreter,
+print JSON, and change nothing unless stated.
+
+| Tool | What it answers |
+|---|---|
+| `planner_mode.py appraise --answers FILE` | the qualitative Strategic Value screen at campaign allocation (eight questions, no number) |
+| `strategic_plan.py check --file REVISION.json` | is this a structurally valid Plan revision (a candidate presented as the Plan is refused) |
+| `strategic_plan.py candidate --file CANDIDATE.json [--proposed-graph REVISION.json]` | is this revision candidate well formed and bound to its predecessor |
+| `strategic_plan.py admit --file CANDIDATE.json` | may this candidate be admitted; today it refuses every input (`GRANT_UNRESOLVED`) and it never writes |
+| `strategic_handoff.py handoff --revision … --node … --acceptance-criteria … --authority-ceiling …` | the bounded, read-only handoff for one Plan node of an admitted revision; today it refuses every input, because no admission can be verified yet |
+| `strategic_reconcile.py trigger --repo OWNER/NAME --evidence FILE` | one merged pull request as a reconciliation trigger source |
+| `strategic_reconcile.py episode [--trigger FILE] [--revision FILE]` | a planning episode; today it refuses every input and names each missing one |
+
+A refusal is the answer. Report it with its reason; do not work around it, and do not look for
+an input that makes a command pass when the table says it refuses every input today.
 
 The mode changes what the session reads, never what it may do. A Plan change is a
 `strategic_plan_revision_candidate`; it is admitted only by the Plan Keeper under explicitly
