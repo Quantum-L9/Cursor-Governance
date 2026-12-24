@@ -131,17 +131,63 @@ def test_a_revision_that_is_its_own_predecessor_is_refused() -> None:
         assert "equals predecessor.revision_ref" in " ".join(verdict["findings"])
 
 
-def test_admit_always_refuses_and_names_the_founder_reserved_grant(
+def test_admit_refuses_on_the_bound_projection_and_emits_no_write_arguments(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """ADR-0064 replaced the unconditional refusal with a grant check. On the bound
+    projection, with no operator instruction and planner mode off, every condition that is
+    not met is named, and nothing that could be written is emitted."""
+    path = tmp_path / "candidate.json"
+    path.write_text(json.dumps(candidate()), "utf-8")
+    graph = tmp_path / "graph.json"
+    graph.write_text(json.dumps(proposed()), "utf-8")
+    argv = ["admit", "--file", str(path), "--proposed-graph", str(graph)]
+    assert strategic_plan.main([*argv, "--workspace", str(tmp_path)]) == 1
+    out = json.loads(capsys.readouterr().out)
+    assert out["status"] == "REFUSED"
+    assert out["authority_effect"] == "none"
+    named = {reason.split(":", 1)[0] for reason in out["reasons"]}
+    assert named == {
+        "DIGEST_RULE_UNDECLARED",
+        "MODE_NOT_ACTIVE",
+        "PREDECESSOR_NOT_CURRENT",
+        "NO_OPERATOR_INSTRUCTION",
+        "RETRIEVAL_KEY_UNDECLARED",
+    } - ({"RETRIEVAL_KEY_UNDECLARED"} if _key_is_declared() else set())
+    assert not {"parts", "phase_lock", "write_governed"} & set(out)
+
+
+def _key_is_declared() -> bool:
+    """Whether the planner mode contract already declares ``plan_access.retrieval_key``."""
+    key = strategic_plan._retrieval_key(None)
+    return not isinstance(key, Exception)
+
+
+def test_the_superseded_unconditional_refusal_is_kept_and_no_longer_the_answer() -> None:
+    """Nothing is deleted: the old seam stays importable, marked superseded."""
+    old = strategic_plan.admit_refusal()
+    assert old["status"] == "REFUSED" and old["reason"].startswith("GRANT_UNRESOLVED")
+    assert "Superseded" in (strategic_plan.admit_refusal.__doc__ or "")
+
+
+def test_admit_without_a_proposed_graph_is_refused(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     path = tmp_path / "candidate.json"
     path.write_text(json.dumps(candidate()), "utf-8")
-    assert strategic_plan.main(["admit", "--file", str(path)]) == 1
+    assert strategic_plan.main(["admit", "--file", str(path), "--workspace", str(tmp_path)]) == 1
     out = json.loads(capsys.readouterr().out)
     assert out["status"] == "REFUSED"
-    assert out["reason"].startswith("GRANT_UNRESOLVED")
-    assert "Founder-reserved" in out["reason"]
-    assert "write" not in json.dumps(out).lower().replace("writes", "")
+    assert any(r.startswith("PROPOSED_GRAPH_NOT_SUPPLIED") for r in out["reasons"])
+
+
+def test_digest_bindings_stay_unverified_until_the_projection_declares_the_rules() -> None:
+    verdict = judge(candidate(), proposed())
+    assert verdict["digest_bindings"] == "UNVERIFIED"
+    assert verdict["digest_binding_detail"] == {
+        "candidate_digest": "UNVERIFIED",
+        "proposed_graph.digest": "UNVERIFIED",
+    }
 
 
 def test_candidate_cli(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
