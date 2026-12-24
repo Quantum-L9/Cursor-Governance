@@ -3672,6 +3672,15 @@ def plan_admission_subject(text: Any) -> dict[str, str] | None:
     }
 
 
+def plan_revocation_subject(text: Any) -> str | None:
+    """The candidate digest *text* withdraws the admission of when, outer whitespace aside,
+    it is exactly the revoke line and nothing else; None for anything else."""
+    if not isinstance(text, str):
+        return None
+    match = _REVOKE_PLAN_ADMISSION.fullmatch(text.strip())
+    return match.group("candidate") if match else None
+
+
 def parse_plan_admissions(prompt: str) -> tuple[list[dict[str, Any]], list[str]]:
     """``(items, notes)`` for ``prompt``: one item when the whole prompt is exactly a Plan
     admission or its withdrawal, else none.

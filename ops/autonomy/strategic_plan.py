@@ -33,18 +33,31 @@ over the stored content: l9-graphiti-memory ``admission/normalization.py:252``,
 ``services/memory_service.py:664``). Memory write permission is never Strategic Authority,
 so what a manifest claims is decided when it is read:
 
-* ``VERIFIED`` only when the head manifest's cited operator instruction resolves in this run
-  (an operator event envelope passed with ``--admission-event``, or a live local receipt)
-  and its graph digest binds the reassembled content under a declared rule. Exit 0.
-* ``ADMISSION_UNVERIFIED`` when manifests exist and none verifies. The claimed revision and
-  the session and event to fetch are carried. Never exit 0.
-* A manifest whose citation does not resolve is listed under ``unverified_claims``. It is
-  never the head and never makes the lineage ambiguous. ``head_currency`` says whether any
-  such claim outside the head's ancestry was left unchecked.
-* ``PROVEN_ABSENT`` only for an EMPTY and complete listing read with exactly the retrieval
-  key (namespace, repository, the manifest tag). It carries the ``query`` proven empty and
-  ``absence_scope``: ``plan_lineage`` with ``--plan-ref``, else ``retrieval_key``. A listing
-  that holds only unverified manifests is ``ADMISSION_UNVERIFIED``, never absence.
+* An admission resolves by the operator's event the manifest cites, read from this host
+  session's own transcript: the recorded ``get_event`` call names the session and the event,
+  and the host's recorded answer is the event (:func:`session_events`, the mechanism that
+  binds a CTO commission). A manifest that cites no event resolves only by a live local
+  receipt. No envelope file is accepted.
+* A typed admit line is not a permanent grant. A revocation record in the same bundle whose
+  cited event is the operator's revoke line for that candidate digest withdraws it
+  (``ADMISSION_REVOKED``). A revocation whose event was not read leaves the admission
+  unverified until it is; one whose event is not that line withdraws nothing.
+* The projected rules ``admit`` evaluates are evaluated again: digest coverage (F-2), the
+  resolution of ``strategic_authority_ref``, initialization for a first revision (F-1), and
+  the declared revocation tag (:func:`admission_rule_reasons`).
+* ``VERIFIED`` (exit 0) only when the head passes all of that, its graph digest binds the
+  reassembled content, and no manifest that may be newer was left unchecked.
+* ``HEAD_UNCERTAIN`` (exit 6): a verified head, and a claim outside its ancestry whose event
+  was not read. The verified revision is carried and may be stale.
+* ``ADMISSION_UNVERIFIED`` (exit 5): manifests exist and none verifies. The claimed revision
+  and the session and event to fetch are carried.
+* A manifest that contradicts itself (malformed, header against fields, content that does
+  not have the admitted graph digest) is junk: named under ``warnings`` and ignored. A
+  manifest with a resolved admission and a missing part may be the real head, damaged, and
+  is ``REJECTED`` unless it is an ancestor or a twin of a good one.
+* ``PROVEN_ABSENT`` (exit 4) only for an EMPTY and complete listing read with exactly the
+  retrieval key (namespace, repository, the manifest tag). It carries the ``query`` proven
+  empty and ``absence_scope``: ``plan_lineage`` with ``--plan-ref``, else ``retrieval_key``.
 
 Admission (ADR-0064, founder decision 2026-12-24). ``strategic_authority_ref`` does not itself
 prove authorization and admission is external to the candidate artifact. The grant is the
@@ -58,34 +71,32 @@ proposed-graph digest) in the session that acts. ``admit`` prints the Memory arg
 * ``strategic_authority_ref`` resolves under the bound rule (the bound authority model names
   no resolution target today, so this refuses: ``STRATEGIC_AUTHORITY_REF_UNRESOLVED``);
 * planner mode is ACTIVE in this workspace and session;
-* the predecessor is the verified head of the raw Memory bundle judged in this run, with no
-  claim left unchecked, or the candidate is an initial-revision candidate (F-1) and absence
-  is proven;
+* the predecessor is the ``VERIFIED`` head of the raw Memory bundle judged in this run, or
+  the candidate is an initial-revision candidate (F-1) and absence is proven;
+* no revocation in that bundle names the candidate;
 * a live operator instruction names exactly this subject and is, alone, one human turn of
   the host's own transcript for this session;
-* on a hosted session, the operator's event from the session's own record is supplied
-  (``--instruction-event``) and is that line. The manifest then cites it.
+* on a hosted session, the host transcript records a ``get_event`` call for this session's
+  own operator event, and that event is the line. The manifest then cites it.
 
 Otherwise it is ``REFUSED`` with every reason. ``admit`` never writes Memory and never calls a
 tool. Every check ``admit`` makes is local, and local evidence is a tripwire, not proof: an
 agent with a shell can fabricate local files. The check that does not depend on the acting
-process is the reader's, against the operator's event the manifest cites.
+process is another reader's own fetch of the operator's event the manifest cites.
 
 Usage: strategic_plan.py check --file REVISION.json
        strategic_plan.py candidate --file CANDIDATE.json [--proposed-graph REVISION.json]
        strategic_plan.py retrieve-verify --bundle FILE [--mode-contract MODE.yaml]
-                                         [--plan-ref REF] [--admission-event FILE ...]
+                                         [--plan-ref REF]
        strategic_plan.py admit --file CANDIDATE.json --proposed-graph REVISION.json
-                               --predecessor-bundle FILE
-                               [--predecessor-admission-event FILE ...]
-                               [--instruction-event FILE] --workspace DIR [--session-id ID]
+                               --predecessor-bundle FILE --workspace DIR [--session-id ID]
                                [--key-salt SALT]
-An event FILE is ``{"schema": "l9.operator-instruction-event/v1", "session_id", "event_uuid",
-"event": <the get_event result>}``.
+Before ``retrieve-verify`` or ``admit``, call ``get_event`` in this session for every event
+the bundle's manifests and revocations cite (and, for ``admit``, for the typed line).
 Exit codes: check / candidate: 0 STRUCTURE_VALID, 1 REJECTED. retrieve-verify: 0 VERIFIED,
-4 PROVEN_ABSENT, 5 ADMISSION_UNVERIFIED, 1 REJECTED or PLAN_HEAD_AMBIGUOUS, 3 RETRIEVAL_FAILED,
-PERMISSION_DENIED or SERVICE_UNAVAILABLE. admit: 0 ADMISSIBLE, 1 REFUSED. Every command: 2 when
-the projection itself is unreadable.
+4 PROVEN_ABSENT, 5 ADMISSION_UNVERIFIED, 6 HEAD_UNCERTAIN, 1 REJECTED or PLAN_HEAD_AMBIGUOUS,
+3 RETRIEVAL_FAILED, PERMISSION_DENIED or SERVICE_UNAVAILABLE. admit: 0 ADMISSIBLE, 1 REFUSED.
+Every command: 2 when the projection itself is unreadable.
 """
 
 from __future__ import annotations
@@ -644,10 +655,18 @@ READ_OUTCOMES = ("RECORDS", "EMPTY", "ERROR", "DENIED", "UNAVAILABLE")
 ACTIVE_STATUS = "active"
 RECORD_FIELDS = ("record_id", "content", "original_digest", "idempotency_key", "tags", "status")
 ADMISSION_UNVERIFIED = "ADMISSION_UNVERIFIED"
+#: A verified head exists, and a manifest that may be a newer admitted revision was not
+#: checked. The verified revision is carried; it may be stale, so this is never exit 0.
+HEAD_UNCERTAIN = "HEAD_UNCERTAIN"
+#: A revocation record whose cited event was not read in this run.
+REVOCATION_UNCHECKED = "UNCHECKED"
+#: Where an event envelope's session and event came from: the recorded tool call.
+EVENT_SOURCE_TRANSCRIPT = "host_transcript"
 RETRIEVAL_EXIT = {
     "VERIFIED": 0,
     "PROVEN_ABSENT": 4,
     ADMISSION_UNVERIFIED: 5,
+    HEAD_UNCERTAIN: 6,
     "REJECTED": 1,
     "PLAN_HEAD_AMBIGUOUS": 1,
     "RETRIEVAL_FAILED": 3,
@@ -662,14 +681,17 @@ UNCHECKED_CLAIMS = "UNCHECKED_CLAIMS"
 ABSENCE_PLAN_LINEAGE = "plan_lineage"
 ABSENCE_RETRIEVAL_KEY = "retrieval_key"
 RETRIEVAL_CLAIM = (
-    "What the supplied Memory records and the supplied operator evidence prove in this run. "
+    "What the supplied Memory records and the operator evidence read in this run prove. "
     "VERIFIED means: the head manifest cites an operator instruction that resolved here (the "
-    "operator's event in the cited session, or a live local receipt), and the graph's digest "
-    "binds the reassembled content under a declared rule. Memory write permission is never "
+    "operator's event in the cited session, or a live local receipt for a manifest that "
+    "cites no event), no verified revocation withdraws it, the bound projection's rules let "
+    "a reader call it admitted, the graph's digest binds the reassembled content, and no "
+    "manifest that may be newer was left unchecked. Memory write permission is never "
     "Strategic Authority: a manifest whose citation did not resolve is listed under "
-    "unverified_claims and is never the head. A claim this run was not given the event for "
-    "may be a newer admitted revision; head_currency says whether any is left unchecked. A "
-    "retrieved revision is read-only context and confers no authority."
+    "unverified_claims and is never the head. HEAD_UNCERTAIN carries a verified revision "
+    "that may be stale. The bundle and its complete flag are what the assembling session "
+    "says it read; a record it left out cannot be seen here. A retrieved revision is "
+    "read-only context and confers no authority."
 )
 
 #: ``(subject, session_id) -> verdict``: a live local instruction record for that subject.
@@ -690,6 +712,7 @@ def _retrieval(status: str, reasons: list[str], **fields: Any) -> dict[str, Any]
         "lineage": [],
         "revision": None,
         "unverified_claims": [],
+        "revocations": [],
         "head_currency": None,
         "absence_scope": None,
         "query": None,
@@ -706,7 +729,8 @@ def _query_refusal(query: Any, key: Any, *, empty: bool) -> str | None:
     """Why the bundle's query is not a read with the retrieval key, else None.
 
     An EMPTY listing proves absence only for the exact key: the namespace, the repository
-    and the manifest tag, nothing else. A listing with records may also have read the parts.
+    and the manifest tag, nothing else. A listing with records may also have read the parts,
+    and must have read the admission revocations once the key declares their tag.
     """
     pw = _plan_write()
     if not isinstance(query, dict) or set(query) != {"namespace", "repository", "tags"}:
@@ -716,9 +740,15 @@ def _query_refusal(query: Any, key: Any, *, empty: bool) -> str | None:
     tags = query["tags"]
     if not isinstance(tags, list) or pw.TAG_MANIFEST not in tags:
         return f"the query did not read the manifest tag {pw.TAG_MANIFEST}"
-    allowed = [pw.TAG_MANIFEST] if empty else [pw.TAG_MANIFEST, pw.TAG_PART]
+    allowed = [pw.TAG_MANIFEST] if empty else [pw.TAG_MANIFEST, pw.TAG_PART, pw.TAG_REVOCATION]
     if (empty and tags != allowed) or any(tag not in allowed for tag in tags):
         return f"the query read tags {tags}; only {allowed} proves anything here"
+    declared = getattr(key, "revocation_declared", False)
+    if not empty and declared and pw.TAG_REVOCATION not in tags:
+        return (
+            f"the query did not read the revocation tag {pw.TAG_REVOCATION}, so a withdrawal "
+            "would not have been seen"
+        )
     return None
 
 
@@ -827,23 +857,53 @@ def _event_flag(event: Any, names: tuple[str, ...]) -> bool:
     return False
 
 
+def _one_text(event: Any) -> bool:
+    """Whether the event's message is one string or exactly one text block.
+
+    ``session_role``'s evidence check joins every text block. A line followed by a second
+    block is more than the line, so it is not the instruction.
+    """
+    import session_role  # noqa: PLC0415 - sibling, loaded when used
+
+    response = session_role._as_json(event)
+    ccr = response.get("ccr") if isinstance(response, dict) else None
+    ccr = ccr if isinstance(ccr, dict) else response
+    data: Any = ccr.get("data") if isinstance(ccr, dict) else None
+    try:
+        content = data[0]["user"]["internal_anthropic_catchall"]["message"]["content"]
+    except (TypeError, KeyError, IndexError):
+        return False
+    return isinstance(content, str) or (isinstance(content, list) and len(content) == 1)
+
+
 def read_instruction_event(envelope: Any) -> dict[str, Any]:
     """What one operator-instruction event envelope proves.
 
     The envelope is ``{schema, session_id, event_uuid, event}``: the session and event a
     session asked its host for (``get_event``), and the result it got. ``event`` may be null
     with a ``fetch_error`` when the host returned none; that is a checked, failed citation.
-    The result is ``{"ok", "reason", "session_id", "event_ref"}`` and, when ok, the exact
-    ``line``, its ``instruction_digest`` and the ``subject`` it admits.
+    The result is ``{"ok", "typed", "reason", "session_id", "event_ref", "subject",
+    "revokes"}`` and, when typed, the exact ``line`` and its ``instruction_digest``.
 
-    Ok only when the event is one operator-typed message (``session_role``'s evidence check:
-    a user event with that uuid, typed, no machine origin, not a tool result, carrying the
-    operator client evidence), not marked synthetic, whose whole text is exactly the
-    admission line. The envelope's ``session_id`` is what the fetching session says it asked
-    for; the observed response does not carry it. A reader trusts its own fetch, never
-    someone else's envelope.
+    ``typed`` only when the event is one operator-typed message (``session_role``'s evidence
+    check: a user event with that uuid, typed, no machine origin, not a tool result, carrying
+    the operator client evidence), not marked synthetic, of one text block. ``ok`` when that
+    text is exactly the admission line; ``subject`` is what it admits. ``revokes`` is the
+    candidate digest when the text is exactly the revoke line.
+
+    The session and event of an envelope are taken from the recorded ``get_event`` call in
+    the host transcript (:func:`session_events`); the observed response carries neither. A
+    reader trusts its own fetch, never an envelope someone else wrote.
     """
-    result: dict[str, Any] = {"ok": False, "reason": "", "session_id": None, "event_ref": None}
+    result: dict[str, Any] = {
+        "ok": False,
+        "typed": False,
+        "reason": "",
+        "session_id": None,
+        "event_ref": None,
+        "subject": None,
+        "revokes": None,
+    }
     if not isinstance(envelope, dict) or envelope.get("schema") != EVENT_SCHEMA:
         return {**result, "reason": f"EVENT_MALFORMED: not a {EVENT_SCHEMA} envelope"}
     session, event_uuid = envelope.get("session_id"), envelope.get("event_uuid")
@@ -860,29 +920,136 @@ def read_instruction_event(envelope: Any) -> dict[str, Any]:
     try:
         text, refusal = session_role._operator_typed_text(event, str(event_uuid))
         synthetic = _event_flag(event, ("isSynthetic", "is_synthetic"))
+        one_text = _one_text(event)
     except (AttributeError, TypeError, ValueError) as exc:
         return {**result, "reason": f"EVENT_MALFORMED: {exc.__class__.__name__}"}
     if refusal:
         return {**result, "reason": f"EVENT_NOT_OPERATOR_TYPED: {refusal}"}
     if synthetic:
         return {**result, "reason": "EVENT_NOT_OPERATOR_TYPED: the event is marked synthetic"}
-    subject = omi.plan_admission_subject(text)
-    if subject is None or text is None:
+    if not one_text or text is None:
         return {
             **result,
-            "reason": "EVENT_NOT_AN_ADMISSION: the event is not exactly the admission line",
+            "reason": "EVENT_NOT_AN_ADMISSION: the event is not one block of typed text",
         }
     line = text.strip()
-    return {
+    typed = {
         **result,
-        "ok": True,
+        "typed": True,
         "line": line,
         "instruction_digest": omi.instruction_digest(line),
-        "subject": subject,
+    }
+    subject = omi.plan_admission_subject(text)
+    if subject is not None:
+        return {**typed, "ok": True, "subject": subject}
+    return {
+        **typed,
+        "revokes": omi.plan_revocation_subject(text),
+        "reason": "EVENT_NOT_AN_ADMISSION: the event is not exactly the admission line",
     }
 
 
-#: Fields a manifest record's content must carry to be read as a manifest at all.
+def _failed_event_calls(transcript: Path, tool_name: str) -> list[Any]:
+    """The input of every *tool_name* call the host transcript records as answered with an
+    error. ``session_role._transcript_tool_calls`` returns only the answered ones; a fetch the
+    host refused is still a citation that was looked up, and it failed."""
+    uses: dict[str, Any] = {}
+    failed: list[str] = []
+    try:
+        lines = transcript.read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return []
+    for line in lines:
+        try:
+            record = json.loads(line)
+        except ValueError:
+            continue
+        message = record.get("message") if isinstance(record, dict) else None
+        content = message.get("content") if isinstance(message, dict) else None
+        if not isinstance(content, list):
+            continue
+        for block in content:
+            if not isinstance(block, dict):
+                continue
+            if record.get("type") == "assistant" and block.get("type") == "tool_use":
+                if block.get("name") == tool_name and isinstance(block.get("id"), str):
+                    uses[block["id"]] = block.get("input")
+            elif (
+                record.get("type") == "user"
+                and block.get("type") == "tool_result"
+                and block.get("is_error")
+                and isinstance(block.get("tool_use_id"), str)
+            ):
+                failed.append(block["tool_use_id"])
+    return [uses[use] for use in failed if use in uses]
+
+
+def session_events(transcript: Path) -> list[dict[str, Any]]:
+    """One event envelope per ``get_event`` call the host transcript at *transcript* records.
+
+    The same mechanism that binds a CTO commission (``session_role.commission_reasons``):
+    the session and the event are the INPUT of the recorded tool call, and the event is the
+    host's recorded answer. Nothing is taken from a file the acting agent wrote for the
+    purpose. It is tripwire strength, not proof: the transcript is a local file.
+    """
+    import session_role  # noqa: PLC0415 - sibling, loaded when used
+
+    tool = session_role.ASSIGNMENT_TOOL
+    envelopes: list[dict[str, Any]] = []
+    for tool_input, content in session_role._transcript_tool_calls(transcript, tool):
+        if isinstance(tool_input, dict):
+            envelopes.append(
+                {
+                    "schema": EVENT_SCHEMA,
+                    "session_id": tool_input.get("session_id"),
+                    "event_uuid": tool_input.get("event_uuid"),
+                    "event": content,
+                    "source": EVENT_SOURCE_TRANSCRIPT,
+                }
+            )
+    for tool_input in _failed_event_calls(transcript, tool):
+        if isinstance(tool_input, dict):
+            envelopes.append(
+                {
+                    "schema": EVENT_SCHEMA,
+                    "session_id": tool_input.get("session_id"),
+                    "event_uuid": tool_input.get("event_uuid"),
+                    "event": None,
+                    "fetch_error": "the host answered the get_event call with an error",
+                    "source": EVENT_SOURCE_TRANSCRIPT,
+                }
+            )
+    return envelopes
+
+
+def _home() -> Path | None:
+    """The home whose ``.claude/projects`` holds the host transcript; None is the account's."""
+    return None
+
+
+def host_events(host: Host) -> tuple[list[dict[str, Any]], str]:
+    """``(envelopes, note)``: the ``get_event`` calls this host session's transcript records.
+
+    The transcript is found by the host's convention for the host session
+    (``session_role.host_transcript``). No transcript (a host that keeps none, a subagent
+    whose calls are recorded elsewhere, two files for one session) means no operator event
+    can be read, and every admission that cites one stays unverified.
+    """
+    import session_role  # noqa: PLC0415 - sibling, loaded when used
+
+    transcript = session_role.host_transcript(host.session, _home()) if host.session else None
+    if transcript is None:
+        return [], (
+            "operator events: none read; the host holds no single transcript for this "
+            "session, so an admission that cites an event cannot be verified here"
+        )
+    envelopes = session_events(transcript)
+    return envelopes, (
+        f"operator events: {len(envelopes)} get_event call(s) read from the host transcript "
+        "of this session (tripwire strength)"
+    )
+
+
 MANIFEST_FIELDS = (
     "plan_ref",
     "revision_ref",
@@ -894,10 +1061,20 @@ MANIFEST_FIELDS = (
 )
 
 
-def _select(
-    bundle: dict[str, Any], key: Any, plan_ref: str | None
-) -> tuple[list[dict[str, Any]], dict[str, dict[str, Any]], dict[str, str], list[str], list[str]]:
-    """``(manifests, parts_by_digest, key_claims, warnings, notes)`` from the live records.
+@dataclass
+class _Selected:
+    """The live Plan records of one bundle, by kind."""
+
+    manifests: list[dict[str, Any]]
+    parts: dict[str, dict[str, Any]]
+    key_claims: dict[str, str]
+    revocations: list[dict[str, Any]]
+    warnings: list[str]
+    notes: list[str]
+
+
+def _select(bundle: dict[str, Any], key: Any, plan_ref: str | None) -> _Selected:
+    """The manifests, parts and admission revocations among the live records.
 
     Records are selected by their tag and by what their content IS, never by their
     idempotency key: a part is whatever tagged record parses as a part, under the digest
@@ -907,34 +1084,47 @@ def _select(
     names to that record, only to say which record a missing part was supposed to be.
     """
     pw = _plan_write()
-    manifests: list[dict[str, Any]] = []
-    parts: dict[str, dict[str, Any]] = {}
-    key_claims: dict[str, str] = {}
-    warnings: list[str] = []
-    notes: list[str] = []
+    found = _Selected([], {}, {}, [], [], [])
+    kinds = (pw.TAG_PART, pw.TAG_MANIFEST, pw.TAG_REVOCATION)
     for record in bundle["records"]:
         rid, tags, key_text = record["record_id"], record["tags"], str(record["idempotency_key"])
         if str(record["status"]).lower() != ACTIVE_STATUS:
-            notes.append(f"record {rid}: status {record['status']!r} is not active; ignored")
+            found.notes.append(f"record {rid}: status {record['status']!r} is not active; ignored")
             continue
         if _record_repository(record) != key.repository:
-            notes.append(f"record {rid}: provenance.repository is not {key.repository}; ignored")
+            found.notes.append(
+                f"record {rid}: provenance.repository is not {key.repository}; ignored"
+            )
             continue
-        if pw.TAG_PART not in tags and pw.TAG_MANIFEST not in tags:
-            notes.append(f"record {rid}: carries no Plan manifest or part tag; ignored")
+        if not any(kind in tags for kind in kinds):
+            found.notes.append(
+                f"record {rid}: carries no Plan manifest, part or revocation tag; ignored"
+            )
             continue
         digest_ok = pw.stored_digest(record["content"]) == record["original_digest"]
         parsed = _parse_object(record["content"]) if digest_ok else None
         if pw.TAG_PART in tags:
             if parsed is not None and parsed.get("schema") == pw.PART_SCHEMA:
-                parts.setdefault(pw.semantic_digest(parsed), {"record_id": rid, "part": parsed})
+                found.parts.setdefault(
+                    pw.semantic_digest(parsed), {"record_id": rid, "part": parsed}
+                )
                 continue
             if key_text.startswith(pw.PART_KEY_PREFIX):
                 named = key_text.removeprefix(pw.PART_KEY_PREFIX).split(":", 1)[0]
-                key_claims.setdefault("sha256:" + named, str(rid))
-            warnings.append(
+                found.key_claims.setdefault("sha256:" + named, str(rid))
+            found.warnings.append(
                 f"SQUATTED_OR_JUNK_RECORD: record {rid} is tagged a part and is not one"
             )
+            continue
+        if pw.TAG_REVOCATION in tags:
+            try:
+                revocation = pw.require_revocation(parsed)
+            except pw.PlanWriteError:
+                found.warnings.append(
+                    f"SQUATTED_OR_JUNK_RECORD: record {rid} is tagged a revocation and is not one"
+                )
+                continue
+            found.revocations.append({"record": record, "revocation": revocation})
             continue
         if (
             parsed is None
@@ -943,26 +1133,84 @@ def _select(
             or not _is_ref(parsed["plan_ref"])
             or not _is_ref(parsed["revision_ref"])
         ):
-            warnings.append(
+            found.warnings.append(
                 f"SQUATTED_OR_JUNK_RECORD: record {rid} is tagged a manifest and is not one"
             )
             continue
         if plan_ref is not None and parsed["plan_ref"] != plan_ref:
-            notes.append(f"record {rid}: manifest of plan {parsed['plan_ref']}; ignored")
+            found.notes.append(f"record {rid}: manifest of plan {parsed['plan_ref']}; ignored")
             continue
         try:
             pw.require_admission(parsed["admission"], parsed["graph_digest"])
         except pw.PlanWriteError as exc:
-            notes.append(
+            found.notes.append(
                 f"record {rid}: manifest {parsed['revision_ref']} carries no complete "
                 f"admission block ({exc}); it is inert"
             )
             continue
-        manifests.append({"record": record, "manifest": parsed})
-    manifests.sort(
+        found.manifests.append({"record": record, "manifest": parsed})
+    found.manifests.sort(
         key=lambda item: (str(item["record"].get("created_at")), str(item["record"]["record_id"]))
     )
-    return manifests, parts, key_claims, warnings, notes
+    return found
+
+
+def _fetch_hint(session: Any, event_ref: Any) -> str:
+    return (
+        f"fetch event {event_ref} of session {session} (get_event, in this session) and read again"
+    )
+
+
+def _revocation_verdicts(
+    records: list[dict[str, Any]], events: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """What each admission-revocation record proves in this run.
+
+    ``VERIFIED``: the event it cites was read, is one operator-typed message that is exactly
+    the revoke line for that candidate digest, and hashes to the cited digest. ``UNVERIFIED``:
+    the cited event was read and is not that; the record withdraws nothing (a writer cannot
+    revoke by assertion). ``UNCHECKED``: the cited event was not read in this run, so whether
+    the operator withdrew that admission is not known.
+    """
+    verdicts: list[dict[str, Any]] = []
+    for item in records:
+        revocation = item["revocation"]
+        cited = revocation["operator_instruction"]
+        wanted = (cited["session_id"], cited["event_ref"])
+        status, tried = REVOCATION_UNCHECKED, []
+        for event in events:
+            if (event["session_id"], event["event_ref"]) != wanted:
+                continue
+            if not event["typed"]:
+                tried.append(str(event["reason"]))
+            elif event["revokes"] != revocation["candidate_digest"]:
+                tried.append(
+                    "EVENT_NOT_A_REVOCATION: the cited event is not the revoke line for this "
+                    "candidate"
+                )
+            elif event["instruction_digest"] != cited["instruction_digest"]:
+                tried.append("EVENT_DIGEST_MISMATCH: the cited event is not the cited line")
+            else:
+                status = VERIFIED
+                break
+        if status != VERIFIED and tried:
+            status = UNVERIFIED
+        reason = None
+        if status == UNVERIFIED:
+            reason = "; ".join(tried)
+        elif status == REVOCATION_UNCHECKED:
+            reason = f"EVENT_NOT_SUPPLIED: {_fetch_hint(*wanted)}"
+        verdicts.append(
+            {
+                "candidate_digest": revocation["candidate_digest"],
+                "record_id": item["record"]["record_id"],
+                "session_id": cited["session_id"],
+                "event_ref": cited["event_ref"],
+                "status": status,
+                "reason": reason,
+            }
+        )
+    return verdicts
 
 
 def _admission_verdict(
@@ -972,38 +1220,23 @@ def _admission_verdict(
 ) -> dict[str, Any]:
     """Whether the operator instruction a manifest cites resolves in this run.
 
-    ``{"verified", "verified_by", "checked", "reason"}``. Verified by the operator's event:
-    an envelope for the cited session and event that is operator-typed, admits exactly this
-    manifest's subject and hashes to the cited instruction digest. Or by a live local
-    receipt for that subject in the cited session. ``checked`` says the citation was looked
-    up and failed, as opposed to never looked up.
+    ``{"verified", "verified_by", "checked", "reason"}``. A manifest that cites an event is
+    verified only by that event: read for the cited session and event, operator-typed,
+    admitting exactly this manifest's subject and hashing to the cited instruction digest. A
+    manifest that cites no event is verified only by a live local receipt for that subject
+    in the cited session, which a later local revoke ends. ``checked`` says the citation was
+    looked up and failed, as opposed to never looked up.
     """
     cited = manifest["admission"]["operator_instruction"]
     subject = _admission_subject(manifest)
-    tried: list[str] = []
-    if cited["event_ref"] is not None:
-        wanted = (cited["session_id"], cited["event_ref"])
-        for event in events:
-            if (event["session_id"], event["event_ref"]) != wanted:
-                continue
-            if not event["ok"]:
-                tried.append(str(event["reason"]))
-            elif event["subject"] != subject:
-                tried.append(
-                    "EVENT_SUBJECT_MISMATCH: the cited event admits another plan, candidate or "
-                    "graph"
-                )
-            elif event["instruction_digest"] != cited["instruction_digest"]:
-                tried.append("EVENT_DIGEST_MISMATCH: the cited event is not the cited line")
-            else:
-                return {
-                    "verified": True,
-                    "verified_by": "operator_event",
-                    "checked": True,
-                    "reason": None,
-                }
-    local_reason = ""
-    if local_instruction is not None:
+    if cited["event_ref"] is None:
+        if local_instruction is None:
+            return {
+                "verified": False,
+                "verified_by": None,
+                "checked": False,
+                "reason": "LOCAL_RECEIPT_NOT_CONSULTED: no local store was read",
+            }
         verdict = local_instruction(subject, str(cited["session_id"]))
         receipt = verdict.get("receipt") or {}
         if (
@@ -1017,24 +1250,87 @@ def _admission_verdict(
                 "checked": True,
                 "reason": None,
             }
-        local_reason = str(verdict.get("reason") or "LOCAL_RECEIPT_MISMATCH: host or line differs")
-    if cited["event_ref"] is None:
         return {
             "verified": False,
             "verified_by": None,
-            "checked": local_instruction is not None,
-            "reason": local_reason or "LOCAL_RECEIPT_NOT_CONSULTED: no local store was read",
+            "checked": True,
+            "reason": str(verdict.get("reason") or "LOCAL_RECEIPT_MISMATCH: host or line differs"),
         }
+    tried: list[str] = []
+    wanted = (cited["session_id"], cited["event_ref"])
+    for event in events:
+        if (event["session_id"], event["event_ref"]) != wanted:
+            continue
+        if not event["ok"]:
+            tried.append(str(event["reason"]))
+        elif event["subject"] != subject:
+            tried.append(
+                "EVENT_SUBJECT_MISMATCH: the cited event admits another plan, candidate or graph"
+            )
+        elif event["instruction_digest"] != cited["instruction_digest"]:
+            tried.append("EVENT_DIGEST_MISMATCH: the cited event is not the cited line")
+        else:
+            return {
+                "verified": True,
+                "verified_by": "operator_event",
+                "checked": True,
+                "reason": None,
+            }
     return {
         "verified": False,
         "verified_by": None,
         "checked": bool(tried),
-        "reason": "; ".join(tried)
-        or (
-            f"EVENT_NOT_SUPPLIED: fetch event {cited['event_ref']} of session "
-            f"{cited['session_id']} and pass it as an admission event"
-        ),
+        "reason": "; ".join(tried) or f"EVENT_NOT_SUPPLIED: {_fetch_hint(*wanted)}",
     }
+
+
+def admission_rule_reasons(
+    manifest: dict[str, Any],
+    graph_schema: dict[str, Any],
+    candidate_schema: dict[str, Any],
+    authority_model: dict[str, Any] | None,
+    key: Any,
+) -> list[str]:
+    """Why the bound projection does not let a reader call this manifest's admission verified.
+
+    The same projected rules ``admit`` evaluates before it emits, read again when the
+    manifest is read, because anyone can store a manifest ``admit`` refused: the digest
+    coverage rules (F-2), the resolution of ``strategic_authority_ref`` under the bound rule,
+    the initialization rules for a first revision (F-1), and the declared revocation tag,
+    without which a withdrawal could not have been read.
+    """
+    reasons: list[str] = []
+    if not rule_listed(graph_schema, GRAPH_DIGEST_RULE):
+        reasons.append(
+            "GRAPH_DIGEST_UNBOUND: the instruction resolves, and the bound projection does "
+            f"not declare {GRAPH_DIGEST_RULE}, so nothing ties graph digest "
+            f"{manifest['graph_digest']} to this content"
+        )
+    if not rule_listed(candidate_schema, CANDIDATE_DIGEST_RULE):
+        reasons.append(
+            f"DIGEST_RULE_UNDECLARED: the bound {CANDIDATE_SCHEMA} does not declare "
+            f"{CANDIDATE_DIGEST_RULE}; the admitted candidate digest binds nothing"
+        )
+    unresolved = _authority_resolution_reason(graph_schema, authority_model)
+    if unresolved:
+        reasons.append(unresolved)
+    initial = manifest["predecessor_revision_ref"] is None
+    if initial and not initialization_declared(candidate_schema, graph_schema):
+        reasons.append(
+            "INITIALIZATION_UNDECLARED: this is a first revision, and the bound projection "
+            f"does not declare one (revision_rules.{ABSENT_REVISION_KEY}, candidate_rules."
+            f"{INITIAL_CANDIDATE_RULE}, candidate_rules.{ABSENT_CURRENT_RULE})"
+        )
+    if not getattr(key, "revocation_declared", False):
+        reasons.append(
+            "REVOCATION_TAG_UNDECLARED: the retrieval key does not declare "
+            "tags.admission_revocation, so a withdrawal of this admission could not have "
+            "been read"
+        )
+    return reasons
+
+
+SHAPE_OK, SHAPE_UNUSABLE, SHAPE_INCONSISTENT = "OK", "UNUSABLE", "INCONSISTENT"
 
 
 def _assemble(
@@ -1043,8 +1339,15 @@ def _assemble(
     key_claims: dict[str, str],
     graph_schema: dict[str, Any],
     candidate_schema: dict[str, Any],
-) -> tuple[dict[str, Any] | None, list[str], str]:
-    """``(graph, reasons, graph_digest_binding)`` for one manifest and the parts read."""
+) -> tuple[dict[str, Any] | None, list[str], str, str]:
+    """``(graph, reasons, graph_digest_binding, shape)`` for one manifest and the parts read.
+
+    ``INCONSISTENT``: the manifest contradicts itself whatever else is stored. It is
+    malformed, its header disagrees with its own fields, or its content, fully reassembled,
+    does not have the graph digest its admission block names. Such a record can never be the
+    admitted revision. ``UNUSABLE``: a named part is missing, or the content is what was
+    admitted and is not a valid Plan graph. That may be the real head, damaged.
+    """
     pw = _plan_write()
     manifest = item["manifest"]
     reasons: list[str] = []
@@ -1062,11 +1365,12 @@ def _assemble(
         else:
             reasons.append(f"PART_MISSING: node_ref={node_ref!r} digest={digest}")
     if reasons:
-        return None, reasons, UNVERIFIED
+        return None, reasons, UNVERIFIED, SHAPE_UNUSABLE
     try:
         graph = pw.reassemble(manifest, [found["part"] for found in parts.values()])
     except pw.PlanWriteError as exc:
-        return None, [str(exc)], UNVERIFIED
+        return None, [f"MANIFEST_MALFORMED: {exc}"], UNVERIFIED, SHAPE_INCONSISTENT
+    inconsistent = False
     for field, expected in (
         ("plan_ref", manifest["plan_ref"]),
         ("revision_ref", manifest["revision_ref"]),
@@ -1075,9 +1379,13 @@ def _assemble(
     ):
         if graph.get(field) != expected:
             reasons.append(f"MANIFEST_HEADER_MISMATCH: {field}")
+            inconsistent = True
+    if digest_binding(graph, graph_schema, "graph_digest") == MISMATCH:
+        inconsistent = True
     verdict = check_graph(graph, graph_schema, candidate_schema)
     reasons += [f"REVISION_REJECTED: {finding}" for finding in verdict["findings"]]
-    return (None if reasons else graph), reasons, verdict["graph_digest_binding"]
+    shape = SHAPE_INCONSISTENT if inconsistent else SHAPE_UNUSABLE if reasons else SHAPE_OK
+    return (None if reasons else graph), reasons, verdict["graph_digest_binding"], shape
 
 
 def _claim(item: dict[str, Any], *, in_lineage: bool = False) -> dict[str, Any]:
@@ -1089,7 +1397,7 @@ def _claim(item: dict[str, Any], *, in_lineage: bool = False) -> dict[str, Any]:
         "session_id": cited["session_id"],
         "event_ref": cited["event_ref"],
         "evidence": "operator_event" if cited["event_ref"] else "local_receipt_only",
-        "checked": item["verdict"]["checked"],
+        "checked": item["checked"],
         "reason": item["reason"],
         "in_lineage": in_lineage,
     }
@@ -1107,6 +1415,9 @@ def _head_fields(item: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+LINEAGE_ADMISSION = {"GOOD": VERIFIED, "REVOKED": "ADMISSION_REVOKED"}
+
+
 def _lineage(
     head: dict[str, Any], manifests: list[dict[str, Any]]
 ) -> tuple[list[dict[str, Any]], str | None]:
@@ -1115,7 +1426,7 @@ def _lineage(
     An ancestor is found by the ``predecessor_revision_ref`` the graph itself carries, and
     the successor's record must reference a record of that revision. A verified record of
     the ancestor is preferred; otherwise the referenced one is listed, marked as not
-    verified in this run.
+    verified in this run, or as revoked.
     """
     chain = [head]
     seen = {head["manifest"]["revision_ref"]}
@@ -1146,38 +1457,63 @@ def _lineage(
 
 def _classify(
     manifests: list[dict[str, Any]],
-    parts: dict[str, dict[str, Any]],
-    key_claims: dict[str, str],
+    found: _Selected,
     events: list[dict[str, Any]],
+    revocations: list[dict[str, Any]],
     local_instruction: LocalInstruction | None,
+    rules: Callable[[dict[str, Any]], list[str]],
     graph_schema: dict[str, Any],
     candidate_schema: dict[str, Any],
 ) -> None:
-    """Set ``state`` on every manifest: GOOD, UNBOUND, BROKEN or CLAIM.
+    """Set ``state``, ``reason`` and ``checked`` on every manifest.
 
-    GOOD: the cited instruction resolved, the parts reassemble to a valid graph, and the
-    graph digest binds that content under a declared rule. UNBOUND: the instruction
-    resolved and the projection declares no rule that ties the digest to content, so the
-    content is not what was admitted as far as anyone can tell. BROKEN: the instruction
-    resolved and the content does not reassemble. CLAIM: the instruction did not resolve.
+    * ``JUNK``: the record contradicts itself (:func:`_assemble`). It is excluded.
+    * ``REVOKED``: a verified revocation names its candidate digest. Never verified, never a
+      head, never a base.
+    * ``CLAIM``: its cited instruction did not resolve, or a revocation that names its
+      candidate was not looked up.
+    * ``UNBOUND``: the instruction resolved and the bound projection does not let a reader
+      call it verified (:func:`admission_rule_reasons`).
+    * ``BROKEN``: the instruction resolved and the content is unusable.
+    * ``GOOD``: the instruction resolved, the rules hold, and the parts reassemble to a
+      valid graph whose digest is the admitted one.
     """
+    revoked = {r["candidate_digest"]: r for r in revocations if r["status"] == VERIFIED}
+    unchecked = {
+        r["candidate_digest"]: r for r in revocations if r["status"] == REVOCATION_UNCHECKED
+    }
     for item in manifests:
-        item["verdict"] = _admission_verdict(item["manifest"], events, local_instruction)
-        item["graph"], item["content"], item["binding"] = _assemble(
-            item, parts, key_claims, graph_schema, candidate_schema
+        manifest = item["manifest"]
+        candidate_digest = manifest["admission"]["candidate_digest"]
+        item["verdict"] = _admission_verdict(manifest, events, local_instruction)
+        item["graph"], item["content"], item["binding"], shape = _assemble(
+            item, found.parts, found.key_claims, graph_schema, candidate_schema
         )
-        item["reason"] = item["verdict"]["reason"]
-        if not item["verdict"]["verified"]:
+        item["reason"], item["checked"] = item["verdict"]["reason"], item["verdict"]["checked"]
+        rule_reasons = rules(manifest)
+        if shape == SHAPE_INCONSISTENT:
+            item["state"] = "JUNK"
+        elif candidate_digest in revoked:
+            cited = revoked[candidate_digest]
+            item["state"], item["checked"] = "REVOKED", True
+            item["reason"] = (
+                f"ADMISSION_REVOKED: the operator withdrew the admission of candidate "
+                f"{candidate_digest} (event {cited['event_ref']} of session "
+                f"{cited['session_id']}, record {cited['record_id']})"
+            )
+        elif candidate_digest in unchecked:
+            cited = unchecked[candidate_digest]
+            item["state"], item["checked"] = "CLAIM", False
+            item["reason"] = (
+                f"REVOCATION_UNCHECKED: record {cited['record_id']} says the operator withdrew "
+                f"this admission; {_fetch_hint(cited['session_id'], cited['event_ref'])}"
+            )
+        elif not item["verdict"]["verified"]:
             item["state"] = "CLAIM"
+        elif rule_reasons:
+            item["state"], item["reason"] = "UNBOUND", "; ".join(rule_reasons)
         elif item["content"]:
             item["state"] = "BROKEN"
-        elif item["binding"] != VERIFIED:
-            item["state"] = "UNBOUND"
-            item["reason"] = (
-                "GRAPH_DIGEST_UNBOUND: the instruction resolves, and the bound projection does "
-                f"not declare {GRAPH_DIGEST_RULE}, so nothing ties graph digest "
-                f"{item['manifest']['graph_digest']} to this content"
-            )
         else:
             item["state"] = "GOOD"
 
@@ -1213,8 +1549,9 @@ def _no_verified_head(
             unverified_claims=listed,
             **extra,
         )
-    named = {item["manifest"]["predecessor_revision_ref"] for item in claims}
-    tips = [item for item in claims if item["manifest"]["revision_ref"] not in named]
+    standing = [item for item in claims if item["state"] != "REVOKED"]
+    named = {item["manifest"]["predecessor_revision_ref"] for item in standing}
+    tips = [item for item in standing if item["manifest"]["revision_ref"] not in named]
     reasons = [
         f"{ADMISSION_UNVERIFIED}: revision {item['manifest']['revision_ref']} "
         f"(record {item['record']['record_id']}): {item['reason']}"
@@ -1237,38 +1574,77 @@ def retrieve_verify(
     key: Any,
     graph_schema: dict[str, Any],
     candidate_schema: dict[str, Any],
+    authority_model: dict[str, Any] | None = None,
     plan_ref: str | None = None,
     admission_events: list[Any] | tuple[Any, ...] = (),
     local_instruction: LocalInstruction | None = None,
 ) -> dict[str, Any]:
     """One ``l9.strategic-plan-retrieval/v1`` document for a Memory read *bundle*.
 
-    *key* is the retrieval key (``ops.memory.plan_write.RetrievalKey``). *admission_events*
-    are operator-instruction event envelopes (:func:`read_instruction_event`);
+    *key* is the retrieval key (``ops.memory.plan_write.RetrievalKey``). *authority_model* is
+    the projected authority model (None reads as one that declares nothing).
+    *admission_events* are operator event envelopes (:func:`session_events`);
     *local_instruction* resolves a live local receipt. Never raises on a malformed bundle.
 
-    ``VERIFIED`` only when exactly one manifest whose cited operator instruction resolved in
-    this run, and whose graph digest binds its reassembled content, is named by no other
-    such manifest as predecessor. A manifest whose citation did not resolve is a claim: it
-    is listed, it is never the head, and it never makes the lineage ambiguous. With no
-    verified manifest and at least one claim the status is ``ADMISSION_UNVERIFIED``, and the
-    claimed revision is carried so a reader can see what is claimed and which event to fetch.
+    ``VERIFIED`` only when exactly one manifest is named by no other such manifest as its
+    predecessor, among those whose cited operator instruction resolved in this run, whose
+    admission no verified revocation withdraws, that the bound projection's rules let a
+    reader call admitted, and whose graph digest binds the reassembled content; and no claim
+    that may be a newer revision was left unchecked. With such a head and an unchecked claim
+    the status is ``HEAD_UNCERTAIN``. A manifest whose citation did not resolve is a claim:
+    it is listed, it is never the head, and it never makes the lineage ambiguous. With no
+    verified manifest and at least one claim the status is ``ADMISSION_UNVERIFIED``. A
+    manifest that contradicts itself is junk: it is named under ``warnings`` and ignored.
     """
     refusal = _bundle_refusal(bundle, key, plan_ref)
     if refusal is not None:
         return refusal
-    manifests, parts, key_claims, warnings, notes = _select(bundle, key, plan_ref)
-    extra: dict[str, Any] = {"warnings": warnings, "notes": notes}
-    if not manifests:
-        return _retrieval(
-            "REJECTED",
-            ["NO_ADMITTED_MANIFEST: records exist under the key, none is an admitted manifest"],
-            **extra,
-        )
+    found = _select(bundle, key, plan_ref)
+    warnings, notes = found.warnings, found.notes
     events = [read_instruction_event(envelope) for envelope in admission_events]
-    _classify(
-        manifests, parts, key_claims, events, local_instruction, graph_schema, candidate_schema
+    revocations = _revocation_verdicts(found.revocations, events)
+    for verdict in revocations:
+        if verdict["status"] == UNVERIFIED:
+            warnings.append(
+                f"REVOCATION_UNVERIFIED: record {verdict['record_id']} cites an event that is "
+                f"not the operator's revoke line for {verdict['candidate_digest']} "
+                f"({verdict['reason']}); it withdraws nothing"
+            )
+    extra: dict[str, Any] = {"warnings": warnings, "notes": notes, "revocations": revocations}
+    none_admitted = (
+        "NO_ADMITTED_MANIFEST: records exist under the key, none is an admitted manifest"
     )
+    if not found.manifests:
+        return _retrieval("REJECTED", [none_admitted], **extra)
+
+    def rules(manifest: dict[str, Any]) -> list[str]:
+        return admission_rule_reasons(
+            manifest, graph_schema, candidate_schema, authority_model, key
+        )
+
+    _classify(
+        found.manifests,
+        found,
+        events,
+        revocations,
+        local_instruction,
+        rules,
+        graph_schema,
+        candidate_schema,
+    )
+    manifests: list[dict[str, Any]] = []
+    for item in found.manifests:
+        if item["state"] != "JUNK":
+            manifests.append(item)
+            continue
+        warnings.append(
+            f"SQUATTED_OR_JUNK_RECORD: record {item['record']['record_id']} (revision "
+            f"{item['manifest']['revision_ref']}) contradicts the admission it cites: "
+            + "; ".join(item["content"] or ["its content does not have the admitted digest"])
+            + "; ignored"
+        )
+    if not manifests:
+        return _retrieval("REJECTED", [none_admitted], **extra)
     good_all = [item for item in manifests if item["state"] == "GOOD"]
     good_subjects = {_subject_key(item["manifest"]) for item in good_all}
     broken: list[dict[str, Any]] = []
@@ -1282,7 +1658,7 @@ def retrieve_verify(
             )
         else:
             broken.append(item)
-    claims = [item for item in manifests if item["state"] in ("CLAIM", "UNBOUND")]
+    claims = [item for item in manifests if item["state"] in ("CLAIM", "UNBOUND", "REVOKED")]
     listed = [_claim(item) for item in claims]
     good: dict[str, dict[str, Any]] = {}
     for item in good_all:
@@ -1353,13 +1729,24 @@ def retrieve_verify(
             f"ANCESTOR_NOT_REASSEMBLED: revision {item['manifest']['revision_ref']}: "
             + "; ".join(item["content"])
         )
+    for item in chain:
+        if item["state"] == "REVOKED":
+            warnings.append(
+                f"REVOKED_ANCESTOR: revision {item['manifest']['revision_ref']} is in the "
+                "head's ancestry and its admission was withdrawn; the head stands on its own "
+                "admission"
+            )
     listed = [
         _claim(item, in_lineage=item["manifest"]["revision_ref"] in ancestry) for item in claims
     ]
     unchecked = [claim for claim in listed if not claim["in_lineage"] and not claim["checked"]]
     return _retrieval(
-        "VERIFIED",
-        [],
+        HEAD_UNCERTAIN if unchecked else "VERIFIED",
+        [
+            f"{HEAD_UNCERTAIN}: revision {claim['revision_ref']} (record {claim['record_id']}) "
+            f"may be a newer admitted revision and was not checked: {claim['reason']}"
+            for claim in unchecked
+        ],
         graph_digest_binding=VERIFIED,
         admission={
             "status": VERIFIED,
@@ -1370,7 +1757,7 @@ def retrieve_verify(
             {
                 "revision_ref": item["manifest"]["revision_ref"],
                 "record_id": item["record"]["record_id"],
-                "admission": VERIFIED if item["state"] == "GOOD" else "UNVERIFIED_IN_THIS_RUN",
+                "admission": LINEAGE_ADMISSION.get(item["state"], "UNVERIFIED_IN_THIS_RUN"),
             }
             for item in chain
         ],
@@ -1445,6 +1832,30 @@ def load_payload(name: str, root: Path = PROJECTIONS) -> dict[str, Any]:
     return payload
 
 
+def _authority_resolution_reason(
+    graph_schema: dict[str, Any], authority_model: dict[str, Any] | None
+) -> str | None:
+    """Why the bound projection resolves no ``strategic_authority_ref``, else None.
+
+    Evaluated by ``admit`` and again by the reader, so a manifest ``admit`` would have
+    refused does not read as admitted. None when the graph schema does not bind the rule.
+    """
+    if not rule_listed(graph_schema, AUTHORITY_REF_RULE):
+        return None
+    model = (
+        authority_model.get("strategic_authority") if isinstance(authority_model, dict) else None
+    )
+    declared = model.get(AUTHORITY_RESOLUTION_KEY) if isinstance(model, dict) else None
+    if declared == AUTHORITY_RESOLUTION_OPERATOR_INSTRUCTION:
+        return None
+    return (
+        f"STRATEGIC_AUTHORITY_REF_UNRESOLVED: the graph schema binds {AUTHORITY_REF_RULE}, "
+        "and the bound authority model names nothing a strategic_authority_ref resolves "
+        f"to (authority_model.strategic_authority.{AUTHORITY_RESOLUTION_KEY} is "
+        f"{declared!r})"
+    )
+
+
 def strategic_authority_reasons(
     candidate: dict[str, Any],
     proposed_graph: dict[str, Any],
@@ -1460,15 +1871,9 @@ def strategic_authority_reasons(
     """
     if not rule_listed(graph_schema, AUTHORITY_REF_RULE):
         return []
-    model = authority_model.get("strategic_authority")
-    declared = model.get(AUTHORITY_RESOLUTION_KEY) if isinstance(model, dict) else None
-    if declared != AUTHORITY_RESOLUTION_OPERATOR_INSTRUCTION:
-        return [
-            f"STRATEGIC_AUTHORITY_REF_UNRESOLVED: the graph schema binds {AUTHORITY_REF_RULE}, "
-            "and the bound authority model names nothing a strategic_authority_ref resolves "
-            f"to (authority_model.strategic_authority.{AUTHORITY_RESOLUTION_KEY} is "
-            f"{declared!r})"
-        ]
+    unresolved = _authority_resolution_reason(graph_schema, authority_model)
+    if unresolved:
+        return [unresolved]
     if candidate.get("strategic_authority_ref") != proposed_graph.get("strategic_authority_ref"):
         return [
             "STRATEGIC_AUTHORITY_REF_UNRESOLVED: the candidate and its proposed graph name "
@@ -1528,7 +1933,8 @@ def _predecessor(
     None when no bundle could be judged. An initial-revision candidate's base is the absent
     revision, current only while the lineage has no admitted revision
     (:data:`ABSENT_CURRENT_RULE`): the retrieval must be ``PROVEN_ABSENT``. Any other
-    candidate's base must be the verified head, with no claim left unchecked.
+    candidate's base must be the verified head. ``HEAD_UNCERTAIN`` is not that: a manifest
+    that may be newer was left unchecked.
     """
     reasons: list[str] = []
     named = candidate.get("predecessor")
@@ -1577,18 +1983,44 @@ def _predecessor(
             f"{wanted['revision_ref']} ({wanted['graph_digest']})"
         )
         return reasons, None
-    if retrieval.get("head_currency") != NO_UNCHECKED_CLAIMS:
-        unchecked = [
-            f"{claim['revision_ref']} (session {claim['session_id']}, event {claim['event_ref']})"
-            for claim in retrieval.get("unverified_claims") or []
-            if not claim["in_lineage"] and not claim["checked"]
-        ]
-        reasons.append(
-            "PREDECESSOR_NOT_CURRENT: a manifest that may be a newer admitted revision was not "
-            f"checked; fetch and supply its operator event: {', '.join(unchecked)}"
-        )
-        return reasons, None
     return reasons, str((retrieval.get("manifest_record") or {}).get("record_id"))
+
+
+def _revocation_reasons(retrieval: dict[str, Any] | None, candidate_digest: str) -> list[str]:
+    """Why this candidate cannot be admitted given the revocations the bundle holds."""
+    reasons: list[str] = []
+    for verdict in (retrieval or {}).get("revocations") or []:
+        if verdict["candidate_digest"] != candidate_digest:
+            continue
+        if verdict["status"] == VERIFIED:
+            reasons.append(
+                f"ADMISSION_REVOKED: the operator withdrew the admission of candidate "
+                f"{candidate_digest} (event {verdict['event_ref']} of session "
+                f"{verdict['session_id']}); a withdrawn candidate is never admitted again"
+            )
+        elif verdict["status"] == REVOCATION_UNCHECKED:
+            hint = _fetch_hint(verdict["session_id"], verdict["event_ref"])
+            reasons.append(
+                f"REVOCATION_UNCHECKED: record {verdict['record_id']} says the operator "
+                f"withdrew this admission; {hint}"
+            )
+    return reasons
+
+
+def own_instruction_event(
+    envelopes: list[Any] | tuple[Any, ...], host: Host, subject: dict[str, str]
+) -> Any:
+    """The envelope, among *envelopes*, of this host session's own operator event that admits
+    exactly *subject*; ``OMITTED`` when there is none."""
+    for envelope in envelopes:
+        event = read_instruction_event(envelope)
+        if (
+            event["ok"]
+            and event["session_id"] == host.remote_session
+            and event["subject"] == subject
+        ):
+            return envelope
+    return OMITTED
 
 
 def _instruction_event_reasons(
@@ -1599,8 +2031,8 @@ def _instruction_event_reasons(
         if host.hosted:
             return [
                 "INSTRUCTION_EVENT_REQUIRED: a hosted session admits only with the operator's "
-                "event from its own record (--instruction-event, the get_event result of the "
-                "typed line)"
+                "event from its own record: call get_event for the typed line in this session "
+                f"({host.remote_session or 'session unknown'}), then run admit again"
             ], None
         return [], None
     event = read_instruction_event(envelope)
@@ -1636,6 +2068,7 @@ def admit(
     mode_status: ModeStatus | None = None,
     instruction: Instruction | None = None,
     key_salt: str | None = None,
+    session_events: list[Any] | tuple[Any, ...] | None = None,
 ) -> dict[str, Any]:
     """Verify the grant for one revision candidate and, only then, emit Memory arguments.
 
@@ -1732,12 +2165,14 @@ def admit(
                 key=key,
                 graph_schema=graph_schema,
                 candidate_schema=candidate_schema,
+                authority_model=authority_model,
                 plan_ref=candidate["plan_ref"],
-                admission_events=predecessor_events,
+                admission_events=[*predecessor_events, *(session_events or ())],
                 local_instruction=instruction,
             )
         found, record_id = _predecessor(candidate, candidate_schema, graph_schema, retrieval)
         reasons += found
+        reasons += _revocation_reasons(retrieval, candidate["candidate_digest"])
     receipt: dict[str, Any] = {}
     event: dict[str, Any] | None = None
     if subject is None:
@@ -1748,6 +2183,8 @@ def admit(
             receipt = granted.get("receipt") or {}
         else:
             reasons.append(str(granted.get("reason") or "NO_OPERATOR_INSTRUCTION"))
+        if instruction_event is OMITTED and session_events is not None:
+            instruction_event = own_instruction_event(session_events, host, subject)
         event_reasons, event = _instruction_event_reasons(instruction_event, host, subject)
         reasons += event_reasons
         if event and receipt and event["instruction_digest"] != receipt.get("instruction_digest"):
@@ -1810,16 +2247,6 @@ def _read_json(path: Path, label: str) -> tuple[Any, list[str]]:
         return None, [f"{label}: unreadable ({exc.__class__.__name__})"]
 
 
-def _read_all(paths: list[Path], label: str) -> tuple[list[Any], list[str]]:
-    documents: list[Any] = []
-    errors: list[str] = []
-    for path in paths:
-        document, found = _read_json(path, label)
-        documents.append(document)
-        errors += found
-    return documents, errors
-
-
 def _retrieval_key(path: Path | None) -> Any:
     """The mode contract's retrieval key, or the error that says why there is none."""
     pw = _plan_write()
@@ -1836,23 +2263,25 @@ def _account_local_instruction(subject: dict[str, str], session_id: str) -> dict
 def _retrieve_main(args: argparse.Namespace, schema: Any, candidate: Any) -> int:
     key = _retrieval_key(args.mode_contract)
     bundle, errors = _read_json(args.bundle, "bundle")
-    events, event_errors = _read_all(args.admission_event, "admission_event")
     if isinstance(key, Exception):
         document = _retrieval("RETRIEVAL_FAILED", [str(key)])
-    elif errors or event_errors:
+    elif errors:
         document = _retrieval(
-            "RETRIEVAL_FAILED", [f"BUNDLE_MALFORMED: {error}" for error in errors + event_errors]
+            "RETRIEVAL_FAILED", [f"BUNDLE_MALFORMED: {error}" for error in errors]
         )
     else:
+        events, note = host_events(host_binding())
         document = retrieve_verify(
             bundle,
             key=key,
             graph_schema=schema,
             candidate_schema=candidate,
+            authority_model=load_payload(AUTHORITY_MODEL),
             plan_ref=args.plan_ref,
             admission_events=events,
             local_instruction=_account_local_instruction,
         )
+        document["notes"] = [*document["notes"], note]
     print(json.dumps(document, indent=2, sort_keys=True, ensure_ascii=False))
     return RETRIEVAL_EXIT[document["status"]]
 
@@ -1865,15 +2294,11 @@ def _admit_main(args: argparse.Namespace, schema: Any, candidate: Any) -> int:
     bundle: Any = OMITTED
     if args.predecessor_bundle is not None and not errors:
         bundle, errors = _read_json(args.predecessor_bundle, "predecessor_bundle")
-    event: Any = OMITTED
-    if args.instruction_event is not None and not errors:
-        event, errors = _read_json(args.instruction_event, "instruction_event")
-    events: list[Any] = []
-    if not errors:
-        events, errors = _read_all(args.predecessor_admission_event, "predecessor_admission_event")
     if errors:
         result = _refused([f"INPUT_UNREADABLE: {error}" for error in errors])
     else:
+        host = host_binding()
+        events, _note = host_events(host)
         result = admit(
             doc,
             graph,
@@ -1883,10 +2308,10 @@ def _admit_main(args: argparse.Namespace, schema: Any, candidate: Any) -> int:
             workspace=args.workspace.resolve(),
             session_id=args.session_id,
             predecessor_bundle=bundle,
-            predecessor_events=events,
-            instruction_event=event,
+            session_events=events,
             key=_retrieval_key(None),
             agent_id=_plan_write().resolve_agent_id(),
+            host=host,
             key_salt=args.key_salt,
         )
     print(json.dumps(result, indent=2, sort_keys=True, ensure_ascii=False))
@@ -1908,13 +2333,6 @@ def main(argv: list[str] | None = None) -> int:
     retrieve.add_argument("--mode-contract", type=Path, default=None)
     retrieve.add_argument("--plan-ref", default=None)
     retrieve.add_argument(
-        "--admission-event",
-        type=Path,
-        action="append",
-        default=[],
-        help="an operator-instruction event envelope for a manifest's cited event (repeatable)",
-    )
-    retrieve.add_argument(
         "--verify-admission",
         action="store_true",
         help="kept for callers: admission is always verified, and unverified is never exit 0",
@@ -1925,10 +2343,6 @@ def main(argv: list[str] | None = None) -> int:
     admit_parser.add_argument("--file", type=Path, required=True)
     admit_parser.add_argument("--proposed-graph", type=Path, default=None)
     admit_parser.add_argument("--predecessor-bundle", type=Path, default=None)
-    admit_parser.add_argument(
-        "--predecessor-admission-event", type=Path, action="append", default=[]
-    )
-    admit_parser.add_argument("--instruction-event", type=Path, default=None)
     admit_parser.add_argument("--workspace", type=Path, default=Path.cwd())
     admit_parser.add_argument("--session-id", default=None)
     admit_parser.add_argument(

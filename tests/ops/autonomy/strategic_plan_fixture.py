@@ -30,7 +30,10 @@ import strategic_plan  # noqa: E402
 
 from ops.memory import plan_write as pw  # noqa: E402
 
-KEY = pw.RetrievalKey("quantum-l9", "Quantum-L9/Cursor-Governance")
+#: The key a mode contract declares once it names the admission-revocation tag.
+KEY = pw.RetrievalKey("quantum-l9", "Quantum-L9/Cursor-Governance", revocation_declared=True)
+#: The key the contract declares today: no revocation tag, so nothing reads as verified.
+KEY_WITHOUT_REVOCATIONS = pw.RetrievalKey("quantum-l9", "Quantum-L9/Cursor-Governance")
 AGENT = "claude-code"
 #: The host session id: what the prompt hook's payload and CLAUDE_CODE_SESSION_ID carry.
 SESSION = "11111111-2222-3333-4444-555555555555"
@@ -262,8 +265,9 @@ def stored(
 
 
 def bundle(records: list[dict[str, Any]], **over: Any) -> dict[str, Any]:
-    """A Memory read bundle: the manifest tag alone when empty, manifests and parts else."""
-    tags = [pw.TAG_MANIFEST, pw.TAG_PART] if records else [pw.TAG_MANIFEST]
+    """A Memory read bundle: the manifest tag alone when empty; else the one read a reader
+    judges a revision from (manifests, parts and admission revocations)."""
+    tags = KEY.read_query()["tags"] if records else [pw.TAG_MANIFEST]
     doc = {
         "schema": "l9.strategic-plan-memory-read/v1",
         "query": {"namespace": KEY.namespace, "repository": KEY.repository, "tags": tags},
@@ -296,6 +300,78 @@ def event_envelope(
         "event_uuid": event_uuid,
         "event": result,
     }
+
+
+def revocation_line(candidate_digest: str) -> str:
+    """The exact line the operator types to withdraw the admission of one candidate."""
+    return f"revoke strategic plan admission {candidate_digest}"
+
+
+def revocation(
+    candidate_digest: str,
+    *,
+    event_ref: str,
+    record_id: str | None = None,
+    session: str = REMOTE,
+    line: str | None = None,
+) -> dict[str, Any]:
+    """The stored admission-revocation record citing the operator's revoke event."""
+    content = {
+        "schema": pw.REVOCATION_SCHEMA,
+        "candidate_digest": candidate_digest,
+        "operator_instruction": {
+            "host": "claude-code",
+            "session_id": session,
+            "event_ref": event_ref,
+            "instruction_digest": omi.instruction_digest(line or revocation_line(candidate_digest)),
+        },
+    }
+    return record(pw.revocation_arguments(content, key=KEY, agent_id=AGENT), record_id)
+
+
+def record_get_event(
+    home: Path,
+    envelope: dict[str, Any],
+    *,
+    session: str = SESSION,
+    error: bool = False,
+) -> None:
+    """Append to *session*'s host transcript the ``get_event`` call *envelope* stands for:
+    the assistant's tool call naming the session and the event, and the host's answer."""
+    use_id = "toolu_" + uuid.uuid4().hex[:20]
+    call = {
+        "type": "assistant",
+        "sessionId": session,
+        "message": {
+            "role": "assistant",
+            "content": [
+                {
+                    "type": "tool_use",
+                    "id": use_id,
+                    "name": "mcp__claude-code-remote__get_event",
+                    "input": {
+                        "session_id": envelope["session_id"],
+                        "event_uuid": envelope["event_uuid"],
+                    },
+                }
+            ],
+        },
+    }
+    answer: dict[str, Any] = {
+        "type": "tool_result",
+        "tool_use_id": use_id,
+        "content": [{"type": "text", "text": json.dumps(envelope.get("event"))}],
+    }
+    if error:
+        answer["is_error"] = True
+        answer["content"] = [{"type": "text", "text": "event not found"}]
+    result = {
+        "type": "user",
+        "sessionId": session,
+        "message": {"role": "user", "content": [answer]},
+    }
+    with host_transcript(home, session).open("a", encoding="utf-8") as handle:
+        handle.write(json.dumps(call) + "\n" + json.dumps(result) + "\n")
 
 
 def host_transcript(home: Path, session: str = SESSION) -> Path:

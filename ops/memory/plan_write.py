@@ -13,6 +13,7 @@ idempotency conventions by import.
     python -m ops.memory.plan_write episode    --file EPISODE.json
     python -m ops.memory.plan_write candidate  --file CANDIDATE.json
     python -m ops.memory.plan_write outcome    --file OUTCOME.json
+    python -m ops.memory.plan_write revocation --file REVOCATION.json
     python -m ops.memory.plan_write reassemble --manifest MANIFEST.json --parts PARTS.json
 
 What this module is and is not:
@@ -63,6 +64,8 @@ Memory classes, and why:
 * episode: ``episodic``. A record of one bounded reasoning session.
 * candidate: ``meta``. A proposal artifact with no authority until admitted.
 * outcome: ``observation``. Evidence observed against the Plan.
+* revocation: ``constraint``. It cites the operator's typed withdrawal of one admission and
+  must never be archived, or the withdrawn admission would read as admitted again.
 
 Machine form: ``ops/memory/schemas/l9.strategic-plan-write.v1.schema.json``.
 Contract: ``ops/memory/PLAN_WRITE_CONTRACT.md``.
@@ -90,6 +93,7 @@ SCHEMA_ID = "l9.strategic-plan-write.v1"
 PART_SCHEMA = "l9.strategic-plan-part/v1"
 MANIFEST_SCHEMA = "l9.strategic-plan-revision-manifest/v1"
 OUTCOME_SCHEMA = "l9.strategic-outcome-evidence/v1"
+REVOCATION_SCHEMA = "l9.strategic-plan-admission-revocation/v1"
 GRAPH_SCHEMA = "l9.strategic-plan-graph/v1"
 CANDIDATE_SCHEMA = "l9.strategic-plan-revision-candidate/v1"
 EPISODE_SCHEMA = "l9.strategic-planning-episode/v1"
@@ -101,12 +105,14 @@ TAG_PART = "strategic-plan-part"
 TAG_EPISODE = "strategic-planning-episode"
 TAG_CANDIDATE = "strategic-plan-revision-candidate"
 TAG_OUTCOME = "strategic-outcome-evidence"
+TAG_REVOCATION = "strategic-plan-admission-revocation"
 RECORD_TAGS = {
     "manifest": TAG_MANIFEST,
     "part": TAG_PART,
     "episode": TAG_EPISODE,
     "candidate": TAG_CANDIDATE,
     "outcome": TAG_OUTCOME,
+    "revocation": TAG_REVOCATION,
 }
 
 CLASS_MANIFEST = "decision"
@@ -114,6 +120,9 @@ CLASS_PART = "meta"
 CLASS_EPISODE = "episodic"
 CLASS_CANDIDATE = "meta"
 CLASS_OUTCOME = "observation"
+#: ``constraint`` is never archived automatically (curation/retention.py:43-48). An archived
+#: revocation would silently make a withdrawn admission read as admitted again.
+CLASS_REVOCATION = "constraint"
 
 #: Memory's per-record content limit (contracts/requests.py:71, admission/policy.py:51).
 MAX_CONTENT = 64_000
@@ -324,10 +333,16 @@ def record_content(
 
 @dataclass(frozen=True)
 class RetrievalKey:
-    """Where Plan records live: one namespace and one repository."""
+    """Where Plan records live: one namespace and one repository.
+
+    ``revocation_declared`` says the mode contract names the admission-revocation tag
+    (``tags.admission_revocation``). Until it does, a withdrawal cannot be read where readers
+    look, so no revocation is built and no reader calls an admission verified.
+    """
 
     namespace: str
     repository: str
+    revocation_declared: bool = False
 
     def __post_init__(self) -> None:
         if not re.search(agent_write.NAMESPACE_RE, self.namespace):
@@ -345,6 +360,15 @@ class RetrievalKey:
             "tags": [RECORD_TAGS[kind]],
         }
 
+    def read_query(self) -> dict[str, Any]:
+        """The ``query`` of the one read a reader judges a stored revision from: the
+        manifests, the parts and the admission revocations."""
+        return {
+            "namespace": self.namespace,
+            "repository": self.repository,
+            "tags": [TAG_MANIFEST, TAG_PART, TAG_REVOCATION],
+        }
+
 
 #: The mode contract's names for the record kinds (``plan_access.retrieval_key.tags``) and
 #: the record kind each one is here. ``state_observation`` is declared there and is not a
@@ -355,6 +379,7 @@ CONTRACT_TAG_KINDS = {
     "planning_episode": "episode",
     "revision_candidate": "candidate",
     "outcome_evidence": "outcome",
+    "admission_revocation": "revocation",
 }
 
 
@@ -362,8 +387,9 @@ def retrieval_key(contract: Any) -> RetrievalKey:
     """The key the planner mode contract declares under ``plan_access.retrieval_key``.
 
     ``{namespace, repository, tag, tags: {revision_manifest, revision_part,
-    planning_episode, revision_candidate, outcome_evidence, ...}}``. The key names the
-    namespace and the repository. ``tag`` and each ``tags`` entry for a record kind of this
+    planning_episode, revision_candidate, outcome_evidence, admission_revocation, ...}}``.
+    The key names the namespace and the repository, and says whether the contract declares
+    the admission-revocation tag. ``tag`` and each ``tags`` entry for a record kind of this
     contract must equal this contract's record tag: a disagreement is refused, never
     adopted. A kind this contract does not own is left alone.
     """
@@ -389,7 +415,11 @@ def retrieval_key(contract: Any) -> RetrievalKey:
                 f"plan_access.retrieval_key names tag {tag!r} for the {kind} record, which is "
                 f"not this contract's tag ({RECORD_TAGS[kind]})"
             )
-    return RetrievalKey(namespace=namespace, repository=repository)
+    return RetrievalKey(
+        namespace=namespace,
+        repository=repository,
+        revocation_declared=isinstance(tags, dict) and "admission_revocation" in tags,
+    )
 
 
 # --- argument objects ---------------------------------------------------------------
@@ -886,6 +916,78 @@ def outcome_arguments(
     )
 
 
+# --- admission revocation ------------------------------------------------------------
+
+REVOCATION_CITATION = ("host", "session_id", "event_ref", "instruction_digest")
+
+
+def require_revocation(revocation: Any) -> dict[str, Any]:
+    """*revocation* when it is a structurally complete admission-revocation record.
+
+    ``{schema, candidate_digest, operator_instruction: {host, session_id, event_ref,
+    instruction_digest}}``: the candidate whose admission is withdrawn, and the citation of
+    the operator's typed revoke line in a hosted session's own record. It says the record is
+    well formed. It never says the operator typed anything: a reader withdraws an admission
+    only after it resolves the cited event itself, so a writer cannot revoke by assertion.
+    """
+    if not isinstance(revocation, dict) or revocation.get("schema") != REVOCATION_SCHEMA:
+        raise PlanWriteError(f"a revocation has schema {REVOCATION_SCHEMA}")
+    if set(revocation) != {"schema", "candidate_digest", "operator_instruction"}:
+        raise PlanWriteError(
+            "a revocation has exactly schema, candidate_digest and operator_instruction"
+        )
+    digest = revocation["candidate_digest"]
+    if not isinstance(digest, str) or not DIGEST_RE.match(digest):
+        raise PlanWriteError("revocation.candidate_digest must be sha256:<64 hex>")
+    cited = revocation["operator_instruction"]
+    if not isinstance(cited, dict) or set(cited) != set(REVOCATION_CITATION):
+        raise PlanWriteError(
+            f"revocation.operator_instruction has exactly {', '.join(REVOCATION_CITATION)}"
+        )
+    for field in ("host", "session_id", "event_ref"):
+        if not isinstance(cited[field], str) or not cited[field].strip():
+            raise PlanWriteError(f"revocation.operator_instruction.{field} is a non-empty string")
+    line_digest = cited["instruction_digest"]
+    if not isinstance(line_digest, str) or not DIGEST_RE.match(line_digest):
+        raise PlanWriteError(
+            "revocation.operator_instruction.instruction_digest must be sha256:<64 hex>"
+        )
+    return revocation
+
+
+def revocation_arguments(
+    revocation: Any,
+    *,
+    key: RetrievalKey,
+    agent_id: str,
+    dry_run: bool = False,
+    key_salt: str | None = None,
+) -> dict[str, Any]:
+    """One ``memory.write_agent`` argument object for one admission-revocation record.
+
+    An ordinary write: the record is evidence a reader checks, not authority. It is refused
+    until the mode contract declares the revocation tag, because a record no reader is told
+    to read withdraws nothing.
+    """
+    revocation = require_revocation(revocation)
+    if not key.revocation_declared:
+        raise PlanWriteError(
+            "REVOCATION_TAG_UNDECLARED: the planner mode contract does not declare "
+            "plan_access.retrieval_key.tags.admission_revocation, so readers do not read "
+            "revocations"
+        )
+    digest = semantic_digest(revocation).removeprefix("sha256:")
+    return _arguments(
+        revocation,
+        key=key,
+        agent_id=agent_id,
+        tag=TAG_REVOCATION,
+        memory_class=CLASS_REVOCATION,
+        idempotency_key=_salted(f"{TAG_REVOCATION}:{digest}", key_salt),
+        dry_run=dry_run,
+    )
+
+
 # --- reassembly ---------------------------------------------------------------------
 
 
@@ -994,6 +1096,7 @@ def main(argv: list[str] | None = None) -> int:
         ("episode", "--file"),
         ("candidate", "--file"),
         ("outcome", "--file"),
+        ("revocation", "--file"),
     ):
         builders[name] = sub.add_parser(name, help=f"print Memory arguments for a Plan {name}")
         builders[name].add_argument(flag, dest="file", type=Path, required=True)
@@ -1052,6 +1155,8 @@ def main(argv: list[str] | None = None) -> int:
             elif args.command == "candidate":
                 _validated("candidate", artifact)
                 out = candidate_arguments(artifact, **common)
+            elif args.command == "revocation":
+                out = revocation_arguments(artifact, **common)
             else:
                 out = outcome_arguments(artifact, **common)
     except (PlanWriteError, json.JSONDecodeError, OSError) as exc:
@@ -1070,6 +1175,7 @@ __all__ = [
     "OUTCOME_SCHEMA",
     "PART_SCHEMA",
     "RECORD_TAGS",
+    "REVOCATION_SCHEMA",
     "SCHEMA_ID",
     "PlanWriteError",
     "RetrievalKey",
@@ -1093,7 +1199,9 @@ __all__ = [
     "reassemble",
     "record_content",
     "require_admission",
+    "require_revocation",
     "retrieval_key",
+    "revocation_arguments",
     "semantic_digest",
     "split",
     "stored_digest",

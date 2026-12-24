@@ -58,7 +58,7 @@
         "namespace": { "$ref": "#/$defs/namespace" },
         "repository": { "$ref": "#/$defs/repository" },
         "content": { "$ref": "#/$defs/content" },
-        "memory_class": { "enum": ["decision", "meta", "episodic", "observation"] },
+        "memory_class": { "enum": ["decision", "meta", "episodic", "observation", "constraint"] },
         "tags": {
           "type": "array",
           "minItems": 2,
@@ -67,10 +67,7 @@
           "prefixItems": [{ "$ref": "#/$defs/agent_tag" }],
           "description": "Exactly agent:<id>, the derived author, then the record-kind tag. No surface:, hook-surface:, actor: or claimed-* tag: the memory server stamps provenance."
         },
-        "idempotency_key": {
-          "type": "string",
-          "pattern": "^[A-Za-z0-9._:/#@-]{8,200}$"
-        },
+        "idempotency_key": { "type": "string", "pattern": "^[A-Za-z0-9._:/#@-]{8,200}$" },
         "numeric_declarations": { "$ref": "#/$defs/numeric_declarations" },
         "references": { "$ref": "#/$defs/references" },
         "task_signature": { "type": "string", "minLength": 1, "maxLength": 300 },
@@ -163,12 +160,35 @@
       },
       "description": "memory.write_agent arguments for one l9.strategic-outcome-evidence/v1 record."
     },
+    "revocation_arguments": {
+      "allOf": [{ "$ref": "#/$defs/record" }],
+      "properties": {
+        "memory_class": { "const": "constraint" },
+        "tags": { "prefixItems": [true, { "const": "strategic-plan-admission-revocation" }] },
+        "idempotency_key": {
+          "pattern": "^strategic-plan-admission-revocation:[0-9a-f]{64}(:[A-Za-z0-9._-]{1,40})?$"
+        }
+      },
+      "propertyNames": {
+        "enum": [
+          "namespace",
+          "repository",
+          "content",
+          "memory_class",
+          "tags",
+          "idempotency_key",
+          "dry_run"
+        ]
+      },
+      "description": "memory.write_agent arguments for one l9.strategic-plan-admission-revocation/v1 record: the citation of the operator's typed revoke line for one candidate digest. It is evidence a reader checks by resolving the cited event; storing it withdraws nothing by itself."
+    },
     "write_agent_arguments": {
       "oneOf": [
         { "$ref": "#/$defs/part_arguments" },
         { "$ref": "#/$defs/episode_arguments" },
         { "$ref": "#/$defs/candidate_arguments" },
-        { "$ref": "#/$defs/outcome_arguments" }
+        { "$ref": "#/$defs/outcome_arguments" },
+        { "$ref": "#/$defs/revocation_arguments" }
       ]
     },
     "write_governed_arguments": {

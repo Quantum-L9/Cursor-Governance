@@ -634,6 +634,81 @@ def test_a_key_that_disagrees_with_the_record_model_is_refused(contract: Any) ->
         pw.retrieval_key(contract)
 
 
+# --- admission revocation -------------------------------------------------------------
+
+DECLARED = pw.RetrievalKey("quantum-l9", "Quantum-L9/Cursor-Governance", revocation_declared=True)
+
+
+def revocation() -> dict[str, Any]:
+    return {
+        "schema": "l9.strategic-plan-admission-revocation/v1",
+        "candidate_digest": "sha256:" + "c" * 64,
+        "operator_instruction": {
+            "host": "claude-code",
+            "session_id": "session_01PlannerActsHere00000000",
+            "event_ref": "9c0ffee0-0000-4000-8000-0000000ad318",
+            "instruction_digest": "sha256:" + "4" * 64,
+        },
+    }
+
+
+def test_the_revocation_tag_is_declared_by_the_mode_contract_or_not_at_all() -> None:
+    assert pw.retrieval_key(mode_contract()).revocation_declared is False
+    tags = {**CONTRACT_TAGS, "admission_revocation": "strategic-plan-admission-revocation"}
+    key = pw.retrieval_key(mode_contract(tags=tags))
+    assert key == DECLARED and key.revocation_declared is True
+    assert key.read_query()["tags"] == [
+        "strategic-plan-revision",
+        "strategic-plan-part",
+        "strategic-plan-admission-revocation",
+    ]
+    with pytest.raises(pw.PlanWriteError, match="not this contract's tag"):
+        pw.retrieval_key(mode_contract(tags={**CONTRACT_TAGS, "admission_revocation": "revoked"}))
+
+
+def test_a_revocation_is_an_ordinary_write_that_is_never_archived() -> None:
+    emitted = pw.revocation_arguments(revocation(), key=DECLARED, agent_id=AGENT)
+    assert not list(VALIDATOR.iter_errors(emitted))
+    assert emitted["memory_class"] == "constraint", "never archived (curation/retention.py)"
+    assert emitted["tags"] == [f"agent:{AGENT}", "strategic-plan-admission-revocation"]
+    assert json.loads(emitted["content"]) == revocation()
+    digest = pw.semantic_digest(revocation()).removeprefix("sha256:")
+    assert emitted["idempotency_key"] == f"strategic-plan-admission-revocation:{digest}"
+    assert "task_signature" not in emitted and "supersedes" not in emitted
+    stored = normalize_candidate(emitted["content"])
+    assert stored.redacted_content == emitted["content"], "Memory stores it as submitted"
+    assert stored.unresolved_ambiguous == () and stored.safety_signals == ()
+    salted = pw.revocation_arguments(revocation(), key=DECLARED, agent_id=AGENT, key_salt="r1")
+    assert salted["idempotency_key"] == emitted["idempotency_key"] + ":r1"
+
+
+def test_a_revocation_is_refused_until_the_contract_declares_its_tag() -> None:
+    """A record no reader is told to read withdraws nothing, so it is not built."""
+    with pytest.raises(pw.PlanWriteError, match="REVOCATION_TAG_UNDECLARED"):
+        pw.revocation_arguments(revocation(), key=KEY, agent_id=AGENT)
+
+
+@pytest.mark.parametrize(
+    "mutate",
+    [
+        lambda r: r.update(schema="l9.strategic-plan-revision-manifest/v1"),
+        lambda r: r.update(candidate_digest="sha256:abc"),
+        lambda r: r.update(plan_ref="plan:l9"),
+        lambda r: r.pop("operator_instruction"),
+        lambda r: r["operator_instruction"].update(event_ref=None),
+        lambda r: r["operator_instruction"].update(event_ref=""),
+        lambda r: r["operator_instruction"].pop("session_id"),
+        lambda r: r["operator_instruction"].update(instruction_digest="sha256:" + "4" * 63),
+        lambda r: r["operator_instruction"].update(recorded_at="2026-12-24T10:00:00Z"),
+    ],
+)
+def test_an_incomplete_revocation_is_refused(mutate: Any) -> None:
+    doc = revocation()
+    mutate(doc)
+    with pytest.raises(pw.PlanWriteError):
+        pw.revocation_arguments(doc, key=DECLARED, agent_id=AGENT)
+
+
 # --- reassembly ------------------------------------------------------------------------
 
 
@@ -836,6 +911,25 @@ def test_cli_offers_no_manifest_but_a_draft(
     with pytest.raises(SystemExit):
         pw.main(["manifest", "--graph", str(cli["graph"]), "--admission", "a.json", *mode])
     capsys.readouterr()
+
+
+def test_cli_builds_a_revocation_only_under_a_contract_that_declares_its_tag(
+    cli: dict[str, Path], capsys: pytest.CaptureFixture[str]
+) -> None:
+    import yaml
+
+    path = cli["graph"].with_name("revocation.json")
+    path.write_text(json.dumps(revocation()), "utf-8")
+    argv = ["revocation", "--file", str(path), "--mode-contract"]
+    assert pw.main([*argv, str(cli["mode"])]) == 1
+    assert "REVOCATION_TAG_UNDECLARED" in capsys.readouterr().err
+    tags = {**CONTRACT_TAGS, "admission_revocation": "strategic-plan-admission-revocation"}
+    declared = cli["graph"].with_name("MODE-declared.yaml")
+    declared.write_text(yaml.safe_dump(mode_contract(tags=tags)), "utf-8")
+    assert pw.main([*argv, str(declared)]) == 0
+    emitted = json.loads(capsys.readouterr().out)
+    assert not list(VALIDATOR.iter_errors(emitted))
+    assert json.loads(emitted["content"]) == revocation()
 
 
 def test_cli_refuses_and_says_why(cli: dict[str, Path], capsys: pytest.CaptureFixture[str]) -> None:

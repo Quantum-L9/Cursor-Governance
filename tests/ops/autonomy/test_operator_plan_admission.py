@@ -38,16 +38,6 @@ REVOKE = f"revoke strategic plan admission {CANDIDATE}"
 SUBJECT = {"plan_ref": PLAN, "candidate_digest": CANDIDATE, "proposed_graph_digest": GRAPH}
 
 
-@pytest.fixture(autouse=True)
-def _hook_writes_the_isolated_store(
-    _isolated_operator_instruction_store: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """The host hook writes ``default_store_path``. The suite's conftest isolates only the
-    reader's ``account_store_path``, so without this a capture here would write the real
-    account store."""
-    monkeypatch.setattr(omi, "default_store_path", lambda: _isolated_operator_instruction_store)
-
-
 @pytest.fixture
 def home(tmp_path: Path) -> Path:
     """A home whose ``.claude/projects`` is the host transcript root of this test."""
@@ -435,3 +425,22 @@ def test_existing_corroboration_is_unchanged_without_the_exact_option(home: Path
     (entry,) = [e for e in captured["recorded"] if e.get("kind") == omi.KIND_AUTHORIZE]
     assert omi.transcript_corroborates(entry)[0] is True
     assert omi.transcript_corroborates(entry, exact_line="merge #12")[0] is False
+
+
+def test_the_revoke_line_names_one_candidate_and_only_as_the_whole_text() -> None:
+    """What a reader checks an operator event against before it withdraws an admission."""
+    digest = "sha256:" + "c" * 64
+    line = f"revoke strategic plan admission {digest}"
+    assert omi.plan_revocation_subject(line) == digest
+    assert omi.plan_revocation_subject(f"  {line}\n") == digest
+    for text in (
+        f"Do it:\n{line}",
+        f"{line} now",
+        line.upper(),
+        f"revoke strategic plan admission {digest[:-1]}",
+        LINE,
+        "",
+        None,
+        [line],
+    ):
+        assert omi.plan_revocation_subject(text) is None, text

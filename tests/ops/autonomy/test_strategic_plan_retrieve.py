@@ -37,9 +37,14 @@ E3 = "e0000000-0000-4000-8000-000000000003"
 RULED = fx.ruled_schemas()
 
 
+AUTHORITY = fx.ruled_authority()
+
+
 def verify(bundle: Any, schemas: tuple[dict, dict] = RULED, **kwargs: Any) -> dict[str, Any]:
+    kwargs.setdefault("key", fx.KEY)
+    kwargs.setdefault("authority_model", AUTHORITY)
     return strategic_plan.retrieve_verify(
-        bundle, key=fx.KEY, graph_schema=schemas[0], candidate_schema=schemas[1], **kwargs
+        bundle, graph_schema=schemas[0], candidate_schema=schemas[1], **kwargs
     )
 
 
@@ -204,14 +209,19 @@ def test_on_the_bound_projection_nothing_ties_the_admitted_digest_to_content() -
     assert fx.GRAPH_DIGEST_RULE in out["reasons"][0]
 
 
-def test_a_graph_whose_digest_does_not_bind_its_content_is_rejected() -> None:
+def test_a_manifest_whose_content_does_not_have_the_admitted_digest_is_junk() -> None:
+    """Fully reassembled, its content is not the graph digest its admission names. It can
+    never be the admitted revision, so it is named and ignored, and it is not the Plan."""
     wrong = fx.graph("r1")
     wrong["graph_digest"] = "sha256:" + "d" * 64
     records = fx.stored(wrong, manifest_id=R1_ID, event_ref=E1)
     out = verify(fx.bundle(records), admission_events=[event_for(wrong, None, E1)])
     assert out["status"] == "REJECTED"
-    assert "graph_digest: does not bind the revision content" in " ".join(out["reasons"])
-    assert out["revision"] is None
+    assert out["reasons"][0].startswith("NO_ADMITTED_MANIFEST")
+    (warning,) = [w for w in out["warnings"] if R1_ID in w]
+    assert warning.startswith("SQUATTED_OR_JUNK_RECORD")
+    assert "graph_digest: does not bind the revision content" in warning
+    assert out["revision"] is None and out["unverified_claims"] == []
 
 
 # --- a live local receipt is the other way to verify ----------------------------------------
@@ -274,16 +284,21 @@ def test_an_ancestor_not_verified_in_this_run_is_said_so() -> None:
     assert out["head_currency"] == "NO_UNCHECKED_CLAIMS"
 
 
-def test_a_reader_holding_only_an_older_event_is_told_a_newer_claim_is_unchecked() -> None:
-    """r2 is genuine; this run was only given r1's event. r1 verifies, and the document says
-    a claim that may be newer was not checked, with the session and event to fetch."""
+def test_a_reader_holding_only_an_older_event_gets_head_uncertain_not_verified() -> None:
+    """r2 is genuine; this run only read r1's event. r1's admission verifies, and the status
+    is HEAD_UNCERTAIN: a consumer that reads only the status never takes r1 for the Plan."""
     r1, _r2, records, e1, _e2 = lineage()
     out = verify(fx.bundle(records), admission_events=[e1])
-    assert out["status"] == "VERIFIED" and out["revision"] == r1
+    assert out["status"] == "HEAD_UNCERTAIN", "never a clean success on a possibly stale head"
+    assert strategic_plan.RETRIEVAL_EXIT[out["status"]] == 6
+    assert out["revision"] == r1 and out["admission"]["status"] == "VERIFIED"
     assert out["head_currency"] == "UNCHECKED_CLAIMS"
     (claim,) = out["unverified_claims"]
     assert claim["revision_ref"] == f"{fx.PLAN}@r2" and claim["in_lineage"] is False
     assert (claim["session_id"], claim["event_ref"], claim["checked"]) == (fx.REMOTE, E2, False)
+    (reason,) = out["reasons"]
+    assert reason.startswith(f"HEAD_UNCERTAIN: revision {fx.PLAN}@r2 (record {R2_ID})")
+    assert f"fetch event {E2} of session {fx.REMOTE}" in reason
 
 
 def test_a_forged_successor_is_never_the_head_and_never_ambiguity() -> None:
@@ -296,12 +311,12 @@ def test_a_forged_successor_is_never_the_head_and_never_ambiguity() -> None:
         predecessor_id=R2_ID,
     )
     out = verify(fx.bundle([*records, *forged, *fork]), admission_events=[e1, e2])
-    assert out["status"] == "VERIFIED" and out["revision"] == r2
+    assert out["status"] == "HEAD_UNCERTAIN" and out["revision"] == r2
     assert {c["revision_ref"] for c in out["unverified_claims"]} == {
         f"{fx.PLAN}@r3",
         f"{fx.PLAN}@r3b",
     }
-    assert out["head_currency"] == "UNCHECKED_CLAIMS"
+    assert out["head_currency"] == "UNCHECKED_CLAIMS" and len(out["reasons"]) == 2
     # The reader fetches the cited event; the host has none. The claim is checked and gone.
     missing = {
         "schema": "l9.operator-instruction-event/v1",
@@ -338,8 +353,10 @@ def test_two_verified_initial_revisions_are_refused_by_the_declared_rule() -> No
     assert out["reasons"][0].startswith(
         "MULTIPLE_INITIAL_REVISIONS: plan_lineage_admits_at_most_one_initial_revision"
     )
+    graph_schema, candidate_schema = fx.ruled_schemas()
+    del graph_schema["revision_rules"]["plan_lineage_admits_at_most_one_initial_revision"]
     without_rule = verify(
-        fx.bundle(records), fx.ruled_schemas(initialization=False), admission_events=events
+        fx.bundle(records), (graph_schema, candidate_schema), admission_events=events
     )
     assert without_rule["status"] == "PLAN_HEAD_AMBIGUOUS"
 
@@ -404,7 +421,13 @@ def _query(**over: Any) -> dict[str, Any]:
         ({"outcome": "ERROR", "error": "timeout"}, "RETRIEVAL_FAILED", "RETRIEVAL_ERROR: timeout"),
         ({"outcome": "DENIED", "error": "no read grant"}, "PERMISSION_DENIED", "no read grant"),
         ({"outcome": "UNAVAILABLE", "error": "502"}, "SERVICE_UNAVAILABLE", "502"),
-        ({"outcome": "RECORDS"}, "RETRIEVAL_FAILED", "RECORDS with no record"),
+        (
+            {"outcome": "RECORDS", "query": fx.KEY.read_query()},
+            "RETRIEVAL_FAILED",
+            "RECORDS with no record",
+        ),
+        # A read that holds records and did not read the revocations cannot see a withdrawal.
+        ({"outcome": "RECORDS"}, "RETRIEVAL_FAILED", "did not read the revocation tag"),
         ({"outcome": "NOTHING"}, "RETRIEVAL_FAILED", "BUNDLE_MALFORMED"),
         ({"complete": "yes"}, "RETRIEVAL_FAILED", "BUNDLE_MALFORMED"),
         ({"schema": "something/v1"}, "RETRIEVAL_FAILED", "BUNDLE_MALFORMED"),
@@ -632,16 +655,420 @@ def test_the_inputs_are_never_changed() -> None:
     assert (bundle, events) == before
 
 
+# --- a typed line is not a permanent grant: revocation on read ------------------------------
+
+ER = "e0000000-0000-4000-8000-00000000000a"
+REV_ID = "00000000-0000-4000-8000-0000000000aa"
+
+
+def _digest_of(doc: dict, predecessor: dict | None) -> str:
+    return fx.candidate_for(doc, predecessor)["candidate_digest"]
+
+
+def _revoke_event(candidate_digest: str, uuid: str = ER, **over: Any) -> dict[str, Any]:
+    return fx.event_envelope(fx.revocation_line(candidate_digest), event_uuid=uuid, **over)
+
+
+def test_a_revoked_admission_is_not_verified_by_its_old_admit_event() -> None:
+    """Review round 2, finding 1: the operator revoked, the reader holds the admit event."""
+    r1 = fx.graph("r1")
+    candidate = _digest_of(r1, None)
+    records = [
+        *fx.stored(r1, manifest_id=R1_ID, event_ref=E1),
+        fx.revocation(candidate, event_ref=ER, record_id=REV_ID),
+    ]
+    events = [event_for(r1, None, E1), _revoke_event(candidate)]
+    out = verify(fx.bundle(records), admission_events=events)
+    assert out["status"] == "ADMISSION_UNVERIFIED"
+    assert out["revision"] is None, "a withdrawn revision is not shown as the claimed Plan"
+    assert "ADMISSION_REVOKED" in out["reasons"][0] and ER in out["reasons"][0]
+    (claim,) = out["unverified_claims"]
+    assert claim["checked"] is True and claim["reason"].startswith("ADMISSION_REVOKED")
+    assert out["revocations"] == [
+        {
+            "candidate_digest": candidate,
+            "record_id": REV_ID,
+            "session_id": fx.REMOTE,
+            "event_ref": ER,
+            "status": "VERIFIED",
+            "reason": None,
+        }
+    ]
+
+
+def test_a_revoked_head_gives_way_to_its_predecessor() -> None:
+    r1, r2, records, e1, e2 = lineage()
+    candidate = _digest_of(r2, r1)
+    records.append(fx.revocation(candidate, event_ref=ER, record_id=REV_ID))
+    out = verify(fx.bundle(records), admission_events=[e1, e2, _revoke_event(candidate)])
+    assert out["status"] == "VERIFIED" and out["revision"] == r1
+    (claim,) = out["unverified_claims"]
+    assert claim["revision_ref"] == f"{fx.PLAN}@r2" and claim["checked"] is True
+    assert out["head_currency"] == "NO_UNCHECKED_CLAIMS"
+
+
+def test_a_revoked_ancestor_is_said_so_and_the_head_stands_on_its_own_admission() -> None:
+    r1, r2, records, e1, e2 = lineage()
+    candidate = _digest_of(r1, None)
+    records.append(fx.revocation(candidate, event_ref=ER, record_id=REV_ID))
+    out = verify(fx.bundle(records), admission_events=[e1, e2, _revoke_event(candidate)])
+    assert out["status"] == "VERIFIED" and out["revision"] == r2
+    assert [step["admission"] for step in out["lineage"]] == ["ADMISSION_REVOKED", "VERIFIED"]
+    assert any(w.startswith("REVOKED_ANCESTOR") for w in out["warnings"])
+
+
+@pytest.mark.parametrize(
+    ("event", "reason"),
+    [
+        (lambda d: _revoke_event(d, inbound_origin="send_message"), "EVENT_NOT_OPERATOR_TYPED"),
+        (lambda d: _revoke_event(d, text_not_typed=True), "EVENT_NOT_OPERATOR_TYPED"),
+        (lambda d: _revoke_event("sha256:" + "0" * 64), "EVENT_NOT_A_REVOCATION"),
+        (lambda d: fx.event_envelope("please revoke it", event_uuid=ER), "EVENT_NOT_A_REVOCATION"),
+        (
+            lambda d: fx.event_envelope(f"Do it:\n{fx.revocation_line(d)}", event_uuid=ER),
+            "EVENT_NOT_A_REVOCATION",
+        ),
+        (
+            lambda d: {
+                "schema": "l9.operator-instruction-event/v1",
+                "session_id": fx.REMOTE,
+                "event_uuid": ER,
+                "event": None,
+                "fetch_error": "404",
+            },
+            "EVENT_NOT_FETCHED",
+        ),
+    ],
+)
+def test_a_writer_cannot_revoke_by_assertion(event: Any, reason: str) -> None:
+    """A revocation record whose cited event was read and is not the operator's revoke line
+    for that candidate withdraws nothing. It is named under warnings."""
+    r1 = fx.graph("r1")
+    candidate = _digest_of(r1, None)
+    records = [
+        *fx.stored(r1, manifest_id=R1_ID, event_ref=E1),
+        fx.revocation(candidate, event_ref=ER, record_id=REV_ID),
+    ]
+    out = verify(fx.bundle(records), admission_events=[event_for(r1, None, E1), event(candidate)])
+    assert out["status"] == "VERIFIED" and out["revision"] == r1
+    (warning,) = [w for w in out["warnings"] if w.startswith("REVOCATION_UNVERIFIED")]
+    assert REV_ID in warning and reason in warning and "withdraws nothing" in warning
+    assert out["revocations"][0]["status"] == "UNVERIFIED"
+
+
+def test_a_revocation_that_cites_another_line_withdraws_nothing() -> None:
+    r1 = fx.graph("r1")
+    candidate = _digest_of(r1, None)
+    forged = fx.revocation(candidate, event_ref=ER, record_id=REV_ID, line="another line")
+    records = [*fx.stored(r1, manifest_id=R1_ID, event_ref=E1), forged]
+    events = [event_for(r1, None, E1), _revoke_event(candidate)]
+    out = verify(fx.bundle(records), admission_events=events)
+    assert out["status"] == "VERIFIED"
+    assert "EVENT_DIGEST_MISMATCH" in out["revocations"][0]["reason"]
+
+
+def test_a_revocation_whose_event_was_not_read_leaves_the_admission_unverified() -> None:
+    """Whether the operator withdrew it is not known until the cited event is read. One
+    fetch settles it either way, so a writer gains a fetch, not a withdrawal."""
+    r1, r2, records, e1, e2 = lineage()
+    only = fx.stored(r1, manifest_id=R1_ID, event_ref=E1)
+    pending = fx.revocation(_digest_of(r1, None), event_ref=ER, record_id=REV_ID)
+    out = verify(fx.bundle([*only, pending]), admission_events=[e1])
+    assert out["status"] == "ADMISSION_UNVERIFIED"
+    assert "REVOCATION_UNCHECKED" in out["reasons"][0]
+    assert f"fetch event {ER} of session {fx.REMOTE}" in out["reasons"][0]
+    assert out["revocations"][0]["status"] == "UNCHECKED"
+    on_head = fx.revocation(_digest_of(r2, r1), event_ref=ER, record_id=REV_ID)
+    out = verify(fx.bundle([*records, on_head]), admission_events=[e1, e2])
+    assert out["status"] == "HEAD_UNCERTAIN" and out["revision"] == r1
+
+
+def test_a_record_tagged_a_revocation_that_is_not_one_is_junk() -> None:
+    r1 = fx.graph("r1")
+    junk = fx.record(
+        {
+            "content": '{"schema":"l9.strategic-plan-admission-revocation/v1","withdraw":"all"}',
+            "idempotency_key": "strategic-plan-admission-revocation:" + "0" * 64,
+            "tags": [f"agent:{fx.AGENT}", pw.TAG_REVOCATION],
+            "repository": fx.KEY.repository,
+        },
+        REV_ID,
+    )
+    records = [*fx.stored(r1, manifest_id=R1_ID, event_ref=E1), junk]
+    out = verify(fx.bundle(records), admission_events=[event_for(r1, None, E1)])
+    assert out["status"] == "VERIFIED" and out["revocations"] == []
+    assert any("tagged a revocation and is not one" in w for w in out["warnings"])
+
+
+def test_nothing_is_verified_until_the_key_declares_the_revocation_tag() -> None:
+    """Fail closed: a contract that does not tell readers to read revocations cannot make a
+    withdrawal durable, so no admission reads as verified under it."""
+    r1 = fx.graph("r1")
+    records = fx.stored(r1, manifest_id=R1_ID, event_ref=E1)
+    read = fx.bundle(records)
+    read["query"]["tags"] = [pw.TAG_MANIFEST, pw.TAG_PART]
+    out = verify(read, key=fx.KEY_WITHOUT_REVOCATIONS, admission_events=[event_for(r1, None, E1)])
+    assert out["status"] == "ADMISSION_UNVERIFIED"
+    assert "REVOCATION_TAG_UNDECLARED" in out["reasons"][0]
+
+
+# --- the projected rules are evaluated again when the manifest is read ----------------------
+
+
+def test_a_first_revision_is_not_verified_while_initialization_is_undeclared() -> None:
+    """Review round 2, finding 1: F-2 declared, F-1 not, a first revision anyone wrote."""
+    r1 = fx.graph("r1")
+    records = fx.stored(r1, manifest_id=R1_ID, event_ref=E1)
+    schemas = fx.ruled_schemas(initialization=False)
+    out = verify(fx.bundle(records), schemas, admission_events=[event_for(r1, None, E1)])
+    assert out["status"] == "ADMISSION_UNVERIFIED"
+    assert "INITIALIZATION_UNDECLARED" in out["reasons"][0]
+    assert out["unverified_claims"][0]["checked"] is True
+
+
+@pytest.mark.parametrize("model", [fx.REAL_AUTHORITY, None, {}])
+def test_an_admission_is_not_verified_while_the_authority_ref_cannot_resolve(model: Any) -> None:
+    """D-8 on read. The bound authority model names no resolution target."""
+    r1 = fx.graph("r1")
+    records = fx.stored(r1, manifest_id=R1_ID, event_ref=E1)
+    out = verify(
+        fx.bundle(records), authority_model=model, admission_events=[event_for(r1, None, E1)]
+    )
+    assert out["status"] == "ADMISSION_UNVERIFIED"
+    assert "STRATEGIC_AUTHORITY_REF_UNRESOLVED" in out["reasons"][0]
+
+
+def test_an_admission_is_not_verified_while_the_candidate_digest_rule_is_undeclared() -> None:
+    r1 = fx.graph("r1")
+    records = fx.stored(r1, manifest_id=R1_ID, event_ref=E1)
+    graph_schema, candidate_schema = fx.ruled_schemas()
+    candidate_schema["semantic_rules"].remove(fx.CANDIDATE_DIGEST_RULE)
+    out = verify(
+        fx.bundle(records),
+        (graph_schema, candidate_schema),
+        admission_events=[event_for(r1, None, E1)],
+    )
+    assert out["status"] == "ADMISSION_UNVERIFIED"
+    assert "DIGEST_RULE_UNDECLARED" in out["reasons"][0]
+    assert fx.CANDIDATE_DIGEST_RULE in out["reasons"][0]
+
+
+def test_the_bound_projection_names_every_rule_it_lacks() -> None:
+    r1 = fx.graph("r1")
+    records = fx.stored(r1, manifest_id=R1_ID, event_ref=E1)
+    out = verify(
+        fx.bundle(records),
+        fx.REAL,
+        authority_model=fx.REAL_AUTHORITY,
+        admission_events=[event_for(r1, None, E1)],
+    )
+    assert out["status"] == "ADMISSION_UNVERIFIED"
+    for code in (
+        "GRAPH_DIGEST_UNBOUND",
+        "DIGEST_RULE_UNDECLARED",
+        "STRATEGIC_AUTHORITY_REF_UNRESOLVED",
+        "INITIALIZATION_UNDECLARED",
+    ):
+        assert code in out["reasons"][0], code
+
+
+# --- poison: a broken manifest that cites a genuine event -----------------------------------
+
+EX = "e0000000-0000-4000-8000-00000000000b"
+RX_ID = "00000000-0000-4000-8000-0000000000bb"
+
+
+def _rewritten(record: dict[str, Any], mutate: Any) -> dict[str, Any]:
+    """*record* with its content object changed, as a writer would store it."""
+    content = json.loads(record["content"])
+    mutate(content)
+    text = pw.canonical_json(content)
+    return {**record, "content": text, "original_digest": pw.stored_digest(text)}
+
+
+def _never_landed(r2: dict) -> tuple[dict, list[dict], dict]:
+    """A revision the operator admitted (a genuine event) and that never landed, as a writer
+    stores it: its records, and the operator's event."""
+    rx = fx.graph("rx", "r2")
+    records = fx.stored(rx, r2, manifest_id=RX_ID, predecessor_id=R2_ID, event_ref=EX)
+    return rx, records, event_for(rx, r2, EX)
+
+
+def test_an_inconsistent_manifest_citing_a_genuine_event_does_not_stop_the_good_revision() -> None:
+    """Review round 2, finding 3. The manifest cites the operator's event for a revision that
+    never landed, and its content is not what that event admitted. It is junk."""
+    _r1, r2, records, e1, e2 = lineage()
+    _rx, poison, ex = _never_landed(r2)
+    poison[-1] = _rewritten(poison[-1], lambda m: m["header"].update(title="Something else"))
+    out = verify(fx.bundle([*records, *poison]), admission_events=[e1, e2, ex])
+    assert out["status"] == "VERIFIED" and out["revision"] == r2
+    (warning,) = [w for w in out["warnings"] if RX_ID in w]
+    assert warning.startswith("SQUATTED_OR_JUNK_RECORD")
+    assert "contradicts the admission it cites" in warning
+    assert out["unverified_claims"] == [] and out["head_currency"] == "NO_UNCHECKED_CLAIMS"
+
+
+@pytest.mark.parametrize(
+    "mutate",
+    [
+        lambda m: m.update(revision_ref="plan:l9@other"),
+        lambda m: m.update(predecessor_revision_ref=None),
+        lambda m: m.update(header="not a header"),
+        lambda m: m.update(parts="not a list"),
+    ],
+)
+def test_a_malformed_manifest_citing_a_genuine_event_is_junk(mutate: Any) -> None:
+    _r1, r2, records, e1, e2 = lineage()
+    _rx, poison, ex = _never_landed(r2)
+    poison[-1] = _rewritten(poison[-1], mutate)
+    out = verify(fx.bundle([*records, *poison]), admission_events=[e1, e2, ex])
+    assert out["status"] == "VERIFIED" and out["revision"] == r2, out["reasons"]
+    assert any(RX_ID in w and w.startswith("SQUATTED_OR_JUNK_RECORD") for w in out["warnings"])
+
+
+def test_a_correctly_stored_admitted_revision_is_the_head_whoever_stored_it() -> None:
+    """The other side of the poison case: the operator admitted rx, and its records are
+    whole. Memory write permission is not authority, and it is not needed either."""
+    _r1, r2, records, e1, e2 = lineage()
+    rx, landed, ex = _never_landed(r2)
+    landed[-1] = _rewritten(landed[-1], lambda m: m["parts"].reverse())
+    out = verify(fx.bundle([*records, *landed]), admission_events=[e1, e2, ex])
+    assert out["status"] == "VERIFIED" and out["revision"] == rx
+
+
+def test_junk_is_junk_without_fetching_the_event_it_cites() -> None:
+    """A self-contradicting manifest can never be the Plan, so it costs the reader no fetch
+    and never makes the head uncertain."""
+    _r1, r2, records, e1, e2 = lineage()
+    _rx, poison, _ex = _never_landed(r2)
+    poison[-1] = _rewritten(poison[-1], lambda m: m["header"].update(title="Something else"))
+    out = verify(fx.bundle([*records, *poison]), admission_events=[e1, e2])
+    assert out["status"] == "VERIFIED" and out["revision"] == r2
+
+
+def test_an_admitted_revision_with_a_missing_part_blocks_until_the_operator_withdraws_it() -> None:
+    """A manifest with a resolved admission and a missing part may be the real head, damaged.
+    Ignoring it would report a stale Plan as verified, so the read is REJECTED and names it.
+    It is survivable: the operator withdraws that admission, and the next read verifies."""
+    _r1, r2, records, e1, e2 = lineage()
+    rx, poison, ex = _never_landed(r2)
+    missing = next(i for i, item in enumerate(poison) if "revision rx" in item["content"])
+    del poison[missing]
+    stored = [*records, *poison]
+    out = verify(fx.bundle(stored), admission_events=[e1, e2, ex])
+    assert out["status"] == "REJECTED"
+    assert out["reasons"][0].startswith("PART_MISSING")
+    assert f"revision {fx.PLAN}@rx, admission verified" in out["reasons"][0]
+    candidate = _digest_of(rx, r2)
+    stored.append(fx.revocation(candidate, event_ref=ER, record_id=REV_ID))
+    out = verify(fx.bundle(stored), admission_events=[e1, e2, ex, _revoke_event(candidate)])
+    assert out["status"] == "VERIFIED" and out["revision"] == r2
+
+
+# --- what counts as the operator's event, and where it comes from ---------------------------
+
+
+def test_an_event_of_two_text_blocks_is_not_the_line() -> None:
+    """Review round 2, nit: the line plus a second, blank block was accepted."""
+    r1 = fx.graph("r1")
+    line = fx.instruction_line(fx.candidate_for(r1, None))
+    blocks = [{"type": "text", "text": line}, {"type": "text", "text": ""}]
+    records = fx.stored(r1, manifest_id=R1_ID, event_ref=E1)
+    out = verify(fx.bundle(records), admission_events=[fx.event_envelope(blocks, event_uuid=E1)])
+    assert out["status"] == "ADMISSION_UNVERIFIED"
+    assert "not one block of typed text" in out["unverified_claims"][0]["reason"]
+    one = [{"type": "text", "text": line}]
+    out = verify(fx.bundle(records), admission_events=[fx.event_envelope(one, event_uuid=E1)])
+    assert out["status"] == "VERIFIED"
+
+
+def test_a_local_receipt_never_verifies_a_manifest_that_cites_an_event(tmp_path: Path) -> None:
+    """Review round 2, nit: code and documents now agree. A manifest that cites an event is
+    verified by that event and by nothing else."""
+    home = tmp_path / "home"
+    r1 = fx.graph("r1")
+    line = fx.instruction_line(fx.candidate_for(r1, None))
+    fx.type_instruction(home, line)
+    block = fx.admission_block(fx.candidate_for(r1, None), event_ref=E1, session=fx.SESSION)
+    records = fx.stored(r1, manifest_id=R1_ID, admission=block)
+    assert fx.local(home)(
+        strategic_plan._admission_subject(json.loads(records[-1]["content"])), fx.SESSION
+    )["ok"]
+    out = verify(fx.bundle(records), local_instruction=fx.local(home))
+    assert out["status"] == "ADMISSION_UNVERIFIED"
+    assert "EVENT_NOT_SUPPLIED" in out["unverified_claims"][0]["reason"]
+
+
+def test_events_are_the_get_event_calls_the_host_transcript_records(tmp_path: Path) -> None:
+    """The session and the event of an envelope are the INPUT of the recorded tool call; the
+    event is the host's recorded answer. Nothing comes from a file written for the purpose."""
+    home = tmp_path / "home"
+    r1 = fx.graph("r1")
+    fx.record_get_event(home, event_for(r1, None, E1))
+    refused = {"schema": "x", "session_id": fx.REMOTE, "event_uuid": E3, "event": None}
+    fx.record_get_event(home, refused, error=True)
+    envelopes = strategic_plan.session_events(fx.host_transcript(home))
+    assert [(e["session_id"], e["event_uuid"], e["source"]) for e in envelopes] == [
+        (fx.REMOTE, E1, "host_transcript"),
+        (fx.REMOTE, E3, "host_transcript"),
+    ]
+    read = [strategic_plan.read_instruction_event(e) for e in envelopes]
+    assert read[0]["ok"] is True and read[0]["subject"]["plan_ref"] == fx.PLAN
+    assert read[1]["reason"].startswith("EVENT_NOT_FETCHED")
+    records = fx.stored(r1, manifest_id=R1_ID, event_ref=E1)
+    assert verify(fx.bundle(records), admission_events=envelopes)["status"] == "VERIFIED"
+
+
+def test_an_event_fetched_from_another_session_verifies_nothing_for_this_citation(
+    tmp_path: Path,
+) -> None:
+    """The recorded call says which session was asked. The same event text under another
+    session id is not the cited event."""
+    home = tmp_path / "home"
+    r1 = fx.graph("r1")
+    elsewhere = event_for(r1, None, E1)
+    elsewhere["session_id"] = "session_01SomeOtherSession000000"
+    fx.record_get_event(home, elsewhere)
+    envelopes = strategic_plan.session_events(fx.host_transcript(home))
+    out = verify(
+        fx.bundle(fx.stored(r1, manifest_id=R1_ID, event_ref=E1)), admission_events=envelopes
+    )
+    assert out["status"] == "ADMISSION_UNVERIFIED"
+    assert out["unverified_claims"][0]["checked"] is False
+
+
+def test_a_host_with_no_single_transcript_reads_no_event(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    home = tmp_path / "home"
+    monkeypatch.setattr(strategic_plan, "_home", lambda: home)
+    envelopes, note = strategic_plan.host_events(fx.HOSTED_HOST)
+    assert envelopes == [] and "none read" in note
+    fx.record_get_event(home, event_for(fx.graph("r1"), None, E1))
+    envelopes, note = strategic_plan.host_events(fx.HOSTED_HOST)
+    assert len(envelopes) == 1 and "tripwire strength" in note
+    # A second file for the same session id: the host convention no longer names one file.
+    second = home / ".claude" / "projects" / "-other" / f"{fx.SESSION}.jsonl"
+    second.parent.mkdir(parents=True)
+    second.write_text("", "utf-8")
+    assert strategic_plan.host_events(fx.HOSTED_HOST)[0] == []
+    nohost = strategic_plan.Host(session=None, hosted=False, remote_session="")
+    assert strategic_plan.host_events(nohost)[0] == []
+
+
 # --- command line ---------------------------------------------------------------------------
 
 
 @pytest.fixture
 def cli(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Any:
+    """``retrieve-verify`` in a hosted session whose transcript is under a scratch home."""
+    home = tmp_path / "home"
     mode = tmp_path / "MODE.yaml"
     declared = {
         "namespace": fx.KEY.namespace,
         "repository": fx.KEY.repository,
         "tag": pw.TAG_MANIFEST,
+        "tags": {"admission_revocation": pw.TAG_REVOCATION},
     }
     mode.write_text(yaml.safe_dump({"plan_access": {"retrieval_key": declared}}), "utf-8")
     schemas = {
@@ -649,18 +1076,20 @@ def cli(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Any:
         strategic_plan.CANDIDATE_SCHEMA: RULED[1],
     }
     monkeypatch.setattr(strategic_plan, "load_schema", lambda name: schemas[name])
+    monkeypatch.setattr(strategic_plan, "load_payload", lambda _name: AUTHORITY)
+    monkeypatch.setattr(strategic_plan, "host_binding", lambda: fx.HOSTED_HOST)
+    monkeypatch.setattr(strategic_plan, "_home", lambda: home)
 
     def run(bundle: Any, *extra: str, events: tuple[dict, ...] = (), contract: Path = mode) -> list:
         path = tmp_path / "bundle.json"
         path.write_text(json.dumps(bundle), "utf-8")
+        for event in events:
+            fx.record_get_event(home, event)
         argv = ["retrieve-verify", "--bundle", str(path), "--mode-contract", str(contract)]
-        for index, event in enumerate(events):
-            event_path = tmp_path / f"event-{index}.json"
-            event_path.write_text(json.dumps(event), "utf-8")
-            argv += ["--admission-event", str(event_path)]
         return [strategic_plan.main([*argv, *extra])]
 
     run.tmp = tmp_path  # type: ignore[attr-defined]
+    run.home = home  # type: ignore[attr-defined]
     return run
 
 
@@ -669,9 +1098,14 @@ def _out(capsys: pytest.CaptureFixture[str]) -> dict[str, Any]:
 
 
 def test_cli_exit_codes(cli: Any, capsys: pytest.CaptureFixture[str]) -> None:
-    r1, _r2, records, e1, e2 = lineage()
-    assert cli(fx.bundle(records), events=(e1, e2)) == [0]
-    assert _out(capsys)["status"] == "VERIFIED"
+    r1, r2, records, e1, e2 = lineage()
+    assert cli(fx.bundle(records), events=(e1,)) == [6]
+    out = _out(capsys)
+    assert out["status"] == "HEAD_UNCERTAIN" and out["revision"] == r1
+    assert cli(fx.bundle(records), events=(e2,)) == [0]
+    out = _out(capsys)
+    assert out["status"] == "VERIFIED" and out["revision"] == r2
+    assert any("get_event call(s) read from the host transcript" in n for n in out["notes"])
     assert cli(fx.bundle([])) == [4]
     assert _out(capsys)["status"] == "PROVEN_ABSENT"
     assert cli(fx.bundle([]), "--plan-ref", fx.PLAN) == [4]
@@ -684,12 +1118,17 @@ def test_cli_exit_codes(cli: Any, capsys: pytest.CaptureFixture[str]) -> None:
     assert _out(capsys)["status"] == "RETRIEVAL_FAILED"
     fork = fx.graph("r2b", "r1")
     forked = fx.stored(fork, r1, manifest_id=R3_ID, predecessor_id=R1_ID, event_ref=E3)
-    assert cli(fx.bundle([*records, *forked]), events=(e1, e2, event_for(fork, r1, E3))) == [1]
+    assert cli(fx.bundle([*records, *forked]), events=(event_for(fork, r1, E3),)) == [1]
     assert _out(capsys)["status"] == "PLAN_HEAD_AMBIGUOUS"
     head_part = next(i for i, item in enumerate(records) if "revision r2" in item["content"])
     without = records[:head_part] + records[head_part + 1 :]
-    assert cli(fx.bundle(without), events=(e1, e2)) == [1]
+    assert cli(fx.bundle(without)) == [1]
     assert _out(capsys)["status"] == "REJECTED"
+    candidate = _digest_of(r2, r1)
+    revoked = [*records, fx.revocation(candidate, event_ref=ER, record_id=REV_ID)]
+    assert cli(fx.bundle(revoked), events=(_revoke_event(candidate),)) == [0]
+    out = _out(capsys)
+    assert out["revision"] == r1 and out["revocations"][0]["status"] == "VERIFIED"
 
 
 def test_cli_never_exits_zero_on_an_unverified_admission(
@@ -702,6 +1141,35 @@ def test_cli_never_exits_zero_on_an_unverified_admission(
         out = _out(capsys)
         assert out["status"] == "ADMISSION_UNVERIFIED"
         assert out["unverified_claims"][0]["event_ref"] == E3
+        assert any("none read" in note for note in out["notes"])
+
+
+def test_cli_accepts_no_event_file(cli: Any, capsys: pytest.CaptureFixture[str]) -> None:
+    """Review round 2, finding 5: an envelope is not a file the acting agent hands over."""
+    r1 = fx.graph("r1")
+    records = fx.stored(r1, manifest_id=R1_ID, event_ref=E1)
+    event_file = cli.tmp / "event.json"
+    event_file.write_text(json.dumps(event_for(r1, None, E1)), "utf-8")
+    bundle_file = cli.tmp / "b.json"
+    bundle_file.write_text(json.dumps(fx.bundle(records)), "utf-8")
+    argv = ["retrieve-verify", "--bundle", str(bundle_file), "--admission-event", str(event_file)]
+    with pytest.raises(SystemExit):
+        strategic_plan.main(argv)
+    capsys.readouterr()
+    assert cli(fx.bundle(records)) == [5]
+    assert _out(capsys)["status"] == "ADMISSION_UNVERIFIED"
+
+
+def test_cli_fails_closed_on_the_contract_that_declares_no_revocation_tag(
+    cli: Any, capsys: pytest.CaptureFixture[str]
+) -> None:
+    bare = cli.tmp / "today.yaml"
+    declared = {"namespace": fx.KEY.namespace, "repository": fx.KEY.repository}
+    bare.write_text(yaml.safe_dump({"plan_access": {"retrieval_key": declared}}), "utf-8")
+    r1 = fx.graph("r1")
+    records = fx.stored(r1, manifest_id=R1_ID, event_ref=E1)
+    assert cli(fx.bundle(records), events=(event_for(r1, None, E1),), contract=bare) == [5]
+    assert "REVOCATION_TAG_UNDECLARED" in _out(capsys)["reasons"][0]
 
 
 def test_cli_refuses_without_a_declared_retrieval_key(
@@ -723,9 +1191,4 @@ def test_cli_reports_an_unreadable_input_as_a_failed_retrieval(
     mode = str(cli.tmp / "MODE.yaml")
     argv = ["retrieve-verify", "--bundle", str(path), "--mode-contract", mode]
     assert strategic_plan.main(argv) == 3
-    assert _out(capsys)["status"] == "RETRIEVAL_FAILED"
-    good = cli.tmp / "bundle.json"
-    good.write_text(json.dumps(fx.bundle([])), "utf-8")
-    argv = ["retrieve-verify", "--bundle", str(good), "--mode-contract", mode]
-    assert strategic_plan.main([*argv, "--admission-event", str(path)]) == 3
     assert _out(capsys)["status"] == "RETRIEVAL_FAILED"

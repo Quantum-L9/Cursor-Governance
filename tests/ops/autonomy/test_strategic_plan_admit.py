@@ -50,14 +50,6 @@ WRITE_SCHEMA = json.loads(
 WRITE_VALIDATOR = Draft202012Validator(WRITE_SCHEMA, format_checker=FormatChecker())
 
 
-@pytest.fixture(autouse=True)
-def _hook_writes_the_isolated_store(
-    _isolated_operator_instruction_store: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """A test that runs the recorder writes the suite's isolated store, never the account's."""
-    monkeypatch.setattr(omi, "default_store_path", lambda: _isolated_operator_instruction_store)
-
-
 def active(_workspace: Path, _session: str | None) -> dict[str, Any]:
     return {"mode": "ACTIVE"}
 
@@ -240,6 +232,7 @@ def test_the_emitted_revision_verifies_and_the_instruction_cannot_be_replayed(
         key=fx.KEY,
         graph_schema=case.schemas[0],
         candidate_schema=case.schemas[1],
+        authority_model=case.authority,
         admission_events=events,
     )
     assert out["status"] == "VERIFIED", out["reasons"]
@@ -655,12 +648,17 @@ def test_the_authority_ref_must_resolve_under_the_bound_rule(tmp_path: Path) -> 
     case = Case(tmp_path, authority=fx.REAL_AUTHORITY)
     case.grant()
     result = case.admit()
-    assert codes(result) == ["STRATEGIC_AUTHORITY_REF_UNRESOLVED"]
+    # The same rule is evaluated when the base is read, so the base does not verify either.
+    assert codes(result) == ["STRATEGIC_AUTHORITY_REF_UNRESOLVED", "PREDECESSOR_NOT_CURRENT"]
     assert strategic_plan.AUTHORITY_REF_RULE in result["reasons"][0]
+    assert "STRATEGIC_AUTHORITY_REF_UNRESOLVED" in result["reasons"][1]
     wrong = fx.ruled_authority()
     wrong["strategic_authority"][fx.AUTHORITY_RESOLUTION_KEY] = "whoever_holds_the_session"
     case.authority = wrong
-    assert codes(case.admit()) == ["STRATEGIC_AUTHORITY_REF_UNRESOLVED"]
+    assert codes(case.admit()) == [
+        "STRATEGIC_AUTHORITY_REF_UNRESOLVED",
+        "PREDECESSOR_NOT_CURRENT",
+    ]
 
 
 def test_candidate_and_graph_must_name_the_same_authority_ref(tmp_path: Path) -> None:
@@ -888,16 +886,22 @@ def _argv(case: Case, *extra: str) -> list[str]:
         "--workspace",
         str(case.tmp),
     ]
-    for index, event in enumerate(case.predecessor_events):
-        argv += ["--predecessor-admission-event", _write(case.tmp, f"pred-{index}", event)]
-    if case.event is not strategic_plan.OMITTED:
-        argv += ["--instruction-event", _write(case.tmp, "event", case.event)]
     return [*argv, *extra]
+
+
+def _fetch(case: Case) -> None:
+    """The session calls ``get_event`` for the events it relies on; the host records each
+    call in its transcript, which is where the command line reads them from."""
+    for event in case.predecessor_events:
+        fx.record_get_event(case.home, event)
+    if case.event is not strategic_plan.OMITTED:
+        fx.record_get_event(case.home, case.event)
 
 
 def _wire(case: Case, monkeypatch: pytest.MonkeyPatch, *, ruled: bool) -> None:
     """Point the command line at this test's host, store and (optionally) ruled projection."""
     monkeypatch.setattr(strategic_plan, "host_binding", lambda: case.host)
+    monkeypatch.setattr(strategic_plan, "_home", lambda: case.home)
     monkeypatch.setattr(strategic_plan, "operator_instruction", fx.local(case.home))
     monkeypatch.setattr(strategic_plan, "_retrieval_key", lambda _path: fx.KEY)
     monkeypatch.setattr(pw, "resolve_agent_id", lambda: fx.AGENT)
@@ -917,6 +921,7 @@ def test_cli_refuses_on_the_bound_projection_and_emits_no_write_arguments(
     case = Case(tmp_path, hosted=True, schemas=fx.REAL, authority=fx.REAL_AUTHORITY)
     case.grant()
     _wire(case, monkeypatch, ruled=False)
+    _fetch(case)
     assert strategic_plan.main(_argv(case)) == 1
     out = json.loads(capsys.readouterr().out)
     assert out["status"] == "REFUSED" and out["authority_effect"] == "none"
@@ -935,10 +940,19 @@ def test_cli_emits_when_every_condition_holds(
     case = Case(tmp_path, hosted=True)
     case.grant()
     _wire(case, monkeypatch, ruled=True)
+    # Nothing was fetched in this session yet: the host transcript records no get_event.
+    assert strategic_plan.main(_argv(case)) == 1
+    assert codes(json.loads(capsys.readouterr().out)) == [
+        "PREDECESSOR_NOT_CURRENT",
+        "INSTRUCTION_EVENT_REQUIRED",
+    ]
+    _fetch(case)
     assert strategic_plan.main(_argv(case)) == 0
     out = json.loads(capsys.readouterr().out)
     assert out["status"] == "ADMISSIBLE" and out["evidence"] == "operator_event"
     assert out["write_governed"]["references"] == [R1_ID]
+    cited = out["admission"]["operator_instruction"]
+    assert (cited["session_id"], cited["event_ref"]) == (fx.REMOTE, E2)
     assert strategic_plan.main(_argv(case, "--session-id", "another-session")) == 1
     assert codes(json.loads(capsys.readouterr().out)) == ["SESSION_NOT_HOST_SESSION"]
 
@@ -960,6 +974,7 @@ def test_a_salted_emission_is_the_same_revision_under_other_keys(
     assert all(p["idempotency_key"].endswith(":retry-1") for p in salted["parts"])
     assert codes(case.admit(key_salt="not a salt")) == ["PLAN_WRITE_REFUSED"]
     _wire(case, monkeypatch, ruled=True)
+    _fetch(case)
     assert strategic_plan.main(_argv(case, "--key-salt", "retry-1")) == 0
     out = json.loads(capsys.readouterr().out)
     assert out["write_governed"]["idempotency_key"].endswith(":retry-1")
@@ -969,9 +984,76 @@ def test_cli_accepts_no_verdict_file_and_no_unknown_session(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     case = Case(tmp_path)
-    with pytest.raises(SystemExit):
-        strategic_plan.main([*_argv(case), "--predecessor-retrieval", "verdict.json"])
+    for flag in ("--predecessor-retrieval", "--instruction-event", "--predecessor-admission-event"):
+        with pytest.raises(SystemExit):
+            strategic_plan.main([*_argv(case), flag, "file.json"])
     capsys.readouterr()
+
+
+def test_the_event_must_be_this_sessions_own_recorded_fetch(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Review round 2, finding 5. The session and the event come from the recorded tool
+    call. The same line fetched from another session is not this session's operator event."""
+    case = Case(tmp_path, hosted=True)
+    case.grant()
+    _wire(case, monkeypatch, ruled=True)
+    for event in case.predecessor_events:
+        fx.record_get_event(case.home, event)
+    elsewhere = fx.event_envelope(case.line, session="session_01SomeOtherSession000000")
+    fx.record_get_event(case.home, elsewhere)
+    assert strategic_plan.main(_argv(case)) == 1
+    assert codes(json.loads(capsys.readouterr().out)) == ["INSTRUCTION_EVENT_REQUIRED"]
+    refused = fx.event_envelope(case.line, event_uuid=E3)
+    fx.record_get_event(case.home, refused, error=True)
+    assert strategic_plan.main(_argv(case)) == 1
+    assert codes(json.loads(capsys.readouterr().out)) == ["INSTRUCTION_EVENT_REQUIRED"]
+
+
+# --- revocations in the bundle --------------------------------------------------------------
+
+ER = "e0000000-0000-4000-8000-00000000000a"
+
+
+def test_a_candidate_the_operator_withdrew_is_never_admitted(tmp_path: Path) -> None:
+    """The local receipt is live and the event is genuine. A verified revocation of this
+    candidate is stored, so every reader would refuse the manifest: nothing is emitted."""
+    case = Case(tmp_path, hosted=True)
+    case.grant()
+    digest = case.candidate["candidate_digest"]
+    case.bundle = fx.bundle([*case.r1_records, fx.revocation(digest, event_ref=ER)])
+    revoke = fx.event_envelope(fx.revocation_line(digest), event_uuid=ER)
+    result = case.admit(predecessor_events=[*case.predecessor_events, revoke])
+    assert codes(result) == ["ADMISSION_REVOKED"]
+    unchecked = case.admit()
+    assert codes(unchecked) == ["REVOCATION_UNCHECKED"]
+    assert f"fetch event {ER}" in unchecked["reasons"][0]
+    forged = fx.event_envelope(fx.revocation_line(digest), event_uuid=ER, text_not_typed=True)
+    survived = case.admit(predecessor_events=[*case.predecessor_events, forged])
+    assert survived["status"] == "ADMISSIBLE", "a writer cannot revoke by assertion"
+
+
+def test_a_withdrawn_base_is_not_a_base(tmp_path: Path) -> None:
+    case = Case(tmp_path, hosted=True)
+    case.grant()
+    first = fx.candidate_for(case.r1, None)["candidate_digest"]
+    case.bundle = fx.bundle([*case.r1_records, fx.revocation(first, event_ref=ER)])
+    revoke = fx.event_envelope(fx.revocation_line(first), event_uuid=ER)
+    result = case.admit(predecessor_events=[*case.predecessor_events, revoke])
+    assert codes(result) == ["PREDECESSOR_NOT_CURRENT"]
+    assert "ADMISSION_REVOKED" in result["reasons"][0]
+
+
+def test_an_uncertain_head_is_not_a_base(tmp_path: Path) -> None:
+    """HEAD_UNCERTAIN is never VERIFIED: a claim that may be newer was not checked."""
+    case = Case(tmp_path, hosted=True)
+    case.grant()
+    claim = fx.stored(
+        fx.graph("r2x", "r1"), case.r1, manifest_id=R2_ID, predecessor_id=R1_ID, event_ref=E3
+    )
+    result = case.admit(predecessor_bundle=fx.bundle([*case.r1_records, *claim]))
+    assert codes(result) == ["PREDECESSOR_NOT_CURRENT"]
+    assert "HEAD_UNCERTAIN" in result["reasons"][0]
 
 
 def test_cli_without_a_proposed_graph_is_refused_not_an_argument_error(
