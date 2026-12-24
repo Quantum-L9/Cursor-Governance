@@ -50,7 +50,7 @@ And **12 vocabulary** paths:
 - `$.terms.strategic_interaction_assessment`
 - `$.terms.strategy_profile`
 
-**Candidate disposition, not proof:** retain the legacy `l9.projection/strategic-planner-value@1` and applicable Plan Keeper authority context for the two authority coordinates; retain `l9.projection/strategic-planner-interaction@1` for the twelve game-theory terms when strategic interaction analysis applies. Reconcile source selection by task, prove equivalent or retained coverage, then declare any old selector retired. Do not force all tasks into quantified Strategic Value or GT analysis. The Plan Keeper profile `l9.projection/strategic-planning-context@2` is not automatically the Planner skill's binding.
+**Candidate disposition, not proof:** the two authority coordinates are carried by `l9.projection/strategic-planner-value@2` (both paths are in its `authority_model` selection and in the committed bundle `generated/governance/strategic_planner_value/`), with the applicable Plan Keeper authority context; `l9.projection/strategic-planner-value@1` is retained for historical replay only and is never current law. Retain `l9.projection/strategic-planner-interaction@1` for the twelve game-theory terms when strategic interaction analysis applies; it has no successor and no committed bundle here, so those twelve are not migrated. Reconcile source selection by task, prove equivalent or retained coverage, then declare any old selector retired. Do not force all tasks into quantified Strategic Value or GT analysis. The Plan Keeper profile `l9.projection/strategic-planning-context@2` is not automatically the Planner skill's binding.
 
 ## Canonical compatibility boundary
 

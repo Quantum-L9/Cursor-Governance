@@ -344,3 +344,56 @@ Targeted tests (full suite NOT RUN; the gate leaves it to CI):
   patch 5 replaces. Patch 5's resulting file, run in scratch against the patched verifier and
   the filled V2 lock, gave **31 passed**. Admitted-mode `verify_canonical_binding` still refuses
   ADR-046 until ADM-CANONICAL-FORM (Q4). Full suite NOT RUN (CI owns it).
+
+## 7. Applied by re-derivation, 2026-12-24 (STRATEGIC-PLANNER-ACTIVATION-01)
+
+Additive record. Nothing above is rewritten, and the patches stay in
+[`PLANNER-SUCC-PRESTAGE/`](PLANNER-SUCC-PRESTAGE/) as history. Applied on a branch off
+`origin/main` `8e2f1a04`, where only `test_sv_binding.founder.patch` still applied whole, so each
+hunk was re-derived against the tree instead of forced in.
+
+**Trigger (a) was not on record when this was applied.** §4a says "Trigger, and nothing earlier"
+and "A FAIL relay stops here". No relay of F-PLN-SV2 (the downstream rung, `DOWNSTREAM_USABLE`,
+Foundation's `check_admission_closure.py --require downstream`) exists for
+`strategic-planner-value@2` at `.github` `a30754a60427402fd13bb99114f862acbf783a09`: its status is
+UNKNOWN. The apply ran under the campaign plan, which did not mention the trigger. The binding's
+admission records, the V2 lock (`limitations`) and
+`skills/l9-strategic-plan/references/strategic-value-admitted-binding.md` each state that. The
+founder decides by merging or not.
+
+**If Foundation relays FAIL,** make V1 current again with two edits and nothing else:
+
+- [`skills/l9-strategic-plan/scripts/verify_sv_binding.py`](../../../../skills/l9-strategic-plan/scripts/verify_sv_binding.py):
+  the one switch `CURRENT_GENERATION = "v2"` becomes `"v1"`. Every `law_status`, the default
+  profile pair and the verdict token follow from it. The V1 lock and its checks are intact.
+- [`skills/l9-strategic-plan/SKILL.md`](../../../../skills/l9-strategic-plan/SKILL.md), section
+  "Admitted Strategic Value consumer binding": the sentence beginning "The current SV context is
+  `Quantum-L9/.github` v3.55.0 (ADR-046)" goes back to naming the v3.32.0 pair as the retained
+  verifier's binding.
+
+The `@2` bundle, binding and lock can stay in place unread: the binding is a per-task conditional
+input and no mode selects it.
+
+| Patch / hunk | Disposition on `8e2f1a04` |
+|---|---|
+| `od1-skill-version.patch` | already on main |
+| `dcb.patch` (all five files) | already on main (#2245; `v3.60.0, ADR-052` filled in) |
+| `sv2`: producer `BUNDLES` entry | applied as written |
+| `sv2`: both workflows | adapted: context had moved; mirrored on `strategic_metacognition` |
+| `sv2`: 13 bundle files | not applied as bytes; re-produced by the producer at `88f6f96c` / compiler `5226b027`. The result is byte-identical to the patch's files |
+| `sv2`: `governance/projection-bindings/strategic-planner-value.yaml` | adapted: `load_condition.when` is `planner_mode_task_requirement` (conditional, never mode-selected); admission records say the downstream rung is not on record |
+| `sv2`: `verify_sv_binding.py` | applied, then extended: lock fields are required and typed, a V2 request names the producer's bundle lock, and a historical replay reports `HISTORICAL_BINDING_VERIFIED` |
+| `sv2`: V2 lock | digests as written (equal to the produced `bundle.lock.json`); `status` changed from `…qualified_producer_run…` to `admitted_source_digests_from_unattested_producer_run_not_consumer_binding`, with `limitations` |
+| `sv2`: manifest template | applied, plus `bundle_lock_path` |
+| `sv2`: `strategic-value-admitted-binding.md`, SKILL.md SV paragraph | adapted: coordinates re-verified, limitations stated |
+| `sv2`: skill `README.md` | not applied by this slice: the file belongs to the campaign's convergence slice |
+| `g28-repin`: count and `REPINNED` entry | adapted: seventeen to eighteen |
+| `g28-repin`: `RECOMPILED` table | not needed: every bundle already pins `5226b027` |
+| `test_sv_binding.founder.patch` | applied as written (resulting sha256 `666c986a…c1cd1`), then extended. Applied by the builder under the founder ruling of 2026-12-21 that auditor-authored tests are ordinary tests |
+| `test_sv_binding.scratch-prerebind.patch` | never applied |
+
+§4b step 4 (the `strategic-planner@2` binding bundle) was also run: the producer wrote
+`generated/governance/domain_bindings/strategic_planner/` at `.github` `218057b0`, and
+`verify_canonical_binding.py --binding-bundle` reports `BUNDLE_VERIFIED`, activation `BLOCKED`
+(`cross_domain_composition`), `admitted: false`. §4b step 6 is still open: no CI job verifies or
+replays a binding bundle.
