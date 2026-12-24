@@ -244,8 +244,9 @@ The four assumptions, one by one:
    cover only records that are in the bundle.
 3. **The acting host's identity comes from its environment.** `CURSOR_SESSION_ID`,
    `CLAUDE_CODE_SESSION_ID`, `CLAUDE_SESSION_ID`, `CURSOR_CONVERSATION_ID` and
-   `CLAUDE_CODE_REMOTE_SESSION_ID`, in that order, choose the host session. `HOME` chooses
-   the transcript root. `CLAUDE_CODE_REMOTE` decides whether the session is hosted, and so
+   `CLAUDE_CODE_REMOTE_SESSION_ID`, in that order, choose the host session. The transcript
+   root is the account's home from the password database, not `HOME`. That file is still
+   writable by any agent running as the account. `CLAUDE_CODE_REMOTE` decides whether the session is hosted, and so
    whether the operator's event is required; `CLAUDE_CODE_REMOTE_SESSION_ID` names the
    session whose event it must be. An agent can set every one of them. They are T2
    tripwires only. The operator events a reader uses are read from the host transcript,
