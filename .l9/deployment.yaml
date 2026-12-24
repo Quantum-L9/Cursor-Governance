@@ -19,9 +19,9 @@
 # 0013). Lane: docs/campaigns/cg-drain-12-16/lanes/CG-RELEASE-C2.md.
 #
 # targets.production (2026-12-21): C2 over l9-management, public ingress with
-# fail-closed auth (Founder ruling 2026-12-20). The host key was read by l9-deploy
-# Host Ops Read run 50788032357 (probe c2-host-key, ssh-keyscan of C2's private
-# address). Before the first deploy, the DNS record for the hostname must point at
+# fail-closed auth (Founder ruling 2026-12-20). The host key is the rebuilt C2's, read
+# by l9-deploy Host Ops Read run 51585438517 on 2026-12-24 (probe c2-host-key,
+# ssh-keyscan of C2's private address). Before the first deploy, the DNS record for the hostname must point at
 # C2's public IPv4 and the runtime Infisical project must exist
 # (docs/campaigns/cg-drain-12-16/lanes/CG-RELEASE-C2-GOLIVE-RUNBOOK.md).
 # .github/workflows/l9-release.yml also holds every release unless the repository
@@ -127,7 +127,7 @@ targets:
       address: 10.90.20.10
       # l9-deploy ADR 0013: the deployment login on C2.
       ssh: {user: l9deploy, port: 22}
-      host_key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIC1P2wkkpRvjFt/96wUZpYADc7B+lTMAC9zeMJaeidwv
+      host_key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFM29p3jRz8V87LTyq1szc+nTwJ3+ivR5bYpwuo7jALy
     host:
       docker: verify
       backup_tools: none
