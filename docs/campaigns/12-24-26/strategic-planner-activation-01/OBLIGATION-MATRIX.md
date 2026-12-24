@@ -233,7 +233,7 @@ refuses on the projection bound today until the named Foundation rule is admitte
 | F-5 | Candidate prepared in `Quantum-L9/l9-wip#55` (merged; filing it admits nothing). Not admitted; `admit` refuses until F-1 and F-2 are admitted. |
 | F-6 (new) | Nothing admitted says what `strategic_authority_ref` resolves to. `admit` refuses with `STRATEGIC_AUTHORITY_REF_UNRESOLVED`. Owner: Foundation. Not in #457. |
 | E-1 | Cleared on 2026-12-24: the State signing key binds, and a live `state.get` through Gate returned this session's record at revision 7. |
-| E-2 | Still failing (HTTP 502 on reconnect). Whether a Plan exists in Memory is UNKNOWN. Owner: Memory connector. |
+| E-2 | Cleared on 2026-12-24 21:31 UTC. A complete live listing by the retrieval key returned no record, and `retrieve-verify` on it answered `PROVEN_ABSENT` (exit 4): no Strategic Plan exists in Memory. The listing covers active, superseded and archived records; quarantined ones need administrator authority and were not read. Memory's graph projection was unhealthy at the time; the Plan does not use it. |
 | M-1 | Unchanged. Additional consequence found in review: one junk manifest-tagged record blocks a first admission until a Memory maintainer removes it (ADR-0064). |
 | M-2 | Unchanged. Discovery walks from named roots; no campaign index. |
 
@@ -250,7 +250,7 @@ refuses on the projection bound today until the named Foundation rule is admitte
 
 | O | Now |
 |---|---|
-| O-16, O-17 | implemented, fail-closed: `ops/memory/plan_write.py`, `strategic_plan.py retrieve-verify`. Live round-trip `NOT_RUN` (E-2). |
+| O-16, O-17 | implemented, fail-closed: `ops/memory/plan_write.py`, `strategic_plan.py retrieve-verify`. Live: the keyed read is witnessed (E-2), and a dry-run part write was admitted with the digest the builder computed; nothing was stored. A stored round-trip is `NOT_RUN`. |
 | O-18 | implemented: `PROVEN_ABSENT` (4) is distinct from a failed or denied read (3), `ADMISSION_UNVERIFIED` (5), `HEAD_UNCERTAIN` (6) and `ADMISSION_REVOKED` (7). Only `VERIFIED` exits 0. |
 | O-19 | complete: the builder and the reader load the key from the mode contract; MODE 1.4.0 declares the revocation tag. |
 | O-20, O-30 | unchanged: digest binding is `UNVERIFIED` until F-2. |
@@ -289,7 +289,7 @@ refuses on the projection bound today until the named Foundation rule is admitte
 | O-63 to O-66, O-68 | prepared in `l9-wip#55`: source census, dispositions for every recovered intention and all targets, protected frontier, commercial trunk. A candidate source, not an admission. |
 | O-69 | draft in `l9-wip#55`; a schema-valid episode is blocked on F-1 and F-3. |
 | O-39 | E-1 cleared; no Master CTO continuity witness was run by this campaign. |
-| O-70 to O-77, O-82 | `NOT_RUN`. They need an admitted Plan (F-1, F-2, F-5, F-6) and a reachable Memory connector (E-2). |
+| O-70 to O-77, O-82 | `NOT_RUN`. They need an admitted Plan (F-1, F-2, F-5, F-6). |
 
 ### What remains, by owner
 
@@ -299,6 +299,5 @@ refuses on the projection bound today until the named Foundation rule is admitte
 - **This campaign:** rebind `strategic-planning-context` after #457 is admitted; run the live
   witnesses. The views, the handoff and the reconciler read the Plan only through the
   in-process verifier, and `commands/planner.md` names every tool (#2347, #2348).
-- **Memory connector owner:** E-2.
 - **Authority-ceiling vocabulary** for handoffs: a contract decision; none is admitted.
 - **Command Center client owner:** a named snapshot reader; the reconciler uses the generic fetch.
