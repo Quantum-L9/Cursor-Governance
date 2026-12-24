@@ -102,7 +102,7 @@ def test_dockerfile_without_ca_or_semgrep() -> None:
 
 def test_dockerfile_installs_the_runner_commands_and_records_them() -> None:
     text = render_dockerfile(BASE, CORE_LOCK, with_semgrep=False, with_ca=False, core_sha=CORE_SHA)
-    carried = {"curl", "gh", "git", "jq", "make", "nodejs", "procps", "python3"}
+    carried = {"curl", "gh", "git", "jq", "make", "nodejs", "procps", "python3", "python3-venv"}
     assert carried <= set(SYSTEM_PACKAGES)
     packages = " ".join(SYSTEM_PACKAGES)
     assert f"apt-get install -y --no-install-recommends {packages} \\\n" in text
