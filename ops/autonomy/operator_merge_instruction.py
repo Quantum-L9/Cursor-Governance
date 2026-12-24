@@ -133,10 +133,38 @@ else: it is never a merge instruction (:func:`receipt_verdict` refuses it,
 :func:`find_instruction` never covers it), never publication, execution,
 admission or deployment authority (INV-DECISION-ACCEPT-01).
 
+A third kind that is not merge authority (ADR-0064, founder decision 2026-12-24): a
+**Strategic Plan admission**. The typed line is the WHOLE prompt: exactly
+
+    admit strategic plan <plan_ref> candidate <candidate_digest> graph <proposed_graph_digest>
+
+or its withdrawal,
+
+    revoke strategic plan admission <candidate_digest>
+
+and nothing else. Lowercase words, single spaces, full ``sha256:<64 hex>`` digests, no
+other line, tag, fence or surrounding text. A prompt that carries the line among anything
+else records nothing, which removes the negation, context and paste-breakout classes. The
+receipt binds that plan, that revision candidate and that proposed graph, in the session the
+operator typed it. :func:`plan_admission_instruction` is its only reader. It refuses a
+subject that differs in any of the three, a lapsed or withdrawn receipt, another session, a
+host whose transcript cannot be read, a receipt that names any transcript but the host's own
+for that session, and a receipt whose line is not exactly one human turn of that transcript.
+The receipt lets ``strategic_plan.py admit`` emit the Memory admission arguments for that
+one revision and nothing else: never a merge, a publication, another Plan revision or
+standing Strategic Authority.
+
+What this receipt is worth. It is local evidence, and local evidence is a tripwire, not
+proof: an agent with a shell on the same account can fabricate a store entry and a
+transcript file. ``merge_gate.py`` denies the ordinary agent routes to the recorder, the
+store and the host transcripts in every switch mode, and that denial is a speed bump too.
+The durable evidence is the operator's typed event in the hosted session's server-side
+record, which an admitted manifest cites and any other session can fetch.
+
 Metadata:
   layer: ops
   role: merge_authorization
-  version: 4.3.0
+  version: 4.4.0
 """
 
 from __future__ import annotations
@@ -212,6 +240,18 @@ SCOPE_REPARENT = "cto_reparent"
 SOURCE_REPARENT = "reparent_instruction"
 SCOPE_DECISION = "pe_decision"
 SOURCE_DECISION = "decision_acceptance"
+#: An operator's admission of one Strategic Plan revision, and its withdrawal (ADR-0064).
+#: Not merge, decision or reparent kinds: only :func:`plan_admission_instruction` reads them.
+KIND_ADMIT_PLAN = "admit_plan"
+KIND_REVOKE_PLAN_ADMISSION = "revoke_plan_admission"
+PLAN_KINDS = (KIND_ADMIT_PLAN, KIND_REVOKE_PLAN_ADMISSION)
+SCOPE_PLAN = "strategic_plan_admission"
+SOURCE_PLAN = "plan_admission"
+#: What a plan-admission receipt authorizes; stored on the receipt.
+PLAN_AUTHORIZES = (
+    "strategic_plan.py admit: emit the memory.phase_lock and memory.write_governed "
+    "arguments for this exact plan, candidate digest and proposed-graph digest",
+)
 #: What a decision-acceptance receipt authorizes; stored on the receipt.
 DECISION_AUTHORIZES = ("pec set-decision <id> accepted --actor operator",)
 #: Program Execution workspaces live at ``<L9_ROOT>/programs/<program>/``.
@@ -2378,6 +2418,15 @@ def _instruction_id(host: str, session_id: str, digest: str, item: dict[str, Any
             else []
         )
         + ([str(item.get("reports_to"))] if item["kind"] in REPARENT_KINDS else [])
+        + (
+            [
+                str(item.get("plan_ref")),
+                str(item.get("candidate_digest")),
+                str(item.get("proposed_graph_digest")),
+            ]
+            if item["kind"] in PLAN_KINDS
+            else []
+        )
     )
     return hashlib.sha256(seed.encode("utf-8")).hexdigest()[:16]
 
@@ -2416,7 +2465,7 @@ def is_live(entry: dict[str, Any], now: float) -> bool:
     if not isinstance(recorded, (int, float)) or isinstance(recorded, bool):
         return False
     if entry.get("recorder") != RECORDER or entry.get("kind") not in (
-        KINDS + DECISION_KINDS + REPARENT_KINDS
+        KINDS + DECISION_KINDS + REPARENT_KINDS + PLAN_KINDS
     ):
         return False
     host = str(entry.get("host") or "")
@@ -2439,6 +2488,12 @@ def _retained(entries: list[dict[str, Any]], now: float) -> list[dict[str, Any]]
     # lapses so its reuse is refused as a replay, not as a missing receipt.
     acceptances = [e for e in live if e.get("kind") in DECISION_KINDS][-MAX_RECORDS:]
     reparents = [e for e in live if e.get("kind") in REPARENT_KINDS][-MAX_RECORDS:]
+    # Plan admissions and their withdrawals are capped apart, so a burst of admissions can
+    # never push a withdrawal out of the store.
+    plan_admissions = [e for e in live if e.get("kind") == KIND_ADMIT_PLAN][-MAX_RECORDS:]
+    plan_withdrawals = [e for e in live if e.get("kind") == KIND_REVOKE_PLAN_ADMISSION][
+        -MAX_RECORDS:
+    ]
     if len(revocations) > MAX_REVOCATIONS:
         # Drop cancellations a later grantable authorization has superseded
         # first; one still in force goes only when the cap leaves no choice.
@@ -2446,7 +2501,15 @@ def _retained(entries: list[dict[str, Any]], now: float) -> list[dict[str, Any]]
         excess = len(revocations) - MAX_REVOCATIONS
         drop = {id(e) for e in spent[:excess]}
         revocations = [e for e in revocations if id(e) not in drop][-MAX_REVOCATIONS:]
-    keep = {id(entry) for entry in authorizations + revocations + acceptances + reparents}
+    keep = {
+        id(entry)
+        for entry in authorizations
+        + revocations
+        + acceptances
+        + reparents
+        + plan_admissions
+        + plan_withdrawals
+    }
     return [entry for entry in live if id(entry) in keep]
 
 
@@ -2907,10 +2970,16 @@ def _invocation_record_matches(
 
 
 def transcript_corroborates(
-    entry: dict[str, Any], *, transcript_path: str | Path | None = None
+    entry: dict[str, Any],
+    *,
+    transcript_path: str | Path | None = None,
+    exact_line: str | None = None,
 ) -> tuple[bool, str]:
     """Whether a human turn of the receipt's session, in the host-written
-    transcript, carries the receipt's prompt (same digest) or its excerpt."""
+    transcript, carries the receipt's prompt (same digest) or its excerpt.
+
+    With ``exact_line`` the turn must consist of exactly that line and nothing else
+    (outer whitespace aside); a turn that merely contains it never corroborates."""
     raw_provenance = entry.get("provenance")
     provenance = raw_provenance if isinstance(raw_provenance, dict) else {}
     path_text = str(transcript_path or provenance.get("transcript_path") or "").strip()
@@ -2949,7 +3018,9 @@ def transcript_corroborates(
         text = _record_text(record)
         if not text:
             continue
-        if invocation:
+        if exact_line is not None:
+            hit = text.strip() == exact_line
+        elif invocation:
             hit = _invocation_record_matches(record, text, provenance)
         else:
             hit = bool(digest and prompt_digest(text) == digest) or (
@@ -3549,6 +3620,353 @@ def decision_acceptance_verdict(
     }
 
 
+# --- operator Strategic Plan admission (ADR-0064, founder decision 2026-12-24) ------
+#
+# A plan-admission receipt authorizes ``strategic_plan.py admit`` to emit the Memory
+# admission arguments for the one plan, revision candidate and proposed graph it names, in
+# the session the operator typed it. It is never merge, decision, reparent, publication or
+# execution authority, and it is not standing Strategic Authority.
+
+#: A plan reference as the operator types it: no whitespace, at most 200 characters.
+_PLAN_REF = r"[A-Za-z0-9][A-Za-z0-9._:/#@-]{0,199}"
+_PLAN_DIGEST = r"sha256:[0-9a-f]{64}"
+#: The whole prompt, nothing else (``fullmatch`` on the prompt with its outer whitespace
+#: removed). Lowercase words and single spaces, so the line has one spelling and its digest
+#: is the digest of what the operator typed.
+_ADMIT_PLAN = re.compile(
+    rf"admit strategic plan (?P<plan>{_PLAN_REF}) candidate (?P<candidate>{_PLAN_DIGEST}) "
+    rf"graph (?P<graph>{_PLAN_DIGEST})"
+)
+_REVOKE_PLAN_ADMISSION = re.compile(
+    rf"revoke strategic plan admission (?P<candidate>{_PLAN_DIGEST})"
+)
+#: Any mention of admitting or withdrawing a Plan, for notes and failure reporting.
+_PLAN_MENTION = re.compile(
+    r"\badmit\s+strategic\s+plan\b|\brevoke\s+strategic\s+plan\s+admission\b", re.I
+)
+#: The exact subject a plan-admission receipt binds.
+PLAN_SUBJECT_FIELDS = ("plan_ref", "candidate_digest", "proposed_graph_digest")
+PLAN_ADMISSION_GRAMMAR = (
+    "admit strategic plan <plan_ref> candidate <candidate_digest> graph <proposed_graph_digest>"
+)
+PLAN_REVOCATION_GRAMMAR = "revoke strategic plan admission <candidate_digest>"
+
+
+def instruction_digest(line: str) -> str:
+    """``sha256:<64 hex>`` of the exact typed line; what an admitted manifest cites."""
+    return "sha256:" + hashlib.sha256(line.encode("utf-8")).hexdigest()
+
+
+def plan_admission_subject(text: Any) -> dict[str, str] | None:
+    """The subject *text* admits when, outer whitespace aside, it is exactly the admission
+    line and nothing else; None for anything else, a string that only contains it included."""
+    if not isinstance(text, str):
+        return None
+    match = _ADMIT_PLAN.fullmatch(text.strip())
+    if match is None:
+        return None
+    return {
+        "plan_ref": match.group("plan"),
+        "candidate_digest": match.group("candidate"),
+        "proposed_graph_digest": match.group("graph"),
+    }
+
+
+def plan_revocation_subject(text: Any) -> str | None:
+    """The candidate digest *text* withdraws the admission of when, outer whitespace aside,
+    it is exactly the revoke line and nothing else; None for anything else."""
+    if not isinstance(text, str):
+        return None
+    match = _REVOKE_PLAN_ADMISSION.fullmatch(text.strip())
+    return match.group("candidate") if match else None
+
+
+def parse_plan_admissions(prompt: str) -> tuple[list[dict[str, Any]], list[str]]:
+    """``(items, notes)`` for ``prompt``: one item when the whole prompt is exactly a Plan
+    admission or its withdrawal, else none.
+
+    Nothing is stripped out first and nothing is searched for: the prompt, with only its
+    outer whitespace removed, must be the line. Any other line, a tag, a code fence, a
+    quotation mark or a word before or after it means no receipt. A prompt that mentions an
+    admission without being one is a note, so the agent can tell the operator.
+    """
+    if not isinstance(prompt, str):
+        return [], []
+    line = prompt.strip()
+    subject = plan_admission_subject(line)
+    withdrawn = None if subject else _REVOKE_PLAN_ADMISSION.fullmatch(line)
+    if subject is None and withdrawn is None:
+        relayed = sanitize_prompt(prompt) is None
+        if not relayed and _PLAN_MENTION.search(prompt):
+            return [], [
+                f"the prompt is not exactly '{PLAN_ADMISSION_GRAMMAR}' or "
+                f"'{PLAN_REVOCATION_GRAMMAR}' and nothing else (one line, lowercase words, "
+                "single spaces, full sha256:<64 lowercase hex> digests)"
+            ]
+        return [], []
+    if subject is not None:
+        item: dict[str, Any] = {"kind": KIND_ADMIT_PLAN, **subject}
+    else:
+        assert withdrawn is not None
+        item = {
+            "kind": KIND_REVOKE_PLAN_ADMISSION,
+            "plan_ref": None,
+            "candidate_digest": withdrawn.group("candidate"),
+            "proposed_graph_digest": None,
+        }
+    return [
+        {
+            **item,
+            "scope": SCOPE_PLAN,
+            "repo": None,
+            "pr": None,
+            "source": SOURCE_PLAN,
+            "excerpt": line,
+            "instruction_digest": instruction_digest(line),
+        }
+    ], []
+
+
+def capture_plan_admissions(
+    prompt: str,
+    *,
+    host: str,
+    session_id: str,
+    provenance: dict[str, Any] | None,
+    cwd: str | None = None,
+    path: Path | None = None,
+    now: float | None = None,
+    ttl_seconds: int = DEFAULT_TTL_SECONDS,
+) -> dict[str, Any]:
+    """Record one receipt per Plan admission or withdrawal in ``prompt``.
+
+    Host prompt-submission hooks only: without the hook's provenance this is a
+    ``ValueError``, never a receipt, and the typed-command expansion event is not an
+    admission channel. A withdrawal lives as long as an admission, and is recorded later, so
+    it outlives every admission it withdraws."""
+    if host not in HOSTS:
+        raise ValueError(f"host must be one of {HOSTS}")
+    if ttl_seconds <= 0 or ttl_seconds > DEFAULT_TTL_SECONDS:
+        raise ValueError(f"ttl_seconds must be in 1..{DEFAULT_TTL_SECONDS}")
+    if not _valid_provenance(host, provenance, session_id) or (
+        isinstance(provenance, dict) and provenance.get("hook_event_name") == EXPANSION_EVENT
+    ):
+        raise ValueError(
+            "a Strategic Plan admission needs the host prompt-submission hook's provenance; "
+            "an agent-shaped payload records nothing"
+        )
+    assert provenance is not None
+    items, notes = parse_plan_admissions(prompt)
+    if not items:
+        return {"recorded": [], "notes": notes}
+    stamp = float(now) if now is not None else time.time()
+    digest = prompt_digest(prompt)
+    target = path or default_store_path()
+    kept = _retained(load_instructions(target), stamp)
+    written: list[dict[str, Any]] = []
+    for item in items:
+        entry: dict[str, Any] = {
+            "id": _instruction_id(host, session_id, digest, item),
+            "schema": SCHEMA,
+            "recorder": RECORDER,
+            "kind": item["kind"],
+            "host": host,
+            "session_id": session_id,
+            "cwd": str(cwd) if cwd else None,
+            "recorded_at": stamp,
+            "expires_at": stamp + int(ttl_seconds),
+            "scope": SCOPE_PLAN,
+            "repo": None,
+            "pr": None,
+            "source": SOURCE_PLAN,
+            "plan_ref": item["plan_ref"],
+            "candidate_digest": item["candidate_digest"],
+            "proposed_graph_digest": item["proposed_graph_digest"],
+            "authorizes": list(PLAN_AUTHORIZES) if item["kind"] == KIND_ADMIT_PLAN else [],
+            "excerpt": item["excerpt"],
+            "instruction_digest": item["instruction_digest"],
+            "prompt_sha256": digest,
+            "provenance": dict(provenance),
+        }
+        kept = [k for k in kept if k.get("id") != entry["id"]]
+        kept.append(entry)
+        written.append(entry)
+    _write_store(target, _retained(kept, stamp))
+    return {"recorded": written, "notes": notes}
+
+
+def host_session_transcript(session_id: str, home: Path | None = None) -> Path | None:
+    """The host's own transcript of ``session_id``, located by the host's convention.
+
+    ``session_role.host_transcript``: exactly one
+    ``~/.claude/projects/<project>/<session id>.jsonl`` that resolves inside that directory.
+    It is never a path a receipt names, so a receipt cannot choose what corroborates it.
+    """
+    import session_role  # noqa: PLC0415 - sibling; it imports this module lazily too
+
+    return session_role.host_transcript(session_id, home)
+
+
+def plan_admission_instruction(
+    subject: dict[str, Any],
+    *,
+    session_id: str | None,
+    store: Path | None = None,
+    now: float | None = None,
+    home: Path | None = None,
+) -> dict[str, Any]:
+    """Whether the operator's own typed instruction admits exactly ``subject`` in ``session_id``.
+
+    ``subject`` is ``{"plan_ref", "candidate_digest", "proposed_graph_digest"}``, compared
+    exactly, with no trimming. The verdict is ``{"ok", "code", "reason", "receipt"}``. It is
+    ok only for a live receipt of kind ``admit_plan`` that names all three, was recorded by
+    the host prompt hook in ``session_id`` on a grantable host, has not been withdrawn since,
+    names the host's own transcript for that session (:func:`host_session_transcript`), and
+    whose line is, alone, one human turn of that transcript. Nothing is written and no
+    receipt is consumed: a repeat is stopped by the admission's own predecessor check.
+
+    Refusals: ``NO_OPERATOR_INSTRUCTION``, ``INSTRUCTION_SUBJECT_MISMATCH``,
+    ``INSTRUCTION_EXPIRED``, ``INSTRUCTION_OTHER_SESSION``, ``INSTRUCTION_REVOKED`` and
+    ``INSTRUCTION_NOT_OPERATOR_TYPED`` (a relayed, unmarked or absent transcript turn, a
+    receipt without the hook's provenance, a transcript other than the host's own, or a
+    host whose transcript cannot be read).
+
+    This is local evidence. It stops an ordinary mistake and another session's receipt; it
+    does not stop an agent that fabricates both files. See the module docstring.
+    """
+    stamp = time.time() if now is None else float(now)
+    target = store or account_store_path()
+
+    def refuse(code: str, reason: str, receipt: dict[str, Any] | None = None) -> dict[str, Any]:
+        return {"ok": False, "code": code, "reason": f"{code}: {reason}", "receipt": receipt}
+
+    wanted = {field: (subject or {}).get(field) for field in PLAN_SUBJECT_FIELDS}
+    if not all(isinstance(value, str) and value for value in wanted.values()):
+        return refuse(
+            "NO_OPERATOR_INSTRUCTION",
+            "the subject needs a plan ref, a candidate digest and a proposed-graph digest",
+        )
+    session = session_id if isinstance(session_id, str) else ""
+    if not session:
+        return refuse(
+            "NO_OPERATOR_INSTRUCTION",
+            "the acting session is not resolved, and an instruction binds exactly one session",
+        )
+    entries = load_instructions(target)
+    admissions = [e for e in entries if e.get("kind") == KIND_ADMIT_PLAN]
+    exact = [e for e in admissions if all(e.get(f) == wanted[f] for f in PLAN_SUBJECT_FIELDS)]
+    if not exact:
+        other = _latest([e for e in admissions if is_live(e, stamp)])
+        if other is None:
+            return refuse(
+                "NO_OPERATOR_INSTRUCTION",
+                f"no host-recorded '{PLAN_ADMISSION_GRAMMAR}' for this subject",
+            )
+        differing = [f for f in PLAN_SUBJECT_FIELDS if other.get(f) != wanted[f]]
+        return refuse(
+            "INSTRUCTION_SUBJECT_MISMATCH",
+            f"the recorded instruction {other.get('id')} names another "
+            f"{', '.join(differing)}; an admission binds the exact subject",
+            other,
+        )
+    live = [e for e in exact if is_live(e, stamp)]
+    if not live:
+        latest = _latest(exact)
+        assert latest is not None
+        expires = latest.get("expires_at")
+        lapsed = (
+            latest.get("recorder") == RECORDER
+            and isinstance(expires, (int, float))
+            and not isinstance(expires, bool)
+            and expires <= stamp
+            and _valid_provenance(
+                str(latest.get("host") or ""),
+                latest.get("provenance"),
+                str(latest.get("session_id") or ""),
+            )
+        )
+        if lapsed:
+            return refuse(
+                "INSTRUCTION_EXPIRED",
+                f"instruction {latest.get('id')} lapsed; the operator must type it again",
+                latest,
+            )
+        return refuse(
+            "INSTRUCTION_NOT_OPERATOR_TYPED",
+            f"receipt {latest.get('id')} is malformed or lacks the host prompt hook's provenance",
+            latest,
+        )
+    mine = [e for e in live if e.get("session_id") == session]
+    if not mine:
+        latest = _latest(live)
+        assert latest is not None
+        return refuse(
+            "INSTRUCTION_OTHER_SESSION",
+            f"instruction {latest.get('id')} was typed in session {latest.get('session_id')}, "
+            f"not in session {session}",
+            latest,
+        )
+    entry = _latest(mine)
+    assert entry is not None
+    withdrawn = _latest(
+        [
+            e
+            for e in entries
+            if e.get("kind") == KIND_REVOKE_PLAN_ADMISSION
+            and e.get("candidate_digest") == wanted["candidate_digest"]
+            and is_live(e, stamp)
+            and float(e["recorded_at"]) >= float(entry["recorded_at"])
+        ]
+    )
+    if withdrawn is not None:
+        return refuse(
+            "INSTRUCTION_REVOKED",
+            f"withdrawn by operator instruction {withdrawn.get('id')} ({withdrawn.get('excerpt')})",
+            entry,
+        )
+
+    def untyped(reason: str) -> dict[str, Any]:
+        return refuse("INSTRUCTION_NOT_OPERATOR_TYPED", reason, entry)
+
+    host = str(entry.get("host") or "")
+    if host not in GRANTABLE_HOSTS:
+        return untyped(
+            f"{BLOCKED_HOST_ORIGIN}: host {host!r} exposes no readable host transcript, so a "
+            "receipt from it cannot be corroborated"
+        )
+    line = entry.get("excerpt")
+    if plan_admission_subject(line) != wanted or entry.get(
+        "instruction_digest"
+    ) != instruction_digest(str(line)):
+        return untyped(f"receipt {entry.get('id')} does not carry the exact admission line")
+    transcript = host_session_transcript(session, home)
+    if transcript is None:
+        return untyped(
+            f"the host holds no transcript for session {session} under its transcript root, "
+            "so nothing can corroborate the receipt"
+        )
+    provenance = entry.get("provenance")
+    named = str(provenance.get("transcript_path") or "") if isinstance(provenance, dict) else ""
+    try:
+        named_path = Path(named).expanduser().resolve(strict=True) if named else None
+    except OSError:
+        named_path = None
+    if named_path != transcript:
+        return untyped(
+            f"receipt {entry.get('id')} names a transcript that is not the host's own "
+            f"transcript for session {session}"
+        )
+    ok, reason = transcript_corroborates(entry, transcript_path=transcript, exact_line=str(line))
+    if not ok:
+        return untyped(f"not corroborated by the host transcript: {reason}")
+    return {
+        "ok": True,
+        "code": "ADMISSION_INSTRUCTED",
+        "reason": f"operator instruction {entry.get('id')}: {reason}",
+        "receipt": dict(entry),
+    }
+
+
 # --- hook entrypoint -----------------------------------------------------------
 
 
@@ -3621,7 +4039,9 @@ def capture_from_payload(payload: dict[str, Any], host: str) -> dict[str, Any]:
     A decision acceptance (#1499) is read first and whatever the switch says:
     it is not merge authority. Its receipts join ``recorded``; its notes are
     ``decision_notes``, kept apart from the merge notes. A prompt with no
-    decision acceptance returns exactly the merge result.
+    decision acceptance returns exactly the merge result. A Strategic Plan
+    admission or withdrawal (ADR-0064) is read the same way; its notes are
+    ``plan_notes``.
     """
     provenance = host_provenance(host, payload)
     decisions: dict[str, Any] = {"recorded": [], "notes": []}
@@ -3642,7 +4062,22 @@ def capture_from_payload(payload: dict[str, Any], host: str) -> dict[str, Any]:
             provenance=provenance,
             cwd=provenance.get("cwd"),
         )
+    plans: dict[str, Any] = {"recorded": [], "notes": []}
+    if provenance is not None and provenance.get("hook_event_name") != EXPANSION_EVENT:
+        plans = capture_plan_admissions(
+            _payload_prompt(payload),
+            host=host,
+            session_id=str(provenance["session_id"]),
+            provenance=provenance,
+            cwd=provenance.get("cwd"),
+        )
     merged = _capture_merge_from_payload(payload, host, provenance)
+    if plans["recorded"] or plans["notes"]:
+        merged = {
+            **merged,
+            "recorded": [*merged["recorded"], *plans["recorded"]],
+            "plan_notes": plans["notes"],
+        }
     if reparents["recorded"] or reparents["notes"]:
         merged = {
             **merged,
@@ -3729,6 +4164,7 @@ def hook_context(
     failure: str | None,
     decision_notes: list[str] | None = None,
     reparent_notes: list[str] | None = None,
+    plan_notes: list[str] | None = None,
 ) -> str:
     """The ``additionalContext`` the agent sees. Empty when the prompt had no merge intent.
 
@@ -3768,6 +4204,35 @@ def hook_context(
             "CTO reparent NOT recorded, so this CTO's master is unchanged: "
             + "; ".join(reparent_notes)
             + ". Tell the operator; do not record or claim the reparent yourself."
+        )
+    plan_admitted = [e for e in recorded if e.get("kind") == KIND_ADMIT_PLAN]
+    if plan_admitted:
+        parts.append(
+            "L9 operator Strategic Plan admission recorded (ADR-0064): "
+            + "; ".join(
+                f"plan {e.get('plan_ref')} candidate {e.get('candidate_digest')} graph "
+                f"{e.get('proposed_graph_digest')} [id {e.get('id')}]"
+                for e in plan_admitted
+            )
+            + ". It lets strategic_plan.py admit emit the Memory admission arguments for "
+            "exactly that plan, candidate and proposed graph, in this session, while planner "
+            "mode is ACTIVE and the predecessor is current. It is not standing Strategic "
+            "Authority and authorizes NO other revision, merge, publication or execution."
+        )
+    plan_withdrawn = [e for e in recorded if e.get("kind") == KIND_REVOKE_PLAN_ADMISSION]
+    if plan_withdrawn:
+        parts.append(
+            "L9 operator Strategic Plan admission WITHDRAWN: "
+            + "; ".join(
+                f"candidate {e.get('candidate_digest')} [id {e.get('id')}]" for e in plan_withdrawn
+            )
+            + ". Do not admit that candidate; the operator must type a new admission first."
+        )
+    if plan_notes:
+        parts.append(
+            "Strategic Plan admission NOT recorded, so nothing was admitted: "
+            + "; ".join(plan_notes)
+            + ". Tell the operator the exact line; do not record or claim the admission yourself."
         )
     if decision_notes:
         parts.append(
@@ -3896,7 +4361,7 @@ def main(argv: list[str] | None = None) -> int:
         failure = f"{type(exc).__name__}: {exc}"[:300]
         print(f"WARN: operator merge instruction recorder degraded: {failure}", file=sys.stderr)
         prompt = _payload_prompt(payload) if host_provenance(args.host, payload) else ""
-        mentions = (_MERGE_VERB, _DECISION_MENTION, _REPARENT_VERB)
+        mentions = (_MERGE_VERB, _DECISION_MENTION, _REPARENT_VERB, _PLAN_MENTION)
         if not (prompt and any(pattern.search(prompt) for pattern in mentions)):
             failure = None
     if args.host == "cursor":
@@ -3908,6 +4373,7 @@ def main(argv: list[str] | None = None) -> int:
         failure,
         captured.get("decision_notes"),
         captured.get("reparent_notes"),
+        captured.get("plan_notes"),
     )
     if context:
         event = str(payload.get("hook_event_name") or "")
