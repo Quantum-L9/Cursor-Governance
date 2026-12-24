@@ -1045,8 +1045,14 @@ def session_events(transcript: Path) -> list[dict[str, Any]]:
 
 
 def _home() -> Path | None:
-    """The home whose ``.claude/projects`` holds the host transcript; None is the account's."""
-    return None
+    """The home whose ``.claude/projects`` holds the host transcript: the account's own.
+
+    From the password database, like every merge-authority store (``account_home``): ``$HOME``
+    belongs to whoever started this process, and must not choose which transcript is read.
+    """
+    import account_home  # noqa: PLC0415 - sibling, loaded when used
+
+    return account_home.account_home()
 
 
 def host_events(host: Host) -> tuple[list[dict[str, Any]], str]:
@@ -2485,7 +2491,7 @@ def admit(
 def _read_json(path: Path, label: str) -> tuple[Any, list[str]]:
     try:
         return json.loads(path.read_text(encoding="utf-8")), []
-    except (OSError, ValueError) as exc:
+    except (OSError, ValueError, RecursionError) as exc:
         return None, [f"{label}: unreadable ({exc.__class__.__name__})"]
 
 
@@ -2516,16 +2522,22 @@ def _retrieve_document(
     if errors:
         return _retrieval("RETRIEVAL_FAILED", [f"BUNDLE_MALFORMED: {error}" for error in errors])
     events, note = host_events(host_binding())
-    document = retrieve_verify(
-        bundle,
-        key=key,
-        graph_schema=schema,
-        candidate_schema=candidate,
-        authority_model=load_payload(AUTHORITY_MODEL),
-        plan_ref=plan_ref,
-        admission_events=events,
-        local_instruction=_account_local_instruction,
-    )
+    authority = load_payload(AUTHORITY_MODEL)
+    try:
+        document = retrieve_verify(
+            bundle,
+            key=key,
+            graph_schema=schema,
+            candidate_schema=candidate,
+            authority_model=authority,
+            plan_ref=plan_ref,
+            admission_events=events,
+            local_instruction=_account_local_instruction,
+        )
+    except (RecursionError, TypeError, ValueError) as exc:
+        # A record field of a type the reader cannot walk, or text with no UTF-8 form. An
+        # unreadable record proves nothing: a failed read, never absence and never a Plan.
+        return _retrieval("RETRIEVAL_FAILED", [f"BUNDLE_MALFORMED: {exc.__class__.__name__}"])
     document["notes"] = [*document["notes"], note]
     return document
 
@@ -2558,7 +2570,8 @@ def retrieve_verify_file(
 
 def _retrieve_main(args: argparse.Namespace, schema: Any, candidate: Any) -> int:
     document = _retrieve_document(args.bundle, args.mode_contract, args.plan_ref, schema, candidate)
-    print(json.dumps(document, indent=2, sort_keys=True, ensure_ascii=False))
+    # Escaped: a record may carry text with no UTF-8 form, and the verdict must still print.
+    print(json.dumps(document, indent=2, sort_keys=True))
     return RETRIEVAL_EXIT[document["status"]]
 
 
