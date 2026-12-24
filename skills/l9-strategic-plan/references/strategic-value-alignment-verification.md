@@ -11,8 +11,9 @@ consumer-side validation, not a `.github` canonical-admission action.
 - Admitted model: `l9.strategic.value@1`.
 - Admitted invariant identities: **L9-SV-001, L9-SV-002 only**.
 - Admitted assessment contract: `l9.contract/strategic-value-assessment@1`.
-- Admitted projection: `l9.projection/strategic-planner-value@1`.
-- Admitted composition: `l9.compose/strategic-planner-value@1`.
+- Admitted projection: `l9.projection/strategic-planner-value@1` (historical since 2026-12-24: replay only, `verify_sv_binding.py --historical v1`).
+- Admitted composition: `l9.compose/strategic-planner-value@1` (historical since 2026-12-24, same).
+- Current pair, not what this dated receipt verified: `l9.projection/strategic-planner-value@2` (profile digest `sha256:6e8d62f1aac6a9ab751cb24355bac048d74a5103d63fe8612d57b6b74f64301b`) and `l9.compose/strategic-planner-value@2` (profile digest `sha256:03720697e9cb728f6bd6c4eacd6d21b69da3c334d1c91f2437a6a4a134d70d23`), v3.55.0, ADR-046; see `strategic-value-admitted-binding.md`.
 - Payload schemas: `l9.projection.strategic-planner-value/v1` and
   `l9.composed-projection.strategic-planner-value/v1`.
 - Official post-merge producer evidence: five projections PASS, one composition

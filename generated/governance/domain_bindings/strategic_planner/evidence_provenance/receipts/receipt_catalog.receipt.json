@@ -1,0 +1,171 @@
+{
+  "claim": "declared semantic compilation executed against exact inputs and profile",
+  "diagnostics": [],
+  "exact_subject_ref": "l9.projection/evidence-provenance@1#l9.source/receipt-catalog@1",
+  "governing_coordinates": {
+    "artifact_schema": {
+      "digest": "sha256:92661e10377a296dc301e993cb1dd2abd14b3d5f4d2c58c801de6063b9ced25e",
+      "path": "semantics/projection_artifact.schema.yaml",
+      "ref": "l9.schema/projection-artifact@1"
+    },
+    "compiler_contract": {
+      "digest": "sha256:97df74c5c7093515525c0269ab0d67acd9f13529a6dbc591dbab78c9270e0933",
+      "path": "semantics/compiler_contract.yaml",
+      "ref": "l9.compiler/generic@1"
+    },
+    "compiler_manifest": {
+      "digest": "sha256:f06cc24aa063e5a798e86516044b732397b30a74c06ddad0324723fe2c217176",
+      "path": "semantics/generic_compiler_manifest.yaml",
+      "ref": "l9.generic-compiler/global@1"
+    },
+    "engine_contract": {
+      "digest": "sha256:fabe78189f47e7463b99da27b58da1b3d72561b8a8d3913ede06dd821f88e5f1",
+      "path": "semantics/projection_engine_contract.yaml",
+      "ref": "l9.compiler/projection-engine@1"
+    },
+    "profile_catalog": {
+      "digest": "sha256:3d307c69dbdc5f6cb8dd6109f3baeb8f134eddfd2e1d9cd1c549f61a2f28f4cf",
+      "path": "semantics/projection_profiles.yaml",
+      "ref": "l9.projection-profile-catalog/global@1"
+    },
+    "receipt_schema": {
+      "digest": "sha256:4343838434514717a9bbfbfa5a9f933444cc1d801cc579165aabc3afb7633626",
+      "path": "semantics/compiler_receipt.schema.yaml",
+      "ref": "l9.schema/compiler-receipt@1"
+    },
+    "repository": "Quantum-L9/.github",
+    "revision": "218057b03a76f7af51cf51f5cc647831b1de772e",
+    "selector_model": {
+      "digest": "sha256:2c2e221c3e5455f3359723d0e1b4da2cdbd02542782b7cd4bb22bfb7cd5aad56",
+      "path": "semantics/selector_model.yaml",
+      "ref": "l9.selector-model/global@1"
+    },
+    "source_registry": {
+      "digest": "sha256:14aad6d2efa45010b062d576a1835c83c510a565f4b8ebd2f07827e56bfc6661",
+      "path": "semantics/canonical_sources.yaml",
+      "ref": "l9.canonical-sources/global@1"
+    }
+  },
+  "inputs": [
+    {
+      "digest": "sha256:e1657065076147bd0b39529bfab5e22115b80572b3379c8517d45f2550cb206d",
+      "path": "semantics/receipt_catalog.yaml",
+      "ref": "l9.source/receipt-catalog@1",
+      "revision": "218057b03a76f7af51cf51f5cc647831b1de772e"
+    }
+  ],
+  "operation": "projection",
+  "output": {
+    "digest": "sha256:6998161aad0ee87acbbada7627a21e353d54ffa4593c6b28b6113621356be554",
+    "ref": "l9.projection/evidence-provenance@1#l9.source/receipt-catalog@1"
+  },
+  "producer_identity": {
+    "compiler": "l9-semantic-compiler",
+    "version": "0.20.0"
+  },
+  "profile": {
+    "digest": "sha256:2719d0b29894950759445ae361831d3de6ec8662a5e91842d51c76cf241d224a",
+    "ref": "l9.projection/evidence-provenance@1"
+  },
+  "receipt_digest": "sha256:c18823f88bbabcee585d132068a49e38375c4551daf09ab22d6b9565225fe966",
+  "receipt_identity": "l9.receipt-instance/f5c2b9def6482515d3f39ccab064c99b1d24875b0440c71faafaf9f8504ca15b",
+  "receipt_type": "l9.receipt/compilation@1",
+  "result": "pass",
+  "schema": "l9.compiler-receipt/v1",
+  "verification_basis": {
+    "coverage": "complete",
+    "criteria": {
+      "declared_constraint:forbidden:execution_publication_or_merge_authority_grant": {
+        "applicable_selections": 0,
+        "criterion": "payload_excludes",
+        "status": "pass"
+      },
+      "declared_constraint:forbidden:obligation_not_admitted_in_a_selected_source": {
+        "criterion": "source_authority",
+        "owner": "Quantum-L9/.github",
+        "status": "pass"
+      },
+      "declared_constraint:forbidden:repository_local_policy_as_global_law": {
+        "applicable_selections": 0,
+        "criterion": "payload_excludes",
+        "status": "pass"
+      },
+      "delivered_bytes": {
+        "content_digest": "sha256:f1b428eccffe835dc7db4f3f6dcf45ce24ff94a46777f6d9d9a7d38b4df3dad0",
+        "path": "l9.projection_evidence-provenance_1/l9.source_receipt-catalog_1.projection.json",
+        "status": "pass"
+      },
+      "envelope_schema": {
+        "schema": {
+          "digest": "sha256:92661e10377a296dc301e993cb1dd2abd14b3d5f4d2c58c801de6063b9ced25e",
+          "path": "semantics/projection_artifact.schema.yaml",
+          "ref": "l9.schema/projection-artifact@1"
+        },
+        "status": "pass"
+      },
+      "payload_schema": {
+        "dispatch_basis": "verified_profile_output_schema_and_verified_source_class",
+        "protocol": "l9.payload-validation/source-class-dispatch@1",
+        "schema": "l9.projection.domain.evidence-provenance/v1",
+        "schema_artifact": {
+          "digest": "sha256:c8cc5cb5c09dab3fdb3683c6b37074abf90aff8b1cbe912d273e50d495c7d846",
+          "path": "semantics/domain_evidence_provenance_projection.schema.yaml",
+          "ref": "l9.schema/domain-evidence-provenance-projection@1",
+          "schema_id": "l9.projection.domain.evidence-provenance/v1"
+        },
+        "source_class": "receipt_catalog",
+        "source_ref": "l9.source/receipt-catalog@1",
+        "status": "pass"
+      },
+      "profile_currentness": {
+        "digest": "sha256:2719d0b29894950759445ae361831d3de6ec8662a5e91842d51c76cf241d224a",
+        "ref": "l9.projection/evidence-provenance@1",
+        "status": "pass"
+      },
+      "projection_digest": {
+        "digest": "sha256:6998161aad0ee87acbbada7627a21e353d54ffa4593c6b28b6113621356be554",
+        "status": "pass"
+      },
+      "selection_equivalence": {
+        "selectors": 4,
+        "status": "pass"
+      },
+      "source_currentness": {
+        "digest": "sha256:e1657065076147bd0b39529bfab5e22115b80572b3379c8517d45f2550cb206d",
+        "revision": "218057b03a76f7af51cf51f5cc647831b1de772e",
+        "status": "pass"
+      },
+      "source_identity": {
+        "path": "semantics/receipt_catalog.yaml",
+        "ref": "l9.source/receipt-catalog@1",
+        "source_class": "receipt_catalog",
+        "status": "pass"
+      }
+    },
+    "independent_check": "verify-projection",
+    "selection_coverage": [
+      {
+        "records_lacking_selection": [],
+        "selector": "$.global_rules",
+        "status": "resolved"
+      },
+      {
+        "records_lacking_selection": [],
+        "selector": "$.receipt_kernel",
+        "status": "resolved"
+      },
+      {
+        "records_lacking_selection": [],
+        "selector": "$.receipts",
+        "status": "resolved"
+      },
+      {
+        "records_lacking_selection": [],
+        "selector": "$.receipt_relations",
+        "status": "resolved"
+      }
+    ],
+    "unresolved_criteria": [],
+    "verification_mode": "producer_reresolution_from_governing_authority"
+  }
+}

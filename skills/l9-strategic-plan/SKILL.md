@@ -29,11 +29,15 @@ For L9 work needing continuity, read [memory usage and publication](references/l
 For an **applicable quantified Strategic Value claim**, load
 [admitted Strategic Value binding](references/strategic-value-admitted-binding.md).
 Do not apply this value-specific contract to general planning, numerical reasoning,
-or unrelated evaluations. The retained *predecessor* SV verifier binds to the historical
-admitted `Quantum-L9/.github` v3.32.0 source revision, using
-`l9.projection/strategic-planner-value@1` and
-`l9.compose/strategic-planner-value@1`. Its verified output does not activate the
-new domain-consumer binding; preserve it until its migration disposition is proven. The global new SV invariants are only
+or unrelated evaluations. The current SV context is `Quantum-L9/.github` v3.55.0 (ADR-046):
+`l9.projection/strategic-planner-value@2` and `l9.compose/strategic-planner-value@2`, bound
+by `governance/projection-bindings/strategic-planner-value.yaml` (bundle
+`generated/governance/strategic_planner_value/`). It is a per-task input: read it only for
+that claim and only while the binding's verifier reports `ADMITTED_AND_CURRENT`; planner
+mode being active does not load it. The V1 pair (v3.32.0) is historical replay only:
+`verify_sv_binding.py --historical v1` replays it against its kept lock, and it is never a
+fallback when the current context is blocked. SV verification does not activate the
+domain-consumer binding. The global new SV invariants are only
 `L9-SV-001` and `L9-SV-002`, not retired candidate IDs. The exact five source
 classes, versioned payload schemas, four composition-provenance requirements,
 and `l9.contract/strategic-value-assessment@1` are documented in the binding

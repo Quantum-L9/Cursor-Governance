@@ -1,0 +1,626 @@
+{
+  "claim": "declared semantic compilation executed against exact inputs and profile",
+  "diagnostics": [],
+  "exact_subject_ref": "l9.compose/strategic-planner-value@2#l9.projection/strategic-planner-value@2",
+  "governing_coordinates": {
+    "artifact_schema": {
+      "digest": "sha256:b5cf608fb33626dd6d8450040957e884c8ea3de49804895c98f2de03059c83f8",
+      "path": "semantics/composed_projection.schema.yaml",
+      "ref": "l9.schema/composed-projection@1"
+    },
+    "compiler_contract": {
+      "digest": "sha256:97df74c5c7093515525c0269ab0d67acd9f13529a6dbc591dbab78c9270e0933",
+      "path": "semantics/compiler_contract.yaml",
+      "ref": "l9.compiler/generic@1"
+    },
+    "compiler_manifest": {
+      "digest": "sha256:a8c496ff9f977f9500992e0691431636651413816b6c8f81b27d4260f877c799",
+      "path": "semantics/generic_compiler_manifest.yaml",
+      "ref": "l9.generic-compiler/global@1"
+    },
+    "engine_contract": {
+      "digest": "sha256:dd1e859497d33f186ccbc2cacd8c179cd791c19d9541e1dbe130cc343846bf7d",
+      "path": "semantics/composition_engine_contract.yaml",
+      "ref": "l9.compiler/composition-engine@1"
+    },
+    "profile_catalog": {
+      "digest": "sha256:88a4eb7e072e0b766790cd412111288b7421f7f20e77b6ec6b491202c3b49424",
+      "path": "semantics/composition_profiles.yaml",
+      "ref": "l9.composition-profiles/global@1"
+    },
+    "receipt_schema": {
+      "digest": "sha256:4343838434514717a9bbfbfa5a9f933444cc1d801cc579165aabc3afb7633626",
+      "path": "semantics/compiler_receipt.schema.yaml",
+      "ref": "l9.schema/compiler-receipt@1"
+    },
+    "repository": "Quantum-L9/.github",
+    "revision": "88f6f96c2c1d7b61d7be3ede05df603f2174110b",
+    "source_registry": {
+      "digest": "sha256:14aad6d2efa45010b062d576a1835c83c510a565f4b8ebd2f07827e56bfc6661",
+      "path": "semantics/canonical_sources.yaml",
+      "ref": "l9.canonical-sources/global@1"
+    }
+  },
+  "inputs": [
+    {
+      "digest": "sha256:391c54b3b094b00825116943a491b79d2eff242974b9c15e416ec51c3c7a283b",
+      "ref": "l9.projection/strategic-planner-value@2#l9.source/strategic-value-model@1"
+    },
+    {
+      "digest": "sha256:694399c97e6b694191f26d868a345fc4e0d548833a088991afedd311fdc5845d",
+      "ref": "l9.projection/strategic-planner-value@2#l9.source/vocabulary@1"
+    },
+    {
+      "digest": "sha256:43920d5dd4d585267c64262de09648933479a0c5739d183cd2c0ed6331ba4af6",
+      "ref": "l9.projection/strategic-planner-value@2#l9.source/invariants@1"
+    },
+    {
+      "digest": "sha256:5f2de79fbf497755d6d57a877bc55e3f386914fcbc5d2b83a6bb1502c8ffec97",
+      "ref": "l9.projection/strategic-planner-value@2#l9.source/contracts@1"
+    },
+    {
+      "digest": "sha256:9b72b0a699edf3b59af27c1051ad4108aa2ed48a9ecc78ebcad6f54b57f96bee",
+      "ref": "l9.projection/strategic-planner-value@2#l9.source/authority-model@1"
+    }
+  ],
+  "operation": "composition",
+  "output": {
+    "digest": "sha256:8b6b26003f500d454de29045015fd9698770dbe5ddea777537b4b39f962ea68b",
+    "ref": "l9.compose/strategic-planner-value@2#l9.projection/strategic-planner-value@2"
+  },
+  "producer_identity": {
+    "compiler": "l9-semantic-compiler",
+    "version": "0.20.0"
+  },
+  "profile": {
+    "digest": "sha256:03720697e9cb728f6bd6c4eacd6d21b69da3c334d1c91f2437a6a4a134d70d23",
+    "ref": "l9.compose/strategic-planner-value@2"
+  },
+  "receipt_digest": "sha256:906a9fbfd9aae052d3ea52ca3f1d06a697f519aae5fd0b933c489dc6985d2810",
+  "receipt_identity": "l9.receipt-instance/b5aab810b634c0425e481438f42c4fd0d8131a63f67bb94ad3c7c2ac0c060d27",
+  "receipt_type": "l9.receipt/compilation@1",
+  "result": "pass",
+  "schema": "l9.compiler-receipt/v1",
+  "verification_basis": {
+    "components": {
+      "l9.projection/strategic-planner-value@2#l9.source/authority-model@1": {
+        "criteria": {
+          "declared_constraint:forbidden:execution_publication_or_merge_authority_grant": {
+            "applicable_selections": 4,
+            "criterion": "payload_excludes",
+            "status": "pass"
+          },
+          "declared_constraint:forbidden:provider_implementation_details": {
+            "applicable_selections": 0,
+            "criterion": "payload_excludes",
+            "status": "pass"
+          },
+          "envelope_schema": {
+            "schema": {
+              "digest": "sha256:92661e10377a296dc301e993cb1dd2abd14b3d5f4d2c58c801de6063b9ced25e",
+              "path": "semantics/projection_artifact.schema.yaml",
+              "ref": "l9.schema/projection-artifact@1"
+            },
+            "status": "pass"
+          },
+          "payload_schema": {
+            "dispatch_basis": "verified_profile_output_schema_and_verified_source_class",
+            "protocol": "l9.payload-validation/source-class-dispatch@1",
+            "schema": "l9.projection.strategic-planner-value/v2",
+            "schema_artifact": {
+              "digest": "sha256:81a22901eb25a5306348e7256879b6483827f15a36ab946d6eca7c0ab68453da",
+              "path": "semantics/strategic_planner_value_projection_v2.schema.yaml",
+              "ref": "l9.schema/strategic-planner-value-projection@2",
+              "schema_id": "l9.projection.strategic-planner-value/v2"
+            },
+            "source_class": "authority_model",
+            "source_ref": "l9.source/authority-model@1",
+            "status": "pass"
+          },
+          "profile_currentness": {
+            "digest": "sha256:6e8d62f1aac6a9ab751cb24355bac048d74a5103d63fe8612d57b6b74f64301b",
+            "ref": "l9.projection/strategic-planner-value@2",
+            "status": "pass"
+          },
+          "projection_digest": {
+            "digest": "sha256:9b72b0a699edf3b59af27c1051ad4108aa2ed48a9ecc78ebcad6f54b57f96bee",
+            "status": "pass"
+          },
+          "selection_equivalence": {
+            "selectors": 5,
+            "status": "pass"
+          },
+          "source_currentness": {
+            "digest": "sha256:9303ee5910f3db2b10abe71bdcb5e360128ee77e7e4bd3ebe9e05dba77018620",
+            "revision": "88f6f96c2c1d7b61d7be3ede05df603f2174110b",
+            "status": "pass"
+          },
+          "source_identity": {
+            "path": "semantics/authority_model.yaml",
+            "ref": "l9.source/authority-model@1",
+            "source_class": "authority_model",
+            "status": "pass"
+          },
+          "successor_of": {
+            "breaking_major": false,
+            "predecessor": "l9.projection/strategic-planner-value@1",
+            "predecessor_digest": "sha256:0ccf2184b5b01f3bb892bf956f5e3d810b1f30073127a0d25b3e6c29f71014a5",
+            "removed_selections": [],
+            "rule": "PROJECTION-014",
+            "status": "pass"
+          }
+        },
+        "projection_profile_digest": "sha256:6e8d62f1aac6a9ab751cb24355bac048d74a5103d63fe8612d57b6b74f64301b",
+        "projection_profile_ref": "l9.projection/strategic-planner-value@2",
+        "source_digest": "sha256:9303ee5910f3db2b10abe71bdcb5e360128ee77e7e4bd3ebe9e05dba77018620",
+        "source_ref": "l9.source/authority-model@1"
+      },
+      "l9.projection/strategic-planner-value@2#l9.source/contracts@1": {
+        "criteria": {
+          "declared_constraint:forbidden:execution_publication_or_merge_authority_grant": {
+            "applicable_selections": 0,
+            "criterion": "payload_excludes",
+            "status": "pass"
+          },
+          "declared_constraint:forbidden:provider_implementation_details": {
+            "applicable_selections": 0,
+            "criterion": "payload_excludes",
+            "status": "pass"
+          },
+          "envelope_schema": {
+            "schema": {
+              "digest": "sha256:92661e10377a296dc301e993cb1dd2abd14b3d5f4d2c58c801de6063b9ced25e",
+              "path": "semantics/projection_artifact.schema.yaml",
+              "ref": "l9.schema/projection-artifact@1"
+            },
+            "status": "pass"
+          },
+          "payload_schema": {
+            "dispatch_basis": "verified_profile_output_schema_and_verified_source_class",
+            "protocol": "l9.payload-validation/source-class-dispatch@1",
+            "schema": "l9.projection.strategic-planner-value/v2",
+            "schema_artifact": {
+              "digest": "sha256:81a22901eb25a5306348e7256879b6483827f15a36ab946d6eca7c0ab68453da",
+              "path": "semantics/strategic_planner_value_projection_v2.schema.yaml",
+              "ref": "l9.schema/strategic-planner-value-projection@2",
+              "schema_id": "l9.projection.strategic-planner-value/v2"
+            },
+            "source_class": "contracts",
+            "source_ref": "l9.source/contracts@1",
+            "status": "pass"
+          },
+          "profile_currentness": {
+            "digest": "sha256:6e8d62f1aac6a9ab751cb24355bac048d74a5103d63fe8612d57b6b74f64301b",
+            "ref": "l9.projection/strategic-planner-value@2",
+            "status": "pass"
+          },
+          "projection_digest": {
+            "digest": "sha256:5f2de79fbf497755d6d57a877bc55e3f386914fcbc5d2b83a6bb1502c8ffec97",
+            "status": "pass"
+          },
+          "selection_equivalence": {
+            "selectors": 4,
+            "status": "pass"
+          },
+          "source_currentness": {
+            "digest": "sha256:6c3b72233ff41e9919bb186d2f1bd3efdabdb81cabd638956452b623bec8c700",
+            "revision": "88f6f96c2c1d7b61d7be3ede05df603f2174110b",
+            "status": "pass"
+          },
+          "source_identity": {
+            "path": "semantics/contracts.yaml",
+            "ref": "l9.source/contracts@1",
+            "source_class": "contracts",
+            "status": "pass"
+          },
+          "successor_of": {
+            "breaking_major": false,
+            "predecessor": "l9.projection/strategic-planner-value@1",
+            "predecessor_digest": "sha256:0ccf2184b5b01f3bb892bf956f5e3d810b1f30073127a0d25b3e6c29f71014a5",
+            "removed_selections": [],
+            "rule": "PROJECTION-014",
+            "status": "pass"
+          }
+        },
+        "projection_profile_digest": "sha256:6e8d62f1aac6a9ab751cb24355bac048d74a5103d63fe8612d57b6b74f64301b",
+        "projection_profile_ref": "l9.projection/strategic-planner-value@2",
+        "source_digest": "sha256:6c3b72233ff41e9919bb186d2f1bd3efdabdb81cabd638956452b623bec8c700",
+        "source_ref": "l9.source/contracts@1"
+      },
+      "l9.projection/strategic-planner-value@2#l9.source/invariants@1": {
+        "criteria": {
+          "declared_constraint:forbidden:execution_publication_or_merge_authority_grant": {
+            "applicable_selections": 0,
+            "criterion": "payload_excludes",
+            "status": "pass"
+          },
+          "declared_constraint:forbidden:provider_implementation_details": {
+            "applicable_selections": 0,
+            "criterion": "payload_excludes",
+            "status": "pass"
+          },
+          "envelope_schema": {
+            "schema": {
+              "digest": "sha256:92661e10377a296dc301e993cb1dd2abd14b3d5f4d2c58c801de6063b9ced25e",
+              "path": "semantics/projection_artifact.schema.yaml",
+              "ref": "l9.schema/projection-artifact@1"
+            },
+            "status": "pass"
+          },
+          "membership_closure": {
+            "admission": {
+              "repository": "Quantum-L9/.github",
+              "revision": "88f6f96c2c1d7b61d7be3ede05df603f2174110b",
+              "selector_model": {
+                "digest": "sha256:02df02209b11716bc9f9750fc0233921f107ef88bb51cb50b343c7231419633f",
+                "path": "semantics/selector_model_v2.yaml",
+                "ref": "l9.selector-model/global@2"
+              },
+              "status": "admitted"
+            },
+            "edge": "source_invariants",
+            "members": [
+              {
+                "id": "L9-AUTH-001",
+                "provenance": "required_by:l9.contract/authority-boundary@1"
+              },
+              {
+                "id": "L9-AUTH-002",
+                "provenance": "required_by:l9.contract/authority-boundary@1"
+              },
+              {
+                "id": "L9-DERIVED-001",
+                "provenance": "required_by:l9.contract/projection@1"
+              },
+              {
+                "id": "L9-EVIDENCE-001",
+                "provenance": "required_by:l9.contract/strategic-value-assessment@1"
+              },
+              {
+                "id": "L9-ASSURANCE-001",
+                "provenance": "required_by:l9.contract/strategic-value-assessment@1"
+              },
+              {
+                "id": "L9-UNKNOWN-001",
+                "provenance": "required_by:l9.contract/hard-constraint@1"
+              },
+              {
+                "id": "L9-HARD-001",
+                "provenance": "required_by:l9.contract/hard-constraint@1"
+              },
+              {
+                "id": "L9-PROV-001",
+                "provenance": "required_by:l9.contract/projection@1"
+              },
+              {
+                "id": "L9-COORD-001",
+                "provenance": "required_by:l9.contract/strategic-value-assessment@1"
+              },
+              {
+                "id": "L9-PROJECTION-001",
+                "provenance": "required_by:l9.contract/projection@1"
+              },
+              {
+                "id": "L9-STRATEGY-001",
+                "provenance": "required_by:l9.contract/strategic-value-assessment@1"
+              },
+              {
+                "id": "L9-SV-001",
+                "provenance": "required_by:l9.contract/strategic-value-assessment@1"
+              },
+              {
+                "id": "L9-SV-002",
+                "provenance": "required_by:l9.contract/strategic-value-assessment@1"
+              }
+            ],
+            "operation": "reference_closure",
+            "roots": {
+              "digest": "sha256:6c3b72233ff41e9919bb186d2f1bd3efdabdb81cabd638956452b623bec8c700",
+              "ref": "l9.source/contracts@1",
+              "selected": [
+                "l9.contract/authority-boundary@1",
+                "l9.contract/hard-constraint@1",
+                "l9.contract/projection@1",
+                "l9.contract/strategic-value-assessment@1"
+              ],
+              "source_class": "contracts"
+            },
+            "status": "pass"
+          },
+          "payload_schema": {
+            "dispatch_basis": "verified_profile_output_schema_and_verified_source_class",
+            "protocol": "l9.payload-validation/source-class-dispatch@1",
+            "schema": "l9.projection.strategic-planner-value/v2",
+            "schema_artifact": {
+              "digest": "sha256:81a22901eb25a5306348e7256879b6483827f15a36ab946d6eca7c0ab68453da",
+              "path": "semantics/strategic_planner_value_projection_v2.schema.yaml",
+              "ref": "l9.schema/strategic-planner-value-projection@2",
+              "schema_id": "l9.projection.strategic-planner-value/v2"
+            },
+            "source_class": "invariants",
+            "source_ref": "l9.source/invariants@1",
+            "status": "pass"
+          },
+          "profile_currentness": {
+            "digest": "sha256:6e8d62f1aac6a9ab751cb24355bac048d74a5103d63fe8612d57b6b74f64301b",
+            "ref": "l9.projection/strategic-planner-value@2",
+            "status": "pass"
+          },
+          "projection_digest": {
+            "digest": "sha256:43920d5dd4d585267c64262de09648933479a0c5739d183cd2c0ed6331ba4af6",
+            "status": "pass"
+          },
+          "selection_equivalence": {
+            "selectors": 13,
+            "status": "pass"
+          },
+          "source_currentness": {
+            "digest": "sha256:a2d454c13e0eada529490f2c1584f79e4d90da4a30155b2ee35cc28e388274e4",
+            "revision": "88f6f96c2c1d7b61d7be3ede05df603f2174110b",
+            "status": "pass"
+          },
+          "source_identity": {
+            "path": "semantics/invariants.yaml",
+            "ref": "l9.source/invariants@1",
+            "source_class": "invariants",
+            "status": "pass"
+          },
+          "successor_of": {
+            "breaking_major": false,
+            "predecessor": "l9.projection/strategic-planner-value@1",
+            "predecessor_digest": "sha256:0ccf2184b5b01f3bb892bf956f5e3d810b1f30073127a0d25b3e6c29f71014a5",
+            "removed_selections": [],
+            "rule": "PROJECTION-014",
+            "status": "pass"
+          }
+        },
+        "projection_profile_digest": "sha256:6e8d62f1aac6a9ab751cb24355bac048d74a5103d63fe8612d57b6b74f64301b",
+        "projection_profile_ref": "l9.projection/strategic-planner-value@2",
+        "source_digest": "sha256:a2d454c13e0eada529490f2c1584f79e4d90da4a30155b2ee35cc28e388274e4",
+        "source_ref": "l9.source/invariants@1"
+      },
+      "l9.projection/strategic-planner-value@2#l9.source/strategic-value-model@1": {
+        "criteria": {
+          "declared_constraint:forbidden:execution_publication_or_merge_authority_grant": {
+            "applicable_selections": 0,
+            "criterion": "payload_excludes",
+            "status": "pass"
+          },
+          "declared_constraint:forbidden:provider_implementation_details": {
+            "applicable_selections": 0,
+            "criterion": "payload_excludes",
+            "status": "pass"
+          },
+          "envelope_schema": {
+            "schema": {
+              "digest": "sha256:92661e10377a296dc301e993cb1dd2abd14b3d5f4d2c58c801de6063b9ced25e",
+              "path": "semantics/projection_artifact.schema.yaml",
+              "ref": "l9.schema/projection-artifact@1"
+            },
+            "status": "pass"
+          },
+          "payload_schema": {
+            "dispatch_basis": "verified_profile_output_schema_and_verified_source_class",
+            "protocol": "l9.payload-validation/source-class-dispatch@1",
+            "schema": "l9.projection.strategic-planner-value/v2",
+            "schema_artifact": {
+              "digest": "sha256:81a22901eb25a5306348e7256879b6483827f15a36ab946d6eca7c0ab68453da",
+              "path": "semantics/strategic_planner_value_projection_v2.schema.yaml",
+              "ref": "l9.schema/strategic-planner-value-projection@2",
+              "schema_id": "l9.projection.strategic-planner-value/v2"
+            },
+            "source_class": "strategic_value_model",
+            "source_ref": "l9.source/strategic-value-model@1",
+            "status": "pass"
+          },
+          "profile_currentness": {
+            "digest": "sha256:6e8d62f1aac6a9ab751cb24355bac048d74a5103d63fe8612d57b6b74f64301b",
+            "ref": "l9.projection/strategic-planner-value@2",
+            "status": "pass"
+          },
+          "projection_digest": {
+            "digest": "sha256:391c54b3b094b00825116943a491b79d2eff242974b9c15e416ec51c3c7a283b",
+            "status": "pass"
+          },
+          "selection_equivalence": {
+            "selectors": 18,
+            "status": "pass"
+          },
+          "source_currentness": {
+            "digest": "sha256:28156a3363488861fe18ee1647f5851128402e4cac93dd68319a82dab42efc69",
+            "revision": "88f6f96c2c1d7b61d7be3ede05df603f2174110b",
+            "status": "pass"
+          },
+          "source_identity": {
+            "path": "semantics/strategic_value_model.yaml",
+            "ref": "l9.source/strategic-value-model@1",
+            "source_class": "strategic_value_model",
+            "status": "pass"
+          },
+          "successor_of": {
+            "breaking_major": false,
+            "predecessor": "l9.projection/strategic-planner-value@1",
+            "predecessor_digest": "sha256:0ccf2184b5b01f3bb892bf956f5e3d810b1f30073127a0d25b3e6c29f71014a5",
+            "removed_selections": [],
+            "rule": "PROJECTION-014",
+            "status": "pass"
+          }
+        },
+        "projection_profile_digest": "sha256:6e8d62f1aac6a9ab751cb24355bac048d74a5103d63fe8612d57b6b74f64301b",
+        "projection_profile_ref": "l9.projection/strategic-planner-value@2",
+        "source_digest": "sha256:28156a3363488861fe18ee1647f5851128402e4cac93dd68319a82dab42efc69",
+        "source_ref": "l9.source/strategic-value-model@1"
+      },
+      "l9.projection/strategic-planner-value@2#l9.source/vocabulary@1": {
+        "criteria": {
+          "declared_constraint:forbidden:execution_publication_or_merge_authority_grant": {
+            "applicable_selections": 0,
+            "criterion": "payload_excludes",
+            "status": "pass"
+          },
+          "declared_constraint:forbidden:provider_implementation_details": {
+            "applicable_selections": 0,
+            "criterion": "payload_excludes",
+            "status": "pass"
+          },
+          "envelope_schema": {
+            "schema": {
+              "digest": "sha256:92661e10377a296dc301e993cb1dd2abd14b3d5f4d2c58c801de6063b9ced25e",
+              "path": "semantics/projection_artifact.schema.yaml",
+              "ref": "l9.schema/projection-artifact@1"
+            },
+            "status": "pass"
+          },
+          "payload_schema": {
+            "dispatch_basis": "verified_profile_output_schema_and_verified_source_class",
+            "protocol": "l9.payload-validation/source-class-dispatch@1",
+            "schema": "l9.projection.strategic-planner-value/v2",
+            "schema_artifact": {
+              "digest": "sha256:81a22901eb25a5306348e7256879b6483827f15a36ab946d6eca7c0ab68453da",
+              "path": "semantics/strategic_planner_value_projection_v2.schema.yaml",
+              "ref": "l9.schema/strategic-planner-value-projection@2",
+              "schema_id": "l9.projection.strategic-planner-value/v2"
+            },
+            "source_class": "vocabulary",
+            "source_ref": "l9.source/vocabulary@1",
+            "status": "pass"
+          },
+          "profile_currentness": {
+            "digest": "sha256:6e8d62f1aac6a9ab751cb24355bac048d74a5103d63fe8612d57b6b74f64301b",
+            "ref": "l9.projection/strategic-planner-value@2",
+            "status": "pass"
+          },
+          "projection_digest": {
+            "digest": "sha256:694399c97e6b694191f26d868a345fc4e0d548833a088991afedd311fdc5845d",
+            "status": "pass"
+          },
+          "selection_equivalence": {
+            "selectors": 11,
+            "status": "pass"
+          },
+          "source_currentness": {
+            "digest": "sha256:84a3ef851c39f536f3adb3d46e246f1e4c82902d9416243170bce2108a3aa2a9",
+            "revision": "88f6f96c2c1d7b61d7be3ede05df603f2174110b",
+            "status": "pass"
+          },
+          "source_identity": {
+            "path": "semantics/vocabulary.yaml",
+            "ref": "l9.source/vocabulary@1",
+            "source_class": "vocabulary",
+            "status": "pass"
+          },
+          "successor_of": {
+            "breaking_major": false,
+            "predecessor": "l9.projection/strategic-planner-value@1",
+            "predecessor_digest": "sha256:0ccf2184b5b01f3bb892bf956f5e3d810b1f30073127a0d25b3e6c29f71014a5",
+            "removed_selections": [],
+            "rule": "PROJECTION-014",
+            "status": "pass"
+          }
+        },
+        "projection_profile_digest": "sha256:6e8d62f1aac6a9ab751cb24355bac048d74a5103d63fe8612d57b6b74f64301b",
+        "projection_profile_ref": "l9.projection/strategic-planner-value@2",
+        "source_digest": "sha256:84a3ef851c39f536f3adb3d46e246f1e4c82902d9416243170bce2108a3aa2a9",
+        "source_ref": "l9.source/vocabulary@1"
+      }
+    },
+    "coverage": "complete",
+    "criteria": {
+      "component_freshness": {
+        "revision": "88f6f96c2c1d7b61d7be3ede05df603f2174110b",
+        "status": "pass"
+      },
+      "component_provenance": {
+        "components": [
+          "l9.projection/strategic-planner-value@2#l9.source/authority-model@1",
+          "l9.projection/strategic-planner-value@2#l9.source/contracts@1",
+          "l9.projection/strategic-planner-value@2#l9.source/invariants@1",
+          "l9.projection/strategic-planner-value@2#l9.source/strategic-value-model@1",
+          "l9.projection/strategic-planner-value@2#l9.source/vocabulary@1"
+        ],
+        "status": "pass"
+      },
+      "composition_digest": {
+        "digest": "sha256:8b6b26003f500d454de29045015fd9698770dbe5ddea777537b4b39f962ea68b",
+        "status": "pass"
+      },
+      "composition_equivalence": {
+        "status": "pass"
+      },
+      "composition_profile_currentness": {
+        "digest": "sha256:03720697e9cb728f6bd6c4eacd6d21b69da3c334d1c91f2437a6a4a134d70d23",
+        "ref": "l9.compose/strategic-planner-value@2",
+        "status": "pass"
+      },
+      "declared_constraint:required_provenance:composition_profile_digest": {
+        "criterion": "composition_profile_digest",
+        "digest": "sha256:03720697e9cb728f6bd6c4eacd6d21b69da3c334d1c91f2437a6a4a134d70d23",
+        "revision": "88f6f96c2c1d7b61d7be3ede05df603f2174110b",
+        "status": "pass"
+      },
+      "declared_constraint:required_provenance:composition_profile_ref": {
+        "criterion": "composition_profile_ref",
+        "ref": "l9.compose/strategic-planner-value@2",
+        "status": "pass"
+      },
+      "declared_constraint:required_provenance:source_projection_digests": {
+        "criterion": "component_projection_digests",
+        "digests": {
+          "l9.projection/strategic-planner-value@2#l9.source/authority-model@1": "sha256:9b72b0a699edf3b59af27c1051ad4108aa2ed48a9ecc78ebcad6f54b57f96bee",
+          "l9.projection/strategic-planner-value@2#l9.source/contracts@1": "sha256:5f2de79fbf497755d6d57a877bc55e3f386914fcbc5d2b83a6bb1502c8ffec97",
+          "l9.projection/strategic-planner-value@2#l9.source/invariants@1": "sha256:43920d5dd4d585267c64262de09648933479a0c5739d183cd2c0ed6331ba4af6",
+          "l9.projection/strategic-planner-value@2#l9.source/strategic-value-model@1": "sha256:391c54b3b094b00825116943a491b79d2eff242974b9c15e416ec51c3c7a283b",
+          "l9.projection/strategic-planner-value@2#l9.source/vocabulary@1": "sha256:694399c97e6b694191f26d868a345fc4e0d548833a088991afedd311fdc5845d"
+        },
+        "revision": "88f6f96c2c1d7b61d7be3ede05df603f2174110b",
+        "status": "pass"
+      },
+      "declared_constraint:required_provenance:source_projection_refs": {
+        "criterion": "component_projection_refs",
+        "refs": [
+          "l9.projection/strategic-planner-value@2#l9.source/authority-model@1",
+          "l9.projection/strategic-planner-value@2#l9.source/contracts@1",
+          "l9.projection/strategic-planner-value@2#l9.source/invariants@1",
+          "l9.projection/strategic-planner-value@2#l9.source/strategic-value-model@1",
+          "l9.projection/strategic-planner-value@2#l9.source/vocabulary@1"
+        ],
+        "status": "pass"
+      },
+      "delivered_bytes": {
+        "content_digest": "sha256:9f1de24b3cbd1f82e95d4bd1bc061034af00e9cc8ef96ec7c0bbd326fedfabbf",
+        "path": "composed/l9.compose_strategic-planner-value_2_l9.projection_strategic-planner-value_2.composed.json",
+        "status": "pass"
+      },
+      "envelope_schema": {
+        "schema": {
+          "digest": "sha256:b5cf608fb33626dd6d8450040957e884c8ea3de49804895c98f2de03059c83f8",
+          "path": "semantics/composed_projection.schema.yaml",
+          "ref": "l9.schema/composed-projection@1"
+        },
+        "status": "pass"
+      },
+      "payload_schema": {
+        "dispatch_basis": "verified_profile_output_schema_and_verified_source_class",
+        "namespaces": [
+          "strategic_value_model",
+          "vocabulary",
+          "invariants",
+          "contracts",
+          "authority_model"
+        ],
+        "protocol": "l9.payload-validation/source-class-dispatch@1",
+        "schema": "l9.composed-projection.strategic-planner-value/v2",
+        "schema_artifact": {
+          "digest": "sha256:714dba210b1df14fa434a729e47ffa5f76d4dc0c39cd2136aac91d1dc7c98609",
+          "path": "semantics/strategic_planner_value_composition_v2.schema.yaml",
+          "ref": "l9.schema/strategic-planner-value-composition@2",
+          "schema_id": "l9.composed-projection.strategic-planner-value/v2"
+        },
+        "status": "pass"
+      }
+    },
+    "independent_check": "verify-projection",
+    "unresolved_criteria": [],
+    "verification_mode": "producer_reresolution_from_governing_authority"
+  }
+}

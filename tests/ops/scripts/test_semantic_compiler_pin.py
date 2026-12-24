@@ -114,8 +114,66 @@ def test_disagreeing_bundle_locks_have_no_consumer_pin(env: dict[str, Path]) -> 
 
 
 def test_no_bundle_lock_has_no_consumer_pin(env: dict[str, Path]) -> None:
-    with pytest.raises(scp.PinError, match="no bundle lock"):
+    with pytest.raises(scp.PinError, match="no bundle lock") as refused:
         scp.consumer_pin(env["repo"])
+    # The refusal names every place a lock is looked for.
+    for glob in (scp.BUNDLE_GLOB, *scp.BINDING_BUNDLE_GLOBS):
+        assert glob in str(refused.value)
+
+
+def _binding_locks(repo: Path, binding: str, revision: str, *, domain_revision: str) -> None:
+    """A domain binding bundle: binding.lock.json plus one nested per-domain bundle lock."""
+    root = repo / "generated" / "governance" / "domain_bindings" / binding
+    for path, pinned in (
+        (root / "binding.lock.json", revision),
+        (root / "alpha" / "bundle.lock.json", domain_revision),
+    ):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(
+            json.dumps(
+                {
+                    "producer": {
+                        "compiler": "l9-semantic-compiler",
+                        "repository": scp.PRODUCER_REPOSITORY,
+                        "revision": pinned,
+                        "version": "0.10.0",
+                    }
+                }
+            ),
+            encoding="utf-8",
+        )
+
+
+def test_binding_bundle_locks_count_toward_the_one_consumer_pin(env: dict[str, Path]) -> None:
+    _locks(env["repo"], "a" * 40)
+    _binding_locks(env["repo"], "planner", "a" * 40, domain_revision="a" * 40)
+    assert scp.consumer_pin(env["repo"])["revision"] == "a" * 40
+
+
+@pytest.mark.parametrize(
+    ("binding_revision", "domain_revision", "named"),
+    [
+        ("b" * 40, "a" * 40, "domain_bindings/planner"),
+        ("a" * 40, "b" * 40, "domain_bindings/planner/alpha"),
+    ],
+    ids=["binding-lock", "nested-domain-lock"],
+)
+def test_a_binding_bundle_cut_by_another_compiler_has_no_consumer_pin(
+    env: dict[str, Path], binding_revision: str, domain_revision: str, named: str
+) -> None:
+    _locks(env["repo"], "a" * 40)
+    _binding_locks(env["repo"], "planner", binding_revision, domain_revision=domain_revision)
+    with pytest.raises(scp.PinError, match="disagree") as refused:
+        scp.consumer_pin(env["repo"])
+    assert named in str(refused.value)
+
+
+def test_committed_binding_bundles_record_the_consumer_pin() -> None:
+    pin = scp.consumer_pin()
+    nested = sorted(p for glob in scp.BINDING_BUNDLE_GLOBS for p in REPO.glob(glob))
+    assert nested, "no committed domain binding bundle lock"
+    recorded = {json.loads(p.read_text())["producer"]["revision"] for p in nested}
+    assert recorded == {pin["revision"]}
 
 
 def test_install_takes_the_pinned_commit_not_the_checkout_head(env: dict[str, Path]) -> None:
