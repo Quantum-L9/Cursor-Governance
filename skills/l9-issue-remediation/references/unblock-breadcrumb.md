@@ -104,8 +104,8 @@ Path: repo-root `TODO.md`.
 - **If the file exists and this run already has a checkout of that
   repository:** refresh the session-reference section.
 - **If the file exists and no such checkout is part of this run:** report
-  `todo_update_deferred` with the repository and path. Do not open a
-  TODO-only pull request.
+  `todo_update_deferred` with the repository and path. Do not open a pull
+  request that changes only `TODO.md`.
 
 Idempotent: refresh the same heading body; do not spawn duplicate sections.
 A failed `TODO.md` update is reported and does not rewrite a verified

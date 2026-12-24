@@ -1,0 +1,223 @@
+{
+  "generated_by": {
+    "compiler": "l9-semantic-compiler",
+    "version": "0.20.0"
+  },
+  "payload": {
+    "artifacts": {
+      "candidate_artifact": {
+        "authority_class": "candidate",
+        "required": [
+          "source_refs",
+          "source_digests",
+          "compilation_profile_ref",
+          "payload",
+          "artifact_digest"
+        ]
+      },
+      "canonical_artifact": {
+        "authority_class": "canonical",
+        "immutable_by_digest": true
+      },
+      "compiled_artifact": {
+        "authority_class": "derived",
+        "required": [
+          "source_refs",
+          "source_digests",
+          "compiler_version",
+          "compilation_profile_ref",
+          "artifact_digest"
+        ]
+      },
+      "composed_projection": {
+        "authority_class": "derived",
+        "required": [
+          "component_projection_refs",
+          "component_projection_digests",
+          "composition_profile_ref",
+          "composition_profile_digest",
+          "payload",
+          "artifact_digest"
+        ]
+      },
+      "derived_artifact": {
+        "authority_class": "derived",
+        "required": [
+          "source_refs",
+          "source_digests",
+          "derivation_profile_ref",
+          "derivation_profile_digest",
+          "payload",
+          "artifact_digest"
+        ]
+      },
+      "distribution_packet": {
+        "authority_class": "derived",
+        "required": [
+          "profile_coordinates",
+          "digests",
+          "consumer_selectors",
+          "rollout_mode",
+          "distribution_metadata"
+        ]
+      },
+      "identity_assertion": {
+        "authority_class": "evidence",
+        "required": [
+          "subject_ref",
+          "product_ref",
+          "resolved_dimensions",
+          "evidence_refs",
+          "resolver_ref",
+          "governing_coordinates",
+          "result",
+          "assertion_digest"
+        ],
+        "rules": [
+          "identity_assertion_does_not_grant_authority",
+          "material_resolution_input_change_invalidates_currentness",
+          "consumer_must_not_silently_rewrite_asserted_identity"
+        ],
+        "schema_ref": "l9.schema/identity-assertion@1"
+      },
+      "product_authored_source": {
+        "authority_class": "evidence",
+        "digest_basis": "fixture_ir.schema.yaml#digest_bases.product_authored_file",
+        "required": [
+          "repository",
+          "commit",
+          "product_topology_digest",
+          "path",
+          "digest",
+          "role",
+          "declared_by"
+        ],
+        "roles": {
+          "implementation": "repository_structure.implementation_roots",
+          "semantic_contract": "repository_structure.semantic_roots",
+          "verification": "repository_structure.validation_roots"
+        },
+        "rules": [
+          "provenance_is_the_raw_byte_digest_of_the_committed_file_at_the_commit_whose_product_topology_digest_is_bound",
+          "role_maps_only_from_the_owner_declared_repository_structure_root_that_contains_the_path",
+          "root_grammar_is_owned_by_the_repository_semantics_owner_and_is_not_declared_here",
+          "a_path_attested_by_a_compiled_artifact_record_is_never_product_authored_source",
+          "a_repository_authored_list_header_or_manifest_claim_is_never_provenance",
+          "an_unattested_untracked_or_digest_mismatched_file_is_unprovenanced",
+          "product_authored_source_grants_no_authority_and_admits_nothing",
+          "implementation_and_verification_sources_are_never_semantic_authority"
+        ]
+      },
+      "product_manifest": {
+        "authority_class": "derived",
+        "required": [
+          "source_product_topology_ref",
+          "source_product_topology_digest",
+          "resolved_product_kind",
+          "resolved_product_archetype",
+          "resolved_requirement_closure",
+          "resolved_capability_closure",
+          "architecture",
+          "ports",
+          "adapters",
+          "relationships",
+          "provider_bindings",
+          "admission_requirements",
+          "conformance_requirements",
+          "compiler_profile_ref",
+          "provenance",
+          "manifest_digest"
+        ],
+        "rules": [
+          "product_manifest_is_non_owning",
+          "implementation_lowering_requires_resolved_manifest_gate",
+          "manifest_preserves_exact_source_topology_coordinates"
+        ],
+        "schema_ref": "l9.schema/product-manifest@1"
+      },
+      "product_topology": {
+        "authority_class": "candidate",
+        "required": [
+          "product_identity",
+          "identity_topology",
+          "product_kind",
+          "product_archetype",
+          "purpose",
+          "boundary",
+          "capability_refs",
+          "consumption_model",
+          "deployment_model",
+          "contracts",
+          "relationships",
+          "admission",
+          "lifecycle",
+          "conformance",
+          "source_coordinates",
+          "material_unknowns"
+        ],
+        "rules": [
+          "product_topology_is_authoritative_product_contract_when_admitted",
+          "candidate_revision_requires_admission_before_compilation_as_authoritative_input",
+          "product_kind_and_archetype_are_explicit",
+          "compiler_must_not_overwrite_declared_product_semantics"
+        ],
+        "schema_ref": "l9.schema/product-topology@1"
+      },
+      "projection_artifact": {
+        "authority_class": "derived",
+        "required": [
+          "source_ref",
+          "source_digest",
+          "projection_profile_ref",
+          "projection_profile_digest",
+          "payload",
+          "artifact_digest"
+        ]
+      },
+      "published_profile": {
+        "authority_class": "canonical",
+        "required": [
+          "profile_ref",
+          "version",
+          "digest",
+          "status"
+        ]
+      },
+      "receipt": {
+        "authority_class": "evidence",
+        "required": [
+          "receipt_type",
+          "exact_subject_ref",
+          "claim",
+          "governing_coordinates",
+          "observation_or_outcome",
+          "verification_basis",
+          "receipt_digest"
+        ],
+        "semantics_source": "receipt_catalog.yaml"
+      },
+      "validation_receipt": {
+        "authority_class": "evidence",
+        "required": [
+          "candidate_digest",
+          "solver_ref",
+          "solver_version",
+          "solver_profile_digest",
+          "result"
+        ]
+      }
+    },
+    "derivation_rules": [
+      "artifact_digest_is_deterministic",
+      "derived_artifact_never_implicitly_becomes_canonical",
+      "provenance_must_be_complete",
+      "authority_must_not_expand"
+    ]
+  },
+  "projection_digest": "sha256:6ed2155f0d884f3d1761dc2ad2889270d15ec908339696bafb8d09852f77c010",
+  "projection_profile_digest": "sha256:2719d0b29894950759445ae361831d3de6ec8662a5e91842d51c76cf241d224a",
+  "projection_profile_ref": "l9.projection/evidence-provenance@1",
+  "schema": "l9.projection-artifact/v1",
+  "source_digest": "sha256:01a0bfaf27aac04bb13ad72e8b55e97a2aaac6e1d005884bbb383cf84f460b50",
+  "source_ref": "l9.source/artifact-model@1"
+}

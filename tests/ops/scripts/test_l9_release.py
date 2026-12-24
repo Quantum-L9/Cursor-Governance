@@ -438,6 +438,15 @@ def test_dispatch_triggers_the_factory_release_schedule(env: dict[str, Path], ca
     assert not _engine_calls(env["log"]), "dispatch runs no local engine stage"
 
 
+def test_dispatch_refuses_a_repository_released_by_its_own_receipt(
+    env: dict[str, Path], monkeypatch, capsys
+) -> None:
+    monkeypatch.setitem(l9_release.RECEIPT_GATED, "acme/widget", ".github/workflows/release.yml")
+    assert _run(env, "--dispatch") == l9_release.EXIT_REFUSED
+    assert "its merged release receipt" in capsys.readouterr().err
+    assert not (env["state"] / "calls.log").exists(), "nothing is asked of GitHub"
+
+
 def test_dispatch_refusal_is_reported(env: dict[str, Path], monkeypatch) -> None:
     monkeypatch.setenv("FAKE_GH_DENY", "1")
     assert _run(env, "--dispatch") == l9_release.EXIT_TRANSPORT

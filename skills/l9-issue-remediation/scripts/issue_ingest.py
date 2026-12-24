@@ -20,7 +20,7 @@ _HERE = Path(__file__).resolve().parent
 if str(_HERE) not in sys.path:
     sys.path.insert(0, str(_HERE))
 
-from ownership import classify_ownership  # noqa: E402
+from ownership import classify_ownership, mark_standing  # noqa: E402
 from secret_redact import redact_secrets  # noqa: E402
 
 REF_RE = re.compile(
@@ -237,7 +237,7 @@ def _normalize(full_name: str, issue: dict, comments: list[dict] | None = None) 
         normalized["ownership"] = classify_ownership(normalized)
     if issue.get("disproof_evidence"):
         normalized["disproof_evidence"] = issue.get("disproof_evidence")
-    return normalized
+    return mark_standing(normalized)
 
 
 def _api_pages(path: str, per_page: int) -> tuple[list[dict], bool, str | None]:

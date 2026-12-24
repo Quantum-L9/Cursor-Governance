@@ -13,8 +13,8 @@ Encodes, at the admitted ``Quantum-L9/.github`` head:
    40-hex ``admitted_revision``), never a placeholder.
 4. Every produced bundle lock pins that admitted revision, one compiler (``5226b027`` 0.20.0
    since AUDITOR-REBIND-REPIN; ``eeac5d28`` 0.10.0 before), and its
-   own bytes, for all 14 bundles (master ruling: architecture_intelligence included, none
-   excluded, none left STALE).
+   own bytes, for every bundle the driver registers (14 at authoring, 18 since 2026-12-24;
+   master ruling: architecture_intelligence included, none excluded, none left STALE).
 5. A stale or mismatched digest, an un-admitted record, and a MODE/binding ref mismatch each
    fail closed in the real resolver and loader.
 
@@ -74,7 +74,7 @@ def _binding() -> dict:
 
 def _decisions() -> dict[str, dict]:
     records = (_binding().get("admission") or {}).get("decisions") or []
-    return {r.get("candidate_ref"): r for r in records if isinstance(r, dict)}
+    return {str(r.get("candidate_ref")): r for r in records if isinstance(r, dict)}
 
 
 def _admitted_revision() -> str:
@@ -178,7 +178,7 @@ def test_modes_and_the_cursor_host_select_v2(rel: str, key: str | None) -> None:
     doc = _yaml(rel)
     entries = (doc.get(key) or {}).get("projections") if key else doc.get("projections")
     refs = {e.get("ref") for e in entries or [] if isinstance(e, dict)}
-    assert V2 in refs, (rel, sorted(refs))
+    assert V2 in refs, (rel, sorted(map(str, refs)))
     assert V1 not in refs, rel
 
 
@@ -191,7 +191,7 @@ def test_the_coding_agent_digest_pin_is_v2() -> None:
 
 
 def test_trusted_replay_covers_every_driver_bundle_exactly() -> None:
-    """All 14 bundles are replayed, each under the profile the driver produces it from."""
+    """Every driver bundle is replayed, each under the profile the driver produces it from."""
     workflow = (REPO / ".github/workflows/l9-projection-bundle-trusted-replay.yml").read_text(
         encoding="utf-8"
     )
@@ -251,19 +251,24 @@ def _produced() -> dict[str, Path]:
     return {p: REPO / str(cfg["output"]) for p, cfg in _driver().BUNDLES.items()}
 
 
-def test_all_fifteen_bundles_are_produced_none_excluded() -> None:
+def test_all_eighteen_bundles_are_produced_none_excluded() -> None:
     """Master ruling (2026-12-01): G28 re-produces every bundle, architecture_intelligence included.
 
     Fourteen at authoring; #1419 added auditor-execution@1, which G28 requires; v3.59.0 (ADR-051)
     added autonomy@1 beside technical-coordination@3. AUD-SUCC-BIND replaced auditor-execution@1
     with its successor @2 in the same output directory, so that does not change the count.
     Meta-planner mode (2026-12-15) added strategic-metacognition@2 (ADR-032), making seventeen.
+    STRATEGIC-PLANNER-ACTIVATION-01 (2026-12-24) added strategic-planner-value@2 (ADR-046), the
+    Strategic Planner's numerical Strategic Value role projection (lane PLANNER-SUCC-PRESTAGE,
+    CTO answer Q5), making eighteen.
     """
     driver = _driver()
     assert not getattr(driver, "EXCLUDED", None), "no bundle may stay STALE by exclusion"
     produced = _produced()
-    assert len(produced) == 17, sorted(produced)
+    assert len(produced) == 18, sorted(produced)
     assert "l9.projection/strategic-metacognition@2" in produced
+    assert "l9.projection/strategic-planner-value@2" in produced
+    assert "l9.projection/strategic-planner-value@1" not in produced
     assert "l9.projection/autonomy@1" in produced
     assert "l9.projection/auditor-execution@2" in produced
     assert "l9.projection/auditor-execution@1" not in produced
@@ -302,6 +307,11 @@ def test_all_fifteen_bundles_are_produced_none_excluded() -> None:
 # pr-audit@1, evidence-provenance@1 and cursor-governance-operating-plane@3 were re-produced at
 # that admission with unchanged profile and compose digests; their bindings hold the admission
 # records. They were NOT_CURRENT_AT_ADMITTED_HEAD once v3.62.0's admission evidence reached main.
+# Amended 2026-12-24 (campaign STRATEGIC-PLANNER-ACTIVATION-01; lane PLANNER-SUCC-PRESTAGE, CTO
+# answer Q5, docs/campaigns/convergence-12-10/lanes/PLANNER-SUCC-PRESTAGE.md):
+# strategic-planner-value@2 exists only from .github v3.55.0, which the owner admitted by ADR-046
+# (Quantum-L9/.github#349, merged at 88f6f96c), so its bundle pins that admission's revision; its
+# binding holds both admission records and the digest-equality check below is unchanged.
 # Any other bundle still pins the admitted head exactly.
 REPINNED = {
     # AUDITOR-REBIND-REPIN: auditor-execution@2 is the successor the owner admitted in v3.55.0
@@ -345,6 +355,10 @@ REPINNED = {
     "l9.projection/strategic-value@1": (
         "f45e1d3407ef0a21f407f4eb82ccff349b70a17a",
         "governance/projection-bindings/strategic-value.yaml",
+    ),
+    "l9.projection/strategic-planner-value@2": (
+        "88f6f96c2c1d7b61d7be3ede05df603f2174110b",
+        "governance/projection-bindings/strategic-planner-value.yaml",
     ),
 }
 

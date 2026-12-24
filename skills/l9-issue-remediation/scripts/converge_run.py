@@ -24,6 +24,7 @@ from ownership import (  # noqa: E402
     apply_verification,
     candidate_findings,
     derive_holds,
+    mark_standing,
     refuse_stale_pack,
 )
 from ownership import split_finding_units as split_units  # noqa: E402
@@ -206,6 +207,7 @@ def run_converge(
     rows = [dict(row) for row in issues if isinstance(row, dict)]
     candidates: list[dict] = []
     for row in rows:
+        mark_standing(row)
         record = _verification_for(row, verification)
         if isinstance(record, dict) and record:
             apply_verification(row, record)

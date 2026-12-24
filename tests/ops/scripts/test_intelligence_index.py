@@ -135,3 +135,11 @@ def test_latest_on_an_empty_index_says_so(
     target.write_text(json.dumps({"schema": ii.SCHEMA, "entries": []}), encoding="utf-8")
     assert ii.main(["latest", "--root", str(tmp_path)]) == 0
     assert "INTEL none" in capsys.readouterr().out
+
+
+def test_the_tool_reads_the_index_where_it_is_committed() -> None:
+    """A docs filing moved the index once and every reader went blind (#2241, fixed #2341)."""
+    committed = ROOT / ii.INDEX_REL
+    assert committed.is_file(), f"{ii.INDEX_REL} is not committed; update INDEX_REL with the move"
+    assert json.loads(committed.read_text(encoding="utf-8"))["schema"] == ii.SCHEMA
+    assert (committed.parent / "INTELLIGENCE_INDEX.md").is_file()

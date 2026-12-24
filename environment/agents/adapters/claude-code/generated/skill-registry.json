@@ -1,5 +1,5 @@
 {
-  "generation_id": "92358d16dcdfc9ef1394cb5c3ecad1428c22930a2a4f1766b2da1402ef7c7fba",
+  "generation_id": "dc7a40564de5a38d4beca4d00df6183e686ddb207a10d40dc80d4f3c67a5c528",
   "generator": "ops/scripts/build_claude_skill_registry.py",
   "regenerate": "make claude-skill-registry",
   "routing": {
@@ -1407,9 +1407,9 @@
       "invocation": "explicit_only",
       "name": "l9-issue-remediation",
       "path": "skills/l9-issue-remediation",
-      "reason": "/issues and /l9-issue-remediation are remediator Converge on pack 1.7.0 (verify-before-trust, bind verification to tip SHA and observed facts, derive architecture holds and contract holds from evidence, split independent defects into finding units, classify after verification, fetch linked issues, cluster only a shared defect, run converge_run.py, drain all clusters at max autonomy, recommended-A human blockers, land on matching PRs or origin/main, close verified already-fixed issues when named evidence and observed current-code confirmation show the defect is gone, chain /l9-pr-remediation for PRs this run created while HUMAN/EXTERNAL/CI_PIPELINE leftovers stay reported). /issues diagnose remains hint-routeable auditor. High blast radius, explicit only.",
+      "reason": "/issues and /l9-issue-remediation are remediator Converge on pack 1.8.0 (verify-before-trust, bind verification to tip SHA and observed facts, derive architecture holds and contract holds from evidence, split independent defects into finding units, classify after verification, fetch linked issues, cluster only a shared defect, run converge_run.py, drain all clusters at max autonomy, recommended-A human blockers, land on matching PRs or origin/main, close verified already-fixed issues when named evidence and observed current-code confirmation show the defect is gone, chain /l9-pr-remediation for PRs this run created while HUMAN/EXTERNAL/CI_PIPELINE leftovers stay reported). /issues diagnose remains hint-routeable auditor. High blast radius, explicit only.",
       "skill_md": "skills/l9-issue-remediation/SKILL.md",
-      "skill_sha256": "01cb93660ea4bfd1987a588ec00d85e3d7ef8a134b68deeac46381b8d5a8a1a2",
+      "skill_sha256": "8a1de5b1b5f830b78862b497c72a363e8206151afdd1d3dbfde96608a3665cb8",
       "user_invocable": true,
       "when_to_use": ""
     },
@@ -1617,7 +1617,7 @@
       "path": "skills/l9-release-publication",
       "reason": "releases an L9 repository through Core's release runner via make release and proves it runs on the host it declares \u2014 checks the preconditions (enrolled by .l9/release.json, merged to main, the declared host), passes a mandatory DRY_RUN=1 trial in a Python 3.12 container, then DISPATCH=1, verifies the tag and Release and reads the deploy with DEPLOY_RESULT, routing a non-enrolled or receipt-gated repository to its own workflow; never tags, creates a Release or runs a host command itself; irreversible, so explicit only, hint_allowed so a release or deploy prompt surfaces Read/attach; disable-model-invocation",
       "skill_md": "skills/l9-release-publication/SKILL.md",
-      "skill_sha256": "17f55195fc972520031ad4b83d97fdae43a81abbb71d17b6fadeec888265e9bf",
+      "skill_sha256": "29e67816dd7e34890a6ba1e3c791a5bfaaa7353e67bd49bdb2cc5f6fbcd67ed8",
       "user_invocable": true,
       "when_to_use": ""
     },
@@ -1708,7 +1708,7 @@
       "path": "skills/l9-skill-compiler",
       "reason": "",
       "skill_md": "skills/l9-skill-compiler/SKILL.md",
-      "skill_sha256": "08e1a9438382a8b55502b60cfba8dcb7473f969ecc44c1ad24a9704a79a9c371",
+      "skill_sha256": "cf8ae8b492c0b3720c1c4feeedcac2f4b8693a6d5a39ae4893ffeb97bd94459c",
       "user_invocable": true,
       "when_to_use": "creating or improving a reusable skill, making a skill portable across Claude Code, Manus, or Cursor, sharpening activation and reject signals, extracting expert heuristics, eliminating drift or stubs, or producing a validated ZIP"
     },
@@ -1719,9 +1719,9 @@
       "invocation": "explicit_only",
       "name": "l9-strategic-plan",
       "path": "skills/l9-strategic-plan",
-      "reason": "UNTRIAGED \u2014 auto-registered by sync_generated_artifacts as the safe default when this pack appeared on disk with no tier. No one has decided whether it should be auto_invoke. Resolve via l9-wire-into-repo (Skill targets): give it a real reason here, or move it to tiers.auto_invoke.",
+      "reason": "Strategic Plan reasoning (plan graph, readiness, priorities, Strategic Value, bounded revisions, handoffs) driven by the opt-in /planner mode, which reads this SKILL.md after its projections verify (governance/planner-mode/MODE.yaml, commands/planner.md); its broad strategy description would hijack ordinary planning routing and compete with l9-plan and l9-plan-simple if auto-invoked, and it confers no Strategic Authority; explicit only; disable-model-invocation",
       "skill_md": "skills/l9-strategic-plan/SKILL.md",
-      "skill_sha256": "e745642247e386f90cc9c4f09635fa775265bff33f2439bbfb068366d1482e37",
+      "skill_sha256": "982e3ccf0fec1f40811ca8d205eb86c1021f02265f8b0462d6eff743252ec096",
       "user_invocable": true,
       "when_to_use": ""
     },
@@ -1805,6 +1805,6 @@
     }
   ],
   "source": "skills/AUTONOMY_MANIFEST.yaml",
-  "source_manifest_sha256": "f09a46d594ffea258cf096127aa7c5dc243f3468e7b69815fcfce9306eaad53b",
-  "source_skill_corpus_sha256": "878d33d91e0baff768b9faa6ad7f844bb488c8687020f21fd7d988d1d40b5d1d"
+  "source_manifest_sha256": "9dc2811da9583e0b59de65208d40b547ba46d4e3ca612a2063d7d7fde0c360ec",
+  "source_skill_corpus_sha256": "c4a3417ef6852593c19a7457a46cfe19e78a96e1a5de2ddd3632d918a2579ed3"
 }

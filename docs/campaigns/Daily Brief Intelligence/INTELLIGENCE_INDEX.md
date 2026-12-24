@@ -3,11 +3,11 @@
 The morning Executive Intelligence Brief is one reusable input for the Master, the Planner and
 every CTO. This page states where it lands, how it is indexed and who reads it. Index:
 [`intelligence-index.json`](intelligence-index.json). Builder and reader:
-[`ops/scripts/intelligence_index.py`](../../ops/scripts/intelligence_index.py).
+[`ops/scripts/intelligence_index.py`](../../../ops/scripts/intelligence_index.py).
 
 ## Where briefs landed before this contract (observed at `6067eef5`)
 
-The task prompt ([`12-06-26/03-morning-executive-intelligence-task-prompt.md`](12-06-26/03-morning-executive-intelligence-task-prompt.md),
+The task prompt ([`12-06-26/03-morning-executive-intelligence-task-prompt.md`](../../progress-reports/12-06-26/03-morning-executive-intelligence-task-prompt.md),
 674 lines before the appended contract) names no output path. The briefs in the repository are
 pasted copies of an external scheduled task, committed by hand in two bulk commits: `51cfe5fe`
 (2026-12-10, merge of #1916) and `c678d1fe` (2026-12-12). They sit in three folder styles, and
@@ -48,7 +48,7 @@ object id, so `path@blob_sha` names exact bytes), `sections`, `finding_ids` and 
 | Reader | Step |
 | --- | --- |
 | Every CTO, the Master included | The check-in line (`cto_campaign.py tick --checkin-text`, `checkin_text()`) now begins: read the shared intelligence with `intelligence_index.py latest`, then run the tick. |
-| Planner | [`commands/planner.md`](../../commands/planner.md) "Default screen" reads it first. |
+| Planner | [`commands/planner.md`](../../../commands/planner.md) "Default screen" reads it first. |
 
 ## Commands
 
