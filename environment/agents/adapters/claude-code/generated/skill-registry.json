@@ -1,5 +1,5 @@
 {
-  "generation_id": "c7fe65627a335005484b5aeab1c46bd0c95fc876137804d33e75350e6e09ed9f",
+  "generation_id": "fa2b42687c55794597a2d550e487d4e8fec3e848bb58c198c64454a4bb63bc04",
   "generator": "ops/scripts/build_claude_skill_registry.py",
   "regenerate": "make claude-skill-registry",
   "routing": {
@@ -1708,7 +1708,7 @@
       "path": "skills/l9-skill-compiler",
       "reason": "",
       "skill_md": "skills/l9-skill-compiler/SKILL.md",
-      "skill_sha256": "b86bb9090cf9678e0b59ffca01fd10ee3aad378f0716e831c973318b32011c37",
+      "skill_sha256": "cf8ae8b492c0b3720c1c4feeedcac2f4b8693a6d5a39ae4893ffeb97bd94459c",
       "user_invocable": true,
       "when_to_use": "creating or improving a reusable skill, making a skill portable across Claude Code, Manus, or Cursor, sharpening activation and reject signals, extracting expert heuristics, eliminating drift or stubs, or producing a validated ZIP"
     },
@@ -1806,5 +1806,5 @@
   ],
   "source": "skills/AUTONOMY_MANIFEST.yaml",
   "source_manifest_sha256": "2b165603587cf2bc3146045dc3527c4c85763bd8340ddf155c6b9d3cc4fc2ef1",
-  "source_skill_corpus_sha256": "e9ccd0eb3fca6f0f02796eeb2da409a2d413fbdfae5962d8b015c983a015340f"
+  "source_skill_corpus_sha256": "9e8faff2df50bd3ad365f8d0b07ffd20d341453995fab1de3cf18573a5055c63"
 }
