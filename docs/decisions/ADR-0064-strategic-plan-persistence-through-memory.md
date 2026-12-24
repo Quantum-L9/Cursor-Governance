@@ -342,26 +342,29 @@ else does.
 
 ## Options Considered
 
-- **One record per revision.** Rejected: the graph is over Memory's 64,000-character limit.
-- **`supersedes` to mark the current revision.** Rejected: it needs MAINTAIN, which no
-  agent-reachable door holds. Using the operator CLI as a model path is forbidden.
-- **Trusting the local receipt as the admission.** Rejected after review: the receipt, its
-  store and the transcript are local files.
-- **Relying on the merge gate to guard the recorder.** Rejected after review: the switch
-  ships `disabled`, and a gate on tool calls is not proof.
-- **An event envelope file handed to the reader.** Rejected after the second review: the
-  host's answer carries no session id, so the file asserted it. The recorded tool call
-  names the session instead.
-- **Ignoring every manifest that does not reassemble.** Rejected: a missing part may be the
-  real head, damaged, and the read would report a stale Plan as verified.
-- **A GitHub comment or review as the grant.** Not chosen. The founder's decision ties the
-  grant to the operator's typed record in the acting session.
-- **A standing grant file or a grant in the mode contract.** Rejected by the same decision:
-  the mode contract grants nothing.
-- **A second store for the Plan (a file in the repository, State).** Rejected. The Plan's
-  source is Memory. State is read-only for the Planner, and Memory complements State and
-  never mirrors it.
-- **Consuming the receipt at `admit`.** Rejected: `admit` writes nothing.
+The chosen option is the one in Decision: a governed manifest with content-addressed parts in
+Memory, admitted on the operator's typed line. The alternatives, each considered and not taken:
+
+1. **One record per revision.** Rejected: the graph is over Memory's 64,000-character limit.
+2. **`supersedes` to mark the current revision.** Rejected: it needs MAINTAIN, which no
+   agent-reachable door holds. Using the operator CLI as a model path is forbidden.
+3. **Trusting the local receipt as the admission.** Rejected after review: the receipt, its
+   store and the transcript are local files.
+4. **Relying on the merge gate to guard the recorder.** Rejected after review: the switch
+   ships `disabled`, and a gate on tool calls is not proof.
+5. **An event envelope file handed to the reader.** Rejected after the second review: the
+   host's answer carries no session id, so the file asserted it. The recorded tool call
+   names the session instead.
+6. **Ignoring every manifest that does not reassemble.** Rejected: a missing part may be the
+   real head, damaged, and the read would report a stale Plan as verified.
+7. **A GitHub comment or review as the grant.** Not chosen. The founder's decision ties the
+   grant to the operator's typed record in the acting session.
+8. **A standing grant file or a grant in the mode contract.** Rejected by the same decision:
+   the mode contract grants nothing.
+9. **A second store for the Plan (a file in the repository, State).** Rejected. The Plan's
+   source is Memory. State is read-only for the Planner, and Memory complements State and
+   never mirrors it.
+10. **Consuming the receipt at `admit`.** Rejected: `admit` writes nothing.
 
 ## Residual gaps
 
