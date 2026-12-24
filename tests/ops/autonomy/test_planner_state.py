@@ -21,6 +21,7 @@ sys.path.insert(0, str(REPO_ROOT / "ops" / "autonomy"))
 
 import cto_state_backend as backend  # noqa: E402
 import planner_state  # noqa: E402
+from constellation_node_sdk.gate import errors as gate_errors  # noqa: E402
 
 
 def _load(name: str, alias: str) -> Any:
@@ -315,12 +316,6 @@ class _Faults:
         return self.inner.call(action, request)
 
 
-class _GateRefusal(Exception):
-    """Shaped like constellation_node_sdk GateAuthorizationError: it carries ``code``."""
-
-    code = "action_not_permitted"
-
-
 def test_a_missing_campaign_is_not_found_and_never_no_active_campaigns(state: Any) -> None:
     document = _snap(state, campaigns=["c1", "ghost"])
     assert document["status"] == "PARTIAL"
@@ -351,14 +346,89 @@ def test_states_scope_refusal_is_forbidden_not_unavailable(state: Any) -> None:
     assert (backend.campaign_scope("c1"), "campaign") in _by_object(document)
 
 
-def test_gates_action_refusal_is_forbidden_not_unavailable(state: Any) -> None:
+def _gate_error(status: int, code: str | None = None) -> Exception:
+    """The SDK's own error for a Gate HTTP status, built the way GateClient builds it."""
+    body = json.dumps({"detail": {"code": code, "message": "refused"}}) if code else None
+    return gate_errors.gate_http_error(
+        f"HTTP {status} https://gate.invalid/v1", status_code=status, response_text=body
+    )
+
+
+@pytest.mark.parametrize(
+    ("status", "code", "detail"),
+    [
+        (403, "action_not_permitted", "gate:403:action_not_permitted"),
+        (403, None, "gate:403:no_code"),
+        (403, "route_forbidden", "gate:403:route_forbidden"),
+        (401, None, "gate:401:no_code"),
+        (401, "signature_rejected", "gate:401:signature_rejected"),
+    ],
+)
+def test_any_gate_authority_refusal_is_forbidden_never_unavailable(
+    state: Any, status: int, code: str | None, detail: str
+) -> None:
+    error = _gate_error(status, code)
+    assert isinstance(error, gate_errors.GateAuthorizationError)
     port = _Faults(state)
     scope = backend.repo_scope(REPO)
-    port.raises[("state.get", scope)] = _GateRefusal("HTTP 403 https://gate.invalid/v1")
+    port.raises[("state.get", scope)] = error
     document = _snap(port, campaigns=["c1"])
     (row,) = [r for r in document["absent"] if r["scope"] == scope]
-    assert (row["outcome"], row["detail"]) == ("FORBIDDEN", "gate:action_not_permitted")
+    assert (row["outcome"], row["detail"]) == ("FORBIDDEN", detail)
+    assert document["status"] == "PARTIAL"
     assert "gate.invalid" not in json.dumps(document)  # no exception text, so no host
+
+
+def test_gate_refusing_every_read_is_forbidden_not_a_state_outage(state: Any) -> None:
+    class Refusing:
+        principal = "cg-cto"
+
+        def call(self, action: str, request: dict[str, Any]) -> dict[str, Any]:
+            raise _gate_error(403)
+
+    document = _snap(Refusing(), campaigns=["c1"], sessions=["session_a"])
+    assert document["status"] == "PARTIAL"
+    assert {row["outcome"] for row in document["absent"]} == {"FORBIDDEN"}
+    assert not any(r.startswith("EMPTY_STORE_POSSIBLE") for r in document["reasons"])
+
+
+@pytest.mark.parametrize(
+    ("error", "detail"),
+    [
+        (_gate_error(500), "gate:500"),
+        (_gate_error(503), "gate:503"),
+        (gate_errors.GateConnectionError("refused: SCOPE_FORBIDDEN"), "GateConnectionError"),
+        (gate_errors.GateTimeoutError("timed out", timeout_seconds=30.0), "GateTimeoutError"),
+        (gate_errors.GateResponseError("not a packet: SCOPE_FORBIDDEN"), "GateResponseError"),
+    ],
+)
+def test_a_gate_outage_is_unavailable_whatever_its_message_says(
+    state: Any, error: Exception, detail: str
+) -> None:
+    port = _Faults(state)
+    scope = backend.repo_scope(REPO)
+    port.raises[("state.get", scope)] = error
+    document = _snap(port, campaigns=["c1"])
+    (row,) = [r for r in document["absent"] if r["scope"] == scope]
+    assert (row["outcome"], row["detail"]) == ("STATE_UNAVAILABLE", detail)
+
+
+def test_a_wrapped_gate_refusal_is_still_read_from_its_cause(state: Any) -> None:
+    wrapped = backend.StateUnavailable("state.get scope: HTTP 403")
+    wrapped.__cause__ = _gate_error(403, "action_not_permitted")
+    assert planner_state.classify_failure(wrapped) == ("FORBIDDEN", "gate:403:action_not_permitted")
+    plain = backend.StateUnavailable("state.get scope/object: SCOPE_FORBIDDEN")
+    assert planner_state.classify_failure(plain) == ("STATE_UNAVAILABLE", "StateUnavailable")
+
+
+def test_a_refused_event_read_is_forbidden_for_that_scope(state: Any) -> None:
+    port = _Faults(state)
+    scope = backend.campaign_scope("c1")
+    port.raises[("state.events", scope)] = _gate_error(403, "action_not_permitted")
+    document = _snap(port, campaigns=["c1"])
+    (page,) = [p for p in document["events"] if p["scope"] == scope]
+    assert (page["outcome"], page["detail"]) == ("FORBIDDEN", "gate:403:action_not_permitted")
+    assert f"EVENTS_FORBIDDEN: {scope} (gate:403:action_not_permitted)" in document["reasons"]
 
 
 def test_a_transport_failure_on_one_scope_is_unavailable_for_that_scope(state: Any) -> None:
@@ -568,6 +638,38 @@ def test_a_since_document_this_module_did_not_write_is_refused(state: Any) -> No
     bad = {"schema": planner_state.PERSISTABLE_SCHEMA, "scopes": [{"state_ref": "not-a-locator"}]}
     with pytest.raises(planner_state.SinceInvalid, match="SINCE_INVALID"):
         _snap(state, campaigns=["c1"], since=bad)
+
+
+def test_a_bounded_baseline_never_reports_old_history_as_change(
+    state: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Small pages: the first read stops short of the journal head. Nothing moved afterwards,
+    so the next run must list no event; a real change after that is listed alone."""
+    for step in range(6):
+        _transition_lane(state, "c1", "L1", f"step-{step}")
+    scope = backend.campaign_scope("c1")
+    assert len(state.journal[scope]) == 9
+    monkeypatch.setattr(planner_state, "EVENT_PAGE_LIMIT", 2)
+    monkeypatch.setattr(planner_state, "MAX_EVENT_PAGES", 2)
+    first = _snap(state, campaigns=["c1"])
+    (page,) = [p for p in first["events"] if p["scope"] == scope]
+    assert page["coverage"] == "bounded"  # 4 of 9 events read
+    assert first["status"] == "PARTIAL"
+    assert any(reason.startswith(f"EVENTS_BOUNDED: {scope}") for reason in first["reasons"])
+
+    second = _snap(state, campaigns=["c1"], since=first)
+    assert second["changed_since"] == []
+    (page,) = [p for p in second["events"] if p["scope"] == scope]
+    assert page["basis"] == "SINCE_CURSOR"
+    assert page["events"] == []  # events 5-8 predate the first snapshot's cited revisions
+    assert page["events_at_or_before_cited_revision"] == 4
+
+    _transition_lane(state, "c1", "L1", "moved")
+    third = _snap(state, campaigns=["c1"], since=second)
+    (change,) = third["changed_since"]
+    (page,) = [p for p in third["events"] if p["scope"] == scope]
+    assert [event["state_ref"] for event in page["events"]] == [change["state_ref_now"]]
+    assert page["events_at_or_before_cited_revision"] == 1  # the ninth, still history
 
 
 # --------------------------------------------------------------------------- persistable

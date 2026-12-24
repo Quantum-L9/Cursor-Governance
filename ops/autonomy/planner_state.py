@@ -12,15 +12,17 @@ before it reaches the port. ``state.ack`` is refused too: the Planner keeps its 
 never moves the checkpoint other sessions under this principal share.
 
 **Built on the existing reader.** The backend is opened by
-``cto_state_backend.resolve_backend``; aggregates are read with ``CtoStateStore.read`` and
-``read_ledger``; scopes come from ``campaign_scope`` / ``lane_object`` / ``repo_scope``; a
-revision is cited as the ``ops/memory/state_ref.py`` locator and a previously cited one is
-checked with ``state_ref.resolve``. ``restore_ledger`` is not called: it drops the ``state_ref``
-a citation needs and reports a missing aggregate as unavailable.
+``cto_state_backend.resolve_backend`` and scopes come from its ``campaign_scope`` /
+``lane_object`` / ``repo_scope``; a revision is cited as the ``ops/memory/state_ref.py``
+locator and a previously cited one is checked with ``state_ref.resolve``. Aggregates are read
+by ``state.get`` on the guarded port itself, not through ``CtoStateStore.read`` /
+``read_ledger`` / ``restore_ledger``: those fold State's answer into one exception message,
+and an outcome is classified here from typed answers only, never from message text.
 
-**Outcomes stay apart.** ``NOT_FOUND`` (State answered: no such object), ``FORBIDDEN`` (Gate's
-``action_not_permitted`` or State's ``SCOPE_FORBIDDEN``), ``STATE_UNAVAILABLE`` (the switch is
-off, the client is not installed, the Gate identity is unbound, or transport failed) and
+**Outcomes stay apart.** ``NOT_FOUND`` (State answered ``OBJECT_NOT_FOUND``), ``FORBIDDEN``
+(Gate refused the caller's authority, HTTP 401 or 403 with or without a code, or State
+answered ``SCOPE_FORBIDDEN``), ``STATE_UNAVAILABLE`` (the switch is off, the client is not
+installed, the Gate identity is unbound, or the connection, a timeout or a 5xx failed) and
 ``EMPTY_STORE_POSSIBLE`` (every named root is not found; State may have been redeployed with an
 empty database) are four different answers. A not-found is never "no active campaigns".
 
@@ -37,9 +39,11 @@ complements State and never mirrors it), under the tag ``strategic-state-observa
 
 **Changed since.** ``--since FILE`` takes a previous snapshot (or its ``persistable``). Scopes
 whose revision or digest moved are listed, and each scope's journal is read from the saved
-cursor with ``state.events`` (no ack). ``resync_required`` and ``CURSOR_INVALID`` are named and
-answered by the aggregate re-read the snapshot already made. Without ``--since`` the answer is
-``BASELINE``: no diff is invented.
+cursor with ``state.events`` (no ack). An event is listed only for an object this snapshot
+cites and only past the revision the previous snapshot cited, so the events and
+``changed_since`` always agree, wherever the saved cursor stood. ``resync_required`` and
+``CURSOR_INVALID`` are named and answered by the aggregate re-read the snapshot already made.
+Without ``--since`` the answer is ``BASELINE``: no diff is invented.
 
 Nothing that publishes depends on this module. With the switch off, the client missing or
 State unreachable it returns ``STATE_UNAVAILABLE`` and touches nothing else.
@@ -84,10 +88,12 @@ FORBIDDEN = "FORBIDDEN"
 STATE_UNAVAILABLE = "STATE_UNAVAILABLE"
 EMPTY_STORE_POSSIBLE = "EMPTY_STORE_POSSIBLE"
 
-#: Gate's refusal of an action for this key (constellation_node_sdk GateAuthorizationError.code).
-GATE_FORBIDDEN_CODE = "action_not_permitted"
-#: State's refusal of a scope (l9-state ERRORS_AND_REASON_CODES.yaml).
+#: State's problem codes for a missing object and a refused scope
+#: (l9-state ERRORS_AND_REASON_CODES.yaml).
+STATE_NOT_FOUND_CODE = "OBJECT_NOT_FOUND"
 STATE_FORBIDDEN_CODE = "SCOPE_FORBIDDEN"
+#: HTTP statuses that mean Gate refused the caller's authority (gate_http_error).
+GATE_AUTHORITY_STATUSES = frozenset({401, 403})
 #: A saved cursor State no longer accepts (its HMAC secret changed, or it names another
 #: scope or consumer). The scope is read again without it.
 CURSOR_REJECTED = frozenset({"CURSOR_INVALID", "CURSOR_SCOPE_MISMATCH", "CURSOR_CONSUMER_MISMATCH"})
@@ -112,6 +118,7 @@ EVENT_PAGE_LIMIT = 200
 MAX_LIST = 50
 MAX_TEXT = 300
 _CODE = re.compile(r"^[A-Z][A-Z0-9_]+$")
+_GATE_CODE = re.compile(r"^[A-Za-z0-9_.-]{1,64}$")
 
 DISCOVERY_REASON = (
     "state.list is not admitted for this consumer and the consumer contract defines no root "
@@ -159,27 +166,56 @@ class Read:
     detail: str = ""
 
 
-def classify_failure(exc: BaseException) -> tuple[str, str]:
-    """``(outcome, detail)`` of a failed read. A refusal of authority is never "unavailable".
+def _gate_error_types() -> tuple[type[BaseException], type[BaseException]] | None:
+    """``(GateAuthorizationError, GateHTTPError)`` of the SDK, or None when it is not installed."""
+    try:
+        from constellation_node_sdk.gate.errors import (  # noqa: PLC0415
+            GateAuthorizationError,
+            GateHTTPError,
+        )
+    except ImportError:
+        return None
+    return GateAuthorizationError, GateHTTPError
 
-    ``CtoStateStore.read`` reports both a transport failure and a State problem code as
-    ``StateUnavailable``. The cause chain separates Gate's refusal; the problem code State
-    answered is the tail of the store's own message. The detail carries a class name or a
-    reason code only, never the exception text (which may name a host).
+
+def classify_failure(exc: BaseException) -> tuple[str, str]:
+    """``(outcome, detail)`` of a call that raised. A refusal of authority is never "unavailable".
+
+    Decided by the SDK's exception type and its structured ``status_code`` / ``code``, never
+    by message text. Gate refusing the caller (``GateAuthorizationError``, or any Gate HTTP
+    error with status 401 or 403) is ``FORBIDDEN`` with the status and Gate's code. Anything
+    else (connection, timeout, 5xx, an undecodable response) is ``STATE_UNAVAILABLE``. The
+    detail is a class name, a status or a code: never the exception text, which may name a
+    host.
     """
     chain: list[BaseException] = []
     current: BaseException | None = exc
     while current is not None and current not in chain:
         chain.append(current)
         current = current.__cause__
-    for error in chain:
-        if getattr(error, "code", None) == GATE_FORBIDDEN_CODE:
-            return FORBIDDEN, f"gate:{GATE_FORBIDDEN_CODE}"
-    code = str(exc).rpartition(": ")[2]
+    types = _gate_error_types()
+    if types is not None:
+        authorization, http = types
+        for error in chain:
+            if not isinstance(error, http):
+                continue
+            status = getattr(error, "status_code", None)
+            if isinstance(error, authorization) or status in GATE_AUTHORITY_STATUSES:
+                code = getattr(error, "code", None)
+                named = code if isinstance(code, str) and _GATE_CODE.match(code) else "no_code"
+                return FORBIDDEN, f"gate:{status}:{named}"
+            return STATE_UNAVAILABLE, f"gate:{status}"
+    return STATE_UNAVAILABLE, type(chain[-1]).__name__
+
+
+def classify_problem(result: Mapping[str, Any]) -> tuple[str, str]:
+    """``(outcome, detail)`` of a StateProblem State answered, by its ``code`` field."""
+    code = str(result.get("code") or "")
+    if code == STATE_NOT_FOUND_CODE:
+        return NOT_FOUND, ""
     if code == STATE_FORBIDDEN_CODE:
-        return FORBIDDEN, f"state:{STATE_FORBIDDEN_CODE}"
-    root = type(chain[-1]).__name__
-    return STATE_UNAVAILABLE, f"{root}:{code}" if _CODE.match(code) else root
+        return FORBIDDEN, f"state:{code}"
+    return STATE_UNAVAILABLE, f"state:{code}" if _CODE.match(code) else "state:problem"
 
 
 def _text(value: Any, limit: int = MAX_TEXT) -> str:
@@ -361,36 +397,39 @@ def record_kind(scope: str, object_id: str) -> str:
 class _Walk:
     """One bounded discovery walk over a read-only store."""
 
-    def __init__(self, store: backend.CtoStateStore, max_scopes: int) -> None:
-        self.store = store
+    def __init__(self, port: backend.StatePort, max_scopes: int) -> None:
+        self.port = port
         self.max_scopes = max_scopes
         self.reads: dict[tuple[str, str], Read] = {}
         self.entries: dict[tuple[str, str], dict[str, Any]] = {}
         self.reasons: list[str] = []
         self.bound_reached = False
 
-    def get(self, scope: str, object_id: str, *, ledger_of: str | None = None) -> Read:
+    def get(self, scope: str, object_id: str) -> Read:
         key = (scope, object_id)
         if key in self.reads:
             return self.reads[key]
         if len(self.reads) >= self.max_scopes:
             self.bound_reached = True
             return Read(scope, object_id, STATE_UNAVAILABLE, detail="NOT_READ:bound")
+        request = {
+            "contract_version": backend.CONTRACT_VERSION,
+            "object_id": object_id,
+            "scope_ref": scope,
+        }
         try:
-            found = (
-                backend.read_ledger(self.store, ledger_of)
-                if ledger_of is not None
-                else self.store.read(scope, object_id)
-            )
-        except backend.StateUnavailable as exc:
+            found = self.port.call("state.get", request)
+        except StateWriteRefused:
+            raise
+        except Exception as exc:  # noqa: BLE001 - any failure of the call means State was not read
             outcome, detail = classify_failure(exc)
             read = Read(scope, object_id, outcome, detail=detail)
         else:
-            read = (
-                Read(scope, object_id, NOT_FOUND)
-                if found is None
-                else Read(scope, object_id, FOUND, result=found)
-            )
+            if found.get("status") == "failed":
+                outcome, detail = classify_problem(found)
+                read = Read(scope, object_id, outcome, detail=detail)
+            else:
+                read = Read(scope, object_id, FOUND, result=found)
         self.reads[key] = read
         if read.outcome == FOUND and read.result is not None:
             self.entries[key] = self._entry(read.result)
@@ -426,7 +465,7 @@ class _Walk:
     def campaign(self, name: str, pending: _Pending) -> None:
         scope = backend.campaign_scope(name)
         read = self.get(scope, CAMPAIGN_OBJECT)
-        self.get(scope, backend.LEDGER_OBJECT, ledger_of=name)
+        self.get(scope, backend.LEDGER_OBJECT)
         if read.outcome != FOUND or read.result is None:
             return
         payload = read.result.get("payload")
@@ -525,8 +564,9 @@ def read_events(
                 out["events"] = []
                 current = None
                 continue
-            out["outcome"] = FORBIDDEN if code == STATE_FORBIDDEN_CODE else STATE_UNAVAILABLE
-            out["detail"] = f"state:{code}" if _CODE.match(code) else "state:problem"
+            out["outcome"], out["detail"] = classify_problem(page)
+            if out["outcome"] == NOT_FOUND:
+                out["outcome"], out["detail"] = STATE_UNAVAILABLE, f"state:{code}"
             return out
         out["coverage"] = page.get("coverage")
         out["high_water_seq"] = page.get("high_water_seq")
@@ -563,6 +603,7 @@ def _event(event: Mapping[str, Any]) -> dict[str, Any]:
         "event_kind": event.get("event_kind"),
         "state_ref": locator,
         "object": ref.get("object_id") if isinstance(ref, dict) else None,
+        "revision": ref.get("revision") if isinstance(ref, dict) else None,
         "prior_revision": event.get("prior_revision"),
         "transition_label": event.get("transition_label"),
         "committed_at": event.get("committed_at"),
@@ -697,8 +738,7 @@ def snapshot(
     if choice.store is None:
         return _unavailable([f"{STATE_UNAVAILABLE}: {choice.line}"], choice.line)
     port = ReadOnlyStatePort(choice.store.port)
-    store = backend.CtoStateStore(port)
-    walk = _Walk(store, max_scopes)
+    walk = _Walk(port, max_scopes)
 
     pending = _Pending()
     for name in campaigns:
@@ -778,7 +818,15 @@ def snapshot(
         )
 
     events: list[dict[str, Any]] = []
-    consumer = store.principal
+    consumer = port.principal
+    cited = (
+        {
+            (row["revision"].scope_ref, row["revision"].object_id): row["revision"].revision
+            for row in previous["scopes"]
+        }
+        if previous
+        else {}
+    )
     event_scopes = sorted({key[0] for key in walk.entries})
     if event_scopes and consumer is None:
         partial = True
@@ -792,7 +840,24 @@ def snapshot(
                 # scope's whole history as "changes" would invent a diff.
                 page["event_count"] = len(page.pop("events"))
             else:
-                page["events"], page["events_truncated"] = _bounded(page["events"])
+                # Only what moved past the revision the last snapshot cited is a change. An
+                # event at or before it is history the caller already holds, whatever the
+                # saved cursor's position was (a bounded earlier read leaves it short of the
+                # head); an event of an object this snapshot does not cite has no "now".
+                kept: list[dict[str, Any]] = []
+                earlier = uncited = 0
+                for event in page["events"]:
+                    key = (scope, str(event.get("object")))
+                    revision = event.get("revision")
+                    if key not in walk.entries:
+                        uncited += 1
+                    elif key in cited and not (isinstance(revision, int) and revision > cited[key]):
+                        earlier += 1
+                    else:
+                        kept.append(event)
+                page["events"], page["events_truncated"] = _bounded(kept)
+                page["events_at_or_before_cited_revision"] = earlier
+                page["events_of_uncited_objects"] = uncited
             if page["outcome"] != FOUND:
                 partial = True
                 reasons.append(f"EVENTS_{page['outcome']}: {scope} ({page.get('detail', '')})")
