@@ -65,6 +65,7 @@ Prose never recomputes what these helpers compute. Each one is read-only advice 
 | Path edit-axis + reviewer class + plan/gate schema | `scripts/protocol.py` | judging HUMAN / FALSE_POSITIVE / disposition from a path |
 | Plan gate (every ingested id has a disposition) | `scripts/validate_plan.py` | editing mid-census |
 | Gate A–F latch | `scripts/gate_receipt.py` | checklist-only progress |
+| Answer to a handoff from `l9-issue-remediation` (its PRs, workflow defects) | `scripts/accept_issue_handoff.py` | starting on a stale head or an unanswered handoff |
 | Above-paygrade issue body / create | `scripts/issue_handoff.py` | asking the human to unblock |
 | Audit state per PR, from its comments first and an audit file second; the merge hold; one PR bound as its audit lands | `scripts/require_audit.py` + `pr_fleet.py apply-bind [--pr N]` | merge a held PR; hold a PR for being `unaudited`; hold the fleet for one PR; a fleet re-plan to start one PR |
 | Is this PR still open at my head (one REST read) | `scripts/pr_live.py check` | test or publish onto a merged, closed, or moved PR |

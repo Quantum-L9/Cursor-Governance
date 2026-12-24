@@ -18,8 +18,15 @@ import json
 import re
 import shutil
 import subprocess
+import sys
 from datetime import UTC, datetime
 from pathlib import Path
+
+_HERE = Path(__file__).resolve().parent
+if str(_HERE) not in sys.path:
+    sys.path.insert(0, str(_HERE))
+
+from pack_io import output_path, write_json  # noqa: E402
 
 _GH_OWNER_RE = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})")
 PAGE_GUARD = 50
@@ -36,14 +43,6 @@ def _validated_owner(value: str) -> str:
     if not _GH_OWNER_RE.fullmatch(value):
         raise SystemExit(f"BLOCKED: not a valid GitHub owner: {value!r}")
     return value
-
-
-def _validated_output(value: str) -> Path:
-    base = Path.cwd().resolve()
-    resolved = (base / value).resolve()
-    if resolved != base and base not in resolved.parents:
-        raise SystemExit("BLOCKED: --output must stay within the working directory")
-    return resolved
 
 
 def _gh_json(args: list[str]) -> object:
@@ -196,13 +195,12 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--org", default="Quantum-L9")
     parser.add_argument("--limit", type=int, default=100)
-    parser.add_argument("--output", default="fleet.json")
+    parser.add_argument("--output", default="", help="default: fleet.json in the run")
     args = parser.parse_args()
     if args.limit < 1 or args.limit > 1000:
         raise SystemExit("BLOCKED: --limit must be 1..1000")
     payload = discover_fleet(_validated_owner(args.org), args.limit)
-    path = _validated_output(args.output)
-    path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+    path = write_json(output_path(args.output, "fleet.json"), payload)
     ok = payload["complete"]
     print(
         json.dumps(

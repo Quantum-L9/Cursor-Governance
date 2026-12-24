@@ -433,7 +433,10 @@ def test_changed_breadcrumb_is_not_treated_as_duplicate() -> None:
 def test_comment_listing_pages_until_short() -> None:
     import inspect
 
-    source = inspect.getsource(post_issue_comment._list_comment_bodies)
+    import pack_io
+
+    assert "gh_pages" in inspect.getsource(post_issue_comment._list_comment_bodies)
+    source = inspect.getsource(pack_io.gh_pages)
     assert "page" in source
     assert "per_page" in source
 
@@ -467,11 +470,16 @@ def test_refresh_changed_keeps_stable_id() -> None:
     assert refreshed[0]["id"] == previous[0]["id"]
 
 
-def test_close_requires_closed_state_after_reread() -> None:
+def test_close_requires_closed_state_after_reread(monkeypatch: pytest.MonkeyPatch) -> None:
     import inspect
 
+    monkeypatch.setattr(close_resolved_issue, "_reread_issue", lambda *_: {"state": "open"})
+    monkeypatch.setattr(close_resolved_issue, "_gh_close", lambda *_: None)
+    monkeypatch.setattr(post_issue_comment, "post_once", lambda *_: {"duplicate": False})
+    with pytest.raises(SystemExit, match="issue remained open after close"):
+        close_resolved_issue.close_with_evidence("acme", "app", 1, "body")
     source = inspect.getsource(close_resolved_issue.main)
-    assert "issue remained open after close" in source
+    assert "close_with_evidence" in source
     assert "observe_merged_pr" in source
     assert "observe_default_branch_commit" in source
 
@@ -790,18 +798,13 @@ def test_caller_prose_is_not_commit_evidence(monkeypatch: pytest.MonkeyPatch) ->
 
 def test_merged_pr_title_and_body_are_observed_evidence(monkeypatch: pytest.MonkeyPatch) -> None:
     def fake_gh(args: list[str]) -> object:
+        if "/commits" in args[1]:
+            return [{"commit": {"message": "Repair bug"}}]
         return {
-            "state": "MERGED",
-            "mergedAt": "2026-12-12T00:00:00Z",
+            "state": "closed",
+            "merged_at": "2026-12-12T00:00:00Z",
             "title": "Repair hydration (#1)",
             "body": "Names Quantum-L9/a#1 after the defect is gone.",
-            "commits": [
-                {
-                    "messageHeadline": "Repair bug",
-                    "messageBody": "",
-                    "message": "Repair bug",
-                }
-            ],
         }
 
     monkeypatch.setattr(close_resolved_issue, "_gh_json", fake_gh)
@@ -812,6 +815,7 @@ def test_merged_pr_title_and_body_are_observed_evidence(monkeypatch: pytest.Monk
     assert result["merged"] is True
     assert result["names"] is True
     assert "Repair hydration (#1)" in result["text"]
+    assert "Repair bug" in result["text"]
 
     def failing_gh(args: list[str]) -> object:
         raise SystemExit("BLOCKED: gh lookup failed")
@@ -1213,7 +1217,7 @@ def test_closed_linked_issue_stays_out_of_mutation_queue() -> None:
     assert "Quantum-L9/a#1" in queued
 
 
-def test_linked_fetch_error_is_partial() -> None:
+def test_linked_fetch_error_marks_the_linkage_unreadable() -> None:
     findings = issue_ingest.ingest_rows(
         "Quantum-L9/a",
         [{"number": 1, "labels": [], "title": "pin", "body": "see Quantum-L9/b#2"}],
@@ -1229,6 +1233,7 @@ def test_linked_fetch_error_is_partial() -> None:
     )
     assert errors
     assert any("Quantum-L9/b#2" in item for item in errors)
+    assert findings[0]["linkage"] == "UNREADABLE"
 
 
 def test_cross_repo_owner_is_owning_source_not_alphabetical() -> None:
@@ -2151,7 +2156,11 @@ def test_meta_injector_qualification_is_read_only(tmp_path: Path) -> None:
     assert split_cluster["next_action"] == "patch"
     # Read-only: the committed golden is compared, never rewritten by the test.
     golden = json.loads((FIXTURES / "qualification.json").read_text(encoding="utf-8"))
-    assert payload == golden
+    assert {key: payload[key] for key in golden} == golden
+    # Pack 1.9.0 adds one row per counted finding and the handoff work orders.
+    assert set(payload) - set(golden) == {"findings", "pr_handoff_items"}
+    assert [row["finding"] for row in payload["findings"]] == findings
+    assert payload["pr_handoff_items"] == []
 
 
 def test_meta_injector_converge_without_patch_is_incomplete() -> None:

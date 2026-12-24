@@ -10,8 +10,6 @@ from __future__ import annotations
 import argparse
 import json
 import re
-import shutil
-import subprocess
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
@@ -20,7 +18,8 @@ _HERE = Path(__file__).resolve().parent
 if str(_HERE) not in sys.path:
     sys.path.insert(0, str(_HERE))
 
-from ownership import classify_ownership, mark_standing  # noqa: E402
+from ownership import bot_managed_item, classify_ownership, mark_standing  # noqa: E402
+from pack_io import gh_api, output_path, write_json  # noqa: E402
 from secret_redact import redact_secrets  # noqa: E402
 
 REF_RE = re.compile(
@@ -61,31 +60,13 @@ def _validated_repo(value: str) -> str:
     return value
 
 
-def _validated_output(value: str) -> Path:
-    base = Path.cwd().resolve()
-    resolved = (base / value).resolve()
-    if resolved != base and base not in resolved.parents:
-        raise SystemExit("BLOCKED: --output must stay within the working directory")
-    return resolved
-
-
 def _redact(text: str) -> str:
     return redact_secrets(text or "")
 
 
 def _gh_json(args: list[str]) -> object:
-    if not shutil.which("gh"):
-        raise SystemExit("BLOCKED: gh CLI not found on PATH")
-    try:
-        raw = subprocess.check_output(["gh", *args], text=True, timeout=180)
-    except subprocess.CalledProcessError as exc:
-        raise SystemExit(f"BLOCKED: gh {' '.join(args[:4])} failed: {exc}") from exc
-    except (OSError, subprocess.TimeoutExpired) as exc:
-        raise SystemExit(f"BLOCKED: gh error: {exc}") from exc
-    try:
-        return json.loads(raw)
-    except json.JSONDecodeError as exc:
-        raise SystemExit(f"BLOCKED: gh returned non-JSON: {exc}") from exc
+    """One REST read; ``args`` is ``["api", path]``."""
+    return gh_api(args[1])
 
 
 def _extract_unresolved_refs(body: str) -> list[str]:
@@ -235,6 +216,10 @@ def _normalize(full_name: str, issue: dict, comments: list[dict] | None = None) 
         normalized["ownership"] = str(issue.get("ownership")).upper()
     else:
         normalized["ownership"] = classify_ownership(normalized)
+    normalized["author"] = str((issue.get("user") or {}).get("login") or "")
+    item = bot_managed_item(str(issue.get("body") or ""), normalized["author"], full_name)
+    if item:
+        normalized["bot_managed"] = item
     if issue.get("disproof_evidence"):
         normalized["disproof_evidence"] = issue.get("disproof_evidence")
     return mark_standing(normalized)
@@ -342,16 +327,28 @@ def fetch_linked_issues(
     fetch_issue=None,
     fetch_comments=None,
 ) -> tuple[list[dict], list[str]]:
-    """Fetch one hop of linked Quantum-L9 issues before clustering."""
+    """Fetch one hop of linked Quantum-L9 issues before clustering.
+
+    A tracker or a bot-managed issue quotes other work, so its links are not followed.
+    A link that cannot be read marks the issue that names it ``UNREADABLE``; the
+    inventory of the bound target is still complete.
+    """
     fetch_issue = fetch_issue or _fetch_issue_row
     fetch_comments = fetch_comments or (
         lambda repo, number: _fetch_comments(repo, number, per_page)
     )
     present = {str(row.get("id") or "").lower() for row in findings}
     seen_prs: set[str] = set()
-    errors: list[str] = []
+    unreadable: list[str] = []
     extras: list[dict] = []
-    seeds = list(findings)
+    seeds = [row for row in findings if not (row.get("standing") or row.get("bot_managed"))]
+
+    def _unreadable(row: dict, issue_id: str, reason: object) -> None:
+        detail = " ".join(str(reason).split())[:300]
+        row["linkage"] = "UNREADABLE"
+        row.setdefault("unreadable_links", {})[issue_id] = detail
+        unreadable.append(f"UNREADABLE: {issue_id} linked from {row.get('id')}: {detail}")
+
     for row in seeds:
         linked_prs: list[str] = list(row.get("linked_pull_requests") or [])
         for linked in row.get("linked_issues") or []:
@@ -370,10 +367,10 @@ def fetch_linked_issues(
             try:
                 payload = fetch_issue(repo, number)
             except (SystemExit, OSError, ValueError) as exc:
-                errors.append(f"BLOCKED: linked issue fetch failed for {issue_id}: {exc}")
+                _unreadable(row, issue_id, exc)
                 continue
             if not isinstance(payload, dict):
-                errors.append(f"BLOCKED: linked issue fetch failed for {issue_id}")
+                _unreadable(row, issue_id, "no issue in the answer")
                 continue
             if payload.get("pull_request"):
                 if issue_id not in linked_prs:
@@ -385,7 +382,7 @@ def fetch_linked_issues(
                 fetched_comments = fetch_comments(repo, number)
             except (SystemExit, OSError, ValueError) as exc:
                 fetched_comments = []
-                errors.append(f"BLOCKED: linked comments fetch failed for {issue_id}: {exc}")
+                _unreadable(row, issue_id, f"comments: {exc}")
             comments_complete = True
             comment_error = None
             if isinstance(fetched_comments, tuple):
@@ -397,9 +394,9 @@ def fetch_linked_issues(
             else:
                 comments = fetched_comments
             if comment_error:
-                errors.append(str(comment_error))
-            if not comments_complete:
-                errors.append(f"BLOCKED: linked comments incomplete for {issue_id}")
+                _unreadable(row, issue_id, f"comments: {comment_error}")
+            elif not comments_complete:
+                _unreadable(row, issue_id, "comments incomplete")
             normalized = _normalize(repo, payload, comments if isinstance(comments, list) else [])
             state = str(normalized.get("state") or payload.get("state") or "OPEN").upper()
             normalized["state"] = state
@@ -411,7 +408,7 @@ def fetch_linked_issues(
         if linked_prs:
             row["linked_pull_requests"] = linked_prs
     findings.extend(extras)
-    return findings, errors
+    return findings, unreadable
 
 
 def ingest_rows(
@@ -449,7 +446,7 @@ def main() -> int:
     parser.add_argument("--fleet", help="fleet.json from fleet_discover.py")
     parser.add_argument("--repo", help="single owner/name")
     parser.add_argument("--limit-per-repo", type=int, default=PAGE_SIZE_DEFAULT)
-    parser.add_argument("--output", default="issues.json")
+    parser.add_argument("--output", default="", help="default: issues.json in the run")
     parser.add_argument(
         "--fetch-linked",
         action="store_true",
@@ -490,11 +487,9 @@ def main() -> int:
             complete = False
             continue
 
+    unreadable: list[str] = []
     if args.fetch_linked:
-        findings, linked_errors = fetch_linked_issues(findings, per_page=args.limit_per_repo)
-        if linked_errors:
-            errors.extend(linked_errors)
-            complete = False
+        findings, unreadable = fetch_linked_issues(findings, per_page=args.limit_per_repo)
 
     sev_rank = {"critical": 0, "high": 1, "medium": 2, "low": 3}
     findings.sort(
@@ -512,10 +507,10 @@ def main() -> int:
         "errors": errors,
         "complete": complete and not errors,
         "partial": partial,
+        "unreadable_links": unreadable,
         "issues": findings,
     }
-    path = _validated_output(args.output)
-    path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+    path = write_json(output_path(args.output, "issues.json"), payload)
     ok = (not errors) and complete and not partial
     print(
         json.dumps(
@@ -525,6 +520,7 @@ def main() -> int:
                 "error_count": len(errors),
                 "complete": payload["complete"],
                 "partial": payload["partial"],
+                "unreadable_links": len(unreadable),
                 "output": str(path),
             }
         )

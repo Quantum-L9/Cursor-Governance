@@ -6,8 +6,8 @@ role: unblock_breadcrumb
 tags: [issues, pickup, memory, session-reference, comment, close]
 owner: igor_beylin
 status: active
-version: 1.3.0
-updated: 2026-12-12
+version: 1.4.0
+updated: 2026-12-24
 /L9_META -->
 
 # Unblock Breadcrumb Contract
@@ -32,7 +32,9 @@ Shape:
 PICKUP|date=YYYY-MM-DD|task={what was unblocked}|files={paths}|next={resume action}|blocker={remaining or none}|gmps={ids or none}|outcome={fixed|partial|blocked}
 ```
 
-If the write fails, report the failure. Still post issue comments. A failed
+Make one attempt. If it fails, pass the error to `converge_run.py
+--memory-error`; the receipt then reads `memory: UNKNOWN {error}`. No retry loop
+and no other route. Still post issue comments. A failed
 memory write does not rewrite a verified resolution as unresolved. The
 runner emits the pickup body and the owning repository. The memory write
 uses that owning repository namespace when the write is authorized.
@@ -71,10 +73,10 @@ If verify said already-fixed / duplicate / superseded / disproved, close in
 the **same turn** only when evidence names that issue and the owning revision
 contains the fix. Do not close because a fix is only on an open PR.
 
-Use `scripts/close_resolved_issue.py` (comment + `gh issue close --reason completed`,
-then re-read issue state). If the helper cannot post (missing User-Agent /
-token), close with `gh issue comment` then `gh issue close --reason completed`
-in the same turn, still with evidence in the comment.
+Use `scripts/close_resolved_issue.py` (comment, close as completed,
+then re-read issue state). It uses `gh api`, so it needs no token of its own. An
+issue a merge already closed still gets the evidence comment. For a merged pull
+request of this run use `scripts/post_merge.py`, which builds the confirmation.
 
 - Converge: close an already-fixed issue when a merged PR or default-branch
   commit names the issue and current-code confirmation bound to the current
