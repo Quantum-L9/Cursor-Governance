@@ -129,9 +129,8 @@ def read_lock(path: Path | None = None, generation: str = CURRENT_GENERATION) ->
 def source_set(manifest: dict, manifest_schema: str = MANIFEST_SCHEMA) -> dict[str, dict]:
     need(manifest.get("schema") == manifest_schema, "BINDING_REQUEST_SCHEMA_MISMATCH")
     projections = manifest.get("projections")
-    need(
-        isinstance(projections, list) and len(projections) == 5, "FIVE_SOURCE_PROJECTIONS_REQUIRED"
-    )
+    if not (isinstance(projections, list) and len(projections) == 5):
+        raise BindingBlocked("FIVE_SOURCE_PROJECTIONS_REQUIRED")
     out: dict[str, dict] = {}
     for item in projections:
         need(isinstance(item, dict), "PROJECTION_ENTRY_INVALID")
@@ -312,10 +311,8 @@ def verify_binding(
         )
         expected = {f"{profile_ref}#{c['source_ref']}": c["projection_digest"] for c in artifacts}
         comp_items = composed.get("components")
-        need(
-            isinstance(comp_items, list) and len(comp_items) == 5,
-            "COMPOSITION_EXACT_FIVE_COMPONENTS_REQUIRED",
-        )
+        if not (isinstance(comp_items, list) and len(comp_items) == 5):
+            raise BindingBlocked("COMPOSITION_EXACT_FIVE_COMPONENTS_REQUIRED")
         observed = {
             c.get("projection_ref"): c.get("projection_digest")
             for c in comp_items
