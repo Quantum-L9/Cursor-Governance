@@ -395,6 +395,21 @@ def test_live_path_dispatches_through_l9_release_dispatch_once(monkeypatch, caps
     assert f"result=dispatched run={RUN}\n" in capsys.readouterr().err
 
 
+def test_a_repository_released_by_its_own_receipt_is_never_dispatched(monkeypatch) -> None:
+    """Core's runner would tag Memory without the receipt that admits the version."""
+    monkeypatch.delenv("L9_STACK_PROBE_FILE", raising=False)
+    called: list[tuple] = []
+    record = mrd.after_merge(
+        "Quantum-L9/l9-graphiti-memory",
+        "415",
+        MERGE_COMMIT,
+        planner=lambda *a: called.append(a) or (0, BUMP, ""),
+        dispatcher=lambda *a: called.append(a) or {"html_url": RUN},
+    )
+    assert (record["status"], called) == ("skipped", [])
+    assert "its merged release receipt" in record["reason"]
+
+
 def test_live_path_leaves_a_version_that_was_waiting_alone(monkeypatch) -> None:
     record, calls = _live(monkeypatch, {**BUMP, "commit": BASE})
     assert calls == []
