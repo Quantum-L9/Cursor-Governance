@@ -1045,8 +1045,14 @@ def session_events(transcript: Path) -> list[dict[str, Any]]:
 
 
 def _home() -> Path | None:
-    """The home whose ``.claude/projects`` holds the host transcript; None is the account's."""
-    return None
+    """The home whose ``.claude/projects`` holds the host transcript: the account's own.
+
+    From the password database, like every merge-authority store (``account_home``): ``$HOME``
+    belongs to whoever started this process, and must not choose which transcript is read.
+    """
+    import account_home  # noqa: PLC0415 - sibling, loaded when used
+
+    return account_home.account_home()
 
 
 def host_events(host: Host) -> tuple[list[dict[str, Any]], str]:
@@ -2485,7 +2491,7 @@ def admit(
 def _read_json(path: Path, label: str) -> tuple[Any, list[str]]:
     try:
         return json.loads(path.read_text(encoding="utf-8")), []
-    except (OSError, ValueError) as exc:
+    except (OSError, ValueError, RecursionError) as exc:
         return None, [f"{label}: unreadable ({exc.__class__.__name__})"]
 
 
@@ -2502,29 +2508,70 @@ def _account_local_instruction(subject: dict[str, str], session_id: str) -> dict
     return operator_instruction(subject, session_id)
 
 
-def _retrieve_main(args: argparse.Namespace, schema: Any, candidate: Any) -> int:
-    key = _retrieval_key(args.mode_contract)
-    bundle, errors = _read_json(args.bundle, "bundle")
+def _retrieve_document(
+    bundle_path: Path,
+    mode_contract: Path | None,
+    plan_ref: str | None,
+    schema: Any,
+    candidate: Any,
+) -> dict[str, Any]:
+    key = _retrieval_key(mode_contract)
+    bundle, errors = _read_json(bundle_path, "bundle")
     if isinstance(key, Exception):
-        document = _retrieval("RETRIEVAL_FAILED", [str(key)])
-    elif errors:
-        document = _retrieval(
-            "RETRIEVAL_FAILED", [f"BUNDLE_MALFORMED: {error}" for error in errors]
-        )
-    else:
-        events, note = host_events(host_binding())
+        return _retrieval("RETRIEVAL_FAILED", [str(key)])
+    if errors:
+        return _retrieval("RETRIEVAL_FAILED", [f"BUNDLE_MALFORMED: {error}" for error in errors])
+    events, note = host_events(host_binding())
+    authority = load_payload(AUTHORITY_MODEL)
+    try:
         document = retrieve_verify(
             bundle,
             key=key,
             graph_schema=schema,
             candidate_schema=candidate,
-            authority_model=load_payload(AUTHORITY_MODEL),
-            plan_ref=args.plan_ref,
+            authority_model=authority,
+            plan_ref=plan_ref,
             admission_events=events,
             local_instruction=_account_local_instruction,
         )
-        document["notes"] = [*document["notes"], note]
-    print(json.dumps(document, indent=2, sort_keys=True, ensure_ascii=False))
+    except (RecursionError, TypeError, ValueError) as exc:
+        # A record field of a type the reader cannot walk, or text with no UTF-8 form. An
+        # unreadable record proves nothing: a failed read, never absence and never a Plan.
+        return _retrieval("RETRIEVAL_FAILED", [f"BUNDLE_MALFORMED: {exc.__class__.__name__}"])
+    document["notes"] = [*document["notes"], note]
+    return document
+
+
+def retrieve_verify_file(
+    bundle_path: Path,
+    *,
+    mode_contract: Path | None = None,
+    plan_ref: str | None = None,
+) -> dict[str, Any]:
+    """The retrieval document for the Memory read bundle at *bundle_path*, verified here.
+
+    The one entry for a tool that needs the current Plan revision in-process. It is the
+    ``retrieve-verify`` command without the printing: the retrieval key comes from the mode
+    contract, the rules from the bound projection, and operator events only from this host's
+    own transcript (:func:`host_events`). No argument supplies an event, an instruction or
+    an admission, so a caller-written document cannot verify. Only ``VERIFIED`` means there
+    is a current revision; every other status is its own answer (``RETRIEVAL_EXIT``).
+
+    Raises :class:`ProjectionUnreadable` when the bound projection cannot be read.
+    """
+    return _retrieve_document(
+        bundle_path,
+        mode_contract,
+        plan_ref,
+        load_schema(GRAPH_SCHEMA),
+        load_schema(CANDIDATE_SCHEMA),
+    )
+
+
+def _retrieve_main(args: argparse.Namespace, schema: Any, candidate: Any) -> int:
+    document = _retrieve_document(args.bundle, args.mode_contract, args.plan_ref, schema, candidate)
+    # Escaped: a record may carry text with no UTF-8 form, and the verdict must still print.
+    print(json.dumps(document, indent=2, sort_keys=True))
     return RETRIEVAL_EXIT[document["status"]]
 
 

@@ -1565,6 +1565,76 @@ def test_cli_reports_an_unreadable_input_as_a_failed_retrieval(
     assert _out(capsys)["status"] == "RETRIEVAL_FAILED"
 
 
+def test_the_in_process_entry_returns_what_the_command_prints(
+    cli: Any, capsys: pytest.CaptureFixture[str]
+) -> None:
+    r1, r2, records, e1, e2 = lineage()
+    assert cli(fx.bundle(records), events=(e2,)) == [0]
+    printed = _out(capsys)
+    document = strategic_plan.retrieve_verify_file(
+        cli.tmp / "bundle.json", mode_contract=cli.tmp / "MODE.yaml"
+    )
+    assert document == printed
+    assert document["status"] == "VERIFIED" and document["revision"] == r2
+
+
+def test_the_in_process_entry_takes_no_event_or_admission_argument() -> None:
+    import inspect
+
+    parameters = set(inspect.signature(strategic_plan.retrieve_verify_file).parameters)
+    assert parameters == {"bundle_path", "mode_contract", "plan_ref"}
+
+
+def test_the_in_process_entry_never_verifies_without_the_operator_event(cli: Any) -> None:
+    r1, r2, records, e1, e2 = lineage()
+    (cli.tmp / "bundle.json").write_text(json.dumps(fx.bundle(records)), "utf-8")
+    document = strategic_plan.retrieve_verify_file(
+        cli.tmp / "bundle.json", mode_contract=cli.tmp / "MODE.yaml"
+    )
+    assert document["status"] != "VERIFIED"
+
+
+def test_the_transcript_is_read_from_the_account_home_never_from_the_environment(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    import account_home
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+    assert strategic_plan._home() == account_home.account_home() != tmp_path
+
+
+@pytest.mark.parametrize("spoil", ["references", "surrogate", "depth"])
+def test_an_unreadable_record_is_a_failed_read_not_a_traceback(cli: Any, spoil: str) -> None:
+    _r1, _r2, records, _e1, e2 = lineage()
+    path = cli.tmp / "bundle.json"
+    if spoil == "references":
+        text = json.dumps(fx.bundle([{**item, "references": 7} for item in records]))
+    elif spoil == "surrogate":
+        text = json.dumps(fx.bundle([{**item, "content": "\ud800"} for item in records]))
+    else:
+        text = "[" * 200_000
+    path.write_text(text, "utf-8")
+    fx.record_get_event(cli.home, e2)
+    document = strategic_plan.retrieve_verify_file(path, mode_contract=cli.tmp / "MODE.yaml")
+    assert document["status"] in {"RETRIEVAL_FAILED", "REJECTED"}
+    assert document["revision"] is None
+
+
+def test_the_command_prints_a_verdict_that_quotes_text_with_no_utf8_form(
+    cli: Any, capsys: pytest.CaptureFixture[str]
+) -> None:
+    bundle = {**fx.bundle([]), "outcome": "DENIED", "error": "\ud800"}
+    code = cli(bundle)[0]
+    assert (code, _out(capsys)["status"]) == (3, "PERMISSION_DENIED")
+
+
+def test_the_in_process_entry_reports_an_unreadable_bundle(cli: Any) -> None:
+    path = cli.tmp / "broken.json"
+    path.write_text("{not json", "utf-8")
+    document = strategic_plan.retrieve_verify_file(path, mode_contract=cli.tmp / "MODE.yaml")
+    assert document["status"] == "RETRIEVAL_FAILED"
+
+
 def test_cli_reports_an_unreadable_authority_model_as_exit_two(
     cli: Any, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
