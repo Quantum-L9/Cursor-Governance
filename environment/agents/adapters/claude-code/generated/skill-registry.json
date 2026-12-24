@@ -1,5 +1,5 @@
 {
-  "generation_id": "571da9b660d46370dbff56068ab24ebc401843be80d23150761dc57b44ac476a",
+  "generation_id": "dc7a40564de5a38d4beca4d00df6183e686ddb207a10d40dc80d4f3c67a5c528",
   "generator": "ops/scripts/build_claude_skill_registry.py",
   "regenerate": "make claude-skill-registry",
   "routing": {
@@ -1617,7 +1617,7 @@
       "path": "skills/l9-release-publication",
       "reason": "releases an L9 repository through Core's release runner via make release and proves it runs on the host it declares \u2014 checks the preconditions (enrolled by .l9/release.json, merged to main, the declared host), passes a mandatory DRY_RUN=1 trial in a Python 3.12 container, then DISPATCH=1, verifies the tag and Release and reads the deploy with DEPLOY_RESULT, routing a non-enrolled or receipt-gated repository to its own workflow; never tags, creates a Release or runs a host command itself; irreversible, so explicit only, hint_allowed so a release or deploy prompt surfaces Read/attach; disable-model-invocation",
       "skill_md": "skills/l9-release-publication/SKILL.md",
-      "skill_sha256": "018b8967b5b3f7b90828f560f2c7b309df9258017053eb004049a3cdb8230d47",
+      "skill_sha256": "29e67816dd7e34890a6ba1e3c791a5bfaaa7353e67bd49bdb2cc5f6fbcd67ed8",
       "user_invocable": true,
       "when_to_use": ""
     },
@@ -1708,7 +1708,7 @@
       "path": "skills/l9-skill-compiler",
       "reason": "",
       "skill_md": "skills/l9-skill-compiler/SKILL.md",
-      "skill_sha256": "08e1a9438382a8b55502b60cfba8dcb7473f969ecc44c1ad24a9704a79a9c371",
+      "skill_sha256": "cf8ae8b492c0b3720c1c4feeedcac2f4b8693a6d5a39ae4893ffeb97bd94459c",
       "user_invocable": true,
       "when_to_use": "creating or improving a reusable skill, making a skill portable across Claude Code, Manus, or Cursor, sharpening activation and reject signals, extracting expert heuristics, eliminating drift or stubs, or producing a validated ZIP"
     },
@@ -1719,9 +1719,9 @@
       "invocation": "explicit_only",
       "name": "l9-strategic-plan",
       "path": "skills/l9-strategic-plan",
-      "reason": "UNTRIAGED \u2014 auto-registered by sync_generated_artifacts as the safe default when this pack appeared on disk with no tier. No one has decided whether it should be auto_invoke. Resolve via l9-wire-into-repo (Skill targets): give it a real reason here, or move it to tiers.auto_invoke.",
+      "reason": "Strategic Plan reasoning (plan graph, readiness, priorities, Strategic Value, bounded revisions, handoffs) driven by the opt-in /planner mode, which reads this SKILL.md after its projections verify (governance/planner-mode/MODE.yaml, commands/planner.md); its broad strategy description would hijack ordinary planning routing and compete with l9-plan and l9-plan-simple if auto-invoked, and it confers no Strategic Authority; explicit only; disable-model-invocation",
       "skill_md": "skills/l9-strategic-plan/SKILL.md",
-      "skill_sha256": "10f225339e3bc40100bf61514a0475461c5939104a810f76075445559f6a6c5f",
+      "skill_sha256": "982e3ccf0fec1f40811ca8d205eb86c1021f02265f8b0462d6eff743252ec096",
       "user_invocable": true,
       "when_to_use": ""
     },
@@ -1805,6 +1805,6 @@
     }
   ],
   "source": "skills/AUTONOMY_MANIFEST.yaml",
-  "source_manifest_sha256": "2b165603587cf2bc3146045dc3527c4c85763bd8340ddf155c6b9d3cc4fc2ef1",
-  "source_skill_corpus_sha256": "8eaf5daecb3d952935f3a7de4f795871446d67b56db039a6c335888f84d2b12e"
+  "source_manifest_sha256": "9dc2811da9583e0b59de65208d40b547ba46d4e3ca612a2063d7d7fde0c360ec",
+  "source_skill_corpus_sha256": "c4a3417ef6852593c19a7457a46cfe19e78a96e1a5de2ddd3632d918a2579ed3"
 }
