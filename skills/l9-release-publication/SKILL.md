@@ -209,9 +209,9 @@ revision:
 - **Python version:** read from Core's own toolchain lock
   (`.github/actions/install-consumer-ci/toolchain-lock.json`, `"python": "3.12.14"`).
 - **Tools:** it carries `curl`, `gh`, `git`, `jq`, `make`, `node`, `ps` and a system
-  `python3` (`SYSTEM_PACKAGES`). The trial adds `uv` at the version Core's runner installs
-  (`astral-sh/setup-uv` `version: "0.13.8"`, the same value as the lock's `"uv"`) for
-  the `python-uv` adapter. The make-v1 phases' stamped `uv.toml` refuses any other uv.
+  `python3` with its `venv` module (`SYSTEM_PACKAGES`). The trial adds `uv` at the
+  version Core's runner installs (`astral-sh/setup-uv` `version: "0.13.8"`, the same
+  value as the lock's `"uv"`) for the `python-uv` adapter. The make-v1 phases' stamped `uv.toml` refuses any other uv.
 - **A phase that fails only because the image lacks a command** says nothing about the
   product. Add the command's Debian package to `SYSTEM_PACKAGES`, publish that change,
   and run the trial again. Never skip the phase.

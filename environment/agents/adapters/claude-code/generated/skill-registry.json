@@ -1,5 +1,5 @@
 {
-  "generation_id": "3b7ea265c856d8480f97b715f93e157979b00ba510daeeca338cbdfa477cc41b",
+  "generation_id": "571da9b660d46370dbff56068ab24ebc401843be80d23150761dc57b44ac476a",
   "generator": "ops/scripts/build_claude_skill_registry.py",
   "regenerate": "make claude-skill-registry",
   "routing": {
@@ -1617,7 +1617,7 @@
       "path": "skills/l9-release-publication",
       "reason": "releases an L9 repository through Core's release runner via make release and proves it runs on the host it declares \u2014 checks the preconditions (enrolled by .l9/release.json, merged to main, the declared host), passes a mandatory DRY_RUN=1 trial in a Python 3.12 container, then DISPATCH=1, verifies the tag and Release and reads the deploy with DEPLOY_RESULT, routing a non-enrolled or receipt-gated repository to its own workflow; never tags, creates a Release or runs a host command itself; irreversible, so explicit only, hint_allowed so a release or deploy prompt surfaces Read/attach; disable-model-invocation",
       "skill_md": "skills/l9-release-publication/SKILL.md",
-      "skill_sha256": "17f55195fc972520031ad4b83d97fdae43a81abbb71d17b6fadeec888265e9bf",
+      "skill_sha256": "018b8967b5b3f7b90828f560f2c7b309df9258017053eb004049a3cdb8230d47",
       "user_invocable": true,
       "when_to_use": ""
     },
@@ -1806,5 +1806,5 @@
   ],
   "source": "skills/AUTONOMY_MANIFEST.yaml",
   "source_manifest_sha256": "2b165603587cf2bc3146045dc3527c4c85763bd8340ddf155c6b9d3cc4fc2ef1",
-  "source_skill_corpus_sha256": "4094c074130fcd6b7b4271536cafd6b777f2e22069ad4f1a0cebc4183963527f"
+  "source_skill_corpus_sha256": "8eaf5daecb3d952935f3a7de4f795871446d67b56db039a6c335888f84d2b12e"
 }
