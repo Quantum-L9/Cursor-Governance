@@ -230,8 +230,8 @@ Additive; nothing above is rewritten. Recovered at Cursor-Governance `8e2f1a04`.
   architect and cto". Implemented reading, which the founder approved in the campaign plan: the
   mode contract grants nothing, and authority is the operator's own typed instruction for the
   exact subject in a session where planner mode is ACTIVE.
-- **`test_sv_binding.founder.patch`.** The 2026-12-21 founder rule that auditor-authored tests
-  are ordinary tests applies; the builder applies its intent with the Strategic Value v2 migration.
+- **`test_sv_binding.founder.patch`.** The builder applies its intent with the Strategic Value
+  v2 migration, as an ordinary test change.
 - **`cto_mode` scoped-reader narrowing.** Still waiting on the recorded CTO answer; unchanged.
 
 The live state of every outcome is in
