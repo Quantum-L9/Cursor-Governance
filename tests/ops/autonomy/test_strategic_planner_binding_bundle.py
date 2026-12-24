@@ -19,17 +19,22 @@ authority checkout. No CI job runs that for a binding bundle yet (the trusted re
 from __future__ import annotations
 
 import hashlib
+import importlib.util
 import json
+import subprocess
 import sys
 from pathlib import Path
 from typing import Any
 
+import pytest
 import yaml
 
 REPO = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(REPO / "ops" / "autonomy"))
 sys.path.insert(0, str(REPO / "tools" / "authority"))
 
 import produce_projection_bundle  # noqa: E402
+import projection_mode  # noqa: E402
 
 BINDING_REF = "l9.domain-consumer-binding/strategic-planner@2"
 BUNDLE = REPO / "generated/governance/domain_bindings/strategic_planner"
@@ -132,11 +137,81 @@ def test_one_authority_revision_and_one_producer_cut_every_domain() -> None:
 
 
 def test_the_compiler_pin_is_the_one_every_profile_bundle_names() -> None:
-    """One compiler revision for the whole repository (ops/scripts/semantic_compiler_pin.py)."""
+    """One compiler revision for the whole repository (ops/scripts/semantic_compiler_pin.py).
+
+    The binding lock and every domain lock nested under it, each read from its own file.
+    """
     pins = {
         (lock["producer"]["revision"], lock["producer"]["version"])
         for lock in map(_json, sorted((REPO / "generated/governance").glob("*/bundle.lock.json")))
     }
     assert len(pins) == 1, pins
-    producer = _lock()["producer"]
-    assert (producer["revision"], producer["version"]) in pins
+    (pin,) = pins
+    lock = _lock()
+    assert (lock["producer"]["revision"], lock["producer"]["version"]) == pin
+    nested = sorted(BUNDLE.glob("*/bundle.lock.json"))
+    assert len(nested) == len(lock["domains"]) == 6
+    for path in nested:
+        producer = _json(path)["producer"]
+        assert (producer["revision"], producer["version"]) == pin, path.parent.name
+        assert producer["compiler"] == "l9-semantic-compiler", path.parent.name
+
+
+# Resolved once, at import, by the shared resolver every mode uses. The root conftest points
+# L9_AUTHORITY_MANAGED_ROOT at an empty directory per test; this module asks for the machine's
+# checkout on purpose, as tests/ops/autonomy/test_strategic_value_reach.py does.
+AUTHORITY = projection_mode.resolve_authority(None, REPO)
+
+# Exception (rules/95): the verifier's verdict on the committed bundle needs a Quantum-L9/.github
+# checkout, the private authority repository. The pull-request pytest job has none, and a fixture
+# authority cannot stand in for the real binding catalog (the fixture path is covered by
+# tests/tools/authority/test_produce_binding_bundle.py). Removal trigger: an authority checkout in
+# that job, or a CI job that verifies binding bundles. Every other test above runs
+# unconditionally, so no unrelated failure is hidden by this condition.
+needs_authority = pytest.mark.skipif(
+    AUTHORITY is None, reason="no Quantum-L9/.github authority checkout resolvable"
+)
+
+
+def _verifier() -> Any:
+    path = REPO / "skills/l9-coding-agent/scripts/verify_canonical_binding.py"
+    spec = importlib.util.spec_from_file_location("verify_canonical_binding_spa01", path)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+@needs_authority
+def test_the_shared_verifier_verifies_the_bundle_and_never_admits_or_activates_it() -> None:
+    """The real verifier at authority main: BUNDLE_VERIFIED is its ceiling for a binding bundle.
+
+    A STALE verdict here is real: a source the binding's domains select moved on authority
+    main, and the bundle has to be re-produced by the producer.
+    """
+    verifier = _verifier()
+    with projection_mode.authority_main_checkout(AUTHORITY) as pinned:
+        assert pinned is not None
+        head = subprocess.run(
+            ["git", "-C", str(pinned), "rev-parse", "HEAD"],
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.strip()
+        try:
+            verdict = verifier.verify_binding_bundle(Path(pinned), BUNDLE, head, BINDING_REF)
+        except verifier.Outcome as refused:
+            pytest.fail(f"{refused.status} {refused.reason} {refused.detail}")
+    assert (verdict["status"], verdict["reason"]) == (
+        "BUNDLE_VERIFIED",
+        "DOMAIN_BINDING_BUNDLE_VERIFIED",
+    )
+    assert verdict["admitted"] is False
+    assert verdict["activation"] == {
+        "status": "BLOCKED",
+        "blocked_by": ["cross_domain_composition"],
+    }
+    assert verdict["cross_domain_composition"] == "not_produced"
+    assert verdict["binding"] == _lock()["binding"]
+    assert [d["profile"]["ref"] for d in verdict["domains"]] == _required_by_planner_mode()

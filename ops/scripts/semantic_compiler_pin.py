@@ -10,7 +10,9 @@ and nothing else (issue #931: sessions met an absent compiler and installed one 
 
 Fail closed:
 
-* the bundle locks must name exactly one compiler revision; none, or several, is an error;
+* the bundle locks must name exactly one compiler revision; none, or several, is an error.
+  That covers the per-domain locks and the binding lock inside each domain binding bundle
+  (``generated/governance/domain_bindings/<binding>/``) as well as the profile bundles;
 * the source checkout must hold that commit. The installed tree is ``git archive`` of the
   pin, never the checkout's working tree or HEAD;
 * the install receipt is written last, so an interrupted install never passes ``check``;
@@ -40,6 +42,13 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 BUNDLE_GLOB = "generated/governance/*/bundle.lock.json"
+#: Domain binding bundles nest one bundle per required domain under a ``binding.lock.json``
+#: (tools/authority/produce_projection_bundle.py ``--binding``); each records a producer too.
+BINDING_BUNDLE_GLOBS = (
+    "generated/governance/domain_bindings/*/binding.lock.json",
+    "generated/governance/domain_bindings/*/*/bundle.lock.json",
+)
+BUNDLES_ROOT = "generated/governance"
 PRODUCER_REPOSITORY = "Quantum-L9/l9-semantic-compiler-engine"
 COMMAND = "l9-semantic-compiler"
 RECEIPT = "l9-compiler-pin.json"
@@ -56,7 +65,8 @@ class PinError(RuntimeError):
 def consumer_pin(repo: Path = REPO_ROOT) -> dict[str, str]:
     """The single compiler revision and version every committed bundle lock records."""
     seen: dict[tuple[str, str], list[str]] = {}
-    for lock in sorted(repo.glob(BUNDLE_GLOB)):
+    locks = [p for glob in (BUNDLE_GLOB, *BINDING_BUNDLE_GLOBS) for p in repo.glob(glob)]
+    for lock in sorted(locks):
         try:
             producer = json.loads(lock.read_text(encoding="utf-8")).get("producer") or {}
         except (OSError, ValueError, AttributeError) as exc:
@@ -68,7 +78,9 @@ def consumer_pin(repo: Path = REPO_ROOT) -> dict[str, str]:
             raise PinError(f"{lock}: producer.revision is not a 40-hex SHA")
         if not isinstance(version, str) or not version:
             raise PinError(f"{lock}: producer.version missing")
-        seen.setdefault((revision, version), []).append(lock.parent.name)
+        seen.setdefault((revision, version), []).append(
+            lock.parent.relative_to(repo / BUNDLES_ROOT).as_posix()
+        )
     if not seen:
         raise PinError(f"no bundle lock under {repo} ({BUNDLE_GLOB})")
     if len(seen) > 1:
