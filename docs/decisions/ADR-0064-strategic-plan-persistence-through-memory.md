@@ -282,9 +282,9 @@ What else follows:
 | A first revision | `INITIALIZATION_UNDECLARED` | The bound projection declares F-1: `revision_rules.absent_revision` and the four `candidate_rules` for an initial-revision candidate |
 | At most one initial revision | two verified heads are `PLAN_HEAD_AMBIGUOUS` | F-1 `plan_lineage_admits_at_most_one_initial_revision` makes it `REJECTED` by name |
 | Current Meta View of an episode | not in this slice | F-3; the episode assembler belongs to PR-3 |
-| The retrieval key | `RETRIEVAL_KEY_UNDECLARED` | PR-1 declares `plan_access.retrieval_key` in the mode contract |
+| The retrieval key | declared in `governance/planner-mode/MODE.yaml` (1.3.0, #2341) | Open. A contract without it still gives `RETRIEVAL_KEY_UNDECLARED` |
 | A hosted admission | `INSTRUCTION_EVENT_REQUIRED` | The session calls `get_event` for the operator's typed line, so its host transcript records the call |
-| Revocation, and so every `VERIFIED` | `REVOCATION_TAG_UNDECLARED` | The mode contract declares `plan_access.retrieval_key.tags.admission_revocation` |
+| Revocation, and so every `VERIFIED` | declared in `governance/planner-mode/MODE.yaml` (1.4.0, this change) | Open. A contract without `plan_access.retrieval_key.tags.admission_revocation` still gives `REVOCATION_TAG_UNDECLARED` |
 | Any admission at all | `NO_OPERATOR_INSTRUCTION` | The operator types the instruction for that subject |
 
 The rule ids are constants in `ops/autonomy/strategic_plan.py`. They must equal the ids

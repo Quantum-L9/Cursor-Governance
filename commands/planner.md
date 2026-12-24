@@ -1,6 +1,6 @@
 ---
 name: planner
-version: "1.1.0"
+version: "1.2.0"
 description: "Planner mode — opt-in binding of the strategic-planning projections and Plan Keeper context"
 ---
 
@@ -97,7 +97,9 @@ print JSON, and change nothing unless stated.
 | `planner_mode.py appraise --answers FILE` | the qualitative Strategic Value screen at campaign allocation (eight questions, no number) |
 | `strategic_plan.py check --file REVISION.json` | is this a structurally valid Plan revision (a candidate presented as the Plan is refused) |
 | `strategic_plan.py candidate --file CANDIDATE.json [--proposed-graph REVISION.json]` | is this revision candidate well formed and bound to its predecessor |
-| `strategic_plan.py admit --file CANDIDATE.json` | may this candidate be admitted; today it refuses every input (`GRANT_UNRESOLVED`) and it never writes |
+| `strategic_plan.py retrieve-verify --bundle BUNDLE.json [--plan-ref REF]` | the current Plan revision from one Memory read bundle (the records `memory_list` returned for the contract's retrieval key). Exit 0 is `VERIFIED` only. `PROVEN_ABSENT` (4), `ADMISSION_UNVERIFIED` (5), `HEAD_UNCERTAIN` (6), a failed or denied read (3) and `REJECTED` or `PLAN_HEAD_AMBIGUOUS` (1) are each their own answer. Today nothing reads `VERIFIED`: the bound projection does not yet declare the digest rules |
+| `strategic_plan.py admit --file CANDIDATE.json --proposed-graph REVISION.json [--predecessor-bundle BUNDLE.json]` | may this candidate be admitted. It needs planner mode ACTIVE in this session and the operator's own typed line `admit strategic plan <plan_ref> candidate <sha256:…> graph <sha256:…>` as the whole prompt. With that it prints the Memory arguments and never writes. Today it refuses every input: the digest rules, the first-revision rule and what a Strategic Authority ref resolves to are not declared by Foundation yet |
+| `python -m ops.memory.plan_write {parts,manifest --draft,episode,candidate,outcome,revocation,reassemble,normalise}` (under `$HOME/.cursor-governance`) | the Memory arguments for one Plan record, or the graph a manifest and its parts stand for. It builds arguments and calls nothing. An admitted manifest comes only from `admit`. A revocation record is evidence a reader checks against the operator's typed `revoke strategic plan admission <sha256:…>`; without that typed line it withdraws nothing |
 | `strategic_handoff.py handoff --revision … --node … --acceptance-criteria … --authority-ceiling …` | the bounded, read-only handoff for one Plan node of an admitted revision; today it refuses every input, because no admission can be verified yet |
 | `strategic_reconcile.py trigger --repo OWNER/NAME --evidence FILE` | one merged pull request as a reconciliation trigger source |
 | `strategic_reconcile.py episode [--trigger FILE] [--revision FILE]` | a planning episode; today it refuses every input and names each missing one |
