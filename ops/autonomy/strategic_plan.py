@@ -51,6 +51,13 @@ so what a manifest claims is decided when it is read:
   was not read. The verified revision is carried and may be stale.
 * ``ADMISSION_UNVERIFIED`` (exit 5): manifests exist and none verifies. The claimed revision
   and the session and event to fetch are carried.
+* ``ADMISSION_REVOKED`` (exit 7): the manifest that would otherwise be the head was
+  withdrawn by a revocation whose operator event was read and matches. The withdrawn
+  revision is carried, and ``standing`` names the verified revision under it, if any. An
+  unread or unverifiable revocation never gives this status.
+* Copies of a manifest are harmless: among records with the same content the one that
+  references its predecessor is used, whatever their record ids or timestamps. Ancestry is
+  judged by record and content, never by ``revision_ref`` alone.
 * A manifest that contradicts itself (malformed, header against fields, content that does
   not have the admitted graph digest) is junk: named under ``warnings`` and ignored. A
   manifest with a resolved admission and a missing part may be the real head, damaged, and
@@ -71,8 +78,9 @@ proposed-graph digest) in the session that acts. ``admit`` prints the Memory arg
 * ``strategic_authority_ref`` resolves under the bound rule (the bound authority model names
   no resolution target today, so this refuses: ``STRATEGIC_AUTHORITY_REF_UNRESOLVED``);
 * planner mode is ACTIVE in this workspace and session;
-* the predecessor is the ``VERIFIED`` head of the raw Memory bundle judged in this run, or
-  the candidate is an initial-revision candidate (F-1) and absence is proven;
+* the predecessor is the ``VERIFIED`` head of the raw Memory bundle judged in this run (or
+  the ``standing`` revision under a withdrawn head), or the candidate is an
+  initial-revision candidate (F-1) and absence is proven;
 * no revocation in that bundle names the candidate;
 * a live operator instruction names exactly this subject and is, alone, one human turn of
   the host's own transcript for this session;
@@ -94,8 +102,9 @@ Usage: strategic_plan.py check --file REVISION.json
 Before ``retrieve-verify`` or ``admit``, call ``get_event`` in this session for every event
 the bundle's manifests and revocations cite (and, for ``admit``, for the typed line).
 Exit codes: check / candidate: 0 STRUCTURE_VALID, 1 REJECTED. retrieve-verify: 0 VERIFIED,
-4 PROVEN_ABSENT, 5 ADMISSION_UNVERIFIED, 6 HEAD_UNCERTAIN, 1 REJECTED or PLAN_HEAD_AMBIGUOUS,
-3 RETRIEVAL_FAILED, PERMISSION_DENIED or SERVICE_UNAVAILABLE. admit: 0 ADMISSIBLE, 1 REFUSED.
+4 PROVEN_ABSENT, 5 ADMISSION_UNVERIFIED, 6 HEAD_UNCERTAIN, 7 ADMISSION_REVOKED, 1 REJECTED or
+PLAN_HEAD_AMBIGUOUS, 3 RETRIEVAL_FAILED, PERMISSION_DENIED or SERVICE_UNAVAILABLE. admit:
+0 ADMISSIBLE, 1 REFUSED.
 Every command: 2 when the projection itself is unreadable.
 """
 
@@ -662,11 +671,17 @@ HEAD_UNCERTAIN = "HEAD_UNCERTAIN"
 REVOCATION_UNCHECKED = "UNCHECKED"
 #: Where an event envelope's session and event came from: the recorded tool call.
 EVENT_SOURCE_TRANSCRIPT = "host_transcript"
+#: The newest manifest that would otherwise be the head was withdrawn by a revocation whose
+#: operator event was read and matches. The withdrawn revision is carried, and ``standing``
+#: names the verified revision under it, if any. An unread or unverifiable revocation is
+#: never this status.
+ADMISSION_REVOKED = "ADMISSION_REVOKED"
 RETRIEVAL_EXIT = {
     "VERIFIED": 0,
     "PROVEN_ABSENT": 4,
     ADMISSION_UNVERIFIED: 5,
     HEAD_UNCERTAIN: 6,
+    ADMISSION_REVOKED: 7,
     "REJECTED": 1,
     "PLAN_HEAD_AMBIGUOUS": 1,
     "RETRIEVAL_FAILED": 3,
@@ -713,6 +728,7 @@ def _retrieval(status: str, reasons: list[str], **fields: Any) -> dict[str, Any]
         "revision": None,
         "unverified_claims": [],
         "revocations": [],
+        "standing": None,
         "head_currency": None,
         "absence_scope": None,
         "query": None,
@@ -1088,7 +1104,15 @@ def _select(bundle: dict[str, Any], key: Any, plan_ref: str | None) -> _Selected
     kinds = (pw.TAG_PART, pw.TAG_MANIFEST, pw.TAG_REVOCATION)
     for record in bundle["records"]:
         rid, tags, key_text = record["record_id"], record["tags"], str(record["idempotency_key"])
-        if str(record["status"]).lower() != ACTIVE_STATUS:
+        active = str(record["status"]).lower() == ACTIVE_STATUS
+        if not active and pw.TAG_REVOCATION in tags:
+            # A withdrawal the operator typed stays a withdrawal when its record is archived
+            # or superseded: retiring the record must not re-admit the candidate.
+            found.notes.append(
+                f"record {rid}: status {record['status']!r} is not active; a revocation is "
+                "judged whatever its status"
+            )
+        elif not active:
             found.notes.append(f"record {rid}: status {record['status']!r} is not active; ignored")
             continue
         if _record_repository(record) != key.repository:
@@ -1149,10 +1173,50 @@ def _select(bundle: dict[str, Any], key: Any, plan_ref: str | None) -> _Selected
             )
             continue
         found.manifests.append({"record": record, "manifest": parsed})
-    found.manifests.sort(
-        key=lambda item: (str(item["record"].get("created_at")), str(item["record"]["record_id"]))
-    )
+    found.manifests = _without_twins(found.manifests, found.warnings)
     return found
+
+
+def _without_twins(manifests: list[dict[str, Any]], warnings: list[str]) -> list[dict[str, Any]]:
+    """One record per stored manifest content, chosen without regard to order or time.
+
+    Records with the same content are twins: anyone can store a copy. Among twins the one
+    whose record references a record of its predecessor revision is kept, because only
+    that one can be walked back along the lineage; a copy without the reference is named
+    ``DUPLICATE_MANIFEST`` and never rejects the revision. Every kept item carries
+    ``twin_ids`` (a reference to any twin is a reference to it) and ``refs_predecessor``.
+    """
+    ids_by_revision: dict[str, set[str]] = {}
+    for item in manifests:
+        revision = str(item["manifest"]["revision_ref"])
+        ids_by_revision.setdefault(revision, set()).add(str(item["record"]["record_id"]))
+    groups: dict[str, list[dict[str, Any]]] = {}
+    for item in manifests:
+        predecessor = item["manifest"]["predecessor_revision_ref"]
+        referenced = {str(ref) for ref in item["record"].get("references") or []}
+        item["refs_predecessor"] = predecessor is None or bool(
+            referenced & ids_by_revision.get(str(predecessor), set())
+        )
+        groups.setdefault(str(item["record"]["original_digest"]), []).append(item)
+    kept: list[dict[str, Any]] = []
+    for group in groups.values():
+        best = min(group, key=_preference)
+        best["twin_ids"] = {str(item["record"]["record_id"]) for item in group}
+        for item in group:
+            if item is not best:
+                warnings.append(
+                    f"DUPLICATE_MANIFEST: record {item['record']['record_id']} is a copy of "
+                    f"record {best['record']['record_id']} (revision "
+                    f"{best['manifest']['revision_ref']}); ignored"
+                )
+        kept.append(best)
+    return sorted(kept, key=lambda item: str(item["record"]["record_id"]))
+
+
+def _preference(item: dict[str, Any]) -> tuple[bool, str]:
+    """Sort key among manifests that stand for the same revision content: the one that
+    references its predecessor first. The record id only makes the choice deterministic."""
+    return (not item["refs_predecessor"], str(item["record"]["record_id"]))
 
 
 def _fetch_hint(session: Any, event_ref: Any) -> str:
@@ -1442,14 +1506,14 @@ def _lineage(
                 f"{predecessor_ref}, which no manifest records"
             )
         referenced = {str(item) for item in current["record"].get("references") or []}
-        named = [m for m in candidates if str(m["record"]["record_id"]) in referenced]
+        named = [m for m in candidates if referenced & m["twin_ids"]]
         if not named:
             return chain, (
                 f"LINEAGE_REFERENCE_MISSING: record {current['record']['record_id']} does not "
                 f"reference a record of its predecessor {predecessor_ref}"
             )
         good = [m for m in candidates if m["state"] == "GOOD"]
-        current = (good or named)[0]
+        current = min(good or named, key=_preference)
         chain.append(current)
         seen.add(predecessor_ref)
     return list(reversed(chain)), None
@@ -1469,7 +1533,9 @@ def _classify(
 
     * ``JUNK``: the record contradicts itself (:func:`_assemble`). It is excluded.
     * ``REVOKED``: a verified revocation names its candidate digest. Never verified, never a
-      head, never a base.
+      head, never a base. ``withdrawn`` says it would otherwise have been ``GOOD``: only
+      such a manifest can make the read ``ADMISSION_REVOKED``, so a writer cannot force that
+      status by storing a manifest that names a withdrawn candidate.
     * ``CLAIM``: its cited instruction did not resolve, or a revocation that names its
       candidate was not looked up.
     * ``UNBOUND``: the instruction resolved and the bound projection does not let a reader
@@ -1490,25 +1556,12 @@ def _classify(
             item, found.parts, found.key_claims, graph_schema, candidate_schema
         )
         item["reason"], item["checked"] = item["verdict"]["reason"], item["verdict"]["checked"]
+        item["withdrawn"] = False
         rule_reasons = rules(manifest)
         if shape == SHAPE_INCONSISTENT:
             item["state"] = "JUNK"
-        elif candidate_digest in revoked:
-            cited = revoked[candidate_digest]
-            item["state"], item["checked"] = "REVOKED", True
-            item["reason"] = (
-                f"ADMISSION_REVOKED: the operator withdrew the admission of candidate "
-                f"{candidate_digest} (event {cited['event_ref']} of session "
-                f"{cited['session_id']}, record {cited['record_id']})"
-            )
-        elif candidate_digest in unchecked:
-            cited = unchecked[candidate_digest]
-            item["state"], item["checked"] = "CLAIM", False
-            item["reason"] = (
-                f"REVOCATION_UNCHECKED: record {cited['record_id']} says the operator withdrew "
-                f"this admission; {_fetch_hint(cited['session_id'], cited['event_ref'])}"
-            )
-        elif not item["verdict"]["verified"]:
+            continue
+        if not item["verdict"]["verified"]:
             item["state"] = "CLAIM"
         elif rule_reasons:
             item["state"], item["reason"] = "UNBOUND", "; ".join(rule_reasons)
@@ -1516,6 +1569,24 @@ def _classify(
             item["state"] = "BROKEN"
         else:
             item["state"] = "GOOD"
+        if candidate_digest in revoked:
+            cited = revoked[candidate_digest]
+            item["withdrawn"] = item["state"] == "GOOD"
+            item["state"], item["checked"] = "REVOKED", True
+            item["reason"] = (
+                f"ADMISSION_REVOKED: the operator withdrew the admission of candidate "
+                f"{candidate_digest} (event {cited['event_ref']} of session "
+                f"{cited['session_id']}, record {cited['record_id']})"
+            )
+        elif candidate_digest in unchecked and (item["verdict"]["verified"] or not item["checked"]):
+            # A citation that was looked up and failed is not admitted whatever the
+            # revocation says, so an unread revocation costs the reader nothing there.
+            cited = unchecked[candidate_digest]
+            item["state"], item["checked"] = "CLAIM", False
+            item["reason"] = (
+                f"REVOCATION_UNCHECKED: record {cited['record_id']} says the operator withdrew "
+                f"this admission; {_fetch_hint(cited['session_id'], cited['event_ref'])}"
+            )
 
 
 def _broken_reasons(items: list[dict[str, Any]]) -> list[str]:
@@ -1524,6 +1595,51 @@ def _broken_reasons(items: list[dict[str, Any]]) -> list[str]:
         for item in items
         for reason in item["content"]
     ]
+
+
+def _withdrawn_over(base_ref: str | None, manifests: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The withdrawn manifests that sit on top of revision *base_ref*, directly or through
+    one another; every withdrawn manifest when *base_ref* is None."""
+    withdrawn = [item for item in manifests if item["state"] == "REVOKED" and item["withdrawn"]]
+    if base_ref is None:
+        return withdrawn
+    over: list[dict[str, Any]] = []
+    reach = {base_ref}
+    grew = True
+    while grew:
+        grew = False
+        for item in withdrawn:
+            if item not in over and item["manifest"]["predecessor_revision_ref"] in reach:
+                over.append(item)
+                reach.add(item["manifest"]["revision_ref"])
+                grew = True
+    return over
+
+
+def _revoked_document(
+    over: list[dict[str, Any]], listed: list[dict[str, Any]], **fields: Any
+) -> dict[str, Any]:
+    """``ADMISSION_REVOKED``: what would be the head was withdrawn by the operator.
+
+    The withdrawn revision is carried as ``revision`` when it is one; it is a claim that was
+    withdrawn, never the Plan.
+    """
+    named = {item["manifest"]["predecessor_revision_ref"] for item in over}
+    tips = [item for item in over if item["manifest"]["revision_ref"] not in named]
+    reasons = [
+        f"{item['reason']} (revision {item['manifest']['revision_ref']}, record "
+        f"{item['record']['record_id']})"
+        for item in over
+    ]
+    if len(tips) == 1:
+        tip = tips[0]
+        fields = {
+            **fields,
+            **_head_fields(tip),
+            "revision": tip["graph"],
+            "admission": {"status": ADMISSION_REVOKED, **tip["manifest"]["admission"]},
+        }
+    return _retrieval(ADMISSION_REVOKED, reasons, unverified_claims=listed, **fields)
 
 
 def _no_verified_head(
@@ -1550,6 +1666,11 @@ def _no_verified_head(
             **extra,
         )
     standing = [item for item in claims if item["state"] != "REVOKED"]
+    withdrawn = _withdrawn_over(None, claims)
+    if withdrawn and all(item["checked"] for item in standing):
+        # Nothing left under the key can verify by reading one more event, and what would
+        # have been the head was withdrawn.
+        return _revoked_document(withdrawn, listed, **extra)
     named = {item["manifest"]["predecessor_revision_ref"] for item in standing}
     tips = [item for item in standing if item["manifest"]["revision_ref"] not in named]
     reasons = [
@@ -1667,9 +1788,11 @@ def retrieve_verify(
         if kept is None:
             good[revision] = item
         elif kept["manifest"]["graph_digest"] == item["manifest"]["graph_digest"]:
+            used, other = sorted((kept, item), key=_preference)
+            good[revision] = used
             warnings.append(
-                f"DUPLICATE_MANIFEST: record {item['record']['record_id']} repeats revision "
-                f"{revision}; record {kept['record']['record_id']} is used"
+                f"DUPLICATE_MANIFEST: record {other['record']['record_id']} repeats revision "
+                f"{revision}; record {used['record']['record_id']} is used"
             )
         else:
             return _retrieval(
@@ -1720,8 +1843,7 @@ def retrieve_verify(
     fields = {**_head_fields(head), **extra}
     if broken_lineage is not None:
         return _retrieval("REJECTED", [broken_lineage], unverified_claims=listed, **fields)
-    ancestry = {item["manifest"]["revision_ref"] for item in chain}
-    outside = [item for item in broken if item["manifest"]["revision_ref"] not in ancestry]
+    outside = [item for item in broken if not _in_ancestry(item, chain)]
     if outside:
         return _retrieval("REJECTED", _broken_reasons(outside), unverified_claims=listed, **fields)
     for item in broken:
@@ -1736,10 +1858,28 @@ def retrieve_verify(
                 "head's ancestry and its admission was withdrawn; the head stands on its own "
                 "admission"
             )
-    listed = [
-        _claim(item, in_lineage=item["manifest"]["revision_ref"] in ancestry) for item in claims
-    ]
+    listed = [_claim(item, in_lineage=_in_ancestry(item, chain)) for item in claims]
     unchecked = [claim for claim in listed if not claim["in_lineage"] and not claim["checked"]]
+    lineage = [
+        {
+            "revision_ref": item["manifest"]["revision_ref"],
+            "record_id": item["record"]["record_id"],
+            "admission": LINEAGE_ADMISSION.get(item["state"], "UNVERIFIED_IN_THIS_RUN"),
+        }
+        for item in chain
+    ]
+    over = _withdrawn_over(head["manifest"]["revision_ref"], manifests)
+    if over and not unchecked:
+        # The operator withdrew what was admitted on top of this head. The head under it is
+        # reported as standing, and is not the answer: the newest admission was withdrawn.
+        return _revoked_document(
+            over,
+            listed,
+            graph_digest_binding=VERIFIED,
+            standing={**_head_fields(head), "lineage": lineage},
+            head_currency=NO_UNCHECKED_CLAIMS,
+            **extra,
+        )
     return _retrieval(
         HEAD_UNCERTAIN if unchecked else "VERIFIED",
         [
@@ -1753,19 +1893,30 @@ def retrieve_verify(
             "verified_by": head["verdict"]["verified_by"],
             **head["manifest"]["admission"],
         },
-        lineage=[
-            {
-                "revision_ref": item["manifest"]["revision_ref"],
-                "record_id": item["record"]["record_id"],
-                "admission": LINEAGE_ADMISSION.get(item["state"], "UNVERIFIED_IN_THIS_RUN"),
-            }
-            for item in chain
-        ],
+        lineage=lineage,
         revision=head["graph"],
         unverified_claims=listed,
         head_currency=UNCHECKED_CLAIMS if unchecked else NO_UNCHECKED_CLAIMS,
         **fields,
     )
+
+
+def _in_ancestry(item: dict[str, Any], chain: list[dict[str, Any]]) -> bool:
+    """Whether *item* is one of the head's ancestors, by record and by content.
+
+    A record of the chain, a copy of one, or another manifest of the same revision with the
+    same graph digest. A manifest that only reuses an ancestor's ``revision_ref`` with other
+    content is not an ancestor: it is a claim that may be something else.
+    """
+    record_id = str(item["record"]["record_id"])
+    manifest = item["manifest"]
+    for step in chain:
+        if record_id in step["twin_ids"]:
+            return True
+        same_revision = step["manifest"]["revision_ref"] == manifest["revision_ref"]
+        if same_revision and step["manifest"]["graph_digest"] == manifest["graph_digest"]:
+            return True
+    return False
 
 
 # --- admission (ADR-0064, founder decision 2026-12-24) --------------------------------
@@ -1960,16 +2111,20 @@ def _predecessor(
             )
         return reasons, None
     base: dict[str, Any] = named if isinstance(named, dict) else {}
-    if status != "VERIFIED":
+    # After the operator withdraws the newest admission, the verified revision under it is
+    # the base a new candidate is admitted over; the withdrawn one never is.
+    standing = retrieval.get("standing") if status == ADMISSION_REVOKED else None
+    head: Any = standing if isinstance(standing, dict) else retrieval
+    if status != "VERIFIED" and not isinstance(standing, dict):
         reasons.append(
             f"PREDECESSOR_NOT_CURRENT: the candidate names predecessor "
             f"{base.get('revision_ref')}, and the retrieval is {status} ({detail})"
         )
         return reasons, None
     current = {
-        "plan_ref": retrieval.get("plan_ref"),
-        "revision_ref": retrieval.get("revision_ref"),
-        "graph_digest": retrieval.get("graph_digest"),
+        "plan_ref": head.get("plan_ref"),
+        "revision_ref": head.get("revision_ref"),
+        "graph_digest": head.get("graph_digest"),
     }
     wanted = {
         "plan_ref": candidate.get("plan_ref"),
@@ -1983,7 +2138,7 @@ def _predecessor(
             f"{wanted['revision_ref']} ({wanted['graph_digest']})"
         )
         return reasons, None
-    return reasons, str((retrieval.get("manifest_record") or {}).get("record_id"))
+    return reasons, str((head.get("manifest_record") or {}).get("record_id"))
 
 
 def _revocation_reasons(retrieval: dict[str, Any] | None, candidate_digest: str) -> list[str]:
@@ -2356,11 +2511,11 @@ def main(argv: list[str] | None = None) -> int:
         schema, candidate = load_schema(GRAPH_SCHEMA), load_schema(CANDIDATE_SCHEMA)
         if args.command == "admit":
             return _admit_main(args, schema, candidate)
+        if args.command == "retrieve-verify":
+            return _retrieve_main(args, schema, candidate)
     except ProjectionUnreadable as exc:
         print(json.dumps({"status": "UNRESOLVED", "reason": str(exc)}, sort_keys=True))
         return 2
-    if args.command == "retrieve-verify":
-        return _retrieve_main(args, schema, candidate)
     if args.command == "check":
         doc, errors = _read_json(args.file, "revision")
         verdict = _verdict(errors) if errors else check_graph(doc, schema, candidate)

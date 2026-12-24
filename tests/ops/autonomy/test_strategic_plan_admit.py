@@ -822,6 +822,30 @@ def test_an_unverified_claim_under_the_key_is_not_absence_either(tmp_path: Path)
     assert "ADMISSION_UNVERIFIED" in result["reasons"][0]
 
 
+def test_junk_under_the_key_blocks_a_first_admission(tmp_path: Path) -> None:
+    """Final review, finding 2 (probe3). One manifest-tagged record that is not a manifest
+    makes the listing non-empty: the read is REJECTED NO_ADMITTED_MANIFEST, never
+    PROVEN_ABSENT, and a first revision is refused until a Memory maintainer removes the
+    record. A Memory writer can cause this. It is deliberate: junk read as absence would let
+    a writer hide a Plan."""
+    case = first(tmp_path)
+    case.grant()
+    junk = {
+        "record_id": "junk-1",
+        "content": "not json",
+        "original_digest": pw.stored_digest("not json"),
+        "idempotency_key": "k",
+        "tags": [pw.TAG_MANIFEST, "agent:x"],
+        "provenance": {"repository": fx.KEY.repository},
+        "status": "active",
+    }
+    result = case.admit(predecessor_bundle=fx.bundle([junk]))
+    assert codes(result) == ["PREDECESSOR_NOT_CURRENT"]
+    assert "REJECTED" in result["reasons"][0]
+    assert "NO_ADMITTED_MANIFEST" in result["reasons"][0]
+    assert case.admit(predecessor_bundle=fx.bundle([]))["status"] == "ADMISSIBLE"
+
+
 def test_the_absent_revision_is_never_a_revision_or_an_ordinary_predecessor() -> None:
     graph_schema, candidate_schema = fx.ruled_schemas()
     # A graph may not name the absent revision as its predecessor.
@@ -1044,6 +1068,39 @@ def test_a_withdrawn_base_is_not_a_base(tmp_path: Path) -> None:
     assert "ADMISSION_REVOKED" in result["reasons"][0]
 
 
+def test_after_a_withdrawal_a_new_candidate_is_admitted_over_what_stands(tmp_path: Path) -> None:
+    """The operator withdrew r2. The read is ADMISSION_REVOKED and names r1 as standing. A
+    new candidate over r1, with its own typed line, is admitted; one over the withdrawn r2
+    never is."""
+    case = Case(tmp_path, hosted=True)
+    withdrawn = fx.graph("r2", "r1")
+    digest = fx.candidate_for(withdrawn, case.r1)["candidate_digest"]
+    line = fx.instruction_line(fx.candidate_for(withdrawn, case.r1))
+    case.bundle = fx.bundle(
+        [
+            *case.r1_records,
+            *fx.stored(withdrawn, case.r1, manifest_id=R2_ID, predecessor_id=R1_ID, event_ref=E3),
+            fx.revocation(digest, event_ref=ER),
+        ]
+    )
+    case.predecessor_events += [
+        fx.event_envelope(line, event_uuid=E3),
+        fx.event_envelope(fx.revocation_line(digest), event_uuid=ER),
+    ]
+    case.r2 = fx.graph("r2b", "r1")
+    case.candidate = fx.candidate_for(case.r2, case.r1)
+    case.grant()
+    result = case.admit()
+    assert result["status"] == "ADMISSIBLE", result["reasons"]
+    assert result["write_governed"]["references"] == [R1_ID]
+    case.r2 = fx.graph("r3", "r2")
+    case.candidate = fx.candidate_for(case.r2, withdrawn)
+    case.grant()
+    over_withdrawn = case.admit()
+    assert codes(over_withdrawn) == ["PREDECESSOR_NOT_CURRENT"]
+    assert f"{fx.PLAN}@r1" in over_withdrawn["reasons"][0]
+
+
 def test_an_uncertain_head_is_not_a_base(tmp_path: Path) -> None:
     """HEAD_UNCERTAIN is never VERIFIED: a claim that may be newer was not checked."""
     case = Case(tmp_path, hosted=True)
@@ -1054,6 +1111,20 @@ def test_an_uncertain_head_is_not_a_base(tmp_path: Path) -> None:
     result = case.admit(predecessor_bundle=fx.bundle([*case.r1_records, *claim]))
     assert codes(result) == ["PREDECESSOR_NOT_CURRENT"]
     assert "HEAD_UNCERTAIN" in result["reasons"][0]
+
+
+def test_cli_reports_an_unreadable_authority_model_as_exit_two(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    case = Case(tmp_path, hosted=True)
+    _wire(case, monkeypatch, ruled=True)
+
+    def unreadable(name: str) -> dict[str, Any]:
+        raise strategic_plan.ProjectionUnreadable(f"{name}.projection.json: unreadable")
+
+    monkeypatch.setattr(strategic_plan, "load_payload", unreadable)
+    assert strategic_plan.main(_argv(case)) == 2
+    assert json.loads(capsys.readouterr().out)["status"] == "UNRESOLVED"
 
 
 def test_cli_without_a_proposed_graph_is_refused_not_an_argument_error(

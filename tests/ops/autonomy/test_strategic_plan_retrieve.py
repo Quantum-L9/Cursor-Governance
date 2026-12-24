@@ -679,9 +679,11 @@ def test_a_revoked_admission_is_not_verified_by_its_old_admit_event() -> None:
     ]
     events = [event_for(r1, None, E1), _revoke_event(candidate)]
     out = verify(fx.bundle(records), admission_events=events)
-    assert out["status"] == "ADMISSION_UNVERIFIED"
-    assert out["revision"] is None, "a withdrawn revision is not shown as the claimed Plan"
-    assert "ADMISSION_REVOKED" in out["reasons"][0] and ER in out["reasons"][0]
+    assert out["status"] == "ADMISSION_REVOKED", "its own status: the operator withdrew it"
+    assert strategic_plan.RETRIEVAL_EXIT[out["status"]] == 7
+    assert out["revision"] == r1, "what was claimed and withdrawn is shown; it is not the Plan"
+    assert out["admission"]["status"] == "ADMISSION_REVOKED" and out["standing"] is None
+    assert out["reasons"][0].startswith("ADMISSION_REVOKED") and ER in out["reasons"][0]
     (claim,) = out["unverified_claims"]
     assert claim["checked"] is True and claim["reason"].startswith("ADMISSION_REVOKED")
     assert out["revocations"] == [
@@ -696,15 +698,88 @@ def test_a_revoked_admission_is_not_verified_by_its_old_admit_event() -> None:
     ]
 
 
-def test_a_revoked_head_gives_way_to_its_predecessor() -> None:
+def test_a_withdrawn_head_is_admission_revoked_and_names_what_stands_under_it() -> None:
+    """The newest admission was withdrawn. The read says so, shows the withdrawn revision,
+    and names the verified revision under it as standing. It never answers VERIFIED with the
+    older revision, and it never hides that one either."""
     r1, r2, records, e1, e2 = lineage()
     candidate = _digest_of(r2, r1)
     records.append(fx.revocation(candidate, event_ref=ER, record_id=REV_ID))
     out = verify(fx.bundle(records), admission_events=[e1, e2, _revoke_event(candidate)])
-    assert out["status"] == "VERIFIED" and out["revision"] == r1
+    assert out["status"] == "ADMISSION_REVOKED" and out["revision"] == r2
+    assert out["revision_ref"] == f"{fx.PLAN}@r2"
+    standing = out["standing"]
+    assert standing["revision_ref"] == f"{fx.PLAN}@r1"
+    assert standing["graph_digest"] == r1["graph_digest"]
+    assert standing["manifest_record"]["record_id"] == R1_ID
+    assert standing["lineage"] == [
+        {"revision_ref": f"{fx.PLAN}@r1", "record_id": R1_ID, "admission": "VERIFIED"}
+    ]
     (claim,) = out["unverified_claims"]
     assert claim["revision_ref"] == f"{fx.PLAN}@r2" and claim["checked"] is True
-    assert out["head_currency"] == "NO_UNCHECKED_CLAIMS"
+
+
+def test_an_archived_revocation_still_withdraws() -> None:
+    """Final review, finding 5 (probe D9). Retiring the revocation record must not re-admit
+    the candidate: a verified revocation is honoured whatever its record status."""
+    _r1, r2, records, e1, e2 = lineage()
+    candidate = _digest_of(r2, _r1)
+    for status in ("archived", "superseded", "quarantined"):
+        retired = fx.revocation(candidate, event_ref=ER, record_id=REV_ID)
+        retired["status"] = status
+        out = verify(
+            fx.bundle([*records, retired]), admission_events=[e1, e2, _revoke_event(candidate)]
+        )
+        assert out["status"] == "ADMISSION_REVOKED" and out["revision"] == r2, status
+        assert any("judged whatever its status" in note for note in out["notes"])
+
+
+def test_an_unread_revocation_is_never_admission_revoked() -> None:
+    """Final review, finding 3 (probes C8, C9). Only a revocation whose operator event was
+    read and matches gives the status. A writer's unread record gives exit 5 or 6."""
+    r1, _r2, records, e1, e2 = lineage()
+    only = fx.stored(r1, manifest_id=R1_ID, event_ref=E1)
+    unread = fx.revocation(_digest_of(r1, None), event_ref=ER, record_id=REV_ID)
+    out = verify(fx.bundle([*only, unread]), admission_events=[e1])
+    assert (out["status"], strategic_plan.RETRIEVAL_EXIT[out["status"]]) == (
+        "ADMISSION_UNVERIFIED",
+        5,
+    )
+    on_head = fx.revocation(_digest_of(_r2, r1), event_ref=ER, record_id=REV_ID)
+    out = verify(fx.bundle([*records, on_head]), admission_events=[e1, e2])
+    assert (out["status"], strategic_plan.RETRIEVAL_EXIT[out["status"]]) == ("HEAD_UNCERTAIN", 6)
+
+
+def test_a_writer_cannot_force_admission_revoked_with_a_withdrawn_candidate_digest() -> None:
+    """A withdrawn candidate digest is public. A manifest that merely names it, stored on
+    top of the good head, is a dead claim: it never verified, so nothing was withdrawn."""
+    r1, r2, records, e1, e2 = lineage()
+    old = fx.graph("rz", "r2")
+    withdrawn = _digest_of(old, r2)
+    forged = fx.stored(old, r2, manifest_id=R3_ID, predecessor_id=R2_ID, event_ref=E3)
+    stored = [*records, *forged, fx.revocation(withdrawn, event_ref=ER, record_id=REV_ID)]
+    out = verify(fx.bundle(stored), admission_events=[e1, e2, _revoke_event(withdrawn)])
+    assert out["status"] == "VERIFIED" and out["revision"] == r2
+    (claim,) = out["unverified_claims"]
+    assert claim["reason"].startswith("ADMISSION_REVOKED") and claim["checked"] is True
+
+
+def test_a_replacement_admitted_after_a_withdrawal_is_the_head() -> None:
+    """r2 was withdrawn and r2b admitted over r1. Unread, r2b makes the head uncertain; read,
+    it is the head, and the withdrawn r2 is a dead sibling."""
+    r1, r2, records, e1, e2 = lineage()
+    candidate = _digest_of(r2, r1)
+    r2b = fx.graph("r2b", "r1")
+    stored = [
+        *records,
+        fx.revocation(candidate, event_ref=ER, record_id=REV_ID),
+        *fx.stored(r2b, r1, manifest_id=R3_ID, predecessor_id=R1_ID, event_ref=E3),
+    ]
+    events = [e1, e2, _revoke_event(candidate)]
+    unread = verify(fx.bundle(stored), admission_events=events)
+    assert unread["status"] == "HEAD_UNCERTAIN" and unread["revision"] == r1
+    out = verify(fx.bundle(stored), admission_events=[*events, event_for(r2b, r1, E3)])
+    assert out["status"] == "VERIFIED" and out["revision"] == r2b
 
 
 def test_a_revoked_ancestor_is_said_so_and_the_head_stands_on_its_own_admission() -> None:
@@ -965,6 +1040,100 @@ def test_an_admitted_revision_with_a_missing_part_blocks_until_the_operator_with
     assert out["status"] == "VERIFIED" and out["revision"] == r2
 
 
+# --- copies, and claims that reuse an ancestor's name ---------------------------------------
+
+
+def _twin_without_references(records: list[dict], record_id: str) -> dict[str, Any]:
+    """A copy of the head's manifest record that references nothing, as anyone can store."""
+    twin = copy.deepcopy(next(item for item in records if item["record_id"] == R2_ID))
+    twin["record_id"] = record_id
+    twin["references"] = []
+    return twin
+
+
+@pytest.mark.parametrize(
+    "twin_id",
+    ["00000000-0000-4000-8000-000000000000", "ffffffff-0000-4000-8000-000000000000"],
+)
+def test_a_copy_of_the_head_without_references_is_a_duplicate_not_a_rejection(
+    twin_id: str,
+) -> None:
+    """Final review, finding 1 (probe D3). Among copies the record that references its
+    predecessor is used, whichever record id sorts first."""
+    _r1, r2, records, e1, e2 = lineage()
+    twin = _twin_without_references(records, twin_id)
+    for stored in ([*records, twin], [twin, *records]):
+        out = verify(fx.bundle(stored), admission_events=[e1, e2])
+        assert out["status"] == "VERIFIED" and out["revision"] == r2, out["reasons"]
+        assert out["manifest_record"]["record_id"] == R2_ID
+        (warning,) = [w for w in out["warnings"] if w.startswith("DUPLICATE_MANIFEST")]
+        assert twin_id in warning and R2_ID in warning
+
+
+def test_the_outcome_does_not_depend_on_created_at_being_present() -> None:
+    """Final review, finding 1 (probe D3c): the bundle carries no ``created_at`` at all."""
+    _r1, r2, records, e1, e2 = lineage()
+    stored = [*records, _twin_without_references(records, "00000000-0000-4000-8000-000000000000")]
+    for item in stored:
+        item.pop("created_at", None)
+    out = verify(fx.bundle(stored), admission_events=[e1, e2])
+    assert out["status"] == "VERIFIED" and out["revision"] == r2
+    assert any(w.startswith("DUPLICATE_MANIFEST") for w in out["warnings"])
+
+
+def test_a_copy_of_an_ancestor_does_not_break_the_walk() -> None:
+    """A copy of r1's manifest, with a record id that sorts first. r2 references the genuine
+    record; a reference to any copy of the predecessor is a reference to it."""
+    _r1, r2, records, e1, e2 = lineage()
+    copy_of_r1 = copy.deepcopy(next(item for item in records if item["record_id"] == R1_ID))
+    copy_of_r1["record_id"] = "00000000-0000-4000-8000-000000000000"
+    out = verify(fx.bundle([*records, copy_of_r1]), admission_events=[e1, e2])
+    assert out["status"] == "VERIFIED" and out["revision"] == r2
+
+
+def test_an_unread_claim_that_reuses_an_ancestors_name_makes_the_head_uncertain() -> None:
+    """Final review, finding 4 (probe D6). Ancestry is by record and content, not by
+    ``revision_ref``: other content under r1's name is a claim, not an ancestor."""
+    _r1, r2, records, e1, e2 = lineage()
+    other = fx.graph("r1", nodes=5)
+    claim = fx.stored(other, None, manifest_id=R3_ID, event_ref=E3)
+    out = verify(fx.bundle([*records, *claim]), admission_events=[e1, e2])
+    assert out["status"] == "HEAD_UNCERTAIN" and out["revision"] == r2
+    (listed,) = out["unverified_claims"]
+    assert listed["record_id"] == R3_ID and listed["in_lineage"] is False
+    missing = {
+        "schema": "l9.operator-instruction-event/v1",
+        "session_id": fx.REMOTE,
+        "event_uuid": E3,
+        "event": None,
+        "fetch_error": "404",
+    }
+    checked = verify(fx.bundle([*records, *claim]), admission_events=[e1, e2, missing])
+    assert checked["status"] == "VERIFIED"
+
+
+def test_a_manifest_tagged_record_that_is_not_a_manifest_is_never_absence() -> None:
+    """Final review, finding 2 (probe3). Junk is not free: the listing is not empty, so the
+    read is REJECTED, not PROVEN_ABSENT. Treating junk as absence would let a writer hide a
+    Plan behind a filtered read. ``test_strategic_plan_admit.py`` pins what it does to a
+    first admission."""
+    junk = {
+        "record_id": "junk-1",
+        "content": "not json",
+        "original_digest": pw.stored_digest("not json"),
+        "idempotency_key": "k",
+        "tags": [pw.TAG_MANIFEST, "agent:x"],
+        "provenance": {"repository": fx.KEY.repository},
+        "status": "active",
+    }
+    out = verify(fx.bundle([junk]), plan_ref=fx.PLAN)
+    assert out["status"] == "REJECTED" and out["absence_scope"] is None
+    assert out["reasons"][0].startswith("NO_ADMITTED_MANIFEST")
+    assert out["warnings"] == [
+        "SQUATTED_OR_JUNK_RECORD: record junk-1 is tagged a manifest and is not one"
+    ]
+
+
 # --- what counts as the operator's event, and where it comes from ---------------------------
 
 
@@ -1126,9 +1295,11 @@ def test_cli_exit_codes(cli: Any, capsys: pytest.CaptureFixture[str]) -> None:
     assert _out(capsys)["status"] == "REJECTED"
     candidate = _digest_of(r2, r1)
     revoked = [*records, fx.revocation(candidate, event_ref=ER, record_id=REV_ID)]
-    assert cli(fx.bundle(revoked), events=(_revoke_event(candidate),)) == [0]
+    assert cli(fx.bundle(revoked), events=(_revoke_event(candidate),)) == [7]
     out = _out(capsys)
-    assert out["revision"] == r1 and out["revocations"][0]["status"] == "VERIFIED"
+    assert out["status"] == "ADMISSION_REVOKED" and out["revision"] == r2
+    assert out["standing"]["revision_ref"] == f"{fx.PLAN}@r1"
+    assert out["revocations"][0]["status"] == "VERIFIED"
 
 
 def test_cli_never_exits_zero_on_an_unverified_admission(
@@ -1192,3 +1363,19 @@ def test_cli_reports_an_unreadable_input_as_a_failed_retrieval(
     argv = ["retrieve-verify", "--bundle", str(path), "--mode-contract", mode]
     assert strategic_plan.main(argv) == 3
     assert _out(capsys)["status"] == "RETRIEVAL_FAILED"
+
+
+def test_cli_reports_an_unreadable_authority_model_as_exit_two(
+    cli: Any, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Final review, finding 6. It was a traceback; it is the documented refusal envelope."""
+
+    def unreadable(name: str) -> dict[str, Any]:
+        raise strategic_plan.ProjectionUnreadable(f"{name}.projection.json: unreadable")
+
+    monkeypatch.setattr(strategic_plan, "load_payload", unreadable)
+    r1 = fx.graph("r1")
+    records = fx.stored(r1, manifest_id=R1_ID, event_ref=E1)
+    assert cli(fx.bundle(records)) == [2]
+    out = _out(capsys)
+    assert out["status"] == "UNRESOLVED" and "authority_model" in out["reason"]
