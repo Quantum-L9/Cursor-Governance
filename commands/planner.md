@@ -105,7 +105,7 @@ print JSON, and change nothing unless stated.
 | `strategic_reconcile.py episode [--trigger FILE] [--bundle BUNDLE.json] [--live]` | a planning episode over the verified Plan revision; today it refuses every input and names each missing one |
 | `strategic_reconcile.py closure --bundle BUNDLE.json --satisfied-at RUNG --live --trigger FILE` | which Plan nodes a proven change affects. Only evidence fetched live from its publisher counts; an evidence file is shown as a claim and moves nothing. Today it refuses: no revision reads `VERIFIED` |
 | `strategic_reconcile.py classify --file FILE [--bundle BUNDLE.json]` | ADVANCE, PARK or ESCALATE, with the hypothesis and wake condition each needs. Without `--bundle` it says the Plan was not checked |
-| `planner_state.py snapshot [--campaign REF] [--session ID] [--repo OWNER/NAME] [--since FILE]` | what execution state records, read-only from State. `STATE_UNAVAILABLE` is not an empty answer. Needs `L9_CTO_STATE=1` |
+| `planner_state.py snapshot [--campaign REF] [--session ID] [--repo OWNER/NAME] [--since FILE]` | what execution state records, read-only from State. `STATE_UNAVAILABLE` is not an empty answer. Needs the State switch `L9_CTO_STATE_BACKEND` on, as CTO mode does |
 
 A refusal is the answer. Report it with its reason; do not work around it, and do not look for
 an input that makes a command pass when the table says it refuses every input today.
