@@ -2502,28 +2502,62 @@ def _account_local_instruction(subject: dict[str, str], session_id: str) -> dict
     return operator_instruction(subject, session_id)
 
 
-def _retrieve_main(args: argparse.Namespace, schema: Any, candidate: Any) -> int:
-    key = _retrieval_key(args.mode_contract)
-    bundle, errors = _read_json(args.bundle, "bundle")
+def _retrieve_document(
+    bundle_path: Path,
+    mode_contract: Path | None,
+    plan_ref: str | None,
+    schema: Any,
+    candidate: Any,
+) -> dict[str, Any]:
+    key = _retrieval_key(mode_contract)
+    bundle, errors = _read_json(bundle_path, "bundle")
     if isinstance(key, Exception):
-        document = _retrieval("RETRIEVAL_FAILED", [str(key)])
-    elif errors:
-        document = _retrieval(
-            "RETRIEVAL_FAILED", [f"BUNDLE_MALFORMED: {error}" for error in errors]
-        )
-    else:
-        events, note = host_events(host_binding())
-        document = retrieve_verify(
-            bundle,
-            key=key,
-            graph_schema=schema,
-            candidate_schema=candidate,
-            authority_model=load_payload(AUTHORITY_MODEL),
-            plan_ref=args.plan_ref,
-            admission_events=events,
-            local_instruction=_account_local_instruction,
-        )
-        document["notes"] = [*document["notes"], note]
+        return _retrieval("RETRIEVAL_FAILED", [str(key)])
+    if errors:
+        return _retrieval("RETRIEVAL_FAILED", [f"BUNDLE_MALFORMED: {error}" for error in errors])
+    events, note = host_events(host_binding())
+    document = retrieve_verify(
+        bundle,
+        key=key,
+        graph_schema=schema,
+        candidate_schema=candidate,
+        authority_model=load_payload(AUTHORITY_MODEL),
+        plan_ref=plan_ref,
+        admission_events=events,
+        local_instruction=_account_local_instruction,
+    )
+    document["notes"] = [*document["notes"], note]
+    return document
+
+
+def retrieve_verify_file(
+    bundle_path: Path,
+    *,
+    mode_contract: Path | None = None,
+    plan_ref: str | None = None,
+) -> dict[str, Any]:
+    """The retrieval document for the Memory read bundle at *bundle_path*, verified here.
+
+    The one entry for a tool that needs the current Plan revision in-process. It is the
+    ``retrieve-verify`` command without the printing: the retrieval key comes from the mode
+    contract, the rules from the bound projection, and operator events only from this host's
+    own transcript (:func:`host_events`). No argument supplies an event, an instruction or
+    an admission, so a caller-written document cannot verify. Only ``VERIFIED`` means there
+    is a current revision; every other status is its own answer (``RETRIEVAL_EXIT``).
+
+    Raises :class:`ProjectionUnreadable` when the bound projection cannot be read.
+    """
+    return _retrieve_document(
+        bundle_path,
+        mode_contract,
+        plan_ref,
+        load_schema(GRAPH_SCHEMA),
+        load_schema(CANDIDATE_SCHEMA),
+    )
+
+
+def _retrieve_main(args: argparse.Namespace, schema: Any, candidate: Any) -> int:
+    document = _retrieve_document(args.bundle, args.mode_contract, args.plan_ref, schema, candidate)
     print(json.dumps(document, indent=2, sort_keys=True, ensure_ascii=False))
     return RETRIEVAL_EXIT[document["status"]]
 
