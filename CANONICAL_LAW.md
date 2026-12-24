@@ -3294,3 +3294,38 @@ scans on new code (Fast)".
    name it. A file no nightly suite reaches fails the guard.
 
 SSOT: this section; `tests/ops/scripts/test_every_test_runs_nightly.py`.
+
+<!-- HOOK_PRINCIPAL_FIVE_OPERATIONS_V1 -->
+## 8.28 The hosted hook principal holds five operations (2026-12-24) — operator decision; supersedes the operation list of §8.24 item 5
+
+The earlier text stays on disk. Operator decision 2026-12-24, typed in chat:
+"Trim to five", answering whether the hook setup script should be cut to the
+five operations Memory ADR-111 lists.
+
+1. **The list.** The `l9-memory-hooks` principal is granted `write`,
+   `ingest_candidate`, `close`, `hydrate` and `search`. `health`,
+   `capabilities` and `conflicts` are no longer part of its envelope. The
+   namespaces of §8.24 item 5 are unchanged.
+2. **Why nothing stops working.** The only client that signs in as this
+   principal is `ops/memory/hosted_hook_transport.py`, and `HOSTED_TOOLS` holds
+   those five calls and no other. SessionStart health, and every
+   `capabilities` and `conflicts` call a hook makes, goes through the bound
+   `l9-memory` CLI, which never signs in as this principal. The surface
+   envelopes in `ops/config/memory-hook-envelopes.json` bound that path too, so
+   they keep the three operations.
+3. **Record classes are not trimmed.** `observation` stays: the
+   `claude-governance-handoff` surface writes that class.
+4. **Applying it to the live grant.** `ENVELOPE` is what a new principal
+   receives. The script never overwrites a stored value and stops when it
+   differs, so this section changes no live grant. An operator who edits the
+   live `L9_MEMORY_HOOK_PRINCIPALS_JSON` reads it first, removes only those
+   three operations, and keeps every other key at its live value. This
+   supersedes, for those three operations only, the "Remove nothing" line in
+   `docs/campaigns/MASTER-CONT-2026-12-14/CTO-COPILOT-HYDRATION-2026-12-15.md`
+   part (B).
+5. **They grow together.** A new hosted call adds its operation to
+   `HOSTED_TOOLS` and to `ENVELOPE` in one change;
+   `tests/ops/memory/test_org_namespace.py` fails when the two differ.
+
+SSOT: this section; `ops/secrets/provision_memory_hook_principal.py`
+`ENVELOPE`; `ops/memory/hosted_hook_transport.py` `HOSTED_TOOLS`.

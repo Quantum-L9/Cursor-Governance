@@ -55,6 +55,10 @@ SECRET_PATH = "/"
 #: 2026-12-11: "namespace should be the org. And get added once."). The hook reads and
 #: writes only there; repositories are told apart by provenance.repository.
 ORG_NAMESPACE = "quantum-l9"
+#: ``operations`` is what ``hosted_hook_transport.HOSTED_TOOLS`` can call, and nothing else
+#: (CANONICAL_LAW HOOK_PRINCIPAL_FIVE_OPERATIONS_V1). Health, capabilities and conflicts are
+#: asked through the bound ``l9-memory`` CLI, never as this principal. ``observation``
+#: is the class the post-publish governance handoff writes.
 ENVELOPE: dict[str, Any] = {
     "surface": "claude-code",
     "operations": [
@@ -63,9 +67,6 @@ ENVELOPE: dict[str, Any] = {
         "close",
         "hydrate",
         "search",
-        "health",
-        "capabilities",
-        "conflicts",
     ],
     "record_classes": ["meta", "semantic", "episodic", "observation"],
     "max_records": 1,
