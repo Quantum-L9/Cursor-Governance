@@ -26,9 +26,13 @@ Fail-open: with no published pack, or on any failure, the LSP keeps the pack it
 had (or its packaged SDK baseline rules) and one line says so. A release this
 module already activated is not activated again, so an operator's
 ``rollback-pack`` stands until a newer release is published.
+A failed attempt is retried after five minutes, and at every SessionStart: the
+hosted Setup script runs before the session's Infisical identity exists, so its
+attempt cannot bind the key.
 
     defense_pack.py ensure [--if-stale]   provision now; prints one line
     defense_pack.py start                 print the last result, refresh detached
+                                          (a failed attempt is always retried)
     defense_pack.py deliver               send the LSP's queued events now
 
 State root: ``L9_DEBT_LSP_STATE_ROOT`` when set, otherwise the LSP's own
@@ -69,6 +73,12 @@ REPO_URL = f"https://github.com/{ISSUER}"
 MANIFEST_ASSET = "publication-manifest.json"
 RECORD = "defense-pack.json"
 STALE_AFTER = 6 * 3600
+#: An ``unavailable`` result is a fault, not a finding about the publisher: it
+#: is retried this soon, so a key bound after the first attempt (the hosted
+#: Setup script runs before the session's Infisical identity exists) is used.
+#: Long enough that a lasting fault costs one detached lookup per interval,
+#: not one per edit.
+RETRY_UNAVAILABLE_AFTER = 300
 TIMEOUT = 60
 CHANNELS_ENV = "L9_DEFENSE_PACK_CHANNELS"
 #: The publisher's channels (l9-ci-debt-intelligence publish-defense-pack.yml).
@@ -270,12 +280,16 @@ def read_record(loaded: manifest.Manifest) -> dict[str, Any]:
 
 
 def stale(record: Mapping[str, Any], env: Mapping[str, str] | None = None) -> bool:
-    """Too old, or about another state root than the one this environment names."""
+    """Too old, or about another state root than the one this environment names.
+
+    A failed attempt (``unavailable``) goes stale after RETRY_UNAVAILABLE_AFTER.
+    """
     override = (os.environ if env is None else env).get(STATE_ROOT_ENV)
     if override and record.get("state_root") != str(Path(override).expanduser().resolve()):
         return True
     checked = record.get("checked_at")
-    return not isinstance(checked, int | float) or not 0 <= time.time() - checked < STALE_AFTER
+    fresh_for = RETRY_UNAVAILABLE_AFTER if record.get("status") == "unavailable" else STALE_AFTER
+    return not isinstance(checked, int | float) or not 0 <= time.time() - checked < fresh_for
 
 
 def lsp_env(loaded: manifest.Manifest, env: Mapping[str, str] | None = None) -> dict[str, str]:
@@ -450,9 +464,9 @@ def _detach(loaded: manifest.Manifest, log_name: str, *args: str) -> None:
         )
 
 
-def start(loaded: manifest.Manifest) -> None:
-    """Refresh the pack in a detached worker."""
-    _detach(loaded, "defense-pack.log", "ensure", "--if-stale")
+def start(loaded: manifest.Manifest, *, force: bool = False) -> None:
+    """Refresh the pack in a detached worker; ``force`` skips the freshness check."""
+    _detach(loaded, "defense-pack.log", "ensure", *(() if force else ("--if-stale",)))
 
 
 def start_delivery(loaded: manifest.Manifest) -> None:
@@ -489,9 +503,13 @@ def main(argv: list[str] | None = None) -> int:
         print(f"lsp-telemetry: {deliver(loaded)['status']}")
         return 0
     record = read_record(loaded)
-    print(describe(record))
-    if stale(record):
-        start(loaded)
+    # SessionStart is the first step that runs with the session's secrets, so a
+    # failed attempt is retried here whatever its age: the Setup script's
+    # attempt is made before the Infisical machine identity exists.
+    failed = record.get("status") == "unavailable"
+    print(describe(record) + ("; retrying in the background" if failed else ""))
+    if failed or stale(record):
+        start(loaded, force=failed)
     fault = lsp_telemetry.describe(lsp_telemetry.read_record(loaded))
     if fault and lsp_telemetry.granted(record):
         print(fault)
