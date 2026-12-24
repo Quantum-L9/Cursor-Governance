@@ -28,9 +28,17 @@ to equal the verifier-attested digest, and writes
 <workspace>/.l9/planner-mode/consumption.json (``l9.planner-mode-consumption/v1``). The receipt
 attests that observation only (L9-EVIDENCE-001); it confers no Strategic Authority.
 
-Commands: on | off | status | appraise --answers FILE | consume.
-Exit codes: 0 ACTIVE or OFF (appraise: normalized; consume: recorded), 3 BLOCKED, 1 REJECTED
-or STALE (appraise / consume: refused).
+Conditional projections (strategic-planner@2 conditional domains and the retained role
+projections). The contract's ``conditional_projections`` names the projections a task may need
+beyond the required set. ``load-conditional`` loads one of them only when the mode is ACTIVE in
+this session, the caller states the task requirement, and that binding's own verifier reports
+ADMITTED_AND_CURRENT. Anything else is BLOCKED and a claim that depends on it stays a typed
+Unknown. It writes nothing and confers nothing.
+
+Commands: on | off | status | appraise --answers FILE | consume
+          | load-conditional --ref REF --task-requirement TEXT.
+Exit codes: 0 ACTIVE or OFF (appraise: normalized; consume: recorded; load-conditional: loaded),
+3 BLOCKED, 1 REJECTED or STALE (appraise / consume / load-conditional: refused).
 """
 
 from __future__ import annotations
@@ -259,6 +267,46 @@ def appraise(answers: Any, section: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+CONDITIONAL_KEY = "conditional_projections"
+CONDITIONAL_ACTIVATION = "explicit_task_requirement"
+CONDITIONAL_SCHEMA = "l9.planner-mode-conditional-load/v1"
+
+
+def check_conditional(contract: dict[str, Any]) -> list[dict[str, str]]:
+    """The contract's conditional projections, or a named ``CONDITIONAL_*`` refusal.
+
+    A conditional projection is never a mode selection: it may not repeat a selected ref, and it
+    loads per task only. A binding file that is not in this checkout yet is allowed here (the
+    load reports BINDING_ABSENT), so the contract can name a projection before its bundle lands.
+    """
+    section = contract.get(CONDITIONAL_KEY)
+    if section is None:
+        return []
+    if not isinstance(section, dict):
+        raise ContractError("CONDITIONAL_SECTION_MALFORMED")
+    if section.get("activation") != CONDITIONAL_ACTIVATION:
+        raise ContractError("CONDITIONAL_ACTIVATION_MUST_BE_EXPLICIT_TASK_REQUIREMENT")
+    entries = section.get("projections")
+    if not isinstance(entries, list) or not entries:
+        raise ContractError("CONDITIONAL_PROJECTIONS_EMPTY")
+    selected = {entry["ref"] for entry in contract["selection"]["projections"]}
+    seen: set[str] = set()
+    checked: list[dict[str, str]] = []
+    for entry in entries:
+        if not isinstance(entry, dict) or not all(
+            isinstance(entry.get(key), str) and entry[key] for key in ("ref", "binding")
+        ):
+            raise ContractError("CONDITIONAL_ENTRY_MALFORMED")
+        ref = entry["ref"]
+        if ref in selected:
+            raise ContractError(f"CONDITIONAL_REPEATS_SELECTION: {ref}")
+        if ref in seen:
+            raise ContractError(f"CONDITIONAL_DUPLICATE: {ref}")
+        seen.add(ref)
+        checked.append({"ref": ref, "binding": entry["binding"]})
+    return checked
+
+
 @dataclass(frozen=True, eq=False)
 class PlannerMode(ProjectionMode):
     """ProjectionMode("planner") whose contract must carry a well-formed SV appraisal."""
@@ -272,6 +320,7 @@ class PlannerMode(ProjectionMode):
     def load_contract(self, path: Path | None = None) -> dict[str, Any]:
         doc = super().load_contract(path)
         check_appraisal(doc)
+        check_conditional(doc)
         return doc
 
     def appraisal_main(self, argv: list[str]) -> int:
@@ -424,12 +473,131 @@ def consume_main(argv: list[str]) -> int:
     return 0
 
 
+def conditional_load(
+    workspace: Path,
+    ref: str,
+    task_requirement: str,
+    *,
+    authority_root: Path | None = None,
+    session_id: str | None = None,
+    contract_path: Path | None = None,
+    verify: projection_mode.Verify = projection_mode.run_verifier,
+) -> dict[str, Any]:
+    """One conditional projection for one stated task requirement. Reads; never writes.
+
+    ``status`` is LOADED only when the mode is ACTIVE in this session and the binding's own
+    verifier reports ADMITTED_AND_CURRENT; REFUSED when the request itself is not admissible
+    (mode not active, no stated requirement, ref not declared conditional); BLOCKED when the
+    projection cannot be read (binding absent, verifier not ADMITTED_AND_CURRENT).
+    """
+    report: dict[str, Any] = {
+        "schema": CONDITIONAL_SCHEMA,
+        "ref": ref,
+        "task_requirement": task_requirement.strip(),
+        "authority_effect": "none",
+    }
+    if not report["task_requirement"]:
+        return {**report, "status": "REFUSED", "reason": "TASK_REQUIREMENT_MISSING"}
+    status = MODE.evaluate(
+        workspace,
+        authority_root=authority_root,
+        session_id=session_id,
+        contract_path=contract_path,
+        verify=verify,
+    )
+    if status.get("mode") != "ACTIVE":
+        return {
+            **report,
+            "status": "REFUSED",
+            "reason": "NOT_ACTIVE",
+            "mode": status.get("mode"),
+            "mode_reason": status.get("reason"),
+        }
+    declared = {
+        entry["ref"]: entry["binding"]
+        for entry in check_conditional(MODE.load_contract(contract_path))
+    }
+    if ref not in declared:
+        return {**report, "status": "REFUSED", "reason": "NOT_A_CONDITIONAL_PROJECTION"}
+    binding_path = projection_mode.REPO / declared[ref]
+    if not binding_path.is_file():
+        return {
+            **report,
+            "status": "BLOCKED",
+            "reason": "BINDING_ABSENT",
+            "binding": declared[ref],
+        }
+    binding = yaml.safe_load(binding_path.read_text(encoding="utf-8")) or {}
+    bound_ref, _verifier = projection_mode.binding_profile(binding)
+    if bound_ref != ref:
+        return {**report, "status": "BLOCKED", "reason": "BINDING_REF_MISMATCH"}
+    root = projection_mode.resolve_authority(authority_root, workspace)
+    verdict = verify(binding_path, root)
+    if verdict.get("status") != projection_mode.ADMITTED:
+        return {
+            **report,
+            "status": "BLOCKED",
+            "reason": verdict.get("reason") or verdict.get("status"),
+            "verifier_status": verdict.get("status"),
+        }
+    views = [str(path) for path in projection_mode.binding_views(binding)]
+    return {
+        **report,
+        "status": "LOADED",
+        "load": {
+            "ref": ref,
+            "views": views,
+            "composed_view": views[0],
+            "provenance": verdict.get("architecture_intelligence"),
+        },
+    }
+
+
+def conditional_main(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser(prog="planner_mode.py load-conditional")
+    parser.add_argument("--workspace", type=Path, default=Path.cwd())
+    parser.add_argument("--ref", required=True, help="a ref under conditional_projections")
+    parser.add_argument(
+        "--task-requirement",
+        required=True,
+        help="why this task needs the projection (the binding's activation condition)",
+    )
+    parser.add_argument("--authority-root", type=Path, default=None)
+    parser.add_argument("--session-id", default=None)
+    args = parser.parse_args(argv)
+    try:
+        report = conditional_load(
+            args.workspace.resolve(),
+            args.ref,
+            args.task_requirement,
+            authority_root=args.authority_root,
+            session_id=args.session_id,
+        )
+    except (ContractError, OSError, yaml.YAMLError) as exc:
+        report = {"schema": CONDITIONAL_SCHEMA, "status": "REFUSED", "reason": str(exc)}
+    print(json.dumps(report, indent=2, sort_keys=True))
+    return {"LOADED": 0, "BLOCKED": 3}.get(str(report.get("status")), 1)
+
+
+PLANNER_COMMANDS = """planner mode adds these commands to the mode lifecycle below:
+  appraise --answers FILE                       qualitative Strategic Value screen
+  consume [--workspace DIR]                     projection consumption receipt
+  load-conditional --ref REF --task-requirement TEXT
+                                                one conditional projection for one task
+"""
+
+
 def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     if argv[:1] == ["appraise"]:
         return MODE.appraisal_main(argv[1:])
     if argv[:1] == ["consume"]:
         return consume_main(argv[1:])
+    if argv[:1] == ["load-conditional"]:
+        return conditional_main(argv[1:])
+    if argv[:1] in (["-h"], ["--help"]):
+        # The shared engine's parser cannot list the planner-only commands.
+        print(PLANNER_COMMANDS)
     return MODE.main(argv)
 
 
