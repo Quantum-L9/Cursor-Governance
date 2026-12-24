@@ -714,6 +714,7 @@ def test_a_withdrawn_head_falls_back_to_the_verified_revision_beneath_it_and_say
             "predecessor_revision_ref": f"{fx.PLAN}@r1",
             "record_id": R2_ID,
             "candidate_digest": candidate,
+            "admission": "VERIFIED",
             "revocation_record_id": REV_ID,
             "session_id": fx.REMOTE,
             "event_ref": ER,
@@ -773,6 +774,122 @@ def test_a_writer_cannot_cause_the_fallback() -> None:
     machine = _revoke_event(candidate, inbound_origin="send_message")
     out = verify(fx.bundle(stored), admission_events=[e1, e2, machine])
     assert out["status"] == "VERIFIED" and out["revision"] == r2 and out["withdrawn"] == []
+
+
+# --- three revisions: each admission is withdrawn only by its own revoke line ---------------
+
+R3A_ID = "00000000-0000-4000-8000-0000000000c3"
+EA = "e0000000-0000-4000-8000-0000000000e3"
+EB = "e0000000-0000-4000-8000-0000000000e4"
+EC = "e0000000-0000-4000-8000-0000000000e5"
+
+
+def _three() -> tuple[list[dict], list[dict], list[dict], dict[str, tuple[str, dict, dict]]]:
+    """r1, r2 and r3, all verified: the graphs, the records, the admit events, and for each
+    revision its candidate digest, a revocation record and the operator's revoke event."""
+    r1, r2, records, e1, e2 = lineage()
+    r3 = fx.graph("r3", "r2")
+    records += fx.stored(r3, r2, manifest_id=R3A_ID, predecessor_id=R2_ID, event_ref=EA)
+    events = [e1, e2, event_for(r3, r2, EA)]
+    revoke: dict[str, tuple[str, dict, dict]] = {}
+    for name, doc, base, uuid in (("r1", r1, None, ER), ("r2", r2, r1, EB), ("r3", r3, r2, EC)):
+        digest = _digest_of(doc, base)
+        record = fx.revocation(digest, event_ref=uuid, record_id=f"rv-{name}")
+        revoke[name] = (digest, record, _revoke_event(digest, uuid))
+    return [r1, r2, r3], records, events, revoke
+
+
+@pytest.mark.parametrize(
+    ("revoked", "status", "head", "withdrawn", "revoked_ancestors"),
+    [
+        # Fourth review, finding 2 (probe D-c): the middle revision is withdrawn.
+        (("r2",), "VERIFIED", "r3", [], ["r2"]),
+        (("r1",), "VERIFIED", "r3", [], ["r1"]),
+        (("r1", "r2"), "VERIFIED", "r3", [], ["r1", "r2"]),
+        (("r3",), "VERIFIED", "r2", ["r3"], []),
+        (("r3", "r2"), "VERIFIED", "r1", ["r2", "r3"], []),
+        (("r3", "r1"), "VERIFIED", "r2", ["r3"], ["r1"]),
+        (("r1", "r2", "r3"), "ADMISSION_REVOKED", "r3", ["r1", "r2", "r3"], []),
+    ],
+)
+def test_the_head_is_the_verified_revision_with_no_verified_descendant(
+    revoked: tuple[str, ...],
+    status: str,
+    head: str,
+    withdrawn: list[str],
+    revoked_ancestors: list[str],
+) -> None:
+    """Descent runs through every admitted manifest, withdrawn or not. Revoking an ancestor
+    does not withdraw its descendants: r3 was admitted on its own typed line, and its graph
+    is whole in its own parts."""
+    graphs, records, events, revoke = _three()
+    by_name = dict(zip(("r1", "r2", "r3"), graphs, strict=True))
+    for name in revoked:
+        records.append(revoke[name][1])
+        events.append(revoke[name][2])
+    out = verify(fx.bundle(records), admission_events=events)
+    assert out["status"] == status, out["reasons"]
+    assert out["revision"] == by_name[head]
+    assert sorted(w["revision_ref"] for w in out["withdrawn"]) == [
+        f"{fx.PLAN}@{name}" for name in withdrawn
+    ]
+    named = sorted(
+        w.split("revision ")[1].split(" ")[0]
+        for w in out["warnings"]
+        if w.startswith("REVOKED_ANCESTOR")
+    )
+    assert named == [f"{fx.PLAN}@{name}" for name in revoked_ancestors]
+    assert len([w for w in out["warnings"] if w.startswith("HEAD_ADMISSION_WITHDRAWN")]) == len(
+        withdrawn if status == "VERIFIED" else []
+    )
+
+
+def test_two_verified_leaves_stay_ambiguous_with_a_withdrawn_revision_between() -> None:
+    graphs, records, events, revoke = _three()
+    r1 = graphs[0]
+    fork = fx.graph("r2b", "r1")
+    records += fx.stored(fork, r1, manifest_id=R3_ID, predecessor_id=R1_ID, event_ref=E3)
+    events += [event_for(fork, r1, E3), revoke["r2"][2]]
+    records.append(revoke["r2"][1])
+    out = verify(fx.bundle(records), admission_events=events)
+    assert out["status"] == "PLAN_HEAD_AMBIGUOUS"
+    assert f"{fx.PLAN}@r2b" in out["reasons"][0] and f"{fx.PLAN}@r3" in out["reasons"][0]
+
+
+def test_a_withdrawal_is_reported_even_when_the_withdrawn_admit_event_was_not_read() -> None:
+    """Fourth review, finding 3 (probe T-g). The revoke event was read; r2's admit event was
+    not. The fallback to r1 is never silent."""
+    r1, r2, records, e1, _e2 = lineage()
+    candidate = _digest_of(r2, r1)
+    records.append(fx.revocation(candidate, event_ref=ER, record_id=REV_ID))
+    out = verify(fx.bundle(records), admission_events=[e1, _revoke_event(candidate)])
+    assert out["status"] == "VERIFIED" and out["revision"] == r1
+    (entry,) = out["withdrawn"]
+    assert entry["revision_ref"] == f"{fx.PLAN}@r2"
+    assert entry["admission"] == "UNVERIFIED_IN_THIS_RUN" and entry["event_ref"] == ER
+    assert len([w for w in out["warnings"] if w.startswith("HEAD_ADMISSION_WITHDRAWN")]) == 1
+
+
+def test_near_copies_of_a_withdrawn_revision_are_one_withdrawal() -> None:
+    """Fourth review, finding 4 (probe R-c): one entry and one warning per candidate."""
+    r1, r2, records, e1, e2 = lineage()
+    candidate = _digest_of(r2, r1)
+    head = next(item for item in records if item["record_id"] == R2_ID)
+    near = {**_rewritten(head, lambda m: m.update(zz_extra=1)), "record_id": "near-copy-r2"}
+    twin = {**head, "record_id": "twin-r2"}
+    stored = [*records, near, twin, fx.revocation(candidate, event_ref=ER, record_id=REV_ID)]
+    out = verify(fx.bundle(stored), admission_events=[e1, e2, _revoke_event(candidate)])
+    assert out["status"] == "VERIFIED" and out["revision"] == r1
+    (entry,) = out["withdrawn"]
+    assert entry["candidate_digest"] == candidate and entry["admission"] == "VERIFIED"
+    assert len([w for w in out["warnings"] if w.startswith("HEAD_ADMISSION_WITHDRAWN")]) == 1
+    only = fx.stored(r1, manifest_id=R1_ID, event_ref=E1)
+    first = _digest_of(r1, None)
+    root = next(item for item in only if item["record_id"] == R1_ID)
+    near_root = {**_rewritten(root, lambda m: m.update(zz_extra=1)), "record_id": "near-r1"}
+    stored = [*only, near_root, fx.revocation(first, event_ref=ER, record_id=REV_ID)]
+    out = verify(fx.bundle(stored), admission_events=[e1, _revoke_event(first)])
+    assert out["status"] == "ADMISSION_REVOKED" and len(out["withdrawn"]) == 1
 
 
 def test_an_unread_revocation_is_never_admission_revoked() -> None:
@@ -1120,6 +1237,42 @@ def test_the_outcome_does_not_depend_on_created_at_being_present() -> None:
     out = verify(fx.bundle(stored), admission_events=[e1, e2])
     assert out["status"] == "VERIFIED" and out["revision"] == r2
     assert any(w.startswith("DUPLICATE_MANIFEST") for w in out["warnings"])
+
+
+def _junk_r1(records: list[dict]) -> dict[str, Any]:
+    """A manifest-tagged record for r1 that contradicts itself (junk), as anyone can store."""
+    junk = _rewritten(
+        next(item for item in records if item["record_id"] == R1_ID),
+        lambda m: m.update(predecessor_revision_ref=f"{fx.PLAN}@r0"),
+    )
+    return {**junk, "record_id": "junk-r1"}
+
+
+@pytest.mark.parametrize(
+    "twin_id",
+    ["00000000-0000-4000-8000-000000000000", "ffffffff-0000-4000-8000-000000000000"],
+)
+@pytest.mark.parametrize("near_copy", [False, True])
+def test_a_copy_of_the_head_that_references_junk_never_rejects_the_read(
+    twin_id: str, near_copy: bool
+) -> None:
+    """Fourth review, finding 1 (probes S-a, S-d). The copy references a junk manifest of
+    the predecessor's revision. Copies share the union of their references, and a junk
+    record neither satisfies nor breaks the lineage, in either id order."""
+    _r1, r2, records, e1, e2 = lineage()
+    twin = _twin_without_references(records, twin_id)
+    twin["references"] = ["junk-r1"]
+    if near_copy:
+        twin = _rewritten(twin, lambda m: m.update(zz_extra=1))
+    for stored in ([*records, _junk_r1(records), twin], [twin, _junk_r1(records), *records]):
+        out = verify(fx.bundle(stored), admission_events=[e1, e2])
+        assert out["status"] == "VERIFIED" and out["revision"] == r2, out["reasons"]
+        assert out["manifest_record"]["record_id"] == R2_ID
+        assert [step["record_id"] for step in out["lineage"]] == [R1_ID, R2_ID]
+        assert any(w.startswith("DUPLICATE_MANIFEST") and twin_id in w for w in out["warnings"])
+        assert any(
+            w.startswith("SQUATTED_OR_JUNK_RECORD") and "junk-r1" in w for w in out["warnings"]
+        )
 
 
 def test_a_copy_of_an_ancestor_does_not_break_the_walk() -> None:

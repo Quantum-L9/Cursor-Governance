@@ -103,9 +103,10 @@ A key is guessable and first-writer-wins: Memory answers `DUPLICATE` for a key t
   your key: re-emit with a salt (`plan_write parts --key-salt SALT`, `strategic_plan.py admit
   --key-salt SALT`). The key becomes `<key>:<salt>`, the content and every digest stay the
   same, and the reader finds the record.
-- **Copies are harmless.** Among records with the same content the reader uses the one that
-  references its predecessor, whatever their record ids or timestamps, and reports the
-  others as `DUPLICATE_MANIFEST`.
+- **Copies are harmless.** Records that stand for the same revision are one item with the
+  union of their references, whatever their record ids or timestamps; the others are
+  reported as `DUPLICATE_MANIFEST`. A reference to a junk record neither satisfies nor
+  breaks the lineage.
 - **Junk is survivable when a correct record exists.** The reader reports the other record
   under `warnings` as `SQUATTED_OR_JUNK_RECORD` and carries on.
 
@@ -181,16 +182,24 @@ Fields other lanes read:
 - `revocations`: one entry per revocation record: `{candidate_digest, record_id,
   session_id, event_ref, status, reason}`, `status` being `VERIFIED`, `UNVERIFIED` or
   `UNCHECKED`.
-- `withdrawn`: one entry per manifest whose own admission verified and which the operator
-  then withdrew, over the reported head or, with `ADMISSION_REVOKED`, with nothing beneath:
-  `{revision_ref, predecessor_revision_ref, record_id, candidate_digest,
-  revocation_record_id, session_id, event_ref}`.
+- `withdrawn`: one entry per candidate digest the operator withdrew, for manifests stored
+  over the reported head or, with `ADMISSION_REVOKED`, with nothing beneath:
+  `{revision_ref, predecessor_revision_ref, record_id, candidate_digest, admission,
+  revocation_record_id, session_id, event_ref}`. `admission` is `VERIFIED` when the
+  manifest's own admit event was read, else `UNVERIFIED_IN_THIS_RUN`; each entry has one
+  `HEAD_ADMISSION_WITHDRAWN` warning.
 - `head_currency`: `NO_UNCHECKED_CLAIMS` or `UNCHECKED_CLAIMS`. Ancestry is judged by record
   and content: a claim that reuses an ancestor's `revision_ref` with other content is not an
   ancestor.
 - `lineage`: each step is `VERIFIED`, `UNVERIFIED_IN_THIS_RUN` or `ADMISSION_REVOKED`.
 - `warnings`: `SQUATTED_OR_JUNK_RECORD`, `DUPLICATE_MANIFEST`, `REVOCATION_UNVERIFIED`,
-  `REVOKED_ANCESTOR`, `ANCESTOR_NOT_REASSEMBLED`.
+  `HEAD_ADMISSION_WITHDRAWN`, `REVOKED_ANCESTOR`, `ANCESTOR_NOT_REASSEMBLED`.
+
+Which revision is the head: the verified, non-withdrawn manifest with no verified,
+non-withdrawn descendant, where descent runs through every admitted manifest, withdrawn or
+not. Revoking an ancestor does not withdraw its descendants, because each admission is
+withdrawn only by its own revoke line; the head then carries a `REVOKED_ANCESTOR` warning.
+Two such heads are `PLAN_HEAD_AMBIGUOUS`.
 
 Junk and damage are told apart:
 

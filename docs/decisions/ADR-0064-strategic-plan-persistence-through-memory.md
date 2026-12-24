@@ -117,8 +117,10 @@ Facts about the host that shape the design:
    under `warnings` and ignored, whether or not its event was read.
 
 4. **The current revision is found without `supersedes`, and without trusting keys.** The
-   head is the one verified manifest that no verified manifest names as its predecessor.
-   Two verified heads are `PLAN_HEAD_AMBIGUOUS`. Each manifest references its predecessor's
+   head is the verified, non-withdrawn manifest with no verified, non-withdrawn descendant,
+   where descent runs through every admitted manifest, withdrawn or not. Revoking an
+   ancestor does not withdraw its descendants: each admission is withdrawn only by its own
+   revoke line. Two such heads are `PLAN_HEAD_AMBIGUOUS`. Each manifest references its predecessor's
    record, and the lineage is walked to the first revision. Parts and manifests are selected
    by tag and by the recomputed digest of their content; the idempotency key is ignored.
    Keys are collision-free and can be salted, so a squatted key is survived by a re-emit. A
@@ -265,8 +267,8 @@ The four assumptions, one by one:
      revokes that candidate. It cannot be told from the real head with a lost part, and
      ignoring it would report a stale Plan as verified.
    - Once a revision is admitted, junk, squatted keys, copies and self-contradicting
-     manifests cost a warning and nothing else. Before the first admission, junk is the
-     denial in the first bullet.
+     manifests cost a warning and nothing else, a copy that references a junk record
+     included. Before the first admission, junk is the denial in the first bullet.
 
 What else follows:
 
@@ -332,11 +334,14 @@ else does.
   `ADMISSION_REVOKED` with no verified revision beneath it and no proven absence, so a new
   first revision
   needs a Memory maintainer to remove the withdrawn records.
-- Copies of a manifest are harmless. Among records with the same content the one that
-  references its predecessor is used, whatever their record ids or timestamps; the others
-  are `DUPLICATE_MANIFEST` warnings. Ancestry is judged by record and content, so a claim
-  that reuses an ancestor's `revision_ref` with other content still makes the head
-  uncertain until its event is read.
+- Copies of a manifest are harmless. Records that stand for the same revision are one
+  item with the union of their references, whatever their record ids or timestamps; the
+  others are `DUPLICATE_MANIFEST` warnings, and a reference to a junk record neither
+  satisfies nor breaks the lineage. Ancestry and descent are judged by record and content,
+  so a claim that reuses an ancestor's `revision_ref` with other content still makes the
+  head uncertain until its event is read.
+- A withdrawal is reported once per candidate digest, whether or not the withdrawn
+  manifest's own admit event was read (`withdrawn`, `HEAD_ADMISSION_WITHDRAWN`).
 - An artifact must be in Memory's normal form before its digests are computed. The builder
   refuses anything else and never repairs it.
 

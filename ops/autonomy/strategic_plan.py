@@ -56,9 +56,14 @@ so what a manifest claims is decided when it is read:
   warning. ``ADMISSION_REVOKED`` (exit 7) means nothing verified stands: a revocation whose
   operator event was read and matches withdrew the admission, and the withdrawn revision
   is carried. An unread or unverifiable revocation never gives either.
-* Copies of a manifest are harmless: among records with the same content the one that
-  references its predecessor is used, whatever their record ids or timestamps. Ancestry is
-  judged by record and content, never by ``revision_ref`` alone.
+* The head is the verified, non-withdrawn manifest with no verified, non-withdrawn
+  descendant, where descent runs through every admitted manifest, withdrawn or not.
+  Revoking an ancestor does not withdraw its descendants: each admission is withdrawn only
+  by its own revoke line (``REVOKED_ANCESTOR`` names such an ancestor).
+* Copies of a manifest are harmless: records that stand for the same revision are one item
+  with the union of their references, whatever their record ids or timestamps, and a
+  reference to a junk record neither satisfies nor breaks the lineage. Ancestry and descent
+  are judged by record and content, never by ``revision_ref`` alone.
 * A manifest that contradicts itself (malformed, header against fields, content that does
   not have the admitted graph digest) is junk: named under ``warnings`` and ignored. A
   manifest with a resolved admission and a missing part may be the real head, damaged, and
@@ -1174,50 +1179,108 @@ def _select(bundle: dict[str, Any], key: Any, plan_ref: str | None) -> _Selected
             )
             continue
         found.manifests.append({"record": record, "manifest": parsed})
-    found.manifests = _without_twins(found.manifests, found.warnings)
+    found.manifests.sort(key=lambda item: str(item["record"]["record_id"]))
     return found
 
 
-def _without_twins(manifests: list[dict[str, Any]], warnings: list[str]) -> list[dict[str, Any]]:
-    """One record per stored manifest content, chosen without regard to order or time.
+def _merge_copies(manifests: list[dict[str, Any]], warnings: list[str]) -> list[dict[str, Any]]:
+    """One item per stored revision, whatever copies exist, their order or their timestamps.
 
-    Records with the same content are twins: anyone can store a copy. Among twins the one
-    whose record references a record of its predecessor revision is kept, because only
-    that one can be walked back along the lineage; a copy without the reference is named
-    ``DUPLICATE_MANIFEST`` and never rejects the revision. Every kept item carries
-    ``twin_ids`` (a reference to any twin is a reference to it) and ``refs_predecessor``.
+    *manifests* are classified and hold no junk. Anyone can store a copy of a manifest and
+    give the copy any ``references``. So records with the same content are one item, and so
+    are verified manifests of the same revision with the same graph digest. The item
+    carries ``twin_ids`` (every record that stands for it: a reference to any of them is a
+    reference to it) and ``references`` (the union of what those records reference). The
+    lineage is resolved against that union, so a copy that references nothing, or a junk
+    record, can neither satisfy nor break it. The record reported is one that itself
+    references a record of its predecessor whose own admission verified, when there is one.
+    Each other record is named ``DUPLICATE_MANIFEST``.
     """
-    ids_by_revision: dict[str, set[str]] = {}
+    verified_ids: dict[str, set[str]] = {}
     for item in manifests:
-        revision = str(item["manifest"]["revision_ref"])
-        ids_by_revision.setdefault(revision, set()).add(str(item["record"]["record_id"]))
-    groups: dict[str, list[dict[str, Any]]] = {}
+        if item["state"] == "GOOD" or (item["state"] == "REVOKED" and item["withdrawn"]):
+            revision = str(item["manifest"]["revision_ref"])
+            verified_ids.setdefault(revision, set()).add(str(item["record"]["record_id"]))
     for item in manifests:
         predecessor = item["manifest"]["predecessor_revision_ref"]
-        referenced = {str(ref) for ref in item["record"].get("references") or []}
+        item["references"] = {str(ref) for ref in item["record"].get("references") or []}
+        item["twin_ids"] = {str(item["record"]["record_id"])}
         item["refs_predecessor"] = predecessor is None or bool(
-            referenced & ids_by_revision.get(str(predecessor), set())
+            item["references"] & verified_ids.get(str(predecessor), set())
         )
-        groups.setdefault(str(item["record"]["original_digest"]), []).append(item)
+    merged = _one_per(manifests, lambda item: str(item["record"]["original_digest"]), warnings)
+    good = [item for item in merged if item["state"] == "GOOD"]
+    rest = [item for item in merged if item["state"] != "GOOD"]
+    good = _one_per(
+        good,
+        lambda item: f"{item['manifest']['revision_ref']} {item['manifest']['graph_digest']}",
+        warnings,
+    )
+    return sorted([*rest, *good], key=lambda item: str(item["record"]["record_id"]))
+
+
+def _one_per(
+    items: list[dict[str, Any]], key: Callable[[dict[str, Any]], str], warnings: list[str]
+) -> list[dict[str, Any]]:
+    groups: dict[str, list[dict[str, Any]]] = {}
+    for item in items:
+        groups.setdefault(key(item), []).append(item)
     kept: list[dict[str, Any]] = []
     for group in groups.values():
         best = min(group, key=_preference)
-        best["twin_ids"] = {str(item["record"]["record_id"]) for item in group}
         for item in group:
-            if item is not best:
-                warnings.append(
-                    f"DUPLICATE_MANIFEST: record {item['record']['record_id']} is a copy of "
-                    f"record {best['record']['record_id']} (revision "
-                    f"{best['manifest']['revision_ref']}); ignored"
-                )
+            if item is best:
+                continue
+            best["twin_ids"] |= item["twin_ids"]
+            best["references"] |= item["references"]
+            warnings.append(
+                f"DUPLICATE_MANIFEST: record {item['record']['record_id']} repeats revision "
+                f"{best['manifest']['revision_ref']}; record {best['record']['record_id']} "
+                "is used"
+            )
         kept.append(best)
-    return sorted(kept, key=lambda item: str(item["record"]["record_id"]))
+    return kept
 
 
 def _preference(item: dict[str, Any]) -> tuple[bool, str]:
-    """Sort key among manifests that stand for the same revision content: the one that
-    references its predecessor first. The record id only makes the choice deterministic."""
+    """Sort key among records that stand for the same revision: one that itself references
+    an admitted record of its predecessor first. The record id only makes the choice
+    deterministic."""
     return (not item["refs_predecessor"], str(item["record"]["record_id"]))
+
+
+def _is_child(
+    child: dict[str, Any], parent: dict[str, Any], manifests: list[dict[str, Any]]
+) -> bool:
+    """Whether *child* was stored on top of *parent*: it names the parent's revision as its
+    predecessor and references a record of it. A child whose references resolve to no
+    manifest of that revision at all is matched by name alone, so a missing reference is
+    reported by the lineage walk and not hidden here."""
+    predecessor = child["manifest"]["predecessor_revision_ref"]
+    if child is parent or predecessor != parent["manifest"]["revision_ref"]:
+        return False
+    if child["references"] & parent["twin_ids"]:
+        return True
+    return not any(
+        child["references"] & other["twin_ids"]
+        for other in manifests
+        if other["manifest"]["revision_ref"] == predecessor
+    )
+
+
+def _descendants(
+    root: dict[str, Any], through: list[dict[str, Any]], manifests: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """Every item of *through* stored on top of *root*, directly or through one another."""
+    found: list[dict[str, Any]] = []
+    frontier = [root]
+    while frontier:
+        parent = frontier.pop()
+        for item in through:
+            if not any(item is seen for seen in found) and _is_child(item, parent, manifests):
+                found.append(item)
+                frontier.append(item)
+    return found
 
 
 def _fetch_hint(session: Any, event_ref: Any) -> str:
@@ -1489,9 +1552,9 @@ def _lineage(
     """The head's ancestry, oldest first, or the reason it does not reach a first revision.
 
     An ancestor is found by the ``predecessor_revision_ref`` the graph itself carries, and
-    the successor's record must reference a record of that revision. A verified record of
-    the ancestor is preferred; otherwise the referenced one is listed, marked as not
-    verified in this run, or as revoked.
+    the successor must reference a record of that revision (any of its copies may carry the
+    reference: :func:`_merge_copies`). Among the referenced ones a verified one is
+    preferred; otherwise it is listed as not verified in this run, or as revoked.
     """
     chain = [head]
     seen = {head["manifest"]["revision_ref"]}
@@ -1506,15 +1569,13 @@ def _lineage(
                 f"LINEAGE_BROKEN: {current['manifest']['revision_ref']} names predecessor "
                 f"{predecessor_ref}, which no manifest records"
             )
-        referenced = {str(item) for item in current["record"].get("references") or []}
-        named = [m for m in candidates if referenced & m["twin_ids"]]
+        named = [m for m in candidates if current["references"] & m["twin_ids"]]
         if not named:
             return chain, (
                 f"LINEAGE_REFERENCE_MISSING: record {current['record']['record_id']} does not "
                 f"reference a record of its predecessor {predecessor_ref}"
             )
-        good = [m for m in candidates if m["state"] == "GOOD"]
-        current = min(good or named, key=_preference)
+        current = min([m for m in named if m["state"] == "GOOD"] or named, key=_preference)
         chain.append(current)
         seen.add(predecessor_ref)
     return list(reversed(chain)), None
@@ -1598,34 +1659,41 @@ def _broken_reasons(items: list[dict[str, Any]]) -> list[str]:
     ]
 
 
-def _withdrawn_over(base_ref: str | None, manifests: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """The withdrawn manifests that sit on top of revision *base_ref*, directly or through
-    one another; every withdrawn manifest when *base_ref* is None."""
-    withdrawn = [item for item in manifests if item["state"] == "REVOKED" and item["withdrawn"]]
-    if base_ref is None:
-        return withdrawn
-    over: list[dict[str, Any]] = []
-    reach = {base_ref}
-    grew = True
-    while grew:
-        grew = False
-        for item in withdrawn:
-            if item not in over and item["manifest"]["predecessor_revision_ref"] in reach:
-                over.append(item)
-                reach.add(item["manifest"]["revision_ref"])
-                grew = True
-    return over
+def _one_per_candidate(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """One withdrawn manifest per candidate digest: a manifest whose own admission verified
+    first, so near-copies of a withdrawn revision are one withdrawal."""
+    kept: dict[str, dict[str, Any]] = {}
+    for item in sorted(items, key=lambda i: (not i["withdrawn"], str(i["record"]["record_id"]))):
+        kept.setdefault(item["manifest"]["admission"]["candidate_digest"], item)
+    return list(kept.values())
+
+
+def _withdrawn_over(
+    head: dict[str, Any] | None, manifests: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """The manifests stored on top of *head* whose candidate a verified revocation names.
+
+    Matched by record, like ancestry, and listed whether or not their own admit event was
+    read: the operator withdrew that candidate either way, and the reader must be told. With
+    no head, only those whose own admission verified: nothing else was ever admitted.
+    """
+    revoked = [item for item in manifests if item["state"] == "REVOKED"]
+    if head is None:
+        return _one_per_candidate([item for item in revoked if item["withdrawn"]])
+    return _one_per_candidate(_descendants(head, revoked, manifests))
 
 
 def _withdrawal(item: dict[str, Any]) -> dict[str, Any]:
-    """One entry of ``withdrawn``: a manifest whose own admission verified and which the
-    operator then withdrew, with the revocation record and the operator event it cites."""
+    """One entry of ``withdrawn``: a manifest whose candidate the operator withdrew, with the
+    revocation record and the operator event it cites. ``admission`` says whether the
+    manifest's own admit event was read and matched in this run."""
     cited = item["revocation"]
     return {
         "revision_ref": item["manifest"]["revision_ref"],
         "predecessor_revision_ref": item["manifest"]["predecessor_revision_ref"],
         "record_id": item["record"]["record_id"],
         "candidate_digest": item["manifest"]["admission"]["candidate_digest"],
+        "admission": VERIFIED if item["withdrawn"] else "UNVERIFIED_IN_THIS_RUN",
         "revocation_record_id": cited["record_id"],
         "session_id": cited["session_id"],
         "event_ref": cited["event_ref"],
@@ -1641,6 +1709,7 @@ def _revoked_document(
     The withdrawn revision is carried as ``revision`` when it is one; it is a claim that was
     withdrawn, never the Plan.
     """
+    over = _one_per_candidate(over)
     fields["withdrawn"] = [_withdrawal(item) for item in over]
     named = {item["manifest"]["predecessor_revision_ref"] for item in over}
     tips = [item for item in over if item["manifest"]["revision_ref"] not in named]
@@ -1784,6 +1853,7 @@ def retrieve_verify(
         )
     if not manifests:
         return _retrieval("REJECTED", [none_admitted], **extra)
+    manifests = _merge_copies(manifests, warnings)
     good_all = [item for item in manifests if item["state"] == "GOOD"]
     good_subjects = {_subject_key(item["manifest"]) for item in good_all}
     broken: list[dict[str, Any]] = []
@@ -1802,16 +1872,8 @@ def retrieve_verify(
     good: dict[str, dict[str, Any]] = {}
     for item in good_all:
         revision = item["manifest"]["revision_ref"]
-        kept = good.get(revision)
-        if kept is None:
+        if revision not in good:
             good[revision] = item
-        elif kept["manifest"]["graph_digest"] == item["manifest"]["graph_digest"]:
-            used, other = sorted((kept, item), key=_preference)
-            good[revision] = used
-            warnings.append(
-                f"DUPLICATE_MANIFEST: record {other['record']['record_id']} repeats revision "
-                f"{revision}; record {used['record']['record_id']} is used"
-            )
         else:
             return _retrieval(
                 "PLAN_HEAD_AMBIGUOUS",
@@ -1843,8 +1905,18 @@ def retrieve_verify(
             unverified_claims=listed,
             **extra,
         )
-    named = {item["manifest"]["predecessor_revision_ref"] for item in good.values()}
-    heads = [item for revision, item in sorted(good.items()) if revision not in named]
+    # The head is the verified, non-withdrawn manifest with no verified, non-withdrawn
+    # descendant. Descent runs through every admitted manifest, withdrawn or not: revoking
+    # an ancestor does not withdraw what the operator admitted on top of it.
+    admitted = [
+        *good.values(),
+        *(item for item in manifests if item["state"] == "REVOKED" and item["withdrawn"]),
+    ]
+    heads = [
+        item
+        for _revision, item in sorted(good.items())
+        if not any(d["state"] == "GOOD" for d in _descendants(item, admitted, manifests))
+    ]
     if len(heads) > 1:
         refs = ", ".join(item["manifest"]["revision_ref"] for item in heads)
         return _retrieval(
@@ -1874,7 +1946,7 @@ def retrieve_verify(
             warnings.append(
                 f"REVOKED_ANCESTOR: revision {item['manifest']['revision_ref']} is in the "
                 "head's ancestry and its admission was withdrawn; the head stands on its own "
-                "admission"
+                "admission, which only its own revoke line withdraws"
             )
     listed = [_claim(item, in_lineage=_in_ancestry(item, chain)) for item in claims]
     unchecked = [claim for claim in listed if not claim["in_lineage"] and not claim["checked"]]
@@ -1888,12 +1960,12 @@ def retrieve_verify(
     ]
     # A verified revocation withdraws ONE admission. The revision beneath it was admitted
     # and never withdrawn, so it is the head; the document says what was withdrawn on top.
-    over = _withdrawn_over(head["manifest"]["revision_ref"], manifests)
+    over = _withdrawn_over(head, manifests)
     for item in over:
         warnings.append(
             f"HEAD_ADMISSION_WITHDRAWN: revision {item['manifest']['revision_ref']} (record "
-            f"{item['record']['record_id']}) was admitted over this lineage and the operator "
-            f"withdrew it (event {item['revocation']['event_ref']} of session "
+            f"{item['record']['record_id']}) was stored over this head and the operator "
+            f"withdrew its candidate (event {item['revocation']['event_ref']} of session "
             f"{item['revocation']['session_id']}); the verified revision beneath it is current"
         )
     return _retrieval(
