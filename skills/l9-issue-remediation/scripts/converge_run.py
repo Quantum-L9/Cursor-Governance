@@ -27,6 +27,7 @@ from dispositions import (  # noqa: E402
     handoff_items,
     issue_rows,
     run_status,
+    whole_issue,
 )
 from ownership import (  # noqa: E402
     apply_verification,
@@ -234,7 +235,10 @@ def run_converge(
     memory_error: str = "",
     inventory: dict | None = None,
 ) -> dict:
-    """Classify, cluster, and choose next actions without mutating GitHub."""
+    """Classify, cluster, and choose next actions without mutating GitHub.
+
+    A caller that passes no ``inventory`` vouches for a whole one.
+    """
     rows = [dict(row) for row in issues if isinstance(row, dict)]
     candidates: list[dict] = []
     counted: list[dict] = []
@@ -398,7 +402,7 @@ def run_converge(
     completeness = run_status(
         [*planned_rows, *counted],
         actions or {},
-        inventory or {},
+        {"complete": True} if inventory is None else inventory,
         preview=dry_run or intent != "converge",
     )
     return {
@@ -457,43 +461,33 @@ def verification_template(plan: dict) -> dict:
 
 
 def actions_template(plan: dict) -> dict:
-    """One valid, empty entry per cluster or finding that owes a landing or a close."""
-    owed = [c["id"] for c in plan["clusters"] if c["next_action"] in {"patch", "close"}]
-    owed += [row["id"] for row in plan["findings"] if row["next_action"] == "patch"]
-    empty = {"commit": "", "landed_pr": "", "closed_issues": []}
-    return {str(key): dict(empty) for key in owed}
-
-
-def accept_post_merge(plan: dict, actions: dict, result: dict) -> dict:
-    """Record what post_merge.py did with each issue after it read the merged pull request."""
-    record_as = {"CLOSED": "settled", "CLOSED_AT_MERGE": "settled", "LEFT_ALONE": "left_alone"}
-    cluster_of = {
-        member["id"]: cluster["id"] for cluster in plan["clusters"] for member in cluster["members"]
+    """One valid, empty entry per receipt row that owes a landing or a close."""
+    empty = {"patch": {"commit": "", "landed_pr": ""}, "close": {"closed": False}}
+    rows = [*issue_rows(plan["clusters"], plan["issues"]), *plan["findings"]]
+    return {
+        row["id"]: dict(empty[row["next_action"]])
+        for row in rows
+        if row["next_action"] == "patch"
+        or (row["next_action"] == "close" and whole_issue(row) == row["id"])
     }
+
+
+def accept_post_merge(actions: dict, result: dict) -> dict:
+    """Record every answer of post_merge.py on the row it is about."""
     merged = {key: dict(value) for key, value in actions.items()}
     for row in result["issues"]:
-        kind = record_as.get(row["state"], "")
-        if row.get("reason") == "REOPENED_AFTER_MERGE":
-            kind = "reopened"
-        if kind and row["issue"] in cluster_of:
-            done = merged.setdefault(cluster_of[row["issue"]], {})
-            done["landed_pr"] = result["merged_pr"]
-            done.setdefault(kind, []).append(row["issue"])
+        answer = {"state": row["state"], "reason": row.get("reason", "")}
+        merged.setdefault(row["issue"], {})["merge"] = answer
     return merged
 
 
 def accept_handoffs(plan: dict, actions: dict, receipt: dict) -> dict:
     """Record the items l9-pr-remediation accepted, at the revision this plan names."""
-    cluster_of = {
-        member["id"]: cluster["id"] for cluster in plan["clusters"] for member in cluster["members"]
-    }
     wanted = {item["id"]: item["tip_sha"] for item in plan["pr_handoff_items"]}
     merged = {key: dict(value) for key, value in actions.items()}
     for item in receipt["items"]:
-        if item["state"] != "ACCEPTED" or wanted.get(item["id"]) != item["revision"]:
-            continue
-        done = merged.setdefault(cluster_of.get(item["id"], item["id"]), {})
-        done.setdefault("handed_off", []).append(item["id"])
+        if item["state"] == "ACCEPTED" and wanted.get(item["id"]) == item["revision"]:
+            merged.setdefault(item["id"], {})["handed_off"] = True
     return merged
 
 
@@ -569,13 +563,7 @@ def _apply_closes(plan: dict, evidence: dict, *, intent: str = "converge") -> li
                 }
             )
             if closed:
-                cluster_id = str(cluster.get("id") or "")
-                plan.setdefault("recorded", {})
-                closed_ids = (
-                    plan["recorded"].setdefault(cluster_id, {}).setdefault("closed_issues", [])
-                )
-                if issue_id not in closed_ids:
-                    closed_ids.append(issue_id)
+                plan.setdefault("recorded", {})[issue_id] = {"closed": True}
     plan["mutated"] = any(row.get("closed") for row in results)
     return results
 
@@ -650,9 +638,7 @@ def main() -> int:
         recorded = accept_handoffs(run_converge(rows, verification, dry_run=True), recorded, answer)
     if args.post_merge:
         settled = load_valid(Path(args.post_merge), "post-merge")
-        recorded = accept_post_merge(
-            run_converge(rows, verification, dry_run=True), recorded, settled
-        )
+        recorded = accept_post_merge(recorded, settled)
     plan = run_converge(
         rows,
         verification,
@@ -677,8 +663,8 @@ def main() -> int:
             loaded_evidence = json.loads(Path(args.evidence).read_text(encoding="utf-8"))
             evidence = loaded_evidence if isinstance(loaded_evidence, dict) else {}
         plan["close_results"] = _apply_closes(plan, evidence, intent=args.intent)
-        for cluster_id, done in (plan.get("recorded") or {}).items():
-            recorded[cluster_id] = {**(recorded.get(cluster_id) or {}), **done}
+        for row_id, done in (plan.get("recorded") or {}).items():
+            recorded[row_id] = {**(recorded.get(row_id) or {}), **done}
         plan["completeness"] = run_status(
             [*issue_rows(plan["clusters"], plan["issues"]), *plan["findings"]],
             recorded,

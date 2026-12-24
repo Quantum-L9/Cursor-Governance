@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import re
 import sys
 from pathlib import Path
 
@@ -28,6 +27,7 @@ from pack_io import (  # noqa: E402
     gh_api,
     load_valid,
     output_path,
+    pr_ref,
     refuse,
     require_valid,
     write_json,
@@ -35,9 +35,6 @@ from pack_io import (  # noqa: E402
 from pr_landing import pr_matches_issue, references_issue  # noqa: E402
 
 ACCEPT = _HERE.parents[1] / "l9-pr-remediation" / "scripts" / "accept_issue_handoff.py"
-_PR_REF = re.compile(
-    r"(?:https://github\.com/)?([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)(?:/pull/|#)([1-9][0-9]*)"
-)
 _RESOLVED = frozenset(
     {"already-fixed", "duplicate", "superseded", "not-reproducible", "does-not-exist"}
 )
@@ -226,10 +223,7 @@ def automatable_issues_awaiting_landing(payload: dict, prs: list[dict]) -> bool:
 
 def read_corrective_pr(reference: str) -> dict:
     """One corrective-PR row, read live over REST."""
-    match = _PR_REF.fullmatch(reference.strip())
-    if not match:
-        raise refuse("INVALID_PR", f"{reference!r} is not a pull request URL or owner/repo#n")
-    repo, number = match.group(1), int(match.group(2))
+    repo, number = pr_ref(reference)
     live = gh_api(f"repos/{repo}/pulls/{number}")
     if not isinstance(live, dict):
         raise refuse("UNEXPECTED_PAYLOAD", f"{reference} is not a pull request")

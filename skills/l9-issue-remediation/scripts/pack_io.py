@@ -141,6 +141,7 @@ _KEYWORDS = _ANNOTATIONS | {
     "required",
     "properties",
     "additionalProperties",
+    "propertyNames",
     "minProperties",
     "if",
     "then",
@@ -202,6 +203,7 @@ def _object_errors(value: dict, schema: dict, root: dict, at: str) -> list:
     known = schema.get("properties", {})
     extra = schema.get("additionalProperties", True)
     for key, item in value.items():
+        errors += schema_errors(key, schema.get("propertyNames", {}), root, f"{at} key")
         if key in known:
             errors += schema_errors(item, known[key], root, f"{at}.{key}")
         elif extra is False:
@@ -258,6 +260,19 @@ def gh_api(path: str, *, method: str = "GET", body: dict | None = None) -> Any:
         detail = redact_secrets(" ".join(done.stderr.split()))[:300]
         raise refuse("GITHUB_REFUSED", f"{method} {path}: {detail}")
     return parse_json(done.stdout or "null", f"{method} {path}")
+
+
+_PR_REF = re.compile(
+    r"(?:https://github\.com/)?([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)(?:/pull/|#)([1-9][0-9]*)"
+)
+
+
+def pr_ref(reference: str) -> tuple[str, int]:
+    """``(owner/repo, number)`` of a pull request URL or ``owner/repo#n``."""
+    match = _PR_REF.fullmatch(reference.strip())
+    if not match:
+        raise refuse("INVALID_PR", f"{reference!r} is not a pull request URL or owner/repo#n")
+    return match.group(1), int(match.group(2))
 
 
 def gh_pages(path: str) -> list[dict]:

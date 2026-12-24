@@ -121,7 +121,7 @@ def test_one_closed_member_does_not_complete_the_cluster(
     }
     results = converge_run._apply_closes(plan, evidence)
     assert [r["closed"] for r in results] == [True, False]
-    assert plan["recorded"]["cluster-x"] == {"closed_issues": [ISSUE_A]}
+    assert plan["recorded"] == {ISSUE_A: {"closed": True}}
     verdict = converge_action.converge_complete(plan["clusters"], plan["recorded"])
     assert verdict["status"] == "INCOMPLETE_CONVERGE"
     assert verdict["outstanding"] == [ISSUE_B]
@@ -133,25 +133,25 @@ def test_closed_member_does_not_drain_a_patchable_sibling() -> None:
         {"id": ISSUE_B, "next_action": "patch", "verdict": "exists"},
     ]
     clusters = _plan(members, next_action="patch", verdict="exists")["clusters"]
-    recorded = {"cluster-x": {"closed_issues": [ISSUE_A]}}
-    assert converge_action.converge_complete(clusters, recorded)["outstanding"] == ["patch"]
-    recorded["cluster-x"]["landed_pr"] = "acme/app#10"
+    recorded = {ISSUE_A: {"closed": True}}
+    assert converge_action.converge_complete(clusters, recorded)["outstanding"] == [ISSUE_B]
+    recorded[ISSUE_B] = {"landed_pr": "acme/app#10"}
     assert converge_action.converge_complete(clusters, recorded)["status"] == "COMPLETE"
 
 
-def test_cluster_wide_closed_flag_covers_only_a_single_required_close() -> None:
+def test_a_recorded_close_covers_only_its_own_issue() -> None:
     members = [
         {"id": ISSUE_A, "next_action": "close"},
         {"id": ISSUE_B, "next_action": "close"},
     ]
     clusters = _plan(members, next_action="close", verdict="already-fixed")["clusters"]
     assert (
-        converge_action.converge_complete(clusters, {"cluster-x": {"closed": True}})["status"]
+        converge_action.converge_complete(clusters, {ISSUE_A: {"closed": True}})["status"]
         == "INCOMPLETE_CONVERGE"
     )
     single = _plan(members[:1], next_action="close", verdict="already-fixed")["clusters"]
     assert (
-        converge_action.converge_complete(single, {"cluster-x": {"closed": True}})["status"]
+        converge_action.converge_complete(single, {ISSUE_A: {"closed": True}})["status"]
         == "COMPLETE"
     )
 
@@ -369,6 +369,8 @@ def test_dry_run_converge_plan_mutates_nothing(tmp_path: Path) -> None:
 
 # --- Unverified issues are remaining work, never a completed Converge -------------
 
+BLOCKER = {"name": "no owner", "owner": "founder", "unblock_action": "name one"}
+
 
 def test_converge_with_unverified_issues_is_incomplete() -> None:
     """Found by the live read-only qualification: zero verification reported COMPLETE."""
@@ -389,7 +391,7 @@ def test_converge_with_unverified_issues_is_incomplete() -> None:
 def test_converge_with_every_member_drained_is_complete() -> None:
     members = [
         {"id": ISSUE_A, "next_action": "leave_standing"},
-        {"id": ISSUE_B, "next_action": "ask_human"},
+        {"id": ISSUE_B, "next_action": "ask_human", "verification": {"blocker": BLOCKER}},
     ]
     clusters = _plan(members, automatable=False, next_action="ask_human")["clusters"]
     assert converge_action.converge_complete(clusters, {})["status"] == "COMPLETE"
@@ -399,11 +401,11 @@ def test_held_cluster_still_owes_its_verified_patch_member() -> None:
     """Codex P2 on #2108: a non-automatable cluster cannot hide a CODEBASE patch."""
     members = [
         {"id": ISSUE_A, "next_action": "patch", "verdict": "exists"},
-        {"id": ISSUE_B, "next_action": "ask_human", "verdict": "exists"},
+        {"id": ISSUE_B, "next_action": "ask_human", "verification": {"blocker": BLOCKER}},
     ]
     clusters = _plan(members, automatable=False, next_action="patch")["clusters"]
     verdict = converge_action.converge_complete(clusters, {})
     assert verdict["status"] == "INCOMPLETE_CONVERGE"
-    assert verdict["outstanding"] == ["patch"]
-    done = converge_action.converge_complete(clusters, {"cluster-x": {"landed_pr": "acme/app#9"}})
+    assert verdict["outstanding"] == [ISSUE_A]
+    done = converge_action.converge_complete(clusters, {ISSUE_A: {"landed_pr": "acme/app#9"}})
     assert done["status"] == "COMPLETE"

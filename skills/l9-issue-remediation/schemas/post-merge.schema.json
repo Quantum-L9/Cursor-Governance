@@ -7,7 +7,7 @@
   "required": ["schema", "outcome", "merged_pr", "merge_commit", "issues"],
   "properties": {
     "schema": { "const": "l9.issue-remediation.post-merge/v1" },
-    "outcome": { "enum": ["SETTLED", "NAMES_NO_ISSUE"] },
+    "outcome": { "enum": ["SETTLED", "NOTHING_RECORDED", "NAMES_NO_ISSUE"] },
     "merged_pr": { "type": "string", "pattern": "^https://github.com/[^/]+/[^/]+/pull/[0-9]+$" },
     "merge_commit": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
     "issues": {
@@ -25,7 +25,7 @@
               "WOULD_CLOSE",
               "AWAITING_PUBLISHER_CLOSE",
               "LEFT_ALONE",
-              "LEFT_OPEN",
+              "NAMED_ONLY",
               "NOT_CLOSED"
             ]
           },

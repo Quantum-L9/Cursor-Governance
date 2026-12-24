@@ -19,7 +19,6 @@ BLOCKER_FIELDS = ("name", "owner", "unblock_action")
 STATES: dict[str, str | None] = {
     "FIXED": None,
     "FIX_PUBLISHED": None,
-    "FIX_COMMITTED": None,
     "ALREADY_SATISFIED": None,
     "DUPLICATE": None,
     "SUPERSEDED": None,
@@ -31,11 +30,23 @@ STATES: dict[str, str | None] = {
     "BLOCKED": None,
     "UNVERIFIED": "unverified",
     "FIX_OWED": "fix_owed",
+    "FIX_COMMITTED": "fix_unpublished",
+    "MERGED_NOT_CLOSED": "not_closed",
     "CLOSE_OWED": "close_owed",
     "HANDOFF_OWED": "handoff_not_accepted",
     "REOPENED": "reopened_after_merge",
     "TRACKER_UNREAD": "findings_unread",
     "BLOCKER_UNNAMED": "blocker_unnamed",
+}
+#: What post_merge.py reported for an issue, as a disposition. ``NAMED_ONLY`` says nothing
+#: about the issue, so its row keeps the state its own record gives it.
+_AFTER_MERGE = {
+    "CLOSED": "FIXED",
+    "CLOSED_AT_MERGE": "FIXED",
+    "LEFT_ALONE": "LEFT_ALONE",
+    "AWAITING_PUBLISHER_CLOSE": "AWAITING_PUBLISHER_CLOSE",
+    "WOULD_CLOSE": "MERGED_NOT_CLOSED",
+    "NOT_CLOSED": "MERGED_NOT_CLOSED",
 }
 _CLOSED_AS = {
     "already-fixed": "ALREADY_SATISFIED",
@@ -62,14 +73,20 @@ def finding_rows(tracker: dict, verification: dict, action_record) -> list[dict]
     return rows
 
 
+def whole_issue(row: dict) -> str:
+    """The issue a row belongs to: its tracker, the issue it is a unit of, or itself."""
+    return str(row.get("tracker") or row.get("parent") or row["id"])
+
+
 def issue_reference(row: dict) -> str:
     """The line a pull request carries for this issue.
 
     A closing keyword would close a bot-managed issue at merge, before its publisher
-    has seen the job pass, and a tracker is never closed by one finding.
+    has seen the job pass. One finding never closes its tracker, nor one unit its issue.
     """
-    keep_open = row.get("bot_managed") or row.get("tracker")
-    return f"{'Refs' if keep_open else 'Fixes'} {row.get('tracker') or row['id']}"
+    whole = whole_issue(row)
+    keep_open = row.get("bot_managed") or whole != row["id"]
+    return f"{'Refs' if keep_open else 'Fixes'} {whole}"
 
 
 def handoff_items(rows: list[dict]) -> list[dict]:
@@ -84,7 +101,7 @@ def handoff_items(rows: list[dict]) -> list[dict]:
                 "id": row["id"],
                 "kind": "workflow_defect",
                 "repo": str(row.get("owning_repo") or row.get("repo") or ""),
-                "issue": str(row.get("tracker") or row["id"]),
+                "issue": whole_issue(row),
                 "tip_sha": record["tip_sha"],
                 "paths": pipeline_paths(record),
                 "observed": record["observed"],
@@ -115,22 +132,20 @@ def _disposition(row: dict, done: dict) -> str:
     if action == "await_publisher":
         return "AWAITING_PUBLISHER_CLOSE"
     if action == HANDOFF:
-        return "HANDED_OFF" if row["id"] in (done.get("handed_off") or []) else "HANDOFF_OWED"
+        return "HANDED_OFF" if done.get("handed_off") else "HANDOFF_OWED"
     if action == "patch":
-        # Only post_merge.py, which read the merged pull request, settles an issue.
-        if row["id"] in (done.get("settled") or []):
-            return "FIXED"
-        if row["id"] in (done.get("reopened") or []):
+        # What post_merge.py read of the merged pull request outranks what the run recorded.
+        merge = done.get("merge") or {}
+        if merge.get("reason") == "REOPENED_AFTER_MERGE":
             return "REOPENED"
-        if row["id"] in (done.get("left_alone") or []):
-            return "LEFT_ALONE"
-        # A pull request is not a landing: the issue stays open until the merge.
+        if merge.get("state") in _AFTER_MERGE:
+            return _AFTER_MERGE[merge["state"]]
         if done.get("landed_pr"):
             return "FIX_PUBLISHED"
         return "FIX_COMMITTED" if done.get("commit") else "FIX_OWED"
     if action == "close":
-        # A finding has no issue of its own to close, so its evidence settles it.
-        closed = row.get("tracker") or row["id"] in (done.get("closed_issues") or [])
+        # A finding or a unit is no issue of its own to close, so its evidence settles it.
+        closed = whole_issue(row) != row["id"] or done.get("closed")
         return _CLOSED_AS.get(verdict, "ALREADY_SATISFIED") if closed else "CLOSE_OWED"
     return "UNVERIFIED"
 
@@ -154,6 +169,8 @@ def _row(row: dict, done: dict) -> dict:
         "next_action": str(row.get("next_action") or ""),
         "evidence": _evidence(row, done),
     }
+    if row.get("parent"):
+        out["parent"] = row["parent"]
     if row.get("tracker"):
         finding = row["finding"]
         out |= {"tracker": row["tracker"], "rule": finding["rule"], "path": finding["path"]}
@@ -171,22 +188,24 @@ def blocked_rows(rows: list[dict]) -> list[dict]:
 
 
 def issue_rows(clusters: list[dict], issues: list[dict]) -> list[dict]:
-    """Every planned issue with its next action and the cluster its actions are keyed by."""
+    """The receipt rows of the planned issues: one per issue, or one per unit of a split issue.
+
+    A split issue keeps a row of its own only when the whole issue is to be closed.
+    """
     by_id = {str(row.get("id") or ""): row for row in issues}
-    return [
-        {
-            **by_id[str(member["id"])],
-            "next_action": member["next_action"],
-            "cluster": str(cluster["id"]),
-        }
-        for cluster in clusters
-        for member in cluster["members"]
-    ]
-
-
-def _done(row: dict, actions: dict) -> dict:
-    """What the run recorded for a row: by finding id, or by the cluster of an issue."""
-    return actions.get(row["id"] if row.get("tracker") else row["cluster"]) or {}
+    rows = []
+    for cluster in clusters:
+        for member in cluster["members"]:
+            issue = by_id[str(member["id"])]
+            units = issue.get("finding_units") or []
+            for unit in units:
+                fields = ("next_action", "architecture_reason", "contract_holds")
+                own = {key: unit.get(key) for key in fields}
+                name = f"{issue['id']}/{unit['unit_id']}"
+                rows.append({**issue, **own, "id": name, "parent": issue["id"]})
+            if not units or member["next_action"] == "close":
+                rows.append({**issue, "next_action": member["next_action"]})
+    return rows
 
 
 def inventory_gap(inventory: dict) -> list[str]:
@@ -194,7 +213,9 @@ def inventory_gap(inventory: dict) -> list[str]:
     errors = [str(error) for error in inventory.get("errors") or []]
     if errors:
         return errors
-    whole = inventory.get("complete", True) is True and not inventory.get("partial")
+    if "complete" not in inventory:
+        return ["the inventory does not say whether it is complete"]
+    whole = inventory["complete"] is True and not inventory.get("partial")
     return [] if whole else ["the inventory is marked incomplete"]
 
 
@@ -205,11 +226,13 @@ def run_holds(rows: list[dict], actions: dict, inventory: dict) -> list[dict]:
         for gap in inventory_gap(inventory)
     ]
     for row in sorted(rows, key=lambda row: str(row["id"])):
-        state = _disposition(row, _done(row, actions))
+        done = actions.get(row["id"]) or {}
+        state = _disposition(row, done)
         reason = STATES[state]
         if reason:
-            unread = row.get("unread_findings") if state == "TRACKER_UNREAD" else 0
-            detail = f"{unread} counted findings are not listed readably" if unread else state
+            detail = (done.get("merge") or {}).get("reason") or state
+            if state == "TRACKER_UNREAD":
+                detail = f"{row['unread_findings']} counted findings are not listed readably"
             holds.append({"id": row["id"], "reason": reason, "detail": detail})
     return holds
 
@@ -243,12 +266,12 @@ def build_receipt(plan: dict, actions: dict, *, memory: str, friction: list[dict
         "pack_version": CONTRACT_VERSION,
         "generated_at": datetime.now(UTC).isoformat(),
         "status": plan["completeness"]["status"],
-        "dispositions": [_row(row, _done(row, actions)) for row in rows],
-        "findings": [_row(row, _done(row, actions)) for row in findings],
+        "dispositions": [_row(row, actions.get(row["id"]) or {}) for row in rows],
+        "findings": [_row(row, actions.get(row["id"]) or {}) for row in findings],
         "blocked": blocked_rows([*rows, *findings]),
         "holds": run_holds([*rows, *findings], actions, plan),
         "unreadable_links": {
-            row["id"]: row["unreadable_links"] for row in rows if row.get("unreadable_links")
+            whole_issue(row): row["unreadable_links"] for row in rows if row.get("unreadable_links")
         },
         "memory": memory,
         "friction": friction,

@@ -137,6 +137,13 @@ class Run:
     def comments(*issues: dict, repo: str = APP) -> dict[str, Any]:
         return {f"repos/{repo}/issues/{row['number']}/comments": [] for row in issues}
 
+    def settle(self, *args: str, code: int = 0, record: dict | None = None) -> dict:
+        """post_merge.py with the run's record; by default it ties #5 to the pull request."""
+        given = self.write("record.json", {f"{APP}#5": LANDED} if record is None else record)
+        # An older script takes no record: it then fails on what it closes, not on the option.
+        record_args = ("--actions", given) if self.offers("post_merge.py", "--actions") else ()
+        return self.ok("post_merge.py", *POST_MERGE, *record_args, *args, code=code)
+
     def converge(self, records: dict, *args: str, code: int = 0) -> dict:
         given = self.write("verification.json", records)
         argv = ["--issues", "issues.json", "--verification", given, "--output", "plan.json"]
@@ -500,7 +507,7 @@ def test_finding_04_neither_closer_touches_a_protected_issue(
     assert dry.stderr == live.stderr
     assert reason in live.stderr
     code = 0 if reason == "BOT_MANAGED" else 2
-    (row,) = run.ok("post_merge.py", *POST_MERGE, "--apply", code=code)["issues"]
+    (row,) = run.settle("--apply", code=code, record={f"{APP}#9": LANDED})["issues"]
     if reason == "BOT_MANAGED":
         assert row["state"] == "AWAITING_PUBLISHER_CLOSE"
     else:
@@ -512,7 +519,7 @@ def test_finding_04_a_marker_in_a_comment_is_not_a_marker(run: Run) -> None:
     routes = _merged_routes(9, _issue(9, by=PUBLISHER))
     routes[f"repos/{APP}/issues/9/comments"] = [{"body": MARKER}]
     run.routes(routes)
-    (row,) = run.ok("post_merge.py", *POST_MERGE)["issues"]
+    (row,) = run.settle(record={f"{APP}#9": LANDED})["issues"]
     assert row["state"] == "WOULD_CLOSE"
 
 
@@ -719,7 +726,7 @@ def test_finding_09_a_misspelled_actions_file_is_refused(run: Run) -> None:
     """On main the typo is accepted, and the plan is written as if it said something."""
     run.ingest(_issue(5))
     run.write("verification.json", {f"{APP}#5": _record()})
-    bad = run.write("bad.json", {"cluster-x": {"landed": "typo"}})
+    bad = run.write("bad.json", {f"{APP}#5": {"landed": "typo"}})
     done = run("converge_run.py", *PLAN, "--actions", bad)
     assert not (run.dir / "plan.json").exists()
     assert "BLOCKED: INVALID_ACTIONS:" in done.stderr
@@ -742,9 +749,9 @@ def test_finding_09_the_actions_template_completes_a_run(run: Run) -> None:
     argv = ("--issues", "issues.json", "--verification", "verification.json")
     made = run.ok("converge_run.py", *argv, "--template", "actions")
     actions = json.loads(Path(made["output"]).read_text())
-    (cluster,) = actions
+    (row_id,) = actions
     run.converge(records, "--actions", made["output"], code=2)
-    actions[cluster]["landed_pr"] = f"https://github.com/{APP}/pull/7"
+    actions[row_id]["landed_pr"] = f"https://github.com/{APP}/pull/7"
     assert run.converge(records, "--actions", run.write("a.json", actions))["status"] == "COMPLETE"
 
 
@@ -850,35 +857,36 @@ def _merged_routes(
 
 
 POST_MERGE = ("--merged-pr", f"https://github.com/{APP}/pull/7", "--output", "pm.json")
+LANDED = {"landed_pr": f"https://github.com/{APP}/pull/7"}
 
 
 def test_finding_13_a_published_fix_is_not_fixed(run: Run) -> None:
     run.ingest(_issue(5))
     records = {f"{APP}#5": _record()}
     run.converge(records, code=2)
-    cluster = run.read("plan.json")["clusters"][0]["id"]
-    landed = {"landed_pr": f"{APP}#7"}
-    receipt = run.converge(records, "--actions", run.write("a.json", {cluster: landed}))
+    landed = run.write("a.json", {f"{APP}#5": LANDED})
+    receipt = run.converge(records, "--actions", landed)
     assert receipt["dispositions"][0]["disposition"] == "FIX_PUBLISHED"
     # A string that claims the merge is no input at all: only a read pull request counts.
-    claimed = run.write("a.json", {cluster: {**landed, "merged_pr": f"{APP}#7"}})
+    claimed = run.write("b.json", {f"{APP}#5": {**LANDED, "merged_pr": f"{APP}#7"}})
     done = run("converge_run.py", *PLAN, "--actions", claimed)
     assert "BLOCKED: INVALID_ACTIONS:" in done.stderr
     run.routes(_merged_routes(5, _issue(5)))
-    run.ok("post_merge.py", *POST_MERGE)
-    receipt = run.converge(records, "--post-merge", "pm.json", code=2)
-    assert receipt["dispositions"][0]["disposition"] == "FIX_OWED", "a preview settles nothing"
-    run.ok("post_merge.py", *POST_MERGE, "--apply")
-    receipt = run.converge(records, "--post-merge", "pm.json")
+    run.settle()
+    receipt = run.converge(records, "--actions", landed, "--post-merge", "pm.json", code=2)
+    row = receipt["dispositions"][0]
+    assert row["disposition"] == "MERGED_NOT_CLOSED", "a preview settles nothing"
+    run.settle("--apply")
+    receipt = run.converge(records, "--actions", landed, "--post-merge", "pm.json")
     assert receipt["dispositions"][0]["disposition"] == "FIXED"
 
 
 def test_finding_13_post_merge_confirms_then_closes(run: Run) -> None:
     run.routes(_merged_routes(5, _issue(5)))
-    preview = run.ok("post_merge.py", *POST_MERGE)
+    preview = run.settle()
     assert preview["issues"][0]["state"] == "WOULD_CLOSE"
     assert run.calls("POST") == run.calls("PATCH") == []
-    (row,) = run.ok("post_merge.py", *POST_MERGE, "--apply")["issues"]
+    (row,) = run.settle("--apply")["issues"]
     assert (row["state"], row["tip"]) == ("CLOSED", TIP)
     body = run.calls("POST")[0]["body"]["body"]
     assert TIP in body
@@ -897,23 +905,28 @@ def test_finding_13_post_merge_confirms_then_closes(run: Run) -> None:
     ids=["tracker", "pull-request", "partial", "url"],
 )
 def test_finding_13_a_reference_never_closes_anything(run: Run, text: str) -> None:
+    """With a record of #5 or without one, a pull request that only references closes nothing."""
     run.routes(_merged_routes(5, _issue(5), text=text.format(APP)))
-    (row,) = run.ok("post_merge.py", *POST_MERGE, "--apply")["issues"]
-    assert row["state"] == "LEFT_OPEN"
+    result = run.settle("--apply", code=2)
+    assert result["issues"][0]["state"] == "NOT_CLOSED"
+    assert "NOT_NAMED" in result["issues"][0]["reason"]
+    result = run.settle("--apply", code=2, record={})
+    assert result["outcome"] == "NOTHING_RECORDED"
+    assert [row["state"] for row in result["issues"]] == ["NAMED_ONLY"]
     assert run.calls("PATCH") == run.calls("POST") == []
 
 
-@pytest.mark.parametrize("word", ["Fix", "fixes", "Fixed", "close", "Closes", "resolved"])
+@pytest.mark.parametrize("word", ["Fix", "fixes", "Fixed", "close", "Closes:", "resolved"])
 def test_finding_13_every_closing_keyword_is_a_candidate(run: Run, word: str) -> None:
     run.routes(_merged_routes(5, _issue(5), text=f"{word} #5\nRefs #5\nRefs #6"))
-    rows = run.ok("post_merge.py", *POST_MERGE)["issues"]
+    rows = run.settle()["issues"]
     states = {row["issue"]: row["state"] for row in rows}
-    assert states == {f"{APP}#5": "WOULD_CLOSE", f"{APP}#6": "LEFT_OPEN"}
+    assert states == {f"{APP}#5": "WOULD_CLOSE", f"{APP}#6": "NAMED_ONLY"}
 
 
 def test_finding_13_an_issue_the_merge_closed_still_gets_its_evidence(run: Run) -> None:
     run.routes(_merged_routes(5, {**_issue(5), "state": "closed"}))
-    (row,) = run.ok("post_merge.py", *POST_MERGE, "--apply")["issues"]
+    (row,) = run.settle("--apply")["issues"]
     assert row["state"] == "CLOSED_AT_MERGE"
     assert len(run.calls("POST")) == 1
     assert run.calls("PATCH") == []
@@ -931,7 +944,7 @@ def test_finding_13_an_unconfirmed_issue_stays_open(
     run: Run, issue: dict, blob: str, state: str, reason: str
 ) -> None:
     run.routes(_merged_routes(5, issue, tip_blob=blob))
-    (row,) = run.ok("post_merge.py", *POST_MERGE, "--apply", code=2)["issues"]
+    (row,) = run.settle("--apply", code=2)["issues"]
     assert row["state"] == state
     assert reason in row.get("reason", "")
     assert run.calls("POST") == run.calls("PATCH") == []
@@ -941,14 +954,15 @@ def test_finding_13_a_merge_outside_the_default_branch_confirms_nothing(run: Run
     routes = _merged_routes(5, _issue(5))
     routes[f"repos/{APP}/compare/{MERGE}...{TIP}"] = {"status": "diverged"}
     run.routes(routes)
-    (row,) = run.ok("post_merge.py", *POST_MERGE, "--apply", code=2)["issues"]
+    (row,) = run.settle("--apply", code=2)["issues"]
     assert "MERGE_NOT_ON_DEFAULT_BRANCH" in row["reason"]
     assert run.calls("PATCH") == []
 
 
 def test_finding_13_an_unmerged_pull_request_settles_nothing(run: Run) -> None:
     run.routes({**_merged_routes(5, _issue(5)), f"repos/{APP}/pulls/7": _pull(7, "Fixes #5")})
-    done = run("post_merge.py", *POST_MERGE, "--apply")
+    given = run.write("record.json", {f"{APP}#5": LANDED})
+    done = run("post_merge.py", *POST_MERGE, "--actions", given, "--apply")
     assert "BLOCKED: NOT_MERGED:" in done.stderr
 
 
@@ -1020,8 +1034,7 @@ def test_audit_07_the_same_verdict_with_evidence_completes(run: Run) -> None:
     run.ingest(_issue(5))
     plan = {f"{APP}#5": _resolved()}
     run.converge(plan, code=2)
-    cluster = run.read("plan.json")["clusters"][0]["id"]
-    done = run.write("a.json", {cluster: {"closed_issues": [f"{APP}#5"]}})
+    done = run.write("a.json", {f"{APP}#5": {"closed": True}})
     receipt = run.converge(plan, "--actions", done)
     assert receipt["dispositions"][0]["disposition"] == "ALREADY_SATISFIED"
 
@@ -1107,45 +1120,38 @@ def test_audit_08_waived_alerts_are_not_counted(run: Run) -> None:
     assert run.converge({})["findings"] == []
 
 
+FENCE = "`" * 3
+
+
 @pytest.mark.parametrize(
-    "body",
+    "text",
     [
-        "```\nFixes #5\n```",
-        "````md\n```\nFixes #5\n```\nFixes #5\n````",
-        "~~~\nFixes #5",
-        "Write `Fixes #5` to close it.",
-        "<!-- Name an issue:\nFixes #5 -->",
-        "<!-- ``` -->\n> Fixes #5",
-        "Fixes `x` #5",
-        "#5 is unrelated",
+        "Fixes #5",
+        f"{FENCE}\nFixes #5\n{FENCE}",
+        "Example:\n\n    Fixes #5",
+        f"- item\n\n  {FENCE}\n  x\n\n  Fixes #5\n  {FENCE}",
+        "<pre>Fixes #5</pre>",
+        "<code>Fixes #5</code>",
+        "- a\n  > Fixes #5",
+        "<!-- Fixes #5 -->",
     ],
-    ids=["fence", "nested", "open-fence", "span", "comment", "quote", "split", "title-join"],
+    ids=["prose", "fence", "indented", "list-fence", "pre", "code", "list-quote", "comment"],
 )
-def test_audit_09_a_keyword_outside_prose_closes_nothing(run: Run, body: str) -> None:
-    routes = _merged_routes(5, _issue(5), text=body)
-    routes[f"repos/{APP}/pulls/7"]["title"] = "A small fix"
-    run.routes(routes)
-    result = run.ok("post_merge.py", *POST_MERGE, "--apply", code=2)
-    assert (result["outcome"], result["issues"]) == ("NAMES_NO_ISSUE", [])
+def test_audit_15_text_alone_closes_nothing(run: Run, text: str) -> None:
+    """Whatever the markup, only the run's record makes an issue a candidate."""
+    run.routes(_merged_routes(5, _issue(5), text=text))
+    for record in ({}, {f"{APP}#6": LANDED}, {f"{APP}#5": {"landed_pr": f"{APP}#8"}}):
+        result = run.settle("--apply", code=2, record=record)
+        rows = {row["issue"]: row["state"] for row in result["issues"]}
+        assert rows[f"{APP}#5"] == "NAMED_ONLY"
+        assert not [call for call in run.calls() if "issues/5" in call["path"]], "not even read"
     assert run.calls("PATCH") == run.calls("POST") == []
 
 
-@pytest.mark.parametrize(
-    "body",
-    [
-        "Fixes: #5",
-        "closes: https://github.com/acme/app/issues/5",
-        "<!-- ``` -->\nFixes #5",
-        "```\nx\n```\nFixes #5",
-        "a ` b\n\nFixes #5 ` c",
-        "``` x ``` and\nFixes #5",
-    ],
-    ids=["colon", "url", "fence-in-comment", "after-fence", "stray-tick", "one-line-span"],
-)
-def test_audit_09_a_keyword_in_prose_is_a_candidate(run: Run, body: str) -> None:
-    run.routes(_merged_routes(5, _issue(5), text=body))
-    (row,) = run.ok("post_merge.py", *POST_MERGE, "--apply")["issues"]
-    assert (row["issue"], row["state"]) == (f"{APP}#5", "CLOSED")
+def test_audit_15_a_pull_request_nobody_recorded_is_not_a_success(run: Run) -> None:
+    run.routes(_merged_routes(5, _issue(5), text="A small fix\n#5 is unrelated"))
+    result = run.settle("--apply", code=2, record={})
+    assert (result["outcome"], result["issues"]) == ("NAMES_NO_ISSUE", [])
 
 
 @pytest.mark.parametrize("confirmed", [False, True])
@@ -1158,16 +1164,17 @@ def test_audit_10_an_issue_reopened_after_the_merge_is_left_alone(
     run: Run, events: list[tuple[str, str]], confirmed: bool
 ) -> None:
     run.ingest(_issue(5))
+    landed = run.write("a.json", {f"{APP}#5": LANDED})
     routes = _merged_routes(5, {**_issue(5), "state_reason": "reopened"})
     rows = [{"event": name, "created_at": at} for name, at in events]
     routes[f"repos/{APP}/issues/5/events"] = rows
     run.routes(routes)
     given = run.write("c.json", {f"{APP}#5": _confirmation(5)} if confirmed else {})
-    argv = (*POST_MERGE, "--apply", "--confirmation", given)
-    (row,) = run.ok("post_merge.py", *argv)["issues"]
+    (row,) = run.settle("--apply", "--confirmation", given)["issues"]
     assert (row["state"], row["reason"]) == ("LEFT_ALONE", "REOPENED_AFTER_MERGE")
     assert run.calls("PATCH") == run.calls("POST") == []
-    receipt = run.converge({f"{APP}#5": _record()}, "--post-merge", "pm.json", code=2)
+    after = ("--actions", landed, "--post-merge", "pm.json")
+    receipt = run.converge({f"{APP}#5": _record()}, *after, code=2)
     assert receipt["dispositions"][0]["disposition"] == "REOPENED"
 
 
@@ -1176,7 +1183,7 @@ def test_audit_10_an_issue_reopened_before_the_merge_is_closed(run: Run) -> None
     before = {"event": "reopened", "created_at": "2026-12-01T00:00:00Z"}
     routes[f"repos/{APP}/issues/5/events"] = [before]
     run.routes(routes)
-    (row,) = run.ok("post_merge.py", *POST_MERGE, "--apply")["issues"]
+    (row,) = run.settle("--apply")["issues"]
     assert row["state"] == "CLOSED"
 
 
@@ -1184,7 +1191,7 @@ def test_audit_10_an_issue_reopened_before_the_merge_is_closed(run: Run) -> None
 def test_audit_10_an_issue_closed_for_another_reason_is_not_fixed(run: Run, why: str) -> None:
     run.ingest(_issue(5))
     run.routes(_merged_routes(5, {**_issue(5), "state": "closed", "state_reason": why}))
-    (row,) = run.ok("post_merge.py", *POST_MERGE, "--apply")["issues"]
+    (row,) = run.settle("--apply")["issues"]
     assert (row["state"], row["reason"]) == ("LEFT_ALONE", f"CLOSED_AS_{why.upper()}")
     assert run.calls("POST") == run.calls("PATCH") == []
     receipt = run.converge({f"{APP}#5": _record()}, "--post-merge", "pm.json")
@@ -1198,8 +1205,9 @@ def test_audit_10_an_issue_closed_for_another_reason_is_not_fixed(run: Run, why:
         ({"complete": True, "errors": ["one repository refused"]}, ["one repository refused"]),
         ({"complete": False, "errors": []}, ["the inventory is marked incomplete"]),
         ({"complete": True, "partial": True}, ["the inventory is marked incomplete"]),
+        ({}, ["the inventory does not say whether it is complete"]),
     ],
-    ids=["refused", "error-only", "incomplete", "partial"],
+    ids=["refused", "error-only", "incomplete", "partial", "not-said"],
 )
 def test_audit_11_a_partial_inventory_is_never_a_finished_run(
     run: Run, inventory: dict, gap: list[str]
@@ -1211,112 +1219,259 @@ def test_audit_11_a_partial_inventory_is_never_a_finished_run(
     assert held == [("inventory", "inventory_incomplete", detail) for detail in gap]
 
 
+def test_audit_19_a_bare_list_is_not_a_whole_inventory(run: Run) -> None:
+    run.write("issues.json", [])
+    receipt = run.converge({}, code=2)
+    assert [hold["reason"] for hold in receipt["holds"]] == ["inventory_incomplete"]
+
+
 def test_audit_11_a_whole_empty_inventory_completes(run: Run) -> None:
     run.ingest()
     assert run.converge({})["status"] == "COMPLETE"
 
 
-def test_audit_12_a_recorded_commit_reads_committed_not_owed(run: Run) -> None:
+def test_audit_13_a_commit_without_a_pull_request_holds_the_run(run: Run) -> None:
     run.ingest(_issue(5), _tracker())
-    finding = f"{APP}#110/118"
+    issue, finding = f"{APP}#5", f"{APP}#110/118"
     records = {
-        f"{APP}#5": _record(),
+        issue: _record(),
         finding: _record("src/rules.py"),
         f"{APP}#110/11": _resolved(WORKFLOW),
     }
-    run.converge(records, code=2)
-    cluster = next(
-        row["id"]
-        for row in run.read("plan.json")["clusters"]
-        if row["members"][0]["id"] == f"{APP}#5"
-    )
-    commit = {"commit": "a" * 40}
-    receipt = run.converge(records, "--actions", run.write("a.json", {cluster: commit}), code=2)
-    assert run.read("plan.json")["completeness"]["outstanding"] == [finding]
-    done = run.write("a.json", {cluster: commit, finding: commit})
-    receipt = run.converge(records, "--actions", done)
-    assert receipt["status"] == "COMPLETE"
+    done = {row_id: {"commit": "a" * 40} for row_id in (issue, finding)}
+    receipt = run.converge(records, "--actions", run.write("a.json", done), code=2)
     rows = _by_id([*receipt["dispositions"], *receipt["findings"]])
-    assert rows[f"{APP}#5"]["disposition"] == rows[finding]["disposition"] == "FIX_COMMITTED"
+    assert rows[issue]["disposition"] == rows[finding]["disposition"] == "FIX_COMMITTED"
+    held = {hold["id"]: hold["reason"] for hold in receipt["holds"]}
+    assert held == {issue: "fix_unpublished", finding: "fix_unpublished"}
+    done = {row_id: {**row, **LANDED} for row_id, row in done.items()}
+    receipt = run.converge(records, "--actions", run.write("a.json", done))
+    assert receipt["status"] == "COMPLETE"
+
+
+def test_audit_14_a_merge_that_did_not_close_the_issue_holds_the_run(run: Run) -> None:
+    run.ingest(_issue(5))
+    landed = run.write("a.json", {f"{APP}#5": LANDED})
+    run.routes(_merged_routes(5, _issue(5), tip_blob="2"))
+    run.settle("--apply", code=2)
+    after = ("--actions", landed, "--post-merge", "pm.json")
+    receipt = run.converge({f"{APP}#5": _record()}, *after, code=2)
+    assert receipt["dispositions"][0]["disposition"] == "MERGED_NOT_CLOSED"
+    (hold,) = receipt["holds"]
+    assert (hold["id"], hold["reason"]) == (f"{APP}#5", "not_closed")
+    assert "FIX_CHANGED_SINCE_MERGE" in hold["detail"]
+
+
+def test_audit_14_a_sibling_does_not_inherit_the_pull_request(run: Run) -> None:
+    """#5 and #6 share one defect and one cluster; the pull request names only #5."""
+    run.ingest(_issue(5), _issue(6, body=f"`src/a.py` fails as in {APP}#5"))
+    records = {f"{APP}#5": _record(), f"{APP}#6": _record()}
+    landed = run.write("a.json", {f"{APP}#5": LANDED})
+    receipt = run.converge(records, "--actions", landed, code=2)
+    assert len(run.read("plan.json")["clusters"]) == 1
+    rows = {row["id"]: row["disposition"] for row in receipt["dispositions"]}
+    assert rows == {f"{APP}#5": "FIX_PUBLISHED", f"{APP}#6": "FIX_OWED"}
+    run.routes(_merged_routes(5, _issue(5)))
+    run.settle("--apply")
+    after = ("--actions", landed, "--post-merge", "pm.json")
+    receipt = run.converge(records, *after, code=2)
+    assert [hold["id"] for hold in receipt["holds"]] == [f"{APP}#6"]
+
+
+SPLIT = (
+    "| ID | Defect | Evidence |\n|---|---|---|\n"
+    "| AB-1 | `src/a.py` drops a row | read |\n"
+    "| AB-2 | `src/a.py` keeps one of two formats | read |\n"
+)
+
+
+def test_audit_17_every_unit_of_a_split_issue_has_a_row(run: Run) -> None:
+    run.ingest(_issue(5, body=SPLIT))
+    first, second = f"{APP}#5/AB-1", f"{APP}#5/AB-2"
+    landed = run.write("a.json", {first: LANDED})
+    observed = {"defect": "reproduced", "AB-2": {"architecture_hold": True, "decision": "format"}}
+    record = _record(observed=observed)
+    receipt = run.converge({f"{APP}#5": record}, "--actions", landed, code=2)
+    rows = {row["id"]: (row["disposition"], row.get("parent")) for row in receipt["dispositions"]}
+    assert rows == {
+        first: ("FIX_PUBLISHED", f"{APP}#5"),
+        second: ("BLOCKER_UNNAMED", f"{APP}#5"),
+    }
+    assert [row["id"] for row in receipt["blocked"]] == [second]
+    named = {f"{APP}#5": {**record, "blocker": BLOCKER}}
+    receipt = run.converge(named, "--actions", landed)
+    assert receipt["blocked"] == [{"id": second, **BLOCKER, "missing": []}]
+    # The parent is no candidate: one published unit does not close the issue.
+    run.routes(_merged_routes(5, _issue(5, body=SPLIT)))
+    result = run.settle("--apply", record={first: LANDED})
+    assert [row["state"] for row in result["issues"]] == ["NAMED_ONLY"]
+    assert run.calls("PATCH") == []
+
+
+def test_audit_14_the_record_is_keyed_by_row(run: Run) -> None:
+    run.ingest(_issue(5))
+    run.write("verification.json", {f"{APP}#5": _record()})
+    done = run("converge_run.py", *PLAN, "--actions", run.write("a.json", {"cluster-x": LANDED}))
+    assert "BLOCKED: INVALID_ACTIONS:" in done.stderr
 
 
 def test_audit_12_a_commit_is_a_commit_id(run: Run) -> None:
     run.ingest(_issue(5))
     run.write("verification.json", {f"{APP}#5": _record()})
-    claimed = run.write("a.json", {"cluster-x": {"commit": "done"}})
+    claimed = run.write("a.json", {f"{APP}#5": {"commit": "done"}})
     done = run("converge_run.py", *PLAN, "--actions", claimed)
     assert "BLOCKED: INVALID_ACTIONS:" in done.stderr
 
 
-# One entry per disposition: does it hold the run, and what gives it to an issue and to a
-# counted finding. ``None``: that kind of row cannot be in the state. A scenario is the
-# row's own fields and what the run recorded for it.
+# One entry per disposition: does it hold the run, the kinds of row that can be in it, the
+# row's own fields, and what the run recorded for it.
 _FIX = {"next_action": "patch"}
-_CLOSE = {"next_action": "close"}
 _NAMED = {"next_action": "ask_human", "verification": {"blocker": BLOCKER}}
+_HANDOFF = {"next_action": "handoff_pr_remediation"}
+_ALL = ("issue", "finding", "unit")
+_ISSUE = ("issue",)
 
 
-def _closed_as(verdict: str) -> tuple[Any, Any]:
-    row = {**_CLOSE, "verification": {"verdict": verdict}}
-    return (row, {"closed_issues": ["row"]}), (row, {})
+def _closed_as(verdict: str) -> tuple[bool, tuple[str, ...], dict, dict]:
+    row = {"next_action": "close", "verification": {"verdict": verdict}}
+    return False, _ALL, row, {"closed": True}
 
 
-STATE_TABLE: dict[str, tuple[bool, Any, Any]] = {
-    "FIXED": (False, (_FIX, {"settled": ["row"]}), (_FIX, {"settled": ["row"]})),
-    "FIX_PUBLISHED": (False, (_FIX, {"landed_pr": "p"}), (_FIX, {"landed_pr": "p"})),
-    "FIX_COMMITTED": (False, (_FIX, {"commit": "c"}), (_FIX, {"commit": "c"})),
-    "ALREADY_SATISFIED": (False, *_closed_as("already-fixed")),
-    "DUPLICATE": (False, *_closed_as("duplicate")),
-    "SUPERSEDED": (False, *_closed_as("superseded")),
-    "DISPROVED": (False, *_closed_as("does-not-exist")),
-    "LEFT_ALONE": (False, (_FIX, {"left_alone": ["row"]}), None),
-    "STANDING_TRACKER": (False, ({"next_action": "leave_standing"}, {}), None),
-    "AWAITING_PUBLISHER_CLOSE": (False, ({"next_action": "await_publisher"}, {}), None),
-    "HANDED_OFF": (
-        False,
-        ({"next_action": "handoff_pr_remediation"}, {"handed_off": ["row"]}),
-        ({"next_action": "handoff_pr_remediation"}, {"handed_off": ["row"]}),
-    ),
-    "BLOCKED": (False, (_NAMED, {}), (_NAMED, {})),
-    "UNVERIFIED": (True, ({"next_action": "leave_open"}, {}), ({"next_action": "report"}, {})),
-    "FIX_OWED": (True, (_FIX, {}), (_FIX, {})),
-    "CLOSE_OWED": (True, (_CLOSE, {}), None),
-    "HANDOFF_OWED": (
-        True,
-        ({"next_action": "handoff_pr_remediation"}, {}),
-        ({"next_action": "handoff_pr_remediation"}, {}),
-    ),
-    "REOPENED": (True, (_FIX, {"landed_pr": "p", "reopened": ["row"]}), None),
-    "TRACKER_UNREAD": (True, ({"next_action": "leave_standing", "unread_findings": 2}, {}), None),
-    "BLOCKER_UNNAMED": (True, ({"next_action": "leave_ci"}, {}), ({"next_action": "leave_ci"}, {})),
+def _merge(state: str, reason: str = "") -> dict:
+    return {**LANDED, "merge": {"state": state, "reason": reason}}
+
+
+STATE_TABLE: dict[str, tuple[bool, tuple[str, ...], dict, dict]] = {
+    "FIXED": (False, _ISSUE, _FIX, _merge("CLOSED")),
+    "FIX_PUBLISHED": (False, _ALL, _FIX, LANDED),
+    "FIX_COMMITTED": (True, _ALL, _FIX, {"commit": "a" * 40}),
+    "FIX_OWED": (True, _ALL, _FIX, {}),
+    "MERGED_NOT_CLOSED": (True, _ISSUE, _FIX, _merge("NOT_CLOSED", "why")),
+    "REOPENED": (True, _ISSUE, _FIX, _merge("LEFT_ALONE", "REOPENED_AFTER_MERGE")),
+    "LEFT_ALONE": (False, _ISSUE, _FIX, _merge("LEFT_ALONE", "CLOSED_AS_DUPLICATE")),
+    "ALREADY_SATISFIED": _closed_as("already-fixed"),
+    "DUPLICATE": _closed_as("duplicate"),
+    "SUPERSEDED": _closed_as("superseded"),
+    "DISPROVED": _closed_as("does-not-exist"),
+    "CLOSE_OWED": (True, _ISSUE, {"next_action": "close"}, {}),
+    "STANDING_TRACKER": (False, _ISSUE, {"next_action": "leave_standing"}, {}),
+    "TRACKER_UNREAD": (True, _ISSUE, {"next_action": "leave_standing", "unread_findings": 2}, {}),
+    "AWAITING_PUBLISHER_CLOSE": (False, _ISSUE, {"next_action": "await_publisher"}, {}),
+    "HANDED_OFF": (False, _ALL, _HANDOFF, {"handed_off": True}),
+    "HANDOFF_OWED": (True, _ALL, _HANDOFF, {}),
+    "BLOCKED": (False, _ALL, _NAMED, {}),
+    "BLOCKER_UNNAMED": (True, _ALL, {"next_action": "leave_ci"}, {}),
+    "UNVERIFIED": (True, _ALL, {"next_action": "leave_open"}, {}),
 }
 
 
 @pytest.mark.parametrize(
-    ("state", "kind", "scenario"),
-    [
-        pytest.param(state, kind, scenario, id=f"{state}-{kind}")
-        for state, (_, *scenarios) in STATE_TABLE.items()
-        for kind, scenario in zip(("issue", "finding"), scenarios, strict=True)
-        if scenario is not None
-    ],
+    ("state", "kind"), [(state, kind) for state, entry in STATE_TABLE.items() for kind in entry[1]]
 )
 def test_audit_the_status_follows_from_every_state(
-    monkeypatch: pytest.MonkeyPatch, state: str, kind: str, scenario: tuple[dict, dict]
+    monkeypatch: pytest.MonkeyPatch, state: str, kind: str
 ) -> None:
+    """Both commands that report a status give the same one, for every state."""
     monkeypatch.syspath_prepend(str(SCRIPTS))
+    import converge_action
     import dispositions
 
-    holds = STATE_TABLE[state][0]
-    fields, done = scenario
-    row = {"id": "row", "cluster": "c", **({"tracker": "t"} if kind == "finding" else {}), **fields}
-    actions = {"row" if kind == "finding" else "c": done}
+    holds, _, fields, done = STATE_TABLE[state]
+    row_id = {"issue": "a/b#1", "finding": "a/b#1/7", "unit": "a/b#1/AB-1"}[kind]
+    actions = {row_id: done}
+    member = {"id": "a/b#1", **fields}
+    findings = []
+    if kind == "finding":
+        findings = [{**member, "id": row_id, "tracker": "a/b#1"}]
+        member = {"id": "a/b#1", "next_action": "leave_standing"}
+    if kind == "unit":
+        member["finding_units"] = [{"unit_id": "AB-1", "next_action": fields["next_action"]}]
+        member["next_action"] = "leave_open"
+    clusters = [{"id": "c", "members": [member]}]
+    rows = [*dispositions.issue_rows(clusters, [member]), *findings]
+    (row,) = [row for row in rows if row["id"] == row_id]
     assert dispositions._disposition(row, done) == state
-    settled = {**row, "id": "other", "next_action": "await_publisher", "tracker": ""}
-    status = dispositions.run_status([settled, row], actions, {}, preview=False)
+    whole = {"complete": True}
+    status = dispositions.run_status(rows, actions, whole, preview=False)
     assert status["complete"] is not holds
     assert (status["status"] == "COMPLETE") is (status["exit_code"] == 0) is not holds
-    assert status.get("outstanding", []) == (["row"] if holds else [])
+    assert status.get("outstanding", []) == ([row_id] if holds else [])
+    given = {"issues": [member], "findings": findings, "inventory": whole}
+    assert converge_action.converge_complete(clusters, actions, **given) == status
+
+
+def test_audit_18_the_second_command_reads_the_same_plan(run: Run) -> None:
+    """A verdict without evidence, a commit and a named blocker, through both commands."""
+    human = _issue(6, "Where does the key live?", "needs product decision")
+    run.ingest(_issue(5), human, _issue(7, body="`src/b.py` fails"))
+    records = {
+        f"{APP}#5": _record(verdict="duplicate"),
+        f"{APP}#6": _record(blocker=BLOCKER),
+        f"{APP}#7": _record("src/b.py"),
+    }
+    done = run.write("a.json", {f"{APP}#7": {"commit": "a" * 40}})
+    run.converge(records, "--actions", done, code=2)
+    argv = ("--clusters", "plan.json", "--actions", done)
+    assert run.ok("converge_action.py", *argv, code=2) == run.read("plan.json")["completeness"]
+
+
+def test_audit_18_the_second_command_sees_a_partial_inventory(run: Run) -> None:
+    run.write("issues.json", {"issues": [], "complete": False, "errors": ["listing refused"]})
+    run.converge({}, code=2)
+    status = run.ok("converge_action.py", "--clusters", "plan.json", code=2)
+    assert status == run.read("plan.json")["completeness"]
+    assert status["reason"] == "inventory_incomplete"
+
+
+# The one closing guard, through both scripts: live fields, reopen event, refusal.
+_EVENT = {"event": "reopened", "created_at": "2026-12-21T00:00:00Z"}
+REFUSALS = [
+    pytest.param({"labels": [{"name": "l9-cto-registry"}]}, [], "STANDING_TRACKER", id="registry"),
+    pytest.param(_tracker(5), [], "STANDING_TRACKER", id="nightly"),
+    pytest.param({"body": MARKER, "user": {"login": PUBLISHER}}, [], "BOT_MANAGED", id="bot"),
+    pytest.param({"pull_request": {}, "state": ""}, [], "ISSUE_UNREADABLE", id="unreadable"),
+    pytest.param({"pull_request": {"url": "x"}}, [], "NOT_AN_ISSUE", id="pull-request"),
+    pytest.param({"state_reason": "reopened"}, [_EVENT], "REOPENED_AFTER_MERGE", id="reopened"),
+    pytest.param({"state_reason": "reopened"}, [], "REOPENED_AFTER_MERGE", id="reopened-when"),
+    pytest.param(
+        {"state": "closed", "state_reason": "not_planned"}, [], "CLOSED_AS_NOT_PLANNED", id="wont"
+    ),
+    pytest.param(
+        {"state": "closed", "state_reason": "duplicate"}, [], "CLOSED_AS_DUPLICATE", id="duplicate"
+    ),
+    pytest.param({}, [], "", id="ordinary"),
+]
+
+
+@pytest.mark.parametrize(("live", "events", "code"), REFUSALS)
+def test_audit_16_both_closers_refuse_the_same(
+    run: Run, live: dict, events: list[dict], code: str
+) -> None:
+    issue = {**_issue(5), **live}
+    routes = {**_merged_routes(5, issue), f"repos/{APP}/issues/5/events": events}
+    run.routes(routes)
+    (row,) = run.settle("--apply", code=0 if row_ok(code) else 2)["issues"]
+    assert (code in row.get("reason", "")) if code != "BOT_MANAGED" else "reason" in row
+    settled = run.calls("POST") + run.calls("PATCH")
+    run.routes(routes)
+    done = run(
+        "close_resolved_issue.py",
+        *("--issue", f"{APP}#5", "--cluster-id", "c", "--ownership", "CODEBASE"),
+        *("--owning-repo", APP, "--change", "x", "--resume", "none", "--reason", "already-fixed"),
+        *("--merged-pr", f"https://github.com/{APP}/pull/7"),
+        *("--current-code-confirmation", json.dumps(_confirmation(5))),
+    )
+    if code:
+        assert f"BLOCKED: {code}:" in done.stderr
+        assert run.calls("POST") + run.calls("PATCH") == settled == []
+    else:
+        assert done.returncode == 0, done.stderr
+        assert row["state"] == "CLOSED"
+
+
+def row_ok(code: str) -> bool:
+    """Refusals post_merge.py reports as an answer, not as a failure."""
+    return code in {"", "BOT_MANAGED"} or code.startswith(("REOPENED", "CLOSED_AS"))
 
 
 def test_audit_no_state_exists_without_a_decision(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -1339,7 +1494,7 @@ def test_paging_reads_every_issue_and_every_comment(run: Run) -> None:
     held = [{"body": "noted"}] * 101 + [{"body": "stays open until released"}]
     routes[f"repos/{APP}/issues/5/comments"] = held
     run.routes(routes)
-    (row,) = run.ok("post_merge.py", *POST_MERGE, "--apply", code=2)["issues"]
+    (row,) = run.settle("--apply", code=2)["issues"]
     assert "done criteria" in row["reason"]
 
 
@@ -1357,13 +1512,13 @@ def test_paging_reads_every_commit_and_every_file_of_a_pull_request(run: Run) ->
     commits = [{"commit": {"message": "step"}}] * 101 + [{"commit": {"message": "Fixes #5"}}]
     routes[f"repos/{APP}/pulls/7/commits"] = commits
     run.routes(routes)
-    assert run.ok("post_merge.py", *POST_MERGE)["issues"][0]["state"] == "WOULD_CLOSE"
+    assert run.settle()["issues"][0]["state"] == "WOULD_CLOSE"
     names = [{"filename": "src/a.py"}] * 101 + [{"filename": "src/late.py"}]
     routes[f"repos/{APP}/pulls/7/files"] = names
     late = {"path": "src/late.py", "type": "blob", "sha": "9"}
     routes[f"repos/{APP}/git/trees/{TIP}"]["tree"].append(late)
     run.routes(routes)
-    (row,) = run.ok("post_merge.py", *POST_MERGE, code=2)["issues"]
+    (row,) = run.settle(code=2)["issues"]
     assert "FIX_CHANGED_SINCE_MERGE: src/late.py" in row["reason"]
 
 
