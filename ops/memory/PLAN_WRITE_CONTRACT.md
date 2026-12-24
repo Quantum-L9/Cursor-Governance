@@ -35,7 +35,11 @@ Every record is found by one key, declared in `governance/planner-mode/MODE.yaml
 - `namespace` (`quantum-l9`) and `repository` (`provenance.repository`, `owner/name`);
 - `tag`, the manifest tag, and optionally `tags`, a map of record kind to tag
   (`revision_manifest`, `revision_part`, `planning_episode`, `revision_candidate`,
-  `outcome_evidence`). A tag that differs from the record model below is refused.
+  `outcome_evidence`, `admission_revocation`). A tag that differs from the record model
+  below is refused.
+- **`tags.admission_revocation` must be declared before anything reads as verified.** Until
+  the contract names it, readers are not told to read revocations, so no revocation record
+  is built (`REVOCATION_TAG_UNDECLARED`) and no admission is `VERIFIED`.
 - Each record also carries exactly one `agent:<id>` tag, the derived author
   (`ops/memory/agent_identity.py`). It is not part of the key: a reader does not filter by
   author.
@@ -54,6 +58,7 @@ separators, UTF-8 kept.
 | Planning episode `l9.strategic-planning-episode/v1` | `strategic-planning-episode` | `memory.write_agent` | `episodic` | `strategic-planning-episode:<hex of its digest>` |
 | Revision candidate `l9.strategic-plan-revision-candidate/v1` | `strategic-plan-revision-candidate` | `memory.write_agent` | `meta` | `strategic-plan-revision-candidate:<hex of its digest>` |
 | Outcome evidence `l9.strategic-outcome-evidence/v1` | `strategic-outcome-evidence` | `memory.write_agent` | `observation` | `strategic-outcome-evidence:<hex of its digest>` |
+| Admission revocation `l9.strategic-plan-admission-revocation/v1` | `strategic-plan-admission-revocation` | `memory.write_agent` | `constraint` | `strategic-plan-admission-revocation:<hex of its digest>` |
 
 - **Part.** `{schema, plan_ref, node, relations}`: one graph node and the relations whose
   `source_ref` is that node, sorted by `ref`. One residual part with `node: null` holds the
@@ -69,6 +74,12 @@ separators, UTF-8 kept.
     record. `event_ref` is `null` for an admission made on a host with no such record
     (evidence `local_receipt_only`); `session_id` is then the local host session.
   - `instruction_digest` is the sha256 of the exact typed line.
+- **Admission revocation.** `{schema, candidate_digest, operator_instruction: {host,
+  session_id, event_ref, instruction_digest}}`: the candidate whose admission is withdrawn
+  and the citation of the operator's typed revoke line in a hosted session's record. It is
+  evidence a reader checks, not authority: storing it withdraws nothing by itself. Its class
+  is `constraint` because Memory never archives that class, and an archived revocation
+  would make a withdrawn admission read as admitted again.
 - **Outcome evidence.** `{schema, plan_ref, revision_ref, evidence}`, where `evidence` is one
   item of the planner evidence interface (`ref`, `digest`, `source`, `subject_refs`, `rung`,
   `claim_status`, `statement`). Quantum-L9/.github projects no outcome-evidence schema, so
@@ -111,53 +122,74 @@ among other text records nothing.
 ## How a reader decides: `retrieve-verify`
 
 ```text
-strategic_plan.py retrieve-verify --bundle FILE [--plan-ref REF] [--admission-event FILE ...]
+strategic_plan.py retrieve-verify --bundle FILE [--plan-ref REF]
 ```
 
 `FILE` is `l9.strategic-plan-memory-read/v1`: `{schema, query, outcome, complete, records}`,
-the records a session read with the key. The result is one `l9.strategic-plan-retrieval/v1`
-document. It always carries `authority_effect: "none"`.
+the records a session read with the key. A read that holds records must have read the
+manifest, part and revocation tags (`RetrievalKey.read_query()`). The result is one
+`l9.strategic-plan-retrieval/v1` document. It always carries `authority_effect: "none"`.
 
-A manifest is the Plan only when **both** hold in this run:
+**Before running it, call `get_event` in the same session** for every event the bundle's
+manifests and revocations cite. The reader takes operator events from the host transcript of
+its own session: the recorded tool call names the session and the event, and the host's
+recorded answer is the event. It accepts no event file. A session with no host transcript (a
+subagent, Cursor) reads no event.
 
-1. **Its cited operator instruction resolves.** Either
-   - `--admission-event FILE` supplies the event the manifest cites, as
-     `{"schema": "l9.operator-instruction-event/v1", "session_id", "event_uuid", "event":
-     <the host's get_event result>}`. The event must be one operator-typed message (typed,
-     no machine origin, not a tool result, not synthetic, with the operator client
-     evidence), its whole text must be exactly the admission line for the manifest's plan,
-     candidate digest and graph digest, and `session_id`, `event_uuid` and the line's digest
-     must equal the manifest's citation; or
-   - the manifest cites no event and a live local instruction record for that subject and
-     session exists on this machine.
-2. **Its graph digest binds the reassembled content** under the rule the bound projection
-   declares. On the projection bound today no such rule is declared, so nothing reads as
-   `VERIFIED` (`GRAPH_DIGEST_UNBOUND`).
+A manifest is the Plan only when **all** of these hold in this run:
 
-A reader fetches the cited event **itself**, from the session the manifest names. The host's
-response carries no session id, so an envelope is only what its fetcher says it asked for.
-An envelope handed over by whoever wrote the manifest proves nothing.
+1. **Its cited operator instruction resolves.**
+   - A manifest that cites an event (`event_ref` set): the recorded `get_event` call for
+     that session and event returned one operator-typed message (typed, no machine origin,
+     not a tool result, not synthetic, one text block, with the operator client evidence)
+     whose whole text is exactly the admission line for the manifest's plan, candidate
+     digest and graph digest, and whose digest is the cited `instruction_digest`.
+   - A manifest that cites no event: a live local instruction record for that subject and
+     session exists on this machine. A local receipt never verifies a manifest that cites
+     an event.
+2. **No verified revocation names its candidate digest.** A revocation record is verified
+   the same way, against the exact revoke line. Verified: `ADMISSION_REVOKED`. Event read
+   and not that line: a warning, no effect. Event not read: the admission stays unverified
+   until it is read.
+3. **The bound projection's rules allow it**: digest coverage (F-2), resolution of
+   `strategic_authority_ref`, initialization for a first revision (F-1), a key that declares
+   the revocation tag. On the projection bound today these fail, so nothing reads as
+   `VERIFIED`.
+4. **Its graph digest binds the reassembled content.**
+5. **No manifest that may be newer was left unchecked.**
 
 | Status | Exit | Meaning |
 |---|---|---|
-| `VERIFIED` | 0 | The head's instruction resolved and its digest binds its content. `revision` is the graph. |
+| `VERIFIED` | 0 | All five hold. `revision` is the graph. |
+| `HEAD_UNCERTAIN` | 6 | 1 to 4 hold for a head, and a claim outside its ancestry was not checked. `revision` is the verified head and may be stale. Fetch the events `reasons` names and read again. |
 | `ADMISSION_UNVERIFIED` | 5 | Manifests exist and none verified. `revision` shows what is claimed; `unverified_claims` names the session and event to fetch. Not the Plan. |
 | `PROVEN_ABSENT` | 4 | An EMPTY and complete listing read with exactly the key. |
-| `REJECTED` | 1 | The verified head does not reassemble, its lineage is broken, it is not a valid Plan graph, or only junk is stored. |
+| `REJECTED` | 1 | No verified head is usable: a head with a resolved admission has a missing part or is not a valid Plan graph, the lineage is broken, or only junk is stored. |
 | `PLAN_HEAD_AMBIGUOUS` | 1 | Two verified heads, or verified manifests of two plans and no `--plan-ref`. |
 | `RETRIEVAL_FAILED`, `PERMISSION_DENIED`, `SERVICE_UNAVAILABLE` | 3 | The read did not answer the question. Never absence. |
 
 Fields other lanes read:
 
-- `unverified_claims`: one entry per manifest whose citation did not resolve:
+- `unverified_claims`: one entry per manifest that is not verified:
   `{revision_ref, predecessor_revision_ref, record_id, session_id, event_ref, evidence,
-  checked, reason, in_lineage}`. A claim is never the head, never a base, and never makes
-  the lineage ambiguous.
-- `head_currency`: `NO_UNCHECKED_CLAIMS`, or `UNCHECKED_CLAIMS` when a claim outside the
-  head's ancestry was not checked in this run. Such a claim may be a genuine newer revision
-  whose event this run was not given. `admit` requires `NO_UNCHECKED_CLAIMS`.
-- `lineage`: each step is `VERIFIED` or `UNVERIFIED_IN_THIS_RUN`.
-- `warnings`: `SQUATTED_OR_JUNK_RECORD`, `DUPLICATE_MANIFEST`.
+  checked, reason, in_lineage}`. `checked` says its citation was looked up and failed. A
+  claim is never the head, never a base, and never makes the lineage ambiguous.
+- `revocations`: one entry per revocation record: `{candidate_digest, record_id,
+  session_id, event_ref, status, reason}`, `status` being `VERIFIED`, `UNVERIFIED` or
+  `UNCHECKED`.
+- `head_currency`: `NO_UNCHECKED_CLAIMS` or `UNCHECKED_CLAIMS`.
+- `lineage`: each step is `VERIFIED`, `UNVERIFIED_IN_THIS_RUN` or `ADMISSION_REVOKED`.
+- `warnings`: `SQUATTED_OR_JUNK_RECORD`, `DUPLICATE_MANIFEST`, `REVOCATION_UNVERIFIED`,
+  `REVOKED_ANCESTOR`, `ANCESTOR_NOT_REASSEMBLED`.
+
+Junk and damage are told apart:
+
+- A manifest that contradicts itself is **junk**: malformed, its header against its own
+  fields, or content that, fully reassembled, does not have the graph digest its admission
+  names. It is named under `warnings` and ignored, whether or not its event was read.
+- A manifest with a resolved admission and a **missing part** may be the real head, damaged.
+  It makes the read `REJECTED` unless it is an ancestor of the head or repeats a good
+  manifest's subject. The operator clears it by revoking that candidate.
 
 ### What `PROVEN_ABSENT` says
 
@@ -178,21 +210,35 @@ that holds only unverified manifests is `ADMISSION_UNVERIFIED`, with them under
 
 ```text
 strategic_plan.py admit --file CANDIDATE.json --proposed-graph REVISION.json
-    --predecessor-bundle FILE [--predecessor-admission-event FILE ...]
-    [--instruction-event FILE] --workspace DIR [--session-id ID] [--key-salt SALT]
+    --predecessor-bundle FILE --workspace DIR [--session-id ID] [--key-salt SALT]
 ```
 
 `admit` prints `parts`, `phase_lock` and `write_governed` only when every condition in
 ADR-0064 holds, and writes nothing. Points a caller must know:
 
 - The session is the host session. `--session-id` may only repeat it.
-- The predecessor is judged from the raw Memory bundle with the reader above. A verdict
-  file is not accepted.
-- On a hosted session (`CLAUDE_CODE_REMOTE=true`) the operator's event is required
-  (`INSTRUCTION_EVENT_REQUIRED`), and the manifest cites it. Elsewhere the emission is
-  stamped `evidence: local_receipt_only`.
+- The predecessor is judged from the raw Memory bundle with the reader above, and must be
+  `VERIFIED`. `HEAD_UNCERTAIN` is not. A verdict file is not accepted.
+- A candidate that a revocation in the bundle names is refused (`ADMISSION_REVOKED`, or
+  `REVOCATION_UNCHECKED` until its event is read). A withdrawn candidate is never admitted
+  again.
+- On a hosted session (`CLAUDE_CODE_REMOTE=true`) the session must have called `get_event`
+  for its own operator event, the typed line (`INSTRUCTION_EVENT_REQUIRED` otherwise). The
+  manifest cites it. Elsewhere the emission is stamped `evidence: local_receipt_only`.
 - On the projection bound today it refuses: `DIGEST_RULE_UNDECLARED` and
   `STRATEGIC_AUTHORITY_REF_UNRESOLVED`.
+
+## How an admission is withdrawn
+
+1. The operator types exactly `revoke strategic plan admission sha256:<candidate digest>`.
+2. The session finds that event's id (`list_events`) and builds the record:
+   `python -m ops.memory.plan_write revocation --file REVOCATION.json`, where the file is
+   `{schema, candidate_digest, operator_instruction: {host, session_id, event_ref,
+   instruction_digest}}`.
+3. It writes the printed arguments with `memory.write_agent`.
+
+Readers that read the cited event then treat every manifest of that candidate as
+`ADMISSION_REVOKED`.
 
 ## Normal form: submitted content is what Memory stores
 
@@ -219,15 +265,18 @@ the caller says so.
 Every check on the acting machine is a tripwire, not proof: the recorder, the instruction
 store, the host transcript, the gate that refuses agent routes to them, and `admit`. An
 agent with a shell can fabricate all of them. What it cannot write is the host's server-side
-record of a session. ADR-0064 states the assumption in full; in short:
+record of a session. ADR-0064 states the assumptions in full; in short:
 
-- An admission that cites an event is as trustworthy as the host's record of that session
-  and the reader's own fetch of that event.
+- A reader checks that the cited event is the operator's typed line. It does not check which
+  session it is in. Any session the reader's account can read counts.
+- The bundle and its `complete` flag are what the assembling session says it read. A record
+  it left out cannot be detected here.
 - An admission with `evidence: local_receipt_only` rests on local evidence alone. It can be
   verified only on the admitting machine while the receipt is live (eight hours).
 - Anyone with write permission can deny service: a manifest-tagged record blocks a **first**
-  admission, because the listing is no longer empty. It is reported, never silent, and a
-  Memory maintainer must remove it.
+  admission; a claim makes reads `HEAD_UNCERTAIN` until its event is fetched; a revocation
+  record leaves an admission unverified until its event is fetched. Each is named in the
+  output, never silent.
 
 ## Boundaries
 
