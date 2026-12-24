@@ -188,7 +188,7 @@ def _assemble_handoff(
         "claim": (
             "A read-only projection of one Plan node. Acceptance criteria and authority ceiling "
             "were supplied by the issuer, not derived from the Plan. Confers no Strategic "
-            "Authority and no permission beyond the stated ceiling."
+            "Authority and no permission: the stated ceiling is an upper bound, not a grant."
         ),
     }
 
@@ -371,7 +371,12 @@ def build_handoff(
         reasons.extend(ceiling_reasons)
     except HandoffRefused as exc:
         reasons.extend(exc.reasons)
-    if reasons or handoff is None or not isinstance(retrieval, dict):
+    if (
+        reasons
+        or handoff is None
+        or not isinstance(retrieval, dict)
+        or not isinstance(subject, dict)
+    ):
         raise HandoffRefused(*reasons)
     nodes = {node["ref"]: node for node in subject["nodes"]}
     handoff["advances_toward"] = [

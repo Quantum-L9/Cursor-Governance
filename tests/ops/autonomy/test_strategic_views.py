@@ -262,9 +262,11 @@ def test_the_same_inputs_give_byte_identical_output_in_any_input_order() -> None
     for found in shuffled_evidence["items"]:
         rng.shuffle(found["subject_refs"])
     second = render(retrieval(shuffled_graph), shuffled_evidence, shuffled_state)
-    # The evidence digest is of the supplied bundle, so only the derived content is compared.
+    # The evidence and State digests identify the documents as supplied, so only the derived
+    # content is compared.
     for doc in (second, comparable := json.loads(first)):
         doc["basis"].pop("evidence_digest")
+        doc["basis"].pop("state_digest")
     assert json.dumps(second, sort_keys=True) == json.dumps(comparable, sort_keys=True)
     assert json.dumps(full(), sort_keys=True) == first
 
@@ -389,6 +391,7 @@ def test_a_graph_vocabulary_that_drifts_is_refused() -> None:
         (lambda doc: doc["items"][0].update(claim_status="certain"), "EVIDENCE_INVALID"),
         (lambda doc: doc["items"].append(doc["items"][0]), "EVIDENCE_INVALID"),
         (lambda doc: doc["items"][0].pop("subject_refs"), "EVIDENCE_INVALID"),
+        (lambda doc: doc["items"][0]["source"].pop("locator"), "EVIDENCE_INVALID"),
     ],
 )
 def test_a_malformed_evidence_bundle_is_refused_not_repaired(mutate: Any, expected: str) -> None:
@@ -402,6 +405,9 @@ def test_a_malformed_state_snapshot_or_previous_document_is_refused() -> None:
     broken = state()
     broken["status"] = "FINE"
     assert refused(retrieval(), None, broken)[0].startswith("STATE_SNAPSHOT_INVALID")
+    unnamed = state()
+    unnamed["changed_since"] = [{"state_ref_before": "state:campaign-x/lane-1@2"}]
+    assert refused(retrieval(), None, unnamed)[0].startswith("STATE_SNAPSHOT_INVALID")
     assert refused(retrieval(), None, None, {"schema": "x"})[0].startswith("PREVIOUS_VIEWS_INVALID")
     other = full()
     other["plan_ref"] = "plan:other"
@@ -1057,7 +1063,7 @@ EPISODE_MODE = {
 EPISODE_TAG, OUTCOME_TAG = "strategic-planning-episode", "strategic-outcome-evidence"
 #: A reduced episode schema that uses only the types the structural validator judges at
 #: origin/main, so the VALID path is asserted independently of validator coverage.
-JUDGEABLE_SCHEMA = {
+JUDGEABLE_SCHEMA: dict[str, Any] = {
     "properties": {
         "schema": {"const": "l9.strategic-planning-episode/v1"},
         "episode_ref": {"type": "semantic_ref"},
@@ -1173,6 +1179,7 @@ def test_episodes_are_ordered_and_carry_what_the_meta_planner_reads() -> None:
     assert doc["authority_effect"] == "none"
     assert doc["consumer"] == "strategic_plan_metacognitive_reasoner"
     assert doc["complete"] is True
+    assert doc["order"] == "Memory created_at, then record_id"
     assert [e["episode_ref"] for e in doc["episodes"]] == ["episode:1", "episode:2"]
     first = doc["episodes"][0]
     assert first["validation"] == "VALID"
@@ -1329,7 +1336,12 @@ def test_the_bundle_must_be_read_by_the_declared_key() -> None:
 
 
 def test_without_a_declared_retrieval_key_the_tags_are_not_assumed() -> None:
-    for mode in ({}, {"plan_access": {}}, {"plan_access": {"retrieval_key": {"tags": {}}}}):
+    undeclared: list[dict[str, Any]] = [
+        {},
+        {"plan_access": {}},
+        {"plan_access": {"retrieval_key": {"tags": {}}}},
+    ]
+    for mode in undeclared:
         with pytest.raises(strategic_views.ViewsRefused, match="RETRIEVAL_KEY_UNDECLARED"):
             continuity(bundle(standard_records()), mode=mode)
 

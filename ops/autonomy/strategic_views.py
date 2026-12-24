@@ -328,12 +328,16 @@ def _check_evidence(doc: Any) -> list[dict[str, Any]]:
         elif ref in seen:
             findings.append(f"{where}.ref: duplicate {ref!r}")
         else:
-            seen.add(ref)
+            seen.add(str(ref))
         digest = item.get("digest")
         if not (isinstance(digest, str) and strategic_plan.DIGEST.match(digest)):
             findings.append(f"{where}.digest: must be sha256:<64 hex>")
         source = item.get("source")
-        if not isinstance(source, dict) or not _is_text(source.get("kind")):
+        if (
+            not isinstance(source, dict)
+            or not _is_text(source.get("kind"))
+            or not _is_text(source.get("locator"))
+        ):
             findings.append(f"{where}.source: needs a kind and a locator")
         subjects = item.get("subject_refs")
         if not isinstance(subjects, list) or not all(_is_text(ref) for ref in subjects):
@@ -362,6 +366,8 @@ def _check_state(doc: Any) -> list[dict[str, Any]]:
         or not all(isinstance(item, dict) for item in changed)
     ):
         raise ViewsRefused("STATE_SNAPSHOT_INVALID: scopes and changed_since must list objects")
+    if not all(_is_text(pair.get("state_ref_now")) for pair in changed):
+        raise ViewsRefused("STATE_SNAPSHOT_INVALID: every changed_since names state_ref_now")
     return sorted(scopes, key=lambda item: (str(item.get("state_ref")), str(item.get("scope"))))
 
 
@@ -551,7 +557,7 @@ def _triggers(
                 {
                     ref
                     for item in evidence.items
-                    if (item["source"].get("locator") in (now, was))
+                    if item["source"]["locator"] in (now, was)
                     for ref in item["subject_refs"]
                 }
             )
@@ -729,7 +735,7 @@ def _owners(plan: _Plan, evidence: _Evidence, state: dict[str, Any] | None) -> d
         if not _is_text(owner) or not _is_text(scope.get("state_ref")):
             continue
         for item in evidence.items:
-            if item["source"].get("locator") == scope["state_ref"]:
+            if item["source"]["locator"] == scope["state_ref"]:
                 for ref in item["subject_refs"]:
                     if ref in plan.nodes:
                         found.setdefault(ref, {"owner": owner, "owner_source": scope["state_ref"]})
@@ -746,7 +752,9 @@ def _dependencies_and_unlocks(
     view = "dependencies_and_unlocks"
     depends, enables = plan.of("depends_on"), plan.of("enables")
     owners = _owners(plan, evidence, state)
-    nodes, blocked, waiting = [], [], []
+    nodes: list[dict[str, Any]] = []
+    blocked: list[dict[str, Any]] = []
+    waiting: list[dict[str, Any]] = []
     for ref in sorted(plan.nodes):
         needs = [
             {
@@ -930,7 +938,9 @@ def _parallel_lanes(plan: _Plan, evidence: _Evidence, unknowns: _Unknowns) -> di
     lanes: dict[str, list[str]] = {}
     for ref in eligible:
         lanes.setdefault(lead(ref), []).append(ref)
-    alternatives, within, outside = [], [], []
+    alternatives: list[dict[str, Any]] = []
+    within: list[dict[str, Any]] = []
+    outside: list[dict[str, Any]] = []
     for rel in plan.of("conflicts_with"):
         ends = (rel["source_ref"], rel["target_ref"])
         item = {"relation_ref": rel["ref"], "source_ref": ends[0], "target_ref": ends[1]}
@@ -1038,7 +1048,8 @@ def _portfolio_continuity(
                         {
                             ref
                             for item in evidence.items
-                            if item["source"].get("locator") == scope.get("state_ref")
+                            if _is_text(scope.get("state_ref"))
+                            and item["source"]["locator"] == scope["state_ref"]
                             for ref in item["subject_refs"]
                             if ref in nodes
                         }
@@ -1218,8 +1229,10 @@ def render(
         present=evidence is not None,
         items=tuple(_check_evidence(evidence)) if evidence is not None else (),
     )
+    state_digest = None
     if state is not None:
         scopes = _check_state(state)
+        state_digest = semantic_digest(state)
         state = {**state, "scopes": scopes}
     if previous is not None:
         previous = _check_previous(previous, revision["plan_ref"])
@@ -1260,7 +1273,7 @@ def render(
             if state.get("status") == STATE_UNAVAILABLE
             else "present"
         ),
-        "state_digest": semantic_digest(state) if state is not None else None,
+        "state_digest": state_digest,
         "state_refs": _state_refs(state),
         "node_refs": sorted(plan.nodes),
     }
@@ -1368,7 +1381,7 @@ def episodes(
             f"MEMORY_READ_{outcome}: the read did not succeed ({bundle.get('error')!r}); this "
             "says nothing about which episodes exist"
         )
-    query = bundle.get("query") if isinstance(bundle.get("query"), dict) else {}
+    query: dict[str, Any] = bundle["query"] if isinstance(bundle.get("query"), dict) else {}
     for field in ("namespace", "repository"):
         if field in key and query.get(field) != key[field]:
             raise ViewsRefused(
@@ -1399,22 +1412,24 @@ def episodes(
     matched: set[str] = set()
     listed = []
     for record in tagged(episode_tag):
-        doc = _content(record)
+        content = _content(record)
         verdict, findings = (
-            _episode_validation(doc, schema)
-            if isinstance(doc, dict)
+            _episode_validation(content, schema)
+            if isinstance(content, dict)
             else ("INVALID", ["content is not one JSON object"])
         )
-        doc = doc if isinstance(doc, dict) else {}
-        workspace = doc.get("workspace") if isinstance(doc.get("workspace"), dict) else {}
-        recommendation = (
-            doc.get("recommendation") if isinstance(doc.get("recommendation"), dict) else {}
+        doc: dict[str, Any] = content if isinstance(content, dict) else {}
+        workspace: dict[str, Any] = (
+            doc["workspace"] if isinstance(doc.get("workspace"), dict) else {}
+        )
+        recommendation: dict[str, Any] = (
+            doc["recommendation"] if isinstance(doc.get("recommendation"), dict) else {}
         )
         ref = doc.get("episode_ref") if _is_text(doc.get("episode_ref")) else None
         later = []
-        for found, content in outcomes:
-            item = content.get("evidence") if isinstance(content, dict) else None
-            item = item if isinstance(item, dict) else {}
+        for found, observed in outcomes:
+            cited = observed.get("evidence") if isinstance(observed, dict) else None
+            item: dict[str, Any] = cited if isinstance(cited, dict) else {}
             record_id = record.get("record_id")
             by = [
                 name
@@ -1492,6 +1507,7 @@ def episodes(
             "tags": [episode_tag, outcome_tag],
         },
         "complete": complete,
+        "order": "Memory created_at, then record_id",
         "episodes": listed,
         "outcome_evidence_matching_no_episode": sorted(
             str(found.get("record_id"))
