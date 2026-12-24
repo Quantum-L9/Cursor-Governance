@@ -243,7 +243,7 @@ refuses on the projection bound today until the named Foundation rule is admitte
 |---|---|
 | O-6 | complete: `strategic-planner-value@2` loads on a task requirement (`LOADED` on main `a94894b`). `strategic-planner-interaction@1` still has no binding. |
 | O-7 | partial: the binding bundle is produced by the real producer and committed (#2345). Its activation is `blocked` on `cross_domain_composition: not_produced` upstream, and no CI job replays it. |
-| O-12 | complete: survival table in `references/l9-consumer-binding.md` (#2345). |
+| O-12 | partial: the two authority coordinates are carried by `strategic-planner-value@2` (#2345), stated in `references/l9-consumer-binding.md` as a candidate disposition, not proof. The twelve game-theory selectors are not migrated: `strategic-planner-interaction@1` has no successor and no committed bundle. `PREDECESSOR_MIGRATION_UNRESOLVED` stands. Owner of a successor: Foundation. |
 | O-13 | complete: v2 is the current generation; v1 verifies only as historical (#2345). The Foundation downstream-usable rung for this subject is not on record (UNKNOWN). |
 
 ### Plan persistence and admission (#2349)
