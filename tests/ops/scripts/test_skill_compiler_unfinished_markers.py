@@ -38,6 +38,8 @@ validator = _load_validator()
         "total = (\n    done\n    - todo\n)\n",
         "f(\n    *todo,\n)\n",
         "for x in y:\n    todo if x else y\n",
+        "def render(\n    template: str,\n    placeholder: str,\n) -> str:\n    return template\n",
+        "d = {\n    todo: 1,\n}\n",
     ],
 )
 def test_python_identifier_is_not_a_marker(source: str) -> None:
@@ -51,6 +53,12 @@ def test_python_identifier_is_not_a_marker(source: str) -> None:
         'NOTE = """\nFIXME\n"""\n',
         "def broken(:\nTODO: not Python at all\n",
         "def main():\n    TODO: implement\n",
+        "def handler(event):\n    TODO(owner): implement the handler\n",
+        "TODO for the next release\n",
+        "TBD.\n",
+        "FIXME!\n",
+        "TODO: set timeout = 30\n",
+        "* TODO: write\n",
         "def main():\n    TODO\n",
         "X = (\n    TBD\n)\n",
         "x = 1\nComing soon\n",

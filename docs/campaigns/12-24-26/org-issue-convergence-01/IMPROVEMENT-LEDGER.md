@@ -85,8 +85,8 @@ Cycle 1 has not run. The launch gate needs `l9-state`, and State answered every 
   at `0370038` the `l9-pr-audit` pack failed on `scripts/assemble_audit.py`,
   `scripts/reproduce_findings.py` and `scripts/run_audit.py`. A marker word that the
   surrounding tokens use as a name is now code; a marker that stands alone, labels a line
-  with no assignment, lies inside a string, or sits in a file that does not tokenize is
-  still reported.
+  with no assignment, lies inside a string, or sits in a file that does not parse as Python
+  is still reported.
 
 ### Found by auditing the first version of this change
 
@@ -99,6 +99,15 @@ repaired before merge:
   closing quotes.
 - An identifier after `-` or `*` on a continuation row was still reported.
 - The version bump rewrote the 3.9.0 history line in `MANIFEST.md` as 3.9.1.
+
+A second audit, of the repaired head (`f973fd85`), found three more, also repaired:
+
+- Text that tokenizes but is not Python (`TODO(owner): implement the handler`, `TBD.`) was
+  judged by its tokens and missed. A file that does not parse is now reported as before.
+- A parameter or dict key on its own row inside brackets (`placeholder: str,`) was still
+  reported.
+- `main` had moved, and both generated skill registries conflicted with it, so GitHub ran
+  no required check on that head.
 
 ### Observed, not repaired here
 

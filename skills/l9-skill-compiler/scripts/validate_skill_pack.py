@@ -52,15 +52,18 @@ _FSTRING_END = getattr(tokenize, "FSTRING_END", None)
 
 
 def _python_identifier_uses(text: str) -> set[tuple[int, int]] | None:
-    """Positions (row, column) where a name is used as an identifier, or None if untokenizable.
+    """Positions (row, column) where a name is used as an identifier, or None if not Python.
 
     A marker word is code only when the tokens around it say so: `todo = [n]`,
-    `todo.append(f)`, `todo: list[int] = []`, `tbd,`, `- todo`, `*todo`. It is still an
+    `todo.append(f)`, `todo: list[int] = []`, `tbd,`, `- todo`, `*todo`, and a parameter
+    or dict key inside brackets (`placeholder: str,`). It is still an
     unfinished marker when it stands alone on its row (`TODO`), opens a label with no
     assignment (`TODO: implement`), is followed by another word (`Coming soon`), or lies
-    on a row inside a string that began on an earlier row.
+    on a row inside a string that began on an earlier row. A file that does not parse as
+    Python has no identifiers: every marker in it is reported.
     """
     try:
+        ast.parse(text)
         tokens = list(tokenize.generate_tokens(io.StringIO(text).readline))
     except (tokenize.TokenError, SyntaxError, ValueError):
         return None
@@ -75,7 +78,13 @@ def _python_identifier_uses(text: str) -> set[tuple[int, int]] | None:
             in_string.update(range(fstring_rows.pop() + 1, tok.end[0] + 1))
     code = [t for t in tokens if t.type not in _SKIP_TOKENS and t.type != tokenize.ENDMARKER]
     uses: set[tuple[int, int]] = set()
+    depth = 0
     for i, tok in enumerate(code):
+        bracketed = depth > 0
+        if tok.type == tokenize.OP and tok.string in "([{":
+            depth += 1
+        elif tok.type == tokenize.OP and tok.string in ")]}":
+            depth = max(0, depth - 1)
         row = tok.start[0]
         if tok.type != tokenize.NAME or row in in_string:
             continue
@@ -87,8 +96,10 @@ def _python_identifier_uses(text: str) -> set[tuple[int, int]] | None:
             used = keyword.iskeyword(after.string)
         elif after.type == tokenize.OP and after.string == ":":
             rest = [t for t in code[i + 2 :] if t.start[0] == row]
-            used = before is not None or any(
-                t.type == tokenize.OP and t.string == "=" for t in rest
+            used = (
+                bracketed
+                or before is not None
+                or any(t.type == tokenize.OP and t.string == "=" for t in rest)
             )
         else:
             used = after.type == tokenize.OP
