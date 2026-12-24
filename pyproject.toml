@@ -152,6 +152,10 @@ select = ["E", "F", "I", "UP"]
 # strings; the pack is vendored from its release, so wrapping them would fork
 # it. Same rationale as the skill packs above — F/I/UP stay on.
 "skills/l9-global-architect/scripts/**" = ["E501"]
+# The capture validator is an imported pack whose finding messages are literal strings, and
+# its tests carry donor quotes. Same rationale as the skill packs above — F/I/UP stay on.
+"skills/l9-architecture-expression/scripts/**" = ["E501"]
+"skills/l9-architecture-expression/tests/**" = ["E501"]
 # subagent-generated-data runtime/adapters/tests bootstrap sys.path before
 # importing sibling modules (the packages are not installed), so imports
 # legitimately follow executable statements — E402 is expected here.

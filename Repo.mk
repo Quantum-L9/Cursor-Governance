@@ -370,3 +370,5 @@ include ops/make/command-center.mk
 REPO_TEST_FAST_PATHS += tests/ops/command_center
 # #2306 added these tests in a directory no pull-request job collects.
 REPO_TEST_FAST_PATHS += skills/l9-update-agent-docs/tests
+# Expression capture and compiler-input qualification suites join the pull-request fast path.
+REPO_TEST_FAST_PATHS += skills/l9-architecture-expression/tests

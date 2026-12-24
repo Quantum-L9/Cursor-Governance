@@ -1,5 +1,5 @@
 {
-  "generation_id": "7fa2387a3c63ec15ceaa5375b3ea77a7f63c9eebae88f9505cd00608c0dbe115",
+  "generation_id": "92358d16dcdfc9ef1394cb5c3ecad1428c22930a2a4f1766b2da1402ef7c7fba",
   "generator": "ops/scripts/build_claude_skill_registry.py",
   "regenerate": "make claude-skill-registry",
   "routing": {
@@ -26,7 +26,8 @@
       "l9-secrets",
       "l9-code-graph-rag-mcp",
       "l9-architecture-decision-records",
-      "l9-monitoring-terminal-errors"
+      "l9-monitoring-terminal-errors",
+      "l9-architecture-expression"
     ],
     "purpose": "Cross-surface proactive skill routing for Claude Code (UserPromptSubmit) and Cursor (beforeSubmitPrompt + always-apply rule). High-confidence routes reinforce native skill selection while preserving model judgment, explicit-only boundaries, and narrow composition. Recommendation never grants mutation authority.\n",
     "routes": [
@@ -242,6 +243,44 @@
         "signal_weight": 8,
         "supporting": [
           "l9-prompt-engineering"
+        ]
+      },
+      {
+        "id": "architecture_expression",
+        "negative_signals": [
+          "create a skill that",
+          "create an implementation plan",
+          "compile the semantic compiler input"
+        ],
+        "positive_signals": [
+          "in l9 semantics",
+          "expression pack",
+          "semantic compiler input",
+          "write a producttopology",
+          "write the producttopology",
+          "write a product topology",
+          "write the product topology",
+          "write a product-topology.yaml",
+          "write the product-topology.yaml",
+          "write product-topology.yaml",
+          "write a repositoryspec",
+          "write the repositoryspec",
+          "write a repository-spec.yaml",
+          "write the repository-spec.yaml",
+          "write repository-spec.yaml",
+          "write a workflowspec",
+          "write the workflowspec",
+          "write a workflow-spec.yaml",
+          "write the workflow-spec.yaml",
+          "write workflow-spec.yaml",
+          "write a semantic specification",
+          "write the semantic specification"
+        ],
+        "primary": "l9-architecture-expression",
+        "priority": -1,
+        "signal_weight": 8,
+        "supporting": [
+          "l9-structured-reasoning"
         ]
       },
       {
@@ -1037,6 +1076,19 @@
       "when_to_use": "capturing a significant architecture/design decision, recording trade-offs, or creating an ADR"
     },
     {
+      "composition_role": "primary",
+      "description": "Express a converged architecture as traceable L9 semantic candidates and, when it is meant to become software, qualify those candidates as native Semantic Compiler input before handoff. Use when asked to \"express this chat in L9 semantics\", to build an architecture expression pack, to write a ProductTopology, RepositorySpec or WorkflowSpec from accepted decisions, or to audit what a specification lost from its conversation. Not for deciding architecture, compiling or admission.",
+      "disable_model_invocation": false,
+      "invocation": "model_allowed",
+      "name": "l9-architecture-expression",
+      "path": "skills/l9-architecture-expression",
+      "reason": "",
+      "skill_md": "skills/l9-architecture-expression/SKILL.md",
+      "skill_sha256": "1cf0df6a9d71b658d4b054761d7cd86fba751317bb933c170758e9651278ec36",
+      "user_invocable": true,
+      "when_to_use": "a converged architecture or chat must become traceable L9 semantic candidates, or a ProductTopology, RepositorySpec or WorkflowSpec must be written from accepted decisions and qualified as Semantic Compiler input \u2014 it writes candidate files only and mutates no repository or remote"
+    },
+    {
       "composition_role": "general",
       "description": "refine leftover plan todos already in stale/ or built/: fold or compile onto a same-concern plan; harvested donors are omitted. use when /l9-audit-plans or leftover-todo refine runs. shelf_plans.py is retired and must not run.",
       "disable_model_invocation": true,
@@ -1753,6 +1805,6 @@
     }
   ],
   "source": "skills/AUTONOMY_MANIFEST.yaml",
-  "source_manifest_sha256": "69da908f3b738afbd6f96d5a8c3e10638d6877a36ff3e9ea65c4bfb55ba6951d",
-  "source_skill_corpus_sha256": "ab1275a56384b54ec7cf857e2f1415def48f7865cea0d651399322c14be2aa56"
+  "source_manifest_sha256": "f09a46d594ffea258cf096127aa7c5dc243f3468e7b69815fcfce9306eaad53b",
+  "source_skill_corpus_sha256": "878d33d91e0baff768b9faa6ad7f844bb488c8687020f21fd7d988d1d40b5d1d"
 }
