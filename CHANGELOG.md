@@ -5,6 +5,41 @@ All notable changes to this repo are documented here. Format loosely follows
 file existed (2026-07-19) are not reconstructed — see `git log` for that
 history instead of trusting a backfilled entry here.
 
+## [5.0.0] - 2026-12-24
+
+A major version because a skill was removed. It is also the first version that can
+deploy to the rebuilt C2.
+
+### Removed
+- **Skill `l9-idea-execute`**, its route and its settings entries. The full note is
+  under Unreleased below.
+
+### Added
+- The release skill reports whether a release runs on its host, and every deploy goes
+  through that one skill (#2326).
+- Skill `l9-architecture-expression` 1.3.2, with compiler-input qualification (#2325).
+
+### Changed
+- The operator's chat instruction naming a product and its host approves its release and
+  deploy (CANONICAL_LAW 6.2.25, #2330).
+- Only the merge that brings a version starts its release, and a trial builds that
+  release (#2331).
+- After a merge, CI runs only the checks the pull request did not pass on that tree
+  (#2323). Types are checked for real and the nightly suite finishes (#2321).
+
+### Fixed
+- **The C2 deployment contract pins the rebuilt C2.** C2 was rebuilt on 2026-12-24 and
+  has a new SSH host key. l9-deploy reads the contract from the released tag and refuses
+  a host whose key differs, so no earlier version can deploy there.
+- The C2 contract declares `docker: managed`, as l9-deploy ADR 0013 requires on C2, so
+  this service can deploy to a rebuilt host that has no Docker yet.
+- A safety gate that times out or crashes refuses the action instead of allowing it
+  (#2332).
+- The hosted memory hook principal holds only the five operations it calls (#2338).
+- A CTO ledger held in State can authorise a launch and keeps every edit (#2329). The
+  lifted auditor hold is recorded (#2327).
+- An audit that posts its findings can report a pull request as ready (#2316).
+
 ## [4.0.2] - 2026-12-23
 
 ### Fixed
