@@ -5,7 +5,7 @@
 #   layer: governance
 #   owner: governance-control-plane
 #   status: active
-#   version: 1.3.0
+#   version: 1.4.0
 #   updated: 2026-12-24
 # Consumer-local contract for the opt-in planner mode, a sibling of architect mode
 # (governance/architect-mode/MODE.yaml) and CTO mode (governance/cto-mode/MODE.yaml). It selects
@@ -149,6 +149,7 @@ plan_access:
       planning_episode: strategic-planning-episode
       revision_candidate: strategic-plan-revision-candidate
       outcome_evidence: strategic-outcome-evidence
+      admission_revocation: strategic-plan-admission-revocation
       state_observation: strategic-state-observation
     absence: >-
       Proven absence is an empty, complete listing by this key. A failed call, a denied call or
