@@ -20,7 +20,7 @@ _HERE = Path(__file__).resolve().parent
 if str(_HERE) not in sys.path:
     sys.path.insert(0, str(_HERE))
 
-from ownership import bot_managed_item  # noqa: E402
+from ownership import bot_managed_item, keeps_open  # noqa: E402
 from pack_io import gh_api, gh_pages, parse_json, read_json, refuse  # noqa: E402
 
 _SESSION_ROLE = _HERE.parents[2] / "ops" / "autonomy" / "session_role.py"
@@ -244,6 +244,7 @@ def main() -> int:
     if not _ISSUE_ID.fullmatch(args.issue):
         raise refuse("INVALID_ISSUE", f"{args.issue!r} is not owner/repo#number")
     bot_managed = args.bot_managed
+    stays_open = bot_managed
     if args.open_prs_json:
         given = args.open_prs_json.strip()
         inline = given.startswith(("[", "{"))
@@ -260,6 +261,9 @@ def main() -> int:
         creator = str((issue.get("user") or {}).get("login") or "")
         item = bot_managed_item(str(issue.get("body") or ""), creator, repo)
         bot_managed = bot_managed or item is not None
+        # Only the reference line follows a tracker: its findings are unrelated, so
+        # another pull request that references it is not where this fix lands.
+        stays_open = bot_managed or keeps_open(issue, repo)
     depends_on = None
     if args.depends_on_json:
         depends_on = parse_json(args.depends_on_json, "--depends-on-json")
@@ -269,7 +273,7 @@ def main() -> int:
         args.issue, open_prs, args.changed_path, depends_on, bot_managed=bot_managed
     )
     role = session_role()
-    decision["issue_reference"] = f"{'Refs' if bot_managed else 'Fixes'} {args.issue}"
+    decision["issue_reference"] = f"{'Refs' if stays_open else 'Fixes'} {args.issue}"
     decision["session_role"] = role or "none"
     if decision["make_pr"]:
         decision["publish"] = publish_command(role, stacked=decision["action"] == "stack_new")

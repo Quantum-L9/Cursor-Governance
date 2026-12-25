@@ -26,6 +26,7 @@ from dispositions import (  # noqa: E402
     finding_rows,
     handoff_items,
     issue_rows,
+    pr_references,
     run_status,
     whole_issue,
 )
@@ -49,7 +50,7 @@ from pack_io import (  # noqa: E402
     write_json,
 )
 from secret_redact import redact_secrets  # noqa: E402
-from session_ref import plan_session_ref  # noqa: E402
+from session_ref import read_session_refs  # noqa: E402
 
 
 def memory_breadcrumb(
@@ -228,7 +229,6 @@ def run_converge(
     actions: dict | None = None,
     intent: str = "converge",
     dry_run: bool = False,
-    todo_state: dict | None = None,
     memory_authorized: bool = False,
     bound_repo: str = "",
     memory_receipt: dict | None = None,
@@ -357,20 +357,12 @@ def run_converge(
         cluster["members"] = members
         planned.append(cluster)
 
-    session_refs: list[dict] = []
     touched = {
         str(member.get("owning_repo") or "")
         for cluster in planned
         for member in cluster.get("members") or []
         if member.get("next_action") in {"close", "patch"} and member.get("owning_repo")
     }
-    state = todo_state or {}
-    for repo in sorted(touched):
-        info = state.get(repo) if isinstance(state.get(repo), dict) else {}
-        exists = bool(info.get("exists")) if info else False
-        checkout = str(info.get("checkout") or "") or None
-        if repo in state:
-            session_refs.append(plan_session_ref(repo, exists, checkout))
 
     owners = sorted(
         {
@@ -411,7 +403,8 @@ def run_converge(
         "candidate_findings": candidates,
         "findings": counted,
         "pr_handoff_items": handoff_items([*planned_rows, *counted]),
-        "session_refs": session_refs,
+        "pr_references": pr_references([*planned_rows, *counted], actions or {}),
+        "touched_repos": sorted(touched),
         "memory": breadcrumbs,
         "comment_plan": comment_plan,
         "completeness": completeness,
@@ -463,9 +456,15 @@ def verification_template(plan: dict) -> dict:
 def actions_template(plan: dict) -> dict:
     """One valid, empty entry per receipt row that owes a landing or a close."""
     empty = {"patch": {"commit": "", "landed_pr": ""}, "close": {"closed": False}}
+    earlier = {"closed": False, "landed_pr": "", "already_fixed": True}
     rows = [*issue_rows(plan["clusters"], plan["issues"]), *plan["findings"]]
     return {
-        row["id"]: dict(empty[row["next_action"]])
+        row["id"]: dict(
+            earlier
+            if row["next_action"] == "close"
+            and (row.get("verification") or {}).get("verdict") == "already-fixed"
+            else empty[row["next_action"]]
+        )
         for row in rows
         if row["next_action"] == "patch"
         or (row["next_action"] == "close" and whole_issue(row) == row["id"])
@@ -560,6 +559,7 @@ def _apply_closes(plan: dict, evidence: dict, *, intent: str = "converge") -> li
                     "id": issue_id,
                     "closed": closed,
                     "returncode": completed.returncode,
+                    **({} if closed else {"reason": completed.stderr.strip()[-600:]}),
                 }
             )
             if closed:
@@ -589,7 +589,13 @@ def main() -> int:
         metavar="STEP|WHAT|DID|EVIDENCE",
         help="record one friction line now; alone, record it and stop",
     )
-    parser.add_argument("--todo-state", default="")
+    parser.add_argument(
+        "--checkout",
+        action="append",
+        default=[],
+        metavar="PATH",
+        help="a checkout this run owns; its TODO.md is the one to refresh; repeatable",
+    )
     parser.add_argument("--evidence", default="")
     parser.add_argument("--intent", choices=["converge", "diagnose"], default="converge")
     parser.add_argument("--dry-run", action="store_true")
@@ -624,10 +630,6 @@ def main() -> int:
         dest = write_json(output_path(args.output, name, beside=issues_path.parent), filled)
         print(json.dumps({"ok": True, "records": len(filled), "output": str(dest)}))
         return 0
-    todo_state = {}
-    if args.todo_state:
-        loaded_todo = json.loads(Path(args.todo_state).read_text(encoding="utf-8"))
-        todo_state = loaded_todo if isinstance(loaded_todo, dict) else {}
     receipt = None
     if args.memory_receipt:
         loaded_receipt = json.loads(Path(args.memory_receipt).read_text(encoding="utf-8"))
@@ -645,7 +647,6 @@ def main() -> int:
         actions=recorded,
         intent=args.intent,
         dry_run=preview,
-        todo_state=todo_state,
         memory_authorized=args.memory_authorized,
         bound_repo=args.bound_repo,
         memory_receipt=receipt,
@@ -653,6 +654,8 @@ def main() -> int:
         inventory=inventory,
     )
     plan = {**inventory, **plan}
+    touched = plan.pop("touched_repos")
+    plan["session_refs"] = [] if preview else read_session_refs(touched, args.checkout)
     if args.apply and (args.dry_run or args.intent == "diagnose"):
         raise SystemExit(
             "BLOCKED: --apply mutates GitHub and cannot run with --dry-run or diagnose"
@@ -695,6 +698,7 @@ def main() -> int:
                     )
                 ),
                 "blocked": run_receipt["blocked"],
+                "pr_references": plan["pr_references"],
                 "memory": memory,
                 "friction": run_receipt["friction"],
             }

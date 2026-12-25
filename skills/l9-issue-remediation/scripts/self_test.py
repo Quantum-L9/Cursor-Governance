@@ -369,7 +369,7 @@ def test_skill_defaults() -> None:
         "human-blocker-mcq.md",
         "pr-landing.md",
         "close_resolved_issue.py",
-        "version: 1.9.1",
+        "version: 1.9.2",
         "converge_action.py",
         "converge_run.py",
     ):

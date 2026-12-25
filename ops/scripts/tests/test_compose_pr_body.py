@@ -454,11 +454,14 @@ class ComposePrBodyTests(unittest.TestCase):
             (repo / "b.py").write_text("b\n")
             (repo / "a.py").write_text("a2\n")
             git("add", "a.py", "b.py")
-            git("commit", "-q", "-m", "two: touch a and b")
+            cycle = "Issue-Remediation-Cycle: Quantum-L9/{}/cycle-1"
+            trailers = "\n".join(cycle.format(name) for name in ("app#187", "other#5"))
+            git("commit", "-q", "-m", "two: touch a and b", "-m", trailers)
             facts = collect_mechanical(repo, pr_base="main")
         self.assertEqual(facts.commits, ["one: add a", "two: touch a and b"])
         self.assertEqual(facts.commit_bodies[0].splitlines()[0], "Why a exists.")
-        self.assertEqual(facts.commit_bodies[1], "")
+        self.assertEqual(facts.commit_bodies[1], trailers)
+        # The trailer names a tracker and another repository's issue; neither is closed here.
         self.assertEqual(facts.issue_closes, [7])
         # Newest commit that touched a path wins the attribution.
         self.assertEqual(facts.path_subjects["a.py"], "two: touch a and b")

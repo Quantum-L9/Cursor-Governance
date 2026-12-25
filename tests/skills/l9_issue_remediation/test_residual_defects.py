@@ -93,6 +93,7 @@ def test_apply_closes_refuses_diagnose_before_any_subprocess(
 class _Completed:
     def __init__(self, returncode: int) -> None:
         self.returncode = returncode
+        self.stderr = ""
 
 
 def _recording_run(outcomes: dict[str, int], calls: list[list[str]]):
