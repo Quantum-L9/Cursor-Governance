@@ -1,6 +1,6 @@
 ---
 id: l9.rule.graph-layer-boundary
-version: 1.2.0
+version: 1.3.0
 description: Keep structural code graphs, canonical episodic memory (MemoryService),
   repository resume state, and static law distinct; interactive write is dual
   (write_agent + write_governed).
@@ -19,6 +19,7 @@ alwaysApply: true
 | Layer | Tool | Answers |
 |---|---|---|
 | Structural | `code-graph-rag` MCP | Where in code? Who imports it? What is the blast radius? |
+| Organization | Published Topology Packets: `python3 "$HOME/.cursor-governance/ops/scripts/topology_query.py"` `find` / `status` / `cli` | Does it already exist in another repository? Where is it declared? What depends on it? |
 | Episodic | Canonical memory: `l9-graphite-memory` `MemoryService` (**one authority**; `python -m ops.memory.cli` and the `l9-graphite-memory` MCP server are adapters — ADR-0005/ADR-0030; Graphiti is its downstream projection) | What was decided? Which ADR or operating lesson applies? |
 | Session resume | Canonical continuation record (`ContinuationCapsuleV2`, `python -m ops.memory.cli hydrate`) | Where did the repository session stop? |
 | Interactive write | MCP `l9-graphite-memory`: ordinary / cold `memory.write_agent` (no `phase_lock`); conflict-sensitive `memory.phase_lock` → `memory.write_governed` (ADR-0031) | How does a model record a durable fact mid-session? |
@@ -34,6 +35,13 @@ consistency only. It is not repository-write authority: a source edit, a
 commit, a push or a publication is authorized by worktree / branch /
 publication governance (`96-multi-agent-main-bound-execution` E7/E8/E10),
 never by a memory lock.
+
+The organization row (2026-12-25) is on demand and read-only. Run
+`topology_query.py find <name>` before building a capability that another
+repository may already have, or before searching repositories you have not
+cloned. Each answer names the commit it describes: check a hit in the source
+before relying on it. No hit means none in the units it lists, never that the
+thing does not exist. A structural graph stays the tool inside one repository.
 
 Repository overlays may add domain-specific structural-graph procedures without changing these global boundaries.
 
