@@ -56,7 +56,14 @@ Handle production incidents systematically: triage by severity, mitigate first, 
 
 - Acknowledge the incident — "I'm looking into this"
 - Determine severity level
-- Check monitoring dashboards (error rates, latency, status page)
+- Read Command Center first (MCP `command_center_read`, or the shell with
+  `GOV="$HOME/.cursor-governance"`). It is evidence, never permission to act:
+  - `make -C "$GOV" cc-read VIEW=health METRIC=infra.observability REPOSITORY=<owner/name>` — state,
+    requests, failures, latency, firing alerts, and the deploy the service came from
+  - `make -C "$GOV" cc-read VIEW=health METRIC=infra.traces REPOSITORY=<owner/name>` — failed and slow
+    requests: trace, version, action, error class, packet id, and where the newest ones broke
+  - `available: false`, `unknown` and `uninstrumented` mean nobody has seen it, not that it is healthy
+- Check other dashboards the product has (error rates, latency, status page)
 - Check recent deployments: `git log --oneline -10` — was anything deployed recently?
 
 ### 2. Mitigate (next 15-30 minutes)
@@ -85,7 +92,8 @@ Quick mitigations:
 ### 4. Resolve
 
 - Deploy the fix
-- Verify the fix works in production (check metrics, not just absence of errors)
+- Verify the fix works in production (check metrics, not just absence of errors): the same two reads,
+  after the fixed version is deployed
 - Close the incident channel with a summary
 
 ### 5. Postmortem (within 48 hours)

@@ -139,7 +139,14 @@ governance MCP image deploys through l9-deploy, to C2 (`.l9/deployment.yaml`).
 
 ## [Unreleased]
 
+### Fixed
+- `make cc-read` and `make cc-status` reach every Command Center view and window. The client
+  kept its own list, which refused `actions`, `work` and `health`, and defaulted to a window that
+  is not the live one. The service now decides, and answers a wrong name with its own list.
+
 ### Changed
+- Telemetry reaches three decisions through that read: an incident's triage, the hour after a
+  release, and a `/lcto` sweep. It is evidence and authorizes nothing.
 - **`l9-pr-remediation` 6.3.0: CI runs are never duplicated.** A pull request that is only
   behind keeps its head and its CI result. `stack_safe_merge.py`, `pr_board.py` and
   `catch_up.py` ask for an up-to-date head only where GitHub does: a strict ruleset that
