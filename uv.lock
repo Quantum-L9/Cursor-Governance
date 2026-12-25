@@ -566,8 +566,8 @@ requires-dist = [
     { name = "constellation-node-sdk", specifier = "==1.3.4" },
     { name = "cryptography", specifier = ">=42,<51" },
     { name = "jsonschema", specifier = ">=4.22,<5" },
-    { name = "l9-graphite-memory", specifier = "==3.4.10" },
-    { name = "l9-graphite-memory", extras = ["postgres"], specifier = "==3.4.10" },
+    { name = "l9-graphite-memory", specifier = "==3.4.13" },
+    { name = "l9-graphite-memory", extras = ["postgres"], specifier = "==3.4.13" },
     { name = "langgraph", specifier = ">=0.2" },
     { name = "langgraph-checkpoint-sqlite", specifier = ">=2.0" },
     { name = "mypy", marker = "extra == 'dev'", specifier = "==2.3.0" },
@@ -981,15 +981,15 @@ wheels = [
 
 [[package]]
 name = "l9-graphite-memory"
-version = "3.4.10"
+version = "3.4.13"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "pydantic" },
     { name = "pyyaml" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/af/3b/4d8323dd981351d6ad1be0a7dcae29731219b1121ea37f15b38a77ae66a4/l9_graphite_memory-3.4.10.tar.gz", hash = "sha256:dad98f730d6aef518ed1451b589d7404cd32b2f47b2969b3ee283b0d05a37d2a", size = 2206669, upload-time = "2026-12-15T01:45:47.415Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/b9/04/73196ed2820e41e193705e5f668b17da6832b4fa9a745b52fc48e999001b/l9_graphite_memory-3.4.13.tar.gz", hash = "sha256:a31aa82a6484efd389029c87417df0cccabbf86da5aa5912058e35e7ec046858", size = 2289948, upload-time = "2026-12-25T03:51:58.028Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/d1/9c/88b12b0be0309929a0d59732b2bd7612085069dbb16ece89725055f5908c/l9_graphite_memory-3.4.10-py3-none-any.whl", hash = "sha256:158135f5688f0b3a7eea16c2973c39bc75f99931b586f3d8034c1f4290638fcb", size = 593129, upload-time = "2026-12-15T01:45:45.856Z" },
+    { url = "https://files.pythonhosted.org/packages/56/b4/157c8a1555f180713166d171dd661c71aca8f521c14885acfe7706026f3e/l9_graphite_memory-3.4.13-py3-none-any.whl", hash = "sha256:8ee8259db034cb79c51de48027c490e7daaf85fe75c1e698790cfaf7d76c7593", size = 594937, upload-time = "2026-12-25T03:51:56.456Z" },
 ]
 
 [package.optional-dependencies]
