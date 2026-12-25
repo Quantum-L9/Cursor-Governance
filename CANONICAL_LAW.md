@@ -3368,3 +3368,15 @@ then sync back. Nothing new can be approved offline, so State stays the authorit
 SSOT: this section; `governance/cto-mode/state/consumer-contract.yaml`
 `offline_launch`; `ops/autonomy/cto_campaign.py` `_offline_launch`;
 `ops/secrets/infisical_token_cache.py`.
+
+<!-- MEMORY_PIN_POINTER_STRUCTURAL_CORRECTIONS_V1 -->
+## 8.30 The memory pin is stated once, in the binding file (2026-12-25) — supersedes the live-pin statement of §8.25
+
+Append-only. The founder's rule is that the pin follows the release deployed on
+C1 automatically (M-ASN-CG-30), and Core's binding engine moves it. The engine
+edits the binding file, `pyproject.toml` and `uv.lock`, never this file, so a
+version written here goes stale at the next bump. #2358 did that, and the nightly
+suite failed (#2365).
+
+The live memory pin is `ops/config/memory-binding.json`. Every version named
+above is history. Do not add a new version section here for a bump.

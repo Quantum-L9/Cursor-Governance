@@ -140,14 +140,15 @@ def test_admit_refuses_on_the_bound_projection_and_emits_no_write_arguments(
 ) -> None:
     """ADR-0064 replaced the unconditional refusal with a grant check. On the bound
     projection, with no operator instruction and planner mode off, every condition that is
-    not met is named, and nothing that could be written is emitted. The host is fixed here
-    so the verdict does not depend on where the suite runs."""
+    not met is named, and nothing that could be written is emitted. The host and the agent
+    are fixed here so the verdict does not depend on where the suite runs."""
     host = strategic_plan.Host(
         session="11111111-2222-3333-4444-555555555555",
         hosted=hosted,
         remote_session="session_01PlannerActsHere00000000" if hosted else "",
     )
     monkeypatch.setattr(strategic_plan, "host_binding", lambda: host)
+    monkeypatch.setattr(strategic_plan._plan_write(), "resolve_agent_id", lambda: "claude-code")
     path = tmp_path / "candidate.json"
     path.write_text(json.dumps(candidate()), "utf-8")
     graph = tmp_path / "graph.json"

@@ -13,9 +13,21 @@ BINDING = ROOT / "ops" / "config" / "memory-binding.json"
 def test_epoch_matches_the_binding_manifest() -> None:
     epoch = json.loads(EPOCH.read_text(encoding="utf-8"))
     binding = json.loads(BINDING.read_text(encoding="utf-8"))
-    assert epoch["epoch"]["memory_release"] == binding["expected_package_version"]
-    assert epoch["epoch"]["memory_source_ref"] == binding["source"]["ref"]
+    assert epoch["epoch"]["memory_binding"] == BINDING.relative_to(ROOT).as_posix()
     assert epoch["epoch"]["control_plane_contract"] == binding["expected_contract_version"]
+
+
+def test_epoch_does_not_restate_the_pin_the_engine_moves() -> None:
+    """Core's binding engine rewrites the binding file alone; a copy here goes stale."""
+    epoch = json.loads(EPOCH.read_text(encoding="utf-8"))["epoch"]
+    binding = json.loads(BINDING.read_text(encoding="utf-8"))
+    live = {
+        binding["expected_package_version"],
+        binding["source"]["ref"],
+        binding["release_evidence"]["artifact_sha256"],
+    }
+    assert not live & set(epoch.values())
+    assert not {"memory_release", "memory_source_ref", "memory_source_sha"} & set(epoch)
 
 
 def test_epoch_names_existing_modules_only() -> None:
