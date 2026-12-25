@@ -6,8 +6,8 @@ role: pr_handoff
 tags: [issues, pr, handoff, l9-pr-remediation]
 owner: igor_beylin
 status: active
-version: 1.5.0
-updated: 2026-12-24
+version: 1.5.1
+updated: 2026-12-25
 /L9_META -->
 
 # Handoff to l9-pr-remediation
@@ -16,7 +16,9 @@ This skill **never merges**. Remediator Converge may load `l9-pr-remediation`
 for the PRs this issue run created without waiting for every HUMAN, EXTERNAL,
 or CI_PIPELINE issue to close, after automatable clusters are drained.
 Report those leftovers. Do not close them to clear the gate. A count without
-an inventory completeness record is not handoff-eligible.
+an inventory completeness record is not handoff-eligible. An issue a verified
+architecture or contract hold leaves BLOCKED is a leftover too, whatever its
+ownership class; a hold on an unbound verification counts for nothing.
 
 Issues opened by `l9-pr-remediation` above-paygrade handoff
 (`skills/l9-pr-remediation/references/issue-handoff.md`) are ordinary issues.

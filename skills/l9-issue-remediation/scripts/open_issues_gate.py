@@ -3,7 +3,7 @@
 
 Diagnose never chains. A partial or errored inventory cannot look empty
 and cannot become handoff-eligible. Converge may start PR remediation for
-PRs this run created without waiting for HUMAN, EXTERNAL, or CI_PIPELINE
+PRs this run created without waiting for HUMAN, EXTERNAL, CI_PIPELINE or held
 leftovers to close. A pull request that would close a tracker or a bot-managed
 issue is refused as ``CLOSES_KEPT_OPEN_ISSUE``.
 
@@ -24,7 +24,7 @@ _HERE = Path(__file__).resolve().parent
 if str(_HERE) not in sys.path:
     sys.path.insert(0, str(_HERE))
 
-from dispositions import HANDOFF_SCHEMA  # noqa: E402
+from dispositions import HANDOFF_SCHEMA, is_held  # noqa: E402
 from ownership import keeps_open  # noqa: E402
 from pack_io import (  # noqa: E402
     gh_api,
@@ -208,6 +208,16 @@ def _open_mutation_row(row: dict) -> bool:
     return str(row.get("state") or "OPEN").upper() != "CLOSED"
 
 
+def _is_leftover(row: dict) -> bool:
+    """True when no pull request of this run is owed for an open issue."""
+    if row.get("standing") is True or _awaits_publisher(row) or is_held(row):
+        return True
+    ownership = str(row.get("ownership") or "UNKNOWN").upper()
+    # An unverified issue may be a defect. It is covered by a PR or it is owed.
+    unverified = ownership == "UNKNOWN" and row.get("ownership_source") != "verification"
+    return ownership in LEFTOVER_CLASSES and not unverified
+
+
 def automatable_issues_awaiting_landing(payload: dict, prs: list[dict]) -> bool:
     """True when every remaining automatable issue is covered by a corrective PR."""
     issues = payload.get("issues") or []
@@ -217,14 +227,7 @@ def automatable_issues_awaiting_landing(payload: dict, prs: list[dict]) -> bool:
     for row in issues:
         if not isinstance(row, dict):
             return False
-        if not _open_mutation_row(row):
-            continue
-        if row.get("standing") is True or _awaits_publisher(row):
-            continue
-        ownership = str(row.get("ownership") or "UNKNOWN").upper()
-        # An unverified issue may be a defect. It is covered by a PR or it is owed.
-        unverified = ownership == "UNKNOWN" and row.get("ownership_source") != "verification"
-        if ownership in LEFTOVER_CLASSES and not unverified:
+        if not _open_mutation_row(row) or _is_leftover(row):
             continue
         saw_automatable = True
         if not issue_covered_by_corrective_pr(row, prs):
@@ -342,12 +345,7 @@ def leftover_only_from_payload(payload: dict) -> bool:
         if not _open_mutation_row(row):
             continue
         saw = True
-        if row.get("standing") is True or _awaits_publisher(row):
-            continue
-        ownership = str(row.get("ownership") or "UNKNOWN").upper()
-        if row.get("ownership_source") != "verification" and ownership == "UNKNOWN":
-            return False
-        if ownership not in LEFTOVER_CLASSES:
+        if not _is_leftover(row):
             return False
     return saw
 
