@@ -20,6 +20,8 @@ more:
   reclaim   take an orphaned claim over from a session that no longer exists: needs the
             verbatim not-found evidence for it AND a master or operator adoption record
             (directive id plus digest); both are recorded in the claim's ``reclaims``
+  expire    State backend: free the file reservations of dead lanes in one repository.
+            ``register`` does the same first, so a dead lane never refuses a live one
   adopt-lanes  a reporting CTO moves named lanes of its master's claim into its own
             existing campaign; the master is the one its role record reports to
   gate-change  compare the base branch's required gates (status checks and required
@@ -927,6 +929,129 @@ def release_state(
 RESERVE_ATTEMPTS = 4
 
 
+#: How long a lane with no PR, no builder and no sign of its CTO keeps its reservation.
+EXPIRE_AFTER = _dt.timedelta(hours=24)
+#: The claim an expiry holds while it frees a lane; short, so a crash part-way frees itself.
+EXPIRE_TTL_SECONDS = 300
+
+
+def _instant(stamp: object) -> _dt.datetime | None:
+    try:
+        at = _dt.datetime.fromisoformat(str(stamp or "").replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return at if at.tzinfo else at.replace(tzinfo=_dt.UTC)
+
+
+def _old(stamp: object, now: str) -> bool:
+    """Whether ``stamp`` is over ``EXPIRE_AFTER`` old. A time that cannot be read is not old."""
+    at, moment = _instant(stamp), _instant(now)
+    return at is not None and moment is not None and moment - at > EXPIRE_AFTER
+
+
+def _kept_because(
+    store: Any, row: Mapping[str, Any], lane: Mapping[str, Any] | None, now: str
+) -> str | None:
+    """Why this reservation stays, or None when every sign says nobody is on the lane.
+
+    An expired State claim is not such a sign by itself: claims last an hour and a live CTO
+    does not renew them on a clock. So the CTO's own records are read too: its campaign
+    record, which every tick rewrites, and its session record when State has one.
+    """
+    if not _old(row.get("reserved_at"), now):
+        return "reserved in the last 24 h"
+    if lane is None:
+        return "State has no lane record for it"
+    payload = lane.get("payload") or {}
+    claim = payload.get("claim") or {}
+    if not claim:
+        return "the lane has no claim row"
+    if claim.get("state") == "released":
+        return None  # released already; only its reservation was left behind
+    if claim.get("pr") or payload.get("prs"):
+        return "it has a pull request"
+    if str((payload.get("builder") or {}).get("agent") or "unassigned") != "unassigned":
+        return "a builder is assigned"
+    if not _old(claim.get("updated_at"), now) or not _old(lane.get("recorded_at"), now):
+        return "the lane was written in the last 24 h"
+    campaign = store.read(cto_state_backend.campaign_scope(str(row["campaign"])), "campaign")
+    if campaign is not None and not _old(campaign.get("recorded_at"), now):
+        return "its campaign was written in the last 24 h"
+    owner = canonical_session(str(claim.get("cto_session") or row.get("cto_session") or ""))
+    session = store.read(f"l9.session/{owner}", "session") if owner else None
+    if session is not None and not _old(session.get("recorded_at"), now):
+        return "its CTO session was active in the last 24 h"
+    return None
+
+
+def expire_lanes(
+    store: Any,
+    *,
+    repo: str,
+    dry_run: bool = False,
+    now: Callable[[], str] = _now,
+) -> dict[str, Any]:
+    """Free the reservations of dead lanes in ``repo``; every other lane is kept, with why.
+
+    A lane is freed only when nothing says it is alive (``_kept_because``) and State then
+    grants its claim, which State refuses while anyone holds it. The lane is judged again
+    under that claim, marked released, and its reservation dropped before the claim is freed.
+    No stood-down line is written: nobody stood down.
+    """
+    moment = now()
+    found = store.read(cto_state_backend.repo_scope(repo), cto_state_backend.RESERVATIONS_OBJECT)
+    expired: list[dict[str, Any]] = []
+    kept: list[dict[str, Any]] = []
+    for row in ((found or {}).get("payload") or {}).get("reservations") or []:
+        campaign, lane = str(row["campaign"]), str(row["lane"])
+        named = {"campaign": campaign, "lane": lane, "paths": list(row.get("paths") or [])}
+        scope = cto_state_backend.campaign_scope(campaign)
+        object_id = cto_state_backend.lane_object(lane)
+        why = _kept_because(store, row, store.read(scope, object_id), moment)
+        if why is None and not dry_run:
+            why = _expire_lane(store, repo, row, scope, object_id, moment)
+        if why is None:
+            expired.append(named)
+        else:
+            kept.append({**named, "why": why})
+    return _envelope("expire", repo, dry_run=dry_run, expired=expired, kept=kept)
+
+
+def _expire_lane(
+    store: Any, repo: str, row: Mapping[str, Any], scope: str, object_id: str, now: str
+) -> str | None:
+    """Free one lane under its own State claim, or say why it was left."""
+    taken = store.claim(scope, object_id, ttl_seconds=EXPIRE_TTL_SECONDS)
+    if not taken.committed:
+        return f"State did not grant its claim ({', '.join(taken.reason_codes) or taken.status})"
+    held = {k: taken.detail[k] for k in ("claim_id", "fencing_token")}
+    try:
+        current = store.read(scope, object_id)
+        why = _kept_because(store, row, current, now)
+        if why is not None:
+            return why
+        payload = json.loads(json.dumps((current or {})["payload"]))
+        if payload["claim"]["state"] != "released":
+            payload["claim"].update(state="released", updated_at=now)
+            put = store.put(
+                scope,
+                object_id,
+                "lane",
+                payload,
+                label="claims-expire",
+                claim=held,
+                current=current,
+            )
+            if not put.committed:
+                return f"the lane moved ({', '.join(put.reason_codes) or put.status})"
+        unreserve_state(store, repo=repo, campaign=str(row["campaign"]), lane=str(row["lane"]))
+        return None
+    finally:
+        # Left behind by a failure here, the claim lapses in EXPIRE_TTL_SECONDS.
+        with contextlib.suppress(cto_state_backend.StateUnavailable):
+            store.release(scope, object_id, held)
+
+
 def _reservation_conflicts(
     current: Sequence[Mapping[str, Any]],
     *,
@@ -966,14 +1091,23 @@ def reserve_state(
     fenced on that read, so two campaigns admitting overlapping scopes concurrently cannot
     both succeed: the loser re-reads and is refused. Only admission is serialised; nothing
     here authorises execution or a GitHub write.
+
+    Reservations of dead lanes are freed first (``expire_lanes``). That is housekeeping: when
+    it fails they stay, and the overlap test below judges them as before.
     """
     allowed = {str(k): str(v) for k, v in (authorized or {}).items() if str(v).strip()}
     wanted = sorted({_normalize_glob(p) for p in paths})
     if not wanted:
         raise ClaimsError("a reservation needs at least one path")
     scope = cto_state_backend.repo_scope(repo)
-    for _attempt in range(RESERVE_ATTEMPTS):
+    moment = now()
+    for attempt in range(RESERVE_ATTEMPTS):
         found = store.read(scope, cto_state_backend.RESERVATIONS_OBJECT)
+        held_rows = ((found or {}).get("payload") or {}).get("reservations") or []
+        if attempt == 0 and any(_old(r.get("reserved_at"), moment) for r in held_rows):
+            with contextlib.suppress(ClaimsError, cto_state_backend.StateUnavailable):
+                expire_lanes(store, repo=repo, now=now)
+            found = store.read(scope, cto_state_backend.RESERVATIONS_OBJECT)
         payload = json.loads(json.dumps((found or {}).get("payload") or {})) or {
             "kind": "cto.reservations",
             "grants_permission": False,
@@ -2134,6 +2268,14 @@ def _parser() -> argparse.ArgumentParser:
     rnw.add_argument("--cto-session", required=True)
     rnw.add_argument("--lane", required=True)
 
+    exp = sub.add_parser(
+        "expire",
+        help="free the file reservations of dead lanes in a repository "
+        "(needs L9_CTO_STATE_BACKEND on)",
+    )
+    exp.add_argument("--repo", required=True)
+    exp.add_argument("--dry-run", action="store_true", help="name them and change nothing")
+
     rec = sub.add_parser("records", help="read a campaign's notices, decisions, verdicts, hold")
     rec.add_argument("--repo", required=True)
     rec.add_argument("--campaign", required=True)
@@ -2250,7 +2392,7 @@ def main(argv: Sequence[str] | None = None, rest: Rest | None = None) -> int:
     args = _parser().parse_args(argv)
     client = rest or GhRest()
     choice = None
-    if args.command in {"register", "release", "renew"}:
+    if args.command in {"register", "release", "renew", "expire"}:
         # CTO-CLAIMS-STATE: lane claims go through State when the switch is on. Off, nothing
         # below changes and no backend field is added (switch-off parity).
         choice = claims_backend()
@@ -2274,9 +2416,9 @@ def main(argv: Sequence[str] | None = None, rest: Rest | None = None) -> int:
                     "not written."
                 ) from exc
             _mirror_registry(client, args, result)
-        elif args.command == "renew":
+        elif args.command in {"renew", "expire"}:
             raise ClaimsError(
-                "renew is a State claim operation; "
+                f"{args.command} is a State claim operation; "
                 + (choice.line if choice is not None else "L9_CTO_STATE_BACKEND is off")
             )
         elif args.command == "register":
@@ -2396,7 +2538,7 @@ def _mirror_registry(rest: Rest, args: argparse.Namespace, result: dict[str, Any
     committed it. A registry failure does not undo the State write: it is reported as
     ``registry_error`` so the overlap index is never silently stale.
     """
-    if args.command == "renew":
+    if args.command in {"renew", "expire"}:  # neither changes this CTO's own registry comment
         return
     try:
         if args.command == "register":
@@ -2449,6 +2591,8 @@ def _state_command(args: argparse.Namespace, store: Any) -> dict[str, Any]:
             base=args.base,
             overlap_authorized=_overlap_args(getattr(args, "overlap_authorized", None) or []),
         )
+    if args.command == "expire":
+        return expire_lanes(store, repo=args.repo, dry_run=args.dry_run, now=_now)
     if args.command == "renew":
         return renew_state(store, workspace, repo=args.repo, campaign=args.campaign, lane=args.lane)
     return release_state(
