@@ -313,7 +313,7 @@ def test_the_hook_with_state_unreachable_exits_0_with_one_line_in_time(repo: Pat
         timeout=30,
     )
     assert done.returncode == 0
-    assert time.monotonic() - started < 10, "5 s State budget plus interpreter start"
+    assert time.monotonic() - started < 15, "10 s State budget plus interpreter start"
     lines = done.stdout.splitlines()
     assert len(lines) == 1 and lines[0].startswith("L9 session state: skipped ("), done.stdout
 
@@ -329,6 +329,164 @@ def test_nothing_writes_memory(repo: Path) -> None:
         text = path.read_text()
         for word in ("write_agent", "memory_write", "MemoryControlPlaneClient", "ops.memory.cli"):
             assert word not in text, (path, word)
+
+
+# --------------------------------------------------------------------------- registration
+# L9-UNIVERSAL-AGENT-MEMORY-01 PR-1 (observed 2026-12-25): a cold cloud SessionStart found no
+# client, the next one ran out of its 5 s, and the session had no record for 90 minutes.
+
+
+def _cloud(home: Path) -> dict[str, str]:
+    return {**ON, "CLAUDE_CODE_REMOTE": "true", "HOME": str(home)}
+
+
+def _missing_client() -> backend.StateUnavailable:
+    error = backend.StateUnavailable("l9-state client not installed (l9_state)")
+    error.__cause__ = ImportError("l9_state")
+    return error
+
+
+def _factory_ready_after(port: FakePort, failures: int, error: Any = _missing_client) -> Any:
+    seen = {"calls": 0}
+
+    def factory(_tenant: str) -> Any:
+        seen["calls"] += 1
+        if seen["calls"] <= failures:
+            raise error()
+        return port
+
+    factory.seen = seen  # type: ignore[attr-defined]
+    return factory
+
+
+@pytest.fixture
+def fast_poll(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(session_state, "_CLIENT_POLL_SECONDS", 0.01)
+
+
+def test_a_cloud_session_start_waits_for_the_client_being_installed(
+    repo: Path, tmp_path: Path, fast_poll: None
+) -> None:
+    port = FakePort()
+    line = session_state.handle(
+        _event("SessionStart", repo),
+        env=_cloud(tmp_path),
+        port_factory=_factory_ready_after(port, 3),
+    )
+    assert line == "L9 session state: l9.session/sess-1/session rev 1 created"
+
+
+@pytest.mark.parametrize("name, env_of", [("Stop", _cloud), ("SessionStart", lambda _h: ON)])
+def test_only_a_cloud_session_start_waits(
+    repo: Path, tmp_path: Path, fast_poll: None, name: str, env_of: Any
+) -> None:
+    factory = _factory_ready_after(FakePort(), 1)
+    line = session_state.handle(_event(name, repo), env=env_of(tmp_path), port_factory=factory)
+    assert line is not None and "client not installed" in line
+    assert factory.seen["calls"] == 1
+
+
+def test_a_credential_failure_is_never_retried(repo: Path, tmp_path: Path, fast_poll: None) -> None:
+    """Repeated logins lock the Infisical identity; waiting does not heal a credential."""
+    factory = _factory_ready_after(
+        FakePort(), 1, lambda: backend.StateUnavailable("Gate identity not bound: K")
+    )
+    line = session_state.handle(
+        _event("SessionStart", repo), env=_cloud(tmp_path), port_factory=factory
+    )
+    assert line is not None and "not bound" in line
+    assert factory.seen["calls"] == 1
+
+
+def test_the_first_prompt_registers_what_session_start_could_not(
+    repo: Path, tmp_path: Path
+) -> None:
+    port, env = FakePort(), _cloud(tmp_path)
+
+    def prompt(text: str) -> str | None:
+        return session_state.handle(
+            _event("UserPromptSubmit", repo, prompt=text), env=env, port_factory=lambda _t: port
+        )
+
+    assert prompt("Fix the CI failure in Gate") == (
+        "L9 session state: l9.session/sess-1/session rev 1 created"
+    )
+    record = port.payload("sess-1")
+    jsonschema.validate(record, SCHEMA)
+    assert record["objective"] == "Fix the CI failure in Gate"
+    calls = len(port.calls)
+    assert prompt("now something else") is None
+    assert len(port.calls) == calls, "a registered session's prompt never contacts State"
+    assert port.payload("sess-1")["objective"] == "Fix the CI failure in Gate"
+
+
+def test_a_prompt_gives_an_objective_to_a_record_that_has_none(repo: Path, tmp_path: Path) -> None:
+    port, env = FakePort(), _cloud(tmp_path)
+    session_state.handle(_event("SessionStart", repo), env=env, port_factory=lambda _t: port)
+    assert port.payload("sess-1")["objective"] == ""
+    session_state.handle(
+        _event("UserPromptSubmit", repo, prompt="Review PR 12 for races"),
+        env=env,
+        port_factory=lambda _t: port,
+    )
+    assert port.payload("sess-1")["objective"] == "Review PR 12 for races"
+
+
+def test_two_sessions_register_independently(repo: Path, tmp_path: Path) -> None:
+    port, env = FakePort(), _cloud(tmp_path)
+    for sid in ("sess-1", "sess-2"):
+        event = {
+            **_event("UserPromptSubmit", repo, prompt=f"Work of {sid} here"),
+            "session_id": sid,
+        }
+        assert session_state.handle(event, env=env, port_factory=lambda _t: port)
+    assert port.payload("sess-1")["objective"] == "Work of sess-1 here"
+    assert port.payload("sess-2")["objective"] == "Work of sess-2 here"
+
+
+@pytest.mark.parametrize(
+    "prompt, objective",
+    [
+        ("Fix the hooks\nmore", "Fix the hooks"),
+        (
+            "Context:\n\nCAMPAIGN-01\n\nMission\n\nMake State and Memory work.\n\nMore.",
+            "CAMPAIGN-01 | Mission | Make State and Memory work.",
+        ),
+        ("<command-name>/lcto</command-name>\ngo", "go"),
+        ("<only>\n\n", ""),
+        ("Why does this fail:\ntrace", "Why does this fail:"),
+        ("word " * 300, ("word " * 300).strip()[:500]),
+    ],
+)
+def test_the_objective_says_what_the_work_is(prompt: str, objective: str) -> None:
+    assert session_state.objective_of(prompt) == objective
+
+
+def test_a_multi_repository_root_records_the_repositories_worked_in(
+    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The workspace root holding several checkouts is not itself a repository."""
+    root = tmp_path / "root"
+    root.mkdir()
+    monkeypatch.chdir(root)
+    monkeypatch.delenv("CLAUDE_PROJECT_DIR", raising=False)
+    port, env = FakePort(), _cloud(tmp_path)
+    session_state.handle(_event("SessionStart", root), env=env, port_factory=lambda _t: port)
+    assert port.payload("sess-1")["repositories"] == []
+    _git(repo, "remote", "set-url", "origin", "https://github.com/Quantum-L9/Example.git")
+    for _ in range(2):
+        assert (
+            session_state.handle(_post(repo, "ls"), env=env, port_factory=lambda _t: port) is None
+        )
+    session_state.handle(_event("Stop", root), env=env, port_factory=lambda _t: port)
+    assert port.payload("sess-1")["repositories"] == ["Quantum-L9/Example"]
+
+
+def test_no_home_means_no_marker_and_nothing_fails(repo: Path) -> None:
+    port = FakePort()
+    line = session_state.handle(_event("SessionStart", repo), env=ON, port_factory=lambda _t: port)
+    assert line is not None and line.endswith("created")
+    assert session_state.read_marker("sess-1", ON) == {}
 
 
 # --------------------------------------------------------------------------- pushes

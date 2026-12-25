@@ -9,8 +9,17 @@ state ... make sure nothing else changes it's HIGH blast radius".
 One aggregate per session (scope ``l9.session/<session id>``, object ``session``) so a session
 can be taken over by reading State instead of its transcript. The hook
 ``environment/agents/adapters/claude-code/hooks/session_state_hook.py`` calls
-:func:`handle` on SessionStart (create or adopt), Stop and SessionEnd (refresh
-``updated_at``, owned PRs, objective) and PostToolUse on Bash (record a push).
+:func:`handle` on SessionStart (create or adopt), UserPromptSubmit (create the record
+SessionStart could not, and give it the operator's own objective), Stop and SessionEnd
+(refresh ``updated_at``, owned PRs, objective) and PostToolUse on Bash (record a push).
+
+**Registration survives a cold container** (L9-UNIVERSAL-AGENT-MEMORY-01 G2/G3, observed
+2026-12-25). On a fresh cloud container the State client is installed by a hook that runs
+beside this one, and opening the port under startup load costs more than the old 5 s. So a
+cloud SessionStart waits for the client inside its own, larger budget, and a prompt whose
+session has no committed record yet tries again. A small local marker
+(``~/.l9/session-state/``) says State committed the record, so a later prompt costs nothing.
+The marker is a hint about local work left to do, never evidence of what State holds.
 
 **Switch.** ``L9_SESSION_STATE`` (``1``/``on``/``true``/``yes``), OFF when unset, read the way
 ``L9_CTO_STATE_BACKEND`` is; the governed Claude settings env sets both to ``1`` (FO-16).
@@ -30,6 +39,7 @@ a second State client.
 
 from __future__ import annotations
 
+import importlib
 import json
 import os
 import re
@@ -45,8 +55,21 @@ from typing import Any
 
 SWITCH_ENV = "L9_SESSION_STATE"
 _ON = frozenset({"1", "on", "true", "yes"})
-#: The whole State interaction of one hook run, in seconds.
-BUDGET_SECONDS = 5.0
+#: The whole State interaction of one hook run, in seconds. Measured 2026-12-25 from a cloud
+#: session: opening the port 1.8-2.5 s, each call about 0.7 s, so read plus write is about 4 s
+#: idle and more under load. Every registration in settings.template.json allows more.
+BUDGET_SECONDS = 10.0
+#: A cloud SessionStart also waits for the client a sibling hook is still installing
+#: (it landed 10 s after this hook had given up). Other SessionStart hooks run about 55 s in
+#: parallel, so this wait does not lengthen the start.
+COLD_START_BUDGET_SECONDS = 24.0
+_CLIENT_POLL_SECONDS = 1.0
+#: Where the local "State committed this record" markers live, under HOME.
+MARKER_REL = Path(".l9") / "session-state"
+#: Distinct working directories remembered per session, to name the repositories it worked in.
+MAX_WORK_DIRS = 20
+MAX_REPOSITORIES = 20
+OBJECTIVE_CHARS = 500
 #: Pushes kept in the record, newest last.
 MAX_PUSHES = 50
 MAX_PRS = 100
@@ -63,6 +86,10 @@ _ROOT = Path(__file__).resolve().parents[2]
 def switch_on(env: Mapping[str, str] | None = None) -> bool:
     source = os.environ if env is None else env
     return str(source.get(SWITCH_ENV, "")).strip().lower() in _ON
+
+
+def _cloud(env: Mapping[str, str]) -> bool:
+    return str(env.get("CLAUDE_CODE_REMOTE") or "").strip().lower() == "true"
 
 
 def scope(session_id: str) -> str:
@@ -124,6 +151,62 @@ def workspace_of(event: Mapping[str, Any]) -> Path | None:
     return None
 
 
+def _marker_path(session_id: str, env: Mapping[str, str]) -> Path | None:
+    """The session's local marker, or ``None`` when the environment names no HOME."""
+    home = str(env.get("HOME") or "").strip()
+    safe = re.sub(r"[^A-Za-z0-9._-]+", "_", session_id)[:120]
+    return Path(home) / MARKER_REL / f"{safe}.json" if home and safe.strip("._") else None
+
+
+def read_marker(session_id: str, env: Mapping[str, str]) -> dict[str, Any]:
+    path = _marker_path(session_id, env)
+    if path is None:
+        return {}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def write_marker(session_id: str, env: Mapping[str, str], **changes: Any) -> None:
+    """Merge ``changes`` into the marker atomically. Best effort: losing one only costs a retry."""
+    path = _marker_path(session_id, env)
+    if path is None:
+        return
+    merged = {**read_marker(session_id, env), **changes}
+    partial = path.with_name(f"{path.name}.{os.getpid()}.tmp")
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        partial.write_text(json.dumps(merged, sort_keys=True), encoding="utf-8")
+        os.replace(partial, path)
+    except OSError:
+        partial.unlink(missing_ok=True)
+
+
+def note_work_dir(event: Mapping[str, Any], env: Mapping[str, str]) -> None:
+    """Remember a directory a tool ran in. A multi-repository workspace root is not itself a
+    repository, so this is how its session learns which repositories it worked in."""
+    cwd = str(event.get("cwd") or "")
+    session_id = str(event.get("session_id") or "")
+    if not cwd or not session_id:
+        return
+    seen = [str(d) for d in read_marker(session_id, env).get("work_dirs") or []]
+    if cwd not in seen and len(seen) < MAX_WORK_DIRS:
+        write_marker(session_id, env, work_dirs=[*seen, cwd])
+
+
+def worked_repositories(session_id: str, env: Mapping[str, str]) -> list[str]:
+    """The GitHub repositories of the directories this session ran tools in."""
+    names: list[str] = []
+    for raw in read_marker(session_id, env).get("work_dirs") or []:
+        url = _git(Path(str(raw)), "remote", "get-url", "origin")
+        name = repo_name(url) if url else ""
+        if name and name not in names:
+            names.append(name)
+    return names
+
+
 def identity(env: Mapping[str, str] | None = None) -> tuple[str, str]:
     """(actor, surface) derived from host markers; ``""`` when unknown."""
     if str(_ROOT) not in sys.path:
@@ -138,8 +221,28 @@ def identity(env: Mapping[str, str] | None = None) -> tuple[str, str]:
     return resolve_agent_id(env), resolve_surface_id(env)
 
 
+def objective_of(prompt: str) -> str:
+    """A one-line objective from a prompt: its first line that says something, or ``""``.
+
+    Host markup (``<...>``) and bare labels ("Context:") name nothing. A title of one or two
+    words ("L9-UNIVERSAL-AGENT-MEMORY-01", "Mission") is kept and the next line joined to it,
+    so the record says what the work is and not only what it is called.
+    """
+    parts: list[str] = []
+    for raw in prompt.splitlines():
+        line = " ".join(raw.split())
+        if not line or line.startswith("<"):
+            continue
+        if line.endswith(":") and len(line.split()) <= 3:
+            continue
+        parts.append(line)
+        if len(line.split()) > 2 or len(parts) >= 4:
+            break
+    return " | ".join(parts)[:OBJECTIVE_CHARS]
+
+
 def first_prompt_line(transcript: str | None, *, max_lines: int = 400) -> str:
-    """The first line of the first user prompt in a Claude Code transcript, or ``""``."""
+    """The objective of the first user prompt in a Claude Code transcript, or ``""``."""
     if not transcript:
         return ""
     try:
@@ -168,10 +271,9 @@ def first_prompt_line(transcript: str | None, *, max_lines: int = 400) -> str:
                         ),
                         "",
                     )
-                for line in text.splitlines():
-                    line = line.strip()
-                    if line and not line.startswith("<"):
-                        return line[:500]
+                objective = objective_of(text)
+                if objective:
+                    return objective
     except OSError:
         return ""
     return ""
@@ -398,11 +500,15 @@ def build_record(
     workspace = workspace_of(event)
     actor, surface = identity(env)
     repos = list(prev.get("repositories") or [])
-    for name in repositories(workspace):
-        if name not in repos:
+    pushed = [str(push.get("repository") or "")] if push is not None else []
+    worked = worked_repositories(session_id, os.environ if env is None else env)
+    for name in [*repositories(workspace), *worked, *pushed]:
+        if name and name not in repos and len(repos) < MAX_REPOSITORIES:
             repos.append(name)
-    objective = str(prev.get("objective") or "") or first_prompt_line(
-        str(event.get("transcript_path") or "") or None
+    objective = (
+        str(prev.get("objective") or "")
+        or first_prompt_line(str(event.get("transcript_path") or "") or None)
+        or objective_of(str(event.get("prompt") or ""))
     )
     started = str(prev.get("started_at") or _now())
     prs = list(prev.get("owned_prs") or [])
@@ -475,17 +581,36 @@ def _backend() -> Any:
     return cto_state_backend
 
 
+def _open_port(factory: Callable[[str], Any], tenant: str, wait_until: float) -> Any:
+    """The State port, waiting for a client that is still being installed until ``wait_until``.
+
+    Only a missing import is waited for: a credential or configuration gap does not heal by
+    waiting, and repeated logins can lock the identity.
+    """
+    while True:
+        try:
+            return factory(tenant)
+        except Exception as exc:
+            missing = isinstance(exc, ImportError) or isinstance(exc.__cause__, ImportError)
+            if not missing or time.monotonic() + _CLIENT_POLL_SECONDS >= wait_until:
+                raise
+        time.sleep(_CLIENT_POLL_SECONDS)
+        importlib.invalidate_caches()
+
+
 def _sync(
     event: Mapping[str, Any],
     *,
     env: Mapping[str, str],
     port_factory: Callable[[str], Any] | None,
     push: dict[str, Any] | None,
+    wait_until: float = 0.0,
 ) -> str:
     backend = _backend()
     session_id = str(event.get("session_id") or "")
     tenant = str(env.get(backend.TENANT_ENV) or backend.DEFAULT_TENANT).strip()
-    store = backend.CtoStateStore((port_factory or backend.GateStatePort)(tenant or "quantum-l9"))
+    port = _open_port(port_factory or backend.GateStatePort, tenant or "quantum-l9", wait_until)
+    store = backend.CtoStateStore(port)
     where = f"{scope(session_id)}/{OBJECT_ID}"
     event_name = str(event.get("hook_event_name") or "")
     for _attempt in range(2):
@@ -506,6 +631,9 @@ def _sync(
         )
         if outcome.status in {"committed", "unchanged"}:
             revision = (outcome.state_ref or {}).get("revision")
+            write_marker(
+                session_id, env, committed=True, objective=bool(payload["objective"]), at=_now()
+            )
             if current is None:
                 verb = "created"
             else:
@@ -524,11 +652,12 @@ def handle(
     *,
     env: Mapping[str, str] | None = None,
     port_factory: Callable[[str], Any] | None = None,
-    budget: float = BUDGET_SECONDS,
+    budget: float | None = None,
 ) -> str | None:
     """Keep the session's State record for one hook event. The one line to print, or ``None``.
 
-    ``None`` (print nothing) when the switch is off, or a PostToolUse made no push. Never raises.
+    ``None`` (print nothing) when the switch is off, a PostToolUse made no push, or a prompt
+    comes from a session whose record State already holds with an objective. Never raises.
     """
     source = os.environ if env is None else env
     if not switch_on(source):
@@ -537,7 +666,16 @@ def handle(
         return "L9 session state: skipped (no session_id in the hook payload)"
     started = time.monotonic()
     push = None
-    if str(event.get("hook_event_name") or "") == "PostToolUse":
+    event_name = str(event.get("hook_event_name") or "")
+    cold = event_name == "SessionStart" and _cloud(source)
+    if budget is None:
+        budget = COLD_START_BUDGET_SECONDS if cold else BUDGET_SECONDS
+    if event_name == "UserPromptSubmit":
+        marker = read_marker(str(event["session_id"]), source)
+        if marker.get("committed") and marker.get("objective"):
+            return None
+    if event_name == "PostToolUse":
+        note_work_dir(event, source)
         try:
             push = observe_push(event)
         except Exception:  # noqa: BLE001 - observing a push never fails the tool call
@@ -549,7 +687,16 @@ def handle(
 
     def run() -> None:
         try:
-            result.append(_sync(event, env=source, port_factory=port_factory, push=push))
+            result.append(
+                _sync(
+                    event,
+                    env=source,
+                    port_factory=port_factory,
+                    push=push,
+                    # Leave room after the client lands to open the port, read and write.
+                    wait_until=started + budget - BUDGET_SECONDS if cold else 0.0,
+                )
+            )
         except Exception as exc:  # noqa: BLE001 - State unavailable, refused or broken: one line
             text = " ".join(str(exc).split())[:300]
             result.append(f"L9 session state: skipped ({type(exc).__name__}: {text})")

@@ -63,7 +63,8 @@ record_kinds:
       git push to its branch; bounded, newest last), so a successor takes the session over
       by reading State instead of its transcript. Kept by the Claude Code hooks only
       (ops/autonomy/session_state.py via hooks/session_state_hook.py): SessionStart creates or
-      adopts it, Stop and SessionEnd refresh it, PostToolUse on Bash appends a push after the
+      adopts it, UserPromptSubmit creates it when a cold SessionStart could not, Stop and
+      SessionEnd refresh it, PostToolUse on Bash appends a push after the
       fact. Nothing on the publication path (make pr, open_pr_after_gate.sh, run_pr_gate.sh,
       ops/make/*.mk) reads or writes it, so publication never depends on State. Never copied
       into memory; memory complements State, it is not its backup.
@@ -80,7 +81,8 @@ record_kinds:
       off_behaviour: the hooks do exactly what they did before; State is never contacted
       on_behaviour: >-
         best effort and never in the way: State unreachable, the client missing, a refusal or
-        any error is one line and exit 0 within a 5 s budget per hook run. No fallback to
+        any error is one line and exit 0 within the budget of one hook run (10 s; 24 s at a
+        cloud SessionStart, which also waits for the client). No fallback to
         memory or a local file. Not a consequential-mutation authority: the
         state_backend_enabled rules below govern the CTO kinds, not this one.
     activation: >-
