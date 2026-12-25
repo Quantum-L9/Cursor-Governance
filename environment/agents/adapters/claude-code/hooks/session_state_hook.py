@@ -1,18 +1,19 @@
 #!/usr/bin/env python3
 """Keep this session's record in l9-state (STATE-SESSION-HOOKS). Observer; always exits 0.
 
-Registered ``--class observer`` on UserPromptSubmit (create the record a cold SessionStart could
-not, with the operator's objective; a no-op once State holds it), Stop and SessionEnd (refresh)
-and PostToolUse on Bash (record a push the session provably made); SessionStart (create or adopt) runs it through
-``session_state_start.py``, so only that name is in the launcher's SessionStart refresh
-table. All logic is ``ops/autonomy/session_state.py``; this file only reads the payload and
-prints the one line.
+Registered ``--class observer`` on UserPromptSubmit (create the record a cold SessionStart
+could not, with the operator's objective; a no-op once State holds it), Stop and SessionEnd
+(refresh) and PostToolUse on Bash (record a push the session provably made); SessionStart
+(create or adopt) runs it through ``session_state_start.py``, so only that name is in the
+launcher's SessionStart refresh table. All logic is ``ops/autonomy/session_state.py``; this
+file only reads the payload and prints the one line.
 
 ``L9_SESSION_STATE`` is OFF when unset; the governed Claude settings env sets it to ``1``
 (FO-16, 2026-12-21). Off, this hook prints nothing and does nothing: every
 other hook, and ``make pr``, behave exactly as before. On, any failure is one line and exit 0
-within the budget (10 s; 24 s at a cloud SessionStart); nothing falls back to memory or a file. The hook never touches the
-publication path: a push is observed after it happened, never gated or altered.
+within the budget (10 s; 24 s at a cloud SessionStart). Nothing falls back to memory or a file.
+The hook never touches the publication path: a push is observed after it happened, never gated
+or altered.
 """
 
 from __future__ import annotations
