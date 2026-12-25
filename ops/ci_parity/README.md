@@ -49,6 +49,7 @@ wave (`ops/scripts/run_pr_security.sh`) resolves its pinned Semgrep through
 | Moment | Trigger | What | Blocks |
 |---|---|---|---|
 | Edit | PostToolUse Edit/Write/MultiEdit/NotebookEdit (`ci_parity_posttool.py`) | fast lanes: ruff, shellcheck, actionlint, zizmor, yamllint, biome, on the edited file in the workspace; `l9-debt-lsp` where the native plugin is not active (below) | no — findings on the edited lines go back to the agent |
+| Shell write | PostToolUse Bash (`ci_parity_posttool.py`) | the same fast lanes on the files the command wrote: changed vs HEAD or untracked, written since this session last checked that repository, in the repository of the command's cwd or one it `cd`s to. The newest three; the rest are counted, not checked. A file written and committed by one command has no changed line left and is not checked | no |
 | After push | PostToolUse Bash on `git push` | SonarCloud PR read (`sonar_status.py --auto`) | no |
 | Publish | `make pr` | no CI-parity job (security wave only, see above) | — |
 | CI / nightly | GitHub | Biome, security scan (Analyze (central Core)); Semgrep, CodeQL (nightly sink) | CI |
