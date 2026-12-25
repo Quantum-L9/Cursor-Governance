@@ -2,11 +2,12 @@
 
 import contextlib
 import hashlib
+import importlib.abc
+import importlib.util
 import io
 import json
 import shutil
 import tempfile
-import types
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -786,6 +787,16 @@ class CurrentGenerationTests(BindingTests):
                 read_lock(self.broken_lock(mutate), "v2")
 
 
+class FlippedSource(importlib.abc.InspectLoader):
+    """Imports the source it holds, never the file's cached bytecode."""
+
+    def __init__(self, source):
+        self.source = source
+
+    def get_source(self, fullname):
+        return self.source
+
+
 class GenerationSwitchTests(unittest.TestCase):
     """The one switch, exercised: the verifier's source with ``CURRENT_GENERATION = "v1"``."""
 
@@ -794,12 +805,13 @@ class GenerationSwitchTests(unittest.TestCase):
     def flipped(self):
         source = Path(_binding.__file__).read_text()
         self.assertEqual(source.count(self.SWITCH), 1)
-        module = types.ModuleType("l9_strategic_plan_scripts.verify_sv_binding_v1_current")
-        module.__file__ = _binding.__file__
-        code = compile(
-            source.replace(self.SWITCH, 'CURRENT_GENERATION = "v1"\n'), _binding.__file__, "exec"
+        flipped = source.replace(self.SWITCH, 'CURRENT_GENERATION = "v1"\n')
+        spec = importlib.util.spec_from_loader(
+            "l9_strategic_plan_scripts.verify_sv_binding_v1_current", FlippedSource(flipped)
         )
-        exec(code, module.__dict__)  # this repository's own verifier, one constant changed
+        module = importlib.util.module_from_spec(spec)
+        module.__file__ = _binding.__file__
+        spec.loader.exec_module(module)
         return module
 
     def test_every_default_follows_the_switch(self):
