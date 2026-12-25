@@ -1,9 +1,9 @@
 {
   "$schema": "l9.cursor-rules-manifest/v2",
-  "generated_utc": "2026-12-25T22:57:50Z",
+  "generated_utc": "2026-12-25T23:00:44Z",
   "generator": "ops/scripts/generate_rules_manifest.py",
   "rules_directory": "rules",
-  "source_tree_digest": "sha256:03c8d7f0470e59da02187fa4085f25a55b63afc845805e5127c237090db2f7c9",
+  "source_tree_digest": "sha256:22d0c8b1ca2ec205c2f45c3fb0856d42c81adc078b7b81bcf7cd28c5eee0e5d3",
   "summary": {
     "total_mdc_files": 68,
     "always_apply_true": 36,
@@ -1691,8 +1691,8 @@
       "globs": null,
       "first_heading": "Graph Layer Boundary",
       "has_yaml_frontmatter": true,
-      "line_count": 60,
-      "content_digest": "sha256:3897b438c6566b2d18cd59544309b8c4a9eba9effdc93c2f7a045bc51f2d95dd",
+      "line_count": 53,
+      "content_digest": "sha256:b8f52fee5429114c2b6bbc4355ef1255a25f46ab43f797d711f460cdebd895e1",
       "authority": "canonical_global",
       "context_cost": "minimal",
       "deprecated": false,
