@@ -18,8 +18,13 @@ _HERE = Path(__file__).resolve().parent
 if str(_HERE) not in sys.path:
     sys.path.insert(0, str(_HERE))
 
-from ownership import bot_managed_item, classify_ownership, mark_standing  # noqa: E402
-from pack_io import gh_api, output_path, write_json  # noqa: E402
+from ownership import (  # noqa: E402
+    bot_managed_item,
+    candidate_findings,
+    classify_ownership,
+    mark_standing,
+)
+from pack_io import gh_api, gh_pages, output_path, write_json  # noqa: E402
 from secret_redact import redact_secrets  # noqa: E402
 
 REF_RE = re.compile(
@@ -292,6 +297,29 @@ def _list_repo_issues(full_name: str, per_page: int) -> tuple[list[dict], bool, 
     return findings, complete, errors
 
 
+def read_alerts(findings: list[dict]) -> None:
+    """Give each nightly tracker the lines of its open code-scanning alerts.
+
+    One listing per tracker. Many sessions may not read alerts; the refusal is recorded and
+    not retried, and the findings are verified from the tracker's rule and path. It is no
+    gap in the inventory: every finding is in the tracker's own text.
+    """
+    for row in findings:
+        if not any(item["alert_id"] for item in candidate_findings(row)):
+            continue
+        try:
+            alerts = gh_pages(f"repos/{row['repo']}/code-scanning/alerts?state=open")
+        except SystemExit as exc:
+            row["alerts_unread"] = str(exc)
+            continue
+        lines = {}
+        for alert in alerts:
+            place = (alert.get("most_recent_instance") or {}).get("location") or {}
+            if place.get("start_line"):
+                lines[str(alert.get("number"))] = int(place["start_line"])
+        row["alert_lines"] = lines
+
+
 def _repos_from_fleet(path: Path) -> tuple[list[str], bool]:
     payload = json.loads(path.read_text(encoding="utf-8"))
     repos = payload.get("repos") or []
@@ -487,6 +515,7 @@ def main() -> int:
             complete = False
             continue
 
+    read_alerts(findings)
     unreadable: list[str] = []
     if args.fetch_linked:
         findings, unreadable = fetch_linked_issues(findings, per_page=args.limit_per_repo)

@@ -13,7 +13,11 @@
         "type": "string",
         "pattern": "^((https://github.com/)?[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(/pull/|#)[1-9][0-9]*)?$"
       },
-      "closed": { "type": "boolean" }
+      "closed": { "type": "boolean" },
+      "already_fixed": {
+        "description": "The fix was on the default branch before landed_pr, which only names the issue. post_merge.py then needs a --confirmation.",
+        "type": "boolean"
+      }
     }
   }
 }

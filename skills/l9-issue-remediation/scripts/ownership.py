@@ -103,7 +103,7 @@ _CONTRACT_HOLD = re.compile(
     re.IGNORECASE,
 )
 _COUNTED_SKIP = re.compile(r"^(lint/|biome)", re.IGNORECASE)
-CONTRACT_VERSION = "1.9.1"
+CONTRACT_VERSION = "1.9.2"
 _FINDING = re.compile(r"`([^`]+)`[^\n]*\bin\s+`([^`]+)`")
 _ALERT = re.compile(r"\[#(\d+)\]|#(\d+)")
 _VULNERABILITY = re.compile(r"^- `([^`=\s]+==[^`\s]+)` \[([^\]\s]+)\]\(")
@@ -201,6 +201,20 @@ def bot_managed_item(body: str, creator: str, repo: str) -> dict | None:
         if match:
             return {"kind": match.group(1), "key": match.group(2)}
     return None
+
+
+def keeps_open(issue: dict, repo: str = "") -> bool:
+    """True for an issue no pull request may close, from its row or its live record.
+
+    A registry or tracker stays open for good. A bot-managed issue is closed by its
+    publisher, once it has seen the job pass.
+    """
+    if issue.get("standing") is True or issue.get("bot_managed"):
+        return True
+    if is_standing_surface(issue):
+        return True
+    creator = str((issue.get("user") or {}).get("login") or "")
+    return bot_managed_item(str(issue.get("body") or ""), creator, repo) is not None
 
 
 def pipeline_paths(verification: dict) -> list[str]:
@@ -460,6 +474,7 @@ def candidate_findings(issue: dict) -> list[dict]:
     """Counted nightly findings: a rule in a source path, or an advisory in a package."""
     if not is_nightly_tracker(issue):
         return []
+    lines = issue.get("alert_lines") or {}
     findings: list[dict] = []
     advisory = False
     for line in issue_text(issue).splitlines():
@@ -482,13 +497,10 @@ def candidate_findings(issue: dict) -> list[dict]:
         alert_id = ""
         if alert:
             alert_id = alert.group(1) or alert.group(2) or ""
-        findings.append(
-            {
-                "rule": rule,
-                "path": match.group(2),
-                "alert_id": alert_id,
-            }
-        )
+        found = {"rule": rule, "path": match.group(2), "alert_id": alert_id}
+        if alert_id in lines:
+            found["line"] = lines[alert_id]
+        findings.append(found)
     return findings
 
 

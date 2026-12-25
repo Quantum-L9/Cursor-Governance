@@ -9,7 +9,7 @@ metadata:
   tags: [l9, issues, github, diagnose, remediation, cross-repo, unblock, graphiti, fleet]
   owner: igor_beylin
   status: active
-  version: 1.9.1
+  version: 1.9.2
   updated: 2026-12-24
 ---
 
@@ -81,7 +81,9 @@ and every row, issue or counted finding, in a settled state. `STATES` in
 run, and `holds` in the receipt names everything that keeps it open. A resolved
 verdict without its evidence flags is `UNVERIFIED`. A known vulnerability a tracker
 lists is a counted finding, and a tracker that states more findings than it lists
-readably is `TRACKER_UNREAD`.
+readably is `TRACKER_UNREAD`. When GitHub refuses the session a tracker's
+code-scanning alerts, `alerts_unread` records why: verify each finding from the
+tracker's rule and path and the source, and do not ask again.
 
 ## Fleet law
 
@@ -140,6 +142,11 @@ Before claiming Converge done:
    close comment includes the tip, inspected paths, and observed facts.
    `Fixes`, `Closes`, and `Resolves` stay the landing identity for a new fix
    PR. A nonempty string is not proof. Re-read issue state after close.
+   When the fix is on the default branch but no merged pull request or commit
+   names the issue, the close is refused with the line to add. Put it on this
+   run's pull request and record that as `landed_pr` with `already_fixed`: the
+   row is `CLOSE_PUBLISHED`, and after the merge `post_merge.py` closes it from a
+   `--confirmation` read at the new tip.
    An issue whose fix is on an open pull request is `FIX_PUBLISHED`, not
    fixed. After the merge run
    `scripts/post_merge.py --merged-pr {url} --actions actions.json --apply`:
@@ -155,8 +162,10 @@ Before claiming Converge done:
    only that makes a row `FIXED`, and what did not close holds the run.
 4. **Root session-reference markdown** (`TODO.md`) — update **only if the file
    already exists** in that repo. Never create it. Update it only in a
-   checkout this run already owns. If the file exists and no such checkout is
-   part of this run, report `todo_update_deferred`. Do not open a TODO-only
+   checkout this run already owns, named with `converge_run.py --checkout {path}`.
+   The plan's `session_refs` says what to do per repository. If the file exists
+   and no such checkout is part of this run, it is `todo_update_deferred`. Do not
+   open a TODO-only
    pull request. A failed or deferred `TODO.md` update is reported and does
    not rewrite a verified resolution as unresolved.
 
@@ -181,7 +190,7 @@ never close” is not authority.
 | Codebase defects | owning repo source/tests | Fix at obvious owner; local verify; land on PR |
 | Fix belongs on open PR | [pr-landing.md](references/pr-landing.md) | Push that branch when identity matches |
 | Else | no identity match | The `publish` command `pr_landing.py` prints for this session's registered role: `PR_REMEDIATE=1 make pr` for a CTO swarm child, `PR_REMEDIATE=0 make pr` otherwise, against `origin/main`; stack only on a genuine unmerged parent |
-| PRs this run created, workflow defects | `open_issues_gate.py --intent converge --issues converge-actions.json --pr {url}` | Writes `pr-handoff.json` and prints the `l9-pr-remediation` command that answers it with a receipt; report the leftovers |
+| PRs this run created, workflow defects | `open_issues_gate.py --intent converge --issues converge-actions.json --pr {url}` | Writes `pr-handoff.json` and prints the `l9-pr-remediation` command that answers it with a receipt; report the leftovers. `CLOSES_KEPT_OPEN_ISSUE`: a pull request would close a tracker or bot-managed issue at merge; change that line to `Refs` first |
 | Human/external / architecture | product/secrets/SSOT move | Record the blocker, owner and unblocking action ([human-blocker-mcq.md](references/human-blocker-mcq.md)); go on with every other issue |
 | Phantom / stale / already-fixed issue | [issue-verify.md](references/issue-verify.md) | Close in this turn only with issue-bound revision evidence; keep unreproducible failures open |
 
@@ -268,12 +277,14 @@ No tarballs, run-report schemas, or issue-file bundles.
    matching open PR or a new PR against `origin/main`. A Converge mutation
    run with automatable `exists` issues and no close or landed PR
    is `INCOMPLETE_CONVERGE`; a commit alone is unfinished work. An automatable already-fixed issue whose next
-   action is close and that was not closed is also `INCOMPLETE_CONVERGE`.
+   action is close and that is neither closed nor `CLOSE_PUBLISHED` is also
+   `INCOMPLETE_CONVERGE`.
 5. **Fix** only `exists` items (concurrent when independent).
    [fix-engine.md](references/fix-engine.md) (**Lesson Recall**).
 6. **Local verify** → commit with trailer
    `Issue-Remediation-Cycle: {owner}/{repo}#{n}/cycle-{N}`.
-7. **Land on PR** — [pr-landing.md](references/pr-landing.md).
+7. **Land on PR** — [pr-landing.md](references/pr-landing.md). The PR body carries
+   the `pr_references` lines `converge_run.py` prints, unchanged.
 8. **Breadcrumbs** — memory + comments with evidence + **close if evidence qualifies** + conditional session-ref.
 9. **Re-ingest + gate** — [convergence-loop.md](references/convergence-loop.md).
    Next automatable cluster immediately. HUMAN/ARCHITECTURE leftover →

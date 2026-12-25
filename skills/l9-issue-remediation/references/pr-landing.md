@@ -6,7 +6,7 @@ role: pr_landing
 tags: [issues, pr, stack, make_pr]
 owner: igor_beylin
 status: active
-version: 1.2.0
+version: 1.3.0
 updated: 2026-12-24
 /L9_META -->
 
@@ -31,11 +31,18 @@ After local verify, in the **owning** repo:
 2. **Otherwise** — open a **new PR against `origin/main`**. `PR_STACK=auto`
    remains an explicit opt-in. Publish with the printed command: a registered
    CTO swarm child uses `PR_REMEDIATE=1 make pr`, every other session
-   `PR_REMEDIATE=0 make pr`. PR body lists
-   `Fixes #n` / `Fixes owner/repo#n` for every issue in the cluster. Trailer:
-   `Issue-Remediation-Cycle: {owner}/{repo}#{n}/cycle-{N}`.
+   `PR_REMEDIATE=0 make pr`. The PR body carries the `pr_references` lines
+   `converge_run.py` prints, one per issue: put them in the `problem` of
+   `.l9/pr/pr-intent.json`. An issue gets `Fixes`. A tracker, a registry and a
+   bot-managed issue get `Refs`, because a closing keyword closes them at merge.
+   Trailer: `Issue-Remediation-Cycle: {owner}/{repo}#{n}/cycle-{N}`. It records the
+   cycle and closes nothing.
 3. **Stack only** when this fix depends on an unmerged parent. Do not stack
    onto the newest unrelated PR.
 4. Sibling open-PR chains still fail closed. Do not invent a second stack.
+
+After publishing, `open_issues_gate.py --pr {url}` reads the live description and
+commit messages and refuses a pull request that would close an issue that must stay
+open (`CLOSES_KEPT_OPEN_ISSUE`).
 
 Never `gh pr merge` from this skill.

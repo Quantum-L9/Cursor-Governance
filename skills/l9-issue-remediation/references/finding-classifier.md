@@ -6,7 +6,7 @@ role: finding_classifier
 tags: [issues, classify, cluster, severity, leverage]
 owner: igor_beylin
 status: active
-version: 1.3.0
+version: 1.4.0
 updated: 2026-12-24
 /L9_META -->
 
@@ -48,7 +48,8 @@ before clustering. After verification, raise low severity to high when the
 title or body contains blocking language such as `cannot birth`,
 `cannot activate`, `cannot reproduce`, or `blocks`. Standing surfaces keep
 their current severity. A nightly tracker body that lists counted findings
-with source paths writes `candidate_findings` with rule, path, and alert id.
+with source paths writes `candidate_findings` with rule, path, and alert id, and
+with the line when the session may read code-scanning alerts.
 
 ## Clustering signals
 

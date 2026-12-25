@@ -6,7 +6,7 @@ role: pr_handoff
 tags: [issues, pr, handoff, l9-pr-remediation]
 owner: igor_beylin
 status: active
-version: 1.4.0
+version: 1.5.0
 updated: 2026-12-24
 /L9_META -->
 
@@ -38,7 +38,10 @@ python3 skills/l9-issue-remediation/scripts/open_issues_gate.py \
 `--pr` reads one corrective pull request live; repeat it for each pull request
 this run opened. `--corrective-prs` takes the same rows from a file
 (`schemas/corrective-prs.schema.json`). `--created-prs` alone does not
-establish that an issue is covered.
+establish that an issue is covered. With `--pr` the gate also refuses a pull
+request that would close a tracker or bot-managed issue at merge
+(`CLOSES_KEPT_OPEN_ISSUE`). An issue or commit listing it could not read is in
+`unchecked_references`.
 
 ## The handoff and its receipt
 

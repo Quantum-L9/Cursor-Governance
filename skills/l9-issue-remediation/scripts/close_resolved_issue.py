@@ -74,6 +74,16 @@ def _foreign_observation(issue_id: str, observed_repo: str | None) -> bool:
     return observed_repo.lower() != repo.lower()
 
 
+def _short_name(repo: str) -> str:
+    """``name`` of ``owner/name``, optional before ``#n``.
+
+    Text of the issue's own repository says ``#n`` or ``name#n``. Elsewhere either form
+    may mean another issue, so only the full id counts there.
+    """
+    name = repo.rpartition("/")[2]
+    return f"(?:{re.escape(name)})?" if name else ""
+
+
 def evidence_names_issue(evidence: str, issue_id: str, observed_repo: str | None = None) -> bool:
     """True when evidence text names this issue with a number boundary."""
     number = _issue_number(issue_id)
@@ -87,7 +97,7 @@ def evidence_names_issue(evidence: str, issue_id: str, observed_repo: str | None
     if not _foreign_observation(issue_id, observed_repo):
         patterns.extend(
             [
-                rf"(?<![\w./-])#{re.escape(number)}(?!\d)",
+                rf"(?<![\w./-]){_short_name(repo)}#{re.escape(number)}(?!\d)",
                 rf"(?<![\w./-])issues/{re.escape(number)}(?!\d)",
             ]
         )
@@ -115,7 +125,7 @@ def evidence_addresses_issue(
         )
     if not _foreign_observation(issue_id, observed_repo):
         patterns.append(
-            rf"(?i)\b(?:fixes|closes|resolves)\s+(?<![\w./-])#{re.escape(number)}(?!\d)"
+            rf"(?i)\b(?:fixes|closes|resolves)\s+{_short_name(repo)}#{re.escape(number)}(?!\d)"
         )
     return any(re.search(pattern, evidence) for pattern in patterns)
 
@@ -421,7 +431,10 @@ def validate_close(
         str(evidence), issue_id, observed_repo=observed_repo
     )
     if not named:
-        raise SystemExit("BLOCKED: closure evidence must name the issue")
+        way = f'; put "Fixes {issue_id}" on this run\'s pull request, record it as landed_pr '
+        way += "with already_fixed, and post_merge.py closes the issue after the merge"
+        fixed = (reason or "already-fixed") == "already-fixed"
+        raise SystemExit(f"BLOCKED: closure evidence must name the issue{way if fixed else ''}")
 
     resolved = reason or "already-fixed"
     if resolved not in PROOF_REASONS and reason:

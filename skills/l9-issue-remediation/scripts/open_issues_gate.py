@@ -4,7 +4,8 @@
 Diagnose never chains. A partial or errored inventory cannot look empty
 and cannot become handoff-eligible. Converge may start PR remediation for
 PRs this run created without waiting for HUMAN, EXTERNAL, or CI_PIPELINE
-leftovers to close.
+leftovers to close. A pull request that would close a tracker or a bot-managed
+issue is refused as ``CLOSES_KEPT_OPEN_ISSUE``.
 
 Reads the inventory from issue_ingest.py or the plan from converge_run.py as written.
 When it chains it writes ``pr-handoff.json`` (schemas/pr-handoff.schema.json) and prints
@@ -15,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -23,8 +25,10 @@ if str(_HERE) not in sys.path:
     sys.path.insert(0, str(_HERE))
 
 from dispositions import HANDOFF_SCHEMA  # noqa: E402
+from ownership import keeps_open  # noqa: E402
 from pack_io import (  # noqa: E402
     gh_api,
+    gh_pages,
     load_valid,
     output_path,
     pr_ref,
@@ -32,11 +36,18 @@ from pack_io import (  # noqa: E402
     require_valid,
     write_json,
 )
+from post_merge import named_issues  # noqa: E402
 from pr_landing import pr_matches_issue, references_issue  # noqa: E402
 
 ACCEPT = _HERE.parents[1] / "l9-pr-remediation" / "scripts" / "accept_issue_handoff.py"
 _RESOLVED = frozenset(
     {"already-fixed", "duplicate", "superseded", "not-reproducible", "does-not-exist"}
+)
+_REF = r"(?:[\w.-]+/[\w.-]+)?#[0-9]+"
+#: ``Closes #1, #2``. GitHub acts on the first only, but the PR composer writes such lists and
+#: a reader takes each as closed, so none may name an issue that stays open.
+_CLOSING_LIST = re.compile(
+    rf"(?i)\b(?:fix(?:e[sd])?|close[sd]?|resolve[sd]?):?[ \t]+{_REF}((?:[ \t]*,[ \t]*{_REF})+)"
 )
 LEFTOVER_CLASSES = frozenset({"HUMAN", "EXTERNAL", "CI_PIPELINE", "UNKNOWN", "ARCHITECTURE"})
 
@@ -237,6 +248,49 @@ def read_corrective_pr(reference: str) -> dict:
         "url": str(live.get("html_url") or ""),
         "head_sha": str((live.get("head") or {}).get("sha") or ""),
     }
+
+
+def closes_kept_open(payload: dict, prs: list[dict]) -> tuple[dict, list[str]]:
+    """Issues that must stay open but an open pull request would close, and what went unread.
+
+    GitHub closes what the description or a commit message names with a closing keyword.
+    """
+    known = {
+        str(row.get("id") or "").lower(): row
+        for row in payload.get("issues") or []
+        if isinstance(row, dict)
+    }
+    closes: dict[str, list[str]] = {}
+    unread: list[str] = []
+    for pr in prs:
+        if str(pr.get("state") or "").upper() != "OPEN":
+            continue
+        repo, name = pr["repo"], f"{pr['repo']}#{pr['number']}"
+        text = f"{pr.get('title') or ''}\n{pr.get('body') or ''}"
+        try:
+            commits = gh_pages(f"repos/{repo}/pulls/{pr['number']}/commits")
+            messages = [str((row.get("commit") or {}).get("message") or "") for row in commits]
+            text = "\n".join([text, *messages])
+        except SystemExit as exc:
+            unread.append(f"commit messages of {name}: {exc}")
+        listed = [ref for tail in _CLOSING_LIST.findall(text) for ref in re.findall(_REF, tail)]
+        text = "\n".join([text, *(f"closes {ref}" for ref in listed)])
+        for issue_id, closing in named_issues(text, repo).items():
+            if not closing:
+                continue
+            home, _, number = issue_id.rpartition("#")
+            row = known.get(issue_id)
+            if row is None:
+                try:
+                    row = gh_api(f"repos/{home}/issues/{number}")
+                except SystemExit as exc:
+                    unread.append(f"{issue_id}: {exc}")
+                    continue
+            if isinstance(row, dict) and keeps_open(row, home):
+                # An ingested row has its id with the repository's own spelling.
+                shown = str(row.get("id") or "")
+                closes.setdefault(name, []).append(shown if "#" in shown else issue_id)
+    return closes, unread
 
 
 def _concerns(pr: dict, row: dict) -> bool:
@@ -447,6 +501,17 @@ def main() -> int:
         awaiting_landing=awaiting_landing,
         workflow_handoff=bool(payload.get("pr_handoff_items")),
     )
+    if decision["status"] != "DIAGNOSE_NO_CHAIN" and args.pr:
+        closes, unread = closes_kept_open(payload, corrective)
+        if unread:
+            decision["unchecked_references"] = unread
+        if closes:
+            decision |= {
+                "chain": False,
+                "status": "CLOSES_KEPT_OPEN_ISSUE",
+                "reason": "a tracker or bot-managed issue takes Refs, never a closing keyword",
+                "closes": closes,
+            }
     if decision["chain"]:
         document, left_out = build_handoff(payload, corrective)
         if left_out:

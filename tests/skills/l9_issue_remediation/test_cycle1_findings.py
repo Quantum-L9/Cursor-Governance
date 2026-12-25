@@ -1344,6 +1344,12 @@ def _merge(state: str, reason: str = "") -> dict:
 STATE_TABLE: dict[str, tuple[bool, tuple[str, ...], dict, dict]] = {
     "FIXED": (False, _ISSUE, _FIX, _merge("CLOSED")),
     "FIX_PUBLISHED": (False, _ALL, _FIX, LANDED),
+    "CLOSE_PUBLISHED": (
+        False,
+        _ISSUE,
+        {"next_action": "close", "verification": {"verdict": "already-fixed"}},
+        {**LANDED, "already_fixed": True},
+    ),
     "FIX_COMMITTED": (True, _ALL, _FIX, {"commit": "a" * 40}),
     "FIX_OWED": (True, _ALL, _FIX, {}),
     "MERGED_NOT_CLOSED": (True, _ISSUE, _FIX, _merge("NOT_CLOSED", "why")),
