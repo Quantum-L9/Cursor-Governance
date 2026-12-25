@@ -472,3 +472,211 @@ def test_a_failed_seed_is_failed_not_absent(
     monkeypatch.setattr(machine_login, "PROFILE", tmp_path / "l9-machine.json")
     monkeypatch.setattr(machine_login, "_seed_from_aws", lambda: None)
     assert machine_login.ensure_machine_profile({}, allow_aws_seed=True) == "failed"
+
+
+# --- one login for every process of this user (OIC-G1) -----------------------
+
+import time  # noqa: E402
+import uuid  # noqa: E402
+from collections.abc import Iterator  # noqa: E402
+from typing import Any  # noqa: E402
+
+import infisical_token_cache as token_cache  # noqa: E402
+
+LOGIN_PROCESS = Path(__file__).with_name("infisical_login_process.py")
+TOKEN_ERROR = {"statusCode": 403, "message": "Your token has expired.", "error": "TokenError"}
+
+
+class FakeInfisical:
+    """A fake Infisical, and fresh processes that bind against it as one identity."""
+
+    def __init__(self, root: Path) -> None:
+        self.server = root / "server"
+        self.home = root / "home"
+        self.server.mkdir()
+        self.home.mkdir()
+        self.client_id = f"client-{uuid.uuid4()}"  # its own key in the real keyring
+        self.output = ""
+        self.set(
+            logins=0,
+            valid=[],
+            locked=False,
+            expires_in=7200,
+            reject_status=401,
+            reject_body={"statusCode": 401, "message": "revoked", "error": "UnauthorizedError"},
+        )
+
+    def set(self, **changes: Any) -> None:
+        path = self.server / "server.json"
+        now = json.loads(path.read_text()) if path.exists() else {}
+        path.write_text(json.dumps({**now, **changes}))
+
+    @property
+    def logins(self) -> int:
+        return int(json.loads((self.server / "server.json").read_text())["logins"])
+
+    def bind(self, *names: str, secret: str = "CANARY_CLIENT_SECRET", keyring: str = "keyring"):
+        """``--check`` in a new process: its exit code (0 when every name bound)."""
+        done = subprocess.run(  # noqa: S603
+            [
+                sys.executable,
+                str(LOGIN_PROCESS),
+                str(self.server),
+                keyring,
+                *(names or ("SEMGREP_APP_TOKEN",)),
+            ],
+            capture_output=True,
+            text=True,
+            cwd=self.home,
+            timeout=30,
+            env={
+                "PATH": os.environ["PATH"],
+                "HOME": str(self.home),
+                "TMPDIR": str(self.home),
+                "L9_INFISICAL_CLIENT_ID": self.client_id,
+                "L9_INFISICAL_CLIENT_SECRET": secret,
+            },
+        )
+        self.output += done.stdout + done.stderr
+        return done.returncode
+
+
+@pytest.fixture
+def infisical(tmp_path: Path) -> Iterator[FakeInfisical]:
+    fake = FakeInfisical(tmp_path)
+    yield fake
+    for secret in ("CANARY_CLIENT_SECRET", "CANARY_CLIENT_SECRET_ROTATED"):
+        left = token_cache.load(machine_login.DEFAULT_HOST, fake.client_id, secret)
+        if left:
+            token_cache.forget(left)
+
+
+@pytest.fixture
+def keyring() -> None:
+    """The kernel keyring these tests share a login through.
+
+    A runner without it (macOS, a container whose seccomp profile blocks keyctl) cannot run
+    them, and there is nothing to stand in for the kernel; the fallback tests cover it there.
+    """
+    probe = ("https://probe.invalid", str(uuid.uuid4()), "probe")
+    if not token_cache.store(*probe, "probe-token", 300):
+        pytest.skip("no kernel keyring on this runner")
+    token_cache.load(*probe)
+    token_cache.forget("probe-token")
+    assert token_cache.load(*probe) is None
+
+
+def test_two_processes_make_one_login(keyring: None, infisical: FakeInfisical) -> None:
+    assert infisical.bind() == 0
+    assert infisical.bind("SONAR_TOKEN", "CONTEXT7_API_KEY") == 0
+    assert infisical.logins == 1
+
+
+def test_a_reused_login_survives_a_lockout_of_new_ones(
+    keyring: None, infisical: FakeInfisical
+) -> None:
+    """Models Infisical refusing logins only; that a real lock spares issued tokens is unproven."""
+    assert infisical.bind() == 0
+    infisical.set(locked=True)
+    assert infisical.bind() == 0
+    assert infisical.logins == 1
+
+
+def test_an_expired_token_causes_one_new_login(keyring: None, infisical: FakeInfisical) -> None:
+    infisical.set(expires_in=token_cache.EXPIRY_MARGIN_S + 1)
+    assert infisical.bind() == 0
+    time.sleep(1.2)
+    infisical.set(expires_in=7200)
+    assert infisical.bind() == 0 and infisical.logins == 2
+    assert infisical.bind() == 0 and infisical.logins == 2
+
+
+def test_a_rotated_secret_never_finds_the_old_token(
+    keyring: None, infisical: FakeInfisical
+) -> None:
+    assert infisical.bind() == 0
+    assert infisical.bind(secret="CANARY_CLIENT_SECRET_ROTATED") == 0
+    assert infisical.logins == 2
+    assert infisical.bind(secret="CANARY_CLIENT_SECRET_ROTATED") == 0
+    assert infisical.logins == 2
+
+
+@pytest.mark.parametrize(
+    ("status", "body"),
+    [(401, {"error": "UnauthorizedError"}), (403, TOKEN_ERROR)],
+    ids=["revoked", "expired-jwt"],
+)
+def test_a_rejected_token_causes_one_new_login(
+    keyring: None, infisical: FakeInfisical, status: int, body: dict[str, Any]
+) -> None:
+    assert infisical.bind() == 0
+    infisical.set(valid=[], reject_status=status, reject_body=body)
+    assert infisical.bind("SONAR_TOKEN", "CONTEXT7_API_KEY") == 0 and infisical.logins == 2
+    assert infisical.bind() == 0 and infisical.logins == 2
+
+
+def test_a_rejected_token_is_dropped_even_when_the_new_login_fails(
+    keyring: None, infisical: FakeInfisical
+) -> None:
+    assert infisical.bind() == 0
+    infisical.set(valid=[], locked=True)
+    assert infisical.bind() == 1 and infisical.logins == 2
+    assert "temporarily locked" in infisical.output
+    infisical.set(locked=False)
+    assert infisical.bind() == 0 and infisical.logins == 3
+
+
+def test_a_permission_refusal_is_not_a_reason_to_log_in_again(
+    keyring: None, infisical: FakeInfisical
+) -> None:
+    assert infisical.bind() == 0
+    infisical.set(valid=[], reject_status=403, reject_body={"error": "PermissionDenied"})
+    assert infisical.bind() == 1
+    assert infisical.logins == 1
+
+
+@pytest.mark.parametrize("keyring_mode", ["unsupported", "refused"])
+def test_without_a_keyring_every_process_logs_in_itself(
+    infisical: FakeInfisical, keyring_mode: str
+) -> None:
+    for expected in (1, 2):
+        assert infisical.bind("SEMGREP_APP_TOKEN", "SONAR_TOKEN", keyring=keyring_mode) == 0
+        assert infisical.logins == expected
+
+
+def test_no_token_reaches_output_or_a_file(keyring: None, infisical: FakeInfisical) -> None:
+    assert infisical.bind() == 0 and infisical.bind() == 0
+    infisical.set(valid=[], reject_body={"error": "CANARY_ACCESS_TOKEN_1 is revoked"})
+    infisical.set(locked=True)
+    assert infisical.bind() == 1
+    assert "SEMGREP_APP_TOKEN: bound source=infisical" in infisical.output
+    written = "".join(
+        p.read_text(errors="replace") for p in infisical.home.rglob("*") if p.is_file()
+    )
+    for secret in ("CANARY_ACCESS_TOKEN", "CANARY_CLIENT_SECRET", "CANARY_SECRET_VALUE"):
+        assert secret not in infisical.output
+        assert secret not in written
+
+
+@pytest.mark.parametrize(
+    ("lifetime_s", "kept_s"),
+    [(0, None), (token_cache.EXPIRY_MARGIN_S, None), (900, 780), (2_592_000, 3600)],
+)
+def test_a_token_is_kept_for_its_lifetime_less_a_margin_up_to_an_hour(
+    monkeypatch: pytest.MonkeyPatch, lifetime_s: int, kept_s: int | None
+) -> None:
+    kept: list[tuple[bytes, dict[str, Any], int]] = []
+
+    class Ring:
+        def add(self, name: bytes, payload: bytes, timeout_s: int) -> bool:
+            kept.append((name, json.loads(payload), timeout_s))
+            return True
+
+    monkeypatch.setattr(token_cache, "_keyring", Ring)
+    stored = token_cache.store("https://h.invalid", "cid", "CANARY_CS", "tok", lifetime_s)
+    assert stored is (kept_s is not None)
+    assert [k[2] for k in kept] == ([] if kept_s is None else [kept_s])
+    for name, payload, timeout_s in kept:
+        assert set(payload) == {"token", "expires_at"}, "only the access token is kept"
+        assert abs(payload["expires_at"] - time.time() - timeout_s) < 5
+        assert b"CANARY_CS" not in name and b"cid" not in name
