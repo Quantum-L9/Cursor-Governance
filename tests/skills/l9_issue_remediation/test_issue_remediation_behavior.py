@@ -2160,7 +2160,7 @@ def test_meta_injector_qualification_is_read_only(tmp_path: Path) -> None:
     golden = json.loads((FIXTURES / "qualification.json").read_text(encoding="utf-8"))
     assert {key: payload[key] for key in golden} == golden
     # Pack 1.9.0 adds one row per counted finding and the handoff work orders.
-    assert set(payload) - set(golden) == {"findings", "pr_handoff_items"}
+    assert set(payload) - set(golden) == {"findings", "pr_handoff_items", "pr_references"}
     assert [row["finding"] for row in payload["findings"]] == findings
     assert payload["pr_handoff_items"] == []
 

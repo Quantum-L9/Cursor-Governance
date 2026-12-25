@@ -6,7 +6,7 @@ role: unblock_breadcrumb
 tags: [issues, pickup, memory, session-reference, comment, close]
 owner: igor_beylin
 status: active
-version: 1.4.0
+version: 1.5.0
 updated: 2026-12-24
 /L9_META -->
 
@@ -89,7 +89,10 @@ request of this run use `scripts/post_merge.py`, which builds the confirmation.
 
 ## 4. Root session-reference markdown (conditional)
 
-Path: repo-root `TODO.md`.
+Path: repo-root `TODO.md`. `converge_run.py` decides per touched repository and writes
+`session_refs` to the plan: `update`, `skip`, `todo_update_deferred`, or `unknown` with
+GitHub's answer. Name each checkout this run owns with `--checkout {path}`; the script
+reads its repository from `origin`.
 
 - **If the file exists:** prepend (or refresh) a **session reference** section:
 

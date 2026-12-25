@@ -53,6 +53,10 @@
       }
     },
     "unreadable_links": { "type": "object" },
+    "alerts_unread": {
+      "description": "Per tracker, why GitHub refused its code-scanning alerts. Its findings are then verified from the tracker's rule and path.",
+      "type": "object"
+    },
     "memory": { "type": "string", "minLength": 1 },
     "friction": { "type": "array", "items": { "type": "object" } }
   },
@@ -67,6 +71,7 @@
           "enum": [
             "FIXED",
             "FIX_PUBLISHED",
+            "CLOSE_PUBLISHED",
             "FIX_COMMITTED",
             "MERGED_NOT_CLOSED",
             "FIX_OWED",
@@ -93,7 +98,8 @@
         "tracker": { "type": "string" },
         "rule": { "type": "string" },
         "path": { "type": "string" },
-        "alert_id": { "type": "string" }
+        "alert_id": { "type": "string" },
+        "line": { "type": "integer", "minimum": 1 }
       }
     }
   }

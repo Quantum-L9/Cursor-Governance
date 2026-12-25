@@ -179,13 +179,48 @@ backend_authority:
       stop and report (STATE_REQUIRED). Checked before a consequential command changes the
       local ledger, and again when State is lost part-way. Nothing falls back to memory, the
       local ledger or the registry comment.
+      One exception (OIC-G1; Founder, 2026-12-24, "Both, safe version"; CANONICAL_LAW
+      CTO_OFFLINE_LAUNCH_V1): a create_session launch that State had already approved and
+      recorded may still go out while State gives no answer. It is judged from a local copy of
+      State's own last ledger answer (offline_launch below), never from a local decision, and
+      State stays the only authority: approvals, decisions, dispatches, claims, assignments and
+      merges all still stop with STATE_REQUIRED.
+    offline_launch:
+      allowed_only_if_all:
+        - >-
+          State gives no answer: the connection failed or timed out on a read, or this
+          surface's Gate keys cannot be bound. A refusal, a Gate HTTP error, a bad signature, a
+          malformed reply, a conflict or a write whose outcome is unknown is not "no answer";
+          it denies and removes the copy
+        - the copy matches its digest and is under 3600 seconds old
+        - >-
+          the copy shows the item approved (authorization approved, not merely not_required)
+          and exactly this LAUNCH dispatch recorded, not attempted, on a ledger this session owns
+        - >-
+          the item is bound to a lane and the copy shows this session holding that lane's State
+          claim, unexpired and still held
+        - the lane graph admits the lane, as for an online launch
+        - no earlier offline launch is in conflict with State
+      once: >-
+        the attempt is appended and flushed to .l9/cto-mode/offline-launches.jsonl under a lock
+        before the host call; a journaled launch is spent whatever the ledger at hand says
+      write_back: >-
+        the next command that reaches State writes the attempt, and the host's result when
+        known, in one transition fenced on the revision the launch relied on. If State has
+        moved on, nothing is written: the conflict is reported, blocks further offline
+        launches, and is settled from host evidence with ledger reconcile-dispatch
+      report: >-
+        every offline launch says it was offline and which State revision it relied on, to the
+        operator and to the CTO
     after_a_ledger_command: >-
       every consequential cto_campaign.py command writes the campaign aggregate to State; a
       recorded send is delivered to the receiving session's inbox aggregate. A write State did
       not take fails the command.
   local_cache:
     authoritative: false
-    what: .l9/cto-mode/ (campaign.json, decisions.json, sends.json, state-claims.json)
+    what: >-
+      .l9/cto-mode/ (campaign.json, decisions.json, sends.json, state-claims.json,
+      ledger-copy.json, offline-launches.jsonl)
     purpose: read-only recovery and diagnostics; rebuilt from State by state-restore
   memory_snapshots:
     authoritative_for_claims: false

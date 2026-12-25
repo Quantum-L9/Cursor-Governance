@@ -24,12 +24,23 @@ for _path in (_OPS_LIB, _SECRETS):
     if str(_path) not in sys.path:
         sys.path.insert(0, str(_path))
 
+import infisical_token_cache  # noqa: E402
 from safe_https import exchange  # noqa: E402
 
 DEFAULT_HOST = "https://app.infisical.com"
 
 #: The only host this transport will send a machine identity to.
 CANONICAL_HTTPS_HOSTS = frozenset({"app.infisical.com"})
+
+
+def token_rejected(status: int, payload: dict[str, Any]) -> bool:
+    """Whether Infisical refused the access token itself, not what it was used for.
+
+    401 is a revoked or unknown token. An expired or malformed one is answered 403 with
+    ``"error": "TokenError"`` (Infisical ``backend/src/server/plugins/error-handler.ts``);
+    any other 403 is a permission the identity does not have, which no new login changes.
+    """
+    return status == 401 or (status == 403 and "TokenError" in str(payload.get("error") or ""))
 
 
 def infisical_req(
@@ -64,6 +75,10 @@ def infisical_req(
         except urllib.error.HTTPError as e:
             snippet = e.read().decode(errors="replace")[:400]
             last_status, last_payload = e.code, {"error": snippet}
+            if token and token_rejected(last_status, last_payload):
+                # A token another process logged in for is dropped for every process, so
+                # whichever caller comes next logs in instead of being refused again.
+                infisical_token_cache.forget(token)
             if e.code != 429 or attempt == retries - 1:
                 return last_status, last_payload
             time.sleep(delay)
@@ -94,6 +109,21 @@ def last_login_refusal() -> dict[str, Any] | None:
 
 def universal_auth_login(host: str, client_id: str, client_secret: str, *, retries: int = 2) -> str:
     """An access token for a machine identity, or "" on failure. Never logs values."""
+    return universal_auth_grant(host, client_id, client_secret, retries=retries)[0]
+
+
+def _lifetime_s(payload: dict[str, Any]) -> int:
+    """The seconds this token lives, or 0 when Infisical did not say."""
+    try:
+        return max(0, int(payload.get("expiresIn") or 0))
+    except (TypeError, ValueError):
+        return 0
+
+
+def universal_auth_grant(
+    host: str, client_id: str, client_secret: str, *, retries: int = 2
+) -> tuple[str, int]:
+    """``universal_auth_login`` and the token's lifetime in seconds (0 when unknown)."""
     status, payload = infisical_req(
         host,
         "POST",
@@ -104,7 +134,7 @@ def universal_auth_login(host: str, client_id: str, client_secret: str, *, retri
     token = str((payload or {}).get("accessToken") or "").strip()
     _LOGIN_REFUSAL.clear()
     if status == 200 and token:
-        return token
+        return token, _lifetime_s(payload)
     from provider_error import redact
 
     provider_body = str(((payload or {}).get("error") if isinstance(payload, dict) else "") or "")
@@ -116,7 +146,14 @@ def universal_auth_login(host: str, client_id: str, client_secret: str, *, retri
         else (redact(provider_body) or "no provider body")
     )
     _LOGIN_REFUSAL.update({"status": int(status), "error": evidence})
-    return ""
+    return "", 0
 
 
-__all__ = ["DEFAULT_HOST", "infisical_req", "last_login_refusal", "universal_auth_login"]
+__all__ = [
+    "DEFAULT_HOST",
+    "infisical_req",
+    "last_login_refusal",
+    "token_rejected",
+    "universal_auth_grant",
+    "universal_auth_login",
+]

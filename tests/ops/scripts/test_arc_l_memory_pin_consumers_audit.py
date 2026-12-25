@@ -3,7 +3,10 @@
 ARC-L corrects the memory package pin fact (CANONICAL_LAW C7; rules 03 and 98)
 to the bound version. Each other root-law statement that the checkout's
 package "remains", "stays" or "still binds" an older version must be followed,
-in the same file, by a structural correction that names the bound version.
+in the same file, by a structural correction that names the bound version, or
+that names the binding file as the live pin and names no version. Core's binding
+engine moves the pin and does not edit law, so only the second form stays true
+across a bump.
 """
 
 from __future__ import annotations
@@ -20,6 +23,8 @@ STALE = re.compile(
     re.IGNORECASE,
 )
 CORRECTION = re.compile(r"<!-- [A-Z_]*STRUCTURAL_CORRECTIONS_V1 -->")
+NAMED = re.compile(r"l9-graphite-memory==(\d+\.\d+\.\d+)")
+POINTER = "The live memory pin is `ops/config/memory-binding.json`"
 LAW_FILES = [ROOT / "AGENTS.md", ROOT / "CANONICAL_LAW.md", *sorted((ROOT / "rules").glob("*.mdc"))]
 
 
@@ -40,7 +45,9 @@ def test_stale_pin_statements_are_corrected_later(path: Path) -> None:
     last = max(m.end() for m in stale)
     tail = flat[last:]
     corrections = [c.end() for c in CORRECTION.finditer(tail)]
-    assert corrections and f"l9-graphite-memory=={bound}" in tail[corrections[-1] - 60 :], (
-        f"{path.name}: {[m.group(0) for m in stale]} with no later structural "
-        f"correction naming l9-graphite-memory=={bound}"
+    latest = tail[corrections[-1] - 60 :] if corrections else ""
+    named = set(NAMED.findall(latest))
+    assert named == {bound} or (not named and POINTER in latest), (
+        f"{path.name}: {[m.group(0) for m in stale]} with no later structural correction "
+        f"naming l9-graphite-memory=={bound} or the binding file as the live pin"
     )

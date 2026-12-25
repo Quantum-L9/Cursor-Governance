@@ -3329,3 +3329,15 @@ entry.
   detached and never blocks an edit or a session.
 - What an event may carry, how to turn it off and the Cursor limit are in
   `ops/ci_parity/README.md` § Reporting what the pack flags.
+
+<!-- MEMORY_PIN_POINTER_AGENTS_STRUCTURAL_CORRECTIONS_V1 -->
+## The memory pin is stated once, in the binding file (2026-12-25), the same reading as `CANONICAL_LAW.md` §8.30; supersedes the 3.4.10 pin fact above
+
+Append-only. The founder's rule is that the pin follows the release deployed on
+C1 automatically (M-ASN-CG-30), and Core's binding engine moves it. The engine
+edits the binding file, `pyproject.toml` and `uv.lock`, never this file, so a
+version written here goes stale at the next bump. #2358 did that, and the nightly
+suite failed (#2365).
+
+The live memory pin is `ops/config/memory-binding.json`. Every version named
+above is history. Do not add a new version section here for a bump.

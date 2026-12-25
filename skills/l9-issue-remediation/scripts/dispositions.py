@@ -9,7 +9,13 @@ from __future__ import annotations
 from datetime import UTC, datetime
 
 from converge_action import BLOCKED_ACTIONS, HANDOFF, next_action
-from ownership import CONTRACT_VERSION, apply_verification, finding_row, pipeline_paths
+from ownership import (
+    CONTRACT_VERSION,
+    apply_verification,
+    finding_row,
+    keeps_open,
+    pipeline_paths,
+)
 
 HANDOFF_SCHEMA = "l9.issue-remediation.pr-handoff/v1"
 RECEIPT_SCHEMA = "l9.issue-remediation.run-receipt/v1"
@@ -19,6 +25,7 @@ BLOCKER_FIELDS = ("name", "owner", "unblock_action")
 STATES: dict[str, str | None] = {
     "FIXED": None,
     "FIX_PUBLISHED": None,
+    "CLOSE_PUBLISHED": None,
     "ALREADY_SATISFIED": None,
     "DUPLICATE": None,
     "SUPERSEDED": None,
@@ -62,7 +69,40 @@ def _verification(row: dict) -> dict:
     return record if isinstance(record, dict) else {}
 
 
-def finding_rows(tracker: dict, verification: dict, action_record) -> list[dict]:
+def action_record(issue: dict) -> dict:
+    """The fields of an issue row that ``next_action`` decides from."""
+    verification = _verification(issue)
+    return {
+        "standing": issue.get("standing"),
+        "ownership": issue.get("ownership"),
+        "verdict": verification.get("verdict") or issue.get("verdict") or "",
+        "qualifying_evidence": verification.get(
+            "qualifying_evidence", issue.get("qualifying_evidence")
+        ),
+        "current_code_confirmed": verification.get(
+            "current_code_confirmed", issue.get("current_code_confirmed")
+        ),
+        "architecture": issue.get("architecture"),
+        "architecture_hold": issue.get("architecture_hold"),
+        "architecture_reason": issue.get("architecture_reason"),
+        "contract_holds": issue.get("contract_holds"),
+        "verification_bound": issue.get("verification_bound"),
+        "bot_managed": issue.get("bot_managed"),
+        "pipeline_paths": pipeline_paths(verification),
+    }
+
+
+def is_held(issue: dict) -> bool:
+    """True when a bound verification leaves this issue to someone else.
+
+    The same decision that makes its receipt row BLOCKED, whatever its ownership class.
+    """
+    if issue.get("verification_bound") is not True:
+        return False
+    return next_action(action_record(issue)) in BLOCKED_ACTIONS
+
+
+def finding_rows(tracker: dict, verification: dict) -> list[dict]:
     """Verify and route each counted finding of a tracker on its own."""
     rows = []
     for finding in tracker.get("candidate_findings") or []:
@@ -81,12 +121,32 @@ def whole_issue(row: dict) -> str:
 def issue_reference(row: dict) -> str:
     """The line a pull request carries for this issue.
 
-    A closing keyword would close a bot-managed issue at merge, before its publisher
-    has seen the job pass. One finding never closes its tracker, nor one unit its issue.
+    One finding never closes its tracker, nor one unit its issue.
     """
     whole = whole_issue(row)
-    keep_open = row.get("bot_managed") or whole != row["id"]
-    return f"{'Refs' if keep_open else 'Fixes'} {whole}"
+    stays_open = whole != row["id"] or keeps_open(row)
+    return f"{'Refs' if stays_open else 'Fixes'} {whole}"
+
+
+def pr_references(rows: list[dict], actions: dict) -> list[str]:
+    """The lines the run's pull request carries, one per issue it fixes or lets close.
+
+    An already-fixed issue is listed until it is closed: when no merged pull request
+    names it, this run's own is the one that can.
+    """
+    lines = []
+    for row in rows:
+        done = actions.get(row["id"]) or {}
+        whole = whole_issue(row) == row["id"]
+        unclosed = whole and _already_fixed(row) and not done.get("closed")
+        if row.get("next_action") == "patch" or unclosed:
+            lines.append(issue_reference(row))
+    return sorted(set(lines), key=lambda line: (line.split("#")[0], int(line.split("#")[1])))
+
+
+def _already_fixed(row: dict) -> bool:
+    verdict = _verification(row).get("verdict")
+    return row.get("next_action") == "close" and verdict == "already-fixed"
 
 
 def handoff_items(rows: list[dict]) -> list[dict]:
@@ -122,6 +182,13 @@ def _blocker(row: dict) -> dict:
     return {**named, "missing": [key for key in BLOCKER_FIELDS if not named[key]]}
 
 
+def _after_merge(merge: dict) -> str:
+    """The disposition post_merge.py's answer gives a row; empty when it gave none."""
+    if merge.get("reason") == "REOPENED_AFTER_MERGE":
+        return "REOPENED"
+    return _AFTER_MERGE.get(str(merge.get("state") or ""), "")
+
+
 def _disposition(row: dict, done: dict) -> str:
     action = str(row.get("next_action") or "")
     verdict = str(_verification(row).get("verdict") or "")
@@ -133,20 +200,24 @@ def _disposition(row: dict, done: dict) -> str:
         return "AWAITING_PUBLISHER_CLOSE"
     if action == HANDOFF:
         return "HANDED_OFF" if done.get("handed_off") else "HANDOFF_OWED"
+    # What post_merge.py read of the merged pull request outranks what the run recorded.
+    merged = _after_merge(done.get("merge") or {})
     if action == "patch":
-        # What post_merge.py read of the merged pull request outranks what the run recorded.
-        merge = done.get("merge") or {}
-        if merge.get("reason") == "REOPENED_AFTER_MERGE":
-            return "REOPENED"
-        if merge.get("state") in _AFTER_MERGE:
-            return _AFTER_MERGE[merge["state"]]
+        if merged:
+            return merged
         if done.get("landed_pr"):
             return "FIX_PUBLISHED"
         return "FIX_COMMITTED" if done.get("commit") else "FIX_OWED"
     if action == "close":
         # A finding or a unit is no issue of its own to close, so its evidence settles it.
-        closed = whole_issue(row) != row["id"] or done.get("closed")
-        return _CLOSED_AS.get(verdict, "ALREADY_SATISFIED") if closed else "CLOSE_OWED"
+        closed = whole_issue(row) != row["id"] or done.get("closed") or merged == "FIXED"
+        if closed:
+            return _CLOSED_AS.get(verdict, "ALREADY_SATISFIED")
+        if merged:
+            return merged
+        # The mark makes post_merge.py ask for a confirmation of the earlier fix.
+        published = done.get("landed_pr") and done.get("already_fixed") is True
+        return "CLOSE_PUBLISHED" if published and _already_fixed(row) else "CLOSE_OWED"
     return "UNVERIFIED"
 
 
@@ -175,6 +246,8 @@ def _row(row: dict, done: dict) -> dict:
         finding = row["finding"]
         out |= {"tracker": row["tracker"], "rule": finding["rule"], "path": finding["path"]}
         out["alert_id"] = str(finding.get("alert_id") or "")
+        if "line" in finding:
+            out["line"] = finding["line"]
     return out
 
 
@@ -261,7 +334,9 @@ def build_receipt(plan: dict, actions: dict, *, memory: str, friction: list[dict
     """The run receipt: one disposition per open issue and per counted finding."""
     rows = issue_rows(plan["clusters"], plan["issues"])
     findings = plan["findings"]
+    unread = {row["id"]: row["alerts_unread"] for row in rows if row.get("alerts_unread")}
     return {
+        **({"alerts_unread": unread} if unread else {}),
         "schema": RECEIPT_SCHEMA,
         "pack_version": CONTRACT_VERSION,
         "generated_at": datetime.now(UTC).isoformat(),

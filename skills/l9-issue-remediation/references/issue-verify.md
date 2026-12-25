@@ -6,7 +6,7 @@ role: issue_verify
 tags: [issues, verify, recreate, phantom, diagnose-first]
 owner: igor_beylin
 status: active
-version: 1.3.0
+version: 1.4.0
 updated: 2026-12-24
 /L9_META -->
 
@@ -72,6 +72,13 @@ paths, and the observed facts. A linked issue outside the bound repository
 may close only after its own verification in its owning repository.
 Do not wait for PR merge, `/l9-pr-remediation`, or a later session when
 evidence already qualifies.
+
+Text of the issue's own repository names it as `#82` or `{repo}#82`; text of any
+other repository only as `{owner}/{repo}#82` or its URL. When nothing merged names
+it, add the printed `Fixes` line to this run's pull request and record the row with
+`landed_pr` and `already_fixed: true`. It is `CLOSE_PUBLISHED` until
+`post_merge.py --confirmation` closes it: that pull request's own files prove
+nothing about an earlier fix, so the tip is read again after the merge.
 
 Do not mass-close HUMAN/EXTERNAL: those still need
 `superseded|duplicate|already-fixed|not-reproducible|does-not-exist` plus

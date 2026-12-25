@@ -259,6 +259,237 @@ def test_a_supersession_release_stays_on_the_registry(
         )
 
 
+# ------------------------------------------------------------------ expiry of dead lanes
+
+OTHER = "c-other"
+
+
+def _clock(state: PublishedContractState):
+    return lambda: state.now.replace(microsecond=0).isoformat().replace("+00:00", "Z")
+
+
+def _dead_lane(state, store, workspace: Path, lane: str = "L1", paths=("ops/x.py",), **kw) -> None:
+    """A lane whose session registered it and was never heard from again."""
+    cto_claims.register_state(
+        store, workspace, repo=REPO, campaign=CAMPAIGN, session=CTO, lane=lane,
+        paths=list(paths), now=_clock(state), **kw,
+    )  # fmt: skip
+
+
+def _expire(state, store, **kw) -> dict[str, Any]:
+    return cto_claims.expire_lanes(store, repo=REPO, now=_clock(state), **kw)
+
+
+def _reserved(state: PublishedContractState) -> list[str]:
+    rows = state.objects[(backend.repo_scope(REPO), "reservations")][-1]["payload"]
+    return [row["lane"] for row in rows["reservations"]]
+
+
+def test_a_dead_lane_is_released_and_its_files_are_free(
+    state: PublishedContractState, store: backend.CtoStateStore, tmp_path: Path
+) -> None:
+    _dead_lane(state, store, tmp_path)
+    state.now += timedelta(hours=25)
+
+    before = len(state.calls)
+    named = _expire(state, store, dry_run=True)
+    assert [row["lane"] for row in named["expired"]] == ["L1"] and named["dry_run"] is True
+    assert {a for a, _ in state.calls[before:]} == {"state.get"}  # a dry run changes nothing
+
+    done = _expire(state, store)
+    assert [row["lane"] for row in done["expired"]] == ["L1"] and done["kept"] == []
+    assert done["grants_permission"] is False
+    assert _reserved(state) == []
+    claim = _lane(state)["claim"]
+    assert claim["state"] == "released" and "stood_down" not in claim  # nobody stood down
+    jsonschema.validate(_lane(state), LANE_SCHEMA)
+    assert (SCOPE, "lane.L1") not in state.claims  # the expiry's own claim is not left behind
+
+
+def test_registering_a_lane_first_frees_the_dead_ones_it_overlaps(
+    state: PublishedContractState, store: backend.CtoStateStore, tmp_path: Path
+) -> None:
+    def other() -> dict[str, Any]:
+        return cto_claims.register_state(
+            store, tmp_path / "other", repo=REPO, campaign=OTHER, session="session_new",
+            lane="N1", paths=["ops/x.py"], now=_clock(state),
+        )  # fmt: skip
+
+    (tmp_path / "other").mkdir()
+    _dead_lane(state, store, tmp_path)
+    state.now += timedelta(hours=23)
+    with pytest.raises(cto_claims.ClaimsError, match="RESERVATION_OVERLAP"):
+        other()
+    state.now += timedelta(hours=2)
+    assert other()["claim"]["paths"] == ["ops/x.py"]
+    assert _reserved(state) == ["N1"]
+
+
+def _live_claim(state, store, workspace) -> None:
+    assert store.claim(SCOPE, backend.lane_object("L1"), ttl_seconds=3600).committed
+
+
+def _campaign_written(state, store, workspace) -> None:
+    payload = backend.campaign_aggregate(CONTRACT.CAMPAIGN, CONTRACT._ledger())
+    assert store.put(SCOPE, "campaign", "campaign", payload, label="tick").committed
+
+
+def _session_seen(state, store, workspace) -> None:
+    payload = {
+        "kind": "l9.session", "grants_permission": False, "session": CTO, "actor": "a",
+        "surface": "s", "repositories": [], "objective": "", "owned_prs": [], "holds": [],
+        "blockers": [], "pushes": [], "started_at": "x", "updated_at": "x",
+    }  # fmt: skip
+    assert store.put(f"l9.session/{CTO}", "session", "session", payload, label="stop").committed
+
+
+def _builder_assigned(state, store, workspace) -> None:
+    found = store.read(SCOPE, backend.lane_object("L1"))
+    found["payload"]["builder"] = {"agent": "coding-1", "session": "session_child"}
+    # Written in place, so its age is unchanged and only the builder can keep the lane.
+    state.objects[(SCOPE, backend.lane_object("L1"))][-1]["payload"] = found["payload"]
+
+
+@pytest.mark.parametrize(
+    ("alive", "why"),
+    [
+        (_live_claim, "CLAIM_ACTIVE"),
+        (_campaign_written, "campaign was written"),
+        (_session_seen, "session was active"),
+        (_builder_assigned, "a builder is assigned"),
+    ],
+)
+def test_any_sign_of_life_keeps_the_lane(
+    alive: Any,
+    why: str,
+    state: PublishedContractState,
+    store: backend.CtoStateStore,
+    tmp_path: Path,
+) -> None:
+    _dead_lane(state, store, tmp_path)
+    state.now += timedelta(hours=25)
+    alive(state, store, tmp_path)
+    done = _expire(state, store)
+    assert done["expired"] == [] and why in done["kept"][0]["why"]
+    assert _reserved(state) == ["L1"] and _lane(state)["claim"]["state"] == "planned"
+
+
+def test_a_lane_with_a_pull_request_or_under_a_day_old_is_kept(
+    state: PublishedContractState, store: backend.CtoStateStore, tmp_path: Path
+) -> None:
+    _dead_lane(state, store, tmp_path, lane="L1", pr=7)
+    state.now += timedelta(hours=2)
+    _dead_lane(state, store, tmp_path, lane="L2", paths=["docs/b.md"])
+    state.now += timedelta(hours=23)
+    done = _expire(state, store)
+    assert done["expired"] == []
+    assert {row["lane"]: row["why"] for row in done["kept"]} == {
+        "L1": "it has a pull request",
+        "L2": "reserved in the last 24 h",
+    }
+
+
+def test_an_unreadable_state_frees_nothing(
+    state: PublishedContractState, store: backend.CtoStateStore, tmp_path: Path
+) -> None:
+    _dead_lane(state, store, tmp_path)
+    state.now += timedelta(hours=25)
+
+    class Unreadable(backend.CtoStateStore):
+        def read(self, scope: str, object_id: str) -> dict[str, Any] | None:
+            if object_id == "campaign":
+                raise backend.StateUnavailable("timed out")
+            return super().read(scope, object_id)
+
+    with pytest.raises(backend.StateUnavailable):
+        _expire(state, Unreadable(state))
+    assert _reserved(state) == ["L1"]
+    # Registration elsewhere is not stopped by housekeeping it could not finish.
+    cto_claims.register_state(
+        Unreadable(state), tmp_path, repo=REPO, campaign=OTHER, session="session_new",
+        lane="N1", paths=["docs/n.md"], now=_clock(state),
+    )  # fmt: skip
+    assert sorted(_reserved(state)) == ["L1", "N1"]
+
+
+def test_a_lane_that_moves_during_the_expiry_is_left_alone(
+    state: PublishedContractState, store: backend.CtoStateStore, tmp_path: Path
+) -> None:
+    _dead_lane(state, store, tmp_path)
+    state.now += timedelta(hours=25)
+
+    class Racing(backend.CtoStateStore):
+        """The lane's CTO comes back between the first look and the expiry's claim."""
+
+        def claim(self, scope: str, object_id: str, *, ttl_seconds: int = 3600) -> Any:
+            _campaign_written(state, store, tmp_path)
+            return super().claim(scope, object_id, ttl_seconds=ttl_seconds)
+
+    done = _expire(state, Racing(state))
+    assert done["expired"] == [] and "campaign was written" in done["kept"][0]["why"]
+    assert _reserved(state) == ["L1"] and (SCOPE, "lane.L1") not in state.claims
+
+
+def test_two_expiries_at_once_free_a_lane_once(
+    state: PublishedContractState, store: backend.CtoStateStore, tmp_path: Path
+) -> None:
+    _dead_lane(state, store, tmp_path)
+    state.now += timedelta(hours=25)
+
+    class Second(backend.CtoStateStore):
+        inner: dict[str, Any] | None = None
+
+        def claim(self, scope: str, object_id: str, *, ttl_seconds: int = 3600) -> Any:
+            taken = super().claim(scope, object_id, ttl_seconds=ttl_seconds)
+            self.inner = _expire(state, store)  # another session, while this one holds the claim
+            return taken
+
+    first = Second(state)
+    assert [row["lane"] for row in _expire(state, first)["expired"]] == ["L1"]
+    assert first.inner is not None and "CLAIM_ACTIVE" in first.inner["kept"][0]["why"]
+    assert _reserved(state) == [] and _lane(state)["claim"]["state"] == "released"
+
+
+def test_a_released_lane_left_holding_files_is_cleared(
+    state: PublishedContractState, store: backend.CtoStateStore, tmp_path: Path
+) -> None:
+    """The holder released the lane and died before it dropped the reservation."""
+    _dead_lane(state, store, tmp_path)
+    found = store.read(SCOPE, backend.lane_object("L1"))
+    found["payload"]["claim"].update(state="released", stood_down=STOOD_DOWN)
+    state.objects[(SCOPE, backend.lane_object("L1"))][-1]["payload"] = found["payload"]
+    state.now += timedelta(hours=25)
+    assert [row["lane"] for row in _expire(state, store)["expired"]] == ["L1"]
+    assert _lane(state)["claim"]["stood_down"] == STOOD_DOWN and _reserved(state) == []
+
+
+def test_the_expire_command_needs_state_and_writes_no_registry_comment(
+    state: PublishedContractState,
+    store: backend.CtoStateStore,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _dead_lane(state, store, tmp_path)
+    state.now += timedelta(hours=25)
+    monkeypatch.setattr(cto_claims, "STATE_PORT_FACTORY", lambda _tenant: state)
+    monkeypatch.setattr(cto_claims, "_now", _clock(state))
+    rest = FakeRest()
+
+    monkeypatch.delenv(backend.SWITCH_ENV, raising=False)
+    assert cto_claims.main(["expire", "--repo", REPO], rest=rest) == 2
+    assert "State claim operation" in json.loads(capsys.readouterr().out)["error"]
+    assert _reserved(state) == ["L1"]
+
+    monkeypatch.setenv(backend.SWITCH_ENV, "1")
+    assert cto_claims.main(["expire", "--repo", REPO, "--dry-run"], rest=rest) == 0
+    assert json.loads(capsys.readouterr().out)["dry_run"] is True
+    assert _reserved(state) == ["L1"]
+    assert cto_claims.main(["expire", "--repo", REPO], rest=rest) == 0
+    assert [r["lane"] for r in json.loads(capsys.readouterr().out)["expired"]] == ["L1"]
+    assert _reserved(state) == [] and rest.calls == []
+
+
 class _TickBetween(backend.CtoStateStore):
     """Lets a campaign tick write the lane right after the claim command reads it."""
 

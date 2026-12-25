@@ -176,6 +176,17 @@ governance MCP image deploys through l9-deploy, to C2 (`.l9/deployment.yaml`).
   and recovery revision: `reports/archive-retirement/retirement-receipt.json`.
 
 ### Fixed
+- `l9-issue-remediation` 1.9.3: the handoff gate counts an issue with a verified
+  architecture or contract hold as a leftover. It read the ownership class alone, so a
+  finished run with a held source issue was refused its handoff to PR remediation.
+- `l9-issue-remediation` 1.9.2: what its second repository run had to decide by hand.
+  A tracker or bot-managed issue gets `Refs`, the run prints the lines a pull request
+  carries, and the handoff gate refuses one that would close such an issue. The PR
+  composer no longer turns an `Issue-Remediation-Cycle` trailer into a `Closes` line.
+  `{repo}#n` names an issue in its own repository. An issue fixed earlier that nothing
+  merged names is closed through the run's own pull request, from a fresh confirmation.
+  `--checkout` replaces the undocumented `--todo-state`. A refused code-scanning listing
+  is recorded once.
 - `l9-issue-remediation` 1.9.1: closing and completion rules. `actions.json` is keyed by
   receipt row (issue, finding or unit) instead of by cluster, so files written for 1.9.0
   are refused by name. A commit without a pull request, and a merge that closed nothing,
