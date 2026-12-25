@@ -32,6 +32,22 @@ memory or to a local file, and the record is never copied into memory. The publi
 (``make pr``, ``open_pr_after_gate.sh``, ``run_pr_gate.sh``, the make fragments) is not touched
 and does not know this exists: a push is observed after the fact, from the hook layer only.
 
+**What the hooks cannot know** (admissions, the operator's decisions, what is next) an agent
+records itself, in the three ``CONTINUATION_KEYS`` and nowhere else::
+
+    PY="$HOME/.cursor-governance/.venv/bin/python"   # the interpreter that has the State client
+    "$PY" ops/autonomy/session_state.py note \\
+        --decision '"merged" - .github#461, release admitted (source: operator chat, 2026-12-25)' \\
+        --unfinished 'reconcile the admitted release downstream' --next 'open the consumer PR'
+    "$PY" ops/autonomy/session_state.py note --done 'reconcile the admitted release downstream'
+    "$PY" ops/autonomy/session_state.py show [--session <id>]
+
+``--session`` defaults to ``CLAUDE_CODE_SESSION_ID``, the id the hooks file the record under.
+A decision line quotes the operator and gives its source. It is what an agent wrote down, not
+proof of the operator's authority: it authorizes nothing, and no merge, admission or
+publication gate reads it. Unlike the hooks, ``note`` and ``show`` fail loudly: one line on
+stderr and exit 1, with nothing written unless State committed it.
+
 Transport, revisions, digests and operation identity are ``cto_state_backend``'s
 (``CtoStateStore.read`` / ``put`` over ``GateStatePort``); this module adds a record kind, not
 a second State client.
@@ -39,6 +55,7 @@ a second State client.
 
 from __future__ import annotations
 
+import argparse
 import importlib
 import json
 import os
@@ -48,7 +65,7 @@ import subprocess
 import sys
 import threading
 import time
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -546,7 +563,8 @@ def build_record(
     return record
 
 
-#: Optional continuation content (CC-43): carried forward by every hook, never invented here.
+#: Optional continuation content (CC-43): carried forward by every hook, never invented by one.
+#: Filled by :func:`note`.
 CONTINUATION_KEYS = ("next_action", "unfinished_work", "decisions")
 
 
@@ -707,3 +725,222 @@ def handle(
     if worker.is_alive() or not result:
         return f"L9 session state: skipped (State did not answer within {budget:g}s)"
     return result[0]
+
+
+# --------------------------------------------------------------------------- notes
+
+SESSION_ID_ENV = "CLAUDE_CODE_SESSION_ID"
+#: The schema's bounds for ``decisions`` and ``unfinished_work``, and for each line.
+MAX_NOTES = 50
+NOTE_CHARS = 500
+AUTHORIZES = (
+    "nothing: an agent recorded these lines; a decision quotes the operator and names its "
+    "source, and is not proof of the operator's authority"
+)
+_SOURCED = re.compile(r"\(source: \S.*\)$")
+
+
+class NoteRefused(RuntimeError):
+    """The command could not do what was asked; State was not changed by it."""
+
+
+def _line(text: str, flag: str) -> str:
+    """``text`` as one bounded line. The refusals never repeat the text."""
+    line = " ".join(text.split())
+    if not line:
+        raise NoteRefused(f"{flag} is empty")
+    if len(line) > NOTE_CHARS:
+        raise NoteRefused(f"{flag} is {len(line)} characters; the limit is {NOTE_CHARS}")
+    return line
+
+
+def _recordable(text: str, flag: str) -> str:
+    """:func:`_line`, refused when it carries a credential shape (``ci_triage.redact``)."""
+    line = _line(text, flag)
+    _backend()  # puts ops/autonomy on sys.path
+    from ci_triage import redact  # noqa: PLC0415
+
+    if redact(line) != line:
+        raise NoteRefused(f"{flag} looks like it contains a credential; reword it")
+    return line
+
+
+def _append(entries: list[Any], new: Sequence[str]) -> tuple[list[Any], list[Any]]:
+    """``entries`` with each new line once, and the oldest lines that no longer fit."""
+    out = list(entries)
+    out.extend(line for line in dict.fromkeys(new) if line not in entries)
+    cut = max(0, len(out) - MAX_NOTES)
+    return out[cut:], out[:cut]
+
+
+def _store_for(
+    session_id: str, env: Mapping[str, str], port_factory: Callable[[str], Any] | None
+) -> Any:
+    if not switch_on(env):
+        raise NoteRefused(f"{SWITCH_ENV} is off, so State is not contacted")
+    if not session_id:
+        raise NoteRefused(f"no session: pass --session or set {SESSION_ID_ENV}")
+    backend = _backend()
+    tenant = str(env.get(backend.TENANT_ENV) or backend.DEFAULT_TENANT).strip()
+    return backend.CtoStateStore((port_factory or backend.GateStatePort)(tenant or "quantum-l9"))
+
+
+def _existing(store: Any, session_id: str) -> tuple[dict[str, Any], dict[str, Any]]:
+    """(State's read, its payload). A record that is not there is refused, never created."""
+    current = store.read(scope(session_id), OBJECT_ID)
+    payload = (current or {}).get("payload")
+    if not isinstance(payload, dict):
+        raise NoteRefused(
+            f"State holds no record {scope(session_id)}/{OBJECT_ID}; the session hooks create it"
+        )
+    return current, payload
+
+
+def note(
+    session_id: str,
+    *,
+    decisions: Sequence[str] = (),
+    unfinished: Sequence[str] = (),
+    done: Sequence[str] = (),
+    next_action: str | None = None,
+    env: Mapping[str, str] | None = None,
+    port_factory: Callable[[str], Any] | None = None,
+) -> list[str]:
+    """Record continuation content in an existing session record; the lines to print.
+
+    Only ``CONTINUATION_KEYS`` change, on the payload State holds now, so a hook's concurrent
+    write is kept: a conflict is re-read and re-applied once. Raises on every failure.
+    """
+    source = os.environ if env is None else env
+    new_decisions = [_recordable(text, "--decision") for text in decisions]
+    for line in new_decisions:
+        if not _SOURCED.search(line):
+            raise NoteRefused(
+                "--decision must quote the operator and end with where they said it: (source: ...)"
+            )
+    new_unfinished = [_recordable(text, "--unfinished") for text in unfinished]
+    finished = [_line(text, "--done") for text in done]
+    upcoming = None if next_action is None else _recordable(next_action, "--next")
+    if not (new_decisions or new_unfinished or finished or upcoming):
+        raise NoteRefused("nothing to record: give --decision, --unfinished, --done or --next")
+    store = _store_for(session_id, source, port_factory)
+    where = f"{scope(session_id)}/{OBJECT_ID}"
+    for _attempt in range(2):
+        current, held = _existing(store, session_id)
+        payload = dict(held)
+        dropped: list[str] = []
+        if finished or new_unfinished:
+            entries = list(held.get("unfinished_work") or [])
+            if any(line not in entries for line in finished):
+                raise NoteRefused("--done names no unfinished entry exactly; run show to copy it")
+            entries = [entry for entry in entries if entry not in finished]
+            payload["unfinished_work"], cut = _append(entries, new_unfinished)
+            dropped += [f"dropped oldest unfinished_work: {entry}" for entry in cut]
+        if new_decisions:
+            payload["decisions"], cut = _append(list(held.get("decisions") or []), new_decisions)
+            dropped += [f"dropped oldest decisions: {entry}" for entry in cut]
+        if upcoming:
+            payload["next_action"] = upcoming
+        outcome = store.put(
+            scope(session_id), OBJECT_ID, KIND, payload, label="session.note", current=current
+        )
+        if outcome.status in {"committed", "unchanged"}:
+            revision = (outcome.state_ref or {}).get("revision")
+            verb = "noted" if outcome.status == "committed" else "already says this"
+            return [f"L9 session state: {where} rev {revision} {verb}", *dropped]
+        if outcome.status != "conflict":
+            codes = ",".join(outcome.reason_codes) or outcome.status
+            raise NoteRefused(f"State answered {outcome.status}: {codes}")
+    raise NoteRefused(f"{where} changed twice while writing; run the command again")
+
+
+def show(
+    session_id: str,
+    *,
+    env: Mapping[str, str] | None = None,
+    port_factory: Callable[[str], Any] | None = None,
+) -> dict[str, Any]:
+    """The session's record as State holds it now, with what it authorizes. Reads only."""
+    store = _store_for(session_id, os.environ if env is None else env, port_factory)
+    current, payload = _existing(store, session_id)
+    revision = (current.get("state_ref") or {}).get("revision")
+    return {
+        "scope": scope(session_id),
+        "revision": revision,
+        "authorizes": AUTHORIZES,
+        "record": payload,
+    }
+
+
+def main(
+    argv: Sequence[str] | None = None,
+    *,
+    env: Mapping[str, str] | None = None,
+    port_factory: Callable[[str], Any] | None = None,
+) -> int:
+    source = os.environ if env is None else env
+    parser = argparse.ArgumentParser(
+        description="Record or read what a successor needs from this session's l9-state record."
+    )
+    commands = parser.add_subparsers(dest="command", required=True)
+    noting = commands.add_parser(
+        "note",
+        help="record decisions, unfinished work and the next step in the existing record",
+        description=f"Each entry is one line of at most {NOTE_CHARS} characters; a list keeps its "
+        f"newest {MAX_NOTES}. Authorizes {AUTHORIZES}.",
+    )
+    noting.add_argument(
+        "--decision",
+        action="append",
+        default=[],
+        metavar="TEXT",
+        help="what the operator decided, in their words, ending with (source: where they said it). "
+        "A record of the words only: it authorizes nothing, and no gate reads it",
+    )
+    noting.add_argument(
+        "--unfinished", action="append", default=[], metavar="TEXT", help="work not finished"
+    )
+    noting.add_argument(
+        "--done",
+        action="append",
+        default=[],
+        metavar="TEXT",
+        help="remove this exact unfinished entry",
+    )
+    noting.add_argument("--next", metavar="TEXT", help="the next step (replaces the last one)")
+    showing = commands.add_parser("show", help="print the record as JSON; changes nothing")
+    for command in (noting, showing):
+        command.add_argument(
+            "--session",
+            default=str(source.get(SESSION_ID_ENV) or ""),
+            metavar="ID",
+            help=f"session id (default: {SESSION_ID_ENV})",
+        )
+    args = parser.parse_args(argv)
+    try:
+        if args.command == "show":
+            record = show(args.session, env=source, port_factory=port_factory)
+            print(json.dumps(record, indent=2, sort_keys=True))
+        else:
+            lines = note(
+                args.session,
+                decisions=args.decision,
+                unfinished=args.unfinished,
+                done=args.done,
+                next_action=args.next,
+                env=source,
+                port_factory=port_factory,
+            )
+            print("\n".join(lines))
+    except Exception as exc:  # noqa: BLE001 - every failure is one line and a non-zero exit
+        text = " ".join(str(exc).split())[:300]
+        print(
+            f"L9 session state: {args.command} failed ({type(exc).__name__}: {text})",
+            file=sys.stderr,
+        )
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
