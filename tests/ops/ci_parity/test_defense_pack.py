@@ -2,12 +2,13 @@
 
 The LSP owns every trust decision, so it is replaced here by a recorder. These
 tests pin the wiring: which release is chosen, the order of the commands, what
-is trusted, that a fault never raises or leaks the key, that an operator's
+is trusted, that a fault never raises, that an operator's
 rollback stands, and that both deliveries get the same state root.
 """
 
 from __future__ import annotations
 
+import base64
 import json
 import subprocess
 import sys
@@ -100,7 +101,7 @@ def world(
             "pack_id": f"pack_{tag}",
             "channel": CHANNEL_OF.get(tag, "stable"),
             # A real manifest carries the signer's public key. It is never the
-            # trusted one: FakeLsp.trust accepts only the vault's PEM.
+            # trusted one: FakeLsp.trust accepts only the committed PEM.
             "public_key": "key-from-the-release",
         }
         DOWNLOADS.append((tag, asset))
@@ -108,7 +109,7 @@ def world(
 
     monkeypatch.setattr(dp, "Lsp", FakeLsp)
     monkeypatch.setattr(dp, "download", download)
-    monkeypatch.setattr(dp, "publisher_key", lambda env: PEM)
+    monkeypatch.setattr(dp, "publisher_key", lambda: PEM)
     env = {"L9_DEBT_LSP_STATE_ROOT": str(tmp_path / "state")}
 
     def go(tags: list[str], channels: str | None = None, **kwargs: Any) -> dict[str, Any]:
@@ -145,7 +146,7 @@ def test_newest_release_is_trusted_installed_activated_then_checked(world, loade
 def test_an_experimental_release_does_not_reach_a_machine_that_follows_stable(
     world, monkeypatch
 ) -> None:
-    monkeypatch.setattr(dp, "publisher_key", lambda env: pytest.fail("key bound for nothing"))
+    monkeypatch.setattr(dp, "publisher_key", lambda: pytest.fail("key read for nothing"))
     CHANNEL_OF["defense-v0.1.0-exp.1"] = "experimental"
     record = world(["defense-v0.1.0-exp.1"])
     assert record["status"] == "none_on_channel" and FakeLsp.calls == []
@@ -219,7 +220,7 @@ def test_the_search_for_a_followed_channel_is_bounded(world) -> None:
 
 
 def test_no_published_pack_is_stated_and_needs_no_key(world, monkeypatch) -> None:
-    monkeypatch.setattr(dp, "publisher_key", lambda env: pytest.fail("key bound for nothing"))
+    monkeypatch.setattr(dp, "publisher_key", lambda: pytest.fail("key read for nothing"))
     record = world([])
     assert record["status"] == "none_published" and FakeLsp.calls == []
     line = dp.describe(record)
@@ -310,7 +311,7 @@ def test_a_forced_refresh_does_not_ask_whether_the_result_is_stale(loaded, monke
 
 def test_the_key_in_the_release_manifest_is_never_the_trusted_key(world) -> None:
     assert world(["defense-v0.1.0"])["status"] == "active"
-    assert FakeLsp.calls.count("trust") == 1  # FakeLsp.trust saw the vault's PEM
+    assert FakeLsp.calls.count("trust") == 1  # FakeLsp.trust saw the committed PEM
     assert (
         "public_key"
         not in (dp.HERE / "defense_pack.py")
@@ -336,25 +337,20 @@ def test_missing_lsp_is_reported_not_raised(loaded) -> None:
     assert dp.ensure(loaded=loaded, env={})["status"] == "unavailable"
 
 
-def test_unbound_key_names_the_secret_and_its_source_only(monkeypatch) -> None:
-    sys.path.insert(0, str(REPO_ROOT / "ops" / "secrets"))
-    import capability_bind
-
-    monkeypatch.setattr(capability_bind, "bind", lambda name, env=None: None)
-    monkeypatch.setattr(
-        capability_bind, "bind_status", lambda name, env=None: {"source": "sensitive"}
-    )
-    with pytest.raises(dp.PackUnavailable) as caught:
-        dp.publisher_key({})
-    assert str(caught.value) == f"{dp.KEY_NAME} not bound (unknown)"
+def test_the_committed_key_is_one_public_key_and_needs_no_vault(monkeypatch) -> None:
+    """A public key needs review, not secrecy: a refused vault login must not cost the pack."""
+    monkeypatch.setitem(sys.modules, "capability_bind", None)  # importing it now raises
+    head, body, tail = dp.publisher_key().strip().split("\n")
+    assert (head, tail) == ("-----BEGIN PUBLIC KEY-----", "-----END PUBLIC KEY-----")
+    der = base64.b64decode(body, validate=True)
+    # SubjectPublicKeyInfo of an Ed25519 key: this prefix, then its 32 bytes.
+    assert der[:12] == bytes.fromhex("302a300506032b6570032100") and len(der) == 44
 
 
-def test_a_one_line_vault_value_becomes_a_loadable_pem(monkeypatch) -> None:
-    sys.path.insert(0, str(REPO_ROOT / "ops" / "secrets"))
-    import capability_bind
-
-    monkeypatch.setattr(capability_bind, "bind", lambda name, env=None: PEM.replace("\n", "\\n"))
-    assert dp.publisher_key({}) == PEM
+def test_a_missing_key_file_is_a_fault_that_names_it(monkeypatch, tmp_path: Path) -> None:
+    monkeypatch.setattr(dp, "PUBLISHER_KEY", tmp_path / "gone.pem")
+    with pytest.raises(dp.PackUnavailable, match="gone.pem is unreadable"):
+        dp.publisher_key()
 
 
 def test_trust_replaces_this_publisher_and_keeps_other_issuers(tmp_path: Path, monkeypatch) -> None:
