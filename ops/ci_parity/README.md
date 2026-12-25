@@ -96,7 +96,7 @@ verifies the signature, checksums and compatibility; nothing here does.
 - **The key is committed.** `defense-pack-publisher.pem` is a public key, so it
   needs review, not secrecy. It was read from the vault until 2026-12-25, when a
   refused vault login left hosted sessions with no pack. A new signing key needs
-  a change to that file, and to `PACK_KEY` in l9-deploy `scripts/corpus-ingest.sh`.
+  a change to that file and to its copy, l9-deploy `scripts/defense-pack-publisher.pem`.
   Reporting events still needs the vault: the ingress token is a secret.
 - **Where it runs.** `install.py` after a full install, SessionStart
   (`session_deps_cloud.sh`, detached), `lsp_plugin.py ensure` on local
