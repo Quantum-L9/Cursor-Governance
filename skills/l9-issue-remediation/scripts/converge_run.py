@@ -22,6 +22,7 @@ if str(_HERE) not in sys.path:
 from cluster_rank import cluster_issues  # noqa: E402
 from converge_action import HANDOFF, next_action  # noqa: E402
 from dispositions import (  # noqa: E402
+    action_record,
     build_receipt,
     finding_rows,
     handoff_items,
@@ -35,7 +36,6 @@ from ownership import (  # noqa: E402
     candidate_findings,
     derive_holds,
     mark_standing,
-    pipeline_paths,
     refuse_stale_pack,
     unread_findings,
 )
@@ -144,28 +144,6 @@ def _verification_for(issue: dict, verification: dict) -> dict | None:
     return existing if isinstance(existing, dict) else None
 
 
-def _action_record(issue: dict) -> dict:
-    verification = issue.get("verification") if isinstance(issue.get("verification"), dict) else {}
-    return {
-        "standing": issue.get("standing"),
-        "ownership": issue.get("ownership"),
-        "verdict": verification.get("verdict") or issue.get("verdict") or "",
-        "qualifying_evidence": verification.get(
-            "qualifying_evidence", issue.get("qualifying_evidence")
-        ),
-        "current_code_confirmed": verification.get(
-            "current_code_confirmed", issue.get("current_code_confirmed")
-        ),
-        "architecture": issue.get("architecture"),
-        "architecture_hold": issue.get("architecture_hold"),
-        "architecture_reason": issue.get("architecture_reason"),
-        "contract_holds": issue.get("contract_holds"),
-        "verification_bound": issue.get("verification_bound"),
-        "bot_managed": issue.get("bot_managed"),
-        "pipeline_paths": pipeline_paths(verification),
-    }
-
-
 def _cluster_action(actions: list[str]) -> str:
     for name in (
         "patch",
@@ -200,7 +178,7 @@ def split_finding_units(issue: dict) -> list[dict]:
         )
         holds = derive_holds(issue, verification, text=text)
         record = {
-            **_action_record(issue),
+            **action_record(issue),
             "architecture_hold": holds["architecture_hold"],
             "architecture_reason": holds["architecture_reason"],
             "contract_holds": holds["contract_holds"],
@@ -273,7 +251,7 @@ def run_converge(
         if findings:
             row["candidate_findings"] = findings
             candidates.append({"id": row.get("id"), "candidate_findings": findings})
-            counted += finding_rows(row, verification, _action_record)
+            counted += finding_rows(row, verification)
         unread = unread_findings(row, len(findings))
         if unread:
             row["unread_findings"] = unread
@@ -292,7 +270,7 @@ def run_converge(
             if units:
                 action = _cluster_action([str(unit.get("next_action") or "") for unit in units])
             else:
-                action = next_action(_action_record(issue))
+                action = next_action(action_record(issue))
             member_actions.append(action)
             verification_row = (
                 issue.get("verification") if isinstance(issue.get("verification"), dict) else {}

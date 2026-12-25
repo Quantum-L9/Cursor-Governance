@@ -9,8 +9,8 @@ metadata:
   tags: [l9, issues, github, diagnose, remediation, cross-repo, unblock, graphiti, fleet]
   owner: igor_beylin
   status: active
-  version: 1.9.2
-  updated: 2026-12-24
+  version: 1.9.3
+  updated: 2026-12-25
 ---
 
 # Issue Remediation

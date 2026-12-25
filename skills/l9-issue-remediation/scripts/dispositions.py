@@ -69,7 +69,40 @@ def _verification(row: dict) -> dict:
     return record if isinstance(record, dict) else {}
 
 
-def finding_rows(tracker: dict, verification: dict, action_record) -> list[dict]:
+def action_record(issue: dict) -> dict:
+    """The fields of an issue row that ``next_action`` decides from."""
+    verification = _verification(issue)
+    return {
+        "standing": issue.get("standing"),
+        "ownership": issue.get("ownership"),
+        "verdict": verification.get("verdict") or issue.get("verdict") or "",
+        "qualifying_evidence": verification.get(
+            "qualifying_evidence", issue.get("qualifying_evidence")
+        ),
+        "current_code_confirmed": verification.get(
+            "current_code_confirmed", issue.get("current_code_confirmed")
+        ),
+        "architecture": issue.get("architecture"),
+        "architecture_hold": issue.get("architecture_hold"),
+        "architecture_reason": issue.get("architecture_reason"),
+        "contract_holds": issue.get("contract_holds"),
+        "verification_bound": issue.get("verification_bound"),
+        "bot_managed": issue.get("bot_managed"),
+        "pipeline_paths": pipeline_paths(verification),
+    }
+
+
+def is_held(issue: dict) -> bool:
+    """True when a bound verification leaves this issue to someone else.
+
+    The same decision that makes its receipt row BLOCKED, whatever its ownership class.
+    """
+    if issue.get("verification_bound") is not True:
+        return False
+    return next_action(action_record(issue)) in BLOCKED_ACTIONS
+
+
+def finding_rows(tracker: dict, verification: dict) -> list[dict]:
     """Verify and route each counted finding of a tracker on its own."""
     rows = []
     for finding in tracker.get("candidate_findings") or []:
