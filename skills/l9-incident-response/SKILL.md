@@ -135,6 +135,18 @@ new webhook events failed because the insert didn't include `currency`.
 - [ ] Add runbook for payment failures (@charlie, due 2026-04-14)
 ```
 
+### 6. Make it a lesson
+
+- **The repair carries a test that fails without it.** Name the evidence in the pull request: trace id,
+  service version, error class and the Command Center digest. That test and that pull request are how CI
+  learning (the Resolver, Debt Intelligence and the Defense Pack) sees a failure that only production
+  showed. Send them no telemetry: they accept none.
+- **Only a defect in code, a contract or configuration is CI debt.** A provider outage, a host fault or a
+  capacity limit is not. It ends in the postmortem and, for a host, in l9-deploy's failure items.
+- **Remember the conclusion, once**, with `memory.write_agent`: one line with the cause, the repair's pull
+  request, and what production showed after the repaired version was deployed. Never write metrics, spans
+  or log lines. Before that production read the outcome is not known: say so, or wait.
+
 ## Tips
 
 - Rollback first, investigate later — speed matters more than elegance
