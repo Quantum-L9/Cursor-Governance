@@ -127,9 +127,12 @@ class UserScopeSettingsTests(unittest.TestCase):
         # cto_wakeup_state.py (UserPromptSubmit, PostToolUse on ReadNotifications) is an
         # observer: a CTO wake-up turn gets State's current view as context; it never
         # blocks or rewrites — 2026-12-21 (FO-30).
-        self.assertEqual(len(commands), 33, "every L9 hook registration must reach user scope")
+        # session_state_hook.py is also registered on UserPromptSubmit — 2026-12-25
+        # (L9-UNIVERSAL-AGENT-MEMORY-01 PR-1): a cold SessionStart that could not reach State
+        # is retried at the first prompt, which also carries the operator's objective.
+        self.assertEqual(len(commands), 34, "every L9 hook registration must reach user scope")
         self.assertEqual(sum("--class gate" in c for c in commands), 6)
-        self.assertEqual(sum("--class observer" in c for c in commands), 27)
+        self.assertEqual(sum("--class observer" in c for c in commands), 28)
         names = {c.rsplit(" ", 1)[-1].rstrip("'") for c in commands}
         self.assertEqual(len(names), 28, "twenty-eight distinct hook scripts")
         self.assertIn("cto_wakeup_state.py", names)

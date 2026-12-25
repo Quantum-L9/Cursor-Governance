@@ -1,0 +1,117 @@
+# Machine-readable register of L9-UNIVERSAL-AGENT-MEMORY-01. Updated in every PR of the campaign.
+# Status values: open | in_pr | merged | proven_live | blocked | residual.
+# Public repository: no session content, prompts, credentials or private-repository material.
+schema: l9.campaign-register/v1
+campaign: L9-UNIVERSAL-AGENT-MEMORY-01
+owner: one coding agent (no CTO, no agent mode)
+authority: founder campaign brief and approved plan, 2026-12-25
+grants_permission: false
+baseline:
+  observed_at: "2026-12-25"
+  subject: an ordinary Claude Code Web session on a multi-repository workspace, no mode active
+  governance_revision: e704be4021610e21f1da428a6d0431ef105d075b
+  services:
+    gate: {version: 1.4.0, verdict: up, evidence: signed State reads and writes from the session}
+    state:
+      verdict: up
+      evidence: records written 2026-12-22 and 2026-12-24 are readable after the C2 rebuild
+      deployed_version_reported_by_l9_deploy: v0.1.2
+      client: 0.1.0
+    memory:
+      version: 3.4.12
+      verdict: degraded
+      canonical_store: healthy
+      semantic_search: down (Graphiti circuit open; Graphiti constructs absent from Neo4j)
+      consumer_pin: 3.4.10 (compatible, same control-plane contract)
+gaps:
+  - id: G1
+    summary: >-
+      Permission rules name the account connector mcp__claude_ai_L9-Memory__*, but the hosted
+      surface shows it as mcp__L9_Graphite_Memory__*. Allowed calls prompt; denied tools are
+      not denied.
+    class: bound_but_unauthorized
+    status: blocked
+    blocked_on: the permission-rule edit needs the operator to allow it in the session
+    evidence: tool list of the baseline session; another session waiting on a Memory Search prompt
+  - id: G2
+    summary: A cold SessionStart runs before the State client is installed and never retries.
+    class: not_bound
+    status: in_pr
+    slice: PR-1
+    evidence: 'first SessionStart printed "l9-state client not installed"'
+  - id: G3
+    summary: The 5 s State budget is shorter than a start under load.
+    class: unavailable
+    status: in_pr
+    slice: PR-1
+    evidence: >-
+      second SessionStart printed "State did not answer within 5s"; port open 1.8-2.5 s and
+      0.7 s per call measured idle
+  - id: G4
+    summary: Prompt-time retrieval writes a receipt and never reaches the model.
+    class: reachable_but_unused
+    status: open
+    slice: PR-2
+    evidence: 'ops/hooks/plan_memory_prefetch.py prints only {"continue": true}'
+  - id: G5
+    summary: Prompt-time retrieval runs for planning prompts only (CG #1541).
+    class: not_implemented
+    status: open
+    slice: PR-2
+  - id: G6
+    summary: In a multi-repository root the prefetch hydrate ends in NAMESPACE_UNRESOLVED.
+    class: defect
+    status: open
+    slice: PR-2
+    evidence: plan-prefetch.json of the baseline session
+  - id: G7
+    summary: Boilerplate session-close records crowd out knowledge.
+    class: consumed_not_useful
+    status: open
+    slice: PR-2 (read side), PR-5 (write side)
+    evidence: >-
+      26 of 28 records in the SessionStart resume; the same query returned 5 boilerplate
+      records of 6 unfiltered and the exact lesson first when filtered by memory class
+  - id: G8
+    summary: Nothing writes the continuation fields of the session record.
+    class: not_implemented
+    status: open
+    slice: PR-3
+  - id: G9
+    summary: A fresh session cannot find its predecessor's record.
+    class: not_implemented
+    status: open
+    slice: PR-4
+  - id: G10
+    summary: A multi-repository session records no repositories and a label as its objective.
+    class: defect
+    status: in_pr
+    slice: PR-1
+  - id: G11
+    summary: Compaction and resume restore nothing from State.
+    class: not_implemented
+    status: open
+    slice: PR-3
+  - id: G12
+    summary: Nothing asks for a lesson or a reuse record unless a pull request was published.
+    class: not_implemented
+    status: open
+    slice: PR-5
+residuals:
+  - id: R1
+    summary: >-
+      Every Claude session signs as one State principal, so claims stop accidental overwrites
+      and not a hostile session.
+  - id: R2
+    summary: Lexical search misses paraphrases until semantic search is deployed.
+    owner: l9-graphiti-memory release 3.4.13 (needs the operator's deploy instruction)
+  - id: R3
+    summary: Cursor and the other hosts have no State identity. Claude Code qualifies first.
+receipts:
+  - id: PR1-LIVE-1
+    at: "2026-12-25T03:45:40Z"
+    what: UserPromptSubmit hook from the PR-1 tree against live State
+    result: >-
+      first prompt committed the record in 3.9 s and named the three repositories worked in;
+      the second prompt returned in 0.05 s without contacting State
+witnesses: {A: not_run, B: not_run, C: not_run, D: not_run, E: not_run, F: not_run}
