@@ -6,6 +6,28 @@ Every capability is a service behind Gate. Access is a grant, never an install.
 - **Status:** founder-directed roadmap, published December 25, 2026. The architecture is settled; the steps are proposed. It authorizes no merge, release or deploy.
 - **Replaces:** L9-Ops-MCP Renaissance v1.0 (December 5) and v2.0 (December 10) as the plan for giving agents access to L9.
 
+## At a glance
+
+**Setting up a consumer**
+
+1. Install the Gate SDK.
+2. Create its key and store it in Infisical. That is agent work, not the founder's.
+3. Grant only the actions the founder chooses.
+4. Ask Gate to confirm what the key can do.
+
+**The steps, State first**
+
+1. **Governance calls State through the SDK,** so normal sessions can use it.
+2. **Grant list and history,** and record writes under the real agent name.
+3. **Save, find and resume,** finished by the existing campaign.
+4. **Gate explains each action,** so agents can use new ones without outside knowledge. State's formats are already defined, so for State this is mostly wiring.
+5. **Make Gate safe to depend on:** grants without restarts, and more than one copy.
+6. **Move Memory behind Gate,** including the founder's law change.
+7. **Bring in Command Center and Governance.**
+8. **Chat apps are the one gap.** ChatGPT and ordinary Claude chats can't install the SDK. They are out of scope, and the Memory connector keeps serving them. If they need more later, Gate can get a small MCP entrance; that still doesn't need Ops-MCP.
+
+Section 4 gives the detail and the finish line for each step.
+
 ## 1. The architecture
 
 ```text
@@ -41,10 +63,7 @@ Consumers change nothing.
 
 **Add a consumer**
 
-1. Install the Gate SDK.
-2. Create its key and store it in Infisical (agent work, no founder step).
-3. Add its entry to Gate's access policy with only the actions chosen for it.
-4. Confirm by asking Gate which actions it holds.
+Follow the four steps under "Setting up a consumer" above.
 
 ## 3. What was proven on December 25
 
@@ -116,6 +135,12 @@ State comes first. Steps 4 and 5 can run alongside step 3. Memory waits for step
 - Bring Command Center and Governance reads behind Gate, one at a time.
 - Remove each separate connection only after its replacement is in use.
 
+### Step 8. Chat apps (out of scope for now)
+
+- ChatGPT and ordinary Claude chats cannot install the SDK or hold a key. The Memory connector keeps serving them.
+- If they need more later, add a small MCP entrance to Gate that builds its tools from step 4. That needs no separate product.
+- Manus may be able to run the SDK. Untested.
+
 ## 5. L9-Ops-MCP
 
 - **Decision:** superseded. Nothing new is built on it, and no consumer is connected to it.
@@ -124,15 +149,7 @@ State comes first. Steps 4 and 5 can run alongside step 3. Memory waits for step
 - **Kept in place** under the founder's rule not to delete code while the architecture settles. Archiving it is a separate founder decision.
 - **Check before archiving:** a service definition for a Manus connector (`l9-ops.service`) still points at it. Whether it is running is unknown.
 
-## 6. Apps that cannot install the SDK
-
-ChatGPT and ordinary Claude chats cannot install the SDK or hold a key. They are **out of scope** for this roadmap.
-
-- The Memory connector keeps serving them for now.
-- If they need more later, add a small MCP entrance to Gate that builds its tools from step 4. That needs no separate product.
-- Manus may be able to run the SDK. Untested.
-
-## 7. Risks
+## 6. Risks
 
 | Risk | Handling |
 |---|---|
@@ -141,7 +158,7 @@ ChatGPT and ordinary Claude chats cannot install the SDK or hold a key. They are
 | All sessions of one agent share an identity | Accepted for now. Claims prevent accidental overwrites, not a hostile session |
 | Each call takes about 0.7 seconds | Fine for deliberate use. Hooks need a time limit and must never block a session |
 
-## 8. Decisions
+## 7. Decisions
 
 **Made by the founder on December 25**
 
