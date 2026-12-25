@@ -3329,3 +3329,42 @@ five operations Memory ADR-111 lists.
 
 SSOT: this section; `ops/secrets/provision_memory_hook_principal.py`
 `ENVELOPE`; `ops/memory/hosted_hook_transport.py` `HOSTED_TOOLS`.
+
+<!-- CTO_OFFLINE_LAUNCH_V1 -->
+## 8.29 One Infisical login is reused, and a launch State already recorded survives a short outage (2026-12-24) — founder decision; amends the "stop and report" rule of the CTO State backend for this one case
+
+The earlier text stays on disk. Founder decision 2026-12-24, typed in chat: "Both,
+safe version": reuse one login, and when State is down also allow a launch that
+State had already approved and recorded, from a local copy, for up to one hour,
+then sync back. Nothing new can be approved offline, so State stays the authority.
+
+1. **One login.** The access token a machine identity logs in for is kept in the
+   Linux kernel keyring of the user that owns it, for the lifetime Infisical
+   returned less a margin and never over one hour. It is never on disk, in output,
+   in a receipt or in an error. Secret values and the client secret are never kept.
+   A token Infisical rejects is dropped and replaced by one login. Without a
+   keyring each process logs in for itself, as before. The memory-hook token rule
+   ("cached in that process only") covers a different token and is unchanged.
+2. **What may go out offline.** One root `/lcto` CTO `create_session` launch, and
+   only when all of these hold: State gives no answer or its keys cannot be bound;
+   the local copy of State's last ledger answer matches its digest and is under one
+   hour old; that copy shows the item approved and exactly this launch recorded for
+   this session and not attempted; and it shows the item's lane claim as this
+   session's. Any answer from State, a bad signature and a conflict included, still
+   denies.
+3. **What may not.** Approvals, decisions, ledger dispatches, claims, assignments
+   and merges need State. No other gate is relaxed.
+4. **Once, and written back.** The launch is journaled before the host call. The
+   next command that reaches State writes the attempt and its result back, fenced
+   on the revision the launch relied on. If State moved on, that is reported, never
+   forced, and no further offline launch goes out until a coordinator settles it
+   from host evidence.
+5. **Never silent.** Every offline launch says so and names the State revision it
+   relied on.
+6. **What the digest proves.** It detects a damaged copy. It is not a signature: a
+   process running as the same user could write one, as it could write any other
+   file under `.l9/cto-mode/`.
+
+SSOT: this section; `governance/cto-mode/state/consumer-contract.yaml`
+`offline_launch`; `ops/autonomy/cto_campaign.py` `_offline_launch`;
+`ops/secrets/infisical_token_cache.py`.

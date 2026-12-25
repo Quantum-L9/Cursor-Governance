@@ -14,6 +14,10 @@ Resolution order:
    ``L9_INFISICAL_CLIENT_SECRET`` in the environment — the one bootstrap
    secret — or an operator's ``~/.infisical/l9-machine.json``.
 
+One login serves every process of this user until its token expires: the access
+token (never a secret value, never the client secret) is kept in the kernel keyring
+by ``infisical_token_cache``. Where there is no keyring each process logs in itself.
+
 AWS is not on this path at all. ``source=aws`` is a fault.
 A name is accepted when it is in ``infisical-cursor-governance.yaml``
 ``root_env_keys`` (plus the aliases ``GH_TOKEN`` / ``SONARCLOUD_TOKEN``) or in
@@ -96,6 +100,9 @@ _PROFILE: dict[str, str] | None = None
 _PROFILE_SOURCE = ""
 _PROFILE_LOADED = False
 _UA_TOKEN: str | None = None
+#: ``reused``: ``_UA_TOKEN`` came from the keyring, so it may have been revoked since.
+#: ``rejected``: Infisical refused a reused token; this process logs in for itself.
+_UA_STATE: dict[str, bool] = {"reused": False, "rejected": False}
 # Only the digest is retained; environment values and identity identifiers are
 # never exposed as context records. One active context, not a cross-peer cache.
 _CONTEXT_FINGERPRINT: str | None = None
@@ -142,15 +149,7 @@ def _listed_vault_names(env: Mapping[str, str] | None = None) -> frozenset[str]:
     # nosemgrep: l9.baseline.python.broad-except -- listing fault: use mirror
     try:
         profile = _machine_profile() if env is None else _machine_profile(env)
-        if profile is None:
-            token = None
-        elif env is None:
-            token = _ua_token(profile)
-        else:
-            token = _ua_token(profile, env)
-        if profile and token:
-            from infisical_http import infisical_req
-
+        if profile is not None:
             query = urllib.parse.urlencode(
                 {
                     "workspaceId": profile["project_id"],
@@ -162,8 +161,8 @@ def _listed_vault_names(env: Mapping[str, str] | None = None) -> frozenset[str]:
                     "recursive": "false",
                 }
             )
-            status, payload = infisical_req(
-                profile["host"], "GET", f"/api/v3/secrets/raw?{query}", token, retries=1
+            _token, status, payload = _identity_get(
+                profile, f"/api/v3/secrets/raw?{query}", env, retries=1
             )
             if status == 200:
                 for item in (payload or {}).get("secrets") or []:
@@ -201,6 +200,7 @@ def reset_cache() -> None:
     _PROFILE_SOURCE = ""
     _PROFILE_LOADED = False
     _UA_TOKEN = None
+    _UA_STATE.update(reused=False, rejected=False)
     _LOGIN_STATE["failed"] = False
     _CONTEXT_FINGERPRINT = None
 
@@ -285,17 +285,24 @@ def _operator_surface(env: Mapping[str, str] | None = None) -> bool:
 
 
 def _ua_token(profile: dict[str, str], env: Mapping[str, str] | None = None) -> str | None:
+    """This identity's access token: this process's, then the keyring's, then a login."""
     global _UA_TOKEN
     _ensure_context(env)
     if _UA_TOKEN:
         return _UA_TOKEN
+    import infisical_token_cache
+
+    identity = (profile["host"], profile["client_id"], profile["client_secret"])
+    if not _UA_STATE["rejected"]:
+        _UA_TOKEN = infisical_token_cache.load(*identity)
+        if _UA_TOKEN:
+            _UA_STATE["reused"] = True
+            return _UA_TOKEN
     if _LOGIN_STATE["failed"]:
         return None
-    from infisical_http import last_login_refusal, universal_auth_login
+    from infisical_http import last_login_refusal, universal_auth_grant
 
-    token = universal_auth_login(
-        profile["host"], profile["client_id"], profile["client_secret"], retries=HTTP_RETRIES
-    )
+    token, lifetime_s = universal_auth_grant(*identity, retries=HTTP_RETRIES)
     if not token:
         _LOGIN_STATE["failed"] = True
         refusal = last_login_refusal()
@@ -305,8 +312,40 @@ def _ua_token(profile: dict[str, str], env: Mapping[str, str] | None = None) -> 
                 f"{refusal.get('error') or 'no provider body'}"
             )
         return None
+    infisical_token_cache.store(*identity, token, lifetime_s)
     _UA_TOKEN = token
     return _UA_TOKEN
+
+
+def _identity_get(
+    profile: dict[str, str],
+    path: str,
+    env: Mapping[str, str] | None = None,
+    *,
+    retries: int,
+) -> tuple[str | None, int, dict]:
+    """``(token used, status, payload)`` of one read as this identity.
+
+    No token (the login failed) is ``(None, 0, {})``. A reused token that Infisical
+    rejects is replaced by exactly one login, and the read is sent once more; a token this
+    process logged in for is never retried.
+    """
+    global _UA_TOKEN
+    from infisical_http import infisical_req, token_rejected
+
+    token = _ua_token(profile) if env is None else _ua_token(profile, env)
+    if not token:
+        return None, 0, {}
+    status, payload = infisical_req(profile["host"], "GET", path, token, retries=retries)
+    if not (_UA_STATE["reused"] and token_rejected(status, payload or {})):
+        return token, status, payload
+    _UA_TOKEN = None
+    _UA_STATE.update(reused=False, rejected=True)
+    token = _ua_token(profile) if env is None else _ua_token(profile, env)
+    if not token:
+        return None, 0, {}
+    status, payload = infisical_req(profile["host"], "GET", path, token, retries=retries)
+    return token, status, payload
 
 
 def _secret_from_payload(payload: dict, name: str) -> str | None:
@@ -327,11 +366,6 @@ def _from_machine_profile(name: str, env: Mapping[str, str] | None = None) -> st
     profile = _machine_profile() if env is None else _machine_profile(env)
     if profile is None:
         return None
-    token = _ua_token(profile, env)
-    if not token:
-        return None
-    from infisical_http import infisical_req
-
     query = urllib.parse.urlencode(
         {
             "workspaceId": profile["project_id"],
@@ -343,13 +377,9 @@ def _from_machine_profile(name: str, env: Mapping[str, str] | None = None) -> st
         }
     )
     path = f"/api/v3/secrets/raw/{urllib.parse.quote(name, safe='')}?{query}"
-    status, payload = infisical_req(
-        profile["host"],
-        "GET",
-        path,
-        token,
-        retries=HTTP_RETRIES,
-    )
+    token, status, payload = _identity_get(profile, path, env, retries=HTTP_RETRIES)
+    if not token:
+        return None
     raw_value = _secret_from_payload(payload if isinstance(payload, dict) else {}, name)
     if status != 200:
         from provider_error import redact

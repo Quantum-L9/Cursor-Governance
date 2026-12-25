@@ -6,8 +6,9 @@ pull request fixes. Its text can only narrow that set: a recorded issue closes w
 request also names it with a closing keyword, and an issue it names without a record is
 ``NAMED_ONLY``. The fix is confirmed when the merge commit is on the default branch and every
 file the pull request changed still has its merged content at the tip. A file changed since
-the merge proves nothing either way, so that issue needs a ``--confirmation`` record read
-from the code.
+the merge proves nothing either way, and neither do the files of a pull request that only
+names an issue fixed earlier (``already_fixed``). Those issues need a ``--confirmation``
+record read from the code.
 
 Without ``--apply`` nothing is written. Each issue ends as one state:
 
@@ -126,6 +127,9 @@ def settle(issue_id: str, pr: dict, given: dict, *, apply: bool) -> dict:
     close.refuse_unclosable(issue_id, live, pr["merged_at"])
     if not pr["named"].get(issue_id.lower()):
         raise refuse("NOT_NAMED", "the pull request has no closing keyword for it")
+    if pr["record"][issue_id].get("already_fixed") and not given:
+        # Its files say nothing about a fix that was there before it.
+        raise refuse("CONFIRMATION_REQUIRED", "fixed before this pull request; read the tip")
     text = close.observe_issue_text(owner, name, int(number))
     if repo.lower() != pr["repo"].lower() and not given:
         raise refuse("FOREIGN_ISSUE", "needs its own --confirmation from its repository")
@@ -193,6 +197,7 @@ def settle_all(pr_url: str, record: dict, confirmations: dict, *, apply: bool) -
         "named": named_issues(seen["text"], repo),
         "merge_commit_sha": seen["merge_commit_sha"],
         "merged_at": seen["merged_at"],
+        "record": record,
     }
     mine = [
         row_id

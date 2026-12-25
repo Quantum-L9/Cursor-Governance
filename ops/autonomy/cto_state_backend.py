@@ -43,6 +43,9 @@ reached the backend is ``unavailable``, every consequential command stops and re
 (:class:`StateUnavailable`, ``STATE_REQUIRED``), and nothing falls back to memory, the local
 ledger or the GitHub registry comment. Those stay readable as caches and derived indexes; they
 are never a second ownership authority. With the switch off, the order is what it always was.
+The one thing allowed while State gives no answer is a launch State had already approved and
+recorded (OIC-G1, ``cto_campaign._offline_launch``); the copy it is judged from and the journal
+it is written to are kept here.
 
 **Operation identity.** A ``state.create`` / ``state.transition`` carries an ``operation_id``
 derived from the request itself, so an exact retry (same expected revision, same payload) is the
@@ -55,13 +58,16 @@ whose outcome is unknown (the transport failed after the request left) is reconc
 from __future__ import annotations
 
 import asyncio
+import contextlib
+import fcntl
 import functools
 import hashlib
 import json
 import os
 import sys
+import time
 import uuid
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Protocol
@@ -110,7 +116,28 @@ class StateUnavailable(RuntimeError):
 
     Switch on: the caller stops and reports (State is the only authority). Switch off: State is
     never contacted, so this is never raised.
+
+    ``unreachable`` is true only when State gave no answer at all: the connection failed or
+    timed out on a read, or this surface's Gate keys could not be bound. An answer that cannot
+    be used (a refusal, a bad signature, a malformed reply), a mutation whose outcome is
+    unknown and a missing or misconfigured client all leave it false. It is what an offline
+    launch depends on (OIC-G1), so anything unrecognised is false.
     """
+
+    def __init__(self, *args: object, unreachable: bool = False) -> None:
+        super().__init__(*args)
+        self.unreachable = unreachable
+
+
+def _no_answer(exc: BaseException) -> bool:
+    """Whether ``exc`` says the request got no answer (never: an answer we rejected)."""
+    if isinstance(exc, (ConnectionError, TimeoutError)):  # GateTimeoutError is a TimeoutError
+        return True
+    try:
+        from constellation_node_sdk.gate.errors import GateConnectionError  # noqa: PLC0415
+    except ImportError:
+        return False
+    return isinstance(exc, GateConnectionError)
 
 
 def switch_on(env: Mapping[str, str] | None = None) -> bool:
@@ -243,7 +270,7 @@ def gate_client_overrides(
         if not value
     ]
     if missing:
-        raise StateUnavailable(f"Gate identity not bound: {', '.join(missing)}")
+        raise StateUnavailable(f"Gate identity not bound: {', '.join(missing)}", unreachable=True)
     algorithm = identity["signing_algorithm"]
     gate_key_id = identity["gate_verifying_key_id"]
     return {
@@ -345,7 +372,9 @@ class CtoStateStore:
         except StateUnavailable:
             raise
         except Exception as exc:  # noqa: BLE001 - any transport failure means State was not read
-            raise StateUnavailable(f"{action} {request.get('scope_ref')}: {exc}") from exc
+            raise StateUnavailable(
+                f"{action} {request.get('scope_ref')}: {exc}", unreachable=_no_answer(exc)
+            ) from exc
 
     def _mutate(self, action: str, request: dict[str, Any]) -> dict[str, Any]:
         """One mutation, reconciled when its outcome is unknown.
@@ -666,6 +695,7 @@ def write_ledger(
     *,
     current: Mapping[str, Any] | None,
     label: str,
+    observed: Callable[[Mapping[str, Any]], None] = lambda _found: None,
 ) -> dict[str, Any]:
     """One conditional ledger transition, verified; returns the committed ``state_ref``.
 
@@ -674,7 +704,8 @@ def write_ledger(
     commits it and a read-back of the committed revision carries the exact digest written
     (the State form of the old ``git show HEAD:ledger.json`` check). Raises ValueError with the
     named code on a conflict, a refusal or a failed read-back; :class:`StateUnavailable` when
-    State cannot be reached (the caller stops; nothing is written elsewhere).
+    State cannot be reached (the caller stops; nothing is written elsewhere). ``observed`` is
+    given the ledger record State last answered, once the write is known to stand.
     """
     campaign = str(document["campaign"])
     payload = ledger_aggregate(document, items)
@@ -689,6 +720,8 @@ def write_ledger(
         expect_absent=current is None,
     )
     if outcome.status == "unchanged":
+        if current:
+            observed(current)
         return dict(outcome.state_ref or {})
     if not outcome.committed:
         codes = ",".join(outcome.reason_codes) or outcome.status
@@ -702,10 +735,12 @@ def write_ledger(
     if back["state_ref"].get("revision") != committed.get("revision"):
         # A later revision already exists: State committed ours (the receipt says so) and a
         # successor revision was fenced on it; the receipt is the evidence.
+        observed(back)
         return committed
     stored = back["payload"].get("ledger")
     if not isinstance(stored, dict) or ledger_digest(stored) != ledger_digest(document):
         raise ValueError("LEDGER_COMMIT_FAILED: State read-back digest differs")
+    observed(back)
     return dict(back["state_ref"])
 
 
@@ -794,11 +829,15 @@ def held_claim(workspace: Path, campaign: str, lane: str) -> dict[str, Any] | No
 
 
 def remember_claim(workspace: Path, campaign: str, lane: str, claim: Mapping[str, Any]) -> None:
+    """Keep what State granted, and the session of this workspace it was granted to."""
+    import session_role  # noqa: PLC0415 - sibling module
+
     claims = load_held_claims(workspace)
     claims[_held_key(campaign, lane)] = {
         "claim_id": str(claim["claim_id"]),
         "fencing_token": int(claim["fencing_token"]),
         "expires_at": claim.get("expires_at"),
+        "session": session_role.current_session_id() or claim.get("session"),
     }
     save_held_claims(workspace, claims)
 
@@ -819,6 +858,138 @@ def held_lanes(workspace: Path, campaign: str) -> dict[str, dict[str, Any]]:
     }
 
 
+# --------------------------------------------------------------------------- offline launches
+
+#: OIC-G1 (founder, 2026-12-24): the ledger as State last answered it, kept so that a launch
+#: State already recorded can still go out while State cannot be reached. It is evidence of
+#: what State said at one revision, never an authority: only ``cto_campaign``'s offline launch
+#: check reads it, and any answer from State replaces or removes it.
+LEDGER_COPY_REL = Path(".l9") / "cto-mode" / "ledger-copy.json"
+LEDGER_COPY_SCHEMA = "l9.cto-ledger-copy/v1"
+LEDGER_COPY_MAX_AGE_S = 3600
+#: Every offline launch, one JSON line per event, written before the host call. Append-only.
+OFFLINE_JOURNAL_REL = Path(".l9") / "cto-mode" / "offline-launches.jsonl"
+OFFLINE_EVENTS = frozenset({"attempt", "result", "synced", "conflict", "resolved"})
+
+
+class OfflineJournalError(RuntimeError):
+    """The offline launch journal cannot be read, so what was launched is not known."""
+
+
+def _copy_digest(copy: Mapping[str, Any]) -> str:
+    return ledger_digest({k: v for k, v in copy.items() if k != "digest"})
+
+
+def save_ledger_copy(workspace: Path, campaign: str, found: Mapping[str, Any]) -> None:
+    """Keep ``found`` (a ledger StateReadResult) with its revision, digest, time and claims.
+
+    A copy that cannot be written is removed: an older one must not stand in for this answer.
+    """
+    ref = found["state_ref"]
+    copy: dict[str, Any] = {
+        "schema": LEDGER_COPY_SCHEMA,
+        "grants_permission": False,
+        "campaign": campaign,
+        "revision": ref["revision"],
+        "state_digest": ref["state_digest"],
+        "saved_at": time.time(),
+        "ledger": found["payload"]["ledger"],
+        "claims": held_lanes(workspace, campaign),
+    }
+    copy["digest"] = _copy_digest(copy)
+    path = workspace / LEDGER_COPY_REL
+    partial = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        partial.write_text(json.dumps(copy, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        os.replace(partial, path)
+    except OSError:
+        partial.unlink(missing_ok=True)
+        drop_ledger_copy(workspace)
+
+
+def drop_ledger_copy(workspace: Path) -> None:
+    (workspace / LEDGER_COPY_REL).unlink(missing_ok=True)
+
+
+def load_ledger_copy(workspace: Path, campaign: str) -> tuple[dict[str, Any] | None, str]:
+    """``(copy, "")`` when it may be relied on, else ``(None, why not)``."""
+    try:
+        copy = json.loads((workspace / LEDGER_COPY_REL).read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return None, "there is no copy of State's last ledger answer"
+    except (OSError, ValueError):
+        return None, "the copy of State's ledger is unreadable"
+    if not isinstance(copy, dict) or copy.get("schema") != LEDGER_COPY_SCHEMA:
+        return None, "the copy of State's ledger is unreadable"
+    if copy.get("digest") != _copy_digest(copy):
+        return None, "the copy of State's ledger does not match its digest"
+    if copy.get("campaign") != campaign:
+        return None, f"the copy of State's ledger is for campaign {copy.get('campaign')}"
+    age = time.time() - float(copy["saved_at"])
+    if not 0 <= age < LEDGER_COPY_MAX_AGE_S:
+        return None, (
+            f"the copy of State's ledger is {int(age)}s old (limit {LEDGER_COPY_MAX_AGE_S}s)"
+        )
+    return copy, ""
+
+
+@contextlib.contextmanager
+def offline_journal_lock(workspace: Path) -> Iterator[None]:
+    """One reader-then-writer of the offline journal at a time, in this workspace."""
+    path = workspace / OFFLINE_JOURNAL_REL
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.with_suffix(".lock").open("a+") as handle:
+        fcntl.flock(handle, fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(handle, fcntl.LOCK_UN)
+
+
+def journal_offline(workspace: Path, event: str, **fields: Any) -> None:
+    """Append one event and flush it to disk before returning. Raises OSError if it did not."""
+    line = json.dumps({"event": event, **fields}, sort_keys=True) + "\n"
+    path = workspace / OFFLINE_JOURNAL_REL
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a", encoding="utf-8") as handle:
+        handle.write(line)
+        handle.flush()
+        os.fsync(handle.fileno())
+
+
+def offline_launches(workspace: Path) -> list[dict[str, Any]]:
+    """Every offline launch, oldest first, with its ``status`` and host ``session``.
+
+    ``status`` is ``pending`` (State does not have it yet), ``synced``, ``conflict`` (State had
+    moved on, so nothing was written) or ``resolved`` (a coordinator settled the conflict).
+    """
+    try:
+        text = (workspace / OFFLINE_JOURNAL_REL).read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return []
+    except (OSError, ValueError) as exc:
+        raise OfflineJournalError(f"{OFFLINE_JOURNAL_REL}: {exc}") from exc
+    launches: dict[str, dict[str, Any]] = {}
+    for number, line in enumerate(text.splitlines(), start=1):
+        try:
+            entry = json.loads(line)
+            event, launch_id = entry["event"], entry["launch"]
+            if event not in OFFLINE_EVENTS:
+                raise ValueError(event)
+            if event == "attempt":
+                launches[launch_id] = {**entry, "status": "pending", "session": None}
+            elif event == "result":
+                launches[launch_id].update(
+                    session=entry["session"], confirmed_at_utc=entry["at_utc"]
+                )
+            else:
+                launches[launch_id].update(status=event, detail=entry.get("detail"))
+        except (KeyError, TypeError, ValueError) as exc:
+            raise OfflineJournalError(f"{OFFLINE_JOURNAL_REL} line {number} is damaged") from exc
+    return list(launches.values())
+
+
 # --------------------------------------------------------------------------- backend
 
 #: The backend name when the switch is on and State cannot be used.
@@ -832,6 +1003,8 @@ class BackendChoice:
     name: str
     skipped: list[tuple[str, str]] = field(default_factory=list)
     store: CtoStateStore | None = None
+    #: Why State is unavailable, when it is (its ``unreachable`` says whether it answered).
+    cause: StateUnavailable | None = None
 
     @property
     def line(self) -> str:
@@ -852,7 +1025,8 @@ class BackendChoice:
         if self.unavailable:
             raise StateUnavailable(
                 f"STATE_REQUIRED: {SWITCH_ENV} is on and State is the only authority; "
-                f"{self.line}. Stopped; nothing was written to another store."
+                f"{self.line}. Stopped; nothing was written to another store.",
+                unreachable=self.cause is not None and self.cause.unreachable,
             )
         return self.store
 
@@ -879,18 +1053,18 @@ def _state_first(
     source: Mapping[str, str],
     port_factory: Callable[[str], StatePort] | None,
     skipped: list[tuple[str, str]],
-) -> CtoStateStore | None:
+) -> tuple[CtoStateStore | None, StateUnavailable | None]:
     """The State store when the switch is on and State is reachable; else why, in ``skipped``."""
     if not switch_on(source):
         skipped.append(("state", f"off ({SWITCH_ENV} not set)"))
-        return None
+        return None, None
     tenant = str(source.get(TENANT_ENV) or DEFAULT_TENANT).strip() or DEFAULT_TENANT
     try:
         port = (port_factory or _live_port)(tenant)
     except StateUnavailable as exc:
         skipped.append(("state", f"unavailable: {exc}"))
-        return None
-    return CtoStateStore(port)
+        return None, exc
+    return CtoStateStore(port), None
 
 
 def resolve_backend(
@@ -900,11 +1074,11 @@ def resolve_backend(
     """Switch on: State or ``unavailable``. Switch off: memory, then local. Never silent."""
     source = os.environ if env is None else env
     skipped: list[tuple[str, str]] = []
-    store = _state_first(source, port_factory, skipped)
+    store, cause = _state_first(source, port_factory, skipped)
     if store is not None:
         return BackendChoice("state", skipped, store)
     if switch_on(source):
-        return BackendChoice(UNAVAILABLE, skipped)
+        return BackendChoice(UNAVAILABLE, skipped, cause=cause)
     if str(source.get(MEMORY_REMOTE_ENV) or "").strip():
         return BackendChoice("memory", skipped)
     skipped.append(("memory", f"no hosted memory door ({MEMORY_REMOTE_ENV} not set)"))
@@ -923,11 +1097,11 @@ def resolve_claims_backend(
     """
     source = os.environ if env is None else env
     skipped: list[tuple[str, str]] = []
-    store = _state_first(source, port_factory, skipped)
+    store, cause = _state_first(source, port_factory, skipped)
     if store is not None:
         return BackendChoice("state", skipped, store)
     if switch_on(source):
-        return BackendChoice(UNAVAILABLE, skipped)
+        return BackendChoice(UNAVAILABLE, skipped, cause=cause)
     return BackendChoice("github", skipped)
 
 

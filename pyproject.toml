@@ -31,11 +31,11 @@ dependencies = [
     # Canonical memory control plane (ops/config/memory-binding.json).
     # v3.0.1: exact pin of the published wheel. The lock hash is
     # release_evidence.artifact_sha256. No path override.
-    "l9-graphite-memory==3.4.10",
+    "l9-graphite-memory==3.4.13",
     # The same exact release with its own `postgres` extra, so `uv sync --locked`
     # installs the psycopg2-binary that its PostgresRecordStore imports. Same
     # pin, same audited wheel; no second memory package (Contract B, MEMORY-B1).
-    "l9-graphite-memory[postgres]==3.4.10",
+    "l9-graphite-memory[postgres]==3.4.13",
     # The CTO State backend's transport (ops/config/state-binding.json). The Gate SDK is
     # the published PyPI wheel the binding pins by digest. rfc8785 is the one runtime
     # dependency of the private l9-state client not already locked here; the client
