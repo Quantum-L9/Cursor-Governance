@@ -5,8 +5,8 @@
 #   layer: governance
 #   owner: governance-control-plane
 #   status: active
-#   version: 1.0.0
-#   updated: 2026-11-12
+#   version: 1.1.0
+#   updated: 2026-12-26
 # Consumer-local contract for the opt-in coding-agent mode. It selects meaning; it is not
 # authority to admit a profile and it grants no permission.
 schema: l9.cursor-governance.coding-agent-mode/v1
@@ -62,6 +62,18 @@ selection:
       required: true
       basis: l9.domain-consumer-binding/coding-agent@1 predecessor_profiles
       purpose: Execution invariants, contracts and the authority model for bounded code changes
+# Operator decision 2026-12-26 (campaign L9-CODING-AGENT-SUCCESSOR-CONVERGENCE-01): the
+# l9-coding-agent skill is the single execution methodology for a bounded code change; this
+# mode stays the independently executable semantic binding (depends_on_skill above stands).
+# The mode never invokes the skill. When the operator invokes it in a session whose mode is
+# ACTIVE, run_control opens the skill's host run from this mode's verified evidence.
+execution_lifecycle:
+  methodology: skills/l9-coding-agent
+  entered_by: explicit operator invocation of /l9-coding-agent, never by this mode
+  run_control: ops/autonomy/coding_agent_run.py
+  run_state: <workspace>/.l9/coding-agent/run.json
+  enforced_by: ops/autonomy/coding_agent_binding_gate.py
+  mode_active_is_execution_contract_compliance: false
 role_activation:
   activate_only_when:
     - mode_requested_in_this_session

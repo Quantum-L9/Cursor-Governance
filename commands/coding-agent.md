@@ -40,6 +40,25 @@ binding's domain set is not bound: its review for authority neutrality is unreso
    - `OFF` with `SESSION_UNRESOLVED`: pass `--session-id`.
 3. `/coding-agent off` runs the same command with `off` in place of `on`.
 
+## From the mode to execution
+
+`ACTIVE` binds what the session reads. It is not proof that a change follows an execution
+contract. The execution methodology is the `l9-coding-agent` skill (intake, target and
+contract binding, semantic envelope, baseline, implementation, validation, receipt,
+convergence), and it stays explicit: it runs when the operator's message names
+`/l9-coding-agent`. The mode never invokes it and still works without it.
+
+When the skill runs in a session whose mode is `ACTIVE`, its intake opens the host run from
+the mode's own verified evidence instead of retyping the runbook's shell steps:
+
+`"$HOME/.cursor-governance/.venv/bin/python" "$HOME/.cursor-governance/ops/autonomy/coding_agent_run.py" begin --workspace "$PWD"`
+
+`begin` refuses unless the mode is `ACTIVE` for this session, checks the bundle's pinned
+authority revision out under `.l9/coding-agent/authority`, and writes `run.json` and the
+verifier's own `binding.json`. From then on the binding gate re-verifies before every file
+mutation. `status` reports the mode and the run together; `end` re-checks the binding and
+closes the run at convergence.
+
 The mode changes what the session reads, never what it may do. Publication, merge, push and
 deploy authority are unchanged.
 

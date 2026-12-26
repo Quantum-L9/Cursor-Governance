@@ -52,6 +52,31 @@ def test_contract_is_opt_in_skill_free_and_selects_the_execution_projection() ->
     ]
 
 
+def test_active_names_the_execution_lifecycle_and_is_not_compliance(tmp_path: Path) -> None:
+    """The mode reports where execution happens; ACTIVE alone proves no execution contract."""
+    coding_agent_mode.request(tmp_path, session_id=SID)
+    report = coding_agent_mode.evaluate(
+        tmp_path, verify=_verify(coding_agent_mode.ADMITTED), session_id=SID
+    )
+    lifecycle = report["execution_lifecycle"]
+    assert report["mode"] == "ACTIVE"
+    assert lifecycle["methodology"] == "skills/l9-coding-agent"
+    assert lifecycle["mode_active_is_execution_contract_compliance"] is False
+    for key in ("run_control", "enforced_by"):
+        assert (REPO / lifecycle[key]).is_file()
+    assert (REPO / lifecycle["methodology"] / "SKILL.md").is_file()
+    # The owner decision of 2026-11-12 stands: the mode binds without the skill.
+    assert coding_agent_mode.load_contract()["intended_consumer"]["depends_on_skill"] is False
+
+
+def test_other_modes_report_no_execution_lifecycle(tmp_path: Path) -> None:
+    architect_mode.request(tmp_path, session_id=SID)
+    report = architect_mode.evaluate(
+        tmp_path, verify=_verify(coding_agent_mode.ADMITTED), session_id=SID
+    )
+    assert "execution_lifecycle" not in report
+
+
 def test_binding_is_read_through_its_own_shape_and_status_reader() -> None:
     doc = yaml.safe_load((REPO / BINDING).read_text())
     ref, verifier = projection_mode.binding_profile(doc)

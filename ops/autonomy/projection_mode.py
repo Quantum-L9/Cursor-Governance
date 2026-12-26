@@ -922,6 +922,10 @@ class ProjectionMode:
             # Behavior, not projection semantics: it applies whether or not every
             # projection is admitted, because the persona still runs when BLOCKED.
             result_report["operating_protocol"] = contract["operating_protocol"]
+        if "execution_lifecycle" in contract:
+            # Where execution happens once the mode is ACTIVE. Reported in every state so
+            # ACTIVE is never read as proof that a change followed an execution contract.
+            result_report["execution_lifecycle"] = contract["execution_lifecycle"]
         return result_report
 
     def request(
