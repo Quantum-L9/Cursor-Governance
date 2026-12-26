@@ -6,7 +6,8 @@ Proposed
 
 Campaign `STRATEGIC-PLANNER-ACTIVATION-01`, slice PR-2. The grant form is the founder's
 decision of 2026-12-24. The Foundation declarations this decision waits on (F-1, F-2, F-3)
-are proposed in Quantum-L9/.github candidate v3.68.0 and are not admitted. Revised twice on
+were admitted in Quantum-L9/.github v3.64.0 on 2026-12-26 and take effect here when the
+committed `strategic_planning_context` bundle is regenerated from it. Revised twice on
 2026-12-24 after independent security reviews: decisions 3 to 9, the threat model and the
 residual trust section replace the first draft's.
 
@@ -197,15 +198,16 @@ Facts about the host that shape the design:
    Otherwise it refuses with every reason. Off a hosted session the emission is stamped
    `evidence: local_receipt_only`.
 
-8. **`strategic_authority_ref` must resolve, and today it cannot.** The bound graph schema
-   lists `strategic_authority_ref_must_resolve_before_authoritative_plan_revision_mutation`.
-   The bound authority model declares what Strategic Authority is and names nothing a ref
-   resolves to. `admit` therefore refuses with `STRATEGIC_AUTHORITY_REF_UNRESOLVED`, and
-   the reader calls no admission verified for the same reason. The
-   code looks for `strategic_authority.strategic_authority_ref_resolves_to` in the authority
-   model. That key is a provisional name chosen here so the refusal has something exact to
-   wait for. It is not a Foundation id and is not in candidate v3.68.0. Foundation must
-   declare how a ref resolves; the constant then takes whatever name Foundation admits.
+8. **`strategic_authority_ref` must resolve, and only to the authority itself.** The graph
+   schema lists `strategic_authority_ref_must_resolve_before_authoritative_plan_revision_mutation`.
+   `Quantum-L9/.github` v3.64.0 declares what a ref resolves to: `l9.authority/strategic`,
+   under `authority_model.yaml#strategic_authority.strategic_authority_ref_resolves_to`.
+   `admit` requires that declaration and requires the candidate and the proposed graph to name
+   exactly that value; two documents agreeing on another value are refused
+   (`STRATEGIC_AUTHORITY_REF_UNRESOLVED`). The reader holds the stored graph to the same rule.
+   A ref cannot name the operator's instruction, because the digests that instruction names
+   already cover the ref. A resolved ref proves no grant: decision 6 still decides. Until the
+   committed bundle is regenerated from v3.64.0, both refuse.
 
 9. **A tripwire that does not depend on the merge switch.** In every merge-authority mode
    `ops/autonomy/merge_gate.py` refuses an agent tool call that runs the recorder or its
@@ -295,7 +297,7 @@ What else follows:
 | Seam | Today | Opens when |
 |---|---|---|
 | Digest binding of a graph, candidate or episode | `UNVERIFIED`; `admit` refuses with `DIGEST_RULE_UNDECLARED`; the reader reports `GRAPH_DIGEST_UNBOUND` and never `VERIFIED` | The bound projection lists the F-2 rules in `semantic_rules` (`graph_digest_is_semantic_digest_of_this_document_without_its_graph_digest_field`, and the candidate and episode forms) |
-| Resolution of `strategic_authority_ref` | `STRATEGIC_AUTHORITY_REF_UNRESOLVED` | Foundation declares what a ref resolves to (not yet proposed; decision 8) |
+| Resolution of `strategic_authority_ref` | `STRATEGIC_AUTHORITY_REF_UNRESOLVED` | The committed bundle is regenerated from `Quantum-L9/.github` v3.64.0, which declares `l9.authority/strategic` (decision 8) |
 | A first revision | `INITIALIZATION_UNDECLARED` | The bound projection declares F-1: `revision_rules.absent_revision` and the four `candidate_rules` for an initial-revision candidate |
 | At most one initial revision | two verified heads are `PLAN_HEAD_AMBIGUOUS` | F-1 `plan_lineage_admits_at_most_one_initial_revision` makes it `REJECTED` by name |
 | Current Meta View of an episode | not in this slice | F-3; the episode assembler belongs to PR-3 |
