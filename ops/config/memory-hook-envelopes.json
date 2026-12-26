@@ -115,7 +115,8 @@
     },
     "plan-prefetch": {
       "callers": [
-        "ops/hooks/plan_memory_prefetch.py (python -m ops.memory.cli --surface plan-prefetch hydrate|search|conflicts)"
+        "ops/hooks/plan_memory_prefetch.py (python -m ops.memory.cli --surface plan-prefetch hydrate|search|conflicts)",
+        "environment/agents/adapters/claude-code/hooks/plan_memory_prefetch_wrap.py -> ops/memory/state_task.py participate (a State-bound campaign participant: two hydrates, together 24 records and 2000 tokens at most, only when its objective or blockers changed)"
       ],
       "allowed_operations": ["resolve", "health", "capabilities", "hydrate", "search", "conflicts"],
       "record_classes": [],

@@ -87,3 +87,59 @@ names S′ or the seed, never S.
 - No State payload is copied into Memory. Lessons cite revisions; they do not
   restate status.
 - No production maintenance apply is part of this witness (founder approval).
+
+## Results so far (2026-12-26): M5 is OPEN
+
+| # | Step | Status |
+|---|---|---|
+| 1 | Seed served to a participant of another campaign | LIVE PASS, retrieval run by hand (session B below); delivered by the host on its own NOT_RUN |
+| 2 | B runs the tests with the lesson | LIVE PASS |
+| 3 | B records the reuse | LIVE PASS |
+| 4 | The stores stay separate | LIVE PASS for what the search matched |
+| 5 | Negative witness | **Not met as written**, see below |
+
+**Negative witness.** S is record `8618ee85-bffe-4fe6-a95b-ec354fc63771`. The protocol has S′
+supersede S. Memory rejected that write (receipt `f870d014-bdcb-4b96-a9c4-fc7ca0af6c1b`):
+superseding retires a record, which needs a MAINTAIN grant, and the agent principal has none.
+The agent-lane form is a correction: S′ is record `c4f845a0-975a-4b40-8208-b6023e88ea98`, tagged
+`corrects:<S>` and referencing S. Memory then ranks S′ above S and marks S; it does not hide S.
+
+| Query | S served? |
+|---|---|
+| M5's task | no |
+| "Run the Cursor-Governance adapter tests with the right import mode" | **yes**, below S′, with `superseded-pending: record 8618ee85… is corrected by c4f845a0…` |
+
+So "a stale lesson is never served" is false for a lesson an agent corrected. What holds is that
+its correction arrives with it and names it. S stays active until a principal with MAINTAIN
+retires it.
+
+**Session B.** `session_0144YsS4qhbFHQCBTcfQU7Tp` (hook session `74cdeff5-9304-5c36-ba60-e37d1eaec1fd`),
+its own container, campaign `STATE-MEMORY-WITNESS-B`, lane `WITNESS-M5-B`, checkout `8a634665`.
+`main` did not have this lane's hooks, so its brief told it to run
+`python -m ops.memory.state_task --session <id>`. The objective was the task above, verbatim.
+
+| Evidence | Value |
+|---|---|
+| Records served | 14, the seed among them; neither S nor S′ |
+| Hydrate receipts | `8ece33cb-ff9a-46cf-8651-b4aaa743cd87`, `5b50b512-5ec4-41a0-a9ed-824e7c481c92` |
+| First test command | `.venv/bin/python -m pytest …/test_memory_prefetch_guard.py`: 27 passed |
+| Its own later check of the lesson | bare `.venv/bin/pytest` on the same file: 6 failed, 21 passed, as the seed says |
+| Reuse receipt | `410801dd-1296-486d-bff0-ffe27928e83b`, `action_ref` naming the command |
+| Its work | in State, `work.WITNESS-M5-B` revision 0; no Memory record about it besides the reuse event |
+| Baseline | no record matched before 2026-12-21T19:29Z carries the fact (receipt `b08e3f90-ac35-4e59-9f09-cfab5f553671`; the candidate window was truncated) |
+
+What weakens this run:
+
+- The brief gave the retrieval command and named reuse recording. It also spelled that command
+  `python -m …`, the same form the lesson recommends for pytest.
+- The brief named this file as its sealed spec. B's transcript shows it was not opened.
+- No control session ran, so no time saving is claimed.
+- B's container started without the State client (seam S5). B installed it, and the binding then
+  arrived on a tool call. The brief's own command failed with the checkout's `.venv`, which has no
+  State client, and worked with the governance clone's `.venv`, the one the hook's message names.
+- Campaign B's `decisions_record` in State names campaign A, because `init --force` reused a local
+  file. Nothing reads it here.
+
+**To close M5:** after this lane is on `main`, launch one more session under another campaign with
+the task only, no retrieval command, and show the seed delivered by the host. The negative witness
+also needs a decision: accept "served with its correction", or have Memory hide a corrected record.
