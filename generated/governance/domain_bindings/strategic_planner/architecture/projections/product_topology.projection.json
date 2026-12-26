@@ -188,6 +188,20 @@
       },
       "contracts": {
         "fields": {
+          "behavior": {
+            "items": {
+              "fields": {
+                "digest": "semantic_digest",
+                "ref": "semantic_ref"
+              },
+              "required": [
+                "ref",
+                "digest"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
           "canonicalization": "semantic_ref_list",
           "compatibility": "semantic_ref_list",
           "consumed": "semantic_ref_list",
@@ -574,15 +588,22 @@
       "conformance_fixture_case_refs_name_product_owned_fixture_ir_documents_bound_by_digest_and_are_not_fixture_profiles",
       "conformance_harness_surface_ref_names_the_product_l9_harness_surface_document_and_grants_no_gate_action",
       "absent_fixture_case_refs_or_harness_surface_ref_changes_no_existing_topology_obligation",
+      "provider_binding_entries_follow_entry_shapes_and_provider_input_resolution",
+      "pattern_role_refs_place_a_selected_pattern_obligation_on_a_port_or_adapter_and_never_prove_it_satisfied",
+      "absent_provider_inputs_and_pattern_role_refs_change_no_existing_topology_obligation_digest_or_outcome",
       "a_conformance_product_file_digest_is_the_sha256_of_the_raw_bytes_of_the_named_file",
       "a_conformance_product_file_ref_resolves_to_exactly_one_repository_spec_authoritative_source_entry_whose_coordinate_equals_it_and_whose_path_stays_inside_the_repository",
-      "an_unresolved_ambiguous_escaping_or_digest_mismatched_product_file_ref_is_a_typed_refusal_never_a_resolution"
+      "an_unresolved_ambiguous_escaping_or_digest_mismatched_product_file_ref_is_a_typed_refusal_never_a_resolution",
+      "contracts_behavior_names_product_owned_l9_behavior_contract_documents_each_ref_once_and_each_bound_by_the_sha256_of_the_raw_bytes_of_its_file",
+      "every_behavior_contract_ref_of_an_interface_entry_equals_exactly_one_contracts_behavior_ref_and_every_contracts_behavior_ref_is_so_named",
+      "an_interface_entry_with_a_behavior_contract_ref_is_realized_by_generated_behavior_or_stays_unresolved_and_never_falls_back_to_a_bound_implementation",
+      "absent_contracts_behavior_and_behavior_contract_ref_change_no_existing_topology_obligation_digest_or_outcome"
     ]
   },
-  "projection_digest": "sha256:b46e06979c3ca5f734f2372c81d7ca57c81fd440d5eb32749fdb3cefa40231e1",
+  "projection_digest": "sha256:152eb94cf0afd5b0fc1392497067c8ccbd03a91f472431a2a1aec391f1e0bcd4",
   "projection_profile_digest": "sha256:136dbe9d7e87e3ea4d8bae8a2ce9046880c820eab30c80ca8d81994028531c2a",
   "projection_profile_ref": "l9.projection/architecture@1",
   "schema": "l9.projection-artifact/v1",
-  "source_digest": "sha256:2f3d9f8b92c33170b67b25d696ffae9a64a7fa7bff6cae8b97f4cc5da310f2ed",
+  "source_digest": "sha256:4da86737a2a1f106a84b4a96550db267dc354d59b95fbdc9e6c0461f0bc3c8ec",
   "source_ref": "l9.source/product-topology-schema@1"
 }

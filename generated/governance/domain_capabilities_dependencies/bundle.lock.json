@@ -1,7 +1,7 @@
 {
   "authority": {
     "repository": "Quantum-L9/.github",
-    "revision": "acbd296b0714d83000e4262c737e4aa34ace32d3"
+    "revision": "1a98aa83a5c71492ea8a5746ebea63de0495783b"
   },
   "components": [
     {
@@ -24,11 +24,11 @@
     },
     {
       "path": "projections/semantic_dependency_model.projection.json",
-      "projection_digest": "sha256:d51f916274395bc9614c51165f2dc21a9f95a15761b2bfd8ca98f1610c01510a",
+      "projection_digest": "sha256:38bbc5c23ad6f75a9475894571ae1b1fc4e45f8170a8bb6ac3cb9fba21501d93",
       "receipt": "receipts/semantic_dependency_model.receipt.json",
-      "sha256": "sha256:42d0824402814767ea8613cb67d8a6acd63d41a5baa5fac4bf90c5da2c9d4454",
+      "sha256": "sha256:522798ef2f4301267618149b66e0954adf1aecc491b8775a8dc91bdef9702376",
       "source_class": "semantic_dependency_model",
-      "source_digest": "sha256:b6204c0128ba0493c6e70dfd6976fd409efdc6e8a68b70fac8ea9226833fcf9c",
+      "source_digest": "sha256:475837f21267a6bb2aaa25a5668480e7f86da8375593e808fb654fbb4fa1cace",
       "source_ref": "l9.source/semantic-dependency-model@1"
     },
     {
@@ -60,10 +60,10 @@
     }
   ],
   "composed": {
-    "composition_digest": "sha256:e6e0520fd020e679aae59bff7081611f48a17837e5d02e4bcabfef3c5e2d5e7a",
+    "composition_digest": "sha256:25e7e5c86e848986376834d3a097785364508b9ff821386810cf0246b8239378",
     "path": "composed.json",
     "receipt": "receipts/composed.receipt.json",
-    "sha256": "sha256:e46fd539449ed95892826929058b6414556c9276d5e9a83afa9f21a488401d3c"
+    "sha256": "sha256:67fc27776d33b22290fda137e714f97732ee1bf6285377ae781c5a7cafc422c9"
   },
   "composition_profile": {
     "digest": "sha256:9a7a9d953896b69a0d670b5cd9dcf22190a5d602af330f110c15011efab6b0e3",

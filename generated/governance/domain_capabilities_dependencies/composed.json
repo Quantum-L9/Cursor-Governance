@@ -15,10 +15,10 @@
       "source_ref": "l9.source/capability-resolution@1"
     },
     {
-      "projection_digest": "sha256:d51f916274395bc9614c51165f2dc21a9f95a15761b2bfd8ca98f1610c01510a",
+      "projection_digest": "sha256:38bbc5c23ad6f75a9475894571ae1b1fc4e45f8170a8bb6ac3cb9fba21501d93",
       "projection_ref": "l9.projection/capabilities-dependencies@1#l9.source/semantic-dependency-model@1",
       "source_class": "semantic_dependency_model",
-      "source_digest": "sha256:b6204c0128ba0493c6e70dfd6976fd409efdc6e8a68b70fac8ea9226833fcf9c",
+      "source_digest": "sha256:475837f21267a6bb2aaa25a5668480e7f86da8375593e808fb654fbb4fa1cace",
       "source_ref": "l9.source/semantic-dependency-model@1"
     },
     {
@@ -43,7 +43,7 @@
       "source_ref": "l9.source/contracts@1"
     }
   ],
-  "composition_digest": "sha256:e6e0520fd020e679aae59bff7081611f48a17837e5d02e4bcabfef3c5e2d5e7a",
+  "composition_digest": "sha256:25e7e5c86e848986376834d3a097785364508b9ff821386810cf0246b8239378",
   "composition_profile": {
     "digest": "sha256:9a7a9d953896b69a0d670b5cd9dcf22190a5d602af330f110c15011efab6b0e3",
     "ref": "l9.compose/capabilities-dependencies@1"
@@ -608,7 +608,10 @@
             "product_kinds",
             "node_archetypes",
             "dependency_archetypes",
-            "technology_profile_semantics"
+            "technology_profile_semantics",
+            "technology_capabilities",
+            "binding_catalog",
+            "architecture_patterns"
           ]
         },
         "provider_binding_resolution": {
