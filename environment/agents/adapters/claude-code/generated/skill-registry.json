@@ -1,5 +1,5 @@
 {
-  "generation_id": "f95945f2af7d3caea87a6015e3d2447c777887d853b4cdfb3a11d5a95d37257f",
+  "generation_id": "050939f664b76dc3e9bc0c59edb4262ad8ea9984823c5ff08d45866c1df3b51a",
   "generator": "ops/scripts/build_claude_skill_registry.py",
   "regenerate": "make claude-skill-registry",
   "routing": {
@@ -1536,7 +1536,7 @@
       "path": "skills/l9-pr-audit",
       "reason": "deep revision-bound PR audit that emits evidence bundles and Fable handoffs; never mutates audited PRs; slash or explicit invoke only; disable-model-invocation",
       "skill_md": "skills/l9-pr-audit/SKILL.md",
-      "skill_sha256": "30dba9f5dd65e53c6255921654b36c717f2aba7420a3311fa1f944f60385a7c3",
+      "skill_sha256": "9a4a9063085b7b643f6fa0e80a9b4270cd16b55deacb0f10c224ee212362a23d",
       "user_invocable": true,
       "when_to_use": ""
     },
@@ -1627,7 +1627,7 @@
       "path": "skills/l9-release-publication",
       "reason": "releases an L9 repository through Core's release runner via make release and proves it runs on the host it declares \u2014 checks the preconditions (enrolled by .l9/release.json, merged to main, the declared host), passes a mandatory DRY_RUN=1 trial in a Python 3.12 container, then DISPATCH=1, verifies the tag and Release and reads the deploy with DEPLOY_RESULT, routing a non-enrolled or receipt-gated repository to its own workflow; never tags, creates a Release or runs a host command itself; irreversible, so explicit only, hint_allowed so a release or deploy prompt surfaces Read/attach; disable-model-invocation",
       "skill_md": "skills/l9-release-publication/SKILL.md",
-      "skill_sha256": "2e2053d7b2de800dce0c7bc2b78bfebb18642c26f6e9bdb980d0dbd678454643",
+      "skill_sha256": "7037656dc8c3c187f6c459420c101bd7370eba378afdddacbbaf5755432dde3b",
       "user_invocable": true,
       "when_to_use": ""
     },
@@ -1816,5 +1816,5 @@
   ],
   "source": "skills/AUTONOMY_MANIFEST.yaml",
   "source_manifest_sha256": "46c289fb452c961be30492449fc560807b355fa15d836818b58dd7e9791f7fa5",
-  "source_skill_corpus_sha256": "9c0c86f80d03e26672cea34c4306de1086880bc95d09503bd4a83aa36478aee8"
+  "source_skill_corpus_sha256": "6788ddfc3ec88812001e1d2d59b4f7169262fe447349ca2c5c145a07c5c0c8be"
 }

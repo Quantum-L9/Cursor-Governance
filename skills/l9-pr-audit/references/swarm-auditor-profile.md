@@ -37,13 +37,15 @@ The deep-audit workflow is unchanged by this profile.
 | Bind | `/auditor` mode, its role record, the frozen snapshot | `bind` in the bundle: canonical authority `PENDING` (F-AUD-DCB), commission `NOT_EVALUATED` |
 | Discover | `swarm_audit.py run` | census, closure, probes, composition, `judgment.owed` |
 | Falsify | its own checks of every owed item, then `swarm_audit.py conclude` | `evidence/auditor-judgment.json`, `judgment`, `conclusion` |
-| Realize | correctness criteria on its own verification branch | a criterion failing on the defective head (negative witness) |
-| Publish | `PR_REMEDIATE=0 make pr` from that branch | its own stacked PR against the producer branch |
+| Realize | correctness criteria as its own commit on the audited head, in its own clone | a criterion failing on the defective head (negative witness) |
+| Publish | an admitted route only: `ops/autonomy/audit_patch.py export` (builder applies with `git am`), or its own stacked PR once host attestation exists | the auditor's commit on the lane's pull request; today the stacked PR is refused (`HOST_ATTESTATION_UNAVAILABLE`) |
 | Verify | `run` + `conclude` again on each new producer head | positive witness; unchanged criteria |
 | Conclude | the `AUDIT PASS\|FAIL` transport (`ops/autonomy/audit_verdict.py`) | a verdict; when it rests on a bundle, its `Audit evidence:` line cites `evidence_binding.digest` (CIR-L10) |
 
-Discover and Falsify are read-only. Realize and Publish happen at the lifecycle level, on the
-auditor's own branch, never inside the census engine (AUD:229).
+Discover and Falsify are read-only. Realize and Publish happen at the lifecycle level, in the
+auditor's own clone, never inside the census engine (AUD:229). The routes and their admission
+are in `SKILL.md` lifecycle step 5 (reconciled 2026-12-26); neither is retired, and the auditor
+never pushes to the producer branch.
 
 ## Run
 
@@ -241,7 +243,7 @@ resolved for this profile.
   - `assemble_audit.py` refuses a directory that holds `swarm-audit.json`. So single-auditor
     evidence cannot be assembled into a deep audit.
 - **B, mutation.** Discover and Falsify stay read-only, as above. Realize and Publish are
-  separate lifecycle stages on the auditor's own verification branch:
+  separate lifecycle stages on the auditor's own commits:
   - publication goes only through the sanctioned path, within the commission;
   - the auditor never pushes to the producer branch and never changes product code or
     verification enforcement (AUD:280-290).
