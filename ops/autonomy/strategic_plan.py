@@ -667,7 +667,9 @@ EVENT_SCHEMA = "l9.operator-instruction-event/v1"
 READ_OUTCOMES = ("RECORDS", "EMPTY", "ERROR", "DENIED", "UNAVAILABLE")
 #: The lifecycle state of a record Memory serves as current truth (MemoryState.ACTIVE).
 ACTIVE_STATUS = "active"
-RECORD_FIELDS = ("record_id", "content", "original_digest", "idempotency_key", "tags", "status")
+RECORD_FIELDS = ("record_id", "content", "original_digest", "idempotency_key", "tags")
+#: A record's lifecycle state under the name Memory's listing uses, then the earlier one.
+STATUS_FIELDS = ("state", "status")
 ADMISSION_UNVERIFIED = "ADMISSION_UNVERIFIED"
 #: A verified head exists, and a manifest that may be a newer admitted revision was not
 #: checked. The verified revision is carried; it may be stale, so this is never exit 0.
@@ -829,11 +831,25 @@ def _bundle_refusal(bundle: Any, key: Any, plan_ref: str | None) -> dict[str, An
                 "RETRIEVAL_FAILED",
                 [f"BUNDLE_MALFORMED: records[{index}] lacks one of {', '.join(RECORD_FIELDS)}"],
             )
+        if record_status(record) is None:
+            return _retrieval(
+                "RETRIEVAL_FAILED",
+                [
+                    f"BUNDLE_MALFORMED: records[{index}] does not state exactly one lifecycle "
+                    f"value under {' or '.join(STATUS_FIELDS)}"
+                ],
+            )
         if not isinstance(record["content"], str) or not isinstance(record["tags"], list):
             return _retrieval(
                 "RETRIEVAL_FAILED", [f"BUNDLE_MALFORMED: records[{index}] content or tags"]
             )
     return None
+
+
+def record_status(record: dict[str, Any]) -> str | None:
+    """The record's one lifecycle state, or None when it states none or two that differ."""
+    stated = {str(record[field]).lower() for field in STATUS_FIELDS if field in record}
+    return stated.pop() if len(stated) == 1 else None
 
 
 def _record_repository(record: dict[str, Any]) -> Any:
@@ -1116,16 +1132,17 @@ def _select(bundle: dict[str, Any], key: Any, plan_ref: str | None) -> _Selected
     kinds = (pw.TAG_PART, pw.TAG_MANIFEST, pw.TAG_REVOCATION)
     for record in bundle["records"]:
         rid, tags, key_text = record["record_id"], record["tags"], str(record["idempotency_key"])
-        active = str(record["status"]).lower() == ACTIVE_STATUS
+        status = record_status(record)
+        active = status == ACTIVE_STATUS
         if not active and pw.TAG_REVOCATION in tags:
             # A withdrawal the operator typed stays a withdrawal when its record is archived
             # or superseded: retiring the record must not re-admit the candidate.
             found.notes.append(
-                f"record {rid}: status {record['status']!r} is not active; a revocation is "
+                f"record {rid}: status {status!r} is not active; a revocation is "
                 "judged whatever its status"
             )
         elif not active:
-            found.notes.append(f"record {rid}: status {record['status']!r} is not active; ignored")
+            found.notes.append(f"record {rid}: status {status!r} is not active; ignored")
             continue
         if _record_repository(record) != key.repository:
             found.notes.append(
