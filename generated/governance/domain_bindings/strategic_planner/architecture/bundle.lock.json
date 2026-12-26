@@ -1,7 +1,7 @@
 {
   "authority": {
     "repository": "Quantum-L9/.github",
-    "revision": "218057b03a76f7af51cf51f5cc647831b1de772e"
+    "revision": "1a98aa83a5c71492ea8a5746ebea63de0495783b"
   },
   "components": [
     {
@@ -24,11 +24,11 @@
     },
     {
       "path": "projections/product_topology.projection.json",
-      "projection_digest": "sha256:b46e06979c3ca5f734f2372c81d7ca57c81fd440d5eb32749fdb3cefa40231e1",
+      "projection_digest": "sha256:152eb94cf0afd5b0fc1392497067c8ccbd03a91f472431a2a1aec391f1e0bcd4",
       "receipt": "receipts/product_topology.receipt.json",
-      "sha256": "sha256:3399f79248591e1939e8fa3b56b1d3cae8112a4fa73d0bcd350f6ede9b4fabee",
+      "sha256": "sha256:f20ef86b2d45df7467555503a6b318e20cf8185b253749df6186e2e2a58d052c",
       "source_class": "product_topology",
-      "source_digest": "sha256:2f3d9f8b92c33170b67b25d696ffae9a64a7fa7bff6cae8b97f4cc5da310f2ed",
+      "source_digest": "sha256:4da86737a2a1f106a84b4a96550db267dc354d59b95fbdc9e6c0461f0bc3c8ec",
       "source_ref": "l9.source/product-topology-schema@1"
     },
     {
