@@ -10,10 +10,11 @@ It then reads the agent's closing text: a request for a declared credential, or 
 claim that the vault or Topology is unavailable, with no such call in the session is
 recorded as an unmet obligation.
 
-It blocks the stop, once per obligation and at most twice a session, only when
-``L9_CAPABILITY_STOP_ENFORCE=1`` and the stop is not already a continuation. That
-switch is off until a live host witness shows the block does not collide with the
-post-publish handoff block; until then the plain-text path is measured, not enforced.
+It blocks the stop once per obligation and at most twice a session, with the exact
+command to run. It does not block on a stop that follows a publication, where the
+post-publish handoff hook blocks. ``L9_CAPABILITY_STOP_ENFORCE=0`` turns the block
+off and leaves the recording. Witnessed on the host 2026-12-26 (Claude Code 2.1.358):
+docs/campaigns/L9-SCU-OPERATIONAL-CONSUMPTION-01/EVIDENCE.md.
 
 An observer: it exits 0 always, skips subagents and Program Execution workers, and
 a missing or broken brain never holds a session's stop.

@@ -36,6 +36,7 @@ import os
 import re
 import shlex
 import sys
+import time
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -60,6 +61,8 @@ CREDENTIAL_DENY_LIMIT = 2
 REUSE_DENY_LIMIT = 1
 STOP_BLOCK_LIMIT = 2
 STOP_ENFORCE_ENV = "L9_CAPABILITY_STOP_ENFORCE"
+PUBLICATION_RECEIPT_REL = Path(".l9") / "pr" / "pr-summary.json"
+PUBLICATION_WINDOW_S = 900
 VAULT_BIND_ACTIONS = frozenset({"check", "for-host", "http"})
 
 _ARGS = r"([^|;&\n<>]*)"
@@ -580,12 +583,24 @@ def pretool_decision(payload: dict[str, Any]) -> tuple[str, str] | None:
     return None
 
 
+def _publication_pending(payload: dict[str, Any]) -> bool:
+    """A publication receipt written in this workspace within the last few minutes."""
+    receipt = Path(str(payload.get("cwd") or ".")) / PUBLICATION_RECEIPT_REL
+    try:
+        return time.time() - receipt.stat().st_mtime < PUBLICATION_WINDOW_S
+    except OSError:
+        return False
+
+
 def stop_decision(payload: dict[str, Any]) -> dict[str, str] | None:
     """Record the turn's capability calls; compare a plain-text ask or claim with them.
 
-    Blocks only when ``L9_CAPABILITY_STOP_ENFORCE=1``, the stop is not already a
-    continuation, the key is new and the session's block budget remains. Otherwise the
-    unmet obligation is recorded as ``unchecked``.
+    Blocks once per obligation and at most twice a session. ``stop_hook_active`` is not
+    consulted: the host sets it when any Stop hook continued the turn, and the per-key
+    record already makes a loop impossible. It does not block on a stop that follows a
+    publication (the post-publish handoff hook blocks there, and two blocks on one stop
+    have no defined merge): that is recorded as ``deferred``.
+    ``L9_CAPABILITY_STOP_ENFORCE=0`` turns blocking off and records ``unchecked``.
     """
     if payload.get("agent_id") or is_pe_worker(payload):
         return None
@@ -613,14 +628,15 @@ def stop_decision(payload: dict[str, Any]) -> dict[str, str] | None:
     if not fresh:
         return None
     blocks = int(state.get("blocks", 0))
-    enforce = (
-        os.environ.get(STOP_ENFORCE_ENV) == "1"
-        and not payload.get("stop_hook_active")
-        and blocks < STOP_BLOCK_LIMIT
-    )
+    verdict = "blocked"
+    if os.environ.get(STOP_ENFORCE_ENV) == "0" or blocks >= STOP_BLOCK_LIMIT:
+        verdict = "unchecked"
+    elif _publication_pending(payload):
+        verdict = "deferred"
+    enforce = verdict == "blocked"
     for key, obligation, _ in fresh:
         reported.append(key)
-        _decision(payload, obligation, "blocked" if enforce else "unchecked", key)
+        _decision(payload, obligation, verdict, key)
     state["reported"] = reported
     if enforce:
         state["blocks"] = blocks + 1

@@ -321,7 +321,8 @@ def _stop(transcript, **extra):
     }
 
 
-def test_stop_records_an_unchecked_credential_ask_without_blocking_by_default(tmp_path):
+def test_stop_only_records_when_blocking_is_switched_off(tmp_path, monkeypatch):
+    monkeypatch.setenv("L9_CAPABILITY_STOP_ENFORCE", "0")
     path = _transcript(
         tmp_path,
         _human("deploy it"),
@@ -334,8 +335,7 @@ def test_stop_records_an_unchecked_credential_ask_without_blocking_by_default(tm
     ]
 
 
-def test_stop_blocks_once_when_enforcement_is_on(tmp_path, monkeypatch):
-    monkeypatch.setenv("L9_CAPABILITY_STOP_ENFORCE", "1")
+def test_stop_blocks_once_per_obligation(tmp_path, monkeypatch):
     path = _transcript(
         tmp_path,
         _human("deploy it"),
@@ -347,14 +347,24 @@ def test_stop_blocks_once_when_enforcement_is_on(tmp_path, monkeypatch):
     assert ce.stop_decision(_stop(path)) is None
 
 
-def test_stop_never_blocks_a_stop_that_is_already_continuing(tmp_path, monkeypatch):
-    monkeypatch.setenv("L9_CAPABILITY_STOP_ENFORCE", "1")
+def test_stop_defers_to_the_post_publish_handoff_block(tmp_path):
+    work = tmp_path / "work"
+    (work / ".l9" / "pr").mkdir(parents=True)
+    (work / ".l9" / "pr" / "pr-summary.json").write_text("{}", encoding="utf-8")
     path = _transcript(tmp_path, _human("go"), _assistant(_text("Please provide the SONAR_TOKEN.")))
-    assert ce.stop_decision(_stop(path, stop_hook_active=True)) is None
+    assert ce.stop_decision(_stop(path, cwd=str(work))) is None
+    rows = [r for r in ce.session_records(SESSION) if r["event"] == "enforcement_decision"]
+    assert [r["decision"] for r in rows] == ["deferred"]
+
+
+def test_stop_block_budget_is_two_a_session(tmp_path):
+    for name in ("SONAR_TOKEN", "GITHUB_TOKEN", "CONTEXT7_API_KEY"):
+        path = _transcript(tmp_path, _human("go"), _assistant(_text(f"Please provide the {name}.")))
+        decision = ce.stop_decision(_stop(path, stop_hook_active=True))
+        assert (decision is None) == (name == "CONTEXT7_API_KEY")
 
 
 def test_stop_flags_an_unavailability_claim_made_without_evidence(tmp_path, monkeypatch):
-    monkeypatch.setenv("L9_CAPABILITY_STOP_ENFORCE", "1")
     path = _transcript(
         tmp_path,
         _human("go"),
@@ -365,7 +375,6 @@ def test_stop_flags_an_unavailability_claim_made_without_evidence(tmp_path, monk
 
 
 def test_stop_accepts_a_claim_backed_by_a_check_in_the_session(tmp_path, monkeypatch):
-    monkeypatch.setenv("L9_CAPABILITY_STOP_ENFORCE", "1")
     path = _transcript(
         tmp_path,
         _human("go"),
@@ -383,7 +392,6 @@ def test_stop_accepts_a_claim_backed_by_a_check_in_the_session(tmp_path, monkeyp
 
 
 def test_stop_reads_only_the_closing_turn_and_skips_subagents(tmp_path, monkeypatch):
-    monkeypatch.setenv("L9_CAPABILITY_STOP_ENFORCE", "1")
     path = _transcript(
         tmp_path,
         _human("earlier"),
@@ -399,7 +407,6 @@ def test_stop_reads_only_the_closing_turn_and_skips_subagents(tmp_path, monkeypa
 
 
 def test_ordinary_reporting_about_a_credential_is_not_a_request(tmp_path, monkeypatch):
-    monkeypatch.setenv("L9_CAPABILITY_STOP_ENFORCE", "1")
     path = _transcript(
         tmp_path,
         _human("go"),

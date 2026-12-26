@@ -136,7 +136,7 @@ class CapabilityUtilizationHookTests(unittest.TestCase):
                 self.assertEqual((result.returncode, result.stdout), (0, ""))
         self.assertEqual(self._log(), [])
 
-    def test_stop_records_use_and_stays_silent_by_default(self) -> None:
+    def test_stop_records_use_and_only_records_when_switched_off(self) -> None:
         text = {"type": "text", "text": "Please provide the SONAR_TOKEN so I can continue."}
         transcript = _transcript(
             self.home,
@@ -146,19 +146,19 @@ class CapabilityUtilizationHookTests(unittest.TestCase):
             {"type": "assistant", "sessionId": SESSION, "message": {"content": [text]}},
         )
         payload = {"hook_event_name": "Stop", "session_id": SESSION, "transcript_path": transcript}
-        result = _run("capability_utilization_stop.py", payload, self.home)
+        result = _run(
+            "capability_utilization_stop.py", payload, self.home, L9_CAPABILITY_STOP_ENFORCE="0"
+        )
         self.assertEqual((result.returncode, result.stdout), (0, ""), result.stderr)
         rows = self._log()
         self.assertEqual(
             [(r["event"], r.get("outcome") or r.get("decision")) for r in rows],
             [("capability_invocation", "succeeded"), ("enforcement_decision", "unchecked")],
         )
-        enforced = _run(
-            "capability_utilization_stop.py", payload, self.home, L9_CAPABILITY_STOP_ENFORCE="1"
-        )
+        enforced = _run("capability_utilization_stop.py", payload, self.home)
         self.assertEqual(enforced.stdout, "", "an obligation already reported is not raised again")
 
-    def test_stop_block_shape_when_enforcement_is_on(self) -> None:
+    def test_stop_block_shape(self) -> None:
         text = {"type": "text", "text": "Could you paste the SONAR_TOKEN here?"}
         transcript = _transcript(
             self.home,
@@ -166,9 +166,7 @@ class CapabilityUtilizationHookTests(unittest.TestCase):
             {"type": "assistant", "sessionId": SESSION, "message": {"content": [text]}},
         )
         payload = {"hook_event_name": "Stop", "session_id": SESSION, "transcript_path": transcript}
-        result = _run(
-            "capability_utilization_stop.py", payload, self.home, L9_CAPABILITY_STOP_ENFORCE="1"
-        )
+        result = _run("capability_utilization_stop.py", payload, self.home)
         decision = json.loads(result.stdout)
         self.assertEqual(decision["decision"], "block")
         self.assertIn("capability_bind.py --check SONAR_TOKEN", decision["reason"])
