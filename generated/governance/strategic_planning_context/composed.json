@@ -8,17 +8,17 @@
       "source_ref": "l9.source/invariants@1"
     },
     {
-      "projection_digest": "sha256:b4eba6b40dc74b400b6a678d29558e3c6c096552ce5309761ad815f8a8d02f3d",
+      "projection_digest": "sha256:73b514908b7ad2197c940de1492d93f43825ab02653383af63de1127b6d0dbf2",
       "projection_ref": "l9.projection/strategic-planning-context@2#l9.source/contracts@1",
       "source_class": "contracts",
-      "source_digest": "sha256:6c3b72233ff41e9919bb186d2f1bd3efdabdb81cabd638956452b623bec8c700",
+      "source_digest": "sha256:a5d28e962a4e9b931bda0c77cd78cebffed37b4591847aa58445bd0a6646c37f",
       "source_ref": "l9.source/contracts@1"
     },
     {
-      "projection_digest": "sha256:d3ea41d5eb9f7fd531e39849278fe7fb18de1ca3c582c9abcadfb5418a8907d1",
+      "projection_digest": "sha256:278d32a487f2a4ae29eadeff08121db0ab54e5a1fb15888b324ae4979edf71c8",
       "projection_ref": "l9.projection/strategic-planning-context@2#l9.source/authority-model@1",
       "source_class": "authority_model",
-      "source_digest": "sha256:9303ee5910f3db2b10abe71bdcb5e360128ee77e7e4bd3ebe9e05dba77018620",
+      "source_digest": "sha256:d57a8de84700e7b318a0090157efc07bb6523ca92f86db12c2713230845eb70b",
       "source_ref": "l9.source/authority-model@1"
     },
     {
@@ -36,35 +36,35 @@
       "source_ref": "l9.source/strategic-plan-model@1"
     },
     {
-      "projection_digest": "sha256:23c6d1d0a91d096a5e5c4abdacc6e29e16db0c2c92a134ee26cb6dd56e94f306",
+      "projection_digest": "sha256:6469f18e498d29abd2894ef70bf2dac65a507082d06ed1459b075e07e4e9fb11",
       "projection_ref": "l9.projection/strategic-planning-context@2#l9.source/strategic-plan-graph-schema@1",
       "source_class": "strategic_plan_graph_schema",
-      "source_digest": "sha256:76bbf51d9233452d3e83e8bf4148a27eb6b8e29ff3126777c6c28d818ce1a885",
+      "source_digest": "sha256:f73270ff1ecae0b75aeac3666d04ff869b33de07517a40f74f5945493871ad17",
       "source_ref": "l9.source/strategic-plan-graph-schema@1"
     },
     {
-      "projection_digest": "sha256:deea054cc255358db38426386546688df0b7bbc6675da7ce99dd6609bd232b8e",
+      "projection_digest": "sha256:5e739d6e46c782e83882f4f57b8967b065f4cf73835bb235eea159c0ef515369",
       "projection_ref": "l9.projection/strategic-planning-context@2#l9.source/affected-strategic-closure-schema@1",
       "source_class": "affected_strategic_closure_schema",
-      "source_digest": "sha256:09d7a4f945771bb785340c06bd554d83ef813a9f8674cb542ffdd08bf58c68f4",
+      "source_digest": "sha256:14b54f2decb5ee69e36bd930b8981e7ffbf2e03b2fc28d06878f21980c5f2909",
       "source_ref": "l9.source/affected-strategic-closure-schema@1"
     },
     {
-      "projection_digest": "sha256:337007d7f0b51a46698c8e16ed4b760c391906b2b1c220b60a0230d4aa8894d4",
+      "projection_digest": "sha256:d02a3aeb4af78face1a78615ac49a377493f1332ce61cbc3d910a4b010d60d88",
       "projection_ref": "l9.projection/strategic-planning-context@2#l9.source/strategic-planning-episode-schema@1",
       "source_class": "strategic_planning_episode_schema",
-      "source_digest": "sha256:017931d0f8a07e85124a6492e07f65c7781905ed86042c7978c7451a80ab8513",
+      "source_digest": "sha256:c221da08893ba522979002125c27a04531bee20f0c07071d2b2633e8207e9cd9",
       "source_ref": "l9.source/strategic-planning-episode-schema@1"
     },
     {
-      "projection_digest": "sha256:07a72b249e0db30d2f8ec4110bc8494b8c83846f09bf5679e278e57d1cdd7428",
+      "projection_digest": "sha256:6241e4a53f327261d4d9005b685a74deb07508fdbfeb3c9541c1ef18e7c8cbfa",
       "projection_ref": "l9.projection/strategic-planning-context@2#l9.source/strategic-plan-revision-candidate-schema@1",
       "source_class": "strategic_plan_revision_candidate_schema",
-      "source_digest": "sha256:48fdecd1a015f13cd739e718b3ea48948ce7891c2905311201ea90bd7d56c0fc",
+      "source_digest": "sha256:4a9455a7b1279b8e3b9ccba33bf2aa8a915ea0808ab4a9f9f760d96110b685a7",
       "source_ref": "l9.source/strategic-plan-revision-candidate-schema@1"
     }
   ],
-  "composition_digest": "sha256:c8a9785aba58055fa713f69ffe3c239d0c6443c873914fc460efea23269c565f",
+  "composition_digest": "sha256:44e5a23b4175983ad80fa6ca640d1f5566dce5cbfad5b626564ba7a1a0439a91",
   "composition_profile": {
     "digest": "sha256:933c3c33724ddeacd97bd7abe1c2a5444b4635a4656cd91c0901cf6cf430cf43",
     "ref": "l9.compose/strategic-planning-context@2"
@@ -90,6 +90,7 @@
         "unresolved_dependency_is_preserved_as_unknown": true
       },
       "governed_by": {
+        "digest_ref": "projection_engine_contract.yaml#binding_conventions.semantic_digest",
         "semantic_model_ref": "strategic_plan_model.yaml#reasoning_concepts.affected_strategic_closure",
         "strategic_cognition_ref": "strategic_cognition_model.yaml",
         "strategic_plan_graph_schema_ref": "l9.schema/strategic-plan-graph@1"
@@ -172,19 +173,49 @@
         "closure_does_not_modify_or_invalidate_strategic_plan",
         "closure_does_not_mark_plan_claims_false_or_stale_automatically",
         "closure_does_not_transfer_truth_source_ownership",
-        "source_provenance_and_exact_digests_are_required"
+        "source_provenance_and_exact_digests_are_required",
+        "closure_digest_is_semantic_digest_of_this_document_without_its_closure_digest_field"
       ],
       "type": "object"
     },
     "authority_model": {
       "strategic_authority": {
         "definition": "Explicitly granted authority to create, revise, or supersede the Strategy represented by the Strategic Plan within a bounded scope.",
+        "grant": {
+          "binds": [
+            "plan_ref",
+            "candidate_digest",
+            "proposed_graph_digest"
+          ],
+          "bounded_scope": "scope_of_the_bound_strategic_plan_graph",
+          "form": "explicit_human_decision_admitting_one_exact_revision_candidate",
+          "granted_by_actor_kind": "human",
+          "granted_to_role": "plan_keeper",
+          "standing_grant_permitted": false
+        },
         "grant_must_be_explicit": true,
+        "id": "l9.authority/strategic",
+        "inherits_rules": [
+          "admission_rules",
+          "human_authority",
+          "escalation_rules"
+        ],
         "may_not_be_inferred_from": [
           "reasoning_capability",
           "projection_consumption",
           "metacognitive_output"
         ],
+        "rules": [
+          "strategic_authority_ref_names_this_authority_and_never_a_grant_decision_or_holder",
+          "strategic_authority_ref_with_any_other_value_is_unresolved",
+          "resolving_strategic_authority_ref_does_not_prove_a_grant",
+          "grant_is_external_to_the_candidate_and_graph_whose_digests_it_binds",
+          "changed_candidate_or_proposed_graph_always_requires_a_new_human_decision",
+          "grant_with_empty_or_unresolved_graph_scope_grants_nothing",
+          "grant_does_not_confer_ownership_of_strategic_intent",
+          "agent_may_not_grant_or_originate_strategic_authority"
+        ],
+        "strategic_authority_ref_resolves_to": "l9.authority/strategic",
         "strategy_concept_ref": "strategic_cognition_model.yaml#concepts.strategy"
       },
       "strategic_cognition_authority": {
@@ -563,6 +594,7 @@
       },
       "governed_by": {
         "authority_ref": "authority_model.yaml#strategic_authority",
+        "digest_ref": "projection_engine_contract.yaml#binding_conventions.semantic_digest",
         "lifecycle_ref": "lifecycle.yaml",
         "semantic_model_ref": "strategic_plan_model.yaml",
         "strategic_cognition_ref": "strategic_cognition_model.yaml"
@@ -705,12 +737,23 @@
         "graph_digest"
       ],
       "revision_rules": {
+        "absent_revision": {
+          "graph_digest": "sha256:74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+          "graph_digest_basis": "semantic_digest_of_the_json_value_null",
+          "is_strategic_plan_revision": false,
+          "may_be_serialized_or_admitted_as_strategic_plan_graph": false,
+          "meaning": "no_revision_of_the_plan_lineage_has_been_admitted",
+          "revision_ref": "l9.strategic-plan-revision/absent@1"
+        },
+        "absent_revision_may_not_appear_as_revision_ref_or_predecessor_revision_ref": true,
         "content_change_requires_new_revision_ref": true,
         "graph_digest_binds_exact_revision_content": true,
         "graph_represents_exactly_one_plan_revision": true,
         "historical_revision_content_is_immutable": true,
+        "plan_lineage_admits_at_most_one_initial_revision": true,
         "predecessor_when_present_must_reference_prior_revision_same_plan_lineage": true,
-        "prior_revisions_remain_addressable": true
+        "prior_revisions_remain_addressable": true,
+        "revision_without_predecessor_revision_ref_is_initial_revision_of_its_plan_lineage": true
       },
       "schema": "l9.schema-definition/v1",
       "semantic_rules": [
@@ -725,7 +768,8 @@
         "planning_horizon_does_not_create_node_kinds_or_required_plan_fields",
         "confidence_probability_budget_priority_schedule_and_execution_state_are_not_admitted_plan_graph_fields",
         "graph_storage_index_or_query_provider_never_becomes_semantic_owner",
-        "strategic_authority_ref_must_resolve_before_authoritative_plan_revision_mutation"
+        "strategic_authority_ref_must_resolve_before_authoritative_plan_revision_mutation",
+        "graph_digest_is_semantic_digest_of_this_document_without_its_graph_digest_field"
       ],
       "type": "object"
     },
@@ -803,14 +847,18 @@
         "scope": "l9_global_strategic_plan_revision_candidate_schema"
       },
       "candidate_rules": {
+        "absent_revision_predecessor_is_current_only_while_plan_lineage_has_no_admitted_revision": true,
         "admission_must_bind_candidate_digest_and_proposed_graph_digest": true,
         "candidate_change_requires_new_authority_decision": true,
         "candidate_may_be_rejected_without_mutating_current_plan": true,
+        "candidate_whose_predecessor_equals_absent_revision_is_initial_revision_candidate": true,
+        "initial_revision_candidate_proposed_graph_must_omit_predecessor_revision_ref": true,
         "predecessor_must_be_current_at_admission_or_admission_fails_closed": true,
         "proposed_graph_change_requires_new_authority_decision": true,
         "proposed_graph_must_conform_to_strategic_plan_graph_schema": true,
         "proposed_graph_plan_ref_must_equal_candidate_plan_ref": true,
-        "proposed_graph_predecessor_must_bind_exact_predecessor": true
+        "proposed_graph_predecessor_must_bind_exact_predecessor": true,
+        "proposed_graph_without_predecessor_revision_ref_requires_absent_revision_predecessor": true
       },
       "canonical": true,
       "canonical_source": {
@@ -818,8 +866,10 @@
         "format": "yaml"
       },
       "governed_by": {
+        "absent_revision_ref": "strategic_plan_graph.schema.yaml#revision_rules.absent_revision",
         "admission_pattern_ref": "l9.pattern/authority-candidate-admission@1",
         "authority_ref": "authority_model.yaml#strategic_authority",
+        "digest_ref": "projection_engine_contract.yaml#binding_conventions.semantic_digest",
         "plan_graph_schema_ref": "l9.schema/strategic-plan-graph@1",
         "semantic_model_ref": "strategic_cognition_model.yaml#reasoning_artifacts.strategic_plan_revision_candidate"
       },
@@ -937,7 +987,8 @@
         "strategic_authority_ref_does_not_itself_prove_authorization",
         "admission_is_external_to_candidate_artifact",
         "authorization_must_bind_exact_candidate_and_proposed_graph_digests",
-        "candidate_preserves_reasoning_and_predecessor_provenance"
+        "candidate_preserves_reasoning_and_predecessor_provenance",
+        "candidate_digest_is_semantic_digest_of_this_document_without_its_candidate_digest_field"
       ],
       "type": "object"
     },
@@ -954,7 +1005,10 @@
         "format": "yaml"
       },
       "governed_by": {
+        "absent_revision_ref": "strategic_plan_graph.schema.yaml#revision_rules.absent_revision",
         "authority_ref": "authority_model.yaml#strategic_authority",
+        "current_meta_view_ref": "strategic_cognition_model.yaml#concepts.current_meta_view",
+        "digest_ref": "projection_engine_contract.yaml#binding_conventions.semantic_digest",
         "plan_graph_schema_ref": "l9.schema/strategic-plan-graph@1",
         "semantic_model_ref": "strategic_cognition_model.yaml#reasoning_artifacts.strategic_planning_episode"
       },
@@ -1233,7 +1287,12 @@
         "material_unknown_must_remain_unknown",
         "episode_cannot_modify_strategic_plan",
         "episode_cannot_grant_or_expand_strategic_authority",
-        "episode_is_provider_model_prompt_and_storage_neutral"
+        "episode_is_provider_model_prompt_and_storage_neutral",
+        "episode_digest_is_semantic_digest_of_this_document_without_its_episode_digest_field",
+        "episode_over_plan_lineage_without_admitted_revision_binds_absent_revision_as_plan_revision_ref_and_plan_graph_digest",
+        "current_meta_view_ref_is_the_composition_profile_ref_of_one_composed_projection_and_its_digest_is_that_composition_digest",
+        "current_meta_view_is_never_a_strategic_plan_metacognitive_analysis_and_requires_no_metacognitive_reasoner",
+        "episode_without_one_resolvable_composed_projection_as_current_meta_view_is_not_expressible"
       ],
       "type": "object",
       "workspace_rules": {

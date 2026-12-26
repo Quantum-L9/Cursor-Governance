@@ -18,10 +18,10 @@
       "unknown_capability": "incompatible_until_resolved"
     }
   },
-  "projection_digest": "sha256:9179e210684dba22b85fdb97bce595a5c8dbbebec759484742c20d9e7578ba3d",
+  "projection_digest": "sha256:9f1d9e101874f9a3ba378d8f40bce15b708c1e88d44f1709703e5666b4579aac",
   "projection_profile_digest": "sha256:f4dfd0599742efb66de16d545a2c903a32fd3318d307c419ef51e89933fafec4",
   "projection_profile_ref": "l9.projection/architecture-intelligence@1",
   "schema": "l9.projection-artifact/v1",
-  "source_digest": "sha256:332ae799e95baf5df702f08816526d9333921a788efcc56b0a2e72e0f0fd33c5",
+  "source_digest": "sha256:39c4219d47ecac9ca48cb3923738af1bcc2e300044e4573bb4c169795060f66c",
   "source_ref": "l9.source/binding-catalog@1"
 }
