@@ -22,6 +22,7 @@ ROOT = Path(__file__).resolve().parents[3]
 CTO_MODE = ROOT / "ops" / "autonomy" / "cto_mode.py"
 sys.path.insert(0, str(ROOT / "ops" / "autonomy"))
 
+import cto_mode  # noqa: E402
 import projection_mode  # noqa: E402  (read-only: the expected stub revision)
 import session_state  # noqa: E402
 
@@ -105,18 +106,21 @@ def test_the_workspace_campaign_is_stated_to_the_child(tmp_path: Path, command: 
     assert BRIEF in prompt
 
 
-@pytest.mark.parametrize("command", ["launch-spec", "assign-spec"])
-def test_a_brief_that_already_states_the_campaign_is_sent_as_written(
-    tmp_path: Path, command: str
-) -> None:
+def _decide(tmp_path: Path, campaign: str | None, brief: str) -> tuple[str | None, dict]:
+    """The producer's decision itself: both commands call it before they print anything."""
+    return cto_mode.campaign_binding(_workspace(tmp_path, campaign), brief)
+
+
+def test_a_brief_that_already_states_the_campaign_is_sent_as_written(tmp_path: Path) -> None:
     brief = BRIEF.replace("Lane L1\n", f"Lane L1\n\nCampaign: {CAMPAIGN}\n", 1)
-    code, spec = _run(tmp_path, command, CAMPAIGN, brief)
+    refused, record = _decide(tmp_path, CAMPAIGN, brief)
+    assert refused is None
+    assert record == {"id": CAMPAIGN, "workspace": CAMPAIGN, "brief": CAMPAIGN, "line": None}
+    code, spec = _run(tmp_path, "assign-spec", CAMPAIGN, brief)
     assert code == 0
-    assert spec["brief"]["campaign"]["line"] is None and spec["brief"]["campaign"]["id"] == CAMPAIGN
-    assert _delivered(command, spec).count(f"Campaign: {CAMPAIGN}") == 1
+    assert _delivered("assign-spec", spec).count(f"Campaign: {CAMPAIGN}") == 1
 
 
-@pytest.mark.parametrize("command", ["launch-spec", "assign-spec"])
 @pytest.mark.parametrize(
     "stated, reason",
     [
@@ -125,27 +129,33 @@ def test_a_brief_that_already_states_the_campaign_is_sent_as_written(
         ("Campaign: ../elsewhere\n", "BRIEF_CAMPAIGN_AMBIGUOUS"),
     ],
 )
-def test_a_brief_naming_another_campaign_is_not_sent(
-    tmp_path: Path, command: str, stated: str, reason: str
+def test_a_brief_naming_another_campaign_is_refused(
+    tmp_path: Path, stated: str, reason: str
 ) -> None:
-    code, verdict = _run(tmp_path, command, CAMPAIGN, stated + BRIEF)
-    assert code != 0
-    assert verdict["mode"] == "REFUSED" and verdict["reason"] == reason
-    assert "expected" in verdict
+    refused, _record = _decide(tmp_path, CAMPAIGN, stated + BRIEF)
+    assert refused == reason
+    assert reason in cto_mode.REFUSAL_EXPECTED, "the refusal names the form that clears it"
 
 
 @pytest.mark.parametrize("command", ["launch-spec", "assign-spec"])
-def test_a_workspace_with_no_campaign_sends_the_brief_unchanged(
-    tmp_path: Path, command: str
-) -> None:
-    code, spec = _run(tmp_path, command, None, BRIEF)
+def test_a_refused_brief_is_not_sent_by_either_command(tmp_path: Path, command: str) -> None:
+    code, verdict = _run(tmp_path, command, CAMPAIGN, "Campaign: OTHER-CAMPAIGN\n" + BRIEF)
+    assert code != 0
+    assert verdict["mode"] == "REFUSED" and verdict["reason"] == "BRIEF_CAMPAIGN_MISMATCH"
+    assert "expected" in verdict and "create_session" not in verdict
+
+
+def test_a_workspace_with_no_campaign_sends_the_brief_unchanged(tmp_path: Path) -> None:
+    assert _decide(tmp_path, None, BRIEF) == (
+        None,
+        {"id": None, "workspace": None, "brief": None, "line": None},
+    )
+    code, spec = _run(tmp_path, "launch-spec", None, BRIEF)
     assert code == 0
     assert "campaign" not in spec["brief"], "nothing is added where there is nothing to state"
-    assert "Campaign:" not in _delivered(command, spec)
-    if command == "launch-spec":
-        assert spec["create_session"]["prompt"] == BRIEF
+    assert spec["create_session"]["prompt"] == BRIEF
 
 
 def test_a_campaign_id_a_child_could_not_bind_to_is_refused(tmp_path: Path) -> None:
-    code, verdict = _run(tmp_path, "launch-spec", "campaign with spaces", BRIEF)
-    assert code != 0 and verdict["reason"] == "WORKSPACE_CAMPAIGN_ID_UNUSABLE"
+    refused, _record = _decide(tmp_path, "campaign with spaces", BRIEF)
+    assert refused == "WORKSPACE_CAMPAIGN_ID_UNUSABLE"
