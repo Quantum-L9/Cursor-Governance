@@ -5,8 +5,8 @@
 #   layer: governance
 #   owner: governance-control-plane
 #   status: active
-#   version: 1.4.0
-#   updated: 2026-12-24
+#   version: 1.5.0
+#   updated: 2026-12-26
 # Consumer-local contract for the opt-in planner mode, a sibling of architect mode
 # (governance/architect-mode/MODE.yaml) and CTO mode (governance/cto-mode/MODE.yaml). It selects
 # meaning; it is not authority to admit a profile, it grants no permission, and it never
@@ -138,7 +138,7 @@ plan_access:
   # part records that carry its graph. Nothing is the Plan because Memory stores it, only
   # because an admitted manifest names it. `tags` lists every record kind the Planner keeps
   # under the same namespace and repository; only `revision_manifest` is the Plan's key.
-  # Declarative until the persistence slice lands: no code reads or writes these yet.
+  # Read by ops/memory/plan_write.py load_retrieval_key and strategic_plan.py retrieve-verify.
   retrieval_key:
     namespace: quantum-l9
     repository: Quantum-L9/Cursor-Governance
@@ -154,8 +154,32 @@ plan_access:
     absence: >-
       Proven absence is an empty, complete listing by this key. A failed call, a denied call or
       an unavailable connector is reported as that, never as "no Plan".
+  # L9 Memory's own graph tools (memory.graph.*). CEG is graph_projection below.
   graph_intelligence: optional; when memory.graph capabilities report disabled, use list, get,
     search and hydrate only and say so.
+  # STRATEGIC-PLANNER-ACTIVATION-01. A read model of the admitted head in CEG, beside what
+  # Topology observed, so graph questions are answered by the engine that owns them.
+  graph_projection:
+    control: ops/autonomy/planner_ceg.py {project,frontier} --bundle <Memory read>
+    domain: l9-ops
+    direction: strategic_frontier
+    actions: [match, sync]
+    source: only the head retrieve-verify reports VERIFIED in the same process
+    authority: >-
+      none. L9 Memory is the one Plan store. The projection is rebuilt from Memory, is never read
+      back into the Plan, and a candidate or an unverified revision is never sent.
+    use: >-
+      evidence for an episode (strategic_reconcile.py evidence --ceg), and only while the
+      projection is CURRENT against the verified Plan. Graph presence proves no readiness.
+    optional: >-
+      when CEG is unavailable or forbids the caller, plan from Memory and State, and say that the
+      graph was not consulted.
+  campaign_traceability:
+    control: strategic_handoff.py handoff --campaign <id>
+    record: >-
+      the decision line it prints, kept by the commissioned session in its own State record with
+      session_state.py note --decision; planner_state.py reads it back as plan_refs.
+    authority: none. It names which Plan node a campaign serves and proves no progress.
   full_plan_graph_readers:
     - planner_mode
     - cto_mode (strategy-aligned coordination)

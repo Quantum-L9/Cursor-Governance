@@ -53,8 +53,14 @@ acceptance criteria and authority ceiling, the causal context above, the transit
 graph digest, manifest record) with its ``plan_reading``. ``--node`` given more than once is
 refused. It dispatches nothing, starts no session and activates no other mode.
 
+Campaign. ``--campaign ID`` names the campaign the node is handed to, and adds one decision line
+that ties that campaign to this node (``planner_state.plan_ref_line``). The commissioned session
+records it in its own State record with ``session_state.py note --decision``, and
+``planner_state.py snapshot`` reads it back as ``plan_refs``. Nothing is written here and State
+is not read, so whether the campaign exists is not checked (``check: NOT_READ_FROM_STATE``).
+
 Usage: strategic_handoff.py handoff --bundle MEMORY_READ.json --node REF \\
-           --acceptance-criteria AC.json --authority-ceiling TEXT
+           --acceptance-criteria AC.json --authority-ceiling TEXT [--campaign ID]
        strategic_handoff.py handoff --revision R.json ...   (always refused: no admission evidence)
 An option given twice is refused and options cannot be abbreviated.
 
@@ -68,12 +74,14 @@ Exit codes:
 from __future__ import annotations
 
 import json
+import re
 import sys
 from pathlib import Path
 from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import planner_state  # noqa: E402
 import strategic_plan  # noqa: E402
 import strategic_views  # noqa: E402
 
@@ -88,6 +96,9 @@ ADMISSION_EVIDENCE_ABSENT = (
 )
 CEILING_UNVERIFIED = "UNVERIFIED_NO_DECLARED_VOCABULARY"
 ADMISSION_VERIFIED = "VERIFIED_IN_PROCESS"
+CAMPAIGN_UNCHECKED = "NOT_READ_FROM_STATE"
+#: The campaign ids State's participants bind (session_state.py ``_CAMPAIGN_ID``).
+_CAMPAIGN_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,149}")
 
 
 class HandoffRefused(Exception):
@@ -114,6 +125,26 @@ def _issuer_reasons(acceptance_criteria: Any, authority_ceiling: Any) -> list[st
     if not isinstance(authority_ceiling, str) or not authority_ceiling.strip():
         reasons.append("AUTHORITY_CEILING_MISSING: the issuer must state it explicitly")
     return reasons
+
+
+def _campaign(campaign: Any, source: dict[str, Any]) -> dict[str, str]:
+    """The campaign a node is handed to, with the line that records which node it serves."""
+    if (
+        not isinstance(campaign, str)
+        or not _CAMPAIGN_ID.fullmatch(campaign)
+        or ".." in campaign  # as session_state.py refuses it
+    ):
+        raise HandoffRefused("CAMPAIGN_INVALID: not a campaign id")
+    try:
+        line = planner_state.plan_ref_line(
+            source["revision_ref"],
+            source["node_ref"],
+            source["graph_digest"],
+            f"planner handoff, Memory manifest {source['manifest_record_id']}",
+        )
+    except ValueError as exc:
+        raise HandoffRefused(f"CAMPAIGN_LINK_UNREADABLE: {exc}") from exc
+    return {"campaign": campaign, "check": CAMPAIGN_UNCHECKED, "decision_line": line}
 
 
 def _structural_reasons(
@@ -161,6 +192,7 @@ def _assemble_handoff(
     acceptance_criteria: Any,
     authority_ceiling: Any,
     *,
+    campaign: Any = None,
     graph: dict[str, Any] | None = None,
     candidate: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
@@ -231,6 +263,15 @@ def _assemble_handoff(
             if ref is not None and ref != node_ref and ref in nodes
         }
         context.append(item)
+    source = {
+        "plan_ref": subject["plan_ref"],
+        "revision_ref": subject["revision_ref"],
+        "graph_digest": subject["graph_digest"],
+        "graph_digest_binding": strategic_views.VERIFIED,
+        "manifest_record_id": admitted["manifest_record_id"],
+        "node_ref": node_ref,
+        "node_kind": node["kind"],
+    }
     return {
         "schema": "l9.planner-bounded-handoff/v1",
         "goal": node["statement"],
@@ -248,15 +289,8 @@ def _assemble_handoff(
         "dependency_closure": _walk(subject, node_ref, "depends_on"),
         "admission_evidence": ADMISSION_VERIFIED,
         "plan_reading": admitted["plan_reading"],
-        "source": {
-            "plan_ref": subject["plan_ref"],
-            "revision_ref": subject["revision_ref"],
-            "graph_digest": subject["graph_digest"],
-            "graph_digest_binding": strategic_views.VERIFIED,
-            "manifest_record_id": admitted["manifest_record_id"],
-            "node_ref": node_ref,
-            "node_kind": node["kind"],
-        },
+        "source": source,
+        **({} if campaign is None else {"campaign": _campaign(campaign, source)}),
         "authority_effect": "none",
         "claim": (
             "A read-only projection of one Plan node. Acceptance criteria and authority ceiling "
@@ -276,6 +310,7 @@ def build_handoff(
     authority_ceiling: Any,
     *,
     verification: Any = None,
+    campaign: Any = None,
     graph: dict[str, Any] | None = None,
     candidate: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
@@ -293,6 +328,7 @@ def build_handoff(
             node_ref,
             acceptance_criteria,
             authority_ceiling,
+            campaign=campaign,
             graph=graph,
             candidate=candidate,
         )
@@ -345,6 +381,7 @@ def main(argv: list[str] | None = None) -> int:
     cut.add_argument("--node", action="append", required=True)
     cut.add_argument("--acceptance-criteria", type=Path, action="append", required=True)
     cut.add_argument("--authority-ceiling", action="append", required=True)
+    cut.add_argument("--campaign", action="append", help="the campaign this node is handed to")
     args = parser.parse_args(argv)
     reasons = [
         *strategic_views.given_once(args.bundle, "--bundle"),
@@ -352,6 +389,7 @@ def main(argv: list[str] | None = None) -> int:
         *_exactly_one(args.node, "--node"),
         *_exactly_one(args.acceptance_criteria, "--acceptance-criteria"),
         *_exactly_one(args.authority_ceiling, "--authority-ceiling"),
+        *strategic_views.given_once(args.campaign, "--campaign"),
     ]
     handoff: dict[str, Any] | None = None
     try:
@@ -377,6 +415,7 @@ def main(argv: list[str] | None = None) -> int:
                 criteria,
                 args.authority_ceiling[0],
                 verification=verification,
+                campaign=args.campaign[0] if args.campaign else None,
             )
     except HandoffRefused as exc:
         reasons = exc.reasons

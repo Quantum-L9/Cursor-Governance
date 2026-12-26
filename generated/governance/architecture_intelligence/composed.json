@@ -1,10 +1,10 @@
 {
   "components": [
     {
-      "projection_digest": "sha256:87a3213546b05b8a6158d5fdda95e46e6f0312a8534cc4b0fbaab81366cfe698",
+      "projection_digest": "sha256:bd9937e185dcc386b02ac148e579388223434a4088a58f4ae63fe0e2e043ad28",
       "projection_ref": "l9.projection/architecture-intelligence@1#l9.source/vocabulary@1",
       "source_class": "vocabulary",
-      "source_digest": "sha256:4c9ffb3e8bf6abeef16ee72e37ea9cfe997c28b66ede118c95d9e8c6693f28c9",
+      "source_digest": "sha256:5329af281c6c718b18e5dc07d3196be4d86e141023e065131805ec2f027b0a2c",
       "source_ref": "l9.source/vocabulary@1"
     },
     {
@@ -43,10 +43,10 @@
       "source_ref": "l9.source/architecture-rules@1"
     },
     {
-      "projection_digest": "sha256:b68abb4030d331adb09910607e7606f6806ebb1c57abb4d01690279dacf24075",
+      "projection_digest": "sha256:85a75124cc7a486fe7cc3daaf51a6b75e165f2d05c18e934cf9a51c33bbb7347",
       "projection_ref": "l9.projection/architecture-intelligence@1#l9.source/product-topology-schema@1",
       "source_class": "product_topology",
-      "source_digest": "sha256:2f3d9f8b92c33170b67b25d696ffae9a64a7fa7bff6cae8b97f4cc5da310f2ed",
+      "source_digest": "sha256:4da86737a2a1f106a84b4a96550db267dc354d59b95fbdc9e6c0461f0bc3c8ec",
       "source_ref": "l9.source/product-topology-schema@1"
     },
     {
@@ -120,17 +120,17 @@
       "source_ref": "l9.source/technology-capabilities@1"
     },
     {
-      "projection_digest": "sha256:e0ac27a15c2e511f4511d08f756610dc68a1893bb38774f7f0a352c5a3f246eb",
+      "projection_digest": "sha256:9179e210684dba22b85fdb97bce595a5c8dbbebec759484742c20d9e7578ba3d",
       "projection_ref": "l9.projection/architecture-intelligence@1#l9.source/binding-catalog@1",
       "source_class": "binding_catalog",
-      "source_digest": "sha256:8fa8b9a296c47e3cf6b0329d40dac397eb997b55f2b4d4bffc616c9e2e15b6dc",
+      "source_digest": "sha256:332ae799e95baf5df702f08816526d9333921a788efcc56b0a2e72e0f0fd33c5",
       "source_ref": "l9.source/binding-catalog@1"
     },
     {
-      "projection_digest": "sha256:a3bcb07e1db4772021fb88c6a32893adba2ebb903f675355d04eefb5a69d78e1",
+      "projection_digest": "sha256:08792a0f07b953e444fc78f60cf605680ee07abcb2b1bc251e42ecdff52ccb26",
       "projection_ref": "l9.projection/architecture-intelligence@1#l9.source/repository-registry@1",
       "source_class": "repository_registry",
-      "source_digest": "sha256:ee2d03e6d4fc80184e5d428888db026fc4b12a013c44950e8752a129cf595afd",
+      "source_digest": "sha256:03940d0a5a8ee23d1e4e0351f7bcf11a52528c39ff8b46aba9357f5e3d873eaa",
       "source_ref": "l9.source/repository-registry@1"
     },
     {
@@ -162,14 +162,14 @@
       "source_ref": "l9.source/lifecycle@1"
     },
     {
-      "projection_digest": "sha256:2dfe5915f4d8340c9350673a6796e1929c16d63e798005f23453565ff4e8c3bf",
+      "projection_digest": "sha256:b132035b2d089bf3379bf01f7e9d169c33814a2e753768ddc12e00214b4aa658",
       "projection_ref": "l9.projection/architecture-intelligence@1#l9.source/semantic-dependency-model@1",
       "source_class": "semantic_dependency_model",
-      "source_digest": "sha256:b6204c0128ba0493c6e70dfd6976fd409efdc6e8a68b70fac8ea9226833fcf9c",
+      "source_digest": "sha256:475837f21267a6bb2aaa25a5668480e7f86da8375593e808fb654fbb4fa1cace",
       "source_ref": "l9.source/semantic-dependency-model@1"
     }
   ],
-  "composition_digest": "sha256:c241212cc17df7092a9c7fc446568f4080f235e537bb93afb1088e49fe11833c",
+  "composition_digest": "sha256:5a4e95d1112529abc82520812980cd9e5e869f01c54cafdf3c226c19c3245e79",
   "composition_profile": {
     "digest": "sha256:7b40fe358e3f1496a19389742874de622040fe124cb5139b8343680108df09c1",
     "ref": "l9.compose/architecture-intelligence@1"
@@ -5578,6 +5578,20 @@
         },
         "contracts": {
           "fields": {
+            "behavior": {
+              "items": {
+                "fields": {
+                  "digest": "semantic_digest",
+                  "ref": "semantic_ref"
+                },
+                "required": [
+                  "ref",
+                  "digest"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
             "canonicalization": "semantic_ref_list",
             "compatibility": "semantic_ref_list",
             "consumed": "semantic_ref_list",
@@ -5965,9 +5979,16 @@
         "conformance_fixture_case_refs_name_product_owned_fixture_ir_documents_bound_by_digest_and_are_not_fixture_profiles",
         "conformance_harness_surface_ref_names_the_product_l9_harness_surface_document_and_grants_no_gate_action",
         "absent_fixture_case_refs_or_harness_surface_ref_changes_no_existing_topology_obligation",
+        "provider_binding_entries_follow_entry_shapes_and_provider_input_resolution",
+        "pattern_role_refs_place_a_selected_pattern_obligation_on_a_port_or_adapter_and_never_prove_it_satisfied",
+        "absent_provider_inputs_and_pattern_role_refs_change_no_existing_topology_obligation_digest_or_outcome",
         "a_conformance_product_file_digest_is_the_sha256_of_the_raw_bytes_of_the_named_file",
         "a_conformance_product_file_ref_resolves_to_exactly_one_repository_spec_authoritative_source_entry_whose_coordinate_equals_it_and_whose_path_stays_inside_the_repository",
-        "an_unresolved_ambiguous_escaping_or_digest_mismatched_product_file_ref_is_a_typed_refusal_never_a_resolution"
+        "an_unresolved_ambiguous_escaping_or_digest_mismatched_product_file_ref_is_a_typed_refusal_never_a_resolution",
+        "contracts_behavior_names_product_owned_l9_behavior_contract_documents_each_ref_once_and_each_bound_by_the_sha256_of_the_raw_bytes_of_its_file",
+        "every_behavior_contract_ref_of_an_interface_entry_equals_exactly_one_contracts_behavior_ref_and_every_contracts_behavior_ref_is_so_named",
+        "an_interface_entry_with_a_behavior_contract_ref_is_realized_by_generated_behavior_or_stays_unresolved_and_never_falls_back_to_a_bound_implementation",
+        "absent_contracts_behavior_and_behavior_contract_ref_change_no_existing_topology_obligation_digest_or_outcome"
       ],
       "type": "object"
     },
@@ -6655,6 +6676,48 @@
           },
           "id": "l9-state",
           "lifecycle": "current"
+        },
+        {
+          "birth_provenance": {
+            "birth_profile": "non_constellation_python",
+            "born_at": "2026-12-19T20:54:14+00:00",
+            "factory": "Quantum-L9/l9-repo-template",
+            "org_policy_sha": "c63d2f29eb40a94693f3b99f8b11e0cbe89eb2d6",
+            "receipt_digest": "sha256:11be3fc446214d88eda016f483c9417f7e55a51a5e47e15d0b1787b66b9dea2f",
+            "receipt_schema": "l9.birth-receipt/v1",
+            "root_commit": "133ebd5965bce87eeedcf415fe0014f96541169d",
+            "template_sha": "9c3887ab7fbbc01b9e9777c46073d75be5ef1122",
+            "template_version": "2.3.0"
+          },
+          "class_ref": "l9.repository-class/l9@1",
+          "coordinate": {
+            "organization": "Quantum-L9",
+            "provider": "github",
+            "repository": "l9-feedback-gateway"
+          },
+          "id": "l9-feedback-gateway",
+          "lifecycle": "current"
+        },
+        {
+          "birth_provenance": {
+            "birth_profile": "non_constellation_python",
+            "born_at": "2026-12-22T20:20:09+00:00",
+            "factory": "Quantum-L9/l9-repo-template",
+            "org_policy_sha": "1eeddcc0544e926acde7c81e6c2cc8c0c8ee4a3e",
+            "receipt_digest": "sha256:19191d1091f90508f1667d2104eba5c69b595a3aa82ee5f127c8e259756f1deb",
+            "receipt_schema": "l9.birth-receipt/v1",
+            "root_commit": "a9abc5dd30cf1d67bdaa7c9df6e8c7b938560d08",
+            "template_sha": "caede276db5335540a65b74eb01e93896398ca92",
+            "template_version": "2.3.0"
+          },
+          "class_ref": "l9.repository-class/l9@1",
+          "coordinate": {
+            "organization": "Quantum-L9",
+            "provider": "github",
+            "repository": "l9-command-center"
+          },
+          "id": "l9-command-center",
+          "lifecycle": "current"
         }
       ],
       "repository_lifecycle": {
@@ -6946,7 +7009,10 @@
             "product_kinds",
             "node_archetypes",
             "dependency_archetypes",
-            "technology_profile_semantics"
+            "technology_profile_semantics",
+            "technology_capabilities",
+            "binding_catalog",
+            "architecture_patterns"
           ]
         },
         "provider_binding_resolution": {

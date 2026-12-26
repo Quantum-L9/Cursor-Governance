@@ -1542,13 +1542,129 @@ def test_a_source_nobody_supplied_is_named_so_absence_is_not_read_as_empty() -> 
     assert document["sources_not_supplied"] == [
         "merged_pull_request",
         "state_revision",
+        "ceg_strategic_frontier",
         "executive_intelligence_brief",
         "command_center_snapshot",
     ]
     assert bundle(state=state_snapshot())["sources_not_supplied"] == [
+        "ceg_strategic_frontier",
         "executive_intelligence_brief",
         "command_center_snapshot",
     ]
+
+
+# --------------------------------------------------------------------------- CEG evidence
+
+
+def ceg_reading(revision_ref: str | None = None, **overrides: Any) -> dict[str, Any]:
+    """What ``planner_ceg.py frontier`` prints for a projection that matches the Plan."""
+    document: dict[str, Any] = {
+        "schema": "l9.planner-ceg-frontier/v1",
+        "status": "OK",
+        "tenant": "l9-ops",
+        "match_direction": "strategic_frontier",
+        "source": {"plan_revision_ref": revision_ref or graph()["revision_ref"]},
+        "projection": {"status": "CURRENT"},
+        "nodes": [
+            {
+                "node_ref": "T1",
+                "score": 0.4,
+                "dimensions": {"plan_leverage": 0.5, "capability_support": None},
+            }
+        ],
+    }
+    document.update(overrides)
+    document["frontier_digest"] = pw.semantic_digest(
+        {key: document[key] for key in ("source", "nodes", "projection")}
+    )
+    return document
+
+
+def test_a_ceg_reading_gives_one_claim_per_node_and_never_a_rung() -> None:
+    reading = ceg_reading()
+    document = bundle(triggers=[], ceg=reading)
+    (item,) = document["items"]
+    revision, digest = graph()["revision_ref"], reading["frontier_digest"]
+    assert item["ref"] == f"ceg:{revision}#T1@{digest}"
+    assert item["source"] == {
+        "kind": "ceg_strategic_frontier",
+        "locator": f"ceg:l9-ops/strategic_frontier@{digest}",
+    }
+    assert (item["subject_refs"], item["context_refs"]) == (["T1"], [revision])
+    assert (item["rung"], item["claim_status"]) == ("UNKNOWN", "hypothesized")
+    assert "plan_leverage 0.5" in item["statement"]
+    assert "capability_support not recorded" in item["statement"]
+    assert "ceg_strategic_frontier" not in document["sources_not_supplied"]
+    assert strategic_reconcile.evidence_problems(json.loads(json.dumps(document))) == []
+
+
+@pytest.mark.parametrize(
+    ("reading", "reason"),
+    [
+        ({"schema": "unreadable"}, "NOT_A_CEG_FRONTIER"),
+        (ceg_reading(status="PARTIAL", projection={"status": "DRIFTED"}), "PARTIAL"),
+        (ceg_reading(status="PARTIAL", projection={"status": "INCOMPLETE"}), "PARTIAL"),
+        (ceg_reading(status="CEG_UNAVAILABLE", projection=None), "CEG_UNAVAILABLE"),
+        (ceg_reading(status="FORBIDDEN", projection=None), "FORBIDDEN"),
+        ({**ceg_reading(), "frontier_digest": "sha256:" + "0" * 64}, "CEG_FRONTIER_DIGEST"),
+        ({**ceg_reading(), "nodes": []}, "CEG_FRONTIER_DIGEST"),
+    ],
+)
+def test_a_ceg_reading_that_is_not_current_is_named_and_gives_nothing(
+    reading: dict[str, Any], reason: str
+) -> None:
+    document = bundle(triggers=[], ceg=reading)
+    assert document["items"] == []
+    (row,) = document["unavailable_sources"]
+    assert row["kind"] == "ceg_strategic_frontier" and row["reason"].startswith(reason)
+
+
+def test_an_episode_may_cite_ceg_and_state_together(
+    ws: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    declare_all(monkeypatch)
+    evidence = bundle(state=state_snapshot(), ceg=ceg_reading())
+    cited = next(item["ref"] for item in evidence["items"] if item["ref"].startswith("ceg:"))
+    observed = [
+        {"ref": "o1", "statement": "T1 unblocks one node.", "source_refs": [cited, STATE_LOCATOR]}
+    ]
+    result = assemble(ws, evidence=evidence, reasoning=reasoning(observations=observed))
+    assert result["status"] == "ASSEMBLED", result
+    # A citation that no supplied source carries is still refused.
+    result = assemble(ws, reasoning=reasoning(observations=observed))
+    assert result["reasons"] == [f"OBSERVATION_SOURCE_UNKNOWN: o1 cites {cited}"]
+
+
+def test_an_episode_refuses_what_ceg_computed_over_another_revision(
+    ws: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    declare_all(monkeypatch)
+    evidence = bundle(ceg=ceg_reading("plan:l9@another"))
+    result = assemble(ws, evidence=evidence)
+    assert result["status"] == "REFUSED"
+    assert result["reasons"] == ["CEG_FRONTIER_NOT_THIS_REVISION: plan:l9@another"]
+
+
+def test_cli_evidence_reads_a_ceg_file(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    path = tmp_path / "frontier.json"
+    path.write_text(json.dumps(ceg_reading()), "utf-8")
+    assert strategic_reconcile.main(["evidence", "--no-intel", "--ceg", str(path)]) == 0
+    assert len(json.loads(capsys.readouterr().out)["items"]) == 1
+    path.write_text("{", "utf-8")
+    assert strategic_reconcile.main(["evidence", "--no-intel", "--ceg", str(path)]) == 0
+    (row,) = json.loads(capsys.readouterr().out)["unavailable_sources"]
+    assert row["reason"].startswith("NOT_A_CEG_FRONTIER")
+
+
+def test_a_state_record_names_the_plan_node_its_campaign_recorded() -> None:
+    snapshot = state_snapshot()
+    served = {"plan_revision_ref": "plan:l9@r1", "node_ref": "T1", "graph_digest": "sha256:0"}
+    snapshot["scopes"][0]["summary"]["plan_refs"] = [served]
+    items = by_ref(bundle(triggers=[], state=snapshot))
+    item = items[snapshot["scopes"][0]["state_ref"]]
+    assert "plan:l9@r1#T1" in item["context_refs"]
+    assert item["rung"] == "UNKNOWN", "an association is not progress"
+    assert "T1" not in item["subject_refs"]
 
 
 def test_two_records_with_one_ref_and_different_content_are_not_both_used() -> None:

@@ -1,6 +1,6 @@
 ---
 name: planner
-version: "1.2.0"
+version: "1.3.0"
 description: "Planner mode — opt-in binding of the strategic-planning projections and Plan Keeper context"
 ---
 
@@ -97,21 +97,37 @@ print JSON, and change nothing unless stated.
 | `planner_mode.py appraise --answers FILE` | the qualitative Strategic Value screen at campaign allocation (eight questions, no number) |
 | `strategic_plan.py check --file REVISION.json` | is this a structurally valid Plan revision (a candidate presented as the Plan is refused) |
 | `strategic_plan.py candidate --file CANDIDATE.json [--proposed-graph REVISION.json]` | is this revision candidate well formed and bound to its predecessor |
-| `strategic_plan.py retrieve-verify --bundle BUNDLE.json [--plan-ref REF]` | the current Plan revision from one Memory read bundle (the records `memory_list` returned for the contract's retrieval key). Exit 0 is `VERIFIED` only. `PROVEN_ABSENT` (4), `ADMISSION_UNVERIFIED` (5), `HEAD_UNCERTAIN` (6), `ADMISSION_REVOKED` (7), a failed or denied read (3) and `REJECTED` or `PLAN_HEAD_AMBIGUOUS` (1) are each their own answer. A withdrawn head falls back to the verified revision beneath it and says so (`withdrawn`, `HEAD_ADMISSION_WITHDRAWN`); `ADMISSION_REVOKED` means nothing verified stands. Today nothing reads `VERIFIED`: the bound projection does not yet declare the digest rules |
-| `strategic_plan.py admit --file CANDIDATE.json --proposed-graph REVISION.json [--predecessor-bundle BUNDLE.json]` | may this candidate be admitted. It needs planner mode ACTIVE in this session and the operator's own typed line `admit strategic plan <plan_ref> candidate <sha256:…> graph <sha256:…>` as the whole prompt. With that it prints the Memory arguments and never writes. Today it refuses every input: the digest rules, the first-revision rule and what a Strategic Authority ref resolves to are not declared by Foundation yet |
+| `strategic_plan.py retrieve-verify --bundle BUNDLE.json [--plan-ref REF]` | the current Plan revision from one Memory read bundle (the records `memory_list` returned for the contract's retrieval key). Exit 0 is `VERIFIED` only. `PROVEN_ABSENT` (4), `ADMISSION_UNVERIFIED` (5), `HEAD_UNCERTAIN` (6), `ADMISSION_REVOKED` (7), a failed or denied read (3) and `REJECTED` or `PLAN_HEAD_AMBIGUOUS` (1) are each their own answer. A withdrawn head falls back to the verified revision beneath it and says so (`withdrawn`, `HEAD_ADMISSION_WITHDRAWN`); `ADMISSION_REVOKED` means nothing verified stands. |
+| `strategic_plan.py admit --file CANDIDATE.json --proposed-graph REVISION.json [--predecessor-bundle BUNDLE.json]` | may this candidate be admitted. It needs planner mode ACTIVE in this session and the operator's own typed line `admit strategic plan <plan_ref> candidate <sha256:…> graph <sha256:…>` as the whole prompt. With that it prints the Memory arguments and never writes. |
 | `python -m ops.memory.plan_write {parts,manifest --draft,episode,candidate,outcome,revocation,reassemble,normalise}` (under `$HOME/.cursor-governance`) | the Memory arguments for one Plan record, or the graph a manifest and its parts stand for. It builds arguments and calls nothing. An admitted manifest comes only from `admit`. A revocation record is evidence a reader checks against the operator's typed `revoke strategic plan admission <sha256:…>`; without that typed line it withdraws nothing |
-| `strategic_views.py render --bundle BUNDLE.json [--view NAME] [--evidence FILE] [--state FILE] [--previous FILE]` | the seven views of the verified Plan revision. Evidence, State and previous-view files are shown as claims and change no readiness or order. Today it refuses: no revision reads `VERIFIED` |
+| `strategic_views.py render --bundle BUNDLE.json [--view NAME] [--evidence FILE] [--state FILE] [--previous FILE]` | the seven views of the verified Plan revision. Evidence, State and previous-view files are shown as claims and change no readiness or order. |
 | `strategic_views.py episodes --bundle BUNDLE.json` | past planning episodes and outcome evidence in a Memory read, as that document states them; advisory reading for the Meta-Planner |
-| `strategic_handoff.py handoff --bundle BUNDLE.json --node REF --acceptance-criteria FILE --authority-ceiling TEXT` | the bounded, read-only handoff for one node of the verified Plan revision. The ceiling is the issuer's statement and grants nothing. Today it refuses: no revision reads `VERIFIED` |
+| `strategic_handoff.py handoff --bundle BUNDLE.json --node REF --acceptance-criteria FILE --authority-ceiling TEXT [--campaign ID]` | the bounded, read-only handoff for one node of the verified Plan revision. The ceiling is the issuer's statement and grants nothing. `--campaign` adds one decision line that ties that campaign to the node; the commissioned session records it with `session_state.py note --decision` |
+| `planner_ceg.py project --bundle BUNDLE.json [--dry-run]` | sends the verified head to CEG's `l9-ops` domain through Gate. It writes to CEG, never to Memory. A replay creates nothing. `PARTIAL` names each repository the graph does not hold |
+| `planner_ceg.py frontier --bundle BUNDLE.json` | what CEG computes over that projection per Plan node: how much it unblocks, how many repositories it rests on provide observed capabilities, and which nodes share one. `projection` says whether the graph still matches the Plan; only `CURRENT` may inform an episode |
 | `strategic_reconcile.py trigger --repo OWNER/NAME --evidence FILE` | one merged pull request as a reconciliation trigger source |
-| `strategic_reconcile.py evidence [--trigger FILE] [--state SNAPSHOT.json] [--cc-snapshot FILE] [--no-intel] [--live]` | the evidence at hand as one bundle: merged pull requests, State locators, briefs and Command Center records, with every source it could not read named. Files are claims and every rung is `UNKNOWN`; only `--live` fetches from GitHub and the Command Center, and only what they answer proves a rung. Written to a file and read back, the bundle is claims again |
-| `strategic_reconcile.py episode [--trigger FILE] [--bundle BUNDLE.json] [--live]` | a planning episode over the verified Plan revision; today it refuses every input and names each missing one |
-| `strategic_reconcile.py closure --bundle BUNDLE.json --satisfied-at RUNG --live --trigger FILE` | which Plan nodes a proven change affects. Only evidence fetched live from its publisher counts; an evidence file is shown as a claim and moves nothing. Today it refuses: no revision reads `VERIFIED` |
-| `strategic_reconcile.py classify --file FILE [--bundle BUNDLE.json]` | ADVANCE, PARK or ESCALATE; a PARK records its hypothesis and wake condition. `basis.plan_resolution` on every label says how each named goal and commitment resolves in the verified revision, and a named goal that does not resolve is refused. Without `--bundle` it is `NOT_CHECKED`. With `--bundle` it refuses today: no revision reads `VERIFIED` |
-| `planner_state.py snapshot [--campaign REF] [--session ID] [--repo OWNER/NAME] [--since FILE]` | what execution state records, read-only from State. `STATE_UNAVAILABLE` is not an empty answer. Needs the State switch `L9_CTO_STATE_BACKEND` on, as CTO mode does |
+| `strategic_reconcile.py evidence [--trigger FILE] [--state SNAPSHOT.json] [--ceg FRONTIER.json] [--cc-snapshot FILE] [--no-intel] [--live]` | the evidence at hand as one bundle: merged pull requests, State locators, CEG frontier counts, briefs and Command Center records, with every source it could not read named. Files are claims and every rung is `UNKNOWN`; only `--live` fetches from GitHub and the Command Center, and only what they answer proves a rung. Written to a file and read back, the bundle is claims again |
+| `strategic_reconcile.py episode [--trigger FILE] [--bundle BUNDLE.json] [--live]` | a planning episode over the verified Plan revision, or a refusal that names each missing input |
+| `strategic_reconcile.py closure --bundle BUNDLE.json --satisfied-at RUNG --live --trigger FILE` | which Plan nodes a proven change affects. Only evidence fetched live from its publisher counts; an evidence file is shown as a claim and moves nothing |
+| `strategic_reconcile.py classify --file FILE [--bundle BUNDLE.json]` | ADVANCE, PARK or ESCALATE; a PARK records its hypothesis and wake condition. `basis.plan_resolution` on every label says how each named goal and commitment resolves in the verified revision, and a named goal that does not resolve is refused. Without `--bundle` it is `NOT_CHECKED` |
+| `planner_state.py snapshot [--campaign REF] [--session ID] [--repo OWNER/NAME] [--since FILE]` | what execution state records, read-only from State. `plan_refs` on a session or work record names the Plan node that work serves, as its session recorded it. `STATE_UNAVAILABLE` is not an empty answer. Needs the State switch `L9_CTO_STATE_BACKEND` on, as CTO mode does |
 
-A refusal is the answer. Report it with its reason; do not work around it, and do not look for
-an input that makes a command pass when the table says it refuses every input today.
+Every command that takes `--bundle` refuses until an admitted Plan revision reads `VERIFIED`; with
+no Plan it answers `PROVEN_ABSENT`. `admit` refuses every input until Foundation v3.64.0
+(`Quantum-L9/.github#469`) is admitted and bound here. A refusal is the answer. Report it with its reason; do not
+work around it.
+
+## One planning pass
+
+1. Retrieve the Plan and run `retrieve-verify`.
+2. Once per admitted revision, `planner_ceg.py project`. Then read `planner_ceg.py frontier`.
+3. Read what campaigns did with `planner_state.py snapshot`.
+4. Join them with `strategic_reconcile.py evidence --state … --ceg … --trigger … --live`, and
+   derive the `closure`.
+5. Assemble one `episode` that cites the evidence it used. It retains the Plan, or proposes at
+   most one candidate. After an admission, go back to step 2.
+
+If CEG or State does not answer, say which one and continue from what did.
 
 The mode changes what the session reads, never what it may do. A Plan change is a
 `strategic_plan_revision_candidate`; it is admitted only by the Plan Keeper under explicitly

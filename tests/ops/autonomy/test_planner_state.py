@@ -270,6 +270,46 @@ def test_summaries_hold_what_the_planner_reasons_over(state: Any) -> None:
     }
 
 
+PLAN_DIGEST = "sha256:" + "a" * 64
+
+
+def test_a_campaigns_work_record_names_the_plan_node_it_serves(state: Any) -> None:
+    line = planner_state.plan_ref_line("plan:l9@r1", "target/usable", PLAN_DIGEST, "handoff, m1")
+    scope = backend.campaign_scope("c1")
+    work = {**_session("s1"), "decisions": ["kept (source: x)", line, line]}
+    store = backend.CtoStateStore(state)
+    assert store.put(scope, "work.L1", "session", work, label="work.note").committed
+    found = _by_object(_snap(state, campaigns=["c1"]))[(scope, "work.L1")]
+    assert found["kind"] == "work"
+    assert found["summary"]["plan_refs"] == [
+        {
+            "plan_revision_ref": "plan:l9@r1",
+            "node_ref": "target/usable",
+            "graph_digest": PLAN_DIGEST,
+        }
+    ]
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        f"strategic-plan-node plan:l9@r1#t graph {PLAN_DIGEST}",  # names no source
+        f"we chose strategic-plan-node plan:l9@r1#t graph {PLAN_DIGEST} (source: x)",
+        "strategic-plan-node plan:l9@r1#t graph sha256:short (source: x)",
+        f"strategic-plan-node plan:l9@r1 graph {PLAN_DIGEST} (source: x)",
+        7,
+    ],
+)
+def test_only_the_exact_line_is_an_association(line: Any) -> None:
+    assert planner_state.plan_refs([line]) == []
+
+
+@pytest.mark.parametrize("parts", [("a b", "t"), ("r#1", "t"), ("r", ""), ("r", "t" * 500)])
+def test_a_link_that_could_not_be_read_back_is_never_written(parts: tuple[str, str]) -> None:
+    with pytest.raises(ValueError):
+        planner_state.plan_ref_line(*parts, PLAN_DIGEST, "x")
+
+
 def test_every_scope_is_cited_by_its_exact_locator(state: Any) -> None:
     for entry in _snap(state, campaigns=["c1"])["scopes"]:
         revision = planner_state.state_ref.parse(entry["state_ref"])

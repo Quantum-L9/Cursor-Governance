@@ -154,7 +154,10 @@
           "product_kinds",
           "node_archetypes",
           "dependency_archetypes",
-          "technology_profile_semantics"
+          "technology_profile_semantics",
+          "technology_capabilities",
+          "binding_catalog",
+          "architecture_patterns"
         ]
       },
       "provider_binding_resolution": {
@@ -202,10 +205,10 @@
       "upstream_revision_change": "evaluate_dependency_impact"
     }
   },
-  "projection_digest": "sha256:ea7dc79d1e20f39bbe8f4804c643e5c45b39e3e9dd543a8c803d9063b8c385b0",
+  "projection_digest": "sha256:376a66fb49a3cc0d8dc1e2716222755711f8413c9cc0c9255d59667d44dc275e",
   "projection_profile_digest": "sha256:2719d0b29894950759445ae361831d3de6ec8662a5e91842d51c76cf241d224a",
   "projection_profile_ref": "l9.projection/evidence-provenance@1",
   "schema": "l9.projection-artifact/v1",
-  "source_digest": "sha256:b6204c0128ba0493c6e70dfd6976fd409efdc6e8a68b70fac8ea9226833fcf9c",
+  "source_digest": "sha256:475837f21267a6bb2aaa25a5668480e7f86da8375593e808fb654fbb4fa1cace",
   "source_ref": "l9.source/semantic-dependency-model@1"
 }
