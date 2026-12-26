@@ -43,18 +43,22 @@ modes the contract lists (`session_start.manual_bindings`).
 Usage:
   host_binding.py [--host cursor|claude-code|manus] [--activate ACTIVATION ...] [--workspace DIR]
                   [--authority-root DIR] [--domains-only] [--format json|markdown|line]
+                  [--result-file PATH]
 
 json exits 0 BOUND, 3 DEGRADED or NOT_BOUND, 1 REJECTED; markdown and line are SessionStart
-renderings and always exit 0.
+renderings and always exit 0. ``--result-file`` additionally records the run (RUNNING while it
+verifies, then the verdict) for a caller that does not wait for it; it changes no verdict.
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import os
 import subprocess
 import sys
 from collections.abc import Callable
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -450,6 +454,50 @@ def failed_report(host: str, exc: BaseException) -> dict[str, Any]:
     }
 
 
+RESULT_SCHEMA = "l9.host-binding-result/v1"
+
+
+def _governance_revision() -> str | None:
+    try:
+        done = subprocess.run(
+            ["git", "-C", str(REPO), "rev-parse", "HEAD"],
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return done.stdout.strip() or None if done.returncode == 0 else None
+
+
+def write_result(path: Path, host: str, workspace: Path, report: dict[str, Any] | None) -> None:
+    """Record this run at ``path``: RUNNING (no report yet) or the report's own verdict.
+
+    A record of the run, never a cached verdict: nothing reads it to skip verification. Fail
+    open: an unwritable path never changes what the binding prints.
+    """
+    default = (report or {}).get("default") or {}
+    record = {
+        "schema": RESULT_SCHEMA,
+        "host": host,
+        "workspace": str(workspace),
+        "status": report["status"] if report else "RUNNING",
+        "reason": (report.get("reason") or default.get("reason")) if report else None,
+        "pid": os.getpid(),
+        "recorded_at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "governance_revision": _governance_revision(),
+        "authority_main": default.get("authority_main"),
+    }
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        scratch = path.with_name(f"{path.name}.{os.getpid()}.tmp")
+        scratch.write_text(json.dumps(record, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        scratch.replace(path)
+    except OSError as exc:
+        print(f"host binding: result file not written ({exc})", file=sys.stderr)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--host", default="cursor", choices=("cursor", "claude-code", "manus"))
@@ -468,7 +516,10 @@ def main(argv: list[str] | None = None) -> int:
         help="verify the domains without the base (diagnostics; SessionStart binds the base)",
     )
     parser.add_argument("--format", choices=("json", "markdown", "line"), default="json")
+    parser.add_argument("--result-file", type=Path, help="also record this run's state here")
     args = parser.parse_args(argv)
+    if args.result_file:
+        write_result(args.result_file, args.host, args.workspace.resolve(), None)
     rendering = args.format in ("markdown", "line")
     try:
         report = evaluate(
@@ -480,6 +531,8 @@ def main(argv: list[str] | None = None) -> int:
         )
     except Exception as exc:  # noqa: BLE001 - fail open: report it, never break SessionStart
         report = failed_report(args.host, exc)
+    if args.result_file:
+        write_result(args.result_file, args.host, args.workspace.resolve(), report)
     if rendering:
         print(markdown(report) if args.format == "markdown" else line(report))
         return 0

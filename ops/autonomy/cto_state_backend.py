@@ -140,6 +140,20 @@ def _no_answer(exc: BaseException) -> bool:
     return isinstance(exc, GateConnectionError)
 
 
+#: Gate answers that mean "the node behind me did not answer", not "no": a read is asked again.
+_TRANSIENT_GATE_STATUSES = frozenset({502, 503, 504})
+READ_RETRY_PAUSE_SECONDS = 0.5
+
+
+def _transient_gate_answer(exc: BaseException) -> bool:
+    """Whether Gate itself reported a passing upstream failure (never a refusal or a timeout)."""
+    try:
+        from constellation_node_sdk.gate.errors import GateHTTPError  # noqa: PLC0415
+    except ImportError:
+        return False
+    return isinstance(exc, GateHTTPError) and exc.status_code in _TRANSIENT_GATE_STATUSES
+
+
 def switch_on(env: Mapping[str, str] | None = None) -> bool:
     source = os.environ if env is None else env
     return str(source.get(SWITCH_ENV, "")).strip().lower() in _ON
@@ -365,13 +379,23 @@ class CtoStateStore:
     def __init__(self, port: StatePort) -> None:
         self.port = port
 
-    def _observe(self, action: str, request: dict[str, Any]) -> dict[str, Any]:
-        """One read. A transport failure is :class:`StateUnavailable`; a read is safe to repeat."""
+    def _observe(
+        self, action: str, request: dict[str, Any], *, again: bool = True
+    ) -> dict[str, Any]:
+        """One read, asked once more after a passing 502/503/504 from Gate.
+
+        A transport failure is :class:`StateUnavailable`. Only that answer is repeated: a
+        timeout already spent the caller's budget, and a refusal or credential error would only
+        be refused again.
+        """
         try:
             return self.port.call(action, request)
         except StateUnavailable:
             raise
         except Exception as exc:  # noqa: BLE001 - any transport failure means State was not read
+            if again and _transient_gate_answer(exc):
+                time.sleep(READ_RETRY_PAUSE_SECONDS)
+                return self._observe(action, request, again=False)
             raise StateUnavailable(
                 f"{action} {request.get('scope_ref')}: {exc}", unreachable=_no_answer(exc)
             ) from exc

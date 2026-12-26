@@ -15,6 +15,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 REPO = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO / "ops" / "scripts"))
 
@@ -105,6 +107,27 @@ def test_untracked_wrong_target_link_is_still_repaired(tmp_path: Path) -> None:
         assert link.resolve() == (gov / "skills" / name).resolve()
     state = json.loads((ws / ".claude" / "skills" / rs.STATE_NAME).read_text(encoding="utf-8"))
     assert state["skills"] == ["l9-alpha", "l9-beta"]
+
+
+@pytest.mark.parametrize("track", [True, False])
+def test_check_calls_a_repository_owned_skill_owned_not_obsolete(
+    tmp_path: Path, track: bool
+) -> None:
+    """`--check` must agree with what apply does, or it reports drift nothing can clear."""
+    gov, registry = _fake_ssot(tmp_path)
+    ws = _consumer(tmp_path, track=True)
+    own = ws / ".claude" / "skills" / "l9-own-skill"
+    own.mkdir()
+    (own / "SKILL.md").write_text("# the repository's own skill\n", encoding="utf-8")
+    if track:
+        _git("add", ".claude/skills/l9-own-skill", cwd=ws)
+        _git("commit", "-qm", "own skill", cwd=ws)
+
+    result = rs.reconcile_scope(gov, registry, "project", ws, "symlink", True)
+
+    assert ("tracked-owned:l9-own-skill" in result.conflicts) is track, result.as_dict()
+    assert ("obsolete:l9-own-skill" in result.drift) is not track, result.as_dict()
+    assert own.is_dir()
 
 
 def test_a_tracked_real_directory_copy_is_never_deleted(tmp_path: Path) -> None:

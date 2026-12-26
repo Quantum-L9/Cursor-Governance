@@ -20,11 +20,17 @@ if [ "${1:-}" = "--version" ]; then
   echo "uv 9.9.9-fixture"
   exit 0
 fi
+# The flag probe is not a sync; counting it failed this suite outside CI.
+if [ "${1:-} ${2:-}" = "sync --help" ]; then
+  echo "--managed-python"
+  exit 0
+fi
 if [ "${1:-}" = "sync" ]; then
   count_file=${UV_TEST_COUNT:?}
   root=${UV_TEST_ROOT:?}
   n=$(cat "$count_file")
   n=$((n + 1))
+  printf '%s\n' "$*" >> "$root/sync-args"
   printf '%s\n' "$n" > "$count_file"
   mkdir -p "$root/.venv/bin"
   # Absolute, not `python3`: the venv interpreter must not follow the caller's
@@ -75,4 +81,10 @@ PATH="$SHADOW:$PATH" bash "$ENSURE" "$ROOT" check >/dev/null
 bash "$ENSURE" "$ROOT" >/dev/null
 [ "$(cat "$COUNT")" = "3" ] || { echo "FAIL: leaving the PATH shadow forced a re-sync" >&2; exit 1; }
 
-echo "RESULT: PASS (fingerprint cache, input change, invalid venv, PATH python3 shadow)"
+# An exact sync uninstalls the l9-state client, which no lock can name (#1303).
+if grep -v -- '--inexact' "$ROOT/sync-args"; then
+  echo "FAIL: an exact uv sync strips packages installed outside the lock" >&2
+  exit 1
+fi
+
+echo "RESULT: PASS (fingerprint cache, input change, invalid venv, PATH python3 shadow, inexact)"

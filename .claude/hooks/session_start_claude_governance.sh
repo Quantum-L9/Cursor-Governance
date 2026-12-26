@@ -548,13 +548,16 @@ if GOV=$(resolve_governance_dir); then
 
   # --- Autonomy Surface Profile doctrine (standing A4) ---------------------
   PROFILE_LOADER="$GOV/ops/autonomy/profile_loader.py"
-  if [ -x "$GOV/.venv/bin/python3" ]; then
-    PY="$GOV/.venv/bin/python3"
-  elif [ -x "$GOV/.venv/bin/python" ]; then
-    PY="$GOV/.venv/bin/python"
-  else
-    PY="python3"
-  fi
+  _l9_select_python() {
+    if [ -x "$GOV/.venv/bin/python3" ]; then
+      PY="$GOV/.venv/bin/python3"
+    elif [ -x "$GOV/.venv/bin/python" ]; then
+      PY="$GOV/.venv/bin/python"
+    else
+      PY="python3"
+    fi
+  }
+  _l9_select_python
   # --- Claude projection engine (repair stale managed state; fail-open) ----
   # SessionStart runs the SAME engine as install.sh (setup), so a cached
   # environment whose bootstrap never ran — or ran against an older governance
@@ -693,6 +696,9 @@ if GOV=$(resolve_governance_dir); then
         say "bootstrap receipt: installer FAILED rc=${_gen_rc} — ${_gen_how:-no log bytes}"
       fi
     fi
+    # A first start has no .venv until the installer builds it. Kept on the system python, the
+    # projection binding could not load the admission resolver and never verified.
+    _l9_select_python
     _gen_proj="$(grep -m1 '^projection=' "$_gen_log" 2>/dev/null || true)"
     [ -n "$_gen_proj" ] && say "claude projection: ${_gen_proj#projection=} (via bootstrap installer; log $_gen_log)"
   elif [ "${L9_SKIP_SESSION_PROJECTION:-}" != "1" ] \
@@ -1054,7 +1060,35 @@ emit_authority_checkout() {
 # session_start.manual_bindings are the manual bindings. BOUND only when the consumer adapter reports CURRENT in admitted mode;
 # the session then reads a source class through that adapter. DEGRADED keeps what verified.
 # Fail-open: a failed, degraded, deferred or timed-out binding never stops the session and is
-# reported as exactly that, never as bound. Never fetches or writes.
+# reported as exactly that, never as bound. Never fetches.
+#
+# The verification is NOT killed at the hook deadline. Its evidence cache is written only when
+# the whole run finishes, and a cold run takes about 2 minutes (every admitted authority release
+# is re-derived), so killing it at ~54 s meant no later session ever found a warm cache. It runs
+# like the bootstrap installer above: in its own session, no fd on this hook's pipes, one at a
+# time. start_* launches it; emit_* collects it LAST, so it cannot starve the lines before it.
+_L9_BINDING_PID=""
+_L9_BINDING_LOG="$HOME/.l9/claude/host-binding.log"
+_L9_BINDING_RESULT="$HOME/.l9/claude/host-binding.json"
+
+start_operating_plane_projection() {
+  local py="$1"
+  local control="$GOV/ops/autonomy/host_binding.py"
+  [ -f "$control" ] && [ -n "$py" ] && command -v "$py" >/dev/null 2>&1 || return 0
+  [ "${L9_HOST_BINDING_DETACH:-1}" != "0" ] || return 0
+  setsid --wait true >/dev/null 2>&1 || return 0
+  flock --version 2>&1 | grep -q 'util-linux' || return 0
+  mkdir -p "$HOME/.l9/claude" 2>/dev/null || return 0
+  # The redirect is inside, so a run refused by the lock (75) leaves the running one's log alone.
+  # shellcheck disable=SC2016  # expanded by the inner shell, on purpose
+  setsid --wait flock -n -E 75 "$HOME/.l9/claude/host-binding.lock" \
+    bash -c 'log="$1"; shift; exec "$@" >"$log" 2>"$log.err" </dev/null' _ "$_L9_BINDING_LOG" \
+      "$py" "$control" --host claude-code --workspace "$WORKSPACE" --format line \
+      --result-file "$_L9_BINDING_RESULT" \
+    </dev/null >/dev/null 2>&1 &
+  _L9_BINDING_PID=$!
+}
+
 emit_operating_plane_projection() {
   local py="$1"
   local control="$GOV/ops/autonomy/host_binding.py"
@@ -1066,13 +1100,33 @@ emit_operating_plane_projection() {
     return 0
   }
 
-  local out rc
-  out="$(_l9_bounded 2 "$py" "$control" --host claude-code --workspace "$WORKSPACE" --format line 2>/dev/null)"
-  rc=$?
+  local out="" rc=0 cap left
+  if [ -n "$_L9_BINDING_PID" ]; then
+    cap="${L9_HOST_BINDING_WAIT:-15}"
+    left="$(_l9_budget_left)"
+    [ "$cap" -gt "$left" ] && cap="$left"
+    local wait_end=$(( $(date +%s) + cap ))
+    while kill -0 "$_L9_BINDING_PID" 2>/dev/null && [ "$(date +%s)" -lt "$wait_end" ]; do
+      sleep 0.2
+    done
+    if kill -0 "$_L9_BINDING_PID" 2>/dev/null; then
+      say "$unbound yet — still verifying in the background (NOT killed; result: $_L9_BINDING_RESULT, log: $_L9_BINDING_LOG). Until it reports BOUND, $nothing"
+      return 0
+    fi
+    wait "$_L9_BINDING_PID" || rc=$?
+    if [ "$rc" = 75 ]; then
+      say "$unbound yet — a verification from an earlier start is still running (result: $_L9_BINDING_RESULT). Until it reports BOUND, $nothing"
+      return 0
+    fi
+    out="$(cat "$_L9_BINDING_LOG" 2>/dev/null)"
+  else
+    out="$(_l9_bounded 2 "$py" "$control" --host claude-code --workspace "$WORKSPACE" --format line --result-file "$_L9_BINDING_RESULT" 2>/dev/null)"
+    rc=$?
+  fi
   case "$rc" in
     125) say "$unbound — DEFERRED: hook budget exhausted, so $nothing" ;;
     124) say "$unbound — TIMED OUT, so $nothing" ;;
-    *)
+    0)
       if [ -n "$out" ]; then
         while IFS= read -r line || [ -n "$line" ]; do
           say "$line"
@@ -1081,6 +1135,7 @@ emit_operating_plane_projection() {
         say "$unbound — host binding printed nothing, so $nothing"
       fi
       ;;
+    *) say "$unbound — host binding exited $rc, so $nothing" ;;
   esac
 }
 
@@ -1180,11 +1235,12 @@ emit_readiness_receipt() {
 
 emit_bootstrap_status "$PY"
 emit_account_drift "$PY"
-emit_readiness_receipt "$PY"
+# Started before the readiness receipt, which reports it, and collected last.
 emit_authority_checkout
+start_operating_plane_projection "$PY"
+emit_readiness_receipt "$PY"
 emit_coding_projection "$PY"
 emit_cto_ledger_recovery "$PY"
-emit_operating_plane_projection "$PY"
 emit_capability_readiness "$PY"
 
 # Context7 is rendered unconditionally (mcp.template.json) — never gated out,
@@ -1239,6 +1295,9 @@ if ! "$PY" -c 'import socket;s=socket.socket();s.settimeout(0.3);s.connect(("127
 else
   say "itest: neo4j 127.0.0.1:7687 reachable — service-backed integration tests may run"
 fi
+
+# Last on purpose: it waits, and nothing after it may be starved by that wait.
+emit_operating_plane_projection "$PY"
 
 CONTEXT=$(printf '%s\n' "${LINES[@]}")
 emit "$CONTEXT"
