@@ -61,11 +61,15 @@ record_kinds:
       one agent session, any session and not only a CTO: actor and surface, repositories,
       objective, owned PRs, holds and blockers, and every push it provably made (make pr or a
       git push to its branch; bounded, newest last), so a successor takes the session over
-      by reading State instead of its transcript. Kept by the Claude Code hooks only
+      by reading State instead of its transcript. Kept by the Claude Code hooks
       (ops/autonomy/session_state.py via hooks/session_state_hook.py): SessionStart creates or
       adopts it, UserPromptSubmit creates it when a cold SessionStart could not, Stop and
       SessionEnd refresh it, PostToolUse on Bash appends a push after the
-      fact. Nothing on the publication path (make pr, open_pr_after_gate.sh, run_pr_gate.sh,
+      fact. What no hook can know (operator decisions and admissions, unfinished work, the next
+      step) an agent records with `session_state.py note` in decisions, unfinished_work and
+      next_action, the only fields that command changes, and reads with `session_state.py show`;
+      it never creates the record. A decision line quotes the operator and names its source; it
+      authorizes nothing and no gate reads it. Nothing on the publication path (make pr, open_pr_after_gate.sh, run_pr_gate.sh,
       ops/make/*.mk) reads or writes it, so publication never depends on State. Never copied
       into memory; memory complements State, it is not its backup.
     object_id: session
