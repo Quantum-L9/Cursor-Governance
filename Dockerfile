@@ -24,8 +24,7 @@ ARG UV_VERSION=0.13.8
 ARG UV_WHEEL_SHA256=e18a57b8b352eb7c8feb317b9f6f533c8f0ad9673fd6cf34bbe3cf1a9f6a8984
 ARG GH_VERSION=2.106.1
 ARG GH_SHA256=1bbab1a7006c882dcfb729ea48dd592958b0a681b38da26692018f941955266d
-# Core's container-release passes the source commit here: the OCI label, and the
-# revision the governance MCP reports, since the image carries no Git data.
+# Core's container-release passes the source commit here (OCI label only).
 ARG SOURCE_REVISION=unknown
 
 LABEL org.opencontainers.image.title="cursor-governance" \
@@ -100,6 +99,7 @@ RUN git config --system --add safe.directory "${L9_AUTHORITY_ROOT}" \
     && install -d -o l9 -g l9 -m 0750 /var/lib/l9/command-center \
     && install -d -o l9 -g l9 -m 0700 /var/lib/l9/scratch
 
+# The same commit, for the governance MCP to report: the image carries no Git data.
 ENV L9_SOURCE_REVISION="${SOURCE_REVISION}"
 
 USER 10001:10001
