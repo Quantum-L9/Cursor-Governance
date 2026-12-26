@@ -308,8 +308,8 @@ ASSEMBLY_SCHEMA_ID = "l9.strategic-planning-episode-assembly/v1"
 #: The Foundation rule ids below were admitted in Quantum-L9/.github v3.64.0. A committed bundle
 #: that predates it lacks them. Each is looked up in the projected schema at run time and acts
 #: only when it is there; until then the named refusal stands. The digest rules (F-2) and
-#: the absent revision (F-1) are named once, in strategic_plan.py. The two below concern episodes only and
-#: strategic_plan.py does not name them.
+#: the absent revision (F-1) are named once, in strategic_plan.py. The two below concern
+#: episodes only and strategic_plan.py does not name them.
 
 #: F-1 (initialization): an entry of strategic_planning_episode_schema ``semantic_rules``. With
 #: it, an episode over a lineage with no admitted revision binds the absent revision, whose
