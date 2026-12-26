@@ -99,7 +99,7 @@ record, or a verifier with its own credential (a CI job reading the session API)
 first left it alone and prepared a bounded candidate; the operator then said to apply it
 (2026-12-26), and it is applied in this branch. The candidate is kept as the record:
 [`integration/cto-mode-auditor-delivery.patch`](integration/cto-mode-auditor-delivery.patch)
-(sha256 `23cbcbab5e8aae1462ee06879e408f936bfe92f9c0a2b02cc5b9a842f442bbe8`):
+(sha256 `bbb6a75fc08a9b50e4b87b6e0b38d6485e5b626776e5e78fd1c5a7763444f496`):
 
 - `publisher_owns_its_pr`, `auditor_patch_route`, the shared child prompt and the auditor
   prompt stop telling an auditor to push onto the lane's branch, and name the builder-applied
@@ -177,3 +177,14 @@ the same files; they are `merge=l9-generated`, and the repair is to regenerate.
    does not, and the skill stays explicit-only.
 6. Whether any repository should require a verified bundle for a PASS. None does today
    (`merge-policy.json`: default `off`, Cursor-Governance `report`), and this lane changed none.
+
+## Publication attempt, 2026-12-26
+
+`PR_REMEDIATE=0 make pr` stopped at the test wave on two failures.
+
+| Test | Class | Disposition |
+|---|---|---|
+| `test_aud_mode_invariant.py::test_the_route_is_an_operating_protocol_invariant` | product defect of this branch: the reworded invariant dropped "git format-patch" | repaired in the invariant; the test is unchanged; the candidate file above is regenerated to match |
+| `test_strategic_planner_binding_bundle.py::test_the_shared_verifier_verifies_the_bundle_and_never_admits_or_activates_it` | environment / other lane: `STALE SOURCE_DIGEST_NOT_CURRENT`; the committed `strategic_planner` bundle is locked at `.github` `218057b0` and the authority is at `1a98aa83` | fails identically on unmodified `main` @ `b2ac0be`; this branch touches no bundle; open #2377 (Planner lane) carries the bundle regenerated at `1a98aa83`, is green and merges cleanly with this branch. Not repaired here, so two lanes do not regenerate the same bundle |
+
+Publication is blocked until #2377 is on `main`.

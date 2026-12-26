@@ -1,5 +1,5 @@
 diff --git a/governance/cto-mode/MODE.yaml b/governance/cto-mode/MODE.yaml
-index e75c3fc..c28b908 100644
+index e75c3fc79..c22b71600 100644
 --- a/governance/cto-mode/MODE.yaml
 +++ b/governance/cto-mode/MODE.yaml
 @@ -282,8 +282,9 @@ operating_protocol:
@@ -22,8 +22,8 @@ index e75c3fc..c28b908 100644
 -      as a git format-patch and the builder applies it with git am. The binding gate
 +      AUD-PATCH-ROUTE. The auditor never pushes to a lane's branch: the publication gate
 +      (first_publication_gate.contribution_admission) refuses an auditor's push onto the
-+      producer's branch whatever it changes. The auditor delivers its commit to the lane's
-+      builder, with or without a pull request open, through ops/autonomy/audit_patch.py
++      producer's branch whatever it changes. The auditor delivers its commit as a git format-patch
++      to the lane's builder, with or without a pull request open, through ops/autonomy/audit_patch.py
 +      (export by the auditor, receive by the builder; AUD-XFER,
 +      docs/campaigns/cg-drain-12-16/AUDITOR_PATCH_TRANSFER.md), and the builder applies the
 +      original bytes with git am. The binding gate
@@ -49,7 +49,7 @@ index e75c3fc..c28b908 100644
      AUDIT HELPERS (operator decision 2026-12-08, verbatim: "audit helpers yes"): this supersedes "never launch a subagent or another session to review for you", and supersedes "one at a time in the order relayed", in AUDIT above, for every auditor (Cursor-Governance, Memory, CTO-PEC and Foundation alike). You may use READ-ONLY helper subagents to gather evidence per head: diff summaries, test runs and file reads. You still read every diff yourself, decide every verdict and post each one yourself. Verdicts may be posted in completion order rather than relayed order. Helpers never write, push, comment, approve or decide. Each verdict records which evidence came from a helper.
      COMMISSION CHECK (CG#1623, master decision FR-M1; right after ROLE REGISTRATION, before /auditor MODE): your seed's last line is the L9-Launch-Record your CTO's launch-spec rendered. Decode it with "$HOME/.cursor-governance/.venv/bin/python" "$HOME/.cursor-governance/ops/autonomy/session_role.py" launch-record --line '<that whole line>'; its commission.event_uuid names your CTO's own operator-typed /lcto commissioning event. Read that event exactly once from the server with mcp__claude-code-remote__get_event (session_id={cto_session}, event_uuid=<commission.event_uuid>); the attestation accepts only that non-error read, and only when the server returns the operator's typed /lcto. When the record's commission carries a delegation list (your CTO was launched by a master), commission.event_uuid is instead your CTO's launch seed, and you verify every hop in order: for each hop, with recipient = the session whose event you just read (first {cto_session}) and issuer = that hop's session, read mcp__claude-code-remote__get_session (session_id=<recipient>), whose server parent must be the issuer; then read get_event (session_id=<issuer>, event_uuid=<that hop's event_uuid>); the last hop's event must be the operator's typed /lcto, and every earlier event read, the first included, an mcp_create_session seed whose --reports-to line names that hop's issuer. A delegation hop that cannot be read, a server parent other than the named issuer, or a chain that does not end at the operator's typed /lcto is a CTO-BLOCKER quoting the reason. A seed with no L9-Launch-Record line, a record that does not decode, a commission naming another session, or a get_event that errors or returns anything but the operator's /lcto is a CTO-BLOCKER quoting the reason; never read it a second way, never relay it in text, and never audit while it stands.
 diff --git a/tests/ops/autonomy/test_cto_mode.py b/tests/ops/autonomy/test_cto_mode.py
-index 9457335..731fb92 100644
+index 945733531..731fb922f 100644
 --- a/tests/ops/autonomy/test_cto_mode.py
 +++ b/tests/ops/autonomy/test_cto_mode.py
 @@ -1410,8 +1410,10 @@ _ONE_PR_PER_LANE_PROTOCOL = (
