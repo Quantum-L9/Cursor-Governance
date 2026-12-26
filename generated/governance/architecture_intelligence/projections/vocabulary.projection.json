@@ -427,10 +427,10 @@
       }
     }
   },
-  "projection_digest": "sha256:bd9937e185dcc386b02ac148e579388223434a4088a58f4ae63fe0e2e043ad28",
+  "projection_digest": "sha256:489b673a46ea74dc9fe668006c4db738fdb3d12ef32d35e97c9ea2430d672c32",
   "projection_profile_digest": "sha256:f4dfd0599742efb66de16d545a2c903a32fd3318d307c419ef51e89933fafec4",
   "projection_profile_ref": "l9.projection/architecture-intelligence@1",
   "schema": "l9.projection-artifact/v1",
-  "source_digest": "sha256:5329af281c6c718b18e5dc07d3196be4d86e141023e065131805ec2f027b0a2c",
+  "source_digest": "sha256:4df9e5aac2fc9d2119e6d3f0a73730eb63461fbddf984224233fa1c3d1a34f1c",
   "source_ref": "l9.source/vocabulary@1"
 }

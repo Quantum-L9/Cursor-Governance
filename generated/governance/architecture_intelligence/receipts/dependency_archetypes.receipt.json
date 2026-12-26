@@ -14,7 +14,7 @@
       "ref": "l9.compiler/generic@1"
     },
     "compiler_manifest": {
-      "digest": "sha256:938836aa5b028de75af1142a0c9efffc7b9692e4806f38ef4b90e40042ae575e",
+      "digest": "sha256:7c3bffec989f3ff00b08d10f83366796c671a88e91f448df62185ef71ff445da",
       "path": "semantics/generic_compiler_manifest.yaml",
       "ref": "l9.generic-compiler/global@1"
     },
@@ -34,14 +34,14 @@
       "ref": "l9.schema/compiler-receipt@1"
     },
     "repository": "Quantum-L9/.github",
-    "revision": "1a98aa83a5c71492ea8a5746ebea63de0495783b",
+    "revision": "bd9cf6641f8cd11837c5abce220381539e862227",
     "selector_model": {
       "digest": "sha256:2c2e221c3e5455f3359723d0e1b4da2cdbd02542782b7cd4bb22bfb7cd5aad56",
       "path": "semantics/selector_model.yaml",
       "ref": "l9.selector-model/global@1"
     },
     "source_registry": {
-      "digest": "sha256:14aad6d2efa45010b062d576a1835c83c510a565f4b8ebd2f07827e56bfc6661",
+      "digest": "sha256:61f1cd5f375a350cb983398efe990fc8455d7f4cf0a413cf39b2da39aace6072",
       "path": "semantics/canonical_sources.yaml",
       "ref": "l9.canonical-sources/global@1"
     }
@@ -51,7 +51,7 @@
       "digest": "sha256:31d846c51c4f83c87c3ce697e720e73921d108a1946ed81e121f7bfa61e0a8d7",
       "path": "semantics/dependency_archetypes.yaml",
       "ref": "l9.source/dependency-archetypes@1",
-      "revision": "1a98aa83a5c71492ea8a5746ebea63de0495783b"
+      "revision": "bd9cf6641f8cd11837c5abce220381539e862227"
     }
   ],
   "operation": "projection",
@@ -67,8 +67,8 @@
     "digest": "sha256:f4dfd0599742efb66de16d545a2c903a32fd3318d307c419ef51e89933fafec4",
     "ref": "l9.projection/architecture-intelligence@1"
   },
-  "receipt_digest": "sha256:253f5f2edbe7de484a0d84cd6e215ee913e7113e4c5afd901f38b07cbaa451bc",
-  "receipt_identity": "l9.receipt-instance/927128cca218c7d339edea06259145d83d403318764593e01b8640932d02834f",
+  "receipt_digest": "sha256:f0e53064e9c98fbda9cdff5d450e1e066b3db3fee70abb067a2ebc894e26ff3e",
+  "receipt_identity": "l9.receipt-instance/fcbae2ec7097cf19920ce5c7629c0e9d695fcc4fe68d5b775985a94e701951bc",
   "receipt_type": "l9.receipt/compilation@1",
   "result": "pass",
   "schema": "l9.compiler-receipt/v1",
@@ -127,7 +127,7 @@
       },
       "source_currentness": {
         "digest": "sha256:31d846c51c4f83c87c3ce697e720e73921d108a1946ed81e121f7bfa61e0a8d7",
-        "revision": "1a98aa83a5c71492ea8a5746ebea63de0495783b",
+        "revision": "bd9cf6641f8cd11837c5abce220381539e862227",
         "status": "pass"
       },
       "source_identity": {

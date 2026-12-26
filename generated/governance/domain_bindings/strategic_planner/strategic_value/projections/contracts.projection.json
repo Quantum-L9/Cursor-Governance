@@ -115,10 +115,10 @@
       }
     ]
   },
-  "projection_digest": "sha256:4ec4725492ffea66fc0a8b729c5aab1a0bd0de3fe46fa15601c2d6a38805da54",
+  "projection_digest": "sha256:86ae18041cb3806b7034b37c8736cbe4434f0c366d2fdef465da76b2709b7eee",
   "projection_profile_digest": "sha256:1c417874bfc3a16648906d01bda3e80040269fab3120738aa29b932c4cc7f1d4",
   "projection_profile_ref": "l9.projection/strategic-value@1",
   "schema": "l9.projection-artifact/v1",
-  "source_digest": "sha256:6c3b72233ff41e9919bb186d2f1bd3efdabdb81cabd638956452b623bec8c700",
+  "source_digest": "sha256:a5d28e962a4e9b931bda0c77cd78cebffed37b4591847aa58445bd0a6646c37f",
   "source_ref": "l9.source/contracts@1"
 }

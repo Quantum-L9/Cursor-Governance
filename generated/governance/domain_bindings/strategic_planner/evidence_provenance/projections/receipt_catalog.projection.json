@@ -230,10 +230,10 @@
       }
     }
   },
-  "projection_digest": "sha256:6998161aad0ee87acbbada7627a21e353d54ffa4593c6b28b6113621356be554",
+  "projection_digest": "sha256:049419096fe2f38b3afe35a509ef61baccbe2bc40a0468e5d5ceb951d55f8304",
   "projection_profile_digest": "sha256:2719d0b29894950759445ae361831d3de6ec8662a5e91842d51c76cf241d224a",
   "projection_profile_ref": "l9.projection/evidence-provenance@1",
   "schema": "l9.projection-artifact/v1",
-  "source_digest": "sha256:e1657065076147bd0b39529bfab5e22115b80572b3379c8517d45f2550cb206d",
+  "source_digest": "sha256:7d10e4f40e959cc994719082111bd70a79b1fb7641a2c9a123a9b7a9564fd990",
   "source_ref": "l9.source/receipt-catalog@1"
 }
