@@ -2,7 +2,9 @@
 
 ## Status
 
-Accepted when the operator merges the pull request that adds it. Operator directive,
+Accepted
+
+In force once the operator merges the pull request that adds it. Operator directive,
 2026-12-26: "This can't be breaking every time new admissions occur." Supersedes, for session
 reads only, the reading of EVPROV-CURRENCY-ADMITTED that makes a bundle unreadable the moment
 a newer release is admitted.
@@ -24,6 +26,20 @@ v3.63.0 and v3.64.0.
 Being behind is not being unadmitted. The earlier release keeps its own admission, its record
 is never edited once cut, and `.github` treats a newer release as *activated* only when a
 consumer binds to it (admission-lifecycle).
+
+## Options Considered
+
+1. **Read a bundle that is only behind at the release that admitted it, and say so**
+   (chosen). The verifier, the bundle and the admission are the ones already trusted. Only
+   the moment they are asked about changes.
+2. **Keep blocking, and rebuild the bundles faster.** Rejected. Every admission would still
+   be an outage until a compiler run, a pull request, CI and a merge finish. The rebuild tool
+   (`tools/authority/reconcile_projection_bundles.py`) shortens that time but cannot remove it.
+3. **Make the verifiers accept the previous release.** Rejected. CI, drift detection and
+   publication use the same verdict, so a bundle left behind would stop failing anywhere and
+   the rebuild would never be forced.
+4. **Rebuild inside the admission itself.** Rejected. `Quantum-L9/.github` cannot write to its
+   consumers, and a consumer's bundles need that consumer's own review and CI.
 
 ## Decision
 
