@@ -20,6 +20,7 @@ the observable effect (`git status`), not the text of the glob list.
 
 from __future__ import annotations
 
+import os
 import subprocess
 from pathlib import Path
 
@@ -57,11 +58,20 @@ def _workspace(tmp_path: Path, *, commit_wiring: bool) -> Path:
 
 
 def _install(repo: Path) -> subprocess.CompletedProcess[str]:
+    """The real installer, in a throwaway HOME.
+
+    With the caller's HOME it rewrote the machine running the suite: its bootstrap receipt
+    came to describe a pytest directory, and on a hosted container its uv was replaced.
+    """
+    home = repo.parent / "home"
+    home.mkdir()
+    env = {k: v for k, v in os.environ.items() if k != "CLAUDE_CODE_REMOTE"}
     return subprocess.run(
         ["bash", str(INSTALL), "--governance", str(ROOT), "--workspace", str(repo)],
         capture_output=True,
         text=True,
         check=False,
+        env={**env, "HOME": str(home)},
     )
 
 
