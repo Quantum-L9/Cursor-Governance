@@ -1,6 +1,6 @@
 ---
 name: auditor
-version: "1.1.0"
+version: "1.2.0"
 description: "Auditor mode — opt-in binding of the auditor execution and PR-audit projections"
 ---
 
@@ -37,6 +37,24 @@ that in every session. Contract: `governance/auditor-mode/MODE.yaml`.
      request; run `on` again.
    - `OFF` with `SESSION_UNRESOLVED`: pass `--session-id`.
 3. `/auditor off` runs the same command with `off` in place of `on`.
+
+## After ACTIVE: the audit methodology
+
+`l9-pr-audit` is the single audit methodology (contract `methodology` block). The mode names it
+and never invokes it: an ACTIVE status carries `methodology`, and `mode: ACTIVE` is not evidence
+that an audit ran.
+
+| You are | Profile | Entry |
+|---|---|---|
+| an Auditor a CTO commissioned (role record, verified commission) | `swarm-auditor` | your commission invokes it: read `methodology.profiles[swarm-auditor].procedure`, then run its lifecycle (`swarm_audit.py run`, `verify`, `conclude`) on each relayed head |
+| auditing on the operator's request | `deep-audit` | the operator's explicit `/l9-pr-audit` |
+
+Without a commission and without the operator's `/l9-pr-audit`, this mode binds the semantics
+and nothing else: do not start the skill on your own.
+
+A verdict that rests on a bundle cites it on its `Audit evidence:` line; `audit_verdict.py`
+re-verifies it and reports `skill-bundle (verified)`. A verdict that cites none is
+`auditor-judgment (bundle not provided)`: eligible, never reported as verified.
 
 The mode changes what the session reads, never what it may do. Admission, publication, merge,
 push and deploy authority are unchanged.
