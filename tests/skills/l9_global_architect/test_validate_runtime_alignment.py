@@ -137,4 +137,5 @@ def test_architectural_integrity_clauses_are_top_level() -> None:
     )
     assert "normative_clauses" not in contract["scope"]
     clause_ids = [clause["clause_id"] for clause in contract["normative_clauses"]]
-    assert clause_ids == ["AI-001", "AI-002", "AI-003", "AI-004", "AI-005"]
+    # AI-006 was added by ADR-L9-GAR-008 (L9-GAR-SUCCESSOR-CONVERGENCE-01).
+    assert clause_ids == ["AI-001", "AI-002", "AI-003", "AI-004", "AI-005", "AI-006"]

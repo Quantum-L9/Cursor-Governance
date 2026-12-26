@@ -275,6 +275,8 @@ class HookWriterTests(unittest.TestCase):
                 "CLAUDE_CODE_REMOTE": "false",
                 "CLAUDECODE": "1",
                 "CLAUDE_PROJECT_DIR": str(workspace),
+                # The detached binding outlives the hook by design, and this HOME does not.
+                "L9_HOST_BINDING_DETACH": "0",
             }
             before = tree_state(REPO)
             result = subprocess.run(

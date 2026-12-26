@@ -197,11 +197,14 @@ def _lane_l9_debt_lsp(
     if defense_pack.stale(defense_pack.read_record(ctx.loaded)):
         defense_pack.start(ctx.loaded)
     wait = max(1, ctx.timeout - 2)
+    # Only findings on the changed lines reach the agent (`_scope`), so only
+    # those may be counted as shown. An LSP before 1.5.0 ignores this.
+    visible = {str((ctx.scan_dir / f).resolve()): ctx.ranges.get(f) or [] for f in files}
     proc = _run(
         [str(binary), "--root", str(ctx.scan_dir), "--timeout", str(wait), *files],
         ctx.scan_dir,
         ctx,
-        defense_pack.lsp_env(ctx.loaded),
+        {**defense_pack.lsp_env(ctx.loaded), "L9_DEBT_LSP_VISIBLE_LINES": json.dumps(visible)},
     )
     # The server spooled what it just showed; a detached worker sends it.
     defense_pack.start_delivery(ctx.loaded)

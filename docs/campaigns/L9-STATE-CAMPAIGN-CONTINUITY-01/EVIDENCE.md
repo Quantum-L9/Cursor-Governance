@@ -86,6 +86,25 @@ read) and re-ran `install_state_client.py`, which then installed the client.
 
 Neither child edited, committed or pushed a file.
 
+## Live witness W3: after merge, hooks run by the host alone
+
+2026-12-26, after #2374 merged as `205a232a`. Two more children launched through
+`launch-spec` on `main`, lane `WITNESS-3`, campaign A named in the brief's head. Nobody ran a
+hook by hand: each child's `$HOME/.cursor-governance` was at `205a232a` and the host ran its
+hooks. Hook session ids: child 1 `ea5a4c5d-2055-505c-bc07-c729c2e2665e`, child 2
+`b3b695af-897e-5278-b5e4-76127ddd0abe`.
+
+| Step | Observed |
+|---|---|
+| Child 1 SessionStart and first prompt | no State client in its container (seam S5): the hook said `UNAVAILABLE` and named the campaign as pending. Nothing was hydrated before its first commands. |
+| Child 1 takes read access to l9-state and runs the installer | the next Bash tool call delivered the hydration as additional context; receipt `delivered: PostToolUse`, campaign rev 0, `work.WITNESS-3` not held |
+| Child 1 `note` (one unfinished item, a next step) | session rev 1; `work.WITNESS-3` rev 1 committed. Not continued after this. |
+| Child 2 first prompt (another container; client present) | the host put the hydration in its context with the prompt: receipt `delivered: UserPromptSubmit`, `work.WITNESS-3` revision 1, state digest `a5fc035043eb0885` |
+| Child 2, from the hook text in its context only | named child 1 as last writer (02:46:49Z), the unfinished item and the next step |
+| Child 2 `note --done` that item, adds step 3 | session rev 2; `work.WITNESS-3` rev 3 committed |
+
+Across W2 and W3, two of four spawned children started without a State client.
+
 ## What is and is not proven
 
 | Claim | Status |
@@ -94,6 +113,7 @@ Neither child edited, committed or pushed a file.
 | A launch prompt naming the campaign binds, and the hook's output carries the campaign's State | proven live with the real hook and real State, in this container (W1) and in two spawned containers (W2) |
 | A replacement in another container resumes from the committed checkpoint | proven live (W2: rev 1 read, rev 3 written) |
 | Concurrent campaigns stay isolated; an unregistered campaign is refused | proven live (W1) |
-| The host itself delivers the hydration at a spawned session's first prompt | **not proven**. It needs this lane's hooks on `main`, and a child whose State client installed. Repeat W2 after merge without running the hook by hand. |
-| Delivery on the next tool call after a cold start | regression test only; not yet observed in a host-run session |
+| The host itself delivers the hydration at a spawned session's first prompt | proven live (W3 child 2), when the container has the State client |
+| A spawned session whose container has no State client hydrates before it works | **not proven, and false today** (W3 child 1): it hydrates only after the client is installed. Seam S5. Since the follow-up change the `UNAVAILABLE` line tells the agent the two steps that install it. |
+| Delivery on the next tool call after a cold start | proven live (W3 child 1, `delivered: PostToolUse`) |
 | A CTO's `launch-spec` or `assign-spec` puts the `Campaign:` line in every brief | not built (seam S1); both witness briefs carried it because their author wrote it |

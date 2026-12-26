@@ -1,0 +1,513 @@
+task:
+  id: memory-product
+  prompt: Design the one memory authority every L9 agent uses, delivered as an installed product that
+    is hosted once. The graph vendor must be replaceable, a vendor copy must never become the memory itself,
+    no write may exist without its evidence, and every vendor adapter must be held to the same behavior.
+  compared_with:
+    repository: Quantum-L9/l9-graphiti-memory
+    revision: 1e6fe3c2ac8482de585da43132d94c4d4397dc05
+    path: product-topology.yaml
+    field: architecture
+synthesis_contract: architecture_synthesis
+semantics:
+  composition_digest: sha256:38d0d34b536d0ccd800625dae0b3432dfb831f72b9861e95c5789e8be6dc8648
+  strategic_value_composition_digest: sha256:b4af54746ac6c406063143fe97b23900a12290da160f790c3359cbed6096a229
+inputs:
+  product_topology:
+    product_ref: l9-graphiti-memory:product/l9-graphite-memory
+    kind_exception_ref: l9.product-kind-exception/memory-hosted-service@1
+    rule_conditions:
+      requirement:
+        multiple_consumer_views_of_same_semantics: false
+        replaceable_external_realization: true
+      effect_requirement:
+        consequential: true
+      properties:
+        canonical_source: false
+        multiple_derived_views: false
+  product_kind_resolution:
+    value: dependency
+    evidence:
+    - repository: Quantum-L9/l9-graphiti-memory
+      revision: 1e6fe3c2ac8482de585da43132d94c4d4397dc05
+      path: product-topology.yaml
+      quote: 'kind: dependency'
+  product_archetype_resolution:
+    value: l9.dependency-archetype/semantic-subsystem@1
+    evidence:
+    - repository: Quantum-L9/l9-graphiti-memory
+      revision: 1e6fe3c2ac8482de585da43132d94c4d4397dc05
+      path: product-topology.yaml
+      quote: 'archetype_ref: l9.dependency-archetype/semantic-subsystem@1'
+  admitted_product_contracts:
+  - l9.contract/product-topology@1
+  - l9.contract/product-kind@1
+  - l9.contract/product-release@1
+  - l9.contract/projection@1
+  - l9.contract/evidence-and-receipt@1
+  applicable_invariants:
+  - L9-AUTH-001
+  - L9-OWNER-001
+  - L9-SEM-001
+  - L9-UNKNOWN-001
+  - L9-IDENTITY-005
+  - L9-EVIDENCE-001
+  applicable_laws: []
+  applicable_conformance:
+  - core
+  desired_capabilities:
+  - one_memory_authority_consumed_as_an_installed_product
+  - graph_vendor_can_be_replaced
+  - vendor_copies_never_become_the_memory
+  - no_write_without_its_evidence
+  - every_vendor_adapter_held_to_the_same_behavior
+  technology_capabilities: []
+output:
+  architecture_ir:
+    elements:
+    - id: memory-service
+      role: only path for reads and writes
+      source:
+        kind: obligation
+        ref: L9-OWNER-001
+    - id: installed-package
+      role: the released product, hosted as one service under the admitted exception
+      source:
+        kind: pattern
+        ref: l9.pattern/dependency-package@1
+    - id: projection-adapters
+      role: graph vendors behind one port
+      source:
+        kind: pattern
+        ref: l9.pattern/semantic-core-provider-adapter@1
+    - id: vendor-copies
+      role: rebuildable, never canonical
+      source:
+        kind: pattern
+        ref: l9.pattern/read-model-non-authority@1
+    - id: write-commit-and-outbox
+      role: record, receipt and delivery intent in one transaction
+      source:
+        kind: pattern
+        ref: l9.pattern/atomic-state-receipt-journal-outbox@1
+    - id: shared-adapter-suite
+      role: one behavioral suite for every adapter
+      source:
+        kind: pattern
+        ref: l9.pattern/reference-model-conformance@1
+  selected_pattern_refs:
+  - ref: l9.pattern/dependency-package@1
+    serves:
+    - one_memory_authority_consumed_as_an_installed_product
+    guarantees:
+    - no_independent_constellation_identity
+    - semantic_owner_can_remain_independent_of_consumer
+    preconditions:
+    - name: public_programmatic_contract_exists
+      satisfied: true
+      evidence:
+      - repository: Quantum-L9/l9-graphiti-memory
+        revision: 1e6fe3c2ac8482de585da43132d94c4d4397dc05
+        path: product-topology.yaml
+        quote: 'entry: l9_graphite_memory.sdk.MemorySDK'
+    - name: independent_runtime_as_one_operational_service
+      satisfied: true
+      evidence:
+      - repository: Quantum-L9/l9-graphiti-memory
+        revision: 1e6fe3c2ac8482de585da43132d94c4d4397dc05
+        path: product-topology.yaml
+        quote: 'deployment_unit: one hosted Memory service process running the python distribution l9-graphite-memory'
+    forbidden_uses:
+    - name: implicit_gate_registration
+      avoided: true
+      evidence:
+      - repository: Quantum-L9/l9-graphiti-memory
+        revision: 1e6fe3c2ac8482de585da43132d94c4d4397dc05
+        path: product-topology.yaml
+        quote: '- implicit_gate_registration'
+    - name: service_runtime_identity_rule
+      avoided: true
+      evidence:
+      - repository: Quantum-L9/l9-graphiti-memory
+        revision: 1e6fe3c2ac8482de585da43132d94c4d4397dc05
+        path: product-topology.yaml
+        quote: it is never ConstellationIdentity and confers no Gate admission or routability
+  - ref: l9.pattern/semantic-core-provider-adapter@1
+    serves:
+    - graph_vendor_can_be_replaced
+    guarantees:
+    - provider_is_replaceable_without_semantic_owner_change
+    - provider_specific_details_do_not_define_public_semantics
+    appraisal:
+      objective:
+        answer: Lets Memory change graph vendors without changing its own contract.
+        status: hypothesized
+        evidence:
+        - docs/adr/ADR-013-transport-abstraction-and-vendor-neutrality.md
+      baseline:
+        answer: Compared with a storage-only port, which leaves the graph vendor uncovered.
+        status: observed
+        evidence:
+        - docs/adr/ADR-013-transport-abstraction-and-vendor-neutrality.md
+    preconditions:
+    - name: semantic_owner_is_explicit
+      satisfied: true
+      evidence:
+      - repository: Quantum-L9/l9-graphiti-memory
+        revision: 1e6fe3c2ac8482de585da43132d94c4d4397dc05
+        path: product-topology.yaml
+        quote: 'semantic_owner: l9-graphiti-memory:authority/memory-architecture'
+    - name: semantic_contract_exists
+      satisfied: true
+      evidence:
+      - repository: Quantum-L9/l9-graphiti-memory
+        revision: 1e6fe3c2ac8482de585da43132d94c4d4397dc05
+        path: product-topology.yaml
+        quote: l9-graphiti-memory:contract/memory-control-plane@1
+    - name: provider_capabilities_are_machine_readable
+      satisfied: true
+      evidence:
+      - repository: Quantum-L9/l9-graphiti-memory
+        revision: 1e6fe3c2ac8482de585da43132d94c4d4397dc05
+        path: docs/adr/ADR-013-transport-abstraction-and-vendor-neutrality.md
+        quote: The HTTP adapter discovers provider tools
+    forbidden_uses:
+    - name: provider_becomes_semantic_owner
+      avoided: true
+      evidence:
+      - repository: Quantum-L9/l9-graphiti-memory
+        revision: 1e6fe3c2ac8482de585da43132d94c4d4397dc05
+        path: product-topology.yaml
+        quote: '- Graphiti semantics'
+    - name: provider_native_contract_exposed_as_domain_contract
+      avoided: true
+      evidence:
+      - repository: Quantum-L9/l9-graphiti-memory
+        revision: 1e6fe3c2ac8482de585da43132d94c4d4397dc05
+        path: docs/adr/ADR-013-transport-abstraction-and-vendor-neutrality.md
+        quote: Provider-specific fields stay outside canonical contracts
+    - name: implementation_details_define_semantics
+      avoided: true
+      evidence:
+      - repository: Quantum-L9/l9-graphiti-memory
+        revision: 1e6fe3c2ac8482de585da43132d94c4d4397dc05
+        path: docs/adr/ADR-013-transport-abstraction-and-vendor-neutrality.md
+        quote: The core imports only ports
+  - ref: l9.pattern/reference-model-conformance@1
+    serves:
+    - every_vendor_adapter_held_to_the_same_behavior
+    guarantees:
+    - candidate_does_not_define_its_own_correctness
+    - provider_substitution_is_testable
+    preconditions:
+    - name: independent_semantic_contract_exists
+      satisfied: true
+      evidence:
+      - repository: Quantum-L9/l9-graphiti-memory
+        revision: 1e6fe3c2ac8482de585da43132d94c4d4397dc05
+        path: product-topology.yaml
+        quote: l9-graphiti-memory:contract/memory-record-schema@2.2.0
+    - name: comparable_observable_behavior_exists
+      satisfied: true
+      evidence:
+      - repository: Quantum-L9/l9-graphiti-memory
+        revision: 1e6fe3c2ac8482de585da43132d94c4d4397dc05
+        path: docs/adr/ADR-021-testing-and-adapter-conformance.md
+        quote: Every RecordStore and ProjectionAdapter implementation must pass shared behavioral tests
+    forbidden_uses:
+    - name: generated_code_and_generated_tests_as_only_authority
+      avoided: true
+      evidence:
+      - repository: Quantum-L9/l9-graphiti-memory
+        revision: 1e6fe3c2ac8482de585da43132d94c4d4397dc05
+        path: docs/adr/ADR-021-testing-and-adapter-conformance.md
+        quote: Live provider tests are separate and never count as deterministic proof
+    - name: validator_reuses_same_buggy_interpretation_path_when_independence_is_required
+      avoided: true
+      evidence:
+      - repository: Quantum-L9/l9-graphiti-memory
+        revision: 1e6fe3c2ac8482de585da43132d94c4d4397dc05
+        path: docs/adr/ADR-021-testing-and-adapter-conformance.md
+        quote: In-memory and SQLite stores share conformance tests
+  - ref: l9.pattern/read-model-non-authority@1
+    serves:
+    - vendor_copies_never_become_the_memory
+    guarantees:
+    - cache_or_graph_failure_does_not_redefine_authority
+    preconditions: []
+    forbidden_uses: []
+  - ref: l9.pattern/atomic-state-receipt-journal-outbox@1
+    serves:
+    - no_write_without_its_evidence
+    guarantees:
+    - no_state_without_receipt
+    - event_delivery_can_recover_from_outbox
+    preconditions: []
+    forbidden_uses: []
+  rejected_pattern_refs:
+  - ref: l9.pattern/global-plus-domain-layering@1
+    reason:
+      class: no_demand
+      statement: The task layers no domain law over a global baseline.
+  - ref: l9.pattern/capability-owner-admission-projection@1
+    reason:
+      class: no_demand
+      statement: The task asks for no consumer-specific view of which capabilities exist.
+  - ref: l9.pattern/stage-scoped-semantic-compilation@1
+    reason:
+      class: no_demand
+      statement: Nothing in the task is compiled in semantic stages.
+  - ref: l9.pattern/proof-carrying-stage-state@1
+    reason:
+      class: no_demand
+      statement: There is no compilation stage whose output a later stage must trust.
+  - ref: l9.pattern/incremental-semantic-recompilation@1
+    reason:
+      class: no_demand
+      statement: Nothing in the task is recompiled when a source changes.
+  - ref: l9.pattern/stage-specific-mechanical-validation@1
+    reason:
+      class: no_demand
+      statement: There is no staged compilation to validate.
+  - ref: l9.pattern/global-fixture-domain-binding@1
+    reason:
+      class: no_demand
+      statement: The task defines no reusable global fixture template.
+  - ref: l9.pattern/harvest-promote-recompile@1
+    reason:
+      class: no_demand
+      statement: The task promotes no recurring local meaning to global law.
+  - ref: l9.pattern/runnable-node@1
+    reason:
+      class: obligation
+      constraint: no_independent_constellation_runtime_identity
+      statement: Memory must not have an independent constellation identity; this pattern gives it one.
+      evidence:
+      - repository: Quantum-L9/l9-graphiti-memory
+        revision: 1e6fe3c2ac8482de585da43132d94c4d4397dc05
+        path: product-topology.yaml
+        quote: 'rule: no_independent_constellation_runtime_identity'
+  - ref: l9.pattern/semantic-core-gate-adapter@1
+    reason:
+      class: obligation
+      constraint: implicit_gate_registration
+      statement: Memory is not Gate registered; its remote surface is authenticated MCP.
+      evidence:
+      - repository: Quantum-L9/l9-graphiti-memory
+        revision: 1e6fe3c2ac8482de585da43132d94c4d4397dc05
+        path: product-topology.yaml
+        quote: a Constellation identity, Gate admission or routability
+  - ref: l9.pattern/fixture-backed-conformance@1
+    reason:
+      class: precondition
+      constraint: target_binding_is_available
+      statement: No fixture profile is bound to this product, so no fixture target exists.
+      evidence:
+      - repository: Quantum-L9/l9-graphiti-memory
+        revision: 1e6fe3c2ac8482de585da43132d94c4d4397dc05
+        path: product-topology.yaml
+        quote: 'fixture_profile_refs: []'
+  - ref: l9.pattern/provider-neutral-persistence@1
+    reason:
+      class: preference
+      preferred: l9.pattern/semantic-core-provider-adapter@1
+      statement: Feasible, but it covers the storage engine only. The provider adapter covers the store
+        and the graph vendor with one boundary.
+    appraisal:
+      objective:
+        answer: Lets the canonical store change engines.
+        status: observed
+        evidence:
+        - docs/adr/ADR-021-testing-and-adapter-conformance.md
+      baseline:
+        answer: Compared with the provider adapter, which covers more of the stated demand.
+        status: observed
+        evidence:
+        - docs/adr/ADR-013-transport-abstraction-and-vendor-neutrality.md
+  - ref: l9.pattern/canonical-source-derived-projections@1
+    reason:
+      class: no_demand
+      statement: Vendor copies are rebuilt from records; Memory compiles no consumer-specific semantic
+        representations.
+  - ref: l9.pattern/control-plane-execution-plane-separation@1
+    reason:
+      class: no_demand
+      statement: The task separates no distribution or operating plane.
+  - ref: l9.pattern/authority-candidate-admission@1
+    reason:
+      class: no_demand
+      statement: The task does not ask how a release or a record is approved.
+  - ref: l9.pattern/immutable-revisioned-state@1
+    reason:
+      class: no_demand
+      statement: The task does not ask for revision history.
+  - ref: l9.pattern/federated-authority-graphs@1
+    reason:
+      class: no_demand
+      statement: One owner holds every record; no graphs of other owners are composed.
+  - ref: l9.pattern/facts-plus-lineage-compiled-views@1
+    reason:
+      class: no_demand
+      statement: The task asks for no generated reports or views.
+  - ref: l9.pattern/session-projection-cache@1
+    reason:
+      class: no_demand
+      statement: The task asks for no digest-addressed cache.
+  unresolved_pattern_gaps: []
+  architecture_validation_requirements:
+  - requirement: installable_artifact
+    source:
+      kind: obligation
+      ref: product_kinds#dependency
+  - requirement: public_programmatic_contract
+    source:
+      kind: obligation
+      ref: product_kinds#dependency
+  - requirement: product_owned_server_process_lifecycle_and_operational_health
+    source:
+      kind: obligation
+      ref: product_kinds#dependency
+  - requirement: no_independent_constellation_runtime_identity
+    source:
+      kind: obligation
+      ref: product_kinds#dependency
+  - requirement: actor_identity_when_local_authorship_is_material
+    source:
+      kind: obligation
+      ref: product_kinds#dependency
+  - requirement: surface_identity_when_local_surface_affects_governance_or_projection
+    source:
+      kind: obligation
+      ref: product_kinds#dependency
+  - requirement: implicit_gate_registration
+    source:
+      kind: obligation
+      ref: product_kinds#dependency
+  - requirement: independent_constellation_identity_as_dependency
+    source:
+      kind: obligation
+      ref: product_kinds#dependency
+  - requirement: remote_invocation_only_through_authenticated_mcp_streamable_http
+    source:
+      kind: obligation
+      ref: product_kinds#dependency
+  - requirement: provider_identity_as_product_identity
+    source:
+      kind: obligation
+      ref: product_kinds#dependency
+  - requirement: implicit_gate_registration
+    source:
+      kind: obligation
+      ref: l9.dependency-archetype/semantic-subsystem@1
+  - requirement: consumer_semantic_ownership_capture
+    source:
+      kind: obligation
+      ref: l9.dependency-archetype/semantic-subsystem@1
+  - requirement: provider_becomes_semantic_owner
+    source:
+      kind: obligation
+      ref: l9.dependency-archetype/semantic-subsystem@1
+  - requirement: remote_invocation_through_authenticated_mcp_streamable_http_only
+    source:
+      kind: obligation
+      ref: l9.arch-rule/product-kind-dependency@1
+  - requirement: independent_runtime_as_one_operational_service
+    source:
+      kind: obligation
+      ref: l9.arch-rule/product-kind-dependency@1
+  - requirement: public_programmatic_contract
+    source:
+      kind: obligation
+      ref: l9.arch-rule/product-kind-dependency@1
+  - requirement: product_owned_server_process_lifecycle_and_operational_health
+    source:
+      kind: obligation
+      ref: l9.arch-rule/product-kind-dependency@1
+  - requirement: no_independent_constellation_runtime_identity
+    source:
+      kind: obligation
+      ref: l9.arch-rule/product-kind-dependency@1
+  - requirement: exact_subject_binding_of_the_product_kind_exception
+    source:
+      kind: obligation
+      ref: l9.arch-rule/product-kind-exception@1
+  - requirement: only_enumerated_kind_obligations_displaced
+    source:
+      kind: obligation
+      ref: l9.arch-rule/product-kind-exception@1
+  - requirement: enumerated_replacement_obligations_applied
+    source:
+      kind: obligation
+      ref: l9.arch-rule/product-kind-exception@1
+  - requirement: undisplaced_kind_and_archetype_obligations_retained
+    source:
+      kind: obligation
+      ref: l9.arch-rule/product-kind-exception@1
+  - requirement: archetype_must_resolve_from_declared_kind_catalog
+    source:
+      kind: obligation
+      ref: l9.arch-rule/product-archetype-kind-coherence@1
+  - requirement: provider_neutral_port
+    source:
+      kind: obligation
+      ref: l9.arch-rule/provider-backed-semantics@1
+  - requirement: provider_adapter_boundary
+    source:
+      kind: obligation
+      ref: l9.arch-rule/provider-backed-semantics@1
+  - requirement: independent_conformance
+    source:
+      kind: obligation
+      ref: l9.arch-rule/provider-backed-semantics@1
+  - requirement: explicit_authority_boundary
+    source:
+      kind: obligation
+      ref: l9.arch-rule/consequential-capability@1
+  - requirement: receipt_support
+    source:
+      kind: obligation
+      ref: l9.arch-rule/consequential-capability@1
+  - requirement: failure_semantics
+    source:
+      kind: obligation
+      ref: l9.arch-rule/consequential-capability@1
+  - requirement: reconciliation_or_unknown_handling
+    source:
+      kind: obligation
+      ref: l9.arch-rule/consequential-capability@1
+  - requirement: contract_versioning
+    source:
+      kind: pattern
+      ref: l9.pattern/semantic-core-provider-adapter@1
+  - requirement: provider_binding
+    source:
+      kind: pattern
+      ref: l9.pattern/semantic-core-provider-adapter@1
+  - requirement: provider_conformance
+    source:
+      kind: pattern
+      ref: l9.pattern/semantic-core-provider-adapter@1
+  - requirement: a memory record grants no authority
+    source:
+      kind: invariant
+      ref: L9-AUTH-001
+  - requirement: MemoryService is the only owner of memory semantics
+    source:
+      kind: invariant
+      ref: L9-OWNER-001
+  - requirement: vendor semantics do not define memory semantics
+    source:
+      kind: invariant
+      ref: L9-SEM-001
+  - requirement: an unknown record or outcome is reported as unknown
+    source:
+      kind: invariant
+      ref: L9-UNKNOWN-001
+  - requirement: an ambiguous actor identity is refused
+    source:
+      kind: invariant
+      ref: L9-IDENTITY-005
+  - requirement: every consequential write carries its receipt
+    source:
+      kind: invariant
+      ref: L9-EVIDENCE-001

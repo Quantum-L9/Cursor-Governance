@@ -957,23 +957,27 @@ def _kept_because(
     An expired State claim is not such a sign by itself: claims last an hour and a live CTO
     does not renew them on a clock. So the CTO's own records are read too: its campaign
     record, which every tick rewrites, and its session record when State has one.
+
+    ``register`` creates the lane before it reserves, so a reservation whose lane State does
+    not hold is a leftover (a renamed campaign, a record written before that order). It is
+    judged by the same signs, less those only a lane can give.
     """
     if not _old(row.get("reserved_at"), now):
         return "reserved in the last 24 h"
-    if lane is None:
-        return "State has no lane record for it"
-    payload = lane.get("payload") or {}
-    claim = payload.get("claim") or {}
-    if not claim:
-        return "the lane has no claim row"
-    if claim.get("state") == "released":
-        return None  # released already; only its reservation was left behind
-    if claim.get("pr") or payload.get("prs"):
-        return "it has a pull request"
-    if str((payload.get("builder") or {}).get("agent") or "unassigned") != "unassigned":
-        return "a builder is assigned"
-    if not _old(claim.get("updated_at"), now) or not _old(lane.get("recorded_at"), now):
-        return "the lane was written in the last 24 h"
+    claim: Mapping[str, Any] = {}
+    if lane is not None:
+        payload = lane.get("payload") or {}
+        claim = payload.get("claim") or {}
+        if not claim:
+            return "the lane has no claim row"
+        if claim.get("state") == "released":
+            return None  # released already; only its reservation was left behind
+        if claim.get("pr") or payload.get("prs"):
+            return "it has a pull request"
+        if str((payload.get("builder") or {}).get("agent") or "unassigned") != "unassigned":
+            return "a builder is assigned"
+        if not _old(claim.get("updated_at"), now) or not _old(lane.get("recorded_at"), now):
+            return "the lane was written in the last 24 h"
     campaign = store.read(cto_state_backend.campaign_scope(str(row["campaign"])), "campaign")
     if campaign is not None and not _old(campaign.get("recorded_at"), now):
         return "its campaign was written in the last 24 h"
@@ -996,7 +1000,8 @@ def expire_lanes(
     A lane is freed only when nothing says it is alive (``_kept_because``) and State then
     grants its claim, which State refuses while anyone holds it. The lane is judged again
     under that claim, marked released, and its reservation dropped before the claim is freed.
-    No stood-down line is written: nobody stood down.
+    No stood-down line is written: nobody stood down. A reservation with no lane has no claim
+    to take: it is dropped only while the row is still the one that was judged.
     """
     moment = now()
     found = store.read(cto_state_backend.repo_scope(repo), cto_state_backend.RESERVATIONS_OBJECT)
@@ -1007,9 +1012,13 @@ def expire_lanes(
         named = {"campaign": campaign, "lane": lane, "paths": list(row.get("paths") or [])}
         scope = cto_state_backend.campaign_scope(campaign)
         object_id = cto_state_backend.lane_object(lane)
-        why = _kept_because(store, row, store.read(scope, object_id), moment)
+        found_lane = store.read(scope, object_id)
+        why = _kept_because(store, row, found_lane, moment)
         if why is None and not dry_run:
-            why = _expire_lane(store, repo, row, scope, object_id, moment)
+            if found_lane is not None:
+                why = _expire_lane(store, repo, row, scope, object_id, moment)
+            elif not unreserve_state(store, repo=repo, campaign=campaign, lane=lane, judged=row):
+                why = "its reservation changed"
         if why is None:
             expired.append(named)
         else:
@@ -1157,8 +1166,19 @@ def reserve_state(
     raise ClaimsError(f"RESERVATION_CONTENDED {repo}: the record kept moving; retry")
 
 
-def unreserve_state(store: Any, *, repo: str, campaign: str, lane: str) -> bool:
-    """Drop one lane's reservation; True when one was removed."""
+def unreserve_state(
+    store: Any,
+    *,
+    repo: str,
+    campaign: str,
+    lane: str,
+    judged: Mapping[str, Any] | None = None,
+) -> bool:
+    """Drop one lane's reservation; True when one was removed.
+
+    ``judged``: drop it only while it is exactly this row, so a reservation made again since
+    the caller read it stays.
+    """
     scope = cto_state_backend.repo_scope(repo)
     for _attempt in range(RESERVE_ATTEMPTS):
         found = store.read(scope, cto_state_backend.RESERVATIONS_OBJECT)
@@ -1166,7 +1186,12 @@ def unreserve_state(store: Any, *, repo: str, campaign: str, lane: str) -> bool:
             return False
         payload = json.loads(json.dumps(found.get("payload") or {}))
         rows = payload.get("reservations") or []
-        kept = [r for r in rows if not (r.get("campaign") == campaign and r.get("lane") == lane)]
+        kept = [
+            r
+            for r in rows
+            if not (r.get("campaign") == campaign and r.get("lane") == lane)
+            or (judged is not None and r != judged)
+        ]
         if len(kept) == len(rows):
             return False
         payload["reservations"] = kept
