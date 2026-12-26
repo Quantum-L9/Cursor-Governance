@@ -36,6 +36,7 @@
 - `runtime/STATE_MACHINE.yaml`
 - `schemas/execution-contract.schema.json`
 - `schemas/execution-receipt.schema.json`
+- `scripts/admission_evidence.py`
 - `scripts/selector_parity.json`
 - `scripts/validate_execution_contract.py`
 - `scripts/validate_lazy_bootstrap.py`
