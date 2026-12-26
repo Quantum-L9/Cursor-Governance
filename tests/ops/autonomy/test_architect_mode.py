@@ -21,8 +21,8 @@ import cto_mode  # noqa: E402
 import projection_mode  # noqa: E402
 
 SID = "session-a"
-# The union of the required domains of l9.domain-consumer-binding/gar@1 and
-# l9.domain-consumer-binding/strategic-planner@1 (Quantum-L9/.github v3.36.0, ADR-033).
+# The union of the required domains of l9.domain-consumer-binding/gar@2 and
+# l9.domain-consumer-binding/strategic-planner@2 (Quantum-L9/.github v3.60.0, ADR-052).
 GAR_REQUIRED = [
     "architecture",
     "governance",

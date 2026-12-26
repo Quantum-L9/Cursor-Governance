@@ -2,6 +2,17 @@
 
 This file is historical and non-authoritative. Machine-readable semantic owners declared by `runtime/MANIFEST.yaml` govern runtime behavior.
 
+## Unreleased - 2026-12-26
+
+### One architectural runtime; architecture must show it used the admitted semantics (L9-GAR-SUCCESSOR-CONVERGENCE-01)
+
+- `integrations/DOMAIN_SEMANTICS_BINDING.yaml`: GAR consumes `l9.domain-consumer-binding/gar@2` through architect mode's existing selection, control and pattern-first procedure. Nothing is copied. The predecessor architecture-intelligence input stays, per FND-D20.
+- `contracts/ARCHITECTURAL_INTEGRITY.yaml` 0.7.1 -> 0.8.0: AI-006. A selected L9 architecture is a checked delta over current admitted semantics, inside the bound First-Order intervention.
+- `scripts/validate_architecture_synthesis.py` judges the decision's artifact against obligations it recomputes from the verified views. Three recorded tasks live under `fixtures/architecture-synthesis/`.
+- Run state gains `$.architecture.synthesis` and RS-040, reason codes `PATTERN_SYNTHESIS_NONCONFORMANT` and `SEMANTIC_BINDING_NOT_CURRENT`, and evals GAR-EVAL-062..066.
+- `/architect` is an entry point into this runtime. Invocation permissions are unchanged. Pack version stays 0.8.4, the version gar@2 binds.
+- `decisions/ADR-L9-GAR-008.yaml` records the decision.
+
 ## Unreleased - 2026-10-21
 
 ### Architectural integrity clauses at top level (2026-10-24)
