@@ -18,6 +18,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import subprocess
 import sys
 from pathlib import Path
 from typing import Any
@@ -451,6 +452,64 @@ def test_a_slow_campaign_read_is_reported_within_the_budget(
     assert time.monotonic() - started < 3
     assert out is not None and out.splitlines()[0].endswith("rev 0 created")
     assert "L9 campaign continuity: DEGRADED (State did not answer within 0.5s" in out
+
+
+def test_a_cold_start_that_could_not_ask_state_hydrates_on_the_next_tool_call(
+    port: FakePort, env: dict[str, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Observed 2026-12-26 in a spawned session: the State client was still being installed
+    at the first and only prompt. The stated campaign is remembered as stated, not as a
+    binding, and the first tool call after State answers verifies it and delivers it."""
+    port.down.add("l9.")
+    out = _run(port, env, "UserPromptSubmit", prompt=_brief())
+    assert out is not None and "L9 campaign continuity: UNAVAILABLE" in out
+    assert f"session_state.py bind --campaign {A} --lane {LANE}" in out
+    assert session_state.bound("sess-1", env) is None
+    tool = {"tool_input": {"command": "ls"}, "tool_response": {"exit_code": 0}}
+    asked = len(port.calls)
+    assert _run(port, env, "PostToolUse", **tool) is None, "not retried on every tool call"
+    assert len(port.calls) == asked
+    monkeypatch.setattr(session_state, "PENDING_RETRY_SECONDS", 0.0)
+    assert "UNAVAILABLE" in str(_run(port, env, "PostToolUse", **tool))
+    port.down.clear()
+    out = _run(port, env, "PostToolUse", **tool)
+    assert out is not None and f"HYDRATED campaign {A} lane {LANE}" in out
+    assert session_state.bound("sess-1", env)["campaign"] == A
+    assert session_state.read_marker("sess-1", env)["pending"] is None
+    calls = len(port.calls)
+    assert _run(port, env, "PostToolUse", **tool) is None
+    assert len(port.calls) == calls, "once delivered, a tool call costs nothing again"
+
+
+def test_the_hook_hands_a_tool_call_hydration_to_the_agent_as_context(tmp_path: Path) -> None:
+    """Plain output of a PostToolUse hook is not shown to the agent; additionalContext is."""
+    hook = REPO_ROOT / "environment/agents/adapters/claude-code/hooks/session_state_hook.py"
+    driver = (
+        "import importlib.util, io, json, sys\n"
+        f"sys.path.insert(0, {str(REPO_ROOT / 'ops' / 'autonomy')!r})\n"
+        "import session_state\n"
+        "session_state.handle = lambda event: sys.argv[1]\n"
+        f"spec = importlib.util.spec_from_file_location('hook', {str(hook)!r})\n"
+        "module = importlib.util.module_from_spec(spec); spec.loader.exec_module(module)\n"
+        "sys.stdin = io.StringIO(json.dumps({'hook_event_name': sys.argv[2]}))\n"
+        "module.main()\n"
+    )
+
+    def printed(line: str, event: str) -> str:
+        return subprocess.run(
+            [sys.executable, "-c", driver, line, event],
+            capture_output=True,
+            text=True,
+            check=True,
+            env={"L9_SESSION_STATE": "1", "PATH": "/usr/bin:/bin", "HOME": str(tmp_path)},
+        ).stdout.strip()
+
+    hydrated = "L9 session state: x\nL9 campaign continuity: HYDRATED campaign A from State"
+    sent = json.loads(printed(hydrated, "PostToolUse"))["hookSpecificOutput"]
+    assert sent == {"hookEventName": "PostToolUse", "additionalContext": hydrated}
+    assert printed(hydrated, "UserPromptSubmit") == hydrated, "a prompt's plain output is shown"
+    push = "L9 session state: x rev 3 recorded git-push abc"
+    assert printed(push, "PostToolUse") == push
 
 
 # --------------------------------------------------------------------------- unchanged

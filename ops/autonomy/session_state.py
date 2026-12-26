@@ -719,6 +719,10 @@ CAMPAIGN_OBJECT = "campaign"
 BINDING_KEY = "campaign"
 RECEIPT_KEY = "hydration"
 PROJECTED_KEY = "projected"
+#: A binding a prompt stated while State could not be asked. Not a binding: nothing is read
+#: from or written to its campaign until State verifies it, on a later tool call.
+PENDING_KEY = "pending"
+PENDING_RETRY_SECONDS = 30.0
 #: A binding is stated in the head of a prompt, never found somewhere in its body.
 BINDING_HEAD_LINES = 40
 HYDRATION_CHARS = 6000
@@ -1092,15 +1096,17 @@ def _continuity(
     session_payload: Mapping[str, Any] | None,
     named: Mapping[str, str] | None,
     problem: str | None,
+    retry: bool = False,
 ) -> list[str]:
     """The campaign part of one hook run: bind, hydrate into the agent's context, checkpoint.
 
-    SessionStart and UserPromptSubmit are the two events whose output reaches the agent, so
-    they deliver the hydration; every other event only checkpoints. Never raises.
+    SessionStart and UserPromptSubmit are the two events whose plain output reaches the agent,
+    so they deliver the hydration; ``retry`` is a tool call delivering one that a cold start
+    could not. Every other event only checkpoints. Never raises.
     """
     session_id = str(event.get("session_id") or "")
     event_name = str(event.get("hook_event_name") or "")
-    delivers = event_name in {"SessionStart", "UserPromptSubmit"}
+    delivers = retry or event_name in {"SessionStart", "UserPromptSubmit"}
     held = bound(session_id, env)
     try:
         if problem:
@@ -1124,7 +1130,11 @@ def _continuity(
         write_marker(
             session_id,
             env,
-            **{BINDING_KEY: binding, RECEIPT_KEY: _receipt(binding, view, event_name)},
+            **{
+                BINDING_KEY: binding,
+                RECEIPT_KEY: _receipt(binding, view, event_name),
+                PENDING_KEY: None,
+            },
         )
         lines = render(binding, view, session_id, env)
         if session_payload is not None:
@@ -1141,9 +1151,25 @@ def _continuity(
             )
         return lines
     except ContinuityRefused as exc:
+        if named:
+            write_marker(session_id, env, **{PENDING_KEY: None})
         return [f"{CONTINUITY}: REFUSED ({_clip(exc)}); {NO_STAND_IN}"]
     except Exception as exc:  # noqa: BLE001 - State unavailable or broken: said, never hidden
-        return [f"{CONTINUITY}: UNAVAILABLE ({type(exc).__name__}: {_clip(exc)}); {NO_STAND_IN}"]
+        again = ""
+        if named:
+            # Remembered as stated, not as verified; the next tool call asks State again.
+            pending = {"campaign": named["campaign"], "lane": named.get("lane") or ""}
+            write_marker(session_id, env, **{PENDING_KEY: {**pending, "tried": time.time()}})
+            again = (
+                f". The prompt names campaign {pending['campaign']}: it is retried on the next "
+                "tool call, and `session_state.py bind --campaign "
+                f"{pending['campaign']}"
+                + (f" --lane {pending['lane']}" if pending["lane"] else "")
+                + "` hydrates it on demand"
+            )
+        return [
+            f"{CONTINUITY}: UNAVAILABLE ({type(exc).__name__}: {_clip(exc)}); {NO_STAND_IN}{again}"
+        ]
 
 
 def handle(
@@ -1165,6 +1191,7 @@ def handle(
         return "L9 session state: skipped (no session_id in the hook payload)"
     started = time.monotonic()
     push = None
+    retry = False
     event_name = str(event.get("hook_event_name") or "")
     cold = event_name == "SessionStart" and _cloud(source)
     session_id = str(event["session_id"])
@@ -1191,7 +1218,16 @@ def handle(
         except Exception:  # noqa: BLE001 - observing a push never fails the tool call
             push = None
         if push is None:
-            return None
+            pending = read_marker(session_id, source).get(PENDING_KEY)
+            due = (
+                isinstance(pending, dict)
+                and valid_campaign_id(str(pending.get("campaign") or ""))
+                and time.time() - float(pending.get("tried") or 0) >= PENDING_RETRY_SECONDS
+            )
+            if not due:
+                return None
+            named = {"campaign": str(pending["campaign"]), "lane": str(pending.get("lane") or "")}
+            retry, campaign_work, budget = True, True, max(budget, HYDRATION_BUDGET_SECONDS)
     remaining = max(0.1, budget - (time.monotonic() - started))
     result: list[str] = []
     finished = threading.Event()
@@ -1222,6 +1258,7 @@ def handle(
                     session_payload=held.get("payload"),
                     named=named,
                     problem=problem,
+                    retry=retry,
                 )
             )
         finished.set()

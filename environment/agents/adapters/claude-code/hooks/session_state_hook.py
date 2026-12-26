@@ -45,6 +45,19 @@ def main() -> int:
         import session_state  # noqa: PLC0415
 
         line = session_state.handle(event if isinstance(event, dict) else {})
+        if (
+            line
+            and isinstance(event, dict)
+            and event.get("hook_event_name") == "PostToolUse"
+            and any(
+                f"{session_state.CONTINUITY}: {word}" in line for word in ("HYDRATED", "REFUSED")
+            )
+        ):
+            # A tool call's plain output is not shown to the agent; its additionalContext is.
+            # This is the hydration a cold start could not deliver at the first prompt.
+            line = json.dumps(
+                {"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": line}}
+            )
     except Exception as exc:  # noqa: BLE001 - an observer never fails the session
         line = f"L9 session state: skipped ({type(exc).__name__}: {exc})"[:400]
     if line:
