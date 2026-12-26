@@ -43,6 +43,8 @@ from ops.memory.control_plane_client import (
     fault_class_for,
 )
 from ops.memory.namespace_context import (
+    METHOD_AMBIGUOUS,
+    ORG_NAMESPACE,
     NamespaceContext,
     repository_state_digest,
     resolve_namespace_context,
@@ -467,7 +469,13 @@ def canonical_hydrate(
             **extra,
         )
 
-    if not context.read_namespace_hints:
+    # A workspace holding several repositories names no single one, so it has no write hint.
+    # Its reads are not ambiguous: every repository shares the organization namespace
+    # (Memory ADR-111), so that is what is asked for.
+    read_hints = context.read_namespace_hints
+    if not read_hints and context.method == METHOD_AMBIGUOUS:
+        read_hints = (ORG_NAMESPACE,)
+    if not read_hints:
         return finish(STATUS_NAMESPACE_UNRESOLVED, error="no namespace to request")
 
     if client is None:
@@ -496,7 +504,7 @@ def canonical_hydrate(
             warnings.append("projection degraded; canonical operations continue")
 
     primary = context.write_namespace_hint
-    requested = tuple(context.read_namespace_hints)
+    requested = tuple(read_hints)
     hydrate = client.hydrate(
         task,
         workspace=workspace_path,
