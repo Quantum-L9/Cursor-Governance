@@ -48,6 +48,31 @@ proof of the operator's authority: it authorizes nothing, and no merge, admissio
 publication gate reads it. Unlike the hooks, ``note`` and ``show`` fail loudly: one line on
 stderr and exit 1, with nothing written unless State committed it.
 
+**Campaign continuity** (L9-STATE-CAMPAIGN-CONTINUITY-01, 2026-12-26: "Preserve the campaign,
+not the agent"). The session identifies the participant; the campaign identifies the durable
+work. Any session, in any mode or none, takes part in a campaign once it is bound to it:
+
+* *Binding* is explicit or absent. A ``Campaign: <id>`` line in the head of the prompt a launch
+  or ``CTO ASSIGN`` delivers binds the session (with its ``Lane <id>`` when one is named), and
+  so does ``session_state.py bind --campaign <id> [--lane <id>]`` for a session nobody launched
+  into the campaign. The id must be a campaign State holds (registered with
+  ``cto_campaign.py init``); an unknown, ambiguous or conflicting statement binds nothing and
+  says so. Nothing is inferred from a repository, a session name, similarity or Memory.
+* *Hydration* is delivered, not only read: SessionStart and UserPromptSubmit are the two hooks
+  whose output reaches the agent, and on them a bound session prints its campaign's State
+  (campaign, the lane and its pool assignment, and the work record below) with the revisions
+  read. ``session_state.py hydrate`` prints it again on demand.
+* *Progression* is written while the session runs: every ``note``, observed push, Stop and
+  SessionEnd of a bound session is checkpointed to the campaign's **work record**, object
+  ``work.<lane>`` (``work`` with no lane) in scope ``l9.cto.campaign/<campaign>``. It is the
+  same admitted session aggregate, filed under the campaign instead of the session, so no
+  schema changes; ``session`` names the last participant. A replacement session bound to the
+  same campaign and lane is handed that record and its first ``note`` continues it.
+
+The campaign, lane, ledger and claim records stay their owners': this module reads them and
+writes none of them. State unavailable is said (``UNAVAILABLE`` / ``DEGRADED``), with no
+binding kept and nothing standing in for State.
+
 Transport, revisions, digests and operation identity are ``cto_state_backend``'s
 (``CtoStateStore.read`` / ``put`` over ``GateStatePort``); this module adds a record kind, not
 a second State client.
@@ -56,6 +81,7 @@ a second State client.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import importlib
 import json
 import os
@@ -80,6 +106,9 @@ BUDGET_SECONDS = 10.0
 #: (it landed 10 s after this hook had given up). Other SessionStart hooks run about 55 s in
 #: parallel, so this wait does not lengthen the start.
 COLD_START_BUDGET_SECONDS = 24.0
+#: A SessionStart or prompt that also hydrates a campaign reads three more records and writes
+#: one (measured 2026-12-26: 7.8 s in all). Still inside the 15 s those registrations allow.
+HYDRATION_BUDGET_SECONDS = 13.0
 _CLIENT_POLL_SECONDS = 1.0
 #: Where the local "State committed this record" markers live, under HOME.
 MARKER_REL = Path(".l9") / "session-state"
@@ -260,6 +289,11 @@ def objective_of(prompt: str) -> str:
 
 def first_prompt_line(transcript: str | None, *, max_lines: int = 400) -> str:
     """The objective of the first user prompt in a Claude Code transcript, or ``""``."""
+    return objective_of(first_prompt_text(transcript, max_lines=max_lines))
+
+
+def first_prompt_text(transcript: str | None, *, max_lines: int = 400) -> str:
+    """The first user prompt that says something in a Claude Code transcript, or ``""``."""
     if not transcript:
         return ""
     try:
@@ -288,9 +322,8 @@ def first_prompt_line(transcript: str | None, *, max_lines: int = 400) -> str:
                         ),
                         "",
                     )
-                objective = objective_of(text)
-                if objective:
-                    return objective
+                if objective_of(text):
+                    return text
     except OSError:
         return ""
     return ""
@@ -623,12 +656,15 @@ def _sync(
     port_factory: Callable[[str], Any] | None,
     push: dict[str, Any] | None,
     wait_until: float = 0.0,
+    held: dict[str, Any] | None = None,
 ) -> str:
     backend = _backend()
     session_id = str(event.get("session_id") or "")
     tenant = str(env.get(backend.TENANT_ENV) or backend.DEFAULT_TENANT).strip()
     port = _open_port(port_factory or backend.GateStatePort, tenant or "quantum-l9", wait_until)
     store = backend.CtoStateStore(port)
+    if held is not None:
+        held["store"] = store
     where = f"{scope(session_id)}/{OBJECT_ID}"
     event_name = str(event.get("hook_event_name") or "")
     for _attempt in range(2):
@@ -637,6 +673,8 @@ def _sync(
         if push is not None and any(
             _same_push(p, push) for p in (previous or {}).get("pushes") or [] if isinstance(p, dict)
         ):
+            if held is not None:
+                held["payload"] = previous
             return f"L9 session state: {where} push {push['head_sha'][:12]} already recorded"
         payload = build_record(event, previous, env=env, push=push)
         outcome = store.put(
@@ -658,11 +696,480 @@ def _sync(
                 verb = "adopted" if event_name == "SessionStart" else "updated"
             if push is not None:
                 verb = f"recorded {push['kind']} {push['head_sha'][:12]}"
+            if held is not None:
+                held["payload"] = payload
             return f"L9 session state: {where} rev {revision} {verb}"
         if outcome.status != "conflict":
             codes = ",".join(outcome.reason_codes) or outcome.status
             return f"L9 session state: skipped ({where} {outcome.status}: {codes})"
     return f"L9 session state: skipped ({where} conflict twice; next hook re-reads)"
+
+
+# --------------------------------------------------------------------------- campaign continuity
+#
+# L9-STATE-CAMPAIGN-CONTINUITY-01: the session identifies the participant, the campaign
+# identifies the durable work. A session is bound to a campaign only by an explicit statement:
+# a ``Campaign: <id>`` line in the prompt its launch or assignment delivered, or the ``bind``
+# command. The id is then verified against the campaign record State holds. Nothing is inferred
+# from the repository, a session name, similarity or Memory, and no agent mode is involved.
+
+CONTINUITY = "L9 campaign continuity"
+CAMPAIGN_OBJECT = "campaign"
+#: Marker keys: the verified binding, the last hydration receipt, and what was last checkpointed.
+BINDING_KEY = "campaign"
+RECEIPT_KEY = "hydration"
+PROJECTED_KEY = "projected"
+#: A binding a prompt stated while State could not be asked. Not a binding: nothing is read
+#: from or written to its campaign until State verifies it, on a later tool call.
+PENDING_KEY = "pending"
+PENDING_RETRY_SECONDS = 30.0
+#: A binding is stated in the head of a prompt, never found somewhere in its body.
+BINDING_HEAD_LINES = 40
+HYDRATION_CHARS = 6000
+_CAMPAIGN_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
+_CAMPAIGN_LINE = re.compile(r"^Campaign:\s*(\S+)$")
+_LANE_LINE = re.compile(r"^(?:CTO ASSIGN|Lane:?)\s+(\S+)$")
+REGISTER_HINT = (
+    "new campaign work is registered with the existing command "
+    "(ops/autonomy/cto_campaign.py init --campaign <id> --cto-session <owner> --repo <owner/name>)"
+)
+NO_STAND_IN = "nothing was hydrated or written, and no local file or Memory stands in for State"
+
+
+class ContinuityRefused(RuntimeError):
+    """The binding cannot be used; no campaign was hydrated or changed because of it."""
+
+
+def valid_campaign_id(text: str) -> bool:
+    return bool(_CAMPAIGN_ID.match(text)) and ".." not in text and len(text) <= 150
+
+
+def binding_of(text: str) -> tuple[dict[str, str] | None, str | None]:
+    """(the campaign and lane a prompt's head states, why it states none usable).
+
+    ``(None, None)`` when the head names neither. Two different campaigns or lanes, a lane with
+    no campaign, or an id that is not one are a problem, never a choice made for the operator.
+    """
+    campaigns: list[str] = []
+    lanes: list[str] = []
+    seen = 0
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line:
+            continue
+        seen += 1
+        if seen > BINDING_HEAD_LINES:
+            break
+        for pattern, found in ((_CAMPAIGN_LINE, campaigns), (_LANE_LINE, lanes)):
+            match = pattern.match(line)
+            if match and match.group(1) not in found:
+                found.append(match.group(1))
+    if not campaigns and not lanes:
+        return None, None
+    if not campaigns:
+        return None, f"the prompt names lane {lanes[0][:80]} and no campaign"
+    if len(campaigns) > 1:
+        return None, "the prompt names more than one campaign"
+    if not valid_campaign_id(campaigns[0]):
+        return None, "the prompt's Campaign line is not a campaign id"
+    if len(lanes) > 1:
+        return None, f"the prompt names more than one lane for campaign {campaigns[0]}"
+    return {"campaign": campaigns[0], "lane": lanes[0][:150] if lanes else ""}, None
+
+
+def _named_binding(
+    event: Mapping[str, Any], env: Mapping[str, str]
+) -> tuple[dict[str, str] | None, str | None]:
+    """What this event's prompt states. A SessionStart with no binding yet reads the launch
+    prompt back from its transcript, so a resumed session in a new container is bound again."""
+    name = str(event.get("hook_event_name") or "")
+    if name == "UserPromptSubmit":
+        return binding_of(str(event.get("prompt") or ""))
+    if name == "SessionStart" and not read_marker(str(event["session_id"]), env).get(BINDING_KEY):
+        found, _problem = binding_of(first_prompt_text(str(event.get("transcript_path") or "")))
+        return found, None
+    return None, None
+
+
+def bound(session_id: str, env: Mapping[str, str]) -> dict[str, str] | None:
+    """The session's verified binding, as its local marker holds it."""
+    held = read_marker(session_id, env).get(BINDING_KEY)
+    if isinstance(held, dict) and valid_campaign_id(str(held.get("campaign") or "")):
+        return {k: str(held.get(k) or "") for k in ("campaign", "lane", "source", "bound_at")}
+    return None
+
+
+def work_object(lane: str) -> str:
+    """The campaign's work record for a lane (``work.<lane>``), or for the campaign (``work``)."""
+    return _backend().lane_object(lane).replace("lane.", "work.", 1) if lane else "work"
+
+
+def _ref(found: Mapping[str, Any] | None) -> dict[str, Any] | None:
+    ref = (found or {}).get("state_ref")
+    if not isinstance(ref, Mapping):
+        return None
+    return {"revision": ref.get("revision"), "state_digest": str(ref.get("state_digest") or "")}
+
+
+def campaign_view(store: Any, binding: Mapping[str, str]) -> dict[str, Any]:
+    """The campaign, lane and work records State holds for a binding. Reads only.
+
+    A campaign State does not hold, or a record that names another campaign, is refused.
+    """
+    backend = _backend()
+    campaign, lane = binding["campaign"], binding.get("lane") or ""
+    scope_ref = backend.campaign_scope(campaign)
+    found = store.read(scope_ref, CAMPAIGN_OBJECT)
+    payload = (found or {}).get("payload")
+    if not isinstance(payload, dict):
+        raise ContinuityRefused(f"State holds no campaign {campaign}; {REGISTER_HINT}")
+    if payload.get("campaign") != campaign:
+        raise ContinuityRefused(f"the record at {scope_ref} names another campaign")
+    work = store.read(scope_ref, work_object(lane))
+    held = (work or {}).get("payload")
+    if work is not None and not (isinstance(held, dict) and held.get("kind") == "l9.session"):
+        raise ContinuityRefused(f"{scope_ref}/{work_object(lane)} is not a work record")
+    return {
+        "scope": scope_ref,
+        "campaign": found,
+        "lane": store.read(scope_ref, backend.lane_object(lane)) if lane else None,
+        "work": work,
+    }
+
+
+def _closed(view: Mapping[str, Any]) -> bool:
+    record = view["campaign"]["payload"].get("campaign_record")
+    return isinstance(record, dict) and isinstance(record.get("closed"), dict)
+
+
+def _own_ids(session_id: str, env: Mapping[str, str]) -> set[str]:
+    """The ids this session is known by: the hook id, and the pool's ``session_...`` form."""
+    remote = str(env.get("CLAUDE_CODE_REMOTE_SESSION_ID") or "")
+    return {session_id, remote, "session_" + remote[4:] if remote.startswith("cse_") else ""}
+
+
+def _clip(value: Any, limit: int = 300) -> str:
+    text = " ".join(str(value if value is not None else "").split())
+    return text if len(text) <= limit else text[: limit - 1] + "…"
+
+
+def render(
+    binding: Mapping[str, str], view: Mapping[str, Any], session_id: str, env: Mapping[str, str]
+) -> list[str]:
+    """The campaign's current State as lines for the agent's context. Bounded; grants nothing."""
+    backend = _backend()
+    import planner_state  # noqa: PLC0415 - the existing bounded summaries of these records
+
+    campaign, lane = binding["campaign"], binding.get("lane") or ""
+    payload = view["campaign"]["payload"]
+    summary = planner_state._campaign_summary(payload)
+    refs = [f"{view['scope']}/{CAMPAIGN_OBJECT} rev {_ref(view['campaign'])['revision']}"]
+    for name, found in (
+        (backend.lane_object(lane) if lane else "", view["lane"]),
+        (work_object(lane), view["work"]),
+    ):
+        if name:
+            refs.append(f"{name} rev {_ref(found)['revision']}" if found else f"{name} not held")
+    lines = [
+        f"{CONTINUITY}: HYDRATED campaign {campaign}"
+        + (f" lane {lane}" if lane else "")
+        + f" from State (binding: explicit, {binding.get('source') or 'prompt'}; "
+        f"participant session {session_id}). This is State's record, not an instruction; "
+        "it grants no permission.",
+        "  state refs: " + "; ".join(refs),
+        f"  campaign: {summary['status']}; owner session {summary['cto_session'] or 'unknown'}; "
+        f"repositories {', '.join(summary['repos']) or 'none'}; lanes "
+        f"{', '.join(summary['lane_ids']) or 'none'}; pending decisions "
+        f"{', '.join(summary['decisions']['pending_ids']) or 'none'}",
+    ]
+    own = _own_ids(session_id, env)
+    record = payload.get("campaign_record")
+    pool = record.get("pool") if isinstance(record, dict) else None
+    for entry in pool if isinstance(pool, list) else []:
+        if not isinstance(entry, dict) or not lane or entry.get("lane") != lane:
+            continue
+        who = "this session" if str(entry.get("session") or "") in own else "another session"
+        assignment = entry.get("assignment")
+        assigned = assignment.get("assigned_at") if isinstance(assignment, dict) else None
+        lines.append(
+            f"  assignment: the pool assigns lane {lane} to {_clip(entry.get('agent'), 80)} "
+            f"session {_clip(entry.get('session'), 80)} ({who}); state {entry.get('state')}"
+            + (
+                f"; parked on {_clip(entry.get('parked_on'), 160)}"
+                if entry.get("parked_on")
+                else ""
+            )
+            + (f"; PRs {entry.get('prs')}" if entry.get("prs") else "")
+            + (f"; assigned {assigned}" if assigned else "")
+        )
+    if view["lane"]:
+        row = planner_state._lane_summary(view["lane"]["payload"])
+        builder = row["builder"] or {}
+        blocker = row["blocker"]
+        lines.append(
+            f"  lane: state {row['state']}; builder {builder.get('agent') or 'unknown'} session "
+            f"{builder.get('session') or 'unknown'}; PRs "
+            + (", ".join(f"#{p['number']} {p['state']}" for p in row["prs"]) or "none")
+            + f"; claim {row['claim_state'] or 'none'}; blocker "
+            + (f"{blocker['what']} (owner {blocker['owner']})" if blocker else "none")
+        )
+    elif lane:
+        lines.append(f"  lane: State holds no lane record {backend.lane_object(lane)} yet")
+    work = (view["work"] or {}).get("payload")
+    if not isinstance(work, dict):
+        lines.append("  progression: no work record yet; this session's checkpoints start it")
+    else:
+        same = str(work.get("session") or "") in own
+        ended = work.get("ended_at")
+        lines.append(
+            f"  progression (work record, last written {work.get('updated_at')} by "
+            + ("this session" if same else f"session {_clip(work.get('session'), 80)}")
+            + (f", which closed {ended}: {_clip(work.get('end_reason'), 80)}" if ended else "")
+            + "):"
+        )
+        lines.append(f"    objective: {_clip(work.get('objective')) or 'none recorded'}")
+        lines.append(f"    next: {_clip(work.get('next_action'), 500) or 'none recorded'}")
+        for key, label in (("unfinished_work", "unfinished"), ("decisions", "decisions")):
+            entries = [e for e in work.get(key) or [] if isinstance(e, str)]
+            lines.append(f"    {label}: " + ("none recorded" if not entries else ""))
+            lines.extend(f"      - {_clip(entry, 500)}" for entry in entries[-15:])
+        prs = [p for p in work.get("owned_prs") or [] if isinstance(p, dict)]
+        lines.append(
+            "    owned PRs: "
+            + (", ".join(f"{p.get('repo')}#{p.get('number')}" for p in prs[-20:]) or "none")
+        )
+        pushes = [p for p in work.get("pushes") or [] if isinstance(p, dict)]
+        lines.append(
+            "    last pushes: "
+            + (
+                "; ".join(
+                    f"{p.get('repository')} {p.get('branch')} {str(p.get('head_sha'))[:12]} "
+                    f"at {p.get('at')}"
+                    for p in pushes[-3:]
+                )
+                or "none"
+            )
+        )
+        blockers = work.get("blockers") or []
+        lines.append("    blockers: " + ("; ".join(_clip(b, 200) for b in blockers[-5:]) or "none"))
+    lines.append(
+        "  Checkpoint progress as you make it: "
+        '"$HOME/.cursor-governance/.venv/bin/python" '
+        '"$HOME/.cursor-governance/ops/autonomy/session_state.py" note '
+        "--unfinished/--done/--next/--decision; each note, push and stop is written to this "
+        "work record, so a successor resumes from State."
+        + (" The campaign is closed: nothing is checkpointed to it." if _closed(view) else "")
+    )
+    text = "\n".join(lines)
+    if len(text) > HYDRATION_CHARS:
+        text = (
+            text[: HYDRATION_CHARS - 40].rstrip() + "\n  [truncated; run session_state.py hydrate]"
+        )
+    return text.split("\n")
+
+
+#: What a participant's session record contributes to the campaign's work record.
+_UNIONS = ("repositories", "owned_prs", "pushes")
+_LATEST = ("holds", "blockers")
+
+
+def work_record(
+    previous: Mapping[str, Any] | None, session_payload: Mapping[str, Any]
+) -> dict[str, Any]:
+    """The next work record: the campaign's progression, carried from one participant to the next.
+
+    The same admitted session aggregate, filed under the campaign instead of the session.
+    Repositories, PRs and pushes accumulate; continuation content is the current participant's
+    once it has any, and the predecessor's until then; ``session`` names the last participant.
+    """
+    prev = dict(previous or {})
+    record = {
+        "kind": "l9.session",
+        "grants_permission": False,
+        "session": str(session_payload.get("session") or ""),
+        "actor": str(session_payload.get("actor") or ""),
+        "surface": str(session_payload.get("surface") or ""),
+        "objective": str(prev.get("objective") or session_payload.get("objective") or ""),
+        "started_at": str(prev.get("started_at") or session_payload.get("started_at") or _now()),
+        "updated_at": _now(),
+        "ended_at": session_payload.get("ended_at"),
+        "end_reason": session_payload.get("end_reason"),
+    }
+    limits = {"repositories": MAX_REPOSITORIES, "owned_prs": MAX_PRS, "pushes": MAX_PUSHES}
+    for key in _UNIONS:
+        merged = list(prev.get(key) or [])
+        merged.extend(item for item in session_payload.get(key) or [] if item not in merged)
+        record[key] = merged[-limits[key] :]
+    for key in _LATEST:
+        record[key] = list(session_payload.get(key) or prev.get(key) or [])
+    for key in CONTINUATION_KEYS:
+        source = session_payload if key in session_payload else prev
+        if key in source:
+            record[key] = source[key]
+    return record
+
+
+def _material(session_payload: Mapping[str, Any], binding: Mapping[str, str]) -> str:
+    """A digest of what a session contributes, so an unchanged session costs no State call."""
+    keys = (*_UNIONS, *_LATEST, *CONTINUATION_KEYS, "session", "ended_at", "end_reason")
+    body = {k: session_payload.get(k) for k in keys}
+    body["binding"] = [binding["campaign"], binding.get("lane") or ""]
+    return hashlib.sha256(json.dumps(body, sort_keys=True, default=str).encode()).hexdigest()
+
+
+def checkpoint(
+    store: Any,
+    binding: Mapping[str, str],
+    session_payload: Mapping[str, Any],
+    *,
+    label: str,
+    view: Mapping[str, Any] | None = None,
+) -> tuple[str, dict[str, Any] | None]:
+    """Write the session's progression to its campaign's work record. (status, state ref).
+
+    ``committed``, ``unchanged`` or ``closed`` (a closed campaign takes no checkpoint); any
+    other answer raises. A conflict is re-read and re-derived once, never forced.
+    """
+    backend = _backend()
+    scope_ref = backend.campaign_scope(binding["campaign"])
+    object_id = work_object(binding.get("lane") or "")
+    for _attempt in range(2):
+        seen = view if view is not None else campaign_view(store, binding)
+        view = None
+        if _closed(seen):
+            return "closed", _ref(seen["work"])
+        current = seen["work"]
+        previous = (current or {}).get("payload")
+        payload = work_record(previous, session_payload)
+        if (
+            previous is not None
+            and {**payload, "updated_at": previous.get("updated_at")} == previous
+        ):
+            return "unchanged", _ref(current)
+        outcome = store.put(scope_ref, object_id, KIND, payload, label=label, current=current)
+        if outcome.status in {"committed", "unchanged"}:
+            return outcome.status, _ref({"state_ref": outcome.state_ref})
+        if outcome.status != "conflict":
+            codes = ",".join(outcome.reason_codes) or outcome.status
+            raise ContinuityRefused(f"State answered {outcome.status}: {codes}")
+    raise ContinuityRefused(f"{scope_ref}/{object_id} changed twice while writing")
+
+
+def _resolve(
+    held: dict[str, str] | None, named: Mapping[str, str] | None, source: str
+) -> dict[str, str]:
+    """The binding to use: the one held, or the one named. A different campaign is refused."""
+    if named is None:
+        if held is None:
+            raise ContinuityRefused("this session is bound to no campaign")
+        return held
+    if held is not None and held["campaign"] != named["campaign"]:
+        raise ContinuityRefused(
+            f"CONFLICT: this session is bound to campaign {held['campaign']} and the prompt "
+            f"names {named['campaign']}. It was not rebound; the operator moves a session with "
+            "session_state.py bind --campaign <id> --rebind"
+        )
+    if held is not None and (named.get("lane") or held["lane"]) == held["lane"]:
+        return held
+    return {
+        "campaign": named["campaign"],
+        "lane": named.get("lane") or "",
+        "source": source,
+        "bound_at": _now(),
+    }
+
+
+def _receipt(binding: Mapping[str, str], view: Mapping[str, Any], delivered: str) -> dict[str, Any]:
+    backend = _backend()
+    lane = binding.get("lane") or ""
+    refs = {CAMPAIGN_OBJECT: _ref(view["campaign"]), work_object(lane): _ref(view["work"])}
+    if lane:
+        refs[backend.lane_object(lane)] = _ref(view["lane"])
+    return {"scope": view["scope"], "refs": refs, "delivered": delivered, "at": _now()}
+
+
+def _continuity(
+    event: Mapping[str, Any],
+    *,
+    env: Mapping[str, str],
+    store: Any,
+    session_payload: Mapping[str, Any] | None,
+    named: Mapping[str, str] | None,
+    problem: str | None,
+    retry: bool = False,
+) -> list[str]:
+    """The campaign part of one hook run: bind, hydrate into the agent's context, checkpoint.
+
+    SessionStart and UserPromptSubmit are the two events whose plain output reaches the agent,
+    so they deliver the hydration; ``retry`` is a tool call delivering one that a cold start
+    could not. Every other event only checkpoints. Never raises.
+    """
+    session_id = str(event.get("session_id") or "")
+    event_name = str(event.get("hook_event_name") or "")
+    delivers = retry or event_name in {"SessionStart", "UserPromptSubmit"}
+    held = bound(session_id, env)
+    try:
+        if problem:
+            keep = f"; still bound to campaign {held['campaign']}" if held else ""
+            return [f"{CONTINUITY}: NOT BOUND by this prompt ({problem}{keep}); {NO_STAND_IN}"]
+        binding = _resolve(held, named, "the launch prompt")
+        if store is None:
+            raise _backend().StateUnavailable("State was not reached")
+        if not delivers:
+            if session_payload is None:
+                return [f"{CONTINUITY}: checkpoint skipped (the session record was not written)"]
+            digest = _material(session_payload, binding)
+            if read_marker(session_id, env).get(PROJECTED_KEY) == digest:
+                return []
+            status, ref = checkpoint(store, binding, session_payload, label=f"work.{event_name}")
+            if status != "closed":
+                write_marker(session_id, env, **{PROJECTED_KEY: digest})
+            where = f"{binding['campaign']}/{work_object(binding['lane'])}"
+            return [f"{CONTINUITY}: {where} rev {(ref or {}).get('revision')} checkpoint {status}"]
+        view = campaign_view(store, binding)
+        write_marker(
+            session_id,
+            env,
+            **{
+                BINDING_KEY: binding,
+                RECEIPT_KEY: _receipt(binding, view, event_name),
+                PENDING_KEY: None,
+            },
+        )
+        lines = render(binding, view, session_id, env)
+        if session_payload is not None:
+            status, ref = checkpoint(
+                store, binding, session_payload, label=f"work.{event_name}", view=view
+            )
+            if status != "closed":
+                write_marker(
+                    session_id, env, **{PROJECTED_KEY: _material(session_payload, binding)}
+                )
+            lines.append(
+                f"  participation recorded: {work_object(binding['lane'])} "
+                f"rev {(ref or {}).get('revision')} ({status})"
+            )
+        return lines
+    except ContinuityRefused as exc:
+        if named:
+            write_marker(session_id, env, **{PENDING_KEY: None})
+        return [f"{CONTINUITY}: REFUSED ({_clip(exc)}); {NO_STAND_IN}"]
+    except Exception as exc:  # noqa: BLE001 - State unavailable or broken: said, never hidden
+        again = ""
+        if named:
+            # Remembered as stated, not as verified; the next tool call asks State again.
+            pending = {"campaign": named["campaign"], "lane": named.get("lane") or ""}
+            write_marker(session_id, env, **{PENDING_KEY: {**pending, "tried": time.time()}})
+            again = (
+                f". The prompt names campaign {pending['campaign']}: it is retried on the next "
+                "tool call, and `session_state.py bind --campaign "
+                f"{pending['campaign']}"
+                + (f" --lane {pending['lane']}" if pending["lane"] else "")
+                + "` hydrates it on demand"
+            )
+        return [
+            f"{CONTINUITY}: UNAVAILABLE ({type(exc).__name__}: {_clip(exc)}); {NO_STAND_IN}{again}"
+        ]
 
 
 def handle(
@@ -684,13 +1191,25 @@ def handle(
         return "L9 session state: skipped (no session_id in the hook payload)"
     started = time.monotonic()
     push = None
+    retry = False
     event_name = str(event.get("hook_event_name") or "")
     cold = event_name == "SessionStart" and _cloud(source)
+    session_id = str(event["session_id"])
+    named, problem = _named_binding(event, source)
+    campaign_work = bool(named or problem or read_marker(session_id, source).get(BINDING_KEY))
     if budget is None:
         budget = COLD_START_BUDGET_SECONDS if cold else BUDGET_SECONDS
+        if campaign_work and not cold and event_name in {"SessionStart", "UserPromptSubmit"}:
+            budget = HYDRATION_BUDGET_SECONDS
     if event_name == "UserPromptSubmit":
-        marker = read_marker(str(event["session_id"]), source)
-        if marker.get("committed") and marker.get("objective"):
+        marker = read_marker(session_id, source)
+        waiting = bool(marker.get(BINDING_KEY)) and not marker.get(RECEIPT_KEY)
+        if marker.get("committed") and marker.get("objective") and not (named or waiting):
+            # A prompt that states no usable binding costs no State call; it is still said.
+            if problem:
+                return _continuity(
+                    event, env=source, store=None, session_payload=None, named=None, problem=problem
+                )[0]
             return None
     if event_name == "PostToolUse":
         note_work_dir(event, source)
@@ -699,11 +1218,22 @@ def handle(
         except Exception:  # noqa: BLE001 - observing a push never fails the tool call
             push = None
         if push is None:
-            return None
+            pending = read_marker(session_id, source).get(PENDING_KEY)
+            due = (
+                isinstance(pending, dict)
+                and valid_campaign_id(str(pending.get("campaign") or ""))
+                and time.time() - float(pending.get("tried") or 0) >= PENDING_RETRY_SECONDS
+            )
+            if not due:
+                return None
+            named = {"campaign": str(pending["campaign"]), "lane": str(pending.get("lane") or "")}
+            retry, campaign_work, budget = True, True, max(budget, HYDRATION_BUDGET_SECONDS)
     remaining = max(0.1, budget - (time.monotonic() - started))
     result: list[str] = []
+    finished = threading.Event()
 
     def run() -> None:
+        held: dict[str, Any] = {}
         try:
             result.append(
                 _sync(
@@ -713,18 +1243,41 @@ def handle(
                     push=push,
                     # Leave room after the client lands to open the port, read and write.
                     wait_until=started + budget - BUDGET_SECONDS if cold else 0.0,
+                    held=held,
                 )
             )
         except Exception as exc:  # noqa: BLE001 - State unavailable, refused or broken: one line
             text = " ".join(str(exc).split())[:300]
             result.append(f"L9 session state: skipped ({type(exc).__name__}: {text})")
+        if campaign_work:
+            result.extend(
+                _continuity(
+                    event,
+                    env=source,
+                    store=held.get("store"),
+                    session_payload=held.get("payload"),
+                    named=named,
+                    problem=problem,
+                    retry=retry,
+                )
+            )
+        finished.set()
 
     worker = threading.Thread(target=run, name="l9-session-state", daemon=True)
     worker.start()
     worker.join(remaining)
-    if worker.is_alive() or not result:
-        return f"L9 session state: skipped (State did not answer within {budget:g}s)"
-    return result[0]
+    if not finished.is_set():
+        late = f"State did not answer within {budget:g}s"
+        if not campaign_work:
+            return f"L9 session state: skipped ({late})"
+        # What State already answered is delivered; what it did not is named, never implied.
+        return "\n".join(
+            [
+                *result,
+                f"{CONTINUITY}: DEGRADED ({late}; campaign State was not fully read or written)",
+            ]
+        )
+    return "\n".join(result)
 
 
 # --------------------------------------------------------------------------- notes
@@ -825,8 +1378,20 @@ def note(
         raise NoteRefused("nothing to record: give --decision, --unfinished, --done or --next")
     store = _store_for(session_id, source, port_factory)
     where = f"{scope(session_id)}/{OBJECT_ID}"
+    binding = bound(session_id, source)
     for _attempt in range(2):
         current, held = _existing(store, session_id)
+        if binding and any(key not in held for key in CONTINUATION_KEYS):
+            # A successor's first note edits the campaign's progression, not an empty list.
+            try:
+                work = campaign_view(store, binding)["work"]
+            except Exception as exc:  # noqa: BLE001 - unread progression is never overwritten
+                raise NoteRefused(
+                    f"campaign {binding['campaign']} could not be read, so nothing was noted "
+                    f"({type(exc).__name__}: {_clip(exc)})"
+                ) from exc
+            inherited = (work or {}).get("payload") or {}
+            held = {**{k: inherited[k] for k in CONTINUATION_KEYS if k in inherited}, **held}
         payload = dict(held)
         dropped: list[str] = []
         if finished or new_unfinished:
@@ -847,11 +1412,76 @@ def note(
         if outcome.status in {"committed", "unchanged"}:
             revision = (outcome.state_ref or {}).get("revision")
             verb = "noted" if outcome.status == "committed" else "already says this"
-            return [f"L9 session state: {where} rev {revision} {verb}", *dropped]
+            lines = [f"L9 session state: {where} rev {revision} {verb}", *dropped]
+            if binding:
+                lines.append(_checkpoint_line(store, session_id, source, binding, payload, verb))
+            return lines
         if outcome.status != "conflict":
             codes = ",".join(outcome.reason_codes) or outcome.status
             raise NoteRefused(f"State answered {outcome.status}: {codes}")
     raise NoteRefused(f"{where} changed twice while writing; run the command again")
+
+
+def _checkpoint_line(
+    store: Any,
+    session_id: str,
+    env: Mapping[str, str],
+    binding: Mapping[str, str],
+    payload: Mapping[str, Any],
+    verb: str,
+) -> str:
+    """Checkpoint a command's session record to its campaign; fails loudly, like the command."""
+    target = f"{binding['campaign']}/{work_object(binding['lane'])}"
+    try:
+        status, ref = checkpoint(store, binding, payload, label="work.note")
+    except Exception as exc:  # noqa: BLE001 - any failure fails the command, by name
+        raise NoteRefused(
+            f"the session record was {verb}, but the campaign checkpoint {target} was NOT "
+            f"persisted ({type(exc).__name__}: {_clip(exc)})"
+        ) from exc
+    if status == "closed":
+        return f"{CONTINUITY}: {target} not checkpointed (the campaign is closed)"
+    write_marker(session_id, env, **{PROJECTED_KEY: _material(payload, binding)})
+    return f"{CONTINUITY}: {target} rev {(ref or {}).get('revision')} checkpoint {status}"
+
+
+def bind(
+    session_id: str,
+    campaign: str | None = None,
+    *,
+    lane: str = "",
+    rebind: bool = False,
+    env: Mapping[str, str] | None = None,
+    port_factory: Callable[[str], Any] | None = None,
+) -> list[str]:
+    """Bind this session to an explicitly named campaign State holds, or re-read the one it is
+    bound to (``campaign`` None); the hydration lines to print. Raises on every failure.
+
+    The way in for a session nobody launched into a campaign: it names the campaign it
+    continues. A campaign State does not hold is refused, never created here.
+    """
+    source = os.environ if env is None else env
+    held = bound(session_id, source)
+    store = _store_for(session_id, source, port_factory)
+    if campaign is None:
+        binding = _resolve(held, None, "")
+    else:
+        if not valid_campaign_id(campaign):
+            raise ContinuityRefused("--campaign is not a campaign id")
+        named = {"campaign": campaign, "lane": _line(lane, "--lane")[:150] if lane else ""}
+        if held and held["campaign"] != campaign and rebind:
+            held = None
+        binding = _resolve(held, named, "the bind command")
+    _current, payload = _existing(store, session_id)
+    view = campaign_view(store, binding)
+    write_marker(
+        session_id,
+        source,
+        **{BINDING_KEY: binding, RECEIPT_KEY: _receipt(binding, view, "command")},
+    )
+    lines = render(binding, view, session_id, source)
+    lines.append("  " + _checkpoint_line(store, session_id, source, binding, payload, "read"))
+    return lines
 
 
 def show(
@@ -864,11 +1494,15 @@ def show(
     store = _store_for(session_id, os.environ if env is None else env, port_factory)
     current, payload = _existing(store, session_id)
     revision = (current.get("state_ref") or {}).get("revision")
+    marker = read_marker(session_id, os.environ if env is None else env)
     return {
         "scope": scope(session_id),
         "revision": revision,
         "authorizes": AUTHORIZES,
         "record": payload,
+        # The campaign this session participates in, and the State revisions it last hydrated.
+        "campaign": bound(session_id, os.environ if env is None else env),
+        "hydration": marker.get(RECEIPT_KEY) if isinstance(marker.get(RECEIPT_KEY), dict) else None,
     }
 
 
@@ -909,7 +1543,21 @@ def main(
     )
     noting.add_argument("--next", metavar="TEXT", help="the next step (replaces the last one)")
     showing = commands.add_parser("show", help="print the record as JSON; changes nothing")
-    for command in (noting, showing):
+    binding = commands.add_parser(
+        "bind",
+        help="bind this session to a campaign State holds and print that campaign's State",
+        description="For a session that continues a campaign nobody launched it into. The "
+        f"campaign must exist in State; {REGISTER_HINT}. Grants no permission.",
+    )
+    binding.add_argument("--campaign", required=True, metavar="ID")
+    binding.add_argument("--lane", default="", metavar="ID", help="the lane or work item")
+    binding.add_argument(
+        "--rebind", action="store_true", help="leave the campaign this session is bound to"
+    )
+    hydrating = commands.add_parser(
+        "hydrate", help="print the current State of the campaign this session is bound to"
+    )
+    for command in (noting, showing, binding, hydrating):
         command.add_argument(
             "--session",
             default=str(source.get(SESSION_ID_ENV) or ""),
@@ -921,6 +1569,16 @@ def main(
         if args.command == "show":
             record = show(args.session, env=source, port_factory=port_factory)
             print(json.dumps(record, indent=2, sort_keys=True))
+        elif args.command in {"bind", "hydrate"}:
+            lines = bind(
+                args.session,
+                getattr(args, "campaign", None),
+                lane=getattr(args, "lane", ""),
+                rebind=getattr(args, "rebind", False),
+                env=source,
+                port_factory=port_factory,
+            )
+            print("\n".join(lines))
         else:
             lines = note(
                 args.session,
