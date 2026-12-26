@@ -123,10 +123,26 @@ def test_outcome_is_read_from_the_result_not_from_the_attempt():
     )
     assert ce.outcome_of(check, "GITHUB_TOKEN: refused source=refused", True) == "refused"
     assert ce.outcome_of(check, "Traceback (most recent call last)", True) == "failed"
+    assert ce.outcome_of(check, "<not-in-inventory>: refused source=refused", True) == "refused"
+    assert ce.outcome_of(check, "<not-in-inventory>: unbound source=unbound", True) == "unavailable"
     assert ce.outcome_of(check, None, False) == "attempted"
     find = {"capability": "topology", "action": "find", "subject": "x"}
     assert ce.outcome_of(find, "Quantum-L9/a @ abc: 2 match(es)\nsearched: a", False) == "succeeded"
     assert ce.outcome_of(find, "gh: Not Found (HTTP 404)", True) == "unavailable"
+
+
+def test_a_command_another_gate_refused_never_ran_and_is_not_evidence(tmp_path):
+    denied = "PreToolUse:Bash hook error: GATE_WRAPPER_UNPARSEABLE: the gate refuses (fail closed)"
+    check = {"capability": "vault", "action": "check", "subject": "GITHUB_TOKEN"}
+    http = {"capability": "vault", "action": "http", "subject": "api.github.com"}
+    assert ce.outcome_of(check, denied, True) == "blocked"
+    assert ce.outcome_of(http, denied, True) == "blocked"
+    path = _transcript(
+        tmp_path,
+        _assistant(_bash("t1", "python3 capability_bind.py --check GITHUB_TOKEN")),
+        _result("t1", denied, error=True),
+    )
+    assert ce.pretool_decision(_ask("Please provide GITHUB_TOKEN", path))[0] == "deny"
 
 
 # --- transcript evidence ----------------------------------------------------

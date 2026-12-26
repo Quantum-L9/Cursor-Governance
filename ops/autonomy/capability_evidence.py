@@ -96,6 +96,7 @@ _CLAIM_TERMS = {
     "vault": re.compile(r"\b(?:infisical|vault|capability_bind)\b", re.I),
     "topology": re.compile(r"\btopology\b", re.I),
 }
+_HOOK_DENIED_RE = re.compile(r"^\s*PreToolUse:\w+ hook (?:error|denied|blocked)", re.I)
 _TOPOLOGY_DOWN_RE = re.compile(r"HTTP [45]\d\d|not found|unread|rate limit|could not", re.I)
 
 _GOV = "~/.cursor-governance"
@@ -211,9 +212,15 @@ def classify_command(command: str) -> list[dict[str, str]]:
 
 
 def outcome_of(call: dict[str, str], output: str | None, is_error: bool) -> str:
-    """What the call achieved, from its result. No result yet is ``attempted``."""
+    """What the call achieved, from its result. No result yet is ``attempted``.
+
+    A command a PreToolUse hook refused never ran: that is ``blocked``, and it is
+    not evidence of a check.
+    """
     if output is None:
         return "attempted"
+    if _HOOK_DENIED_RE.search(output):
+        return "blocked"
     if call["capability"] == "topology":
         if not is_error:
             return "succeeded"
@@ -221,10 +228,12 @@ def outcome_of(call: dict[str, str], output: str | None, is_error: bool) -> str:
     if call["action"] == "list":
         return "failed" if is_error else "succeeded"
     if call["action"] == "http":
-        if "refused" in output.lower():
+        if re.search(r"\brefused\b", output, re.I):
             return "refused"
         return "failed" if is_error else "succeeded"
-    prefix = re.escape(call["subject"]) if call["action"] == "check" else r"\S+"
+    # An undeclared or refused name is printed as ``<not-in-inventory>``, not by name.
+    named = rf"(?:{re.escape(call['subject'])}|<not-in-inventory>)"
+    prefix = named if call["action"] == "check" else r"\S+"
     states = re.findall(rf"(?m)^\s*(?:\S+ )?{prefix}: (\S+)", output)
     if "bound" in states:
         return "succeeded"
@@ -434,6 +443,8 @@ def has_vault_evidence(
     for record in records:
         if record.get("capability") != "vault" or record.get("action") not in VAULT_BIND_ACTIONS:
             continue
+        if record.get("outcome") == "blocked":
+            continue
         checked = str(record.get("subject") or "")
         if (
             checked == subject
@@ -445,7 +456,7 @@ def has_vault_evidence(
 
 
 def has_capability_evidence(capability: str, records: list[dict[str, Any]]) -> bool:
-    return any(r.get("capability") == capability for r in records)
+    return any(r.get("capability") == capability and r.get("outcome") != "blocked" for r in records)
 
 
 def is_pe_worker(payload: dict[str, Any]) -> bool:
