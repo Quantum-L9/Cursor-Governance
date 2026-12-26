@@ -320,3 +320,81 @@ exist as a State lane aggregate (convergence agent / CTO).
 | Performance/regression | NOT_RUN | P5–P7 receipts |
 
 A witness passes only on its own evidence. A fixture pass is not a live claim.
+
+## Operational closure (2026-12-26)
+
+Until now `ops/memory/state_task.py` could turn a CTO lane aggregate into a Memory query and
+nothing ran it. A session bound to a campaign now gets its knowledge without asking, in any
+agent mode. The binding is the one `ops/autonomy/session_state.py` verifies (#2374); this lane
+adds no binding, hook registration, store or schema.
+
+| When | What happens | Where |
+|---|---|---|
+| The first prompt after the campaign is bound | one State read, two bounded Memory reads | `hooks/plan_memory_prefetch_wrap.py`, `state_task.participate` |
+| Objective, next step or blockers changed | the reads are repeated | same |
+| Nothing changed | no network call for 15 minutes, then one State read and no Memory call | same |
+| Resume or compaction | the last reads are repeated in place of the generic resume | `hooks/memory_prefetch.py`, `state_task.resume` |
+| No campaign, or State switched off | one local file read; output as before | same |
+
+The two reads are lessons (procedural, insight) and rulings (constraint, decision), each at
+most 12 records and 1000 tokens. They are separate because Memory's allocator fills a budget in
+class order. Asked together, decisions used it up and the M5 seed lesson was matched and dropped.
+The local receipt holds record ids, State locators and the agent's own objective, never State
+payload or Memory content.
+
+### Live evidence
+
+State server v0.1.3 (commit `884c0750`, deployed 2026-12-25, Command Center snapshot
+`sha256:c59177ea…`), State client 0.1.3, Memory 3.4.13 with #396 and #397. The real hook scripts
+of tree `45a5886` were run side by side by `state-memory-live-witness.sh`, run
+`20261226T043940Z`, campaigns `STATE-MEMORY-WITNESS-A` and `-B`. **The host did not run them**:
+sessions run hooks from `main`.
+
+| Case | Observed | Seconds |
+|---|---|---|
+| No campaign | nothing added | 0.1 |
+| Participant joins | 16 records, 1864 tokens | 16.3 |
+| Same context | nothing added, no network call | 0.1 |
+| Objective changed | 15 records, 1897 tokens | 10.5 |
+| Blocker recorded in State | 15 records, 1964 tokens | 11.1 |
+| New participant, brief states no objective | retrieves on the next step its predecessor recorded; seed lesson served | 16.3 |
+| Another campaign, M5's task | 14 records, 1900 tokens; seed lesson served | 16.8 |
+| Resume of that participant | same knowledge, seed lesson served | 7.0 |
+| State unreachable | `NOT RETRIEVED: State UNAVAILABLE`; nothing stands in | — |
+| Memory unreachable | `UNAVAILABLE`, each read named | — |
+| Namespace not granted | refused by Memory; with a granted one beside it, 3 records and the refusal named | — |
+| Campaign State does not hold | State refuses it; nothing retrieved | 16.3 |
+| Cold start | nothing at the first prompt; retrieved at the next, on the first brief's objective | 10.5 |
+
+A join takes 16 to 17 seconds because the hook waits for the State hook's binding, which runs
+beside it.
+
+### Limits measured
+
+- **Relevance is mixed.** For M5's task and for a publishing task the lessons fit. For "repair the
+  hydration token budget" the rulings fit and the lessons were mostly generic Cursor-Governance
+  items. Removing filler words from the query did not help. Ranking is Memory's and is unchanged.
+- **A blocker refresh needs a blocker in State.** The witness wrote one through `checkpoint`.
+  `session_state.py note` has no way to record one, so a non-CTO participant cannot.
+- **State's work objective holds labels only** for a standard brief ("Lane … | Campaign: …"), so a
+  successor whose brief states no objective depends on a recorded next step.
+- **A corrected lesson is still served**, marked with the correction. See the M5 witness record.
+
+### Status changes to the table above
+
+| Witness | Status |
+|---|---|
+| State-backed fresh session and assignment | LIVE PASS for the hook scripts; host-run NOT_RUN until merge |
+| State outage, Memory outage, partial and refused scope | LIVE PASS for the hook scripts |
+| State-disabled and noncampaign scope | noncampaign LIVE PASS; State-disabled IMPLEMENTATION PASS |
+| End-to-end organizational learning | OPEN: see `STATE-MEMORY-M5-WITNESS.md` |
+
+### Open items and owners
+
+| Item | Owner |
+|---|---|
+| A spawned container without a State client binds late (seam S5; #2376 addresses it) | continuity lane |
+| A usable objective in the work record; a way for `note` to record a blocker | continuity lane |
+| Records reading only "Continue work in <repo>" (hook-lane session closes, tag `session_continuation`, stored as `semantic` and `meta`) crowd generic hydrates. #2376 filters them at SessionStart; the participant reads never ask for those classes | session close writer (`ops/graphiti/hydration/close_session.py`) and Memory |
+| Retiring a corrected record needs a MAINTAIN grant no agent principal holds | Memory |
+| Relevance of lessons for topical queries | Memory |

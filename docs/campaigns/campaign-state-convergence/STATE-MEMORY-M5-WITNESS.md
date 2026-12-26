@@ -87,3 +87,26 @@ names S′ or the seed, never S.
 - No State payload is copied into Memory. Lessons cite revisions; they do not
   restate status.
 - No production maintenance apply is part of this witness (founder approval).
+
+## Results so far (2026-12-26): M5 is OPEN
+
+| # | Step | Status |
+|---|---|---|
+| 1 | Seed served to a participant of another campaign | LIVE PASS for the hook scripts (receipts in run `20261226T043940Z`); by a separate host-launched session NOT_RUN |
+| 2, 3, 4 | B runs the tests, records the reuse, and the stores stay separate | NOT_RUN |
+| 5 | Negative witness | **Not met as written**, see below |
+
+**Negative witness.** S is record `8618ee85-bffe-4fe6-a95b-ec354fc63771`. The protocol has S′
+supersede S. Memory rejected that write (receipt `f870d014-bdcb-4b96-a9c4-fc7ca0af6c1b`):
+superseding retires a record, which needs a MAINTAIN grant, and the agent principal has none.
+The agent-lane form is a correction: S′ is record `c4f845a0-975a-4b40-8208-b6023e88ea98`, tagged
+`corrects:<S>` and referencing S. Memory then ranks S′ above S and marks S; it does not hide S.
+
+| Query | S served? |
+|---|---|
+| M5's task | no |
+| "Run the Cursor-Governance adapter tests with the right import mode" | **yes**, below S′, with `superseded-pending: record 8618ee85… is corrected by c4f845a0…` |
+
+So "a stale lesson is never served" is false for a lesson an agent corrected. What holds is that
+its correction arrives with it and names it. S stays active until a principal with MAINTAIN
+retires it.
