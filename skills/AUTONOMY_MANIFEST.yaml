@@ -811,6 +811,16 @@ claude_routing:
     - add a new secret
     - bind the credential
     - l9-secrets
+    - need an api key
+    - need the api key
+    - need a token
+    - need the token
+    - missing api key
+    - missing token
+    - missing credential
+    - which secret do i need
+    - is the token available
+    - credential from the vault
     supporting:
     - l9-structured-reasoning
   - id: audit_plans_shelf

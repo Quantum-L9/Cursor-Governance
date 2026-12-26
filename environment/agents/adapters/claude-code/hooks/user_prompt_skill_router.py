@@ -66,6 +66,33 @@ def log_recommendation(payload: dict[str, Any], recommendation: dict[str, Any]) 
         pass
 
 
+def already_invoked(session_id: str, skill: str) -> bool:
+    """This session already invoked ``skill``: recommending it again is redundant.
+
+    A recommendation is not an invocation, so only a ``skill_invocation`` record
+    counts. A directory-scoped name (``Repo:l9-x``) is the same skill.
+    """
+    if not session_id or not skill:
+        return False
+    try:
+        lines = (Path.home() / ".claude" / "l9" / "skill-usage.jsonl").read_text("utf-8")
+    except OSError:
+        return False
+    for line in lines.splitlines():
+        try:
+            event = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if (
+            isinstance(event, dict)
+            and event.get("event") == "skill_invocation"
+            and str(event.get("session_id") or "") == session_id
+            and str(event.get("skill_name") or "").rsplit(":", 1)[-1] == skill
+        ):
+            return True
+    return False
+
+
 def main() -> int:
     if os.environ.get("L9_PROACTIVE_SKILLS", "true").lower() != "true":
         return 0
@@ -80,6 +107,8 @@ def main() -> int:
         # fenced code and pastes are stripped; nothing left means no route.
         recommendation = routing.route_user_prompt(prompt, registry)
         if recommendation is None:
+            return 0
+        if already_invoked(str(payload.get("session_id") or ""), recommendation["primary"]):
             return 0
         supporting = recommendation["supporting"]
         support_text = (

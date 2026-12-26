@@ -373,6 +373,26 @@
       "prompt": "Agent report: l9-pr-remediation finished. PR 812 is ready to merge with no merge blockers; merge authority comes from ops/autonomy/pr_board.py.",
       "expected_primary": null,
       "forbidden": ["l9-pr-remediation", "l9-bounded-autonomy"]
+    },
+    {
+      "prompt": "I need an API key for Sonar before I can run the scan",
+      "expected_primary": "l9-secrets",
+      "expected_supporting": ["l9-structured-reasoning"]
+    },
+    {
+      "prompt": "The deploy check says missing token for semgrep, what now?",
+      "expected_primary": "l9-secrets",
+      "expected_supporting": ["l9-structured-reasoning"]
+    },
+    {
+      "prompt": "bind the SONAR_TOKEN credential from the vault",
+      "expected_primary": "l9-secrets",
+      "expected_supporting": ["l9-structured-reasoning"]
+    },
+    {
+      "prompt": "Review the middleware that validates the api key header on each request",
+      "expected_primary": null,
+      "forbidden": ["l9-secrets"]
     }
   ]
 }

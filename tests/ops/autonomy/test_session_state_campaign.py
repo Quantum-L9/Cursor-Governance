@@ -481,6 +481,21 @@ def test_a_cold_start_that_could_not_ask_state_hydrates_on_the_next_tool_call(
     assert len(port.calls) == calls, "once delivered, a tool call costs nothing again"
 
 
+def test_a_container_without_the_state_client_is_told_how_to_get_one(
+    port: FakePort, env: dict[str, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Observed in spawned sessions: no client, so nothing could hydrate and nothing said why."""
+    port.down.add("l9.")
+    monkeypatch.setattr(session_state, "CLIENT_MODULE", "l9_state_absent_for_this_test")
+    out = str(_run(port, env, "UserPromptSubmit", prompt=_brief()))
+    assert "The State client is not installed in this container" in out
+    assert "Quantum-L9/l9-state (add_repo, access read" in out
+    assert "install_state_client.py" in out and "retried on the next tool call" in out
+    monkeypatch.setattr(session_state, "CLIENT_MODULE", "json")
+    out = str(_run(port, env, "UserPromptSubmit", prompt=_brief(), session="has-client"))
+    assert "UNAVAILABLE" in out and "not installed" not in out
+
+
 def test_the_hook_hands_a_tool_call_hydration_to_the_agent_as_context(tmp_path: Path) -> None:
     """Plain output of a PostToolUse hook is not shown to the agent; additionalContext is."""
     hook = REPO_ROOT / "environment/agents/adapters/claude-code/hooks/session_state_hook.py"
@@ -529,10 +544,14 @@ def test_a_session_in_no_campaign_behaves_as_before(port: FakePort, env: dict[st
 
 def test_no_publication_or_gate_file_knows_about_campaign_continuity() -> None:
     """make pr stays independent of State: nothing on its path names this lane's code."""
+    # The publication scripts are found by shape, not listed by name: a test that names one is
+    # selected for every change to it (ops/scripts/select_pr_pytest_paths.py), and this guard
+    # is about this lane's code, not about those scripts.
+    gate_scripts = sorted((REPO_ROOT / "ops/scripts").glob("*gate*.sh"))
+    assert len(gate_scripts) >= 2, gate_scripts
     paths = [
         REPO_ROOT / "Makefile",
-        REPO_ROOT / "ops/scripts/open_pr_after_gate.sh",
-        REPO_ROOT / "ops/scripts/run_pr_gate.sh",
+        *gate_scripts,
         *(REPO_ROOT / "ops/make").glob("*.mk"),
         *(REPO_ROOT / "ops/autonomy").glob("*gate*.py"),
     ]

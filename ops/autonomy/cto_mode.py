@@ -519,6 +519,18 @@ REFUSAL_EXPECTED = {
         "a '## PUBLISH' section naming 'PR_REMEDIATE=1 make pr' (or 'PR_REMEDIATE=1 l9 pr'), "
         "with no PR_REMEDIATE=0 or other value"
     ),
+    "BRIEF_CAMPAIGN_MISMATCH": (
+        "the brief's 'Campaign: <id>' line naming this workspace's campaign "
+        "(.l9/cto-mode/campaign.json), or no Campaign line at all: the launch adds it"
+    ),
+    "BRIEF_CAMPAIGN_AMBIGUOUS": (
+        "at most one 'Campaign: <id>' line in the brief's head, with an id of letters, "
+        "digits, '.', '_' and '-'"
+    ),
+    "WORKSPACE_CAMPAIGN_ID_UNUSABLE": (
+        "a campaign id of letters, digits, '.', '_' and '-' in .l9/cto-mode/campaign.json; "
+        "a child cannot be bound to any other form"
+    ),
 }
 
 
@@ -530,11 +542,63 @@ def _refuse(reason: str) -> int:
     return BRIEF_REFUSED_EXIT
 
 
+# --- campaign binding of a launch or ASSIGN (L9-STATE-CAMPAIGN-CONTINUITY-01, seam S1) ------
+# A child's session hooks bind it to a campaign only from an explicit ``Campaign: <id>`` line
+# in the head of the prompt its launch or ASSIGN delivers (ops/autonomy/session_state.py
+# ``binding_of``). A CTO's workspace knows its campaign, so the producer states it: the line
+# is added outside the brief (the brief's sha256 is unchanged), and a brief that names a
+# different campaign, or more than one, is refused instead of launched.
+
+CAMPAIGN_FILE_REL = Path(".l9") / "cto-mode" / "campaign.json"
+
+
+def workspace_campaign(workspace: Path) -> str | None:
+    """The campaign id of the CTO ledger in ``workspace``, or None when it holds none."""
+    try:
+        record = json.loads((workspace / CAMPAIGN_FILE_REL).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    name = record.get("campaign") if isinstance(record, dict) else None
+    return name if isinstance(name, str) and name.strip() else None
+
+
+def campaign_binding(workspace: Path, brief: str) -> tuple[str | None, dict[str, Any]]:
+    """(refusal reason or None, the spec's ``campaign`` record) for a brief sent from a workspace.
+
+    ``line`` is the ``Campaign: <id>`` line the producer must add, or None when the brief
+    already states the workspace's campaign or there is no campaign to state.
+    """
+    import session_state  # noqa: PLC0415 - the consumer's own parser, so the two cannot drift
+
+    held = workspace_campaign(workspace)
+    named, problem = session_state.binding_of(brief)
+    stated = (named or {}).get("campaign") or None
+    record: dict[str, Any] = {"id": stated or held, "workspace": held, "brief": stated}
+    record["line"] = None
+    if problem and "campaign" in problem and "no campaign" not in problem:
+        return "BRIEF_CAMPAIGN_AMBIGUOUS", record
+    if held and stated and stated != held:
+        return "BRIEF_CAMPAIGN_MISMATCH", record
+    if held and not session_state.valid_campaign_id(held):
+        return "WORKSPACE_CAMPAIGN_ID_UNUSABLE", record
+    if held and not stated:
+        record["line"] = f"Campaign: {held}"
+    return None, record
+
+
+def _campaign_entry(campaign: dict[str, Any]) -> dict[str, Any]:
+    """The brief record's ``campaign`` entry; absent when no campaign is stated anywhere, so a
+    launch from a workspace with no campaign is exactly what it was."""
+    return {"campaign": campaign} if campaign.get("id") else {}
+
+
 def _seeded_with_brief(spec: dict[str, Any], brief: str) -> dict[str, Any]:
     """SWARM-LAUNCH (FACTORY-RELIABILITY-01): the brief is the child's seed prompt.
 
     ``create_session.prompt`` is the exact brief text whose sha256 the spec's brief record
     carries, so the CTO passes create_session unchanged and never pastes the brief by hand.
+    When the workspace holds a campaign the brief does not state, its ``Campaign: <id>`` line
+    comes first, outside the brief (``campaign_binding``; the brief record says so).
     A later, fuller seed (an auditor launch record) replaces it."""
     session = spec.get("create_session")
     if isinstance(session, dict):
@@ -604,6 +668,12 @@ def assign_spec_main(argv: list[str]) -> int:
     parser.add_argument("--session", required=True, help="the idle pool session to assign")
     parser.add_argument("--brief", type=Path, required=True)
     parser.add_argument("--lane", default=None, help="lane id named in the ASSIGN line")
+    parser.add_argument(
+        "--workspace",
+        type=Path,
+        default=Path.cwd(),
+        help="the CTO workspace whose campaign the ASSIGN states (default: the current directory)",
+    )
     args = parser.parse_args(argv)
     if not args.session.strip():
         parser.error("assign-spec requires --session")
@@ -615,8 +685,12 @@ def assign_spec_main(argv: list[str]) -> int:
     reason, kind = judge_brief(text)
     if reason:
         return _refuse(reason)
+    refused, campaign = campaign_binding(args.workspace.resolve(), text)
+    if refused:
+        return _refuse(refused)
     delivery = brief_delivery(args.brief, text)
     lane = (args.lane or "").strip() or args.brief.stem
+    stated = f"{campaign['line']}\n\n" if campaign["line"] else ""
     body = (
         delivery["text"]
         if delivery["mode"] == "inline"
@@ -627,12 +701,13 @@ def assign_spec_main(argv: list[str]) -> int:
     spec = {
         "send_message": {
             "session_id": args.session.strip(),
-            "message": f"CTO ASSIGN {lane}\n\n{LANE_WORKTREE_START}\n\n{body}",
+            "message": f"CTO ASSIGN {lane}\n\n{stated}{LANE_WORKTREE_START}\n\n{body}",
         },
         "brief": {
             "path": str(args.brief),
             "sha256": hashlib.sha256(raw).hexdigest(),
             "kind": kind,
+            **_campaign_entry(campaign),
         },
         "brief_delivery": {k: v for k, v in delivery.items() if k != "text"},
         "grants_permission": False,
@@ -1553,6 +1628,9 @@ class CtoMode(ProjectionMode):
                 return _refuse("AUDITOR_ROLE_BRIEF_KIND_MISMATCH")
             if reason:
                 return _refuse(reason)
+            refused_campaign, campaign = campaign_binding(args.workspace.resolve(), text)
+            if refused_campaign:
+                return _refuse(refused_campaign)
             record = {
                 "path": str(args.brief),
                 "sha256": hashlib.sha256(raw).hexdigest(),
@@ -1567,8 +1645,9 @@ class CtoMode(ProjectionMode):
         if code != 0:
             sys.stdout.write(printed)
             return code
-        spec = _seeded_with_brief(json.loads(printed), text)
-        spec["brief"] = record
+        seed = f"{campaign['line']}\n\n{text}" if campaign["line"] else text
+        spec = _seeded_with_brief(json.loads(printed), seed)
+        spec["brief"] = {**record, **_campaign_entry(campaign)}
         if getattr(args, "delegation_event", None) and not getattr(args, "commission_event", None):
             return _refuse("LAUNCH_RECORD_DELEGATION_NEEDS_COMMISSION_EVENT")
         if getattr(args, "commission_event", None):

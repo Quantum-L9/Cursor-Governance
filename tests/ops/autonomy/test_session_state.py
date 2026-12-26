@@ -377,6 +377,23 @@ def test_a_cloud_session_start_waits_for_the_client_being_installed(
     assert line == "L9 session state: l9.session/sess-1/session rev 1 created"
 
 
+def test_the_cold_wait_fits_under_the_registered_timeout() -> None:
+    """The harness discards a hook's output at its registration timeout, so leave room to report."""
+    root = Path(session_state.__file__).resolve().parents[2]
+    template = root / "environment/agents/adapters/claude-code/settings.template.json"
+    groups = json.loads(template.read_text(encoding="utf-8"))["hooks"]["SessionStart"]
+    registered = [
+        hook["timeout"]
+        for group in groups
+        for hook in group["hooks"]
+        if "session_state_start.py" in hook["command"]
+    ]
+    assert len(registered) == 1
+    assert session_state.COLD_START_BUDGET_SECONDS + 5 <= registered[0]
+    # The client landed 18 s in on a real start; the wait must outlast that with margin.
+    assert session_state.COLD_START_BUDGET_SECONDS - session_state.BUDGET_SECONDS >= 25
+
+
 @pytest.mark.parametrize("name, env_of", [("Stop", _cloud), ("SessionStart", lambda _h: ON)])
 def test_only_a_cloud_session_start_waits(
     repo: Path, tmp_path: Path, fast_poll: None, name: str, env_of: Any
