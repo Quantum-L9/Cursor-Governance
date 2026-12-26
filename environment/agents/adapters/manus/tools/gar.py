@@ -17,6 +17,8 @@ import os
 import sys
 import tempfile
 import uuid
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -60,6 +62,23 @@ def _authority() -> Path | None:
     return Path(root) if root and Path(root).is_dir() else None
 
 
+@contextmanager
+def _authority_at_main(context: RuntimeContext) -> Iterator[Path | None]:
+    """The authority checkout with HEAD at its ``origin/main``, which the validators require.
+
+    A host may keep HEAD elsewhere: the image checks out the revision its bundles pin, and
+    authority main moves on. The mode control takes the same snapshot for ``governance_gar_view``.
+    With no ``origin/main`` the checkout is passed as it is and the validator reports that.
+    """
+    root, main = _authority(), authority_revision(context)
+    if root is None or main is None:
+        yield root
+        return
+    snapshots = _module(context.governance_root / "tools/authority/verify_coding_projection.py")
+    with snapshots.pinned_checkout(root, main) as holder:
+        yield Path(holder) / "authority"
+
+
 def _load_order(pack: Path) -> tuple[dict[str, Any], list[str]]:
     """The manifest, and what SKILL.md's boot steps make every run load, in that order."""
     manifest = yaml.safe_load((pack / "runtime/MANIFEST.yaml").read_text(encoding="utf-8"))
@@ -75,15 +94,20 @@ def _load_order(pack: Path) -> tuple[dict[str, Any], list[str]]:
     return manifest, ordered
 
 
-def _run_receipt(pack: Path) -> Any:
-    """The pack's own run-receipt module, which defines what a load-order digest is."""
-    path = pack / "scripts/write_plan_run.py"
-    spec = importlib.util.spec_from_file_location("l9_gar_write_plan_run", path)
+def _module(path: Path) -> Any:
+    """A repository module by its path: this adapter's own ``tools`` hides the root's."""
+    spec = importlib.util.spec_from_file_location(f"l9_gar_{path.stem}", path)
     if spec is None or spec.loader is None:
         raise ToolInputError(f"cannot load {path.name}")
     module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
     spec.loader.exec_module(module)
     return module
+
+
+def _run_receipt(pack: Path) -> Any:
+    """The pack's own run-receipt module, which defines what a load-order digest is."""
+    return _module(pack / "scripts/write_plan_run.py")
 
 
 def _skill(context: RuntimeContext) -> dict[str, str]:
@@ -261,8 +285,10 @@ def check(context: RuntimeContext, arguments: dict[str, Any]) -> dict[str, Any]:
     pack = _pack(context)
     manifest, _ = _load_order(pack)
     script, flags, reads_repositories = CHECKS[name]
-    authority = _authority()
-    with tempfile.TemporaryDirectory(prefix="gar-check-") as scratch:
+    with (
+        tempfile.TemporaryDirectory(prefix="gar-check-") as scratch,
+        _authority_at_main(context) as authority,
+    ):
         command: list[Any] = [context_python(context), pack / "scripts" / script]
         if needs_document:
             body = json.dumps(document)

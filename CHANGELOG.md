@@ -22,6 +22,7 @@ The hosted governance server can serve ChatGPT through L9-Ops-MCP, and run GAR t
 - `skills/l9-global-architect/scripts/validate_run_state.py`: evaluates the predicates GAR already
   declares for a terminal state. It adds no rule, and what it cannot read blocks.
 - Every governance MCP result names the source commit and the authority revision.
+- The GAR checks run against authority main, not the revision the image was built at.
 
 ## [5.0.0] - 2026-12-24
 

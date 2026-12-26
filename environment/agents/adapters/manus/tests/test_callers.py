@@ -151,7 +151,7 @@ def test_every_result_says_what_it_was_served_from(
     served: tuple[Any, Client, Client], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     service, _primary, ops = served
-    monkeypatch.setitem(service.provenance, "governance_revision", "d" * 40)
+    monkeypatch.setattr(service, "_source_revision", "d" * 40)
     for name, arguments in (("governance_list_skills", {}), ("governance_diff", {})):
         meta = ops.call(name, **arguments)["_meta"]["l9.governance/provenance"]
         assert set(meta) == {"governance_version", "governance_revision", "authority_revision"}

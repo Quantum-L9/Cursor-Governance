@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import subprocess
 from pathlib import Path
 from typing import Any
 
@@ -156,6 +157,42 @@ def test_each_check_runs_the_packs_own_validator(repo_root: Path, _host: Path, n
     assert Path(command[1]) == repo_root / gar.PACK / "scripts" / script
     assert all(flag in command for flag in flags)
     assert (f"{gar.AUTHORITY_REPOSITORY}={_host}" in command) is reads
+
+
+def _git(root: Path, *args: str) -> str:
+    identity = ("-c", "user.name=t", "-c", "user.email=t@example.invalid")
+    done = subprocess.run(
+        ["git", "-C", str(root), *identity, *args], capture_output=True, text=True, check=True
+    )
+    return done.stdout.strip()
+
+
+def test_a_check_reads_authority_main_not_the_revision_the_host_sits_on(
+    repo_root: Path, _host: Path
+) -> None:
+    """The image keeps HEAD at its bundles' pin while authority main moves on."""
+    _git(_host, "init", "-q")
+    for name in ("pinned", "main"):
+        _git(_host, "commit", "-q", "--allow-empty", "-m", name)
+    main = _git(_host, "rev-parse", "HEAD")
+    _git(_host, "update-ref", "refs/remotes/origin/main", main)
+    _git(_host, "checkout", "-q", "--detach", "HEAD~1")
+    seen: list[str] = []
+
+    class Head(Runner):
+        def __call__(self, command: list[Any], **options: Any) -> dict[str, Any]:
+            if command[0] == "git":
+                return {"exit_code": 0, "stdout": _git(_host, *command[3:])}
+            if "--authority-root" in command:
+                root = Path(command[command.index("--authority-root") + 1])
+                seen.append(_git(root, "rev-parse", "HEAD"))
+            return super().__call__([str(part) for part in command], **options)
+
+    gar.check(
+        RuntimeContext(repo_root, runner=Head()), {"check": "run_state", "document": {"a": 1}}
+    )
+    assert seen == [main]
+    assert _git(_host, "rev-parse", "HEAD") != main, "the host's own checkout is not moved"
 
 
 @pytest.mark.parametrize(

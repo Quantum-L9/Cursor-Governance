@@ -165,14 +165,20 @@ class GovernanceMcpService:
             runner=lambda command, **options: _run(command, **options),
         )
         self.tool_registry = build_registry(self._tool_context)
-        #: What this process serves, on every tool result (``_meta``). An unknown part is null.
-        self.provenance = {
-            "governance_version": SERVER_VERSION,
-            "governance_revision": source_revision(self._tool_context),
-            "authority_revision": authority_revision(self._tool_context),
-        }
+        self._source_revision = source_revision(self._tool_context)
         #: Latest session receipt per caller name (None: the primary bearer). Never shared.
         self.session_receipts: dict[str | None, dict[str, Any]] = {}
+
+    def provenance(self) -> dict[str, Any]:
+        """What this process serves, on every tool result (``_meta``). An unknown part is null.
+
+        The authority revision is read each time: a session start can move it.
+        """
+        return {
+            "governance_version": SERVER_VERSION,
+            "governance_revision": self._source_revision,
+            "authority_revision": authority_revision(self._tool_context),
+        }
 
     def tools(self) -> list[dict[str, Any]]:
         tools = [
@@ -523,9 +529,7 @@ class GovernanceMcpService:
         report = self._adapter_contract_report()
         result: dict[str, Any] = {
             "governance_root": str(self.governance_root),
-            "governance_version": SERVER_VERSION,
-            "governance_revision": self.provenance["governance_revision"],
-            "authority_revision": self.provenance["authority_revision"],
+            **self.provenance(),
             "caller": caller.name if caller else None,
             "governance_git_head": git_head.get("stdout", "").strip(),
             "governance_git_status": git_branch.get("stdout", "").strip(),
@@ -796,7 +800,7 @@ class GovernanceMcpService:
             if not isinstance(name, str):
                 return self._error(request_id, -32602, "tools/call requires a string name")
             result = self.call_tool(name, params.get("arguments", {}), caller)
-            result["_meta"] = {PROVENANCE_KEY: self.provenance}
+            result["_meta"] = {PROVENANCE_KEY: self.provenance()}
             return self._result(request_id, result)
         return self._error(request_id, -32601, f"method not found: {method}")
 
