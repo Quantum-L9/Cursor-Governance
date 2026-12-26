@@ -427,6 +427,90 @@ class SelfImposedDeadlineTest(unittest.TestCase):
         )
 
 
+@unittest.skipUnless(
+    shutil.which("setsid") and shutil.which("flock"),
+    "setsid/flock (util-linux) not installed; the bounded fallback applies",
+)
+class DetachedBindingTest(unittest.TestCase):
+    """The default projection binding outlives the hook, and is never called bound early.
+
+    Observed 2026-12-25: a cold verification takes about 2 minutes and stores its evidence only
+    when it finishes. The hook killed it at ~54 s, so no session ever found a warm cache.
+    """
+
+    def _setup(self, tmp: str, *, seconds: float) -> Path:
+        home = Path(tmp) / "home"
+        gov = home / ".cursor-governance"
+        (gov / "ops" / "autonomy").mkdir(parents=True)
+        (gov / "ops" / "scripts" / "lib").mkdir(parents=True)
+        (gov / "CANONICAL_LAW.md").write_text("law\n", encoding="utf-8")
+        (gov / "ops" / "scripts" / "lib" / "run_with_timeout.sh").write_text(
+            RUN_WITH_TIMEOUT.read_text(encoding="utf-8"), encoding="utf-8"
+        )
+        (gov / "ops" / "autonomy" / "host_binding.py").write_text(
+            textwrap.dedent(
+                f"""\
+                import pathlib, sys, time
+                home = pathlib.Path.home()
+                with (home / "binding-runs").open("a") as runs:
+                    runs.write("run\\n")
+                time.sleep({seconds})
+                if "--result-file" in sys.argv:
+                    path = pathlib.Path(sys.argv[sys.argv.index("--result-file") + 1])
+                    path.write_text("finished")
+                print("default projection binding (claude-code): BOUND - stub")
+                """
+            ),
+            encoding="utf-8",
+        )
+        return home
+
+    def _run(self, home: Path, **env_extra: str) -> str:
+        env = _base_env(home)
+        env.update({"L9_SESSION_START_BUDGET": "60", **env_extra})
+        proc = subprocess.run(
+            ["bash", str(HOOK)],
+            capture_output=True,
+            text=True,
+            env=env,
+            cwd=home.parent,
+            timeout=120,
+            check=False,
+        )
+        self.assertEqual(proc.returncode, 0)
+        return _context(proc.stdout)
+
+    def test_a_finished_binding_is_reported_from_its_own_output(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            context = self._run(self._setup(tmp, seconds=0))
+        self.assertIn("default projection binding (claude-code): BOUND - stub", context)
+        self.assertNotIn("NOT BOUND", context)
+
+    def test_a_slow_binding_survives_the_hook_and_is_not_called_bound(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            home = self._setup(tmp, seconds=5)
+            context = self._run(home, L9_HOST_BINDING_WAIT="1")
+            result = home / ".l9" / "claude" / "host-binding.json"
+            self.assertFalse(result.exists(), "the hook must not wait the binding out")
+            self.assertIn("NOT BOUND yet — still verifying in the background", context)
+            self.assertNotIn("BOUND - stub", context)
+            self.assertIn("itest:", context, "the lines before the wait must all be there")
+            self.assertNotIn("PARTIAL", context)
+            again = self._run(home, L9_HOST_BINDING_WAIT="1")
+            self.assertIn("a verification from an earlier start is still running", again)
+            deadline = time.monotonic() + 20
+            while not result.exists() and time.monotonic() < deadline:
+                time.sleep(0.2)
+            self.assertTrue(result.exists(), "the detached binding must run to completion")
+            runs = (home / "binding-runs").read_text(encoding="utf-8").splitlines()
+            self.assertEqual(len(runs), 1, "a second start must not start a second verification")
+
+    def test_without_detachment_it_runs_bounded_as_before(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            context = self._run(self._setup(tmp, seconds=0), L9_HOST_BINDING_DETACH="0")
+        self.assertIn("default projection binding (claude-code): BOUND - stub", context)
+
+
 class ReceiptGenerationTest(unittest.TestCase):
     """Every bootstrap generates its receipt, then reads THAT receipt.
 
