@@ -83,6 +83,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import importlib
+import importlib.util
 import json
 import os
 import re
@@ -1088,6 +1089,30 @@ def _receipt(binding: Mapping[str, str], view: Mapping[str, Any], delivered: str
     return {"scope": view["scope"], "refs": refs, "delivered": delivered, "at": _now()}
 
 
+CLIENT_MODULE = "l9_state"
+
+
+def _client_remedy() -> str:
+    """How a session whose container has no State client gets one, or ``""`` when it has.
+
+    Observed 2026-12-26 in two of four spawned sessions: started with Cursor-Governance as
+    their only repository, they could not read the private l9-state release, so SessionStart
+    installed no client and every State call failed. Read access and one installer run fix it.
+    """
+    try:
+        if importlib.util.find_spec(CLIENT_MODULE) is not None:
+            return ""
+    except (ImportError, ValueError):
+        pass
+    venv = '"$HOME/.cursor-governance/.venv/bin/python"'
+    return (
+        ". The State client is not installed in this container: take read-only access to "
+        "Quantum-L9/l9-state (add_repo, access read; no clone needed), then run "
+        f'{venv} -B "$HOME/.cursor-governance/ops/scripts/install_state_client.py" '
+        f"--interpreter {venv}"
+    )
+
+
 def _continuity(
     event: Mapping[str, Any],
     *,
@@ -1166,6 +1191,7 @@ def _continuity(
                 f"{pending['campaign']}"
                 + (f" --lane {pending['lane']}" if pending["lane"] else "")
                 + "` hydrates it on demand"
+                + _client_remedy()
             )
         return [
             f"{CONTINUITY}: UNAVAILABLE ({type(exc).__name__}: {_clip(exc)}); {NO_STAND_IN}{again}"
