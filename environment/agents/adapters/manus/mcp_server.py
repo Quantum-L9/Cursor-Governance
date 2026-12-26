@@ -31,6 +31,9 @@ ADAPTER_ROOT = Path(__file__).resolve().parent
 if str(ADAPTER_ROOT) not in sys.path:  # tools/ and session/ are local packages
     sys.path.insert(0, str(ADAPTER_ROOT))
 
+from callers import Caller, CallerRefusedError, bind_tokens, load_callers  # noqa: E402
+from tools.binding import source_revision  # noqa: E402
+
 from tools import RuntimeContext, build_registry  # noqa: E402
 
 SERVER_NAME = "l9-governance"
@@ -159,7 +162,8 @@ class GovernanceMcpService:
             runner=lambda command, *, cwd, timeout=120: _run(command, cwd=cwd, timeout=timeout),
         )
         self.tool_registry = build_registry(self._tool_context)
-        self.session_receipt: dict[str, Any] | None = None
+        #: Latest session receipt per caller name (None: the primary bearer). Never shared.
+        self.session_receipts: dict[str | None, dict[str, Any]] = {}
 
     def tools(self) -> list[dict[str, Any]]:
         tools = [
@@ -504,12 +508,15 @@ class GovernanceMcpService:
                 "--enable-memory-lifecycle"
             )
 
-    def status(self, arguments: dict[str, Any]) -> dict[str, Any]:
+    def status(self, arguments: dict[str, Any], caller: Caller | None = None) -> dict[str, Any]:
         git_head = _run(["git", "rev-parse", "--short", "HEAD"], cwd=self.governance_root)
         git_branch = _run(["git", "status", "--porcelain=v1", "--branch"], cwd=self.governance_root)
         report = self._adapter_contract_report()
         result: dict[str, Any] = {
             "governance_root": str(self.governance_root),
+            "governance_version": SERVER_VERSION,
+            "governance_revision": source_revision(self._tool_context),
+            "caller": caller.name if caller else None,
             "governance_git_head": git_head.get("stdout", "").strip(),
             "governance_git_status": git_branch.get("stdout", "").strip(),
             "manus_adapter": {
@@ -528,12 +535,14 @@ class GovernanceMcpService:
                 "bootstrap_apply_enabled": self.bootstrap_apply_enabled,
             },
         }
-        if self.session_receipt is not None:
+        receipt = self.session_receipts.get(caller.name if caller else None)
+        if receipt is not None:
             result["session_receipt"] = {
-                "issued_at": self.session_receipt.get("issued_at"),
-                "binding_status": self.session_receipt.get("binding_status"),
-                "bound": self.session_receipt.get("bound"),
-                "authority_sha": self.session_receipt.get("authority_sha"),
+                "host": receipt.get("host"),
+                "issued_at": receipt.get("issued_at"),
+                "binding_status": receipt.get("binding_status"),
+                "bound": receipt.get("bound"),
+                "authority_sha": receipt.get("authority_sha"),
             }
         if "workspace" in arguments:
             if not self.bootstrap_enabled:
@@ -697,12 +706,18 @@ class GovernanceMcpService:
             skills.append({"name": manifest.parent.name, "description": description})
         return {"skills": skills, "count": len(skills)}
 
-    def call_tool(self, name: str, arguments: Any) -> dict[str, Any]:
+    def call_tool(self, name: str, arguments: Any, caller: Caller | None = None) -> dict[str, Any]:
+        if caller is not None:
+            known = {tool["name"]: tool for tool in self.tools()}
+            try:
+                arguments = caller.arguments(known.get(name), name, arguments)
+            except CallerRefusedError as exc:
+                return _text_content({"error": str(exc), "refused": True}, is_error=True)
         if not isinstance(arguments, dict):
             return _text_content({"error": "tool arguments must be an object"}, is_error=True)
         try:
             if name == "governance_status":
-                return _text_content(self.status(arguments))
+                return _text_content(self.status(arguments, caller))
             if name == "governance_validate":
                 return _text_content(self.validate(arguments))
             if name == "governance_bootstrap":
@@ -723,13 +738,13 @@ class GovernanceMcpService:
             if spec is not None:
                 result = spec.handler(self._tool_context, arguments)
                 if name == "governance_session_start":
-                    self.session_receipt = result
+                    self.session_receipts[caller.name if caller else None] = result
                 return _text_content(result)
             return _text_content({"error": f"unknown tool: {name}"}, is_error=True)
         except (ImportError, OSError, RuntimeError, ToolInputError, ValueError) as exc:
             return _text_content({"error": str(exc)}, is_error=True)
 
-    def handle_rpc(self, payload: Any) -> dict[str, Any] | None:
+    def handle_rpc(self, payload: Any, caller: Caller | None = None) -> dict[str, Any] | None:
         if not isinstance(payload, dict):
             return self._error(None, -32600, "request must be a JSON object")
         request_id = payload.get("id")
@@ -762,12 +777,17 @@ class GovernanceMcpService:
         if method == "notifications/initialized":
             return None
         if method == "tools/list":
-            return self._result(request_id, {"tools": self.tools()})
+            tools = self.tools()
+            if caller is not None:
+                tools = caller.list_tools(tools)
+            return self._result(request_id, {"tools": tools})
         if method == "tools/call":
             name = params.get("name")
             if not isinstance(name, str):
                 return self._error(request_id, -32602, "tools/call requires a string name")
-            return self._result(request_id, self.call_tool(name, params.get("arguments", {})))
+            return self._result(
+                request_id, self.call_tool(name, params.get("arguments", {}), caller)
+            )
         return self._error(request_id, -32601, f"method not found: {method}")
 
     @staticmethod
@@ -803,7 +823,8 @@ class GovernanceMcpRequestHandler(BaseHTTPRequestHandler):
         if urlparse(self.path).path != "/mcp":
             self._send_json(HTTPStatus.NOT_FOUND, {"error": "not found"})
             return
-        if not self._authorized():
+        authorized, caller = self._authorized()
+        if not authorized:
             self._send_json(HTTPStatus.UNAUTHORIZED, {"error": "missing or invalid bearer token"})
             return
         content_type = self.headers.get("Content-Type", "").split(";", maxsplit=1)[0].strip()
@@ -838,17 +859,17 @@ class GovernanceMcpRequestHandler(BaseHTTPRequestHandler):
         initializing = isinstance(payload, dict) and payload.get("method") == "initialize"
         supplied = self.headers.get("MCP-Session-Id", "")
         if initializing:
-            session = self.server.open_session()
+            session = self.server.open_session(caller)
         elif not supplied:
             self._send_json(HTTPStatus.BAD_REQUEST, {"error": "MCP-Session-Id header is required"})
             return
         else:
-            issued = self.server.issued_session(supplied)
+            issued = self.server.issued_session(supplied, caller)
             if issued is None:
                 self._send_json(HTTPStatus.NOT_FOUND, {"error": "unknown or expired MCP session"})
                 return
             session = issued
-        response = self.server.service.handle_rpc(payload)
+        response = self.server.service.handle_rpc(payload, caller)
         if response is None:
             self.send_response(HTTPStatus.ACCEPTED)
             self.send_header("MCP-Session-Id", session)
@@ -856,12 +877,18 @@ class GovernanceMcpRequestHandler(BaseHTTPRequestHandler):
             return
         self._send_json(HTTPStatus.OK, response, session=session)
 
-    def _authorized(self) -> bool:
+    def _authorized(self) -> tuple[bool, Caller | None]:
+        """Whether the bearer is known, and which named caller holds it (None: the primary)."""
         expected = self.server.bearer_token
         if not expected:
-            return True
-        supplied = self.headers.get("Authorization", "")
-        return hmac.compare_digest(supplied, f"Bearer {expected}")
+            return True, None
+        supplied = self.headers.get("Authorization", "").encode("utf-8")
+        if hmac.compare_digest(supplied, f"Bearer {expected}".encode()):
+            return True, None
+        for token, caller in self.server.callers.items():
+            if hmac.compare_digest(supplied, f"Bearer {token}".encode()):
+                return True, caller
+        return False, None
 
     def _send_json(
         self, status: HTTPStatus, payload: dict[str, Any], *, session: str | None = None
@@ -882,28 +909,37 @@ class GovernanceMcpRequestHandler(BaseHTTPRequestHandler):
 
 class GovernanceMcpHttpServer(ThreadingHTTPServer):
     def __init__(
-        self, server_address: tuple[str, int], service: GovernanceMcpService, bearer_token: str
+        self,
+        server_address: tuple[str, int],
+        service: GovernanceMcpService,
+        bearer_token: str,
+        callers: dict[str, Caller] | None = None,
     ) -> None:
         super().__init__(server_address, GovernanceMcpRequestHandler)
         self.service = service
         self.bearer_token = bearer_token
-        self._sessions: dict[str, None] = {}
+        self.callers = callers or {}
+        #: session id -> the name of the caller it was issued to (None: the primary bearer).
+        self._sessions: dict[str, str | None] = {}
         self._sessions_lock = Lock()
 
-    def open_session(self) -> str:
+    def open_session(self, caller: Caller | None = None) -> str:
         """Issue a session id for one ``initialize``; the oldest is dropped past the bound."""
         session = str(uuid.uuid4())
         with self._sessions_lock:
-            self._sessions[session] = None
+            self._sessions[session] = caller.name if caller else None
             while len(self._sessions) > MAX_SESSIONS:
                 self._sessions.pop(next(iter(self._sessions)))
         return session
 
-    def issued_session(self, supplied: str) -> str | None:
-        """The stored id equal to ``supplied``, or None. Callers echo the stored value."""
+    def issued_session(self, supplied: str, caller: Caller | None = None) -> str | None:
+        """The stored id equal to ``supplied``, or None. Another caller's session is unknown."""
+        name = caller.name if caller else None
         with self._sessions_lock:
-            for known in self._sessions:
-                if hmac.compare_digest(supplied.encode("utf-8"), known.encode("utf-8")):
+            for known, owner in self._sessions.items():
+                if owner == name and hmac.compare_digest(
+                    supplied.encode("utf-8"), known.encode("utf-8")
+                ):
                     return known
         return None
 
@@ -944,6 +980,16 @@ def main(argv: list[str] | None = None) -> int:
         ),
     )
     parser.add_argument(
+        "--caller-token-file",
+        action="append",
+        default=[],
+        metavar="NAME=PATH",
+        help=(
+            "Bearer token file of one caller declared in contracts/callers.v1.yaml; repeatable. "
+            "Requires --auth-token-file."
+        ),
+    )
+    parser.add_argument(
         "--allow-bootstrap-apply",
         action="store_true",
         help="Enable the mutating bootstrap apply mode; requires --auth-token-file.",
@@ -959,6 +1005,7 @@ def main(argv: list[str] | None = None) -> int:
     bearer_token = ""
     try:
         bearer_token = _load_token(args.auth_token_file)
+        callers = bind_tokens(args.caller_token_file, primary=bearer_token, callers=load_callers())
     except ValueError as exc:
         parser.error(str(exc))
     if args.allow_bootstrap_apply and not bearer_token:
@@ -974,11 +1021,11 @@ def main(argv: list[str] | None = None) -> int:
         )
     except ValueError as exc:
         parser.error(str(exc))
-    server = GovernanceMcpHttpServer((args.host, args.port), service, bearer_token)
+    server = GovernanceMcpHttpServer((args.host, args.port), service, bearer_token, callers)
     auth_mode = "bearer" if bearer_token else "none"
     print(
         f"{SERVER_NAME} listening on http://{args.host}:{args.port}/mcp "
-        f"(auth={auth_mode}; health=/health)",
+        f"(auth={auth_mode}; callers={len(callers)}; health=/health)",
         file=sys.stderr,
         flush=True,
     )
