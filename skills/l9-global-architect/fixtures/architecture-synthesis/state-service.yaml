@@ -1,0 +1,572 @@
+task:
+  id: state-service
+  prompt: Design the shared service that holds work state for every L9 product. Other products must reach
+    it only through the router. A correction must never destroy the earlier record, no change may exist
+    without its evidence, and the database has to be replaceable later. The service must not be able to
+    approve its own release, and its behavior must be checkable apart from its own code.
+  compared_with:
+    repository: Quantum-L9/l9-state
+    revision: 24f183e947b8105861cd15b11aad5b8908b07ee0
+    path: product-topology.yaml
+    field: architecture.required_pattern_refs
+synthesis_contract: architecture_synthesis
+semantics:
+  composition_digest: sha256:38d0d34b536d0ccd800625dae0b3432dfb831f72b9861e95c5789e8be6dc8648
+inputs:
+  product_topology:
+    product_ref: l9.state
+    rule_conditions:
+      requirement:
+        multiple_consumer_views_of_same_semantics: false
+        replaceable_external_realization: true
+      effect_requirement:
+        consequential: true
+      properties:
+        canonical_source: false
+        multiple_derived_views: false
+  product_kind_resolution:
+    value: node
+    evidence:
+    - repository: Quantum-L9/l9-state
+      revision: 24f183e947b8105861cd15b11aad5b8908b07ee0
+      path: product-topology.yaml
+      quote: 'kind: node'
+  product_archetype_resolution:
+    value: l9.node-archetype/authoritative-state@1
+    evidence:
+    - repository: Quantum-L9/l9-state
+      revision: 24f183e947b8105861cd15b11aad5b8908b07ee0
+      path: product-topology.yaml
+      quote: 'archetype_ref: l9.node-archetype/authoritative-state@1'
+  admitted_product_contracts:
+  - l9.contract/product-topology@1
+  - l9.contract/authority-boundary@1
+  - l9.contract/semantic-ownership@1
+  applicable_invariants:
+  - L9-SEM-001
+  - L9-OWNER-001
+  - L9-AUTH-001
+  - L9-UNKNOWN-001
+  applicable_laws:
+  - STATE-ATOMIC-001
+  - STATE-REV-001
+  - STATE-PROVIDER-001
+  - STATE-RETENTION-002
+  applicable_conformance:
+  - core
+  - capability
+  - runtime
+  - adapter
+  desired_capabilities:
+  - shared_work_state_reached_only_through_the_router
+  - corrections_keep_the_earlier_record
+  - no_change_without_its_evidence
+  - storage_engine_can_be_replaced
+  - a_release_cannot_approve_itself
+  - behavior_checked_apart_from_the_code
+  technology_capabilities: []
+output:
+  architecture_ir:
+    elements:
+    - id: gate-binding
+      role: only inbound adapter
+      source:
+        kind: pattern
+        ref: l9.pattern/semantic-core-gate-adapter@1
+    - id: state-node-runtime
+      role: independent process with health and readiness
+      source:
+        kind: pattern
+        ref: l9.pattern/runnable-node@1
+    - id: state-service
+      role: provider-neutral State semantics
+      source:
+        kind: obligation
+        ref: L9-SEM-001
+    - id: revision-and-journal
+      role: immutable revisions
+      source:
+        kind: pattern
+        ref: l9.pattern/immutable-revisioned-state@1
+    - id: mutation-commit
+      role: state, revision, event and receipt in one transaction
+      source:
+        kind: pattern
+        ref: l9.pattern/atomic-state-receipt-journal-outbox@1
+    - id: state-store-port
+      role: storage port with replaceable adapters
+      source:
+        kind: pattern
+        ref: l9.pattern/provider-neutral-persistence@1
+    - id: conformance-harness
+      role: separate package that never ships in the node
+      source:
+        kind: pattern
+        ref: l9.pattern/fixture-backed-conformance@1
+  selected_pattern_refs:
+  - ref: l9.pattern/runnable-node@1
+    preconditions:
+    - name: semantic_capability_contract_exists
+      satisfied: true
+      evidence:
+      - repository: Quantum-L9/l9-state
+        revision: 24f183e947b8105861cd15b11aad5b8908b07ee0
+        path: product-topology.yaml
+        quote: '- capability_ref: l9.capability/state contract_refs:'
+    - name: runtime_identity_is_declared
+      satisfied: true
+      evidence:
+      - repository: Quantum-L9/l9-state
+        revision: 24f183e947b8105861cd15b11aad5b8908b07ee0
+        path: product-topology.yaml
+        quote: resolved into an identity assertion for each running realization
+    - name: gate_admission_is_supported
+      satisfied: true
+      evidence:
+      - repository: Quantum-L9/l9-state
+        revision: 24f183e947b8105861cd15b11aad5b8908b07ee0
+        path: product-topology.yaml
+        quote: established by Gate runtime admission
+    - name: health_contract_exists
+      satisfied: true
+      evidence:
+      - repository: Quantum-L9/l9-state
+        revision: 24f183e947b8105861cd15b11aad5b8908b07ee0
+        path: tests/test_startup.py
+        quote: assert client.get("/v1/health").status_code == 200
+    forbidden_uses:
+    - name: peer_import_of_server_implementation
+      avoided: true
+      evidence:
+      - repository: Quantum-L9/l9-state
+        revision: 24f183e947b8105861cd15b11aad5b8908b07ee0
+        path: product-topology.yaml
+        quote: peer_import_of_server_implementation_as_canonical_consumption
+    - name: implicit_authority_inheritance
+      avoided: true
+      evidence:
+      - repository: Quantum-L9/l9-state
+        revision: 24f183e947b8105861cd15b11aad5b8908b07ee0
+        path: product-topology.yaml
+        quote: it does not author ActorIdentity or SurfaceIdentity values
+  - ref: l9.pattern/semantic-core-gate-adapter@1
+    serves:
+    - shared_work_state_reached_only_through_the_router
+    guarantees:
+    - node_does_not_require_peer_urls
+    - gate_remains_routing_authority
+    preconditions:
+    - name: semantic_capability_contract_exists
+      satisfied: true
+      evidence:
+      - repository: Quantum-L9/l9-state
+        revision: 24f183e947b8105861cd15b11aad5b8908b07ee0
+        path: product-topology.yaml
+        quote: '- capability_ref: l9.capability/state contract_refs:'
+    - name: gate_sdk_contract_is_available
+      satisfied: true
+      evidence:
+      - repository: Quantum-L9/l9-state
+        revision: 24f183e947b8105861cd15b11aad5b8908b07ee0
+        path: pyproject.toml
+        quote: '"constellation-node-sdk==1.3.4"'
+    - name: capability_identity_is_registered
+      satisfied: UNKNOWN
+      evidence:
+      - repository: Quantum-L9/.github
+        revision: 1a98aa83a5c71492ea8a5746ebea63de0495783b
+        path: semantics/capabilities.yaml
+        quote: 'capabilities: []'
+    forbidden_uses:
+    - name: direct_peer_routing_when_gate_is_required
+      avoided: true
+      evidence:
+      - repository: Quantum-L9/l9-state
+        revision: 24f183e947b8105861cd15b11aad5b8908b07ee0
+        path: product-topology.yaml
+        quote: no peer routing and no peer URLs
+    - name: transport_specific_semantics_in_domain_core
+      avoided: true
+      evidence:
+      - repository: Quantum-L9/l9-state
+        revision: 24f183e947b8105861cd15b11aad5b8908b07ee0
+        path: product-topology.yaml
+        quote: translates TransportPacket context into a provider-neutral CallerContext
+    - name: application_constructs_transport_authority
+      avoided: true
+      evidence:
+      - repository: Quantum-L9/l9-state
+        revision: 24f183e947b8105861cd15b11aad5b8908b07ee0
+        path: product-topology.yaml
+        quote: Gate binding is the only inbound adapter
+  - ref: l9.pattern/authority-candidate-admission@1
+    serves:
+    - a_release_cannot_approve_itself
+    guarantees:
+    - candidate_generation_does_not_equal_authority
+    - approval_is_bound_to_exact_candidate_revision
+    preconditions: []
+    forbidden_uses:
+    - name: floating_approval
+      avoided: true
+      evidence:
+      - repository: Quantum-L9/l9-state
+        revision: 24f183e947b8105861cd15b11aad5b8908b07ee0
+        path: product-topology.yaml
+        quote: assigned only at product release admission; this candidate has no admitted release
+    - name: self_admission_without_grant
+      avoided: true
+      evidence:
+      - repository: Quantum-L9/l9-state
+        revision: 24f183e947b8105861cd15b11aad5b8908b07ee0
+        path: README.md
+        quote: '`candidate_not_admitted` until a `.github` binding admits'
+  - ref: l9.pattern/immutable-revisioned-state@1
+    serves:
+    - corrections_keep_the_earlier_record
+    guarantees:
+    - reproducible_history
+    preconditions: []
+    forbidden_uses: []
+  - ref: l9.pattern/atomic-state-receipt-journal-outbox@1
+    serves:
+    - no_change_without_its_evidence
+    guarantees:
+    - no_state_without_receipt
+    - no_receipt_without_committed_state
+    preconditions: []
+    forbidden_uses: []
+  - ref: l9.pattern/provider-neutral-persistence@1
+    serves:
+    - storage_engine_can_be_replaced
+    guarantees:
+    - database_is_not_semantic_owner
+    - public_contract_is_provider_neutral
+    preconditions: []
+    forbidden_uses: []
+  - ref: l9.pattern/reference-model-conformance@1
+    serves:
+    - behavior_checked_apart_from_the_code
+    guarantees:
+    - candidate_does_not_define_its_own_correctness
+    - provider_substitution_is_testable
+    preconditions:
+    - name: independent_semantic_contract_exists
+      satisfied: true
+      evidence:
+      - repository: Quantum-L9/l9-state
+        revision: 24f183e947b8105861cd15b11aad5b8908b07ee0
+        path: INVARIANTS.md
+        quote: '`statement` and `verification_class` are the source the fixture `law_index` is verified
+          against'
+    - name: comparable_observable_behavior_exists
+      satisfied: true
+      evidence:
+      - repository: Quantum-L9/l9-state
+        revision: 24f183e947b8105861cd15b11aad5b8908b07ee0
+        path: docs/adr/ADR-014-conformance-harness-and-law-verification-classes.md
+        quote: its controls and observations are declared in `contracts/STATE_HARNESS_SURFACE.yaml`
+    forbidden_uses:
+    - name: generated_code_and_generated_tests_as_only_authority
+      avoided: true
+      evidence:
+      - repository: Quantum-L9/l9-state
+        revision: 24f183e947b8105861cd15b11aad5b8908b07ee0
+        path: docs/adr/ADR-014-conformance-harness-and-law-verification-classes.md
+        quote: fake-client tests are unit witnesses
+    - name: validator_reuses_same_buggy_interpretation_path_when_independence_is_required
+      avoided: true
+      evidence:
+      - repository: Quantum-L9/l9-state
+        revision: 24f183e947b8105861cd15b11aad5b8908b07ee0
+        path: docs/adr/ADR-014-conformance-harness-and-law-verification-classes.md
+        quote: it imports `l9_state`; `l9_state` never imports it
+  - ref: l9.pattern/fixture-backed-conformance@1
+    serves:
+    - behavior_checked_apart_from_the_code
+    guarantees:
+    - fixtures_trace_to_law
+    - implementation_is_not_source_of_expected_result
+    preconditions:
+    - name: applicable_laws_are_admitted
+      satisfied: true
+      evidence:
+      - repository: Quantum-L9/l9-state
+        revision: 24f183e947b8105861cd15b11aad5b8908b07ee0
+        path: INVARIANTS.md
+        quote: '`invariants.yaml` (`l9.state.invariants/v3`) is the machine-readable index'
+    - name: fixture_derivation_is_valid
+      satisfied: true
+      evidence:
+      - repository: Quantum-L9/l9-state
+        revision: 24f183e947b8105861cd15b11aad5b8908b07ee0
+        path: tests/test_fixture_cases.py
+        quote: every executable case passes; document rules hold
+    - name: target_binding_is_available
+      satisfied: true
+      evidence:
+      - repository: Quantum-L9/l9-state
+        revision: 24f183e947b8105861cd15b11aad5b8908b07ee0
+        path: docs/adr/ADR-014-conformance-harness-and-law-verification-classes.md
+        quote: each `implementation_ref` naming code in the package
+    forbidden_uses:
+    - name: orphan_fixture
+      avoided: true
+      evidence:
+      - repository: Quantum-L9/l9-state
+        revision: 24f183e947b8105861cd15b11aad5b8908b07ee0
+        path: docs/adr/ADR-014-conformance-harness-and-law-verification-classes.md
+        quote: Laws that no executable fixture case replays carry a `verification_class`
+    - name: fixture_creates_new_law
+      avoided: true
+      evidence:
+      - repository: Quantum-L9/l9-state
+        revision: 24f183e947b8105861cd15b11aad5b8908b07ee0
+        path: INVARIANTS.md
+        quote: are the source the fixture `law_index` is verified against
+    - name: test_framework_semantics_override_fixture_semantics
+      avoided: true
+      evidence:
+      - repository: Quantum-L9/l9-state
+        revision: 24f183e947b8105861cd15b11aad5b8908b07ee0
+        path: tests/test_fixture_cases.py
+        quote: The authoritative validator (`scripts/fixture_conformance_ir.py`, RC-035) lives with the
+          schema owner
+  rejected_pattern_refs:
+  - ref: l9.pattern/global-plus-domain-layering@1
+    reason:
+      class: no_demand
+      statement: The task layers no domain law over a global baseline.
+  - ref: l9.pattern/capability-owner-admission-projection@1
+    reason:
+      class: no_demand
+      statement: The task asks for no consumer-specific view of which capabilities exist.
+  - ref: l9.pattern/stage-scoped-semantic-compilation@1
+    reason:
+      class: no_demand
+      statement: Nothing in the task is compiled in semantic stages.
+  - ref: l9.pattern/proof-carrying-stage-state@1
+    reason:
+      class: no_demand
+      statement: There is no compilation stage whose output a later stage must trust.
+  - ref: l9.pattern/incremental-semantic-recompilation@1
+    reason:
+      class: no_demand
+      statement: Nothing in the task is recompiled when a source changes.
+  - ref: l9.pattern/stage-specific-mechanical-validation@1
+    reason:
+      class: no_demand
+      statement: There is no staged compilation to validate.
+  - ref: l9.pattern/global-fixture-domain-binding@1
+    reason:
+      class: no_demand
+      statement: The task defines no reusable global fixture template.
+  - ref: l9.pattern/harvest-promote-recompile@1
+    reason:
+      class: no_demand
+      statement: The task promotes no recurring local meaning to global law.
+  - ref: l9.pattern/dependency-package@1
+    reason:
+      class: obligation
+      constraint: independent_runtime_identity
+      statement: A node must have its own runtime identity; an in-process package has none.
+      evidence:
+      - repository: Quantum-L9/l9-state
+        revision: 24f183e947b8105861cd15b11aad5b8908b07ee0
+        path: product-topology.yaml
+        quote: 'model: independent_runtime'
+  - ref: l9.pattern/semantic-core-provider-adapter@1
+    reason:
+      class: no_demand
+      statement: Storage is the only replaceable provider, and its port is already provider neutral.
+      evidence:
+      - repository: Quantum-L9/l9-state
+        revision: 24f183e947b8105861cd15b11aad5b8908b07ee0
+        path: product-topology.yaml
+        quote: 'role: provider_neutral_persistence'
+  - ref: l9.pattern/canonical-source-derived-projections@1
+    reason:
+      class: no_demand
+      statement: State publishes no compiled consumer representations of one semantic source.
+  - ref: l9.pattern/control-plane-execution-plane-separation@1
+    reason:
+      class: no_demand
+      statement: The task separates no distribution or operating plane.
+  - ref: l9.pattern/read-model-non-authority@1
+    reason:
+      class: no_demand
+      statement: The task asks for no materialized view beside the authoritative record.
+  - ref: l9.pattern/federated-authority-graphs@1
+    reason:
+      class: no_demand
+      statement: The task composes no graphs owned by several domains.
+  - ref: l9.pattern/facts-plus-lineage-compiled-views@1
+    reason:
+      class: no_demand
+      statement: The task asks for no generated views.
+  - ref: l9.pattern/session-projection-cache@1
+    reason:
+      class: no_demand
+      statement: The task asks for no cached derived projection.
+  unresolved_pattern_gaps:
+  - id: gap/state-capability-registration
+    statement: The Gate adapter is obliged by the node kind, and one of its preconditions is that the
+      capability identity is registered. State declares l9.capability/state itself; the admitted global
+      capability catalog is empty. Whether a product-owned declaration counts as registration is the capability
+      authority's decision, not this design's.
+    precondition:
+      pattern_ref: l9.pattern/semantic-core-gate-adapter@1
+      name: capability_identity_is_registered
+    considered_pattern_refs:
+    - l9.pattern/semantic-core-gate-adapter@1
+    - l9.pattern/capability-owner-admission-projection@1
+    status: candidate_requires_admission
+  architecture_validation_requirements:
+  - requirement: independent_runtime_identity
+    source:
+      kind: obligation
+      ref: product_kinds#node
+  - requirement: independent_health_and_readiness
+    source:
+      kind: obligation
+      ref: product_kinds#node
+  - requirement: canonical_constellation_communication
+    source:
+      kind: obligation
+      ref: product_kinds#node
+  - requirement: gate_routed_inter_product_work
+    source:
+      kind: obligation
+      ref: product_kinds#node
+  - requirement: runtime_admission
+    source:
+      kind: obligation
+      ref: product_kinds#node
+  - requirement: actor_identity_when_consequential_authorship_exists
+    source:
+      kind: obligation
+      ref: product_kinds#node
+  - requirement: surface_identity_when_multiple_execution_surfaces_exist
+    source:
+      kind: obligation
+      ref: product_kinds#node
+  - requirement: peer_import_of_server_implementation_as_canonical_consumption
+    source:
+      kind: obligation
+      ref: product_kinds#node
+  - requirement: direct_peer_routing_when_gate_is_required
+    source:
+      kind: obligation
+      ref: product_kinds#node
+  - requirement: provider_identity_as_product_identity
+    source:
+      kind: obligation
+      ref: product_kinds#node
+  - requirement: silent_revision_overwrite
+    source:
+      kind: obligation
+      ref: l9.node-archetype/authoritative-state@1
+  - requirement: provider_becomes_state_semantic_owner
+    source:
+      kind: obligation
+      ref: l9.node-archetype/authoritative-state@1
+  - requirement: semantic_ownership_inferred_from_transport
+    source:
+      kind: obligation
+      ref: l9.node-archetype/semantic-capability@1
+  - requirement: direct_peer_routing_when_gate_is_required
+    source:
+      kind: obligation
+      ref: l9.node-archetype/semantic-capability@1
+  - requirement: provider_becomes_semantic_owner
+    source:
+      kind: obligation
+      ref: l9.node-archetype/semantic-capability@1
+  - requirement: remote_invocation
+    source:
+      kind: obligation
+      ref: l9.arch-rule/product-kind-node@1
+  - requirement: independent_runtime
+    source:
+      kind: obligation
+      ref: l9.arch-rule/product-kind-node@1
+  - requirement: independent_runtime_identity
+    source:
+      kind: obligation
+      ref: l9.arch-rule/product-kind-node@1
+  - requirement: canonical_constellation_communication
+    source:
+      kind: obligation
+      ref: l9.arch-rule/product-kind-node@1
+  - requirement: independent_health_and_readiness
+    source:
+      kind: obligation
+      ref: l9.arch-rule/product-kind-node@1
+  - requirement: runtime_admission
+    source:
+      kind: obligation
+      ref: l9.arch-rule/product-kind-node@1
+  - requirement: archetype_must_resolve_from_declared_kind_catalog
+    source:
+      kind: obligation
+      ref: l9.arch-rule/product-archetype-kind-coherence@1
+  - requirement: provider_neutral_port
+    source:
+      kind: obligation
+      ref: l9.arch-rule/provider-backed-semantics@1
+  - requirement: provider_adapter_boundary
+    source:
+      kind: obligation
+      ref: l9.arch-rule/provider-backed-semantics@1
+  - requirement: independent_conformance
+    source:
+      kind: obligation
+      ref: l9.arch-rule/provider-backed-semantics@1
+  - requirement: explicit_authority_boundary
+    source:
+      kind: obligation
+      ref: l9.arch-rule/consequential-capability@1
+  - requirement: receipt_support
+    source:
+      kind: obligation
+      ref: l9.arch-rule/consequential-capability@1
+  - requirement: failure_semantics
+    source:
+      kind: obligation
+      ref: l9.arch-rule/consequential-capability@1
+  - requirement: reconciliation_or_unknown_handling
+    source:
+      kind: obligation
+      ref: l9.arch-rule/consequential-capability@1
+  - requirement: gate_transport
+    source:
+      kind: pattern
+      ref: l9.pattern/runnable-node@1
+  - requirement: health_readiness
+    source:
+      kind: pattern
+      ref: l9.pattern/runnable-node@1
+  - requirement: capability_manifest
+    source:
+      kind: pattern
+      ref: l9.pattern/runnable-node@1
+  - requirement: receipt_support
+    source:
+      kind: pattern
+      ref: l9.pattern/runnable-node@1
+  - requirement: State semantics stay in the State service, not in Gate or the database
+    source:
+      kind: invariant
+      ref: L9-SEM-001
+  - requirement: one semantic owner for StateRecord identity
+    source:
+      kind: invariant
+      ref: L9-OWNER-001
+  - requirement: a State receipt grants no authority to its caller
+    source:
+      kind: invariant
+      ref: L9-AUTH-001
+  - requirement: an ambiguous commit outcome is reported as unknown
+    source:
+      kind: invariant
+      ref: L9-UNKNOWN-001
