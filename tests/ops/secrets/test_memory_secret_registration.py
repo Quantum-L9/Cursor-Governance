@@ -189,6 +189,20 @@ def test_memory_plane_reports_names_sources_and_the_resolved_carrier(
     assert line.endswith(f"hook_carrier={carrier}")
 
 
+def test_the_authority_key_warns_only_where_someone_can_supply_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _statuses(monkeypatch, {})
+    key = "L9_MEMORY_AGENT_AUTHORITY_JSON"
+
+    def warned(env: dict[str, str]) -> bool:
+        return any(key in line for line in sss.memory_plane(env)["warnings"])
+
+    assert warned({})
+    assert warned({"CLAUDE_CODE_REMOTE_ENVIRONMENT_TYPE": "ccpool_x"})  # self-hosted holds keys
+    assert not warned({"CLAUDE_CODE_REMOTE_ENVIRONMENT_TYPE": "cloud_default"})
+
+
 def test_unbound_memory_names_warn_but_never_fail_the_plane(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

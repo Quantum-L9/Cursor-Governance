@@ -83,6 +83,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import importlib
+import importlib.util
 import json
 import os
 import re
@@ -102,10 +103,11 @@ _ON = frozenset({"1", "on", "true", "yes"})
 #: session: opening the port 1.8-2.5 s, each call about 0.7 s, so read plus write is about 4 s
 #: idle and more under load. Every registration in settings.template.json allows more.
 BUDGET_SECONDS = 10.0
-#: A cloud SessionStart also waits for the client a sibling hook is still installing
-#: (it landed 10 s after this hook had given up). Other SessionStart hooks run about 55 s in
-#: parallel, so this wait does not lengthen the start.
-COLD_START_BUDGET_SECONDS = 24.0
+#: A cloud SessionStart also waits for the client a sibling hook is still installing (it landed
+#: 10 s after this hook had given up on one start, 18 s in on another). Kept under the 45 s this
+#: hook is registered for. Other SessionStart hooks run about 55 s in parallel, so this wait does
+#: not lengthen the start.
+COLD_START_BUDGET_SECONDS = 40.0
 #: A SessionStart or prompt that also hydrates a campaign reads three more records and writes
 #: one (measured 2026-12-26: 7.8 s in all). Still inside the 15 s those registrations allow.
 HYDRATION_BUDGET_SECONDS = 13.0
@@ -1088,6 +1090,30 @@ def _receipt(binding: Mapping[str, str], view: Mapping[str, Any], delivered: str
     return {"scope": view["scope"], "refs": refs, "delivered": delivered, "at": _now()}
 
 
+CLIENT_MODULE = "l9_state"
+
+
+def _client_remedy() -> str:
+    """How a session whose container has no State client gets one, or ``""`` when it has.
+
+    Observed 2026-12-26 in two of four spawned sessions: started with Cursor-Governance as
+    their only repository, they could not read the private l9-state release, so SessionStart
+    installed no client and every State call failed. Read access and one installer run fix it.
+    """
+    try:
+        if importlib.util.find_spec(CLIENT_MODULE) is not None:
+            return ""
+    except (ImportError, ValueError):
+        pass
+    venv = '"$HOME/.cursor-governance/.venv/bin/python"'
+    return (
+        ". The State client is not installed in this container: take read-only access to "
+        "Quantum-L9/l9-state (add_repo, access read; no clone needed), then run "
+        f'{venv} -B "$HOME/.cursor-governance/ops/scripts/install_state_client.py" '
+        f"--interpreter {venv}"
+    )
+
+
 def _continuity(
     event: Mapping[str, Any],
     *,
@@ -1166,6 +1192,7 @@ def _continuity(
                 f"{pending['campaign']}"
                 + (f" --lane {pending['lane']}" if pending["lane"] else "")
                 + "` hydrates it on demand"
+                + _client_remedy()
             )
         return [
             f"{CONTINUITY}: UNAVAILABLE ({type(exc).__name__}: {_clip(exc)}); {NO_STAND_IN}{again}"

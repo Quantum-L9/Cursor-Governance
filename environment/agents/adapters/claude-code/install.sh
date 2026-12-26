@@ -138,7 +138,8 @@ EVALUATED=" "
 #: did not fail, the run was cut short, and the receipt must say which.
 INTERRUPTED_BY=""
 
-stage() { RECEIPT_STAGE="$1"; }
+# The elapsed time is what shows which stage a slow start spent its budget in.
+stage() { RECEIPT_STAGE="$1"; say "[+${SECONDS}s] stage: $1"; }
 evaluated() { local n; for n in "$@"; do EVALUATED="$EVALUATED$n "; done; }
 _is_evaluated() { case "$EVALUATED" in *" $1 "*) return 0 ;; esac; return 1; }
 
