@@ -309,7 +309,7 @@ a live qualification.
 
 | # | Now |
 |---|---|
-| F-1, F-2, F-3, F-6 | closed. Foundation v3.64.0 (`Quantum-L9/.github#469`, merged at `bd9cf664`, containing #457) admits the initialization, digest and Meta View rules. The bundles here are produced from that commit. F-6: `strategic_plan.py` requires the candidate and its graph to name `l9.authority/strategic`, on admit and on read. |
+| F-1, F-2, F-3, F-6 | closed. Foundation v3.64.0 (`Quantum-L9/.github#469`, merged at `bd9cf664`, containing #457) admits the initialization, digest and Meta View rules. Every bundle that release made stale is produced from that commit; all sixteen read as admitted and current on 2026-12-26. F-6: `strategic_plan.py` requires the candidate and its graph to name `l9.authority/strategic`, on admit and on read. |
 | O-79 | Kept: no witness of the first Plan waits on CEG. The projection below is a separate obligation of the operational closure brief. |
 | P-1 (new) Planner to CEG | implemented: `ops/autonomy/planner_ceg.py project`, over the `l9-ops` pack in `Quantum-L9/Cognitive.Engine.Graphs#888`. Only the head verified in-process is sent. Live: `NOT_RUN`; `l9-ops` is served by no deployed CEG and the Gate key holds no CEG action. |
 | P-2 (new) CEG to Planner | implemented: `planner_ceg.py frontier` checks what CEG returned against the verified Plan; `strategic_reconcile.py evidence --ceg` admits only a `CURRENT` reading, as claims with no readiness rung. Live: `NOT_RUN`. |

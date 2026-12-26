@@ -134,10 +134,10 @@
       }
     ]
   },
-  "projection_digest": "sha256:efe5afc9a17726141f5ff049f933448e1391af2642283bd2c23950cc8ab734f8",
+  "projection_digest": "sha256:6e592773ec09e9e16d66db4c3fadd5d6a7db25a37248ce4011e35684551e1afa",
   "projection_profile_digest": "sha256:d70fdbf1fc7bd00deccb2e8534ded4606749616d57466e595874883144acc708",
   "projection_profile_ref": "l9.projection/strategic-metacognition@2",
   "schema": "l9.projection-artifact/v1",
-  "source_digest": "sha256:6c3b72233ff41e9919bb186d2f1bd3efdabdb81cabd638956452b623bec8c700",
+  "source_digest": "sha256:a5d28e962a4e9b931bda0c77cd78cebffed37b4591847aa58445bd0a6646c37f",
   "source_ref": "l9.source/contracts@1"
 }
