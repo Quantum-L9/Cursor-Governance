@@ -312,11 +312,10 @@ def test_all_eighteen_bundles_are_produced_none_excluded() -> None:
 # strategic-planner-value@2 exists only from .github v3.55.0, which the owner admitted by ADR-046
 # (Quantum-L9/.github#349, merged at 88f6f96c), so its bundle pins that admission's revision; its
 # binding holds both admission records and the digest-equality check below is unchanged.
-# Amended 2026-12-26 (campaign L9-GAR-SUCCESSOR-CONVERGENCE-01): .github v3.63.0 (admitted at
-# 1a98aa83) changed the product_topology and semantic_dependency_model sources, so architecture@1,
-# capabilities-dependencies@1, evidence-provenance@1 and architecture-intelligence@1 were
-# re-produced at that admission with unchanged profile and compose digests; their bindings hold
-# the admission records. They were NOT_CURRENT_AT_ADMITTED_HEAD, which blocked architect mode.
+# Amended 2026-12-26 (campaign STRATEGIC-PLANNER-ACTIVATION-01): .github v3.63.0 (admitted at
+# 1a98aa83, #461) changed sources that architecture-intelligence@1, architecture@1,
+# capabilities-dependencies@1 and evidence-provenance@1 select, so they were re-produced at
+# that admission with unchanged profile and compose digests. Planner mode was BLOCKED until then.
 # Any other bundle still pins the admitted head exactly.
 REPINNED = {
     "l9.projection/architecture@1": (

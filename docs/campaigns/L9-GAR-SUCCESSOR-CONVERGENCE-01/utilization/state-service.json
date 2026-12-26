@@ -1,0 +1,542 @@
+{
+  "catalog_limits": {
+    "pairs_without_declared_compatibility": [
+      [
+        "l9.pattern/atomic-state-receipt-journal-outbox@1",
+        "l9.pattern/authority-candidate-admission@1"
+      ],
+      [
+        "l9.pattern/atomic-state-receipt-journal-outbox@1",
+        "l9.pattern/fixture-backed-conformance@1"
+      ],
+      [
+        "l9.pattern/atomic-state-receipt-journal-outbox@1",
+        "l9.pattern/reference-model-conformance@1"
+      ],
+      [
+        "l9.pattern/atomic-state-receipt-journal-outbox@1",
+        "l9.pattern/runnable-node@1"
+      ],
+      [
+        "l9.pattern/atomic-state-receipt-journal-outbox@1",
+        "l9.pattern/semantic-core-gate-adapter@1"
+      ],
+      [
+        "l9.pattern/authority-candidate-admission@1",
+        "l9.pattern/fixture-backed-conformance@1"
+      ],
+      [
+        "l9.pattern/authority-candidate-admission@1",
+        "l9.pattern/immutable-revisioned-state@1"
+      ],
+      [
+        "l9.pattern/authority-candidate-admission@1",
+        "l9.pattern/provider-neutral-persistence@1"
+      ],
+      [
+        "l9.pattern/authority-candidate-admission@1",
+        "l9.pattern/reference-model-conformance@1"
+      ],
+      [
+        "l9.pattern/authority-candidate-admission@1",
+        "l9.pattern/runnable-node@1"
+      ],
+      [
+        "l9.pattern/authority-candidate-admission@1",
+        "l9.pattern/semantic-core-gate-adapter@1"
+      ],
+      [
+        "l9.pattern/fixture-backed-conformance@1",
+        "l9.pattern/immutable-revisioned-state@1"
+      ],
+      [
+        "l9.pattern/fixture-backed-conformance@1",
+        "l9.pattern/provider-neutral-persistence@1"
+      ],
+      [
+        "l9.pattern/fixture-backed-conformance@1",
+        "l9.pattern/runnable-node@1"
+      ],
+      [
+        "l9.pattern/fixture-backed-conformance@1",
+        "l9.pattern/semantic-core-gate-adapter@1"
+      ],
+      [
+        "l9.pattern/immutable-revisioned-state@1",
+        "l9.pattern/provider-neutral-persistence@1"
+      ],
+      [
+        "l9.pattern/immutable-revisioned-state@1",
+        "l9.pattern/reference-model-conformance@1"
+      ],
+      [
+        "l9.pattern/immutable-revisioned-state@1",
+        "l9.pattern/runnable-node@1"
+      ],
+      [
+        "l9.pattern/immutable-revisioned-state@1",
+        "l9.pattern/semantic-core-gate-adapter@1"
+      ],
+      [
+        "l9.pattern/provider-neutral-persistence@1",
+        "l9.pattern/reference-model-conformance@1"
+      ],
+      [
+        "l9.pattern/provider-neutral-persistence@1",
+        "l9.pattern/runnable-node@1"
+      ],
+      [
+        "l9.pattern/provider-neutral-persistence@1",
+        "l9.pattern/semantic-core-gate-adapter@1"
+      ],
+      [
+        "l9.pattern/reference-model-conformance@1",
+        "l9.pattern/runnable-node@1"
+      ],
+      [
+        "l9.pattern/reference-model-conformance@1",
+        "l9.pattern/semantic-core-gate-adapter@1"
+      ]
+    ],
+    "selected_without_declared_forbidden_uses": [
+      "l9.pattern/atomic-state-receipt-journal-outbox@1",
+      "l9.pattern/immutable-revisioned-state@1",
+      "l9.pattern/provider-neutral-persistence@1"
+    ],
+    "selected_without_declared_preconditions": [
+      "l9.pattern/atomic-state-receipt-journal-outbox@1",
+      "l9.pattern/authority-candidate-admission@1",
+      "l9.pattern/immutable-revisioned-state@1",
+      "l9.pattern/provider-neutral-persistence@1"
+    ]
+  },
+  "composition_digest": "sha256:38d0d34b536d0ccd800625dae0b3432dfb831f72b9861e95c5789e8be6dc8648",
+  "does_not_prove": [
+    "private_reasoning",
+    "record_authorship",
+    "that_a_quote_entails_its_claim",
+    "live_operational_use"
+  ],
+  "evidence_anchors": [
+    {
+      "path": "product-topology.yaml",
+      "quote": "kind: node",
+      "repository": "Quantum-L9/l9-state",
+      "revision": "24f183e947b8105861cd15b11aad5b8908b07ee0",
+      "subject": "product_kind_resolution"
+    },
+    {
+      "path": "product-topology.yaml",
+      "quote": "archetype_ref: l9.node-archetype/authoritative-state@1",
+      "repository": "Quantum-L9/l9-state",
+      "revision": "24f183e947b8105861cd15b11aad5b8908b07ee0",
+      "subject": "product_archetype_resolution"
+    },
+    {
+      "path": "product-topology.yaml",
+      "quote": "- capability_ref: l9.capability/state contract_refs:",
+      "repository": "Quantum-L9/l9-state",
+      "revision": "24f183e947b8105861cd15b11aad5b8908b07ee0",
+      "subject": "l9.pattern/runnable-node@1: semantic_capability_contract_exists"
+    },
+    {
+      "path": "product-topology.yaml",
+      "quote": "resolved into an identity assertion for each running realization",
+      "repository": "Quantum-L9/l9-state",
+      "revision": "24f183e947b8105861cd15b11aad5b8908b07ee0",
+      "subject": "l9.pattern/runnable-node@1: runtime_identity_is_declared"
+    },
+    {
+      "path": "product-topology.yaml",
+      "quote": "established by Gate runtime admission",
+      "repository": "Quantum-L9/l9-state",
+      "revision": "24f183e947b8105861cd15b11aad5b8908b07ee0",
+      "subject": "l9.pattern/runnable-node@1: gate_admission_is_supported"
+    },
+    {
+      "path": "tests/test_startup.py",
+      "quote": "assert client.get(\"/v1/health\").status_code == 200",
+      "repository": "Quantum-L9/l9-state",
+      "revision": "24f183e947b8105861cd15b11aad5b8908b07ee0",
+      "subject": "l9.pattern/runnable-node@1: health_contract_exists"
+    },
+    {
+      "path": "product-topology.yaml",
+      "quote": "peer_import_of_server_implementation_as_canonical_consumption",
+      "repository": "Quantum-L9/l9-state",
+      "revision": "24f183e947b8105861cd15b11aad5b8908b07ee0",
+      "subject": "l9.pattern/runnable-node@1: peer_import_of_server_implementation"
+    },
+    {
+      "path": "product-topology.yaml",
+      "quote": "it does not author ActorIdentity or SurfaceIdentity values",
+      "repository": "Quantum-L9/l9-state",
+      "revision": "24f183e947b8105861cd15b11aad5b8908b07ee0",
+      "subject": "l9.pattern/runnable-node@1: implicit_authority_inheritance"
+    },
+    {
+      "path": "product-topology.yaml",
+      "quote": "- capability_ref: l9.capability/state contract_refs:",
+      "repository": "Quantum-L9/l9-state",
+      "revision": "24f183e947b8105861cd15b11aad5b8908b07ee0",
+      "subject": "l9.pattern/semantic-core-gate-adapter@1: semantic_capability_contract_exists"
+    },
+    {
+      "path": "pyproject.toml",
+      "quote": "\"constellation-node-sdk==1.3.4\"",
+      "repository": "Quantum-L9/l9-state",
+      "revision": "24f183e947b8105861cd15b11aad5b8908b07ee0",
+      "subject": "l9.pattern/semantic-core-gate-adapter@1: gate_sdk_contract_is_available"
+    },
+    {
+      "path": "product-topology.yaml",
+      "quote": "no peer routing and no peer URLs",
+      "repository": "Quantum-L9/l9-state",
+      "revision": "24f183e947b8105861cd15b11aad5b8908b07ee0",
+      "subject": "l9.pattern/semantic-core-gate-adapter@1: direct_peer_routing_when_gate_is_required"
+    },
+    {
+      "path": "product-topology.yaml",
+      "quote": "translates TransportPacket context into a provider-neutral CallerContext",
+      "repository": "Quantum-L9/l9-state",
+      "revision": "24f183e947b8105861cd15b11aad5b8908b07ee0",
+      "subject": "l9.pattern/semantic-core-gate-adapter@1: transport_specific_semantics_in_domain_core"
+    },
+    {
+      "path": "product-topology.yaml",
+      "quote": "Gate binding is the only inbound adapter",
+      "repository": "Quantum-L9/l9-state",
+      "revision": "24f183e947b8105861cd15b11aad5b8908b07ee0",
+      "subject": "l9.pattern/semantic-core-gate-adapter@1: application_constructs_transport_authority"
+    },
+    {
+      "path": "product-topology.yaml",
+      "quote": "assigned only at product release admission; this candidate has no admitted release",
+      "repository": "Quantum-L9/l9-state",
+      "revision": "24f183e947b8105861cd15b11aad5b8908b07ee0",
+      "subject": "l9.pattern/authority-candidate-admission@1: floating_approval"
+    },
+    {
+      "path": "README.md",
+      "quote": "`candidate_not_admitted` until a `.github` binding admits",
+      "repository": "Quantum-L9/l9-state",
+      "revision": "24f183e947b8105861cd15b11aad5b8908b07ee0",
+      "subject": "l9.pattern/authority-candidate-admission@1: self_admission_without_grant"
+    },
+    {
+      "path": "INVARIANTS.md",
+      "quote": "`statement` and `verification_class` are the source the fixture `law_index` is verified against",
+      "repository": "Quantum-L9/l9-state",
+      "revision": "24f183e947b8105861cd15b11aad5b8908b07ee0",
+      "subject": "l9.pattern/reference-model-conformance@1: independent_semantic_contract_exists"
+    },
+    {
+      "path": "docs/adr/ADR-014-conformance-harness-and-law-verification-classes.md",
+      "quote": "its controls and observations are declared in `contracts/STATE_HARNESS_SURFACE.yaml`",
+      "repository": "Quantum-L9/l9-state",
+      "revision": "24f183e947b8105861cd15b11aad5b8908b07ee0",
+      "subject": "l9.pattern/reference-model-conformance@1: comparable_observable_behavior_exists"
+    },
+    {
+      "path": "docs/adr/ADR-014-conformance-harness-and-law-verification-classes.md",
+      "quote": "fake-client tests are unit witnesses",
+      "repository": "Quantum-L9/l9-state",
+      "revision": "24f183e947b8105861cd15b11aad5b8908b07ee0",
+      "subject": "l9.pattern/reference-model-conformance@1: generated_code_and_generated_tests_as_only_authority"
+    },
+    {
+      "path": "docs/adr/ADR-014-conformance-harness-and-law-verification-classes.md",
+      "quote": "it imports `l9_state`; `l9_state` never imports it",
+      "repository": "Quantum-L9/l9-state",
+      "revision": "24f183e947b8105861cd15b11aad5b8908b07ee0",
+      "subject": "l9.pattern/reference-model-conformance@1: validator_reuses_same_buggy_interpretation_path_when_independence_is_required"
+    },
+    {
+      "path": "INVARIANTS.md",
+      "quote": "`invariants.yaml` (`l9.state.invariants/v3`) is the machine-readable index",
+      "repository": "Quantum-L9/l9-state",
+      "revision": "24f183e947b8105861cd15b11aad5b8908b07ee0",
+      "subject": "l9.pattern/fixture-backed-conformance@1: applicable_laws_are_admitted"
+    },
+    {
+      "path": "tests/test_fixture_cases.py",
+      "quote": "every executable case passes; document rules hold",
+      "repository": "Quantum-L9/l9-state",
+      "revision": "24f183e947b8105861cd15b11aad5b8908b07ee0",
+      "subject": "l9.pattern/fixture-backed-conformance@1: fixture_derivation_is_valid"
+    },
+    {
+      "path": "docs/adr/ADR-014-conformance-harness-and-law-verification-classes.md",
+      "quote": "each `implementation_ref` naming code in the package",
+      "repository": "Quantum-L9/l9-state",
+      "revision": "24f183e947b8105861cd15b11aad5b8908b07ee0",
+      "subject": "l9.pattern/fixture-backed-conformance@1: target_binding_is_available"
+    },
+    {
+      "path": "docs/adr/ADR-014-conformance-harness-and-law-verification-classes.md",
+      "quote": "Laws that no executable fixture case replays carry a `verification_class`",
+      "repository": "Quantum-L9/l9-state",
+      "revision": "24f183e947b8105861cd15b11aad5b8908b07ee0",
+      "subject": "l9.pattern/fixture-backed-conformance@1: orphan_fixture"
+    },
+    {
+      "path": "INVARIANTS.md",
+      "quote": "are the source the fixture `law_index` is verified against",
+      "repository": "Quantum-L9/l9-state",
+      "revision": "24f183e947b8105861cd15b11aad5b8908b07ee0",
+      "subject": "l9.pattern/fixture-backed-conformance@1: fixture_creates_new_law"
+    },
+    {
+      "path": "tests/test_fixture_cases.py",
+      "quote": "The authoritative validator (`scripts/fixture_conformance_ir.py`, RC-035) lives with the schema owner",
+      "repository": "Quantum-L9/l9-state",
+      "revision": "24f183e947b8105861cd15b11aad5b8908b07ee0",
+      "subject": "l9.pattern/fixture-backed-conformance@1: test_framework_semantics_override_fixture_semantics"
+    },
+    {
+      "path": "product-topology.yaml",
+      "quote": "model: independent_runtime",
+      "repository": "Quantum-L9/l9-state",
+      "revision": "24f183e947b8105861cd15b11aad5b8908b07ee0",
+      "subject": "l9.pattern/dependency-package@1: rejected"
+    },
+    {
+      "path": "product-topology.yaml",
+      "quote": "role: provider_neutral_persistence",
+      "repository": "Quantum-L9/l9-state",
+      "revision": "24f183e947b8105861cd15b11aad5b8908b07ee0",
+      "subject": "l9.pattern/semantic-core-provider-adapter@1: rejected"
+    }
+  ],
+  "grants_permission": false,
+  "kind": "gar_architecture_synthesis_conformance",
+  "open_preconditions": [
+    {
+      "gap": "gap/state-capability-registration",
+      "pattern_ref": "l9.pattern/semantic-core-gate-adapter@1",
+      "precondition": "capability_identity_is_registered"
+    }
+  ],
+  "proves": "the artifact conforms to the bound semantics at composition_digest",
+  "record_digest": "sha256:3ee2f19e2b8b6c4ae66f73fdc6ff1a2ebbe1a8619909ca1b121c6ec8d877a7ca",
+  "status": "UNRESOLVED",
+  "utilization": {
+    "capability_coverage": {
+      "a_release_cannot_approve_itself": [
+        "l9.pattern/authority-candidate-admission@1"
+      ],
+      "behavior_checked_apart_from_the_code": [
+        "l9.pattern/reference-model-conformance@1",
+        "l9.pattern/fixture-backed-conformance@1"
+      ],
+      "corrections_keep_the_earlier_record": [
+        "l9.pattern/immutable-revisioned-state@1"
+      ],
+      "no_change_without_its_evidence": [
+        "l9.pattern/atomic-state-receipt-journal-outbox@1"
+      ],
+      "shared_work_state_reached_only_through_the_router": [
+        "l9.pattern/semantic-core-gate-adapter@1"
+      ],
+      "storage_engine_can_be_replaced": [
+        "l9.pattern/provider-neutral-persistence@1"
+      ]
+    },
+    "derived_obligations": [
+      {
+        "obligation": "independent_runtime_identity",
+        "rule": "product_kinds#node"
+      },
+      {
+        "obligation": "independent_health_and_readiness",
+        "rule": "product_kinds#node"
+      },
+      {
+        "obligation": "canonical_constellation_communication",
+        "rule": "product_kinds#node"
+      },
+      {
+        "obligation": "gate_routed_inter_product_work",
+        "rule": "product_kinds#node"
+      },
+      {
+        "obligation": "runtime_admission",
+        "rule": "product_kinds#node"
+      },
+      {
+        "obligation": "actor_identity_when_consequential_authorship_exists",
+        "rule": "product_kinds#node"
+      },
+      {
+        "obligation": "surface_identity_when_multiple_execution_surfaces_exist",
+        "rule": "product_kinds#node"
+      },
+      {
+        "obligation": "peer_import_of_server_implementation_as_canonical_consumption",
+        "rule": "product_kinds#node"
+      },
+      {
+        "obligation": "direct_peer_routing_when_gate_is_required",
+        "rule": "product_kinds#node"
+      },
+      {
+        "obligation": "provider_identity_as_product_identity",
+        "rule": "product_kinds#node"
+      },
+      {
+        "obligation": "silent_revision_overwrite",
+        "rule": "l9.node-archetype/authoritative-state@1"
+      },
+      {
+        "obligation": "provider_becomes_state_semantic_owner",
+        "rule": "l9.node-archetype/authoritative-state@1"
+      },
+      {
+        "obligation": "semantic_ownership_inferred_from_transport",
+        "rule": "l9.node-archetype/semantic-capability@1"
+      },
+      {
+        "obligation": "direct_peer_routing_when_gate_is_required",
+        "rule": "l9.node-archetype/semantic-capability@1"
+      },
+      {
+        "obligation": "provider_becomes_semantic_owner",
+        "rule": "l9.node-archetype/semantic-capability@1"
+      },
+      {
+        "obligation": "remote_invocation",
+        "rule": "l9.arch-rule/product-kind-node@1"
+      },
+      {
+        "obligation": "independent_runtime",
+        "rule": "l9.arch-rule/product-kind-node@1"
+      },
+      {
+        "obligation": "independent_runtime_identity",
+        "rule": "l9.arch-rule/product-kind-node@1"
+      },
+      {
+        "obligation": "canonical_constellation_communication",
+        "rule": "l9.arch-rule/product-kind-node@1"
+      },
+      {
+        "obligation": "independent_health_and_readiness",
+        "rule": "l9.arch-rule/product-kind-node@1"
+      },
+      {
+        "obligation": "runtime_admission",
+        "rule": "l9.arch-rule/product-kind-node@1"
+      },
+      {
+        "obligation": "archetype_must_resolve_from_declared_kind_catalog",
+        "rule": "l9.arch-rule/product-archetype-kind-coherence@1"
+      },
+      {
+        "obligation": "provider_neutral_port",
+        "rule": "l9.arch-rule/provider-backed-semantics@1"
+      },
+      {
+        "obligation": "provider_adapter_boundary",
+        "rule": "l9.arch-rule/provider-backed-semantics@1"
+      },
+      {
+        "obligation": "independent_conformance",
+        "rule": "l9.arch-rule/provider-backed-semantics@1"
+      },
+      {
+        "obligation": "explicit_authority_boundary",
+        "rule": "l9.arch-rule/consequential-capability@1"
+      },
+      {
+        "obligation": "receipt_support",
+        "rule": "l9.arch-rule/consequential-capability@1"
+      },
+      {
+        "obligation": "failure_semantics",
+        "rule": "l9.arch-rule/consequential-capability@1"
+      },
+      {
+        "obligation": "reconciliation_or_unknown_handling",
+        "rule": "l9.arch-rule/consequential-capability@1"
+      }
+    ],
+    "patterns_disposed": 24,
+    "patterns_in_catalog": 24,
+    "recommended": {
+      "l9.pattern/atomic-state-receipt-journal-outbox@1": [
+        "l9.node-archetype/authoritative-state@1",
+        "l9.compose/node-archetype-authoritative-state@1"
+      ],
+      "l9.pattern/fixture-backed-conformance@1": [
+        "l9.node-archetype/semantic-capability@1",
+        "l9.compose/product-kind-node@1"
+      ],
+      "l9.pattern/provider-neutral-persistence@1": [
+        "l9.node-archetype/authoritative-state@1",
+        "l9.node-archetype/semantic-capability@1",
+        "l9.compose/node-archetype-authoritative-state@1"
+      ],
+      "l9.pattern/reference-model-conformance@1": [
+        "l9.node-archetype/semantic-capability@1",
+        "l9.compose/product-kind-node@1"
+      ],
+      "l9.pattern/semantic-core-provider-adapter@1": [
+        "l9.node-archetype/semantic-capability@1",
+        "l9.compose/product-kind-node@1"
+      ]
+    },
+    "rejected_by_reason": {
+      "no_demand": 15,
+      "obligation": 1
+    },
+    "required": {
+      "l9.pattern/authority-candidate-admission@1": [
+        "l9.node-archetype/semantic-capability@1",
+        "l9.compose/product-kind-node@1"
+      ],
+      "l9.pattern/immutable-revisioned-state@1": [
+        "l9.node-archetype/authoritative-state@1",
+        "l9.compose/node-archetype-authoritative-state@1"
+      ],
+      "l9.pattern/runnable-node@1": [
+        "product_kinds#node",
+        "l9.node-archetype/semantic-capability@1",
+        "l9.arch-rule/product-kind-node@1",
+        "l9.compose/product-kind-node@1"
+      ],
+      "l9.pattern/semantic-core-gate-adapter@1": [
+        "product_kinds#node",
+        "l9.node-archetype/semantic-capability@1",
+        "l9.arch-rule/product-kind-node@1",
+        "l9.compose/product-kind-node@1"
+      ]
+    },
+    "residual_demand": [
+      "gap/state-capability-registration"
+    ],
+    "rule_conditions": {
+      "effect_requirement": {
+        "consequential": true
+      },
+      "properties": {
+        "canonical_source": false,
+        "multiple_derived_views": false
+      },
+      "requirement": {
+        "multiple_consumer_views_of_same_semantics": false,
+        "replaceable_external_realization": true
+      }
+    },
+    "selected": [
+      "l9.pattern/atomic-state-receipt-journal-outbox@1",
+      "l9.pattern/authority-candidate-admission@1",
+      "l9.pattern/fixture-backed-conformance@1",
+      "l9.pattern/immutable-revisioned-state@1",
+      "l9.pattern/provider-neutral-persistence@1",
+      "l9.pattern/reference-model-conformance@1",
+      "l9.pattern/runnable-node@1",
+      "l9.pattern/semantic-core-gate-adapter@1"
+    ]
+  },
+  "violations": []
+}
