@@ -1,0 +1,386 @@
+{
+  "catalog_limits": {
+    "pairs_without_declared_compatibility": [
+      [
+        "l9.pattern/atomic-state-receipt-journal-outbox@1",
+        "l9.pattern/dependency-package@1"
+      ],
+      [
+        "l9.pattern/atomic-state-receipt-journal-outbox@1",
+        "l9.pattern/read-model-non-authority@1"
+      ],
+      [
+        "l9.pattern/atomic-state-receipt-journal-outbox@1",
+        "l9.pattern/reference-model-conformance@1"
+      ],
+      [
+        "l9.pattern/atomic-state-receipt-journal-outbox@1",
+        "l9.pattern/semantic-core-provider-adapter@1"
+      ],
+      [
+        "l9.pattern/dependency-package@1",
+        "l9.pattern/read-model-non-authority@1"
+      ],
+      [
+        "l9.pattern/dependency-package@1",
+        "l9.pattern/reference-model-conformance@1"
+      ],
+      [
+        "l9.pattern/read-model-non-authority@1",
+        "l9.pattern/reference-model-conformance@1"
+      ],
+      [
+        "l9.pattern/read-model-non-authority@1",
+        "l9.pattern/semantic-core-provider-adapter@1"
+      ]
+    ],
+    "selected_without_declared_forbidden_uses": [
+      "l9.pattern/atomic-state-receipt-journal-outbox@1",
+      "l9.pattern/read-model-non-authority@1"
+    ],
+    "selected_without_declared_preconditions": [
+      "l9.pattern/atomic-state-receipt-journal-outbox@1",
+      "l9.pattern/read-model-non-authority@1"
+    ]
+  },
+  "composition_digest": "sha256:38d0d34b536d0ccd800625dae0b3432dfb831f72b9861e95c5789e8be6dc8648",
+  "does_not_prove": [
+    "private_reasoning",
+    "record_authorship",
+    "that_a_quote_entails_its_claim",
+    "live_operational_use"
+  ],
+  "evidence_anchors": [
+    {
+      "path": "product-topology.yaml",
+      "quote": "kind: dependency",
+      "repository": "Quantum-L9/l9-graphiti-memory",
+      "revision": "1e6fe3c2ac8482de585da43132d94c4d4397dc05",
+      "subject": "product_kind_resolution"
+    },
+    {
+      "path": "product-topology.yaml",
+      "quote": "archetype_ref: l9.dependency-archetype/semantic-subsystem@1",
+      "repository": "Quantum-L9/l9-graphiti-memory",
+      "revision": "1e6fe3c2ac8482de585da43132d94c4d4397dc05",
+      "subject": "product_archetype_resolution"
+    },
+    {
+      "path": "product-topology.yaml",
+      "quote": "entry: l9_graphite_memory.sdk.MemorySDK",
+      "repository": "Quantum-L9/l9-graphiti-memory",
+      "revision": "1e6fe3c2ac8482de585da43132d94c4d4397dc05",
+      "subject": "l9.pattern/dependency-package@1: public_programmatic_contract_exists"
+    },
+    {
+      "path": "product-topology.yaml",
+      "quote": "deployment_unit: one hosted Memory service process running the python distribution l9-graphite-memory",
+      "repository": "Quantum-L9/l9-graphiti-memory",
+      "revision": "1e6fe3c2ac8482de585da43132d94c4d4397dc05",
+      "subject": "l9.pattern/dependency-package@1: independent_runtime_as_one_operational_service"
+    },
+    {
+      "path": "product-topology.yaml",
+      "quote": "- implicit_gate_registration",
+      "repository": "Quantum-L9/l9-graphiti-memory",
+      "revision": "1e6fe3c2ac8482de585da43132d94c4d4397dc05",
+      "subject": "l9.pattern/dependency-package@1: implicit_gate_registration"
+    },
+    {
+      "path": "product-topology.yaml",
+      "quote": "it is never ConstellationIdentity and confers no Gate admission or routability",
+      "repository": "Quantum-L9/l9-graphiti-memory",
+      "revision": "1e6fe3c2ac8482de585da43132d94c4d4397dc05",
+      "subject": "l9.pattern/dependency-package@1: service_runtime_identity_rule"
+    },
+    {
+      "path": "product-topology.yaml",
+      "quote": "semantic_owner: l9-graphiti-memory:authority/memory-architecture",
+      "repository": "Quantum-L9/l9-graphiti-memory",
+      "revision": "1e6fe3c2ac8482de585da43132d94c4d4397dc05",
+      "subject": "l9.pattern/semantic-core-provider-adapter@1: semantic_owner_is_explicit"
+    },
+    {
+      "path": "product-topology.yaml",
+      "quote": "l9-graphiti-memory:contract/memory-control-plane@1",
+      "repository": "Quantum-L9/l9-graphiti-memory",
+      "revision": "1e6fe3c2ac8482de585da43132d94c4d4397dc05",
+      "subject": "l9.pattern/semantic-core-provider-adapter@1: semantic_contract_exists"
+    },
+    {
+      "path": "docs/adr/ADR-013-transport-abstraction-and-vendor-neutrality.md",
+      "quote": "The HTTP adapter discovers provider tools",
+      "repository": "Quantum-L9/l9-graphiti-memory",
+      "revision": "1e6fe3c2ac8482de585da43132d94c4d4397dc05",
+      "subject": "l9.pattern/semantic-core-provider-adapter@1: provider_capabilities_are_machine_readable"
+    },
+    {
+      "path": "product-topology.yaml",
+      "quote": "- Graphiti semantics",
+      "repository": "Quantum-L9/l9-graphiti-memory",
+      "revision": "1e6fe3c2ac8482de585da43132d94c4d4397dc05",
+      "subject": "l9.pattern/semantic-core-provider-adapter@1: provider_becomes_semantic_owner"
+    },
+    {
+      "path": "docs/adr/ADR-013-transport-abstraction-and-vendor-neutrality.md",
+      "quote": "Provider-specific fields stay outside canonical contracts",
+      "repository": "Quantum-L9/l9-graphiti-memory",
+      "revision": "1e6fe3c2ac8482de585da43132d94c4d4397dc05",
+      "subject": "l9.pattern/semantic-core-provider-adapter@1: provider_native_contract_exposed_as_domain_contract"
+    },
+    {
+      "path": "docs/adr/ADR-013-transport-abstraction-and-vendor-neutrality.md",
+      "quote": "The core imports only ports",
+      "repository": "Quantum-L9/l9-graphiti-memory",
+      "revision": "1e6fe3c2ac8482de585da43132d94c4d4397dc05",
+      "subject": "l9.pattern/semantic-core-provider-adapter@1: implementation_details_define_semantics"
+    },
+    {
+      "path": "product-topology.yaml",
+      "quote": "l9-graphiti-memory:contract/memory-record-schema@2.2.0",
+      "repository": "Quantum-L9/l9-graphiti-memory",
+      "revision": "1e6fe3c2ac8482de585da43132d94c4d4397dc05",
+      "subject": "l9.pattern/reference-model-conformance@1: independent_semantic_contract_exists"
+    },
+    {
+      "path": "docs/adr/ADR-021-testing-and-adapter-conformance.md",
+      "quote": "Every RecordStore and ProjectionAdapter implementation must pass shared behavioral tests",
+      "repository": "Quantum-L9/l9-graphiti-memory",
+      "revision": "1e6fe3c2ac8482de585da43132d94c4d4397dc05",
+      "subject": "l9.pattern/reference-model-conformance@1: comparable_observable_behavior_exists"
+    },
+    {
+      "path": "docs/adr/ADR-021-testing-and-adapter-conformance.md",
+      "quote": "Live provider tests are separate and never count as deterministic proof",
+      "repository": "Quantum-L9/l9-graphiti-memory",
+      "revision": "1e6fe3c2ac8482de585da43132d94c4d4397dc05",
+      "subject": "l9.pattern/reference-model-conformance@1: generated_code_and_generated_tests_as_only_authority"
+    },
+    {
+      "path": "docs/adr/ADR-021-testing-and-adapter-conformance.md",
+      "quote": "In-memory and SQLite stores share conformance tests",
+      "repository": "Quantum-L9/l9-graphiti-memory",
+      "revision": "1e6fe3c2ac8482de585da43132d94c4d4397dc05",
+      "subject": "l9.pattern/reference-model-conformance@1: validator_reuses_same_buggy_interpretation_path_when_independence_is_required"
+    },
+    {
+      "path": "product-topology.yaml",
+      "quote": "rule: no_independent_constellation_runtime_identity",
+      "repository": "Quantum-L9/l9-graphiti-memory",
+      "revision": "1e6fe3c2ac8482de585da43132d94c4d4397dc05",
+      "subject": "l9.pattern/runnable-node@1: rejected"
+    },
+    {
+      "path": "product-topology.yaml",
+      "quote": "a Constellation identity, Gate admission or routability",
+      "repository": "Quantum-L9/l9-graphiti-memory",
+      "revision": "1e6fe3c2ac8482de585da43132d94c4d4397dc05",
+      "subject": "l9.pattern/semantic-core-gate-adapter@1: rejected"
+    },
+    {
+      "path": "product-topology.yaml",
+      "quote": "fixture_profile_refs: []",
+      "repository": "Quantum-L9/l9-graphiti-memory",
+      "revision": "1e6fe3c2ac8482de585da43132d94c4d4397dc05",
+      "subject": "l9.pattern/fixture-backed-conformance@1: rejected"
+    }
+  ],
+  "grants_permission": false,
+  "kind": "gar_architecture_synthesis_conformance",
+  "open_preconditions": [],
+  "proves": "the artifact conforms to the bound semantics at composition_digest",
+  "record_digest": "sha256:e16f259bf573b7aba0a179308254495d22cd5d569260118491f3be5d68158b5f",
+  "status": "PASS",
+  "utilization": {
+    "capability_coverage": {
+      "every_vendor_adapter_held_to_the_same_behavior": [
+        "l9.pattern/reference-model-conformance@1"
+      ],
+      "graph_vendor_can_be_replaced": [
+        "l9.pattern/semantic-core-provider-adapter@1"
+      ],
+      "no_write_without_its_evidence": [
+        "l9.pattern/atomic-state-receipt-journal-outbox@1"
+      ],
+      "one_memory_authority_consumed_as_an_installed_product": [
+        "l9.pattern/dependency-package@1"
+      ],
+      "vendor_copies_never_become_the_memory": [
+        "l9.pattern/read-model-non-authority@1"
+      ]
+    },
+    "derived_obligations": [
+      {
+        "obligation": "installable_artifact",
+        "rule": "product_kinds#dependency"
+      },
+      {
+        "obligation": "public_programmatic_contract",
+        "rule": "product_kinds#dependency"
+      },
+      {
+        "obligation": "product_owned_server_process_lifecycle_and_operational_health",
+        "rule": "product_kinds#dependency"
+      },
+      {
+        "obligation": "no_independent_constellation_runtime_identity",
+        "rule": "product_kinds#dependency"
+      },
+      {
+        "obligation": "actor_identity_when_local_authorship_is_material",
+        "rule": "product_kinds#dependency"
+      },
+      {
+        "obligation": "surface_identity_when_local_surface_affects_governance_or_projection",
+        "rule": "product_kinds#dependency"
+      },
+      {
+        "obligation": "implicit_gate_registration",
+        "rule": "product_kinds#dependency"
+      },
+      {
+        "obligation": "independent_constellation_identity_as_dependency",
+        "rule": "product_kinds#dependency"
+      },
+      {
+        "obligation": "remote_invocation_only_through_authenticated_mcp_streamable_http",
+        "rule": "product_kinds#dependency"
+      },
+      {
+        "obligation": "provider_identity_as_product_identity",
+        "rule": "product_kinds#dependency"
+      },
+      {
+        "obligation": "implicit_gate_registration",
+        "rule": "l9.dependency-archetype/semantic-subsystem@1"
+      },
+      {
+        "obligation": "consumer_semantic_ownership_capture",
+        "rule": "l9.dependency-archetype/semantic-subsystem@1"
+      },
+      {
+        "obligation": "provider_becomes_semantic_owner",
+        "rule": "l9.dependency-archetype/semantic-subsystem@1"
+      },
+      {
+        "obligation": "remote_invocation_through_authenticated_mcp_streamable_http_only",
+        "rule": "l9.arch-rule/product-kind-dependency@1"
+      },
+      {
+        "obligation": "independent_runtime_as_one_operational_service",
+        "rule": "l9.arch-rule/product-kind-dependency@1"
+      },
+      {
+        "obligation": "public_programmatic_contract",
+        "rule": "l9.arch-rule/product-kind-dependency@1"
+      },
+      {
+        "obligation": "product_owned_server_process_lifecycle_and_operational_health",
+        "rule": "l9.arch-rule/product-kind-dependency@1"
+      },
+      {
+        "obligation": "no_independent_constellation_runtime_identity",
+        "rule": "l9.arch-rule/product-kind-dependency@1"
+      },
+      {
+        "obligation": "exact_subject_binding_of_the_product_kind_exception",
+        "rule": "l9.arch-rule/product-kind-exception@1"
+      },
+      {
+        "obligation": "only_enumerated_kind_obligations_displaced",
+        "rule": "l9.arch-rule/product-kind-exception@1"
+      },
+      {
+        "obligation": "enumerated_replacement_obligations_applied",
+        "rule": "l9.arch-rule/product-kind-exception@1"
+      },
+      {
+        "obligation": "undisplaced_kind_and_archetype_obligations_retained",
+        "rule": "l9.arch-rule/product-kind-exception@1"
+      },
+      {
+        "obligation": "archetype_must_resolve_from_declared_kind_catalog",
+        "rule": "l9.arch-rule/product-archetype-kind-coherence@1"
+      },
+      {
+        "obligation": "provider_neutral_port",
+        "rule": "l9.arch-rule/provider-backed-semantics@1"
+      },
+      {
+        "obligation": "provider_adapter_boundary",
+        "rule": "l9.arch-rule/provider-backed-semantics@1"
+      },
+      {
+        "obligation": "independent_conformance",
+        "rule": "l9.arch-rule/provider-backed-semantics@1"
+      },
+      {
+        "obligation": "explicit_authority_boundary",
+        "rule": "l9.arch-rule/consequential-capability@1"
+      },
+      {
+        "obligation": "receipt_support",
+        "rule": "l9.arch-rule/consequential-capability@1"
+      },
+      {
+        "obligation": "failure_semantics",
+        "rule": "l9.arch-rule/consequential-capability@1"
+      },
+      {
+        "obligation": "reconciliation_or_unknown_handling",
+        "rule": "l9.arch-rule/consequential-capability@1"
+      }
+    ],
+    "patterns_disposed": 24,
+    "patterns_in_catalog": 24,
+    "recommended": {
+      "l9.pattern/fixture-backed-conformance@1": [
+        "l9.dependency-archetype/semantic-subsystem@1"
+      ],
+      "l9.pattern/reference-model-conformance@1": [
+        "l9.dependency-archetype/semantic-subsystem@1",
+        "l9.compose/product-kind-dependency@1"
+      ],
+      "l9.pattern/semantic-core-provider-adapter@1": [
+        "l9.dependency-archetype/semantic-subsystem@1",
+        "l9.compose/product-kind-dependency@1"
+      ]
+    },
+    "rejected_by_reason": {
+      "no_demand": 15,
+      "obligation": 2,
+      "precondition": 1,
+      "preference": 1
+    },
+    "required": {
+      "l9.pattern/dependency-package@1": [
+        "product_kinds#dependency",
+        "l9.dependency-archetype/semantic-subsystem@1",
+        "l9.arch-rule/product-kind-dependency@1",
+        "l9.compose/product-kind-dependency@1"
+      ]
+    },
+    "residual_demand": [],
+    "rule_conditions": {
+      "effect_requirement": {
+        "consequential": true
+      },
+      "properties": {
+        "canonical_source": false,
+        "multiple_derived_views": false
+      },
+      "requirement": {
+        "multiple_consumer_views_of_same_semantics": false,
+        "replaceable_external_realization": true
+      }
+    },
+    "selected": [
+      "l9.pattern/atomic-state-receipt-journal-outbox@1",
+      "l9.pattern/dependency-package@1",
+      "l9.pattern/read-model-non-authority@1",
+      "l9.pattern/reference-model-conformance@1",
+      "l9.pattern/semantic-core-provider-adapter@1"
+    ]
+  },
+  "violations": []
+}
