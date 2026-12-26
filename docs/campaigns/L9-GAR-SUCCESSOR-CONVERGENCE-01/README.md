@@ -1,6 +1,6 @@
 # L9-GAR-SUCCESSOR-CONVERGENCE-01
 
-GAR (`l9-global-architect`) is the single architectural reasoning runtime. `/architect` is an entry point into it. A selected L9 architecture must now show, in its own artifact, that it used the admitted semantics. Nothing here is published.
+GAR (`l9-global-architect`) is the single architectural reasoning runtime. `/architect` is an entry point into it. A selected L9 architecture must now show, in its own artifact, that it used the admitted semantics. The installed commands change only when this record's pull request merges.
 
 Baselines: Cursor-Governance `205a232a3`, `.github` `1a98aa83` (v3.63.0), compiler `5226b027` (0.20.0). Date: 2026-12-26.
 
@@ -32,7 +32,7 @@ A gar@2 binding bundle was produced in scratch to test that it can be. Its 28 pr
 | Runtime qualification | PASS | Architect mode ACTIVE with seven domains ADMITTED_AND_CURRENT; status answers again after a resume; a stale domain blocks |
 | Behavioural, recorded tasks | PASS for the checker, on three tasks | Table below, plus 23 defects each refused by its own code |
 | Behavioural, fresh session | **NOT RUN** | The campaign agent wrote the tasks and the records and knew the owner-declared answers. The recorded tasks do not show what an uninformed session would find |
-| Live operational use | **NOT RUN** | Nothing is published, and no real decision has gone through AI-006 |
+| Live operational use | **NOT RUN** | No real decision has gone through AI-006 |
 
 | Recorded task | Report | Selected | Rejected (of 24 in the catalog) |
 |---|---|---:|---|
@@ -76,7 +76,7 @@ GAR implements none of these providers. An answer from CEG or EIE is evidence fo
 |---|---|
 | Dispose of the 34 unresolved selections ([matrix and proposal](DISPOSITION-MATRIX.md)) | Foundation owner |
 | Accept ADR-L9-GAR-008, now `proposed` | Repository owner |
-| Publish and merge this branch. The installed `/architect` and `/l9-global-architect` do not change until then | Repository owner |
+| Merge the pull request. The installed `/architect` and `/l9-global-architect` do not change until then | Repository owner |
 | Run the behaviour evals in a fresh session that has not seen the recorded answers | An agent the owner starts |
 | Register `l9.capability/state`, or rule that the precondition does not apply | Foundation owner |
 | Retire `architecture-intelligence@1` from GAR, after the first row | Foundation owner, then this repository |
