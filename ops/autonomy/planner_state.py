@@ -2,7 +2,8 @@
 """Read-only State reader for the Planner (STRATEGIC-PLANNER-ACTIVATION-01, PR-3).
 
 The Planner reasons over execution state that l9-state holds: campaigns, lanes, the master
-ledger, sessions and path reservations (``governance/cto-mode/state/consumer-contract.yaml``).
+ledger, sessions and path reservations (``governance/cto-mode/state/consumer-contract.yaml``),
+and each campaign's own progression (its ``work`` records, ``record_kinds.session.campaign_work``).
 This module reads them and changes nothing. It adds no State semantics and no record kind.
 
 **Read-only, enforced here.** State has no read-only principal: the Gate identity this surface
@@ -36,6 +37,12 @@ why.
 reasoning only. ``persistable`` holds only locators, revisions, digests and per-scope event
 cursors, with no payload: that, and only that, may be written to Memory (founder rule: Memory
 complements State and never mirrors it), under the tag ``strategic-state-observation``.
+
+**Plan traceability.** ``strategic_handoff.py --campaign`` prints one line that ties a campaign
+to the Plan node it serves, and the commissioned session records it as a sourced decision with
+``session_state.py note``. ``summary.plan_refs`` of a session or work record is what
+:func:`plan_refs` reads back out of those lines: revision, node and graph digest. An agent wrote
+the line, so it is a claim of association; it proves no progress and no gate reads it.
 
 **Changed since.** ``--since FILE`` takes a previous snapshot (or its ``persistable``). Scopes
 whose revision or digest moved are listed, and each scope's journal is read from the saved
@@ -105,6 +112,9 @@ CURSOR_REJECTED = frozenset({"CURSOR_INVALID", "CURSOR_SCOPE_MISMATCH", "CURSOR_
 SESSION_SCOPE_PREFIX = "l9.session/"
 SESSION_OBJECT = "session"
 CAMPAIGN_OBJECT = "campaign"
+#: ``work.<lane>``, or ``work`` when the binding names no lane (consumer-contract.yaml
+#: record_kinds.session.campaign_work).
+WORK_OBJECT = "work"
 _CAMPAIGN_SCOPE_PREFIX = backend.campaign_scope("")
 _REPO_SCOPE_PREFIX = backend.repo_scope("")
 #: The local, non-authoritative campaign cache a workspace may hold (consumer-contract.yaml
@@ -122,6 +132,15 @@ MAX_LIST = 50
 MAX_TEXT = 300
 _CODE = re.compile(r"^[A-Z][A-Z0-9_]+$")
 _GATE_CODE = re.compile(r"^[A-Za-z0-9_.-]{1,64}$")
+
+#: One line, in a record's ``decisions``, that ties the work to one node of one Plan revision.
+PLAN_REF_PREFIX = "strategic-plan-node"
+#: The session record's own bound for one decision line (session-aggregate.schema.json).
+DECISION_LINE_MAX = 500
+_PLAN_REF_LINE = re.compile(
+    rf"^{PLAN_REF_PREFIX} (?P<revision>[^\s#]+)#(?P<node>\S+) "
+    r"graph (?P<digest>sha256:[0-9a-f]{64}) \(source: \S.*\)$"
+)
 
 DISCOVERY_REASON = (
     "state.list is not admitted for this consumer and the consumer contract defines no root "
@@ -335,6 +354,37 @@ def _ledger_summary(payload: Mapping[str, Any]) -> dict[str, Any]:
     }
 
 
+def plan_ref_line(revision_ref: str, node_ref: str, graph_digest: str, source: str) -> str:
+    """The decision line that records which Plan node a campaign serves. ValueError when the
+    parts cannot be read back out of it, so an association is never recorded and then lost."""
+    line = f"{PLAN_REF_PREFIX} {revision_ref}#{node_ref} graph {graph_digest} (source: {source})"
+    read_back = {
+        "plan_revision_ref": revision_ref,
+        "node_ref": node_ref,
+        "graph_digest": graph_digest,
+    }
+    if len(line) > DECISION_LINE_MAX or plan_refs([line]) != [read_back]:
+        raise ValueError("the Plan refs cannot be written as one readable line")
+    return line
+
+
+def plan_refs(decisions: Any) -> list[dict[str, str]]:
+    """Every Plan node a record's decision lines name, once each, in the order recorded."""
+    found: list[dict[str, str]] = []
+    for line in decisions if isinstance(decisions, list) else []:
+        match = _PLAN_REF_LINE.match(line) if isinstance(line, str) else None
+        if match is None:
+            continue
+        entry = {
+            "plan_revision_ref": match["revision"],
+            "node_ref": match["node"],
+            "graph_digest": match["digest"],
+        }
+        if entry not in found:
+            found.append(entry)
+    return found[:MAX_LIST]
+
+
 def _session_summary(payload: Mapping[str, Any]) -> dict[str, Any]:
     owned = [
         {"repo": pr.get("repo"), "number": pr.get("number")}
@@ -350,6 +400,7 @@ def _session_summary(payload: Mapping[str, Any]) -> dict[str, Any]:
         "owned_prs": owned[:MAX_LIST],
         "blockers": len(blockers) if isinstance(blockers, list) else 0,
         "next_action": _text(payload.get("next_action")),
+        "plan_refs": plan_refs(payload.get("decisions")),
         "ended_at": payload.get("ended_at"),
         "updated_at": payload.get("updated_at"),
     }
@@ -374,6 +425,8 @@ _SUMMARIES: Mapping[str, Callable[[Mapping[str, Any]], dict[str, Any]]] = {
     "lane": _lane_summary,
     "ledger": _ledger_summary,
     "session": _session_summary,
+    # The same aggregate, filed under the campaign (consumer-contract.yaml campaign_work).
+    "work": _session_summary,
     "reservations": _reservations_summary,
 }
 
@@ -387,6 +440,8 @@ def record_kind(scope: str, object_id: str) -> str:
             return "ledger"
         if object_id.startswith("lane."):
             return "lane"
+        if object_id == WORK_OBJECT or object_id.startswith(f"{WORK_OBJECT}."):
+            return "work"
     if scope.startswith(SESSION_SCOPE_PREFIX) and object_id == SESSION_OBJECT:
         return "session"
     if scope.startswith(_REPO_SCOPE_PREFIX) and object_id == backend.RESERVATIONS_OBJECT:
@@ -491,6 +546,7 @@ class _Walk:
         scope = backend.campaign_scope(name)
         read = self.get(scope, CAMPAIGN_OBJECT)
         self.get(scope, backend.LEDGER_OBJECT)
+        self.get(scope, WORK_OBJECT)
         if read.outcome != FOUND or read.result is None:
             return
         payload = read.result.get("payload")
@@ -499,7 +555,9 @@ class _Walk:
             return
         for member in _dicts(record.get("pool")):
             if member.get("lane"):
-                self.get(scope, backend.lane_object(str(member["lane"])))
+                lane = backend.lane_object(str(member["lane"]))
+                self.get(scope, lane)
+                self.get(scope, WORK_OBJECT + lane.removeprefix("lane"))
             if member.get("session"):
                 pending.add("session", str(member["session"]), "walk")
         if record.get("cto_session"):
