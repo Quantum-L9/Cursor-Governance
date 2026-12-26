@@ -305,10 +305,10 @@ CLOSURE_RESULT_SCHEMA_ID = "l9.planner-closure/v1"
 CLASSIFICATION_SCHEMA_ID = "l9.planner-scope-classification/v1"
 ASSEMBLY_SCHEMA_ID = "l9.strategic-planning-episode-assembly/v1"
 
-#: The Foundation rule ids below are proposed in Quantum-L9/.github and are not in the projection
-#: bound today. Each is looked up in the projected schema at run time and acts only when it is
-#: there; until then the named refusal stands. The digest rules (F-2) and the absent revision
-#: (F-1) are named once, in strategic_plan.py. The two below concern episodes only and
+#: The Foundation rule ids below were admitted in Quantum-L9/.github v3.64.0. A committed bundle
+#: that predates it lacks them. Each is looked up in the projected schema at run time and acts
+#: only when it is there; until then the named refusal stands. The digest rules (F-2) and
+#: the absent revision (F-1) are named once, in strategic_plan.py. The two below concern episodes only and
 #: strategic_plan.py does not name them.
 
 #: F-1 (initialization): an entry of strategic_planning_episode_schema ``semantic_rules``. With

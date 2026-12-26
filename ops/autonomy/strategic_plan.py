@@ -13,7 +13,7 @@ admits nothing. A revision candidate (``l9.strategic-plan-revision-candidate/v1`
 the Plan is refused: a candidate is ``none_until_admitted``. ``graph_digest`` is checked for
 its ``semantic_digest`` form, and its binding to content is rule-driven: it is computed only
 when the projected schema declares the coverage rule for that digest (:data:`DIGEST_RULES`,
-Foundation obligation F-2, proposed and not yet admitted). Until then the binding stays
+F-2, admitted in Quantum-L9/.github v3.64.0). While the bundle lacks it the binding stays
 ``UNVERIFIED`` (L9-UNKNOWN-001). The verdict is never ``PASS``; it is ``STRUCTURE_VALID`` at
 best.
 
@@ -81,8 +81,9 @@ proposed-graph digest) in the session that acts. ``admit`` prints the Memory arg
 * the session is the host session (``--session-id`` may only repeat it);
 * the candidate and proposed graph pass ``candidate``, and their digests are ``VERIFIED``
   under declared rules;
-* ``strategic_authority_ref`` resolves under the bound rule (the bound authority model names
-  no resolution target today, so this refuses: ``STRATEGIC_AUTHORITY_REF_UNRESOLVED``);
+* ``strategic_authority_ref`` resolves under the bound rule: the bound authority model
+  declares ``l9.authority/strategic``, and the candidate and the proposed graph both name
+  exactly that (else ``STRATEGIC_AUTHORITY_REF_UNRESOLVED``);
 * planner mode is ACTIVE in this workspace and session;
 * the predecessor is the ``VERIFIED`` head of the raw Memory bundle judged in this run, or
   the candidate is an initial-revision candidate (F-1) and absence is proven;
@@ -139,10 +140,9 @@ MISMATCH = "MISMATCH"
 
 # --- Foundation rule ids (obligations F-1 and F-2) ------------------------------------
 #
-# Each id below is proposed in Quantum-L9/.github candidate v3.68.0 and is NOT admitted yet.
-# None of them is in the bound projection today, so every path that depends on one stays
-# fail-closed. Each string MUST equal the id Quantum-L9/.github admits: the code looks it up
-# in the projected schema at run time and never assumes it.
+# Admitted in Quantum-L9/.github v3.64.0. A committed bundle that predates it lacks them, and
+# every path that depends on one then stays fail-closed: the code looks each id up in the
+# projected schema at run time and never assumes it.
 
 #: F-2, ``semantic_rules`` of strategic_plan_graph: the digest is the ``semantic_digest`` of
 #: the document with that one field removed.
@@ -1626,6 +1626,10 @@ def _classify(
         item["reason"], item["checked"] = item["verdict"]["reason"], item["verdict"]["checked"]
         item["withdrawn"] = False
         rule_reasons = rules(manifest)
+        if rule_listed(graph_schema, AUTHORITY_REF_RULE) and item["graph"] is not None:
+            # Anyone can store a manifest admit refused, so the stored graph is held to it too.
+            named = _authority_ref_reason("stored graph", item["graph"])
+            rule_reasons = [*rule_reasons, *([named] if named else [])]
         if shape == SHAPE_INCONSISTENT:
             item["state"] = "JUNK"
             continue
@@ -2022,17 +2026,13 @@ ADMISSION_EFFECT = "memory_admission_arguments_for_this_exact_subject_only"
 AUTHORITY_REF_RULE = (
     "strategic_authority_ref_must_resolve_before_authoritative_plan_revision_mutation"
 )
-#: NOT proposed upstream. The bound authority model says Strategic Authority is "explicitly
-#: granted ... within a bounded scope" and that the grant must be explicit; it names nothing
-#: a ``strategic_authority_ref`` resolves to. Until ``authority_model.strategic_authority``
-#: carries this key with this value, ``admit`` refuses with
-#: ``STRATEGIC_AUTHORITY_REF_UNRESOLVED``. Both strings are this repository's placeholder
-#: for a Foundation declaration that does not exist yet, and must be replaced by whatever
-#: Quantum-L9/.github admits.
+#: What a ``strategic_authority_ref`` resolves to, as Quantum-L9/.github admitted it in v3.64.0
+#: (``authority_model.yaml#strategic_authority``): the authority itself, never a grant, a
+#: decision or a holder. The candidate and graph digests cover the ref and the operator's
+#: instruction names those digests, so the ref cannot name the instruction. Resolving it is
+#: necessary and proves nothing: the grant is the exact-subject instruction, checked apart.
 AUTHORITY_RESOLUTION_KEY = "strategic_authority_ref_resolves_to"
-AUTHORITY_RESOLUTION_OPERATOR_INSTRUCTION = (
-    "explicit_operator_instruction_for_the_exact_revision_candidate_and_proposed_graph"
-)
+STRATEGIC_AUTHORITY_ID = "l9.authority/strategic"
 #: ``(workspace, session_id) -> the planner mode status report``.
 ModeStatus = Callable[[Path, str | None], dict[str, Any]]
 #: ``(subject, session_id) -> verdict``: the operator instruction for exactly this subject.
@@ -2092,13 +2092,24 @@ def _authority_resolution_reason(
         authority_model.get("strategic_authority") if isinstance(authority_model, dict) else None
     )
     declared = model.get(AUTHORITY_RESOLUTION_KEY) if isinstance(model, dict) else None
-    if declared == AUTHORITY_RESOLUTION_OPERATOR_INSTRUCTION:
+    if declared == STRATEGIC_AUTHORITY_ID:
         return None
     return (
         f"STRATEGIC_AUTHORITY_REF_UNRESOLVED: the graph schema binds {AUTHORITY_REF_RULE}, "
-        "and the bound authority model names nothing a strategic_authority_ref resolves "
-        f"to (authority_model.strategic_authority.{AUTHORITY_RESOLUTION_KEY} is "
-        f"{declared!r})"
+        f"and the bound authority model does not declare {STRATEGIC_AUTHORITY_ID} as what a "
+        f"strategic_authority_ref resolves to (authority_model.strategic_authority."
+        f"{AUTHORITY_RESOLUTION_KEY} is {declared!r})"
+    )
+
+
+def _authority_ref_reason(owner: str, document: Any) -> str | None:
+    """Why *document*'s ``strategic_authority_ref`` does not resolve, else None."""
+    ref = document.get("strategic_authority_ref") if isinstance(document, dict) else None
+    if ref == STRATEGIC_AUTHORITY_ID:
+        return None
+    return (
+        f"STRATEGIC_AUTHORITY_REF_UNRESOLVED: the {owner}'s strategic_authority_ref is {ref!r}; "
+        f"only {STRATEGIC_AUTHORITY_ID} resolves"
     )
 
 
@@ -2110,22 +2121,19 @@ def strategic_authority_reasons(
 ) -> list[str]:
     """Why ``strategic_authority_ref`` does not resolve, under the bound rule.
 
-    The graph schema lists :data:`AUTHORITY_REF_RULE`. The authority model must then say
-    what such a ref resolves to. It does not, so this refuses. Nothing is guessed: the only
-    resolution this code can honour is the operator's exact-subject instruction, and only
-    when the projection declares it (:data:`AUTHORITY_RESOLUTION_KEY`).
+    The graph schema lists :data:`AUTHORITY_REF_RULE`; the authority model must declare what
+    such a ref resolves to, and both documents must name exactly that. Equal refs are not
+    enough: two documents can agree on a value nothing resolves. No reason here means the
+    ref resolves, never that the revision is authorized.
     """
     if not rule_listed(graph_schema, AUTHORITY_REF_RULE):
         return []
     unresolved = _authority_resolution_reason(graph_schema, authority_model)
     if unresolved:
         return [unresolved]
-    if candidate.get("strategic_authority_ref") != proposed_graph.get("strategic_authority_ref"):
-        return [
-            "STRATEGIC_AUTHORITY_REF_UNRESOLVED: the candidate and its proposed graph name "
-            "different strategic_authority_ref values"
-        ]
-    return []
+    named = (("candidate", candidate), ("proposed graph", proposed_graph))
+    found = [_authority_ref_reason(owner, document) for owner, document in named]
+    return [reason for reason in found if reason]
 
 
 def planner_mode_status(workspace: Path, session_id: str | None) -> dict[str, Any]:

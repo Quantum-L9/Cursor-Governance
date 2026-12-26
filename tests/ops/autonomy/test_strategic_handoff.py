@@ -26,6 +26,7 @@ import strategic_plan_fixture as fx  # noqa: E402
 import strategic_views  # noqa: E402
 from strategic_views import _mint  # noqa: E402  (test-only: the verifier's private constructor)
 
+pytestmark = pytest.mark.usefixtures("undeclared_plan_projection")
 D = "sha256:" + "2" * 64
 CEILING = "Edit ops/autonomy/strategic_plan.py and its tests only; no merge, no Memory write."
 CRITERIA = ["candidate check rejects a self-predecessor", "48 strategic-plan tests pass"]
@@ -45,7 +46,7 @@ def revision() -> dict[str, Any]:
         "schema": "l9.strategic-plan-graph/v1",
         "plan_ref": "plan:l9",
         "revision_ref": "plan:l9@r1",
-        "strategic_authority_ref": "grant:founder-strategic",
+        "strategic_authority_ref": "l9.authority/strategic",
         "scope": "organization",
         "strategic_intent_refs": ["intent:promotion"],
         "objective_refs": ["objective:planner-operational"],
