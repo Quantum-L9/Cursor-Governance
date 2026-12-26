@@ -200,6 +200,14 @@ def test_an_unverified_binding_is_never_used(rig: Rig) -> None:
     assert rig.network == 0
 
 
+def test_after_a_cold_start_a_bare_continue_retrieves_on_the_first_brief(rig: Rig) -> None:
+    assert "NOT RETRIEVED" in (rig.prompt(BRIEF) or "")
+    assert rig.network == 0
+    rig.bind()
+    assert "(joined)" in (rig.prompt("continue") or "")
+    assert OBJECTIVE in rig.memory.reads[0]["task"]
+
+
 def test_the_wait_ends_when_the_state_hook_says_state_did_not_answer(rig: Rig) -> None:
     pending = {"campaign": A, "lane": LANE, "tried": time.time() + 60}
     continuity.write_marker(S, rig.env, **{continuity.PENDING_KEY: pending})

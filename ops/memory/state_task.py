@@ -507,6 +507,14 @@ def participate(
     if held is None:
         if not named:
             return None
+        # Kept so that the prompt after a cold start, which may say only "continue", still
+        # retrieves on what this brief asked for.
+        pending = {
+            "binding": {"campaign": named["campaign"], "lane": named["lane"]},
+            "objective": stated_objective(prompt, joining=True),
+            "status": "awaiting_binding",
+        }
+        _write_receipt(session_id, pending)
         return (
             f"{TITLE}: NOT RETRIEVED: State has not verified campaign {named['campaign']} for "
             "this session yet. Once the campaign continuity line says HYDRATED, the next prompt "
