@@ -1114,7 +1114,7 @@ emit_operating_plane_projection() {
     fi
     out="$(cat "$_L9_BINDING_LOG" 2>/dev/null)"
   else
-    out="$(_l9_bounded 2 "$py" "$control" --host claude-code --workspace "$WORKSPACE" --format line 2>/dev/null)"
+    out="$(_l9_bounded 2 "$py" "$control" --host claude-code --workspace "$WORKSPACE" --format line --result-file "$_L9_BINDING_RESULT" 2>/dev/null)"
     rc=$?
   fi
   case "$rc" in
@@ -1229,9 +1229,10 @@ emit_readiness_receipt() {
 
 emit_bootstrap_status "$PY"
 emit_account_drift "$PY"
-emit_readiness_receipt "$PY"
+# Started before the readiness receipt, which reports it, and collected last.
 emit_authority_checkout
 start_operating_plane_projection "$PY"
+emit_readiness_receipt "$PY"
 emit_coding_projection "$PY"
 emit_cto_ledger_recovery "$PY"
 emit_capability_readiness "$PY"

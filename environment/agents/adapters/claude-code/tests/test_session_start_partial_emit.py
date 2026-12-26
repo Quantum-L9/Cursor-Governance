@@ -457,6 +457,7 @@ class DetachedBindingTest(unittest.TestCase):
                 time.sleep({seconds})
                 if "--result-file" in sys.argv:
                     path = pathlib.Path(sys.argv[sys.argv.index("--result-file") + 1])
+                    path.parent.mkdir(parents=True, exist_ok=True)
                     path.write_text("finished")
                 print("default projection binding (claude-code): BOUND - stub")
                 """

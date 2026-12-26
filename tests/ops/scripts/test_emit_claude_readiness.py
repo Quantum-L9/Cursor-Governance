@@ -11,6 +11,7 @@ touched.
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 from datetime import UTC, datetime
@@ -28,6 +29,8 @@ import emit_claude_readiness as er  # noqa: E402
 def _no_ambient_ceremony(monkeypatch) -> None:
     """A SessionStart ceremony id in the runner's env must not bind these reads."""
     monkeypatch.delenv("L9_BOOTSTRAP_ID", raising=False)
+    # Nor may a hosted runner's own session hooks be expected of a fake home.
+    monkeypatch.delenv("CLAUDE_CODE_REMOTE", raising=False)
 
 
 @pytest.fixture(autouse=True)
@@ -920,6 +923,7 @@ def _fresh_receipt(sha: str = "abc123", workspace: str = "/ws") -> dict:
         "governance_default_branch": "main",
         "memory_transport": er.MEMORY_TRANSPORT,
         "memory_native_activation": er.UNKNOWN,
+        **dict.fromkeys(er._SESSION_FIELDS, READY),
     }
 
 
@@ -1455,3 +1459,142 @@ def test_receipt_contract_mismatch_degrades_service_and_lag_does_not(
     assert mismatched["memory_service_version"]["status"] == DEGRADED
     assert mismatched["memory_service_version"]["value"] == ""
     assert mismatched["memory_live_binding"]["verdict"] == "contract_mismatch"
+
+
+# --- What the hooks beside the installer did ----------------------------------
+
+
+def _head(gov: Path) -> str:
+    done = subprocess.run(
+        ["git", "-C", str(gov), "rev-parse", "HEAD"], capture_output=True, text=True, check=True
+    )
+    return done.stdout.strip()
+
+
+def _dead_pid() -> int:
+    child = subprocess.Popen([sys.executable, "-c", ""])
+    child.wait()
+    return child.pid
+
+
+def _write_state(home: Path, name: str, record: dict) -> None:
+    (home / ".l9" / "claude" / name).write_text(json.dumps(record), encoding="utf-8")
+
+
+def test_session_fields_ready_when_every_hook_succeeded(tmp_path: Path, monkeypatch) -> None:
+    gov = _init_fake_gov(tmp_path, merge_denies=True)
+    home = _fake_home(tmp_path)
+    monkeypatch.setenv("CLAUDE_CODE_REMOTE", "true")
+    _write_state(home, "deps-status.json", {"status": "PROVEN", "proven": ["a"], "unproven": []})
+    bound = {"status": "BOUND", "governance_revision": _head(gov)}
+    _write_state(home, "host-binding.json", bound)
+    receipt = _build(gov, home, monkeypatch)
+    assert receipt["repo_deps_status"] == READY
+    assert receipt["host_binding_status"] == READY
+    assert receipt["state_client_status"] == er.NOT_APPLICABLE  # this clone pins no State client
+    assert receipt["overall_readiness"] == READY, receipt["warnings"]
+
+
+@pytest.mark.parametrize(
+    "name, record, field, says",
+    [
+        (
+            "deps-status.json",
+            {"status": "UNPROVEN", "proven": ["a"], "unproven": ["l9-state"]},
+            "repo_deps_status",
+            "l9-state",
+        ),
+        ("deps-status.json", {"status": "RUNNING"}, "repo_deps_status", "stopped before"),
+        (
+            "host-binding.json",
+            {"status": "NOT_BOUND", "reason": "STALE"},
+            "host_binding_status",
+            "STALE",
+        ),
+        ("host-binding.json", {"status": "RUNNING"}, "host_binding_status", "stopped before"),
+    ],
+)
+def test_a_failed_or_dead_hook_degrades_the_receipt(
+    tmp_path: Path, monkeypatch, name: str, record: dict, field: str, says: str
+) -> None:
+    gov = _init_fake_gov(tmp_path, merge_denies=True)
+    home = _fake_home(tmp_path)
+    _write_state(home, name, {"pid": _dead_pid(), "governance_revision": _head(gov), **record})
+    receipt = _build(gov, home, monkeypatch)
+    assert receipt[field] == DEGRADED
+    assert receipt["overall_readiness"] == DEGRADED
+    assert any(field in line and says in line for line in receipt["warnings"])
+
+
+def test_a_running_hook_is_pending_and_the_receipt_is_not_reused(
+    tmp_path: Path, monkeypatch
+) -> None:
+    gov = _init_fake_gov(tmp_path, merge_denies=True)
+    home = _fake_home(tmp_path)
+    for name in ("deps-status.json", "host-binding.json"):
+        _write_state(home, name, {"status": "RUNNING", "pid": os.getpid()})
+    receipt = _build(gov, home, monkeypatch)
+    assert receipt["repo_deps_status"] == receipt["host_binding_status"] == er.PENDING
+    assert receipt["overall_readiness"] == READY, receipt["warnings"]
+    assert "host_binding_status=PENDING (the binding is still verifying" in er._compact(receipt)
+    assert er.reusable_receipt(receipt, gov=gov, workspace=str(gov)) is None
+    settled = {**receipt, "repo_deps_status": READY, "host_binding_status": READY}
+    assert er.reusable_receipt(settled, gov=gov, workspace=str(gov)) is settled
+
+
+def test_a_binding_of_another_revision_is_not_this_ones(tmp_path: Path, monkeypatch) -> None:
+    gov = _init_fake_gov(tmp_path, merge_denies=True)
+    home = _fake_home(tmp_path)
+    _write_state(home, "host-binding.json", {"status": "BOUND", "governance_revision": "0" * 40})
+    assert _build(gov, home, monkeypatch)["host_binding_status"] == UNKNOWN
+
+
+@pytest.mark.parametrize("hosted, expected", [(True, UNKNOWN), (False, er.NOT_APPLICABLE)])
+def test_an_absent_record_counts_only_where_the_hook_runs(
+    tmp_path: Path, monkeypatch, hosted: bool, expected: str
+) -> None:
+    gov = _init_fake_gov(tmp_path, merge_denies=True)
+    home = _fake_home(tmp_path)
+    if hosted:
+        monkeypatch.setenv("CLAUDE_CODE_REMOTE", "true")
+    receipt = _build(gov, home, monkeypatch)
+    assert receipt["repo_deps_status"] == receipt["host_binding_status"] == expected
+    assert receipt["overall_readiness"] == (DEGRADED if hosted else READY)
+
+
+@pytest.mark.parametrize(
+    "found, expected",
+    [(("0.1.3", "a" * 64), READY), (("0.1.2", "b" * 64), DEGRADED), (None, DEGRADED)],
+)
+def test_state_client_status_is_the_pinned_wheel(
+    tmp_path: Path, monkeypatch, found: tuple[str, str] | None, expected: str
+) -> None:
+    gov = _init_fake_gov(tmp_path, merge_denies=True)
+    (gov / "ops" / "config").mkdir(parents=True)
+    pin = {
+        "repository": "o/l9-state",
+        "package": "l9-state",
+        "expected_package_version": "0.1.3",
+        "wheel_sha256": "a" * 64,
+        "release": {"tag": "v0.1.3", "asset": "x.whl"},
+    }
+    (gov / "ops" / "config" / "state-binding.json").write_text(json.dumps({"state": pin}))
+    monkeypatch.setattr(er.state_client, "_installed_digest", lambda *_args: found)
+    assert er._state_client_status(gov)[0] == expected
+
+
+def test_the_receipt_reuses_only_its_own_ceremonys_ready_probe(tmp_path: Path, monkeypatch) -> None:
+    gov = _init_fake_gov(tmp_path, merge_denies=True)
+    state = tmp_path / "state"
+    good = {part: {"status": READY, "reason": "ok"} for part in ("cli", "control_plane", "mcp")}
+    er._save_probe(gov, "/ws", good, state)
+    assert not state.exists()  # outside a ceremony nothing is left behind
+    monkeypatch.setenv("L9_BOOTSTRAP_ID", "ceremony-1")
+    er._save_probe(gov, "/ws", good, state)
+    assert er._ceremony_probe(gov, "/ws", state) == good
+    assert er._ceremony_probe(gov, "/other", state) is None
+    monkeypatch.setenv("L9_BOOTSTRAP_ID", "ceremony-2")
+    assert er._ceremony_probe(gov, "/ws", state) is None
+    bad = {**good, "control_plane": {"status": DEGRADED, "reason": "down"}}
+    er._save_probe(gov, "/ws", bad, state)
+    assert er._ceremony_probe(gov, "/ws", state) is None  # a bad probe is asked again
