@@ -3129,7 +3129,7 @@ def tick(
     single_repo = campaign["repos"][0] if len(campaign["repos"]) == 1 else None
     previous_tick_raw = _snapshot_field(workspace, "tick_at")
     previous_sweep = _snapshot_field(workspace, "sweep_findings") or []
-    previous_token = _snapshot_field(workspace, "sweep_action_token")
+    previous_tokens = _snapshot_field(workspace, "sweep_obligation_tokens")
     previous_stood = _snapshot_field(workspace, "stood_down_since") or {}
     unacted_lines, verdict_seen, verdict_bounds = verdict_unacted(
         observations,
@@ -3178,7 +3178,9 @@ def tick(
     action_token = ""
     stood_now: dict[str, str] = {}
     has_ledger = ledger_present(workspace) or ledger_ref_path(workspace).is_file()
+    obligation_tokens: dict[str, str] = {}
     if tree is not None or has_ledger:
+        ledger_read = _sweep_ledger(workspace)
         sweep = sweep_lines(
             workspace,
             tree=tree if tree is not None else {"data": []},
@@ -3187,6 +3189,7 @@ def tick(
             now=moment,
             cadence_min=cadence,
             stood_down_since=previous_stood if isinstance(previous_stood, dict) else {},
+            ledger=ledger_read,
         )
         if tree is None:
             sweep = [
@@ -3195,24 +3198,43 @@ def tick(
                 if line.startswith("LEDGER") or line.startswith("CENSUS-INCOMPLETE")
             ]
         action_token = sweep_action_token(workspace, campaign)
+        prior_sweep = previous_sweep if isinstance(previous_sweep, list) else []
+        prior_tokens = previous_tokens if isinstance(previous_tokens, dict) else {}
+        obligation_tokens = sweep_obligation_tokens(
+            workspace, campaign, sweep, ledger_doc=ledger_read[0]
+        )
         sweep.extend(
             finding_unacted_lines(
                 workspace,
                 sweep,
-                previous_sweep if isinstance(previous_sweep, list) else [],
+                prior_sweep,
                 action_token=action_token,
-                previous_token=str(previous_token) if previous_token else None,
+                tokens=obligation_tokens,
+                previous_tokens=prior_tokens,
             )
         )
+        kept_findings = [line for line in sweep if not line.startswith("FINDING-UNACTED")]
+        if ledger_read[1]:
+            # The ledger could not be read, so this sweep says nothing about its items. What
+            # the last readable sweep found stays on record: unavailable is not resolved.
+            carried = [
+                str(line)
+                for line in prior_sweep
+                if str(line).startswith("LEDGER") and not str(line).startswith(LEDGER_UNAVAILABLE)
+            ]
+            kept_findings.extend(line for line in carried if line not in kept_findings)
+            for line in carried:
+                key = _finding_key(line)
+                if key in prior_tokens:
+                    obligation_tokens.setdefault(key, str(prior_tokens[key]))
         stood_now = next_stood_down_since(
             sweep, previous_stood if isinstance(previous_stood, dict) else {}, moment
         )
         snap_doc = _read_json(snapshot_path(workspace))
         if isinstance(snap_doc, dict):
-            snap_doc["sweep_findings"] = [
-                line for line in sweep if not line.startswith("FINDING-UNACTED")
-            ]
+            snap_doc["sweep_findings"] = kept_findings
             snap_doc["sweep_action_token"] = action_token
+            snap_doc["sweep_obligation_tokens"] = obligation_tokens
             snap_doc["stood_down_since"] = stood_now
             _write_json(snapshot_path(workspace), snap_doc)
         liveness.extend(sweep)
@@ -6290,6 +6312,7 @@ def sweep_lines(
     now: datetime,
     cadence_min: int,
     stood_down_since: Mapping[str, str] | None = None,
+    ledger: tuple[dict[str, Any] | None, str | None] | None = None,
 ) -> list[str]:
     lines: list[str] = []
     try:
@@ -6333,12 +6356,7 @@ def sweep_lines(
         for s in sends
         if s.get("kind") == "ASSIGN" and not s.get("acked") and not s.get("aged_out")
     }
-    ledger_doc = None
-    try:
-        if ledger_present(workspace):
-            ledger_doc = load_ledger(workspace)
-    except LedgerError:
-        ledger_doc = None
+    ledger_doc, ledger_down = ledger if ledger is not None else _sweep_ledger(workspace)
     open_intents: set[str] = set()
     if ledger_doc:
         for item in ledger_doc["items"]:
@@ -6472,26 +6490,19 @@ def sweep_lines(
         }
         for send_id in sorted(assigned - ledger_sends):
             lines.append(f"LEDGER-UNLEDGERED {send_id}")
+    elif ledger_down:
+        lines.append(f"{LEDGER_UNAVAILABLE} {ledger_down}")
     lines.extend(capacity_lines(workspace, campaign, lines))
     return lines
 
 
-def finding_unacted_lines(
-    workspace: Path,
-    current: Sequence[str],
-    previous: Sequence[str],
-    *,
-    action_token: str,
-    previous_token: str | None,
-) -> list[str]:
-    if previous_token and previous_token != action_token:
-        return []
-    prev = {
-        line.split()[0] + " " + (line.split()[1] if len(line.split()) > 1 else "")
-        for line in previous
-    }
-    out = []
-    watched = {
+#: The sweep could not read the campaign ledger. It is not an empty ledger: nothing is known
+#: about its items until it is readable again.
+LEDGER_UNAVAILABLE = "LEDGER-UNAVAILABLE"
+
+#: Findings a CTO must act on; a repeat with no action on that same obligation is FINDING-UNACTED.
+SWEEP_WATCHED = frozenset(
+    {
         "LEDGER-UNDISPATCHED",
         "LEDGER-UNACCEPTED",
         "LEDGER-STALE",
@@ -6499,13 +6510,97 @@ def finding_unacted_lines(
         "STAND-DOWN-CANDIDATE",
         "ARCHIVE-DUE",
     }
+)
+_SESSION_FINDINGS = frozenset({"STAND-DOWN-CANDIDATE", "ARCHIVE-DUE"})
+
+
+def _sweep_ledger(workspace: Path) -> tuple[dict[str, Any] | None, str | None]:
+    """(ledger, why it could not be read). No ledger yet is (None, None); unreadable is not."""
+    try:
+        if ledger_present(workspace):
+            return load_ledger(workspace), None
+    except LedgerError as exc:
+        reason = (str(exc).strip().splitlines() or ["LEDGER_UNREADABLE"])[0]
+        if reason.startswith("LEDGER_MISSING"):
+            return None, None
+        return None, reason[:240]
+    return None, None
+
+
+def _finding_key(line: str) -> str:
+    parts = line.split()
+    return (parts[0] if parts else "") + " " + (parts[1] if len(parts) > 1 else "")
+
+
+def sweep_obligation_tokens(
+    workspace: Path,
+    campaign: Mapping[str, Any],
+    sweep: Sequence[str],
+    *,
+    ledger_doc: Mapping[str, Any] | None = None,
+) -> dict[str, str]:
+    """One digest per watched finding, over that obligation's own record and nothing else.
+
+    A ledger finding is keyed to its ledger item as the ledger's authority holds it (State,
+    or the git ledger before migration). A session finding is keyed to that session's pool
+    entry and the sends addressed to it. So an action on one obligation changes one digest.
+    """
+    items = {str(i.get("id")): i for i in (ledger_doc or {}).get("items") or []}
+    sends = load_sends(workspace)["sends"]
+    pool = campaign.get("pool") or []
+    tokens: dict[str, str] = {}
+    for line in sweep:
+        parts = line.split()
+        if not parts or parts[0] not in SWEEP_WATCHED:
+            continue
+        subject = parts[1] if len(parts) > 1 else ""
+        record: Any
+        if parts[0] in _SESSION_FINDINGS:
+            record = {
+                "pool": [p for p in pool if str(p.get("session") or "") == subject],
+                "sends": [s for s in sends if str(s.get("to") or "") == subject],
+            }
+        else:
+            record = items.get(subject)
+        blob = json.dumps(record, sort_keys=True, default=str)
+        tokens[_finding_key(line)] = hashlib.sha256(blob.encode()).hexdigest()
+    return tokens
+
+
+def finding_unacted_lines(
+    workspace: Path,
+    current: Sequence[str],
+    previous: Sequence[str],
+    *,
+    action_token: str = "",
+    previous_token: str | None = None,
+    tokens: Mapping[str, str] | None = None,
+    previous_tokens: Mapping[str, str] | None = None,
+) -> list[str]:
+    """Watched findings that repeat with no action on that same obligation.
+
+    ``tokens`` and ``previous_tokens`` are ``sweep_obligation_tokens`` of this sweep and the
+    last. A finding is acted on only when its own digest moved; an action on another
+    obligation does not count. A finding with no digest on either side is reported: an
+    unknown action is not an action. ``action_token`` and ``previous_token`` (the one
+    campaign-wide token) are accepted for older callers and no longer decide anything.
+    """
+    del workspace, action_token, previous_token
+    prev = {_finding_key(str(line)) for line in previous}
+    now_tokens = tokens or {}
+    then_tokens = previous_tokens or {}
+    out = []
     for line in current:
         parts = line.split()
-        if not parts or parts[0] not in watched:
+        if not parts or parts[0] not in SWEEP_WATCHED:
             continue
-        key = parts[0] + " " + (parts[1] if len(parts) > 1 else "")
-        if key in prev:
-            out.append(f"FINDING-UNACTED {key}")
+        key = _finding_key(line)
+        if key not in prev:
+            continue
+        before, after = then_tokens.get(key), now_tokens.get(key)
+        if before and after and before != after:
+            continue
+        out.append(f"FINDING-UNACTED {key}")
     return out
 
 
