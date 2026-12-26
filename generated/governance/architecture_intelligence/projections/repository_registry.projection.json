@@ -687,6 +687,48 @@
         },
         "id": "l9-state",
         "lifecycle": "current"
+      },
+      {
+        "birth_provenance": {
+          "birth_profile": "non_constellation_python",
+          "born_at": "2026-12-19T20:54:14+00:00",
+          "factory": "Quantum-L9/l9-repo-template",
+          "org_policy_sha": "c63d2f29eb40a94693f3b99f8b11e0cbe89eb2d6",
+          "receipt_digest": "sha256:11be3fc446214d88eda016f483c9417f7e55a51a5e47e15d0b1787b66b9dea2f",
+          "receipt_schema": "l9.birth-receipt/v1",
+          "root_commit": "133ebd5965bce87eeedcf415fe0014f96541169d",
+          "template_sha": "9c3887ab7fbbc01b9e9777c46073d75be5ef1122",
+          "template_version": "2.3.0"
+        },
+        "class_ref": "l9.repository-class/l9@1",
+        "coordinate": {
+          "organization": "Quantum-L9",
+          "provider": "github",
+          "repository": "l9-feedback-gateway"
+        },
+        "id": "l9-feedback-gateway",
+        "lifecycle": "current"
+      },
+      {
+        "birth_provenance": {
+          "birth_profile": "non_constellation_python",
+          "born_at": "2026-12-22T20:20:09+00:00",
+          "factory": "Quantum-L9/l9-repo-template",
+          "org_policy_sha": "1eeddcc0544e926acde7c81e6c2cc8c0c8ee4a3e",
+          "receipt_digest": "sha256:19191d1091f90508f1667d2104eba5c69b595a3aa82ee5f127c8e259756f1deb",
+          "receipt_schema": "l9.birth-receipt/v1",
+          "root_commit": "a9abc5dd30cf1d67bdaa7c9df6e8c7b938560d08",
+          "template_sha": "caede276db5335540a65b74eb01e93896398ca92",
+          "template_version": "2.3.0"
+        },
+        "class_ref": "l9.repository-class/l9@1",
+        "coordinate": {
+          "organization": "Quantum-L9",
+          "provider": "github",
+          "repository": "l9-command-center"
+        },
+        "id": "l9-command-center",
+        "lifecycle": "current"
       }
     ],
     "repository_lifecycle": {
@@ -695,10 +737,10 @@
       "superseded": "Repository identity replaced by another canonical coordinate while retained for historical resolution.\n"
     }
   },
-  "projection_digest": "sha256:a3bcb07e1db4772021fb88c6a32893adba2ebb903f675355d04eefb5a69d78e1",
+  "projection_digest": "sha256:08792a0f07b953e444fc78f60cf605680ee07abcb2b1bc251e42ecdff52ccb26",
   "projection_profile_digest": "sha256:f4dfd0599742efb66de16d545a2c903a32fd3318d307c419ef51e89933fafec4",
   "projection_profile_ref": "l9.projection/architecture-intelligence@1",
   "schema": "l9.projection-artifact/v1",
-  "source_digest": "sha256:ee2d03e6d4fc80184e5d428888db026fc4b12a013c44950e8752a129cf595afd",
+  "source_digest": "sha256:03940d0a5a8ee23d1e4e0351f7bcf11a52528c39ff8b46aba9357f5e3d873eaa",
   "source_ref": "l9.source/repository-registry@1"
 }
