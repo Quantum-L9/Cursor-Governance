@@ -28,7 +28,9 @@ import strategic_views  # noqa: E402
 from strategic_views import _mint  # noqa: E402  (test-only: the verifier's private constructor)
 
 RULE = strategic_plan.GRAPH_DIGEST_RULE
-REAL = strategic_views.load_schemas()
+pytestmark = pytest.mark.usefixtures("undeclared_plan_projection")
+with fx.undeclared_projection():
+    REAL = strategic_views.load_schemas()
 
 
 @pytest.fixture(autouse=True)
@@ -2556,7 +2558,6 @@ def test_a_well_formed_episode_is_never_invalid_under_the_projected_schema() -> 
         trigger_sources=[],
         provenance={"source": "fixture"},
     )
-    whole["episode_digest"] = fx.digest_without(whole, "episode_digest")
     doc = strategic_views.episodes(
         bundle([record("mem:e1", EPISODE_TAG, whole, "2026-12-23T10:00:00Z")]), mode=EPISODE_MODE
     )

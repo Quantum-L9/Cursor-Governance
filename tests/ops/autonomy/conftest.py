@@ -22,6 +22,7 @@ fails if either path resolves inside the real home during a test.
 from __future__ import annotations
 
 import sys
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
@@ -240,3 +241,12 @@ def _merge_release_dispatch_offline(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(merge_release_dispatch, "live_plan", offline_release_planner)
     monkeypatch.setattr(release, "_git", _guarded_git)
     monkeypatch.setattr(release, "dispatch", _no_dispatch)
+
+
+@pytest.fixture
+def undeclared_plan_projection() -> Iterator[None]:
+    """The planner reads a projection without the v3.64.0 Strategic Plan declarations."""
+    import strategic_plan_fixture
+
+    with strategic_plan_fixture.undeclared_projection():
+        yield

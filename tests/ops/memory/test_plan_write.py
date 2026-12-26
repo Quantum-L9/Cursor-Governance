@@ -83,12 +83,6 @@ def graph(nodes: int = 47, relations: int = 115, *, predecessor: bool = False) -
     return doc
 
 
-def sealed(document: dict[str, Any], field: str) -> dict[str, Any]:
-    """*document* with the digest its own content has, which the bound rules require."""
-    body = {key: value for key, value in document.items() if key != field}
-    return {**body, field: pw.semantic_digest(body)}
-
-
 def admission() -> dict[str, Any]:
     return {
         "candidate_ref": "cand:1",
@@ -858,12 +852,18 @@ def cli(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Path]:
     bare = tmp_path / "MODE-bare.yaml"
     bare.write_text(yaml.safe_dump({"plan_access": {"plan_source": "prose"}}), "utf-8")
     files = {"mode": mode, "bare": bare}
-    small = sealed(graph(nodes=3, relations=4), "graph_digest")
+
+    def bound(document: dict[str, Any], field: str) -> dict[str, Any]:
+        """Its real digest, so the command answers alike whether the projection binds it."""
+        body = {key: value for key, value in document.items() if key != field}
+        return {**document, field: pw.semantic_digest(body)}
+
+    small = bound(graph(nodes=3, relations=4), "graph_digest")
     for name, document in (
         ("graph", small),
         ("admission", admission()),
-        ("candidate", sealed(candidate(), "candidate_digest")),
-        ("episode", sealed(episode(), "episode_digest")),
+        ("candidate", bound(candidate(), "candidate_digest")),
+        ("episode", bound(episode(), "episode_digest")),
         ("outcome", outcome()),
         ("raw", raw_graph()),
     ):
