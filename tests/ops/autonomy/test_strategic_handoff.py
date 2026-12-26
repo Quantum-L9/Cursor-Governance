@@ -45,7 +45,7 @@ def revision() -> dict[str, Any]:
         "schema": "l9.strategic-plan-graph/v1",
         "plan_ref": "plan:l9",
         "revision_ref": "plan:l9@r1",
-        "strategic_authority_ref": "grant:founder-strategic",
+        "strategic_authority_ref": "l9.authority/strategic",
         "scope": "organization",
         "strategic_intent_refs": ["intent:promotion"],
         "objective_refs": ["objective:planner-operational"],

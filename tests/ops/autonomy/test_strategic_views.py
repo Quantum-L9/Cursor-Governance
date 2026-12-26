@@ -95,7 +95,7 @@ def graph() -> dict[str, Any]:
             "plan_ref": "plan:l9",
             "revision_ref": "plan:l9@r2",
             "predecessor_revision_ref": "plan:l9@r1",
-            "strategic_authority_ref": "grant:founder-strategic",
+            "strategic_authority_ref": "l9.authority/strategic",
             "scope": "organization",
             "strategic_intent_refs": ["intent:continuous-organization"],
             "objective_refs": ["objective:planner-operational"],
@@ -2549,13 +2549,14 @@ def test_a_record_the_validator_cannot_judge_is_marked_unvalidatable() -> None:
 def test_a_well_formed_episode_is_never_invalid_under_the_projected_schema() -> None:
     whole = episode("episode:1")
     whole.update(
-        strategic_authority_ref="grant:founder-strategic",
+        strategic_authority_ref="l9.authority/strategic",
         strategic_intent_refs=["intent:continuous-organization"],
         objective_refs=[],
         current_meta_view={"ref": "meta:1", "digest": digest("6")},
         trigger_sources=[],
         provenance={"source": "fixture"},
     )
+    whole["episode_digest"] = fx.digest_without(whole, "episode_digest")
     doc = strategic_views.episodes(
         bundle([record("mem:e1", EPISODE_TAG, whole, "2026-12-23T10:00:00Z")]), mode=EPISODE_MODE
     )

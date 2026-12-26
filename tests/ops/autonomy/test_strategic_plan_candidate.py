@@ -12,7 +12,10 @@ import pytest
 REPO = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO / "ops" / "autonomy"))
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
 import strategic_plan  # noqa: E402
+import strategic_plan_fixture as fx  # noqa: E402
 
 GRAPH = strategic_plan.load_schema(strategic_plan.GRAPH_SCHEMA)
 CANDIDATE = strategic_plan.load_schema(strategic_plan.CANDIDATE_SCHEMA)
@@ -21,12 +24,12 @@ D = "sha256:" + "1" * 64
 
 def proposed() -> dict[str, Any]:
     """A well-formed successor revision r2 of plan:l9, predecessor r1."""
-    return {
+    document = {
         "schema": "l9.strategic-plan-graph/v1",
         "plan_ref": "plan:l9",
         "revision_ref": "plan:l9@r2",
         "predecessor_revision_ref": "plan:l9@r1",
-        "strategic_authority_ref": "grant:founder-strategic",
+        "strategic_authority_ref": "l9.authority/strategic",
         "scope": "organization",
         "strategic_intent_refs": ["intent:promotion"],
         "objective_refs": ["objective:planner-operational"],
@@ -38,12 +41,17 @@ def proposed() -> dict[str, Any]:
             {"ref": "r:1", "relation": "advances", "source_ref": "n:commit", "target_ref": "n:goal"}
         ],
         "provenance": {"source": "fixture"},
-        "graph_digest": D,
     }
+    return {**document, "graph_digest": fx.digest_without(document, "graph_digest")}
+
+
+def resealed(document: dict[str, Any]) -> dict[str, Any]:
+    """*document* with the digest its changed content has, so only the binding can fail."""
+    return {**document, "graph_digest": fx.digest_without(document, "graph_digest")}
 
 
 def candidate() -> dict[str, Any]:
-    return {
+    document = {
         "schema": "l9.strategic-plan-revision-candidate/v1",
         "candidate_ref": "cand:1",
         "plan_ref": "plan:l9",
@@ -51,14 +59,14 @@ def candidate() -> dict[str, Any]:
         "proposed_graph": {
             "ref": "plan:l9@r2",
             "schema_ref": "l9.schema/strategic-plan-graph@1",
-            "digest": D,
+            "digest": proposed()["graph_digest"],
         },
         "reasoning_episode": {"ref": "episode:1", "digest": D},
-        "strategic_authority_ref": "grant:founder-strategic",
+        "strategic_authority_ref": "l9.authority/strategic",
         "rationale_refs": ["pr:2145"],
         "provenance": {"source": "fixture"},
-        "candidate_digest": D,
     }
+    return {**document, "candidate_digest": fx.digest_without(document, "candidate_digest")}
 
 
 def judge(doc: Any, graph: Any = strategic_plan.OMITTED) -> dict[str, Any]:
@@ -69,7 +77,7 @@ def test_a_well_formed_candidate_is_structure_valid_and_has_no_authority() -> No
     verdict = judge(candidate(), proposed())
     assert verdict["status"] == "STRUCTURE_VALID", verdict["findings"]
     assert verdict["authority_effect"] == "none_until_admitted"
-    assert verdict["digest_bindings"] == "UNVERIFIED"
+    assert verdict["digest_bindings"] == "VERIFIED"
 
 
 @pytest.mark.parametrize("field", list(CANDIDATE["required"]))
@@ -100,21 +108,22 @@ def test_proposed_graph_must_conform_and_bind_plan_and_predecessor() -> None:
     assert any(f.startswith("proposed_graph:") for f in judge(candidate(), bad)["findings"])
     other_plan = proposed()
     other_plan["plan_ref"] = "plan:other"
-    assert "plan_ref differs" in " ".join(judge(candidate(), other_plan)["findings"])
+    assert "plan_ref differs" in " ".join(judge(candidate(), resealed(other_plan))["findings"])
     other_pred = proposed()
     other_pred["predecessor_revision_ref"] = "plan:l9@r0"
     assert "predecessor_revision_ref differs" in " ".join(
-        judge(candidate(), other_pred)["findings"]
+        judge(candidate(), resealed(other_pred))["findings"]
     )
     other_rev = proposed()
     other_rev["revision_ref"] = "plan:l9@r9"
-    assert "revision_ref differs" in " ".join(judge(candidate(), other_rev)["findings"])
+    assert "revision_ref differs" in " ".join(judge(candidate(), resealed(other_rev))["findings"])
 
 
 def test_proposed_graph_digest_must_equal_the_candidates_declared_digest() -> None:
     """F-fpplanner-03: two declared digests that disagree are refused, not left UNVERIFIED."""
     graph = proposed()
-    graph["graph_digest"] = "sha256:" + "e" * 64
+    graph["nodes"][1]["statement"] = "Ship something else"
+    graph = resealed(graph)
     verdict = judge(candidate(), graph)
     assert verdict["status"] == "REJECTED"
     assert "graph_digest differs from proposed_graph.digest" in " ".join(verdict["findings"])
@@ -160,8 +169,6 @@ def test_admit_refuses_on_the_bound_projection_and_emits_no_write_arguments(
     assert out["authority_effect"] == "none"
     named = {reason.split(":", 1)[0] for reason in out["reasons"]}
     expected = {
-        "DIGEST_RULE_UNDECLARED",
-        "STRATEGIC_AUTHORITY_REF_UNRESOLVED",
         "MODE_NOT_ACTIVE",
         "PREDECESSOR_NOT_CURRENT",
         "NO_OPERATOR_INSTRUCTION",
@@ -198,7 +205,9 @@ def test_admit_without_a_proposed_graph_is_refused(
 
 
 def test_digest_bindings_stay_unverified_until_the_projection_declares_the_rules() -> None:
-    verdict = judge(candidate(), proposed())
+    verdict = strategic_plan.check_candidate(
+        candidate(), fx.UNRULED_CANDIDATE, fx.UNRULED_GRAPH, proposed()
+    )
     assert verdict["digest_bindings"] == "UNVERIFIED"
     assert verdict["digest_binding_detail"] == {
         "candidate_digest": "UNVERIFIED",

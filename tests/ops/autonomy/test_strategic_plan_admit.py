@@ -244,13 +244,25 @@ def test_the_emitted_revision_verifies_and_the_instruction_cannot_be_replayed(
     assert f"{fx.PLAN}@r2" in again["reasons"][0]
 
 
-# --- the bound projection still refuses --------------------------------------------------
+# --- the bound projection, and one that declares none of its rules ------------------------
 
 
-def test_on_the_real_projection_admit_still_refuses(tmp_path: Path) -> None:
-    """Every local condition holds. The bound projection declares no digest coverage rule
-    and nothing a strategic_authority_ref resolves to, so nothing is emitted."""
+def test_on_the_bound_projection_admit_still_needs_the_operators_line(tmp_path: Path) -> None:
+    """The bound rules open the path. Resolving the authority ref grants nothing: only the
+    operator's exact line does."""
     case = Case(tmp_path, hosted=True, schemas=fx.REAL, authority=fx.REAL_AUTHORITY)
+    result = case.admit()
+    assert result["status"] == "REFUSED"
+    assert "NO_OPERATOR_INSTRUCTION" in codes(result)
+    assert not {"parts", "phase_lock", "write_governed"} & set(result)
+    case.grant()
+    assert case.admit()["status"] == "ADMISSIBLE"
+
+
+def test_on_a_projection_without_the_rules_admit_refuses(tmp_path: Path) -> None:
+    """Every local condition holds. The projection declares no digest coverage rule and
+    nothing a strategic_authority_ref resolves to, so nothing is emitted."""
+    case = Case(tmp_path, hosted=True, schemas=fx.UNRULED, authority=fx.UNRULED_AUTHORITY)
     case.grant()
     result = case.admit()
     assert result["status"] == "REFUSED" and result["authority_effect"] == "none"
@@ -265,18 +277,20 @@ def test_on_the_real_projection_admit_still_refuses(tmp_path: Path) -> None:
     assert not {"parts", "phase_lock", "write_governed"} & set(result)
 
 
-def test_the_bound_projection_declares_none_of_the_proposed_rules() -> None:
-    """If this fails, Foundation admitted the rules and the projection was rebound: the real
-    path opens, and the tests around this one must be re-read, not weakened."""
-    assert fx.GRAPH_DIGEST_RULE not in fx.REAL_GRAPH["semantic_rules"]
-    assert fx.CANDIDATE_DIGEST_RULE not in fx.REAL_CANDIDATE["semantic_rules"]
-    assert "absent_revision" not in fx.REAL_GRAPH["revision_rules"]
-    assert not set(fx.CANDIDATE_RULES) & set(fx.REAL_CANDIDATE["candidate_rules"])
-    assert fx.AUTHORITY_RESOLUTION_KEY not in fx.REAL_AUTHORITY["strategic_authority"]
+def test_the_bound_projection_declares_every_rule() -> None:
+    """If this fails, the projection was rebound to a Foundation without the rules, and the
+    real path is closed again."""
+    assert fx.GRAPH_DIGEST_RULE in fx.REAL_GRAPH["semantic_rules"]
+    assert fx.CANDIDATE_DIGEST_RULE in fx.REAL_CANDIDATE["semantic_rules"]
+    assert strategic_plan.absent_revision(fx.REAL_GRAPH) == fx.ABSENT
+    assert all(fx.REAL_GRAPH["revision_rules"].get(r) is True for r in fx.GRAPH_REVISION_RULES)
+    assert all(fx.REAL_CANDIDATE["candidate_rules"].get(r) is True for r in fx.CANDIDATE_RULES)
+    declared = fx.REAL_AUTHORITY["strategic_authority"][fx.AUTHORITY_RESOLUTION_KEY]
+    assert declared == fx.AUTHORITY_REF
     assert strategic_plan.AUTHORITY_REF_RULE in fx.REAL_GRAPH["semantic_rules"]
 
 
-def test_the_rule_ids_in_the_code_are_the_proposed_ones() -> None:
+def test_the_rule_ids_in_the_code_are_the_declared_ones() -> None:
     assert strategic_plan.GRAPH_DIGEST_RULE == fx.GRAPH_DIGEST_RULE
     assert strategic_plan.CANDIDATE_DIGEST_RULE == fx.CANDIDATE_DIGEST_RULE
     assert strategic_plan.EPISODE_DIGEST_RULE == fx.EPISODE_DIGEST_RULE
@@ -291,7 +305,7 @@ def test_the_rule_ids_in_the_code_are_the_proposed_ones() -> None:
     assert strategic_plan.ABSENT_REVISION_KEY == "absent_revision"
     assert pw.semantic_digest(None) == fx.ABSENT["graph_digest"]
     assert strategic_plan.AUTHORITY_RESOLUTION_KEY == fx.AUTHORITY_RESOLUTION_KEY
-    assert strategic_plan.AUTHORITY_RESOLUTION_OPERATOR_INSTRUCTION == fx.AUTHORITY_RESOLUTION
+    assert strategic_plan.STRATEGIC_AUTHORITY_REF == fx.AUTHORITY_REF
 
 
 # --- the session and the mode ----------------------------------------------------------------
@@ -644,8 +658,8 @@ def test_a_digest_rule_that_is_not_declared(tmp_path: Path, missing: str) -> Non
 
 
 def test_the_authority_ref_must_resolve_under_the_bound_rule(tmp_path: Path) -> None:
-    """D-8. The bound authority model names nothing a strategic_authority_ref resolves to."""
-    case = Case(tmp_path, authority=fx.REAL_AUTHORITY)
+    """D-8. An authority model that names nothing a strategic_authority_ref resolves to."""
+    case = Case(tmp_path, authority=fx.UNRULED_AUTHORITY)
     case.grant()
     result = case.admit()
     # The same rule is evaluated when the base is read, so the base does not verify either.
@@ -661,14 +675,30 @@ def test_the_authority_ref_must_resolve_under_the_bound_rule(tmp_path: Path) -> 
     ]
 
 
-def test_candidate_and_graph_must_name_the_same_authority_ref(tmp_path: Path) -> None:
+def test_candidate_must_name_the_declared_authority_ref(tmp_path: Path) -> None:
     case = Case(tmp_path)
     case.candidate["strategic_authority_ref"] = "grant:someone-else"
     case.candidate["candidate_digest"] = fx.digest_without(case.candidate, "candidate_digest")
     case.grant()
     result = case.admit()
     assert codes(result) == ["STRATEGIC_AUTHORITY_REF_UNRESOLVED"]
-    assert "different strategic_authority_ref" in result["reasons"][0]
+    assert "the candidate names strategic_authority_ref" in result["reasons"][0]
+    assert "grant:someone-else" in result["reasons"][0]
+
+
+def test_agreeing_on_another_authority_ref_resolves_nothing(tmp_path: Path) -> None:
+    """F-6: the candidate and its graph name the same ref, and it is not the declared one."""
+    case = Case(tmp_path)
+    case.r2["strategic_authority_ref"] = "grant:founder-strategic"
+    case.r2["graph_digest"] = fx.digest_without(case.r2, "graph_digest")
+    case.candidate["strategic_authority_ref"] = "grant:founder-strategic"
+    case.candidate["proposed_graph"]["digest"] = case.r2["graph_digest"]
+    case.candidate["candidate_digest"] = fx.digest_without(case.candidate, "candidate_digest")
+    case.grant()
+    result = case.admit()
+    assert codes(result) == ["STRATEGIC_AUTHORITY_REF_UNRESOLVED"] * 2
+    assert "the candidate names" in result["reasons"][0]
+    assert "the proposed graph names" in result["reasons"][1]
 
 
 def test_the_authority_rule_is_evaluated_only_while_the_projection_binds_it() -> None:
@@ -676,7 +706,7 @@ def test_the_authority_rule_is_evaluated_only_while_the_projection_binds_it() ->
     graph_schema["semantic_rules"].remove(strategic_plan.AUTHORITY_REF_RULE)
     doc = fx.graph("r1")
     reasons = strategic_plan.strategic_authority_reasons(
-        fx.candidate_for(doc, None), doc, graph_schema, fx.REAL_AUTHORITY
+        fx.candidate_for(doc, None), doc, graph_schema, fx.UNRULED_AUTHORITY
     )
     assert reasons == []
 
@@ -723,7 +753,7 @@ def test_a_graph_memory_would_not_store_as_submitted(tmp_path: Path) -> None:
 
 
 def test_every_reason_is_reported_together(tmp_path: Path) -> None:
-    case = Case(tmp_path, hosted=True, schemas=fx.REAL, authority=fx.REAL_AUTHORITY)
+    case = Case(tmp_path, hosted=True, schemas=fx.UNRULED, authority=fx.UNRULED_AUTHORITY)
     result = case.admit(
         predecessor_bundle=strategic_plan.OMITTED,
         mode_status=lambda _w, _s: {"mode": "OFF", "reason": "NOT_REQUESTED_IN_THIS_WORKSPACE"},
@@ -778,7 +808,7 @@ def test_a_first_revision_is_refused_until_the_projection_declares_initializatio
     assert result["status"] == "REFUSED"
     assert "INITIALIZATION_UNDECLARED" in codes(result)
     assert "absent_revision" in " ".join(result["reasons"])
-    real = first(tmp_path, fx.REAL)
+    real = first(tmp_path, fx.UNRULED)
     assert "INITIALIZATION_UNDECLARED" in codes(real.admit())
 
 
@@ -872,7 +902,7 @@ def test_the_absent_revision_is_never_a_revision_or_an_ordinary_predecessor() ->
 
 
 def test_the_absent_revision_is_read_from_the_projection_never_assumed() -> None:
-    assert strategic_plan.absent_revision(fx.REAL_GRAPH) is None
+    assert strategic_plan.absent_revision(fx.UNRULED_GRAPH) is None
     graph_schema, candidate_schema = fx.ruled_schemas()
     assert strategic_plan.absent_revision(graph_schema) == fx.ABSENT
     graph_schema["revision_rules"]["absent_revision"]["graph_digest"] = "not-a-digest"
@@ -922,29 +952,29 @@ def _fetch(case: Case) -> None:
         fx.record_get_event(case.home, case.event)
 
 
-def _wire(case: Case, monkeypatch: pytest.MonkeyPatch, *, ruled: bool) -> None:
-    """Point the command line at this test's host, store and (optionally) ruled projection."""
+def _wire(case: Case, monkeypatch: pytest.MonkeyPatch, *, active_mode: bool) -> None:
+    """Point the command line at this test's host, store and projection."""
     monkeypatch.setattr(strategic_plan, "host_binding", lambda: case.host)
     monkeypatch.setattr(strategic_plan, "_home", lambda: case.home)
     monkeypatch.setattr(strategic_plan, "operator_instruction", fx.local(case.home))
     monkeypatch.setattr(strategic_plan, "_retrieval_key", lambda _path: fx.KEY)
     monkeypatch.setattr(pw, "resolve_agent_id", lambda: fx.AGENT)
-    if ruled:
-        schemas = {
-            strategic_plan.GRAPH_SCHEMA: case.schemas[0],
-            strategic_plan.CANDIDATE_SCHEMA: case.schemas[1],
-        }
-        monkeypatch.setattr(strategic_plan, "load_schema", lambda name: schemas[name])
-        monkeypatch.setattr(strategic_plan, "load_payload", lambda _name: case.authority)
+    schemas = {
+        strategic_plan.GRAPH_SCHEMA: case.schemas[0],
+        strategic_plan.CANDIDATE_SCHEMA: case.schemas[1],
+    }
+    monkeypatch.setattr(strategic_plan, "load_schema", lambda name: schemas[name])
+    monkeypatch.setattr(strategic_plan, "load_payload", lambda _name: case.authority)
+    if active_mode:
         monkeypatch.setattr(strategic_plan, "planner_mode_status", active)
 
 
-def test_cli_refuses_on_the_bound_projection_and_emits_no_write_arguments(
+def test_cli_refuses_without_the_rules_and_emits_no_write_arguments(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    case = Case(tmp_path, hosted=True, schemas=fx.REAL, authority=fx.REAL_AUTHORITY)
+    case = Case(tmp_path, hosted=True, schemas=fx.UNRULED, authority=fx.UNRULED_AUTHORITY)
     case.grant()
-    _wire(case, monkeypatch, ruled=False)
+    _wire(case, monkeypatch, active_mode=False)
     _fetch(case)
     assert strategic_plan.main(_argv(case)) == 1
     out = json.loads(capsys.readouterr().out)
@@ -963,7 +993,7 @@ def test_cli_emits_when_every_condition_holds(
 ) -> None:
     case = Case(tmp_path, hosted=True)
     case.grant()
-    _wire(case, monkeypatch, ruled=True)
+    _wire(case, monkeypatch, active_mode=True)
     # Nothing was fetched in this session yet: the host transcript records no get_event.
     assert strategic_plan.main(_argv(case)) == 1
     assert codes(json.loads(capsys.readouterr().out)) == [
@@ -997,7 +1027,7 @@ def test_a_salted_emission_is_the_same_revision_under_other_keys(
     assert [p["content"] for p in salted["parts"]] == [p["content"] for p in plain["parts"]]
     assert all(p["idempotency_key"].endswith(":retry-1") for p in salted["parts"])
     assert codes(case.admit(key_salt="not a salt")) == ["PLAN_WRITE_REFUSED"]
-    _wire(case, monkeypatch, ruled=True)
+    _wire(case, monkeypatch, active_mode=True)
     _fetch(case)
     assert strategic_plan.main(_argv(case, "--key-salt", "retry-1")) == 0
     out = json.loads(capsys.readouterr().out)
@@ -1021,7 +1051,7 @@ def test_the_event_must_be_this_sessions_own_recorded_fetch(
     call. The same line fetched from another session is not this session's operator event."""
     case = Case(tmp_path, hosted=True)
     case.grant()
-    _wire(case, monkeypatch, ruled=True)
+    _wire(case, monkeypatch, active_mode=True)
     for event in case.predecessor_events:
         fx.record_get_event(case.home, event)
     elsewhere = fx.event_envelope(case.line, session="session_01SomeOtherSession000000")
@@ -1117,7 +1147,7 @@ def test_cli_reports_an_unreadable_authority_model_as_exit_two(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     case = Case(tmp_path, hosted=True)
-    _wire(case, monkeypatch, ruled=True)
+    _wire(case, monkeypatch, active_mode=True)
 
     def unreadable(name: str) -> dict[str, Any]:
         raise strategic_plan.ProjectionUnreadable(f"{name}.projection.json: unreadable")

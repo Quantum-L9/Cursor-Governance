@@ -14,19 +14,29 @@ import pytest
 REPO = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO / "ops" / "autonomy"))
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
 import strategic_plan  # noqa: E402
+import strategic_plan_fixture as fx  # noqa: E402
 
 GRAPH = strategic_plan.load_schema(strategic_plan.GRAPH_SCHEMA)
 CANDIDATE = strategic_plan.load_schema(strategic_plan.CANDIDATE_SCHEMA)
 DIGEST = "sha256:" + "0" * 64
 
 
+def bound(doc: dict[str, Any], field: str) -> dict[str, Any]:
+    """*doc* with *field* set to the digest of the document without that field."""
+    body = {key: value for key, value in doc.items() if key != field}
+    encoded = json.dumps(body, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return {**doc, field: "sha256:" + hashlib.sha256(encoded.encode("utf-8")).hexdigest()}
+
+
 def revision() -> dict[str, Any]:
-    return {
+    document = {
         "schema": "l9.strategic-plan-graph/v1",
         "plan_ref": "plan:l9",
         "revision_ref": "plan:l9@r1",
-        "strategic_authority_ref": "grant:founder-strategic",
+        "strategic_authority_ref": "l9.authority/strategic",
         "scope": "organization",
         "strategic_intent_refs": ["intent:promotion"],
         "objective_refs": ["objective:planner-operational"],
@@ -51,8 +61,8 @@ def revision() -> dict[str, Any]:
             },
         ],
         "provenance": {"source": "fixture"},
-        "graph_digest": DIGEST,
     }
+    return bound(document, "graph_digest")
 
 
 def judge(doc: Any) -> dict[str, Any]:
@@ -67,7 +77,7 @@ def test_the_bound_projection_is_the_strategic_plan_graph_schema() -> None:
 def test_a_well_formed_revision_is_structure_valid_never_pass() -> None:
     verdict = judge(revision())
     assert verdict["status"] == "STRUCTURE_VALID", verdict["findings"]
-    assert verdict["graph_digest_binding"] == "UNVERIFIED"
+    assert verdict["graph_digest_binding"] == "VERIFIED"
     assert "confers no Strategic Authority" in verdict["claim"]
 
 
@@ -198,13 +208,13 @@ EPISODE_DIGEST_RULE = (
 
 
 def episode() -> dict[str, Any]:
-    return {
+    document = {
         "schema": "l9.strategic-planning-episode/v1",
         "episode_ref": "episode:1",
         "plan_ref": "plan:l9",
         "plan_revision_ref": "plan:l9@r1",
         "plan_graph_digest": DIGEST,
-        "strategic_authority_ref": "grant:founder-strategic",
+        "strategic_authority_ref": "l9.authority/strategic",
         "strategic_intent_refs": ["intent:promotion"],
         "objective_refs": ["objective:planner-operational"],
         "current_meta_view": {"ref": "l9.compose/strategic-planning-context@2", "digest": DIGEST},
@@ -223,15 +233,8 @@ def episode() -> dict[str, Any]:
             "candidate_path_ref": None,
         },
         "provenance": {"source": "fixture"},
-        "episode_digest": DIGEST,
     }
-
-
-def bound(doc: dict[str, Any], field: str) -> dict[str, Any]:
-    """*doc* with *field* set to the digest of the document without that field."""
-    body = {key: value for key, value in doc.items() if key != field}
-    encoded = json.dumps(body, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
-    return {**doc, field: "sha256:" + hashlib.sha256(encoded.encode("utf-8")).hexdigest()}
+    return bound(document, "episode_digest")
 
 
 def test_the_episode_schema_uses_the_two_types_and_a_valid_episode_passes() -> None:
@@ -242,13 +245,14 @@ def test_the_episode_schema_uses_the_two_types_and_a_valid_episode_passes() -> N
     verdict = strategic_plan.check_episode(episode(), EPISODE)
     assert verdict["status"] == "STRUCTURE_VALID", verdict["findings"]
     assert verdict["authority_effect"] == "none"
-    assert verdict["episode_digest_binding"] == "UNVERIFIED"
+    assert verdict["episode_digest_binding"] == "VERIFIED"
 
 
 @pytest.mark.parametrize("value", [None, "path:1"])
 def test_semantic_ref_or_null_accepts_null_or_a_reference(value: Any) -> None:
     doc = episode()
     doc["recommendation"]["candidate_path_ref"] = value
+    doc = bound(doc, "episode_digest")
     assert strategic_plan.check_episode(doc, EPISODE)["status"] == "STRUCTURE_VALID"
 
 
@@ -264,6 +268,7 @@ def test_semantic_ref_or_null_refuses_anything_else(value: Any) -> None:
 def test_unknown_list_accepts_recorded_unknowns_including_none(value: Any) -> None:
     doc = episode()
     doc["workspace"]["material_unknowns"] = value
+    doc = bound(doc, "episode_digest")
     assert strategic_plan.check_episode(doc, EPISODE)["status"] == "STRUCTURE_VALID"
 
 
@@ -295,7 +300,8 @@ def test_a_type_the_code_does_not_understand_still_fails_closed() -> None:
 
 
 def test_a_rule_is_declared_only_where_and_how_the_projection_declares_it() -> None:
-    assert not strategic_plan.rule_listed(GRAPH, GRAPH_DIGEST_RULE)
+    assert strategic_plan.rule_listed(GRAPH, GRAPH_DIGEST_RULE)
+    assert not strategic_plan.rule_listed(fx.UNRULED_GRAPH, GRAPH_DIGEST_RULE)
     assert strategic_plan.rule_listed({"semantic_rules": [GRAPH_DIGEST_RULE]}, GRAPH_DIGEST_RULE)
     assert not strategic_plan.rule_listed({"semantic_rules": GRAPH_DIGEST_RULE}, "graph")
     assert not strategic_plan.rule_listed(
@@ -310,21 +316,21 @@ def test_a_rule_is_declared_only_where_and_how_the_projection_declares_it() -> N
 
 
 def test_a_digest_is_computed_only_under_its_declared_rule() -> None:
-    ruled = copy.deepcopy(GRAPH)
-    ruled["semantic_rules"].append(GRAPH_DIGEST_RULE)
-    good = bound(revision(), "graph_digest")
-    assert judge(good)["graph_digest_binding"] == "UNVERIFIED", "bound projection: not computed"
+    ruled, _ = fx.ruled_schemas()
+    good = revision()
+    undeclared = strategic_plan.check_graph(good, fx.UNRULED_GRAPH, CANDIDATE)
+    assert undeclared["graph_digest_binding"] == "UNVERIFIED", "no declared rule: not computed"
     verdict = strategic_plan.check_graph(good, ruled, CANDIDATE)
     assert verdict["status"] == "STRUCTURE_VALID"
     assert verdict["graph_digest_binding"] == "VERIFIED"
     assert GRAPH_DIGEST_RULE in verdict["claim"]
     assert "confers no Strategic Authority" in verdict["claim"]
-    wrong = strategic_plan.check_graph(revision(), ruled, CANDIDATE)
+    wrong = strategic_plan.check_graph({**good, "graph_digest": DIGEST}, ruled, CANDIDATE)
     assert wrong["status"] == "REJECTED"
     assert wrong["graph_digest_binding"] == "UNVERIFIED"
     assert "graph_digest: does not bind the revision content" in " ".join(wrong["findings"])
     # The episode rule does not verify a graph, and a rule for another field verifies nothing.
-    other = copy.deepcopy(GRAPH)
+    other = copy.deepcopy(fx.UNRULED_GRAPH)
     other["semantic_rules"].append(EPISODE_DIGEST_RULE)
     assert (
         strategic_plan.check_graph(good, other, CANDIDATE)["graph_digest_binding"] == "UNVERIFIED"
@@ -333,10 +339,13 @@ def test_a_digest_is_computed_only_under_its_declared_rule() -> None:
 
 
 def test_the_episode_digest_is_rule_driven_too() -> None:
-    ruled = copy.deepcopy(EPISODE)
+    unruled = copy.deepcopy(EPISODE)
+    unruled["semantic_rules"] = [r for r in unruled["semantic_rules"] if r != EPISODE_DIGEST_RULE]
+    ruled = copy.deepcopy(unruled)
     ruled["semantic_rules"].append(EPISODE_DIGEST_RULE)
-    good = bound(episode(), "episode_digest")
+    good = episode()
+    assert strategic_plan.check_episode(good, unruled)["episode_digest_binding"] == "UNVERIFIED"
     assert strategic_plan.check_episode(good, ruled)["episode_digest_binding"] == "VERIFIED"
-    wrong = strategic_plan.check_episode(episode(), ruled)
+    wrong = strategic_plan.check_episode({**good, "episode_digest": DIGEST}, ruled)
     assert wrong["status"] == "REJECTED"
     assert "episode_digest: does not bind" in " ".join(wrong["findings"])

@@ -69,7 +69,7 @@ def graph(nodes: int = 47, relations: int = 115, *, predecessor: bool = False) -
         "schema": pw.GRAPH_SCHEMA,
         "plan_ref": "plan:l9",
         "revision_ref": "plan:l9@r2" if predecessor else "plan:l9@r1",
-        "strategic_authority_ref": "grant:founder-strategic",
+        "strategic_authority_ref": "l9.authority/strategic",
         "scope": "organization",
         "strategic_intent_refs": ["intent:promotion"],
         "objective_refs": ["objective:planner-operational"],
@@ -81,6 +81,12 @@ def graph(nodes: int = 47, relations: int = 115, *, predecessor: bool = False) -
     if predecessor:
         doc["predecessor_revision_ref"] = "plan:l9@r1"
     return doc
+
+
+def sealed(document: dict[str, Any], field: str) -> dict[str, Any]:
+    """*document* with the digest its own content has, which the bound rules require."""
+    body = {key: value for key, value in document.items() if key != field}
+    return {**body, field: pw.semantic_digest(body)}
 
 
 def admission() -> dict[str, Any]:
@@ -105,7 +111,7 @@ def episode() -> dict[str, Any]:
         "plan_ref": "plan:l9",
         "plan_revision_ref": "plan:l9@r1",
         "plan_graph_digest": D,
-        "strategic_authority_ref": "grant:founder-strategic",
+        "strategic_authority_ref": "l9.authority/strategic",
         "strategic_intent_refs": ["intent:promotion"],
         "objective_refs": ["objective:planner-operational"],
         "current_meta_view": {"ref": "l9.compose/strategic-planning-context@2", "digest": D},
@@ -140,7 +146,7 @@ def candidate() -> dict[str, Any]:
             "digest": D,
         },
         "reasoning_episode": {"ref": "episode:1", "digest": D},
-        "strategic_authority_ref": "grant:founder-strategic",
+        "strategic_authority_ref": "l9.authority/strategic",
         "rationale_refs": ["pr:2338"],
         "provenance": {"source": "fixture"},
         "candidate_digest": D,
@@ -852,12 +858,12 @@ def cli(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Path]:
     bare = tmp_path / "MODE-bare.yaml"
     bare.write_text(yaml.safe_dump({"plan_access": {"plan_source": "prose"}}), "utf-8")
     files = {"mode": mode, "bare": bare}
-    small = graph(nodes=3, relations=4)
+    small = sealed(graph(nodes=3, relations=4), "graph_digest")
     for name, document in (
         ("graph", small),
         ("admission", admission()),
-        ("candidate", candidate()),
-        ("episode", episode()),
+        ("candidate", sealed(candidate(), "candidate_digest")),
+        ("episode", sealed(episode(), "episode_digest")),
         ("outcome", outcome()),
         ("raw", raw_graph()),
     ):

@@ -97,7 +97,8 @@ def test_bad_repo_or_non_object_evidence_is_refused() -> None:
         strategic_reconcile.trigger_source(None, "Quantum-L9/Cursor-Governance")
 
 
-def test_episode_refuses_and_names_every_missing_input() -> None:
+def test_episode_refuses_and_names_every_missing_input(monkeypatch: pytest.MonkeyPatch) -> None:
+    declare(monkeypatch, {})
     verdict = strategic_reconcile.episode_refusal(None, [])
     assert verdict["status"] == "REFUSED"
     assert verdict["authority_effect"] == "none"
@@ -109,8 +110,11 @@ def test_episode_refuses_and_names_every_missing_input() -> None:
     ]
 
 
-def test_only_a_minted_retrieval_verdict_clears_the_plan_revision_refusal() -> None:
+def test_only_a_minted_retrieval_verdict_clears_the_plan_revision_refusal(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """A document clears nothing, whatever it says: only the in-process verifier's verdict does."""
+    declare(monkeypatch, {})
     for document in ({"schema": "x"}, retrieval_document()):
         verdict = strategic_reconcile.episode_refusal(document, [{"trigger_source": {}}])
         assert verdict["status"] == "REFUSED"
@@ -199,7 +203,6 @@ strategic_plan = strategic_reconcile.strategic_plan
 NOT_VERIFIED_HERE = strategic_reconcile.NOT_VERIFIED_HERE
 PLAN = "plan:l9"
 REVISION = "plan:l9@r7"
-GRAPH_DIGEST = "sha256:" + "7" * 64
 TRIGGER_REF = f"pr:Quantum-L9/Cursor-Governance#2122@{HEAD}"
 #: Text that exists only inside State payload fields of the fixture snapshot.
 STATE_PAYLOAD = "STATE-PAYLOAD-must-stay-in-State"
@@ -232,11 +235,11 @@ def graph(**evidence_refs: list[str]) -> dict[str, Any]:
             **extra,
         }
 
-    return {
+    document = {
         "schema": "l9.strategic-plan-graph/v1",
         "plan_ref": PLAN,
         "revision_ref": REVISION,
-        "strategic_authority_ref": "authority:founder-grant",
+        "strategic_authority_ref": "l9.authority/strategic",
         "scope": "quantum-l9",
         "strategic_intent_refs": ["intent:autonomous-engineering"],
         "objective_refs": ["objective:continuity"],
@@ -259,8 +262,17 @@ def graph(**evidence_refs: list[str]) -> dict[str, Any]:
             rel("r10", "depends_on", "C6", "capability:y"),
         ],
         "provenance": {"source": "fixture"},
-        "graph_digest": GRAPH_DIGEST,
     }
+    return sealed(document)
+
+
+def sealed(document: dict[str, Any]) -> dict[str, Any]:
+    """*document* with the graph digest its own content has."""
+    body = {key: value for key, value in document.items() if key != "graph_digest"}
+    return {**body, "graph_digest": _sha(body)}
+
+
+GRAPH_DIGEST = graph()["graph_digest"]
 
 
 def minted(document: dict[str, Any]) -> Any:
@@ -286,7 +298,7 @@ def retrieval_document(status: str = "VERIFIED", **overrides: Any) -> dict[str, 
         fields: dict[str, Any] = {
             "plan_ref": PLAN,
             "revision_ref": REVISION,
-            "graph_digest": GRAPH_DIGEST,
+            "graph_digest": overrides.get("revision", graph())["graph_digest"],
             "graph_digest_binding": "VERIFIED",
             "manifest_record": {
                 "record_id": "mem-1",
@@ -1693,12 +1705,25 @@ def declare(
     rules: dict[str, list[str]],
     absent_revision: dict[str, Any] | None = None,
 ) -> None:
-    """A test-only projection: the real payloads plus rule ids Foundation has not admitted."""
+    """A test-only projection: the bound payloads declaring exactly *rules* of the F-1, F-2 and
+    F-3 groups, so a refusal is exercised whether or not the bound projection lifts it."""
     real = strategic_plan.load_schema
+    ruled = {
+        EPISODE: {
+            strategic_plan.EPISODE_DIGEST_RULE,
+            strategic_reconcile.INAUGURAL_EPISODE_RULE,
+            *strategic_reconcile.META_VIEW_RULES,
+        },
+        CLOSURE: {strategic_plan.CLOSURE_DIGEST_RULE},
+        GRAPH: {strategic_plan.GRAPH_DIGEST_RULE},
+    }
 
     def loader(name: str) -> dict[str, Any]:
         payload = json.loads(json.dumps(real(name)))
-        payload["semantic_rules"] = [*payload.get("semantic_rules", []), *rules.get(name, [])]
+        kept = [r for r in payload.get("semantic_rules", []) if r not in ruled.get(name, ())]
+        payload["semantic_rules"] = [*kept, *rules.get(name, [])]
+        if name == GRAPH:
+            payload["revision_rules"].pop("absent_revision", None)
         if name == GRAPH and absent_revision is not None:
             payload["revision_rules"]["absent_revision"] = absent_revision
         return payload
@@ -1707,7 +1732,7 @@ def declare(
 
 
 def declare_all(monkeypatch: pytest.MonkeyPatch) -> None:
-    """F-1, F-2 and F-3 as the Foundation candidate words them."""
+    """F-1, F-2 and F-3 as Foundation words them."""
     declare(
         monkeypatch,
         {
@@ -1743,16 +1768,18 @@ def test_the_rule_ids_are_the_foundation_candidates_exact_strings() -> None:
     )
 
 
-def test_none_of_the_rules_is_in_the_projection_bound_today() -> None:
-    """When a rebind brings them in, this test says the real-path refusals are due to change."""
+def test_every_rule_is_in_the_bound_projection() -> None:
+    """Quantum-L9/.github v3.64.0 declares F-1, F-2 and F-3. If this fails, the projection was
+    rebound to a Foundation without them and the real path refuses again."""
     episode = strategic_plan.load_schema(EPISODE)["semantic_rules"]
-    closure_rules = strategic_plan.load_schema(CLOSURE)["semantic_rules"]
-    graph_rules = strategic_plan.load_schema(GRAPH)["revision_rules"]
-    assert strategic_plan.EPISODE_DIGEST_RULE not in episode
-    assert strategic_reconcile.INAUGURAL_EPISODE_RULE not in episode
-    assert not set(strategic_reconcile.META_VIEW_RULES) & set(episode)
-    assert strategic_plan.CLOSURE_DIGEST_RULE not in closure_rules
-    assert "absent_revision" not in graph_rules
+    assert strategic_plan.EPISODE_DIGEST_RULE in episode
+    assert strategic_reconcile.INAUGURAL_EPISODE_RULE in episode
+    assert set(strategic_reconcile.META_VIEW_RULES) <= set(episode)
+    assert (
+        strategic_plan.CLOSURE_DIGEST_RULE in strategic_plan.load_schema(CLOSURE)["semantic_rules"]
+    )
+    absent = strategic_plan.absent_revision(strategic_plan.load_schema(GRAPH))
+    assert absent == {key: ABSENT[key] for key in ("revision_ref", "graph_digest")}
 
 
 # =========================================================================== closure
@@ -1794,8 +1821,11 @@ def test_closure_is_the_plan_claims_reachable_from_what_cites_the_trigger() -> N
     assert result["authority_effect"] == "none"
 
 
-def test_closure_digest_stays_unbound_until_the_projection_declares_the_rule() -> None:
-    """On the real projection (F-2 undeclared) the closure is derived but not citable."""
+def test_closure_digest_stays_unbound_until_the_projection_declares_the_rule(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """With F-2 undeclared the closure is derived but not citable."""
+    declare(monkeypatch, {})
     result = closure()
     assert result["status"] == "DERIVED_DIGEST_UNBOUND"
     assert result["closure_digest_binding"] == "UNBOUND"
@@ -1897,7 +1927,7 @@ def test_a_repository_named_as_a_dependency_is_not_satisfied_by_a_deployment_in_
         if relation["ref"] == "r10":
             relation["target_ref"] = f"repo:{GOVERNANCE_REPO}"
     result = closure(
-        retrieval=retrieval(revision=wide), evidence=_fetched(), satisfied_at="deployed"
+        retrieval=retrieval(revision=sealed(wide)), evidence=_fetched(), satisfied_at="deployed"
     )
     assert [row["ref"] for row in result["newly_eligible"]] == ["C5"]  # never C6
 
@@ -2336,10 +2366,18 @@ def assemble(ws: Path | None, **overrides: Any) -> dict[str, Any]:
     return strategic_reconcile.assemble_episode(**kwargs)
 
 
-def test_on_the_real_projection_a_complete_episode_still_refuses_for_what_is_undeclared(
-    ws: Path,
+def test_on_the_bound_projection_a_complete_episode_is_assembled(ws: Path) -> None:
+    """Nothing patched but the inputs: the projection this repository binds allows it."""
+    result = assemble(ws)
+    assert result["status"] == "ASSEMBLED", result
+    assert result["authority_effect"] == "none"
+
+
+def test_without_the_rules_a_complete_episode_still_refuses_for_what_is_undeclared(
+    ws: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Verified revision, valid trigger, reasoning and a consumed Meta View: two reasons remain."""
+    declare(monkeypatch, {})
     result = assemble(ws)
     assert result["status"] == "REFUSED"
     assert result["reasons"] == ["META_VIEW_SOURCE_UNDECLARED", "EPISODE_DIGEST_RULE_UNDECLARED"]
@@ -2348,9 +2386,10 @@ def test_on_the_real_projection_a_complete_episode_still_refuses_for_what_is_und
     assert "episode" not in result
 
 
-def test_on_the_real_projection_an_absent_plan_names_the_undeclared_inaugural_case(
-    ws: Path,
+def test_without_the_rules_an_absent_plan_names_the_undeclared_inaugural_case(
+    ws: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    declare(monkeypatch, {})
     result = assemble(ws, revision=retrieval(status="PROVEN_ABSENT"))
     assert result["reasons"] == [
         "PLAN_REVISION_ABSENT",
@@ -2378,7 +2417,7 @@ def test_with_the_rules_declared_a_schema_valid_episode_is_assembled(
     assert episode["schema"] == "l9.strategic-planning-episode/v1"
     assert (episode["plan_ref"], episode["plan_revision_ref"]) == (PLAN, REVISION)
     assert episode["plan_graph_digest"] == GRAPH_DIGEST
-    assert episode["strategic_authority_ref"] == "authority:founder-grant"
+    assert episode["strategic_authority_ref"] == "l9.authority/strategic"
     assert episode["current_meta_view"] == CONTEXT_META
     assert episode["trigger_sources"] == [trigger()["trigger_source"]]
     assert episode["recommendation"] == {
@@ -2591,7 +2630,7 @@ def test_two_of_the_three_meta_view_rules_open_nothing(
 
 HEADER = {
     "plan_ref": PLAN,
-    "strategic_authority_ref": "authority:founder-grant",
+    "strategic_authority_ref": "l9.authority/strategic",
     "strategic_intent_refs": ["intent:autonomous-engineering"],
     "objective_refs": [],
 }
@@ -2797,7 +2836,9 @@ def test_a_wrong_file_cannot_pass_as_the_confirmed_trigger_whose_ref_it_repeats(
 def test_a_supplied_closure_file_is_only_a_cross_check_never_the_source(
     ws: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    unbound = closure()  # the real projection: derived, digest unbound
+    with monkeypatch.context() as undeclared:
+        declare(undeclared, {})
+        unbound = closure()  # derived, digest unbound
     declare_all(monkeypatch)
     bound = closure()
 
@@ -2815,7 +2856,7 @@ def test_a_supplied_closure_file_is_only_a_cross_check_never_the_source(
     )
     other_revision = closure(
         retrieval=retrieval(
-            revision_ref="plan:l9@r8", revision={**graph(), "revision_ref": "plan:l9@r8"}
+            revision_ref="plan:l9@r8", revision=sealed({**graph(), "revision_ref": "plan:l9@r8"})
         )
     )
     cases = [
@@ -3024,9 +3065,10 @@ def test_nothing_but_the_bundle_path_and_the_mode_contract_reaches_the_seam(
 
 
 def test_cli_no_subcommand_runs_on_a_hand_written_verified_retrieval_file(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """The file says VERIFIED everywhere. Nothing downstream runs on it, or repeats it."""
+    declare(monkeypatch, {})
     out = _run_every_subcommand(tmp_path, capsys)
     assert out["evidence"]["mode"] == "files_only"
     assert {item["rung"] for item in out["evidence"]["items"]} == {"UNKNOWN"}  # files are claims
@@ -3115,7 +3157,7 @@ def test_cli_live_mode_fetches_in_process_and_only_then_ranks(
     assert main([*base, "--live", "--trigger", files["trigger"]]) == 1
     assert json.loads(capsys.readouterr().out)["reasons"] == [NOT_A_BUNDLE]
     stand_in_for_the_verifier(monkeypatch)
-    assert main([*base, "--live", "--trigger", files["trigger"]]) == 3  # F-2: digest unbound
+    assert main([*base, "--live", "--trigger", files["trigger"]]) == 0
     fetched = json.loads(capsys.readouterr().out)
     assert [row["ref"] for row in fetched["newly_eligible"]] == ["C5"]
     # The same evidence written to a file and read back is claims only.
@@ -3501,7 +3543,7 @@ def hosted(
 
 @pytest.fixture
 def ruled(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The bound projection plus every rule Foundation has not admitted yet."""
+    """The bound projection, declaring exactly the F-1, F-2, F-3 and F-6 rules."""
     declare_all(monkeypatch)
     declared = strategic_plan.load_schema
     schemas = dict(zip((GRAPH, strategic_plan.CANDIDATE_SCHEMA), fx.ruled_schemas(), strict=True))
@@ -3658,8 +3700,22 @@ def test_a_retrieval_document_or_a_bare_revision_is_not_a_memory_read(
         _refused_everywhere(out, "PLAN_REVISION_NOT_VERIFIED", "RETRIEVAL_FAILED")
 
 
-def test_on_the_bound_projection_nothing_reads_verified_yet(hosted: Any) -> None:
+def test_on_the_bound_projection_an_admitted_plan_reads_verified(hosted: Any) -> None:
+    """The operator's event is there, the content is whole and the bound rules are declared."""
+    out = hosted(fx.bundle(STORED_R1), ADMIT_R1)
+    assert "PLAN_REVISION_NOT_VERIFIED" not in json.dumps(out)
+
+
+def test_without_the_rules_nothing_reads_verified(
+    hosted: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """The operator's event is there and the content is whole; the rules are not declared."""
+    unruled = dict(zip((GRAPH, strategic_plan.CANDIDATE_SCHEMA), fx.UNRULED, strict=True))
+    bound = strategic_plan.load_schema
+    monkeypatch.setattr(
+        strategic_plan, "load_schema", lambda name: unruled.get(name) or bound(name)
+    )
+    monkeypatch.setattr(strategic_plan, "load_payload", lambda _name: fx.UNRULED_AUTHORITY)
     out = hosted(fx.bundle(STORED_R1), ADMIT_R1)
     _refused_everywhere(out, "PLAN_REVISION_NOT_VERIFIED", "ADMISSION_UNVERIFIED")
     assert "GRAPH_DIGEST_UNBOUND" in out["closure"][1]["reasons"][0]

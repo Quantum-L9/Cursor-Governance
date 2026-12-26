@@ -44,7 +44,7 @@ PLAN = "plan:l9"
 LOCAL_HOST = strategic_plan.Host(session=SESSION, hosted=False, remote_session="")
 HOSTED_HOST = strategic_plan.Host(session=SESSION, hosted=True, remote_session=REMOTE)
 
-# --- the proposed Foundation rule ids, verbatim (F-1, F-2) -------------------------------
+# --- the Foundation rule ids, verbatim (F-1, F-2) ----------------------------------------
 GRAPH_DIGEST_RULE = (
     "graph_digest_is_semantic_digest_of_this_document_without_its_graph_digest_field"
 )
@@ -69,12 +69,10 @@ ABSENT = {
     "revision_ref": "l9.strategic-plan-revision/absent@1",
     "graph_digest": "sha256:74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
 }
-#: NOT proposed upstream: this repository's placeholder for what a strategic_authority_ref
-#: resolves to (D-8). Written out, so the code's constants are held to these strings.
+#: What the bound authority model resolves a strategic_authority_ref to (D-8, F-6). Written
+#: out, so the code's constants are held to these strings.
 AUTHORITY_RESOLUTION_KEY = "strategic_authority_ref_resolves_to"
-AUTHORITY_RESOLUTION = (
-    "explicit_operator_instruction_for_the_exact_revision_candidate_and_proposed_graph"
-)
+AUTHORITY_REF = "l9.authority/strategic"
 
 REAL_GRAPH = strategic_plan.load_schema(strategic_plan.GRAPH_SCHEMA)
 REAL_CANDIDATE = strategic_plan.load_schema(strategic_plan.CANDIDATE_SCHEMA)
@@ -82,11 +80,38 @@ REAL_AUTHORITY = strategic_plan.load_payload(strategic_plan.AUTHORITY_MODEL)
 REAL = (REAL_GRAPH, REAL_CANDIDATE)
 
 
+def _without_rules() -> tuple[dict[str, Any], dict[str, Any]]:
+    graph_schema, candidate_schema = copy.deepcopy(REAL_GRAPH), copy.deepcopy(REAL_CANDIDATE)
+    for schema, rule in (
+        (graph_schema, GRAPH_DIGEST_RULE),
+        (candidate_schema, CANDIDATE_DIGEST_RULE),
+    ):
+        schema["semantic_rules"] = [r for r in schema["semantic_rules"] if r != rule]
+    for rule in (*GRAPH_REVISION_RULES, "absent_revision"):
+        graph_schema["revision_rules"].pop(rule, None)
+    for rule in CANDIDATE_RULES:
+        candidate_schema["candidate_rules"].pop(rule, None)
+    return graph_schema, candidate_schema
+
+
+def _authority_without_resolution() -> dict[str, Any]:
+    model = copy.deepcopy(REAL_AUTHORITY)
+    model["strategic_authority"].pop(AUTHORITY_RESOLUTION_KEY, None)
+    return model
+
+
+#: The projection as it stood before Quantum-L9/.github v3.64.0 declared F-1, F-2 and F-6.
+#: Every refusal those rules lift is still exercised against it.
+UNRULED = _without_rules()
+UNRULED_GRAPH, UNRULED_CANDIDATE = UNRULED
+UNRULED_AUTHORITY = _authority_without_resolution()
+
+
 def ruled_schemas(
     *, digests: bool = True, initialization: bool = True
 ) -> tuple[dict[str, Any], dict[str, Any]]:
-    """``(graph_schema, candidate_schema)``: the bound projection plus the proposed rules."""
-    graph_schema, candidate_schema = copy.deepcopy(REAL_GRAPH), copy.deepcopy(REAL_CANDIDATE)
+    """``(graph_schema, candidate_schema)`` declaring exactly the rule groups asked for."""
+    graph_schema, candidate_schema = copy.deepcopy(UNRULED)
     if digests:
         graph_schema["semantic_rules"].append(GRAPH_DIGEST_RULE)
         candidate_schema["semantic_rules"].append(CANDIDATE_DIGEST_RULE)
@@ -106,9 +131,9 @@ def ruled_schemas(
 
 
 def ruled_authority() -> dict[str, Any]:
-    """The bound authority model plus a declared resolution target for the authority ref."""
-    model = copy.deepcopy(REAL_AUTHORITY)
-    model["strategic_authority"][AUTHORITY_RESOLUTION_KEY] = AUTHORITY_RESOLUTION
+    """The authority model declaring what a strategic_authority_ref resolves to."""
+    model = copy.deepcopy(UNRULED_AUTHORITY)
+    model["strategic_authority"][AUTHORITY_RESOLUTION_KEY] = AUTHORITY_REF
     return model
 
 
@@ -126,7 +151,7 @@ def graph(revision: str = "r1", predecessor: str | None = None, nodes: int = 4) 
         "schema": "l9.strategic-plan-graph/v1",
         "plan_ref": PLAN,
         "revision_ref": f"{PLAN}@{revision}",
-        "strategic_authority_ref": "grant:founder-strategic",
+        "strategic_authority_ref": "l9.authority/strategic",
         "scope": "organization",
         "strategic_intent_refs": ["intent:promotion"],
         "objective_refs": ["objective:planner-operational"],
@@ -186,7 +211,7 @@ def candidate_for(
             "digest": proposed["graph_digest"],
         },
         "reasoning_episode": {"ref": "episode:1", "digest": "sha256:" + "e" * 64},
-        "strategic_authority_ref": "grant:founder-strategic",
+        "strategic_authority_ref": "l9.authority/strategic",
         "rationale_refs": ["pr:2338"],
         "provenance": {"source": "fixture"},
     }
