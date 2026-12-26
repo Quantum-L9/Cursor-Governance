@@ -548,13 +548,16 @@ if GOV=$(resolve_governance_dir); then
 
   # --- Autonomy Surface Profile doctrine (standing A4) ---------------------
   PROFILE_LOADER="$GOV/ops/autonomy/profile_loader.py"
-  if [ -x "$GOV/.venv/bin/python3" ]; then
-    PY="$GOV/.venv/bin/python3"
-  elif [ -x "$GOV/.venv/bin/python" ]; then
-    PY="$GOV/.venv/bin/python"
-  else
-    PY="python3"
-  fi
+  _l9_select_python() {
+    if [ -x "$GOV/.venv/bin/python3" ]; then
+      PY="$GOV/.venv/bin/python3"
+    elif [ -x "$GOV/.venv/bin/python" ]; then
+      PY="$GOV/.venv/bin/python"
+    else
+      PY="python3"
+    fi
+  }
+  _l9_select_python
   # --- Claude projection engine (repair stale managed state; fail-open) ----
   # SessionStart runs the SAME engine as install.sh (setup), so a cached
   # environment whose bootstrap never ran — or ran against an older governance
@@ -693,6 +696,9 @@ if GOV=$(resolve_governance_dir); then
         say "bootstrap receipt: installer FAILED rc=${_gen_rc} — ${_gen_how:-no log bytes}"
       fi
     fi
+    # A first start has no .venv until the installer builds it. Kept on the system python, the
+    # projection binding could not load the admission resolver and never verified.
+    _l9_select_python
     _gen_proj="$(grep -m1 '^projection=' "$_gen_log" 2>/dev/null || true)"
     [ -n "$_gen_proj" ] && say "claude projection: ${_gen_proj#projection=} (via bootstrap installer; log $_gen_log)"
   elif [ "${L9_SKIP_SESSION_PROJECTION:-}" != "1" ] \

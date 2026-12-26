@@ -506,6 +506,34 @@ class DetachedBindingTest(unittest.TestCase):
             runs = (home / "binding-runs").read_text(encoding="utf-8").splitlines()
             self.assertEqual(len(runs), 1, "a second start must not start a second verification")
 
+    def test_a_first_start_binds_with_the_interpreter_the_installer_just_built(self) -> None:
+        """Observed 2026-12-26: the interpreter was picked before the installer created .venv,
+        so a first start verified on the system python and could never bind."""
+        with tempfile.TemporaryDirectory() as tmp:
+            home = self._setup(tmp, seconds=0)
+            gov = home / ".cursor-governance"
+            adapter = gov / "environment" / "agents" / "adapters" / "claude-code"
+            adapter.mkdir(parents=True)
+            (adapter / "install.sh").write_text(
+                textwrap.dedent(
+                    f"""\
+                    #!/usr/bin/env bash
+                    b="$HOME/.cursor-governance/.venv/bin"; mkdir -p "$b"
+                    printf '#!/bin/sh\\nexport BUILT_VENV=1\\nexec {sys.executable} "$@"\\n' \\
+                      >"$b/python3"
+                    chmod +x "$b/python3"
+                    """
+                ),
+                encoding="utf-8",
+            )
+            (gov / "ops" / "autonomy" / "host_binding.py").write_text(
+                "import os\n"
+                'print("binding ran in the built venv:", os.environ.get("BUILT_VENV"))\n',
+                encoding="utf-8",
+            )
+            context = self._run(home)
+        self.assertIn("binding ran in the built venv: 1", context)
+
     def test_without_detachment_it_runs_bounded_as_before(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             context = self._run(self._setup(tmp, seconds=0), L9_HOST_BINDING_DETACH="0")
