@@ -36,6 +36,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import sys
 from pathlib import Path
 from typing import NamedTuple
@@ -332,6 +333,25 @@ def _resume_carrier(carrier: _HookCarrier | None = None) -> str | None:
     return None
 
 
+#: The closing record of a session that had nothing of its own to say (written by
+#: ops/graphiti/hydration/close_session.py from its default objective and next action). Matched
+#: whole, so a record that carries anything more is kept.
+_GENERIC_CLOSE = re.compile(
+    r"session \S+ session_end:\S+: Continue work in \S+ "
+    r"\| next: Resume from the canonical continuation and the user request "
+    r"\| continuation=\S+ \| transcript=\S+ \| project=\S+"
+)
+
+
+def _without_generic_closes(content: str) -> tuple[str, int]:
+    """``content`` minus its boilerplate session closes, and how many were left out."""
+    records = [part.strip() for part in re.split(r"\n\s*\n", content) if part.strip()]
+    kept = [part for part in records if not _GENERIC_CLOSE.fullmatch(part)]
+    if len(kept) == len(records):
+        return content, 0
+    return "\n\n".join(kept), len(records) - len(kept)
+
+
 def _session_resume(
     session_id: str,
     workspace: Path,
@@ -385,8 +405,13 @@ def _session_resume(
         "Advisory memory, not repository truth: verify against the code before acting.",
     ]
     used = 0
+    generic = 0
     state_on = _state_backend_on()
     for section in sections:
+        content, left_out = _without_generic_closes(str(section.content).strip())
+        generic += left_out
+        if not content:
+            continue
         label = str(section.memory_class)
         if state_on and label in _LEGACY_CONTINUATION_CLASSES:
             # State–Memory Integration M4 (CTO ANSWER CC-22, Q5a): with State on,
@@ -394,12 +419,17 @@ def _session_resume(
             # stay visible as evidence, labelled so they are never read as the
             # current task or next action.
             label += _HISTORICAL_LABEL
-        block = f"[{label}]\n{str(section.content).strip()}"
+        block = f"[{label}]\n{content}"
         if used + len(block) > SESSION_HYDRATE_MAX_CHARS:
             lines.append("[truncated: injection cap reached]")
             break
         lines.append(block)
         used += len(block)
+    if generic:
+        lines.append(
+            f"[{generic} session-close record(s) left out: each says only to continue work in "
+            "its repository]"
+        )
     # Served is not the same as complete (L9-UNKNOWN-001): say when memory matched
     # records it did not serve, or did not report whether it left any out. A
     # receipt type without the field (an older client) says nothing either way.
