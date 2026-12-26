@@ -76,10 +76,11 @@ _ON = frozenset({"1", "on", "true", "yes"})
 #: session: opening the port 1.8-2.5 s, each call about 0.7 s, so read plus write is about 4 s
 #: idle and more under load. Every registration in settings.template.json allows more.
 BUDGET_SECONDS = 10.0
-#: A cloud SessionStart also waits for the client a sibling hook is still installing
-#: (it landed 10 s after this hook had given up). Other SessionStart hooks run about 55 s in
-#: parallel, so this wait does not lengthen the start.
-COLD_START_BUDGET_SECONDS = 24.0
+#: A cloud SessionStart also waits for the client a sibling hook is still installing (it landed
+#: 10 s after this hook had given up on one start, 18 s in on another). Kept under the 45 s this
+#: hook is registered for. Other SessionStart hooks run about 55 s in parallel, so this wait does
+#: not lengthen the start.
+COLD_START_BUDGET_SECONDS = 40.0
 _CLIENT_POLL_SECONDS = 1.0
 #: Where the local "State committed this record" markers live, under HOME.
 MARKER_REL = Path(".l9") / "session-state"
