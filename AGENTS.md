@@ -3341,3 +3341,39 @@ suite failed (#2365).
 
 The live memory pin is `ops/config/memory-binding.json`. Every version named
 above is history. Do not add a new version section here for a bump.
+
+<!-- CAPABILITY_UTILIZATION_CHECKS_V1 -->
+## A capability is checked before it is asked for or rebuilt (2026-12-26)
+
+Append-only. Lane L9-SCU-OPERATIONAL-CONSUMPTION-01. This is operating realization
+of the vault capability contract in O3 above and of the vault-first wording in
+`skills/l9-secrets/SKILL.md`. It adds no authority and no global primitive, and it
+cites no SCU invariant: L9-SCU-001 is approved but not admitted.
+
+Two Claude Code hooks compare what a session says with what it ran. Both are thin
+adapters over `ops/autonomy/capability_evidence.py`, registered once for every mode.
+
+- **Evidence** is a call the session made and the result it got, read from the host
+  transcript: `capability_bind.py --check|--for-host`, `vault_http.py`,
+  `topology_query.py find`. A recommendation, an installed tool or an attempt another
+  gate refused is not evidence.
+- **`capability_utilization_pretool.py`** (PreToolUse, `AskUserQuestion|Write`):
+  - a question that asks the operator for a declared credential is denied until the
+    session has run the bind check for that name or its host, at most twice a name;
+  - the first new source file of a session, inside a repository and outside tests and
+    docs, is denied once until the session has run a Topology `find`.
+- **`capability_utilization_stop.py`** (Stop): records each capability call once with
+  its outcome, then blocks once, at most twice a session, when the closing reply asks
+  for a declared credential or says the vault or Topology is unavailable with no such
+  call in the session. It stands aside on a stop that follows a publication.
+  `L9_CAPABILITY_STOP_ENFORCE=0` turns the block off and keeps the recording.
+- A check that answers unbound or `infisical-machine-absent` makes the request to the
+  operator legitimate: quote that line. A bind is never an action grant.
+- Both hooks are observers. When one cannot run, the tool call or the stop proceeds.
+  Program Execution workers are exempt on the predicates SessionStart uses.
+- Records are `capability_invocation` and `enforcement_decision` rows in
+  `~/.claude/l9/skill-usage.jsonl`: names, hosts and outcomes, never a value.
+  `python3 ops/scripts/capability_utilization_report.py` reads them.
+
+Witnesses, coverage and limits:
+`docs/campaigns/L9-SCU-OPERATIONAL-CONSUMPTION-01/EVIDENCE.md`.
