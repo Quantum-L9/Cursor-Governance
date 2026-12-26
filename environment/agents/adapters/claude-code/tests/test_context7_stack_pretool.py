@@ -32,6 +32,33 @@ class Context7StackPretoolTests(unittest.TestCase):
         self.assertTrue(self.mod.STACK_NAME_RE.search(blob))
         self.assertFalse(self.mod._session_called_context7("sess-none"))
 
+    def test_write_body_is_scanned_under_the_key_claude_sends(self) -> None:
+        payload = {
+            "tool_name": "Write",
+            "tool_input": {"file_path": "notes.txt", "content": "run pip install requests"},
+        }
+        self.assertTrue(self.mod.STACK_BODY_RE.search(self.mod._payload_paths(payload)))
+
+    def test_session_log_tolerates_a_bad_line_and_a_scoped_skill_name(self) -> None:
+        import os
+
+        with tempfile.TemporaryDirectory() as raw:
+            log = Path(raw) / ".claude" / "l9" / "skill-usage.jsonl"
+            log.parent.mkdir(parents=True)
+            row = {"session_id": "s1", "skill_name": "Cursor-Governance:l9-context7-docs"}
+            log.write_text("{broken\n" + json.dumps(row) + "\n", encoding="utf-8")
+            previous = os.environ.get("HOME")
+            os.environ["HOME"] = raw
+            self.addCleanup(
+                lambda: (
+                    os.environ.__setitem__("HOME", previous)
+                    if previous is not None
+                    else os.environ.pop("HOME", None)
+                )
+            )
+            self.assertTrue(self.mod._session_called_context7("s1"))
+            self.assertFalse(self.mod._session_called_context7("s2"))
+
     def test_deny_reason_names_skill_fallback(self) -> None:
         src = HOOK.read_text(encoding="utf-8")
         self.assertIn("l9-context7-docs", src)
