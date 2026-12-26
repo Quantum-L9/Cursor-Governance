@@ -301,3 +301,17 @@ refuses on the projection bound today until the named Foundation rule is admitte
   in-process verifier, and `commands/planner.md` names every tool (#2347, #2348).
 - **Authority-ceiling vocabulary** for handoffs: a contract decision; none is admitted.
 - **Command Center client owner:** a named snapshot reader; the reconciler uses the generic fetch.
+
+## Operational closure slice (2026-12-26)
+
+This section supersedes the rows it names. `implemented` still means code and owning tests, never
+a live qualification.
+
+| # | Now |
+|---|---|
+| F-1, F-2, F-3, F-6 | Foundation candidate v3.64.0, `Quantum-L9/.github#469`, which contains #457. It resolves `strategic_authority_ref` to `l9.authority/strategic`. The bindings in this repository are regenerated from its admitted merge commit. |
+| O-79 | Kept: no witness of the first Plan waits on CEG. The projection below is a separate obligation of the operational closure brief. |
+| P-1 (new) Planner to CEG | implemented: `ops/autonomy/planner_ceg.py project`, over the `l9-ops` pack in `Quantum-L9/Cognitive.Engine.Graphs#888`. Only the head verified in-process is sent. Live: `NOT_RUN`; `l9-ops` is served by no deployed CEG and the Gate key holds no CEG action. |
+| P-2 (new) CEG to Planner | implemented: `planner_ceg.py frontier` checks what CEG returned against the verified Plan; `strategic_reconcile.py evidence --ceg` admits only a `CURRENT` reading, as claims with no readiness rung. Live: `NOT_RUN`. |
+| P-3 (new) Plan to campaign | implemented with no State schema change: `strategic_handoff.py --campaign` prints one decision line, the commissioned session records it, `planner_state.py` reads it back as `plan_refs`. Live: `NOT_RUN`. |
+| P-4 (new) repositories CEG does not hold | A target's repository link is refused by name until that repository has a published Topology Packet. Owner: `Quantum-L9/l9-constellation-topology` and each repository. |
