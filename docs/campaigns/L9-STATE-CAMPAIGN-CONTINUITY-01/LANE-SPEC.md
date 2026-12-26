@@ -1,0 +1,66 @@
+# L9-STATE-CAMPAIGN-CONTINUITY-01: lane specification
+
+Preserve the campaign, not the agent. Every Claude Code session that takes part in a campaign
+uses that campaign's State first, whatever agent mode it is in, or none.
+
+Operator decisions (lane brief, 2026-12-26) are binding and are not restated here.
+
+## What was already there
+
+| Mechanism | Where | Used for |
+|---|---|---|
+| Session record and its hooks | `ops/autonomy/session_state.py`, `hooks/session_state_hook.py` | the participant's own record; unchanged for a session in no campaign |
+| State transport, revisions, operation identity | `ops/autonomy/cto_state_backend.py` (`CtoStateStore`, `GateStatePort`) | every read and write of this lane |
+| Campaign registration | `ops/autonomy/cto_campaign.py init` | the only way a campaign comes to exist |
+| Campaign and lane summaries | `ops/autonomy/planner_state.py` | the bounded text an agent is handed |
+| Admitted session aggregate | `governance/cto-mode/state/schemas/session-aggregate.schema.json` | the work record's schema, byte for byte |
+| `note` / `show` | #2370 | how an agent records progress |
+
+## The three gaps and the delta
+
+1. **Binding.** The session record had no campaign and nothing bound a session to one.
+   Now a `Campaign: <id>` line in the head of the launch or `CTO ASSIGN` prompt binds the
+   session, and `session_state.py bind --campaign <id> [--lane <id>]` binds a session nobody
+   launched. The campaign must exist in State.
+2. **Hydration.** No hook read a campaign. Now SessionStart and UserPromptSubmit, the two
+   hooks whose output the host puts in the agent's context, print the bound campaign's State.
+3. **Progression.** A builder had no place in a campaign's State to checkpoint to. Now every
+   note, push, Stop and SessionEnd of a bound session is written to the campaign's work
+   record, `work.<lane>` in `l9.cto.campaign/<campaign>`, which a replacement resumes from.
+
+Changed: `ops/autonomy/session_state.py`, the hook's docstring, the consumer contract's
+`session` entry, one new test file. Not changed: the schema, the hook registrations, the
+settings, the campaign, lane, ledger and claim writers, and everything on the `make pr` path.
+
+## Acceptance criteria
+
+- AC1. An ordinary Claude Code session takes part in a registered campaign with no agent mode.
+- AC2. A spawned agent is bound by the explicit `Campaign:` and lane lines of its launch prompt, verified against State.
+- AC3. Before it works, the campaign's current State is in the hook output the host gives the agent.
+- AC4. A missing, ambiguous, unknown or conflicting binding hydrates and changes no campaign.
+- AC5. An independent session resumes a named campaign with `bind`; new campaign work goes through `cto_campaign.py init`.
+- AC6. Progress is checkpointed to the campaign's work record during execution, not only at session end.
+- AC7. A replacement session is handed the committed progression, the lane's assignment, unfinished work, blockers and PR references from State alone.
+- AC8. Two campaigns in one repository never read or write each other's records.
+- AC9. The work record names its last participant; the pool's assignment is reported and not changed; revision checks are kept.
+- AC10. State unavailable is said as UNAVAILABLE, REFUSED or DEGRADED; nothing stands in for it and `make pr` does not depend on it.
+- AC11. A session in no campaign, and every mode, behaves as before.
+- AC12. Session registration, push observation and cold-start recovery (#2357) are kept.
+
+Witnesses: `tests/ops/autonomy/test_session_state_campaign.py` (each AC), the unchanged
+`tests/ops/autonomy/test_session_state.py` (AC11, AC12), and [`EVIDENCE.md`](EVIDENCE.md).
+
+## Seams outside this lane's write paths
+
+These are not changed here. Each is a bounded request, not a blocker to the consumer side.
+
+| Seam | Where | What is missing |
+|---|---|---|
+| S1 | `ops/autonomy/cto_mode.py` `judge_brief`, `governance/cto-mode/MODE.yaml` `child_brief_must_include` | A builder brief is accepted without a `Campaign:` line, so whether a spawned child is bound depends on the CTO writing it. `launch-spec` and `assign-spec` know the campaign and could add the line or refuse a brief without it. |
+| S2 | `governance/cto-mode/MODE.yaml` `child_system_prompt` | It tells a child to resume from Memory. It does not name the State hydration or `session_state.py note`. The hydration text carries the instruction itself, so this is wording only. |
+| S3 | the admitted session schema (l9-state catalog) | The session's own State record cannot hold its campaign, so the binding lives in the container's marker and is rebuilt from the launch prompt on a new container. A session bound by `bind` that moves to a new container must run `bind` again. A `campaign` field needs a new schema ref admitted by l9-state. |
+| S4 | `cto_campaign.py tick` | The lane aggregate is rebuilt from the pool and has no room for a builder's checkpoint, which is why the work record is its own object. |
+
+Not duplicated: G8, G9 and G11 of L9-UNIVERSAL-AGENT-MEMORY-01 concern a session finding its
+predecessor's session record and restoring it after compaction. This lane does not look for a
+predecessor session at all; it reads the campaign.

@@ -6,7 +6,10 @@ could not, with the operator's objective; a no-op once State holds it), Stop and
 (refresh) and PostToolUse on Bash (record a push the session provably made); SessionStart
 (create or adopt) runs it through ``session_state_start.py``, so only that name is in the
 launcher's SessionStart refresh table. All logic is ``ops/autonomy/session_state.py``; this
-file only reads the payload and prints the one line.
+file only reads the payload and prints what it returns: one line about the session record and,
+for a session bound to a campaign, that campaign's State (L9-STATE-CAMPAIGN-CONTINUITY-01).
+On SessionStart and UserPromptSubmit the host puts this output in the agent's context, which
+is how a campaign's State reaches the agent before it works.
 
 ``L9_SESSION_STATE`` is OFF when unset; the governed Claude settings env sets it to ``1``
 (FO-16, 2026-12-21). Off, this hook prints nothing and does nothing: every

@@ -48,6 +48,31 @@ proof of the operator's authority: it authorizes nothing, and no merge, admissio
 publication gate reads it. Unlike the hooks, ``note`` and ``show`` fail loudly: one line on
 stderr and exit 1, with nothing written unless State committed it.
 
+**Campaign continuity** (L9-STATE-CAMPAIGN-CONTINUITY-01, 2026-12-26: "Preserve the campaign,
+not the agent"). The session identifies the participant; the campaign identifies the durable
+work. Any session, in any mode or none, takes part in a campaign once it is bound to it:
+
+* *Binding* is explicit or absent. A ``Campaign: <id>`` line in the head of the prompt a launch
+  or ``CTO ASSIGN`` delivers binds the session (with its ``Lane <id>`` when one is named), and
+  so does ``session_state.py bind --campaign <id> [--lane <id>]`` for a session nobody launched
+  into the campaign. The id must be a campaign State holds (registered with
+  ``cto_campaign.py init``); an unknown, ambiguous or conflicting statement binds nothing and
+  says so. Nothing is inferred from a repository, a session name, similarity or Memory.
+* *Hydration* is delivered, not only read: SessionStart and UserPromptSubmit are the two hooks
+  whose output reaches the agent, and on them a bound session prints its campaign's State
+  (campaign, the lane and its pool assignment, and the work record below) with the revisions
+  read. ``session_state.py hydrate`` prints it again on demand.
+* *Progression* is written while the session runs: every ``note``, observed push, Stop and
+  SessionEnd of a bound session is checkpointed to the campaign's **work record**, object
+  ``work.<lane>`` (``work`` with no lane) in scope ``l9.cto.campaign/<campaign>``. It is the
+  same admitted session aggregate, filed under the campaign instead of the session, so no
+  schema changes; ``session`` names the last participant. A replacement session bound to the
+  same campaign and lane is handed that record and its first ``note`` continues it.
+
+The campaign, lane, ledger and claim records stay their owners': this module reads them and
+writes none of them. State unavailable is said (``UNAVAILABLE`` / ``DEGRADED``), with no
+binding kept and nothing standing in for State.
+
 Transport, revisions, digests and operation identity are ``cto_state_backend``'s
 (``CtoStateStore.read`` / ``put`` over ``GateStatePort``); this module adds a record kind, not
 a second State client.

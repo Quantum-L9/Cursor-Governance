@@ -93,6 +93,48 @@ record_kinds:
       waits on State admitting session-aggregate.schema.json for this consumer (the same
       CONSUMER-CONTINUITY row as the CTO schemas). Until it is admitted a create is refused
       and the hook says so in its one line.
+    campaign_work:
+      # L9-STATE-CAMPAIGN-CONTINUITY-01 (operator lane brief, 2026-12-26: "Preserve the
+      # campaign, not the agent."). No new record kind and no schema change.
+      meaning: >-
+        a campaign's progression on one lane, carried from one participant session to the
+        next: the same session aggregate, filed under the campaign instead of the session.
+        `session` names the last participant; repositories, owned PRs and pushes accumulate;
+        next_action, unfinished_work and decisions are the current participant's once it has
+        noted any, and its predecessor's until then. A replacement session resumes from this
+        record, never from its predecessor's transcript or session record.
+      object_id: "work.<lane> (work when the binding names no lane)"
+      scope_ref: "l9.cto.campaign/<campaign>"
+      schema_ref: governance/cto-mode/state/schemas/session-aggregate.schema.json
+      binding: >-
+        explicit only. A `Campaign: <id>` line in the head of the prompt a launch or CTO
+        ASSIGN delivers (with `Lane <id>` or `CTO ASSIGN <lane>` when a lane is named), or
+        `session_state.py bind --campaign <id> [--lane <id>]`. The campaign must be one State
+        holds (cto_campaign.py init registers it); the session's local marker keeps the
+        verified binding. An unknown campaign, two campaigns, a lane with no campaign, or a
+        prompt naming a campaign other than the bound one binds nothing, reads and writes no
+        other campaign, and is said. Never inferred from a repository, a session name,
+        similarity or Memory. No agent mode or role record is involved.
+      hydration: >-
+        on SessionStart and UserPromptSubmit (the hooks whose output the host gives the
+        agent) a bound session's hook prints the campaign record's summary, the lane record
+        and the pool's assignment of the lane, and this work record, with each revision read;
+        the receipt (scope, revisions, event, time) is kept in the local marker and shown by
+        `session_state.py show`. `session_state.py hydrate` prints it again.
+      written_by: >-
+        the session hooks and `session_state.py note` / `bind`, through CtoStateStore.put
+        with the revision and digest last read; a conflict is re-read and re-derived once.
+        Written when a bound session binds, notes, pushes, stops or ends, and only when its
+        contribution changed. A closed campaign takes no checkpoint.
+      authority: >-
+        none. It grants no permission, no gate reads it, and it is not a claim: the lane's
+        claim, the pool's assignment, the ledger and the campaign record stay with their
+        existing writers and this path writes none of them. Every Claude session signs as one
+        State principal, so revision checks stop accidental overwrites, not a hostile session.
+      unavailable_state_behaviour: >-
+        the hook says UNAVAILABLE, REFUSED or DEGRADED on its own line and keeps no binding
+        it could not verify; `note` and `bind` fail with exit 1. Nothing falls back to memory
+        or a local file, and the publication path never reads any of it.
   ledger:
     meaning: >-
       the campaign's master ledger (l9.cto-campaign-ledger/v1, unchanged) and each item's
