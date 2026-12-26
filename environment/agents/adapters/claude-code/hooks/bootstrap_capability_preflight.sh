@@ -28,6 +28,13 @@ LINES+=("Interactive durable write: ordinary facts use memory.write_agent (no ph
 LINES+=("Do not invoke retired graphiti-memory provider tools, provider aliases, or generic memory.ingest as an autonomous-write bypass.")
 LINES+=("Do not invoke Send Later for PR watching; make pr handoff + l9-pr-remediation own convergence/polling (surface_profile post_push.pr_watch: subscribe_pr_activity_events_only). Exception: a /lcto CTO session schedules its own swarm check-in into itself (governance/cto-mode/MODE.yaml cto_wakeup); that is not PR watching.")
 LINES+=("Do not publish with raw git push, gh pr create, MCP create_pull_request, or push_files; publication is make pr only.")
+# L9-SCU-OPERATIONAL-CONSUMPTION-01: the routes, not an inventory and not a status.
+# Status is whatever the command prints now; a SessionStart receipt from an earlier
+# bootstrap is not evidence (observed stale 2026-12-26).
+LINES+=("Use a capability before asking for it or rebuilding it. Both checks below are compared with what this session actually ran, at AskUserQuestion, at the first new source file, and at Stop.")
+LINES+=("Credential: $GOV/.venv/bin/python $GOV/ops/secrets/capability_bind.py --check NAME (or --for-host HOST, or --list for the declared names). It prints the name and its source, never the value. bound: use it and do not ask the operator. unbound or infisical-machine-absent: that line is the blocker to report.")
+LINES+=("Reuse: $GOV/.venv/bin/python $GOV/ops/scripts/topology_query.py find \"<name>\" searches every published repository before you write a new module.")
+LINES+=("Declared, authorized-to-bind, available and invocable are separate facts: a bind is not an action grant, and every gate on the action still applies.")
 
 if [ "${CLAUDE_CODE_REMOTE:-}" = "true" ]; then
   LINES+=("GitHub transport: REST_ONLY. Never probe gh pr view/list/checks/create/merge or gh repo view; use gh api --method GET for read-only GitHub inspection.")
