@@ -267,10 +267,10 @@
       }
     }
   },
-  "projection_digest": "sha256:fc5152a8c1e414e49e42b6086d0ca3ec291b59229241e117337b34000a034ced",
+  "projection_digest": "sha256:ad658deca8ec80bd8bc8f64e9818c4ca4d8979e356f815cfbda269c49683641c",
   "projection_profile_digest": "sha256:e3867848e5846d41c332fc6bcc8b404cba53c73167615d9df057b0f97d87dc2d",
   "projection_profile_ref": "l9.projection/governance@1",
   "schema": "l9.projection-artifact/v1",
-  "source_digest": "sha256:5693c6c87d1d7530ace6d1e628a31920d7b2cc93937a5093312b3d1eb75190d2",
+  "source_digest": "sha256:15fd37658973e4f074a5824e761a906b862b12fabe5c76309941e39ebecd4952",
   "source_ref": "l9.source/lifecycle@1"
 }

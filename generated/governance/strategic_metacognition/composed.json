@@ -8,17 +8,17 @@
       "source_ref": "l9.source/invariants@1"
     },
     {
-      "projection_digest": "sha256:efe5afc9a17726141f5ff049f933448e1391af2642283bd2c23950cc8ab734f8",
+      "projection_digest": "sha256:6e592773ec09e9e16d66db4c3fadd5d6a7db25a37248ce4011e35684551e1afa",
       "projection_ref": "l9.projection/strategic-metacognition@2#l9.source/contracts@1",
       "source_class": "contracts",
-      "source_digest": "sha256:6c3b72233ff41e9919bb186d2f1bd3efdabdb81cabd638956452b623bec8c700",
+      "source_digest": "sha256:a5d28e962a4e9b931bda0c77cd78cebffed37b4591847aa58445bd0a6646c37f",
       "source_ref": "l9.source/contracts@1"
     },
     {
-      "projection_digest": "sha256:f6fb80096a994602be876747e651dec8e46a85a20b11d1baf72b6a1737eb876f",
+      "projection_digest": "sha256:39850090ceb6567d7835c90f9c6c78235b4d4b145681d543c62ac45a7521178b",
       "projection_ref": "l9.projection/strategic-metacognition@2#l9.source/authority-model@1",
       "source_class": "authority_model",
-      "source_digest": "sha256:9303ee5910f3db2b10abe71bdcb5e360128ee77e7e4bd3ebe9e05dba77018620",
+      "source_digest": "sha256:d57a8de84700e7b318a0090157efc07bb6523ca92f86db12c2713230845eb70b",
       "source_ref": "l9.source/authority-model@1"
     },
     {
@@ -43,7 +43,7 @@
       "source_ref": "l9.source/strategic-plan-metacognitive-analysis-schema@1"
     }
   ],
-  "composition_digest": "sha256:5237a4e4bc48e1a1e05e01e344ef32c85527e96b09b4232df7173f997b0a9fd6",
+  "composition_digest": "sha256:af117ab137e4baf7487cc588608e309638b233dad3729e35f65458a3f62d67fd",
   "composition_profile": {
     "digest": "sha256:cd46f3cae3c87dfd5f3d15072c957268de3fa6ecc324dc61000da7ccd653e09f",
     "ref": "l9.compose/strategic-metacognition@2"
@@ -52,12 +52,41 @@
     "authority_model": {
       "strategic_authority": {
         "definition": "Explicitly granted authority to create, revise, or supersede the Strategy represented by the Strategic Plan within a bounded scope.",
+        "grant": {
+          "binds": [
+            "plan_ref",
+            "candidate_digest",
+            "proposed_graph_digest"
+          ],
+          "bounded_scope": "scope_of_the_bound_strategic_plan_graph",
+          "form": "explicit_human_decision_admitting_one_exact_revision_candidate",
+          "granted_by_actor_kind": "human",
+          "granted_to_role": "plan_keeper",
+          "standing_grant_permitted": false
+        },
         "grant_must_be_explicit": true,
+        "id": "l9.authority/strategic",
+        "inherits_rules": [
+          "admission_rules",
+          "human_authority",
+          "escalation_rules"
+        ],
         "may_not_be_inferred_from": [
           "reasoning_capability",
           "projection_consumption",
           "metacognitive_output"
         ],
+        "rules": [
+          "strategic_authority_ref_names_this_authority_and_never_a_grant_decision_or_holder",
+          "strategic_authority_ref_with_any_other_value_is_unresolved",
+          "resolving_strategic_authority_ref_does_not_prove_a_grant",
+          "grant_is_external_to_the_candidate_and_graph_whose_digests_it_binds",
+          "changed_candidate_or_proposed_graph_always_requires_a_new_human_decision",
+          "grant_with_empty_or_unresolved_graph_scope_grants_nothing",
+          "grant_does_not_confer_ownership_of_strategic_intent",
+          "agent_may_not_grant_or_originate_strategic_authority"
+        ],
+        "strategic_authority_ref_resolves_to": "l9.authority/strategic",
         "strategy_concept_ref": "strategic_cognition_model.yaml#concepts.strategy"
       },
       "strategic_cognition_authority": {

@@ -651,6 +651,8 @@
         "guarantees": [
           "node_means_remote_invocation_plus_independent_runtime",
           "dependency_means_local_composition_plus_consumer_bound_artifact_unless_an_admitted_product_kind_exception_binds_the_exact_product",
+          "website_means_public_web_retrieval_plus_published_site_artifact",
+          "service_means_direct_service_invocation_plus_independent_runtime_outside_the_constellation",
           "kind_does_not_transfer_semantic_ownership",
           "kind_specific_archetype_catalog_is_selected_mechanically",
           "product_kind_exception_displaces_only_enumerated_obligations_of_its_exact_subject",
@@ -1679,10 +1681,10 @@
       }
     ]
   },
-  "projection_digest": "sha256:f6c6912cfb12a24f9e9872f8e410832decc84b63d91ed11806f4e89ba52b1ad4",
+  "projection_digest": "sha256:c7eb299ffd949b87039b0b0d9e726d4eed218bad126ccef3476f64e9aaae8258",
   "projection_profile_digest": "sha256:9d403d41c7dfabf9c29eb8e53a20c6056a565f54a8846c6aeef2c91b36ab38df",
   "projection_profile_ref": "l9.projection/contracts-conformance@2",
   "schema": "l9.projection-artifact/v1",
-  "source_digest": "sha256:6c3b72233ff41e9919bb186d2f1bd3efdabdb81cabd638956452b623bec8c700",
+  "source_digest": "sha256:a5d28e962a4e9b931bda0c77cd78cebffed37b4591847aa58445bd0a6646c37f",
   "source_ref": "l9.source/contracts@1"
 }

@@ -180,10 +180,10 @@
       }
     ]
   },
-  "projection_digest": "sha256:6cc92c3ead34d08c1e1888e8ccab883dd9490245a1677f02c5bb9f5a6e0843d8",
+  "projection_digest": "sha256:2a35cd980318bd62ba49ca5a4a480b779a7850f7e6b09126b281ebf48a124838",
   "projection_profile_digest": "sha256:e3867848e5846d41c332fc6bcc8b404cba53c73167615d9df057b0f97d87dc2d",
   "projection_profile_ref": "l9.projection/governance@1",
   "schema": "l9.projection-artifact/v1",
-  "source_digest": "sha256:6c3b72233ff41e9919bb186d2f1bd3efdabdb81cabd638956452b623bec8c700",
+  "source_digest": "sha256:a5d28e962a4e9b931bda0c77cd78cebffed37b4591847aa58445bd0a6646c37f",
   "source_ref": "l9.source/contracts@1"
 }

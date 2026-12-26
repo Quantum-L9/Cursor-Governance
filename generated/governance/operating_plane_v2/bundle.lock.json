@@ -1,43 +1,43 @@
 {
   "authority": {
     "repository": "Quantum-L9/.github",
-    "revision": "218057b03a76f7af51cf51f5cc647831b1de772e"
+    "revision": "bd9cf6641f8cd11837c5abce220381539e862227"
   },
   "components": [
     {
       "path": "projections/vocabulary.projection.json",
-      "projection_digest": "sha256:06f8e18f48a4704773bf1e6b0a2f7c137bb66acdad4e2f3d753d54e4e3846296",
+      "projection_digest": "sha256:9fb6bf3302dd1d3a68177b52b62e4e6f5a042def2c91d0914486b449ec934aff",
       "receipt": "receipts/vocabulary.receipt.json",
-      "sha256": "sha256:d0914818fb8d24b7befe20a89b767e925b2ddf2afffbe3945052a34db919f421",
+      "sha256": "sha256:99c18cd7ec2e8600e438b25d42526d244dca0c55e9c480a45acd6f68e0e47c62",
       "source_class": "vocabulary",
-      "source_digest": "sha256:5329af281c6c718b18e5dc07d3196be4d86e141023e065131805ec2f027b0a2c",
+      "source_digest": "sha256:4df9e5aac2fc9d2119e6d3f0a73730eb63461fbddf984224233fa1c3d1a34f1c",
       "source_ref": "l9.source/vocabulary@1"
     },
     {
       "path": "projections/capabilities.projection.json",
-      "projection_digest": "sha256:9b6dde386a74abb3c7bb5254b887e5b0c4c7d9906e8ccdbfc194b07619a8bf08",
+      "projection_digest": "sha256:2afa1a841e027df844b527952d42869b23ba511c40c9651994cf8120a5c887bb",
       "receipt": "receipts/capabilities.receipt.json",
-      "sha256": "sha256:b75d7d82a70605ef54ce4ba2760004255e1c75a5068fe3805c0120787e6405bb",
+      "sha256": "sha256:6603755452e79c08e936bea263507621c9158ced6563a87385cb865975913761",
       "source_class": "capabilities",
-      "source_digest": "sha256:9c790f706c79ede4d525806f68ff971ad3df20a988740f0c147ce95cdd381bf1",
+      "source_digest": "sha256:cec5a58f73ed07c26fe94367f37d7f7289e078b6bc4337742091c929b9d80588",
       "source_ref": "l9.source/capabilities@1"
     },
     {
       "path": "projections/authority_model.projection.json",
-      "projection_digest": "sha256:f172197064c9b657f9029e4cacd7051c79825e19c84eace8c476bcbf104dbda1",
+      "projection_digest": "sha256:d7320f3c6ebf8c43674defb58ad1dec7843d0717187f74b738d54e769f9769a3",
       "receipt": "receipts/authority_model.receipt.json",
-      "sha256": "sha256:f175e9450134c306b75488496f5203a489c8effd7ec8bccb57664a7246f96d01",
+      "sha256": "sha256:6a81460c351c7ab9c215ddd4f8895926b7075bdf5f7bc462859113eb57e6176e",
       "source_class": "authority_model",
-      "source_digest": "sha256:9303ee5910f3db2b10abe71bdcb5e360128ee77e7e4bd3ebe9e05dba77018620",
+      "source_digest": "sha256:d57a8de84700e7b318a0090157efc07bb6523ca92f86db12c2713230845eb70b",
       "source_ref": "l9.source/authority-model@1"
     },
     {
       "path": "projections/lifecycle.projection.json",
-      "projection_digest": "sha256:f64fdc92b2337568feca93b2e83e45ccd1bbadfb1e536c0ad59e7bc967ac6f58",
+      "projection_digest": "sha256:b05a6c51c70ffb319ec1990f5a802137eee413d3ec1ebab77b053777a42a7142",
       "receipt": "receipts/lifecycle.receipt.json",
-      "sha256": "sha256:f541f5c99311574bcae0843589f4ef97082a3a682b9440bcd27b6554db2ca517",
+      "sha256": "sha256:6e757c56bf58c4ff867c2bb9d329350585168a8937e87e5af81c34cff9d76120",
       "source_class": "lifecycle",
-      "source_digest": "sha256:5693c6c87d1d7530ace6d1e628a31920d7b2cc93937a5093312b3d1eb75190d2",
+      "source_digest": "sha256:15fd37658973e4f074a5824e761a906b862b12fabe5c76309941e39ebecd4952",
       "source_ref": "l9.source/lifecycle@1"
     },
     {
@@ -51,11 +51,11 @@
     },
     {
       "path": "projections/contracts.projection.json",
-      "projection_digest": "sha256:1492cee0f9611cbcfb136e0427b7160eac13865451a8215ca2b83860eb4a84bc",
+      "projection_digest": "sha256:2e3bb3b6a8e0d44dee8fefcb42fcaa4a7454d8cf47dd8afc2c1ec5a39f704f34",
       "receipt": "receipts/contracts.receipt.json",
-      "sha256": "sha256:e321e8af6372a6e6ef2d7deb40633a30a6e188572ba7eca258fa29dd62e573ae",
+      "sha256": "sha256:fa65365f7c621fc247d138d8144bf378781561452774596dcf7cae578bf5ba11",
       "source_class": "contracts",
-      "source_digest": "sha256:6c3b72233ff41e9919bb186d2f1bd3efdabdb81cabd638956452b623bec8c700",
+      "source_digest": "sha256:a5d28e962a4e9b931bda0c77cd78cebffed37b4591847aa58445bd0a6646c37f",
       "source_ref": "l9.source/contracts@1"
     },
     {
@@ -69,11 +69,11 @@
     },
     {
       "path": "projections/receipt_catalog.projection.json",
-      "projection_digest": "sha256:830f5098cee3c7df44e12ba89dd749071589d524d79f82fccbe8d0f94ca661f2",
+      "projection_digest": "sha256:32a9bd0cc5e6b9042ac6ea27fb2575c5e2bd7b74072786651d28732279f1000e",
       "receipt": "receipts/receipt_catalog.receipt.json",
-      "sha256": "sha256:6cd81e351d6d360efef733221cb780dafee22b552c2b4926870ff6d76c74ee4d",
+      "sha256": "sha256:392d35c80c4ecabf86cfed8ce4e78fb4f76873ae82b4cdc0fa1977034e66654d",
       "source_class": "receipt_catalog",
-      "source_digest": "sha256:e1657065076147bd0b39529bfab5e22115b80572b3379c8517d45f2550cb206d",
+      "source_digest": "sha256:7d10e4f40e959cc994719082111bd70a79b1fb7641a2c9a123a9b7a9564fd990",
       "source_ref": "l9.source/receipt-catalog@1"
     }
   ],

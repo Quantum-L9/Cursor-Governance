@@ -1,10 +1,10 @@
 {
   "components": [
     {
-      "projection_digest": "sha256:6998161aad0ee87acbbada7627a21e353d54ffa4593c6b28b6113621356be554",
+      "projection_digest": "sha256:049419096fe2f38b3afe35a509ef61baccbe2bc40a0468e5d5ceb951d55f8304",
       "projection_ref": "l9.projection/evidence-provenance@1#l9.source/receipt-catalog@1",
       "source_class": "receipt_catalog",
-      "source_digest": "sha256:e1657065076147bd0b39529bfab5e22115b80572b3379c8517d45f2550cb206d",
+      "source_digest": "sha256:7d10e4f40e959cc994719082111bd70a79b1fb7641a2c9a123a9b7a9564fd990",
       "source_ref": "l9.source/receipt-catalog@1"
     },
     {
@@ -15,10 +15,10 @@
       "source_ref": "l9.source/artifact-model@1"
     },
     {
-      "projection_digest": "sha256:376a66fb49a3cc0d8dc1e2716222755711f8413c9cc0c9255d59667d44dc275e",
+      "projection_digest": "sha256:4307eb79aba96f5c0acdfd3b1f2327941853b33040ddeb0207abd597f15a1725",
       "projection_ref": "l9.projection/evidence-provenance@1#l9.source/semantic-dependency-model@1",
       "source_class": "semantic_dependency_model",
-      "source_digest": "sha256:475837f21267a6bb2aaa25a5668480e7f86da8375593e808fb654fbb4fa1cace",
+      "source_digest": "sha256:22f2d414542088cd2f8f012ad7bc19c928a6af5ac87431159bb3c62d4c0f34bc",
       "source_ref": "l9.source/semantic-dependency-model@1"
     },
     {
@@ -29,14 +29,14 @@
       "source_ref": "l9.source/invariants@1"
     },
     {
-      "projection_digest": "sha256:684669360129bd40ca5261168551988583e7fda47be0e97add6f15fcaaa32bfb",
+      "projection_digest": "sha256:6a45c471b9b34db58e83fb227dff017ae9465db46797fd41e829111b5f31046e",
       "projection_ref": "l9.projection/evidence-provenance@1#l9.source/contracts@1",
       "source_class": "contracts",
-      "source_digest": "sha256:6c3b72233ff41e9919bb186d2f1bd3efdabdb81cabd638956452b623bec8c700",
+      "source_digest": "sha256:a5d28e962a4e9b931bda0c77cd78cebffed37b4591847aa58445bd0a6646c37f",
       "source_ref": "l9.source/contracts@1"
     }
   ],
-  "composition_digest": "sha256:36c2662e261422a760b264bff35b607b874c66b0327fbf1df08cbc85f1689d0c",
+  "composition_digest": "sha256:4b8d6881c6e788c0bf384ecd3ebdbc03a9d0c5977501a4737310700208e31e41",
   "composition_profile": {
     "digest": "sha256:49dbb04dd497cbd5e0bd2f3d87556323e19d388eb2734d54b809e81ac25fc7a3",
     "ref": "l9.compose/evidence-provenance@1"
@@ -786,6 +786,8 @@
             "product_archetype_resolution",
             "architecture_rules",
             "architecture_patterns",
+            "website_archetypes",
+            "service_archetypes",
             "node_archetypes",
             "dependency_archetypes"
           ]
@@ -886,6 +888,8 @@
           "depends_on": [
             "product_topology",
             "product_kind_resolution",
+            "website_archetypes",
+            "service_archetypes",
             "node_archetypes",
             "dependency_archetypes"
           ]
@@ -924,6 +928,8 @@
             "authority_model",
             "capability_semantics",
             "product_kinds",
+            "website_archetypes",
+            "service_archetypes",
             "node_archetypes",
             "dependency_archetypes",
             "technology_profile_semantics",

@@ -14,6 +14,8 @@
           "product_archetype_resolution",
           "architecture_rules",
           "architecture_patterns",
+          "website_archetypes",
+          "service_archetypes",
           "node_archetypes",
           "dependency_archetypes"
         ]
@@ -114,6 +116,8 @@
         "depends_on": [
           "product_topology",
           "product_kind_resolution",
+          "website_archetypes",
+          "service_archetypes",
           "node_archetypes",
           "dependency_archetypes"
         ]
@@ -152,6 +156,8 @@
           "authority_model",
           "capability_semantics",
           "product_kinds",
+          "website_archetypes",
+          "service_archetypes",
           "node_archetypes",
           "dependency_archetypes",
           "technology_profile_semantics",
@@ -205,10 +211,10 @@
       "upstream_revision_change": "evaluate_dependency_impact"
     }
   },
-  "projection_digest": "sha256:376a66fb49a3cc0d8dc1e2716222755711f8413c9cc0c9255d59667d44dc275e",
+  "projection_digest": "sha256:4307eb79aba96f5c0acdfd3b1f2327941853b33040ddeb0207abd597f15a1725",
   "projection_profile_digest": "sha256:2719d0b29894950759445ae361831d3de6ec8662a5e91842d51c76cf241d224a",
   "projection_profile_ref": "l9.projection/evidence-provenance@1",
   "schema": "l9.projection-artifact/v1",
-  "source_digest": "sha256:475837f21267a6bb2aaa25a5668480e7f86da8375593e808fb654fbb4fa1cace",
+  "source_digest": "sha256:22f2d414542088cd2f8f012ad7bc19c928a6af5ac87431159bb3c62d4c0f34bc",
   "source_ref": "l9.source/semantic-dependency-model@1"
 }
