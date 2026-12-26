@@ -50,7 +50,19 @@ A report proves that the artifact accounts for the bound semantics. It does not 
 
 ## L9-SCU-OPERATIONAL-CONSUMPTION-01
 
-No record of that campaign was found on 2026-12-26: State answers that it holds no such campaign, Memory search returned nothing about it, and no branch or repository text names it. The seams below come from GAR's side only, and that campaign has not agreed to them.
+That campaign merged as #2379 (`adf2f5926`) while this one was being published. An earlier version of this record said no trace of it existed. That was wrong: its open pull request was missed.
+
+The two do different jobs and share no code:
+
+| | SCU operational consumption | GAR |
+|---|---|---|
+| Question | Did the session call the vault or Topology before asking or rebuilding? | Does the architecture account for the admitted semantics? |
+| Evidence | Calls and results in the host transcript (`ops/autonomy/capability_evidence.py`) | The decision's artifact, against obligations recomputed from the verified views |
+| Shared rule | A recommendation, an installed tool or an attempt is not evidence | An activation, a file read or a statement is not evidence |
+
+Both apply to a GAR session: the SCU hooks are registered once for every mode. A `topology_query.py find` they record shows a reuse search was made. GAR still needs an anchor in the owner's repository for an `existing_owner` element.
+
+Open seam, for the SCU owner: `capability_evidence.py` does not classify a `validate_architecture_synthesis.py` run, so its report cannot count them. This branch does not edit that module.
 
 | Provider | What GAR consumes | Seam | State |
 |---|---|---|---|
@@ -61,13 +73,14 @@ No record of that campaign was found on 2026-12-26: State answers that it holds 
 | Memory | Prior decisions and outcomes | `ops/memory`, `memory.write_agent` | working, advisory |
 | CEG | Graph evidence for an alternative | `ops/autonomy/planner_ceg.py`, in open PR #2377 | not merged; GAR builds no client of its own |
 | EIE | Enriched evidence | none found in this repository | dependency |
+| Topology | Reuse search before new code | `ops/scripts/topology_query.py find`, checked by the SCU hooks | merged; advisory to the record |
 
 GAR implements none of these providers. An answer from CEG or EIE is evidence for a record and never settles a precondition by itself.
 
 ## Concurrent work
 
 - **#2377** (STRATEGIC-PLANNER-ACTIVATION-01) re-produces the same bundles. The generated files are byte-identical, and this branch uses that PR's text for the shared test note, so either can merge first.
-- **#2379** also changes the two generated skill registries. Whoever merges second regenerates them with `ops/scripts/sync_generated_artifacts.py --force`.
+- **#2379** has merged. The two generated skill registries it also changed were regenerated on this branch.
 - **`.github` #469** (v3.64.0) is pending. If it changes a selected source, the bundles go stale and must be re-produced.
 
 ## Remaining
