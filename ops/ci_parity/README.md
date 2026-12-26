@@ -49,6 +49,7 @@ wave (`ops/scripts/run_pr_security.sh`) resolves its pinned Semgrep through
 | Moment | Trigger | What | Blocks |
 |---|---|---|---|
 | Edit | PostToolUse Edit/Write/MultiEdit/NotebookEdit (`ci_parity_posttool.py`) | fast lanes: ruff, shellcheck, actionlint, zizmor, yamllint, biome, on the edited file in the workspace; `l9-debt-lsp` where the native plugin is not active (below) | no — findings on the edited lines go back to the agent |
+| Shell write | PostToolUse Bash (`ci_parity_posttool.py`) | the same fast lanes on the files the command wrote: changed vs HEAD or untracked, written since this session last checked that repository, in the repository of the command's cwd or one it `cd`s to. The newest three; the rest are counted, not checked. A file written and committed by one command has no changed line left and is not checked | no |
 | After push | PostToolUse Bash on `git push` | SonarCloud PR read (`sonar_status.py --auto`) | no |
 | Publish | `make pr` | no CI-parity job (security wave only, see above) | — |
 | CI / nightly | GitHub | Biome, security scan (Analyze (central Core)); Semgrep, CodeQL (nightly sink) | CI |
@@ -87,12 +88,16 @@ shape (`findings.parse_l9_debt_lsp`).
 The LSP reads its learned rules from an installed, activated defense pack.
 `defense_pack.py ensure` provisions the newest published one with the LSP's own
 commands: it finds the newest `defense-v*` release of
-`Quantum-L9/l9-ci-debt-intelligence`, binds the publisher's public key
-`L9_DEFENSE_PACK_PUBLIC_KEY_PEM` in process (`ops/secrets/capability_bind.py`,
-never printed), writes it to `<state root>/trust/trusted-keys.json`, then runs
+`Quantum-L9/l9-ci-debt-intelligence`, writes the publisher's public key to
+`<state root>/trust/trusted-keys.json`, then runs
 `l9-debt-lsp-contracts install-pack`, `activate-pack` and `active-pack`. The LSP
 verifies the signature, checksums and compatibility; nothing here does.
 
+- **The key is committed.** `defense-pack-publisher.pem` is a public key, so it
+  needs review, not secrecy. It was read from the vault until 2026-12-25, when a
+  refused vault login left hosted sessions with no pack. A new signing key needs
+  a change to that file and to its copy, l9-deploy `scripts/defense-pack-publisher.pem`.
+  Reporting events still needs the vault: the ingress token is a secret.
 - **Where it runs.** `install.py` after a full install, SessionStart
   (`session_deps_cloud.sh`, detached), `lsp_plugin.py ensure` on local
   terminals, and the `l9-debt-lsp` lane when the last check is over six hours
@@ -109,7 +114,7 @@ verifies the signature, checksums and compatibility; nothing here does.
   machine yet: the publisher's retirement ledger has no published location.
 - **One state root.** `L9_DEBT_LSP_STATE_ROOT` when set, otherwise the LSP's own
   default. The lane and the plugin's `.lsp.json` both receive it.
-- **Fail-open.** No published pack, no network, an unbound key or a refused pack
+- **Fail-open.** No published pack, no network or a refused pack
   prints one line and the LSP keeps the pack it had, or its SDK baseline rules.
 - **Rollback stands.** A release already activated here is not activated again,
   so `rollback-pack` holds until a newer release is published.
