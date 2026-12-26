@@ -300,8 +300,8 @@ operating_protocol:
     auditor_patch_route: >-
       AUD-PATCH-ROUTE. The auditor never pushes to a lane's branch: the publication gate
       (first_publication_gate.contribution_admission) refuses an auditor's push onto the
-      producer's branch whatever it changes. The auditor delivers its commit to the lane's
-      builder, with or without a pull request open, through ops/autonomy/audit_patch.py
+      producer's branch whatever it changes. The auditor delivers its commit as a git format-patch
+      to the lane's builder, with or without a pull request open, through ops/autonomy/audit_patch.py
       (export by the auditor, receive by the builder; AUD-XFER,
       docs/campaigns/cg-drain-12-16/AUDITOR_PATCH_TRANSFER.md), and the builder applies the
       original bytes with git am. The binding gate
