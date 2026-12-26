@@ -1,5 +1,5 @@
 {
-  "generation_id": "8a42c6256bc4c5fa80d935017611aa739ec2c8246c50a266c525565536f98737",
+  "generation_id": "bf1c87fd260f28d23d4542f6c955e61223ca07d845ebcc4716bdb74f7d03097b",
   "generator": "ops/scripts/build_claude_skill_registry.py",
   "regenerate": "make claude-skill-registry",
   "routing": {
@@ -699,7 +699,17 @@
           "INFISICAL_PROJECT_ID",
           "add a new secret",
           "bind the credential",
-          "l9-secrets"
+          "l9-secrets",
+          "need an api key",
+          "need the api key",
+          "need a token",
+          "need the token",
+          "missing api key",
+          "missing token",
+          "missing credential",
+          "which secret do i need",
+          "is the token available",
+          "credential from the vault"
         ],
         "primary": "l9-secrets",
         "signal_weight": 8,
@@ -1682,7 +1692,7 @@
       "path": "skills/l9-secrets",
       "reason": "",
       "skill_md": "skills/l9-secrets/SKILL.md",
-      "skill_sha256": "64c9c177b935b8b9bd98e8a6227d58a55142e04a8a58938856c4324f239ba5ad",
+      "skill_sha256": "7a3bb18a7400a2d7605aeac200f5699d3b6f177769da145334ea0bfd1602ad4f",
       "user_invocable": true,
       "when_to_use": "a command must bind or check a named credential (api key, token, password) from Infisical, a new secret must be added, or a legacy openclaw-igorbot ref must be translated \u2014 never printing values"
     },
@@ -1805,6 +1815,6 @@
     }
   ],
   "source": "skills/AUTONOMY_MANIFEST.yaml",
-  "source_manifest_sha256": "e783bbfaee759ea7d4ded277ac5a230170bdfe3ce757bec0d6d6187244681b4f",
-  "source_skill_corpus_sha256": "a3e7dc1d439a07d86ebe8d0a7df78a220c002e46922728ff61f64269870e807f"
+  "source_manifest_sha256": "46c289fb452c961be30492449fc560807b355fa15d836818b58dd7e9791f7fa5",
+  "source_skill_corpus_sha256": "5ed98a67253f07b92b1fa3cef9ab908bd8752f939e0d513ed84459b4f57640ed"
 }

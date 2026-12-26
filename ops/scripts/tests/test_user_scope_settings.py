@@ -130,11 +130,18 @@ class UserScopeSettingsTests(unittest.TestCase):
         # session_state_hook.py is also registered on UserPromptSubmit — 2026-12-25
         # (L9-UNIVERSAL-AGENT-MEMORY-01 PR-1): a cold SessionStart that could not reach State
         # is retried at the first prompt, which also carries the operator's objective.
-        self.assertEqual(len(commands), 34, "every L9 hook registration must reach user scope")
+        # capability_utilization_pretool.py (PreToolUse on AskUserQuestion|Write) and
+        # capability_utilization_stop.py (Stop) are observers: the first denies a credential
+        # request or a first new source file made with no capability check in the session,
+        # and lets the call through when it cannot run; the second records capability use
+        # each turn — 2026-12-26 (L9-SCU-OPERATIONAL-CONSUMPTION-01).
+        self.assertEqual(len(commands), 36, "every L9 hook registration must reach user scope")
         self.assertEqual(sum("--class gate" in c for c in commands), 6)
-        self.assertEqual(sum("--class observer" in c for c in commands), 28)
+        self.assertEqual(sum("--class observer" in c for c in commands), 30)
         names = {c.rsplit(" ", 1)[-1].rstrip("'") for c in commands}
-        self.assertEqual(len(names), 28, "twenty-eight distinct hook scripts")
+        self.assertEqual(len(names), 30, "thirty distinct hook scripts")
+        self.assertIn("capability_utilization_pretool.py", names)
+        self.assertIn("capability_utilization_stop.py", names)
         self.assertIn("cto_wakeup_state.py", names)
         self.assertIn("session_state_start.py", names)
         self.assertIn("session_state_hook.py", names)
@@ -160,9 +167,10 @@ class UserScopeSettingsTests(unittest.TestCase):
                 "governance_handoff_writeback.py",
                 "coding_agent_scope_backstop_wrap.py",
                 "session_state_hook.py",
+                "capability_utilization_stop.py",
             ],
-            "both post-publish handoff hooks, the CTO scope backstop and the session-state "
-            "observer reach user scope",
+            "both post-publish handoff hooks, the CTO scope backstop, the session-state "
+            "observer and the capability-utilization observer reach user scope",
         )
 
     def test_managed_keys_are_all_present(self) -> None:

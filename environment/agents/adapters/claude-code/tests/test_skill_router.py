@@ -77,6 +77,35 @@ class ClaudeSkillRouterHook(unittest.TestCase):
         self.assertNotIn("additionalContext", proc.stdout)
         self.assertNotIn("degraded", proc.stderr)
 
+    def test_a_skill_already_invoked_this_session_is_not_recommended_again(self) -> None:
+        prompt = "run a gap analysis of this module against prod-ready"
+        with tempfile.TemporaryDirectory() as home:
+            env = {**os.environ, "HOME": home, "L9_GOVERNANCE_DIR": str(ROOT)}
+            env["L9_PROACTIVE_SKILLS"] = "true"
+
+            def run(session: str) -> str:
+                return subprocess.run(
+                    [sys.executable, str(HOOK)],
+                    input=json.dumps({"session_id": session, "cwd": str(ROOT), "prompt": prompt}),
+                    text=True,
+                    capture_output=True,
+                    env=env,
+                    check=False,
+                ).stdout
+
+            self.assertIn("`l9-gap-analysis`", run("s1"))
+            self.assertIn("`l9-gap-analysis`", run("s1"), "a recommendation is not an invocation")
+            log = Path(home) / ".claude" / "l9" / "skill-usage.jsonl"
+            row = {
+                "event": "skill_invocation",
+                "session_id": "s1",
+                "skill_name": "Cursor-Governance:l9-gap-analysis",
+            }
+            with log.open("a", encoding="utf-8") as handle:
+                handle.write("{broken\n" + json.dumps(row) + "\n")
+            self.assertEqual(run("s1"), "")
+            self.assertIn("`l9-gap-analysis`", run("s2"), "another session is unaffected")
+
     def test_typed_slash_command_still_hints(self) -> None:
         proc = _run("/ff")
         self.assertEqual(proc.returncode, 0, proc.stderr)

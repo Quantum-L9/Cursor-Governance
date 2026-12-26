@@ -46,6 +46,8 @@ def _payload_paths(payload: dict[str, Any]) -> str:
         str(tool_input.get("path") or ""),
         str(tool_input.get("target_file") or ""),
         str(tool_input.get("new_string") or "")[:500],
+        # Claude's Write sends ``content``; ``contents`` is the Cursor spelling.
+        str(tool_input.get("content") or "")[:500],
         str(tool_input.get("contents") or "")[:500],
     ]
     return "\n".join(parts)
@@ -56,17 +58,21 @@ def _session_called_context7(session_id: str) -> bool:
     if not session_id or not log.is_file():
         return False
     try:
-        for line in log.read_text(encoding="utf-8").splitlines():
-            if not line.strip():
-                continue
-            event = json.loads(line)
-            if str(event.get("session_id") or "") != session_id:
-                continue
-            name = str(event.get("skill_name") or event.get("tool_name") or "")
-            if CONTEXT7_TOOL_RE.search(name) or name == "l9-context7-docs":
-                return True
-    except (OSError, json.JSONDecodeError):
+        lines = log.read_text(encoding="utf-8").splitlines()
+    except OSError:
         return False
+    for line in lines:
+        # One malformed line must not hide the valid records around it.
+        try:
+            event = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if not isinstance(event, dict) or str(event.get("session_id") or "") != session_id:
+            continue
+        name = str(event.get("skill_name") or event.get("tool_name") or "")
+        # A directory-scoped skill name (``Repo:l9-context7-docs``) is the same skill.
+        if CONTEXT7_TOOL_RE.search(name) or name.rsplit(":", 1)[-1] == "l9-context7-docs":
+            return True
     return False
 
 
