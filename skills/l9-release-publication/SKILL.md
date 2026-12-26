@@ -208,7 +208,10 @@ revision:
 - **Base:** the official `python:<version>-slim`, pinned by registry digest.
 - **Python version:** read from Core's own toolchain lock
   (`.github/actions/install-consumer-ci/toolchain-lock.json`, `"python": "3.12.14"`).
-- **Tools:** it carries `curl`, `gh`, `git`, `jq`, `make`, `node`, `ps` and a system
+- **Node:** `node` and `npm` from the official image of `NODE_VERSION`, the version on
+  the ubuntu-24.04 machine that Core's runner uses. Core pins none, so a release run
+  that shows a newer image is the reason to raise it.
+- **Tools:** it carries `curl`, `gh`, `git`, `jq`, `make`, `ps` and a system
   `python3` with its `venv` module (`SYSTEM_PACKAGES`). The trial adds `uv` at the
   version Core's runner installs (`astral-sh/setup-uv` `version: "0.13.8"`, the same
   value as the lock's `"uv"`) for the `python-uv` adapter. The make-v1 phases' stamped `uv.toml` refuses any other uv.
@@ -423,7 +426,7 @@ git -C "$WS" show origin/main:.l9/deployment.yaml
 "$GOV_PY" "$GOV/ops/scripts/docker_sandbox.py" ensure --core-ref "$CORE_REV" --json > "$HOME/.l9/release-sandbox.json"
 IMAGE="$("$GOV_PY" -c 'import json,sys;print(json.load(open(sys.argv[1]))["image_tag"])' "$HOME/.l9/release-sandbox.json")"
 CA="$("$GOV_PY" -c 'import json,sys;print(json.load(open(sys.argv[1]))["runner_ca_bundle"] or "")' "$HOME/.l9/release-sandbox.json")"
-CA_ARGS=(); [ -n "$CA" ] && CA_ARGS=(-v "$CA:/etc/l9-ca.crt:ro" -e SSL_CERT_FILE=/etc/l9-ca.crt -e GIT_SSL_CAINFO=/etc/l9-ca.crt -e PIP_CERT=/etc/l9-ca.crt)
+CA_ARGS=(); [ -n "$CA" ] && CA_ARGS=(-v "$CA:/etc/l9-ca.crt:ro" -e SSL_CERT_FILE=/etc/l9-ca.crt -e GIT_SSL_CAINFO=/etc/l9-ca.crt -e PIP_CERT=/etc/l9-ca.crt -e NODE_EXTRA_CA_CERTS=/etc/l9-ca.crt)
 
 # Plan (read-only)
 make -C "$GOV" release WS="$WS"
