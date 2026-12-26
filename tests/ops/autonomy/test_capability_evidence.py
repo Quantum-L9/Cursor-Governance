@@ -1,0 +1,411 @@
+"""Capability utilization evidence and obligations (L9-SCU-OPERATIONAL-CONSUMPTION-01).
+
+The witnesses here are the boundaries the lane closes: a credential request with no
+vault check, a new source file with no reuse discovery, a claim of unavailability
+with no availability evidence. Each is paired with the case that must stay allowed.
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT / "ops" / "autonomy"))
+
+import capability_evidence as ce  # noqa: E402
+
+SESSION = "sess-scu-1"
+NAMES = frozenset({"GITHUB_TOKEN", "CONTEXT7_API_KEY", "SONAR_TOKEN"})
+HOSTS = {"api.github.com": ("GH_TOKEN", "GITHUB_TOKEN"), "mcp.context7.com": ("CONTEXT7_API_KEY",)}
+
+
+@pytest.fixture(autouse=True)
+def _home(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    monkeypatch.delenv("L9_PE_WORKER", raising=False)
+    monkeypatch.delenv("L9_PROGRAM_TASK_ID", raising=False)
+    monkeypatch.delenv("L9_CAPABILITY_STOP_ENFORCE", raising=False)
+    monkeypatch.setattr(ce, "inventory", lambda root=None: (NAMES, HOSTS))
+    return tmp_path
+
+
+def _assistant(*blocks, session=SESSION, sidechain=False):
+    return {
+        "type": "assistant",
+        "sessionId": session,
+        "isSidechain": sidechain,
+        "message": {"role": "assistant", "content": list(blocks)},
+    }
+
+
+def _bash(tool_id, command):
+    return {"type": "tool_use", "id": tool_id, "name": "Bash", "input": {"command": command}}
+
+
+def _result(tool_id, text, *, error=False, session=SESSION):
+    return {
+        "type": "user",
+        "sessionId": session,
+        "toolUseResult": {"stdout": text},
+        "message": {
+            "role": "user",
+            "content": [
+                {"type": "tool_result", "tool_use_id": tool_id, "content": text, "is_error": error}
+            ],
+        },
+    }
+
+
+def _human(text, session=SESSION):
+    return {"type": "user", "sessionId": session, "message": {"role": "user", "content": text}}
+
+
+def _text(text):
+    return {"type": "text", "text": text}
+
+
+def _transcript(tmp_path, *records):
+    path = tmp_path / "transcript.jsonl"
+    path.write_text("".join(json.dumps(r) + "\n" for r in records), encoding="utf-8")
+    return str(path)
+
+
+def _ask(question, transcript="", **extra):
+    return {
+        "hook_event_name": "PreToolUse",
+        "tool_name": "AskUserQuestion",
+        "session_id": SESSION,
+        "transcript_path": transcript,
+        "cwd": "/work",
+        "tool_input": {"questions": [{"question": question, "header": "Credential"}]},
+        **extra,
+    }
+
+
+# --- classification ---------------------------------------------------------
+
+
+def test_classifies_vault_and_topology_calls_inside_compound_commands():
+    calls = ce.classify_command(
+        'cd x && "$PY" ops/secrets/capability_bind.py --check GITHUB_TOKEN SONAR_TOKEN 2>&1 | tail;'
+        ' python3 ~/.cursor-governance/ops/scripts/topology_query.py find "skill router" --limit 5'
+    )
+    assert [(c["capability"], c["action"], c["subject"]) for c in calls] == [
+        ("vault", "check", "GITHUB_TOKEN"),
+        ("vault", "check", "SONAR_TOKEN"),
+        ("topology", "find", "skill router"),
+    ]
+
+
+def test_for_host_and_list_are_classified():
+    calls = ce.classify_command("python3 capability_bind.py --for-host api.github.com")
+    assert [(c["action"], c["subject"]) for c in calls] == [("for-host", "api.github.com")]
+    assert ce.classify_command("python3 capability_bind.py --list")[0]["action"] == "list"
+
+
+def test_reading_or_searching_the_tool_is_not_a_call():
+    assert ce.classify_command("grep -n check ops/secrets/capability_bind.py") == []
+    assert ce.classify_command("cat ops/scripts/topology_query.py | head") == []
+
+
+def test_outcome_is_read_from_the_result_not_from_the_attempt():
+    check = {"capability": "vault", "action": "check", "subject": "GITHUB_TOKEN"}
+    assert ce.outcome_of(check, "GITHUB_TOKEN: bound source=env", False) == "succeeded"
+    assert (
+        ce.outcome_of(
+            check, "GITHUB_TOKEN: infisical-machine-absent source=infisical-machine-absent", True
+        )
+        == "unavailable"
+    )
+    assert ce.outcome_of(check, "GITHUB_TOKEN: refused source=refused", True) == "refused"
+    assert ce.outcome_of(check, "Traceback (most recent call last)", True) == "failed"
+    assert ce.outcome_of(check, None, False) == "attempted"
+    find = {"capability": "topology", "action": "find", "subject": "x"}
+    assert ce.outcome_of(find, "Quantum-L9/a @ abc: 2 match(es)\nsearched: a", False) == "succeeded"
+    assert ce.outcome_of(find, "gh: Not Found (HTTP 404)", True) == "unavailable"
+
+
+# --- transcript evidence ----------------------------------------------------
+
+
+def test_transcript_calls_pair_a_command_with_its_result(tmp_path):
+    path = _transcript(
+        tmp_path,
+        _assistant(_bash("t1", "python3 capability_bind.py --check GITHUB_TOKEN")),
+        _result("t1", "GITHUB_TOKEN: bound source=env"),
+        _assistant(_bash("t2", "python3 capability_bind.py --check SONAR_TOKEN")),
+        _result("t2", "SONAR_TOKEN: unbound source=unbound", error=True),
+        _assistant(_bash("t9", "python3 topology_query.py find x"), sidechain=True),
+        _assistant(_bash("t8", "python3 topology_query.py find y"), session="other"),
+    )
+    calls = ce.transcript_calls(path, SESSION)
+    assert [(c["subject"], c["outcome"]) for c in calls] == [
+        ("GITHUB_TOKEN", "succeeded"),
+        ("SONAR_TOKEN", "unavailable"),
+    ]
+
+
+def test_harvest_records_each_call_once_with_its_outcome(tmp_path):
+    path = _transcript(
+        tmp_path,
+        _assistant(_bash("t1", "python3 capability_bind.py --check GITHUB_TOKEN")),
+        _result("t1", "GITHUB_TOKEN: bound source=env"),
+    )
+    payload = {"session_id": SESSION, "transcript_path": path}
+    ce.harvest(payload)
+    ce.harvest(payload)
+    rows = [r for r in ce.session_records(SESSION) if r["event"] == "capability_invocation"]
+    assert len(rows) == 1
+    assert rows[0]["outcome"] == "succeeded" and rows[0]["subject"] == "GITHUB_TOKEN"
+    assert rows[0]["ts"]
+
+
+def test_session_records_survive_a_malformed_line(tmp_path):
+    ce.append_record(
+        {"event": "capability_invocation", "session_id": SESSION, "capability": "vault"}
+    )
+    with ce.log_path().open("a", encoding="utf-8") as handle:
+        handle.write("{not json\n")
+    ce.append_record(
+        {"event": "capability_invocation", "session_id": SESSION, "capability": "topology"}
+    )
+    assert len(ce.session_records(SESSION)) == 2
+
+
+# --- structured credential request ------------------------------------------
+
+
+def test_credential_ask_without_a_vault_check_is_denied_with_the_exact_route():
+    decision = ce.pretool_decision(
+        _ask("Please provide the GITHUB_TOKEN value so I can call the API")
+    )
+    assert decision is not None and decision[0] == "deny"
+    assert "capability_bind.py --check GITHUB_TOKEN" in decision[1]
+
+
+def test_credential_ask_after_a_check_is_allowed_whatever_the_check_said(tmp_path):
+    path = _transcript(
+        tmp_path,
+        _assistant(_bash("t1", "python3 capability_bind.py --check GITHUB_TOKEN")),
+        _result(
+            "t1",
+            "GITHUB_TOKEN: infisical-machine-absent source=infisical-machine-absent",
+            error=True,
+        ),
+    )
+    assert ce.pretool_decision(_ask("Please provide GITHUB_TOKEN", path)) is None
+
+
+def test_a_host_check_covers_the_names_registered_for_that_host(tmp_path):
+    path = _transcript(
+        tmp_path,
+        _assistant(_bash("t1", "python3 capability_bind.py --for-host api.github.com")),
+        _result("t1", "api.github.com GITHUB_TOKEN: bound source=env"),
+    )
+    assert ce.pretool_decision(_ask("Please paste the GITHUB_TOKEN", path)) is None
+
+
+def test_listing_names_is_not_a_bind_check(tmp_path):
+    path = _transcript(
+        tmp_path,
+        _assistant(_bash("t1", "python3 capability_bind.py --list")),
+        _result("t1", "GITHUB_TOKEN\nSONAR_TOKEN"),
+    )
+    assert ce.pretool_decision(_ask("Please provide GITHUB_TOKEN", path))[0] == "deny"
+
+
+def test_denial_is_bounded_and_then_released():
+    ask = _ask("Please provide the SONAR_TOKEN")
+    assert ce.pretool_decision(ask)[0] == "deny"
+    assert ce.pretool_decision(ask)[0] == "deny"
+    assert ce.pretool_decision(ask) is None
+    decisions = [
+        r["decision"] for r in ce.session_records(SESSION) if r["event"] == "enforcement_decision"
+    ]
+    assert decisions == ["deny", "deny", "released"]
+
+
+def test_a_question_that_asks_for_no_credential_is_not_touched():
+    assert ce.pretool_decision(_ask("Which approach should I take for the router?")) is None
+    assert (
+        ce.pretool_decision(_ask("Should the workflow read GITHUB_TOKEN or the App token?")) is None
+    )
+    assert ce.session_records(SESSION) == []
+
+
+def test_program_execution_workers_keep_their_isolation(monkeypatch):
+    monkeypatch.setenv("L9_PE_WORKER", "1")
+    assert ce.pretool_decision(_ask("Please provide the GITHUB_TOKEN")) is None
+    monkeypatch.delenv("L9_PE_WORKER")
+    payload = _ask("Please provide the GITHUB_TOKEN", cwd="/r/.l9/programs/p/worktrees/TASK-1")
+    assert ce.pretool_decision(payload) is None
+
+
+# --- new implementation -----------------------------------------------------
+
+
+def _write(path, transcript=""):
+    return {
+        "hook_event_name": "PreToolUse",
+        "tool_name": "Write",
+        "session_id": SESSION,
+        "transcript_path": transcript,
+        "cwd": str(Path(path).parent),
+        "tool_input": {"file_path": str(path), "content": "x = 1\n"},
+    }
+
+
+@pytest.fixture()
+def repo(tmp_path):
+    root = tmp_path / "repo"
+    (root / ".git").mkdir(parents=True)
+    (root / "ops").mkdir()
+    (root / "tests").mkdir()
+    (root / "docs").mkdir()
+    return root
+
+
+def test_first_new_source_file_needs_reuse_discovery(repo):
+    decision = ce.pretool_decision(_write(repo / "ops" / "widget_router.py"))
+    assert decision[0] == "deny"
+    assert 'topology_query.py find "widget_router"' in decision[1]
+
+
+def test_reuse_gate_fires_once_per_session(repo):
+    assert ce.pretool_decision(_write(repo / "ops" / "a.py"))[0] == "deny"
+    assert ce.pretool_decision(_write(repo / "ops" / "a.py")) is None
+    assert ce.pretool_decision(_write(repo / "ops" / "b.py")) is None
+
+
+def test_discovery_in_the_session_satisfies_it_even_when_topology_was_unavailable(repo, tmp_path):
+    path = _transcript(
+        tmp_path,
+        _assistant(_bash("t1", 'python3 topology_query.py find "widget"')),
+        _result("t1", "gh: Not Found (HTTP 404)", error=True),
+    )
+    assert ce.pretool_decision(_write(repo / "ops" / "widget.py", path)) is None
+    rows = [r for r in ce.session_records(SESSION) if r["event"] == "enforcement_decision"]
+    assert [(r["obligation"], r["decision"]) for r in rows] == [("reuse_discovery", "satisfied")]
+
+
+def test_reuse_gate_ignores_what_is_not_new_implementation(repo, tmp_path):
+    existing = repo / "ops" / "existing.py"
+    existing.write_text("x = 1\n", encoding="utf-8")
+    for path in (
+        existing,
+        repo / "tests" / "test_new.py",
+        repo / "ops" / "test_inline.py",
+        repo / "docs" / "notes.md",
+        repo / "ops" / "config.json",
+        repo / "ops" / "__init__.py",
+        tmp_path / "scratch" / "probe.py",
+    ):
+        assert ce.pretool_decision(_write(path)) is None, path
+    assert ce.session_records(SESSION) == []
+
+
+# --- plain-text path at Stop ------------------------------------------------
+
+
+def _stop(transcript, **extra):
+    return {
+        "hook_event_name": "Stop",
+        "session_id": SESSION,
+        "transcript_path": transcript,
+        "cwd": "/work",
+        **extra,
+    }
+
+
+def test_stop_records_an_unchecked_credential_ask_without_blocking_by_default(tmp_path):
+    path = _transcript(
+        tmp_path,
+        _human("deploy it"),
+        _assistant(_text("I am blocked. Please provide the SONAR_TOKEN so I can continue.")),
+    )
+    assert ce.stop_decision(_stop(path)) is None
+    rows = [r for r in ce.session_records(SESSION) if r["event"] == "enforcement_decision"]
+    assert [(r["obligation"], r["decision"], r["key"]) for r in rows] == [
+        ("credential_request", "unchecked", "credential:SONAR_TOKEN")
+    ]
+
+
+def test_stop_blocks_once_when_enforcement_is_on(tmp_path, monkeypatch):
+    monkeypatch.setenv("L9_CAPABILITY_STOP_ENFORCE", "1")
+    path = _transcript(
+        tmp_path,
+        _human("deploy it"),
+        _assistant(_text("Could you paste the SONAR_TOKEN here?")),
+    )
+    decision = ce.stop_decision(_stop(path))
+    assert decision["decision"] == "block"
+    assert "capability_bind.py --check SONAR_TOKEN" in decision["reason"]
+    assert ce.stop_decision(_stop(path)) is None
+
+
+def test_stop_never_blocks_a_stop_that_is_already_continuing(tmp_path, monkeypatch):
+    monkeypatch.setenv("L9_CAPABILITY_STOP_ENFORCE", "1")
+    path = _transcript(tmp_path, _human("go"), _assistant(_text("Please provide the SONAR_TOKEN.")))
+    assert ce.stop_decision(_stop(path, stop_hook_active=True)) is None
+
+
+def test_stop_flags_an_unavailability_claim_made_without_evidence(tmp_path, monkeypatch):
+    monkeypatch.setenv("L9_CAPABILITY_STOP_ENFORCE", "1")
+    path = _transcript(
+        tmp_path,
+        _human("go"),
+        _assistant(_text("I do not have access to Infisical in this session.")),
+    )
+    decision = ce.stop_decision(_stop(path))
+    assert decision["decision"] == "block" and "capability_bind.py --list" in decision["reason"]
+
+
+def test_stop_accepts_a_claim_backed_by_a_check_in_the_session(tmp_path, monkeypatch):
+    monkeypatch.setenv("L9_CAPABILITY_STOP_ENFORCE", "1")
+    path = _transcript(
+        tmp_path,
+        _human("go"),
+        _assistant(_bash("t1", "python3 capability_bind.py --check SONAR_TOKEN")),
+        _result(
+            "t1",
+            "SONAR_TOKEN: infisical-machine-absent source=infisical-machine-absent",
+            error=True,
+        ),
+        _assistant(_text("Infisical is unavailable here: please provide the SONAR_TOKEN.")),
+    )
+    assert ce.stop_decision(_stop(path)) is None
+    rows = [r for r in ce.session_records(SESSION) if r["event"] == "capability_invocation"]
+    assert [(r["subject"], r["outcome"]) for r in rows] == [("SONAR_TOKEN", "unavailable")]
+
+
+def test_stop_reads_only_the_closing_turn_and_skips_subagents(tmp_path, monkeypatch):
+    monkeypatch.setenv("L9_CAPABILITY_STOP_ENFORCE", "1")
+    path = _transcript(
+        tmp_path,
+        _human("earlier"),
+        _assistant(_text("Please provide the SONAR_TOKEN.")),
+        _human("never mind, summarize the repo"),
+        _assistant(_text("The repository has three packages.")),
+    )
+    assert ce.stop_decision(_stop(path)) is None
+    asking = _transcript(
+        tmp_path, _human("go"), _assistant(_text("Please provide the SONAR_TOKEN."))
+    )
+    assert ce.stop_decision(_stop(asking, agent_id="agent-7")) is None
+
+
+def test_ordinary_reporting_about_a_credential_is_not_a_request(tmp_path, monkeypatch):
+    monkeypatch.setenv("L9_CAPABILITY_STOP_ENFORCE", "1")
+    path = _transcript(
+        tmp_path,
+        _human("go"),
+        _assistant(
+            _text("The workflow reads GITHUB_TOKEN from the environment. Topology found 3 matches.")
+        ),
+    )
+    assert ce.stop_decision(_stop(path)) is None
+    assert [r for r in ce.session_records(SESSION) if r["event"] == "enforcement_decision"] == []
