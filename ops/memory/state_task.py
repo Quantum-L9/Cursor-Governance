@@ -7,8 +7,10 @@ State says what work is current. Memory holds what was learned. Two entries:
   that binding (``ops/autonomy/session_state.py``) and never makes, guesses or verifies
   one. It retrieves when the session joins the campaign and when its objective or
   blockers change. An unchanged context makes no network call; a session bound to no
-  campaign costs one local file read. :func:`resume` gives the same knowledge back to a
-  bound session after a resume or a compaction, in place of the generic resume.
+  campaign costs one local file read. A cold container verifies the binding on a tool call
+  after the first prompt; the same hook delivers that owed join on the next Bash call.
+  :func:`resume` gives the same knowledge back to a bound session after a resume or a
+  compaction, in place of the generic resume.
 * :func:`run` is the original on-demand form for a CTO lane aggregate. It reads that lane
   once through the existing State read path (``cto_state_backend``) and builds ONE bounded
   ``memory_hydrate`` request for the agent to send over its own direct lane.
@@ -99,6 +101,8 @@ STATE_SECONDS = 12.0
 RESUME_SECONDS = 14.0
 #: Fewer words than this in a brief without an OBJECTIVE section is not an objective.
 OBJECTIVE_MIN_WORDS = 8
+#: A stated campaign State had not verified when the prompt ended: the join is owed.
+AWAITING = "awaiting_binding"
 TITLE = "L9 campaign memory"
 RECEIPT_SCHEMA = "cursor.memory-campaign-receipt/v1"
 _ROOT = Path(__file__).resolve().parents[2]
@@ -477,6 +481,9 @@ def participate(
     session_id = str(event.get("session_id") or "")
     if not session_id or not _enabled(source):
         return None
+    tool_call = event.get("hook_event_name") == "PostToolUse"
+    if tool_call and read_receipt(session_id).get("status") != AWAITING:
+        return None  # a tool call only delivers a join the prompt could not
     continuity, backend = _autonomy()
     if not (continuity.switch_on(source) and backend.switch_on(source)):
         return None
@@ -491,17 +498,35 @@ def participate(
             return None
         return held
 
+    asked = time.time()
+
+    def answered() -> bool:
+        """Whether the State hook already said, for this prompt, that State did not answer."""
+        pending = continuity.read_marker(session_id, source).get(continuity.PENDING_KEY)
+        return isinstance(pending, Mapping) and float(pending.get("tried") or 0) >= asked
+
     held = verified()
     while held is None and named and time.monotonic() - started < binding_wait:
+        if answered():
+            break
         time.sleep(0.25)
         held = verified()
     if held is None:
         if not named:
             return None
+        _write_receipt(
+            session_id,
+            {
+                "binding": {"campaign": named["campaign"], "lane": named["lane"]},
+                "objective": stated_objective(prompt, joining=True),
+                "status": AWAITING,
+                "checked_at": asked,
+            },
+        )
         return (
             f"{TITLE}: NOT RETRIEVED: State has not verified campaign {named['campaign']} for "
-            "this session yet. Once the campaign continuity line says HYDRATED, the next prompt "
-            'retrieves it, or run: (cd "$HOME/.cursor-governance" && .venv/bin/python -m '
+            "this session yet. Once the campaign continuity line says HYDRATED, the next Bash call "
+            'or prompt retrieves it, or run: (cd "$HOME/.cursor-governance" && .venv/bin/python -m '
             f"ops.memory.state_task --session {session_id})"
         )
     binding = {"campaign": held["campaign"], "lane": held["lane"]}
@@ -514,6 +539,8 @@ def participate(
     marker = continuity.read_marker(session_id, source).get(continuity.RECEIPT_KEY)
     refs = marker.get("refs") if isinstance(marker, Mapping) else None
     seen = {"binding": binding, "objective": objective, "refs": refs}
+    if tool_call and previous.get("status") != AWAITING:
+        return None
     if previous and not force and all(previous.get(k) == v for k, v in seen.items()):
         settled = previous.get("status") in {"delivered", "no_objective"}
         age = time.time() - float(previous.get("checked_at") or 0)
@@ -529,6 +556,8 @@ def participate(
             raise backend.StateUnavailable(choice.line)
         return continuity.campaign_view(choice.store, binding)
 
+    if tool_call:
+        note(status="joining")  # one of several parallel tool calls delivers it
     view, error = _within(STATE_SECONDS, read_state)
     if error is not None:
         note(status="state_unavailable")

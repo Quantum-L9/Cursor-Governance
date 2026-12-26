@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
-"""Claude UserPromptSubmit memory: the planning prefetch, and a campaign participant's knowledge.
+"""Claude prompt memory: the planning prefetch, and a campaign participant's knowledge.
 
 Two independent parts share this one registration. The second is
 ``ops/memory/state_task.participate``: for a session the State continuity lane has bound to a
 campaign, whatever its mode, it retrieves what Memory holds for the session's current
 objective and blockers and adds it to the agent's context. It reads the binding and never
 makes one. A session bound to no campaign, or with State off, costs one local file read and
-this hook's output is exactly what it was.
+this hook's output is exactly what it was. It is registered on PostToolUse for Bash as well,
+beside the State hook that finishes a cold container's binding there: that run never does
+the planning prefetch, and does nothing but deliver a join the first prompt could not.
 
 The first is the thin wrapper -> ops/hooks/plan_memory_prefetch.py.
 
@@ -46,6 +48,7 @@ TIMEOUT_S = 43.0
 #: The planning skills and modes the shared prefetch recognizes (plan_memory_prefetch.py).
 PLAN_SKILLS = frozenset({"l9-plan", "l9-plan-simple"})
 PLAN_MODES = frozenset({"plan", "planning"})
+TOOL_EVENT = "PostToolUse"
 ROUTER_REL = Path("ops") / "skill_routing" / "route_prompt.py"
 
 
@@ -132,7 +135,15 @@ def participant_context(raw: str, root: Path) -> str | None:
         return f"L9 campaign memory: skipped ({type(exc).__name__})"
 
 
-def with_context(stdout: str, context: str | None) -> str:
+def _event_name(raw: str) -> str:
+    try:
+        event = json.loads(raw) if raw.strip() else {}
+    except ValueError:
+        return ""
+    return str(event.get("hook_event_name") or "") if isinstance(event, dict) else ""
+
+
+def with_context(stdout: str, context: str | None, event_name: str = "UserPromptSubmit") -> str:
     """The prefetch's output, carrying ``context`` for the agent when there is any."""
     if not context:
         return stdout
@@ -143,7 +154,7 @@ def with_context(stdout: str, context: str | None) -> str:
     if not isinstance(body, dict):
         body = {"continue": True}
     body["hookSpecificOutput"] = {
-        "hookEventName": "UserPromptSubmit",
+        "hookEventName": event_name,
         "additionalContext": context,
     }
     return json.dumps(body) + "\n"
@@ -158,6 +169,9 @@ def main() -> int:
     except OSError:
         raw = ""
     root = script.parents[2]
+    if _event_name(raw) == TOOL_EVENT:
+        print(with_context("", participant_context(raw, root), TOOL_EVENT), end="", flush=True)
+        return 0
     due: list[str | None] = []
     participant = threading.Thread(
         target=lambda: due.append(participant_context(raw, root)), daemon=True
