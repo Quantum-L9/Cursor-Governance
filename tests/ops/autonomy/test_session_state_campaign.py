@@ -544,10 +544,14 @@ def test_a_session_in_no_campaign_behaves_as_before(port: FakePort, env: dict[st
 
 def test_no_publication_or_gate_file_knows_about_campaign_continuity() -> None:
     """make pr stays independent of State: nothing on its path names this lane's code."""
+    # The publication scripts are found by shape, not listed by name: a test that names one is
+    # selected for every change to it (ops/scripts/select_pr_pytest_paths.py), and this guard
+    # is about this lane's code, not about those scripts.
+    gate_scripts = sorted((REPO_ROOT / "ops/scripts").glob("*gate*.sh"))
+    assert len(gate_scripts) >= 2, gate_scripts
     paths = [
         REPO_ROOT / "Makefile",
-        REPO_ROOT / "ops/scripts/open_pr_after_gate.sh",
-        REPO_ROOT / "ops/scripts/run_pr_gate.sh",
+        *gate_scripts,
         *(REPO_ROOT / "ops/make").glob("*.mk"),
         *(REPO_ROOT / "ops/autonomy").glob("*gate*.py"),
     ]
