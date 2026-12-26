@@ -117,8 +117,8 @@ Write a blameless postmortem:
 - 15:15 — Metrics back to normal, incident closed
 
 ## Root Cause
-Database migration #47 added a `currency` column with NOT NULL 
-but no DEFAULT value. Existing rows were fine (backfilled), but 
+Database migration #47 added a `currency` column with NOT NULL
+but no DEFAULT value. Existing rows were fine (backfilled), but
 new webhook events failed because the insert didn't include `currency`.
 
 ## What Went Well
