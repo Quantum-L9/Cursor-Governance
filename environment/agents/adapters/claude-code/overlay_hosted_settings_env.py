@@ -222,6 +222,15 @@ def _local_env_is_authoritative(workspace: Path, local: Path) -> bool:
     return proc.returncode == 0
 
 
+def _dump(data: dict[str, Any]) -> str:
+    """Byte-for-byte what ``reconcile_claude_settings.dump_json`` writes.
+
+    Both write the same files. Escaping non-ASCII here made every healthy install read as
+    settings drift: equal content, different bytes.
+    """
+    return json.dumps(data, indent=2, ensure_ascii=False) + "\n"
+
+
 def _patch_file(path: Path, overlay: dict[str, str]) -> bool:
     if not path.is_file() or not overlay:
         return False
@@ -232,7 +241,7 @@ def _patch_file(path: Path, overlay: dict[str, str]) -> bool:
     if not isinstance(data, dict):
         return False
     apply_overlay(data, overlay)
-    path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    path.write_text(_dump(data), encoding="utf-8")
     return True
 
 
@@ -289,7 +298,7 @@ def _write_workspace_local(workspace: Path, overlay: dict[str, str]) -> bool:
     data["env"] = base_env
     apply_overlay(data, overlay)
     try:
-        local.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+        local.write_text(_dump(data), encoding="utf-8")
     except OSError:
         return False
     return True
