@@ -49,6 +49,7 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import claude_bootstrap_receipt as bootstrap_receipt  # noqa: E402
+import install_state_client as state_client  # noqa: E402
 
 SCHEMA_VERSION = "l9.claude-readiness.v1"
 
@@ -1065,6 +1066,136 @@ def _uv_version() -> str:
     return match.group(1) if match else ""
 
 
+# --- What the SessionStart hooks beside the installer did --------------------
+# The receipt said READY while repository dependencies, the State client and the
+# projection binding had all failed, because nothing here looked at them.
+#
+# PENDING: the owning process is still running. SessionStart hooks run in
+# parallel, so that is not a failure and does not lower readiness. It is never
+# READY either, and a receipt holding one is not reused.
+PENDING = "PENDING"
+#: This surface has nothing to report for the field; it is not aggregated.
+NOT_APPLICABLE = "NOT_APPLICABLE"
+_SESSION_FIELDS = ("repo_deps_status", "state_client_status", "host_binding_status")
+
+
+def _hosted() -> bool:
+    return os.environ.get("CLAUDE_CODE_REMOTE") == "true"
+
+
+def _still_running(record: Mapping[str, Any]) -> bool:
+    try:
+        os.kill(int(record["pid"]), 0)
+    except PermissionError:
+        return True
+    except (KeyError, TypeError, ValueError, OSError, OverflowError):
+        return False
+    return True
+
+
+def _absent(what: str) -> tuple[str, str]:
+    if _hosted():
+        return UNKNOWN, f"{what} left no record"
+    return NOT_APPLICABLE, f"{what} did not run on this surface"
+
+
+def _names(value: object) -> str:
+    items = [str(item) for item in value] if isinstance(value, list) else []
+    return ", ".join(re.sub(r"[^A-Za-z0-9._-]", "?", item)[:80] for item in items)
+
+
+def _repo_deps_status(state_dir: Path) -> tuple[str, str]:
+    """What session_deps_cloud.sh last proved about the workspace's repositories."""
+    record = _read_json(state_dir / "deps-status.json")
+    if not isinstance(record, dict):
+        return _absent("the repository dependency hook")
+    state = record.get("status")
+    if state == "PROVEN":
+        return READY, f"proven: {_names(record.get('proven')) or 'no repository needs any'}"
+    if state == "RUNNING" and _still_running(record):
+        return PENDING, "repository dependencies are still installing"
+    if state == "RUNNING":
+        return DEGRADED, "the dependency install stopped before it finished"
+    return DEGRADED, f"unproven: {_names(record.get('unproven')) or 'unnamed'}"
+
+
+def _host_binding_status(gov: Path, state_dir: Path) -> tuple[str, str]:
+    """The last default projection binding run (host_binding.py --result-file)."""
+    record = _read_json(state_dir / "host-binding.json")
+    if not isinstance(record, dict):
+        return _absent("the default projection binding")
+    if record.get("status") == "RUNNING":
+        if _still_running(record):
+            return PENDING, "the binding is still verifying; nothing is bound yet"
+        return DEGRADED, "the binding stopped before it finished"
+    if record.get("governance_revision") != _git(gov, "rev-parse", "HEAD"):
+        return UNKNOWN, "the last binding verified another governance revision"
+    if record.get("status") == "BOUND":
+        return READY, "bound"
+    return DEGRADED, f"{_names([record.get('status')])}: {str(record.get('reason') or '')[:200]}"
+
+
+def _state_client_status(gov: Path) -> tuple[str, str]:
+    """Whether the governance venv holds the pinned l9-state client."""
+    binding = _read_json(gov / "ops" / "config" / "state-binding.json")
+    pin = state_client._release(binding) if isinstance(binding, dict) else None
+    if pin is None:
+        return NOT_APPLICABLE, "no State release is bound"
+    interpreter = gov / ".venv" / "bin" / "python3"
+    if not interpreter.is_file():
+        return UNKNOWN, "governance .venv interpreter not found"
+    try:
+        found = state_client._installed_digest(str(interpreter), pin["package"], subprocess.run)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return UNKNOWN, "the State client probe could not run"
+    if found == (pin["version"], pin["sha256"]):
+        return READY, f"{pin['package']} {pin['version']} from the pinned wheel"
+    return DEGRADED, f"{pin['package']} {pin['version']} is not installed from the pinned wheel"
+
+
+# --- One memory probe per ceremony -------------------------------------------
+_PROBE_FILE = "memory-probe.json"
+
+
+def _save_probe(gov: Path, workspace: str, probe: dict[str, Any], state_dir: Path) -> None:
+    """Leave the installer's probe for the receipt the same ceremony builds seconds later."""
+    ceremony = os.environ.get("L9_BOOTSTRAP_ID", "").strip()
+    if not ceremony:
+        return
+    record = {
+        "bootstrap_id": ceremony,
+        "workspace": workspace,
+        "governance_SHA": _git(gov, "rev-parse", "HEAD"),
+        "probe": probe,
+    }
+    try:
+        state_dir.mkdir(parents=True, exist_ok=True)
+        (state_dir / _PROBE_FILE).write_text(json.dumps(record) + "\n", encoding="utf-8")
+    except OSError:
+        pass  # only a shortcut is lost; the receipt probes again
+
+
+def _ceremony_probe(gov: Path, workspace: str, state_dir: Path) -> dict[str, Any] | None:
+    """This ceremony's own probe, when all of it was READY; a bad one is asked again."""
+    ceremony = os.environ.get("L9_BOOTSTRAP_ID", "").strip()
+    record = _read_json(state_dir / _PROBE_FILE)
+    if not ceremony or not isinstance(record, dict) or record.get("bootstrap_id") != ceremony:
+        return None
+    if record.get("workspace") != workspace:
+        return None
+    if not record.get("governance_SHA") or record["governance_SHA"] != _git(
+        gov, "rev-parse", "HEAD"
+    ):
+        return None
+    probe = record.get("probe")
+    parts = ("cli", "control_plane", "mcp")
+    if not isinstance(probe, dict) or not all(
+        isinstance(probe.get(part), dict) and probe[part].get("status") == READY for part in parts
+    ):
+        return None
+    return probe
+
+
 def _bootstrap_binding(verdict: dict[str, Any] | None) -> str:
     """Identity of the bootstrap receipt a readiness receipt was built from.
 
@@ -1098,7 +1229,10 @@ def build_receipt(
     proj = _read_json(home / ".l9" / "claude" / "projection-receipt.json")
     bootstrap = _bootstrap_verdict(gov, workspace)
     proj_status = _projection_statuses(proj)
-    split = memory_probe(gov, workspace, projection=proj)
+    state_dir = home / ".l9" / "claude"
+    split = _ceremony_probe(gov, workspace, state_dir) or memory_probe(
+        gov, workspace, projection=proj
+    )
     cli_status = str(split["cli"]["status"])
     cli_note = str(split["cli"]["reason"])
     mem_mcp_status = str(split["mcp"]["status"])
@@ -1167,12 +1301,21 @@ def build_receipt(
         _BOUNDARY_FIELD: boundary_note,
     }
 
+    # Read last: their owners run beside this process and may finish meanwhile.
+    session = {
+        "repo_deps_status": _repo_deps_status(state_dir),
+        "state_client_status": _state_client_status(gov),
+        "host_binding_status": _host_binding_status(gov, state_dir),
+    }
+    notes.update({key: note for key, (_status, note) in session.items()})
+
     def _line(key: str, status: str) -> str:
         note = notes.get(key, "")
         return f"{key}: {note}" if note else f"{key} ({status})"
 
     # Freshness participates in aggregation and warnings but is not a dims field.
     agg = {**dims, "governance_freshness": freshness_status}
+    agg.update({k: st for k, (st, _note) in session.items() if st in _ORDER})
     failures = [_line(k, v) for k, v in agg.items() if v == BLOCKED]
     warnings = [_line(k, v) for k, v in agg.items() if v in {DEGRADED, UNKNOWN}]
 
@@ -1218,6 +1361,7 @@ def build_receipt(
         "bootstrap_receipt": _bootstrap_binding(bootstrap),
     }
     receipt.update(dims)
+    receipt.update({key: status for key, (status, _note) in session.items()})
     receipt["overall_readiness"] = overall
     receipt["failures"] = failures
     receipt["warnings"] = warnings
@@ -1316,6 +1460,9 @@ def reusable_receipt(
         return None
     if existing.get("memory_native_activation") != UNKNOWN:
         return None
+    # Something was still running when it was written: look again.
+    if any(existing.get(field, PENDING) == PENDING for field in _SESSION_FIELDS):
+        return None
     return existing
 
 
@@ -1369,6 +1516,10 @@ def _compact(receipt: dict[str, Any], *, source: str = REBUILT) -> str:
     ]
     for key in order:
         lines.append(f"{key}={receipt.get(key, UNKNOWN)}")
+    session_notes = receipt.get("notes") or {}
+    for key in _SESSION_FIELDS:
+        note = session_notes.get(key)
+        lines.append(f"{key}={receipt.get(key, UNKNOWN)}" + (f" ({note})" if note else ""))
     if receipt.get("failures"):
         lines.append("failures: " + "; ".join(receipt["failures"]))
     if receipt.get("warnings"):
@@ -1416,7 +1567,9 @@ def main() -> int:
         # install.sh reads this to set STATUS_MEMORY_MCP, so it must reach the
         # same verdict as build_receipt: same probe, same projection evidence.
         projection = _read_json(Path.home() / ".l9" / "claude" / "projection-receipt.json")
-        print(json.dumps(memory_probe(gov, args.workspace, projection=projection)))
+        probe = memory_probe(gov, args.workspace, projection=projection)
+        _save_probe(gov, str(args.workspace), probe, Path.home() / ".l9" / "claude")
+        print(json.dumps(probe))
         return 0
 
     workspace = args.workspace or os.environ.get("CURSOR_PROJECT_DIR") or os.getcwd()

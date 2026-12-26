@@ -64,6 +64,20 @@ class OverlayHostedSettingsEnvTests(unittest.TestCase):
         self.assertEqual(settings["env"]["L9_GOVERNANCE_SURFACE"], REQUIRED_SURFACE)
         self.assertEqual(settings["env"]["L9_AUTONOMY_ENABLED"], "false")
 
+    def test_patched_settings_keep_the_reconcilers_bytes(self) -> None:
+        """Escaping non-ASCII made every healthy install read as settings drift."""
+        sys.path.insert(0, str(REPO / "ops" / "scripts"))
+        from overlay_hosted_settings_env import _patch_file
+        from reconcile_claude_settings import dump_json
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "settings.json"
+            path.write_text(dump_json({"note": "a — b", "env": {}}), encoding="utf-8")
+            self.assertTrue(_patch_file(path, {"L9_AUTONOMY_ENABLED": "true"}))
+            text = path.read_text(encoding="utf-8")
+            self.assertEqual(text, dump_json(json.loads(text)))
+            self.assertIn("a — b", text)
+
     @staticmethod
     def _build(base: Path) -> tuple[Path, Path]:
         workspace = base / "ws"

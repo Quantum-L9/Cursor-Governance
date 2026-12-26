@@ -365,7 +365,7 @@ def evaluate(
     if recorded == "DEGRADED" or "DEGRADED" in components.values():
         return {"state": DEGRADED, "reason": _first_non_ready(components, "DEGRADED"), **carried}
     if recorded == "READY":
-        return {"state": READY, "reason": f"all components READY ({age}s ago)", **carried}
+        return {"state": READY, "reason": f"all installer components READY ({age}s ago)", **carried}
     return {"state": UNKNOWN, "reason": f"unrecognised recorded state {recorded!r}", **carried}
 
 

@@ -116,7 +116,11 @@ class SessionStartSecretsTests(unittest.TestCase):
         self.assertNotIn("WARN: L9_MEMORY_", err)
         _, rc, _, err = _run("env", "env", BINDS_NONE, [], HOSTED)
         self.assertEqual(rc, 0)  # an unbound memory name warns; it never fails the plane
-        self.assertEqual(err.count("WARN: L9_MEMORY_"), len(plane.MEMORY_BIND_NAMES))
+        # Hosted agent memory runs through the account connector, so the authority key is
+        # reported unbound without a warning; both hook credentials still warn.
+        self.assertEqual(err.count("WARN: L9_MEMORY_HOOK_"), 2)
+        self.assertEqual(err.count("WARN: L9_MEMORY_"), 2)
+        self.assertIn("L9_MEMORY_AGENT_AUTHORITY_JSON=infisical-machine-absent", err)
 
     def test_context7_is_among_the_names_the_plane_binds(self) -> None:
         self.assertIn("CONTEXT7_API_KEY", plane.BIND_NAMES)
