@@ -5,8 +5,9 @@ CTO, auditor, swarm or subagent. Base: `origin/main` @ `226c5f66`. Governed by
 `l9.projection/coding-agent-execution@1`, ADMITTED_AND_CURRENT at bundle `acbd296b0714`
 (authority `Quantum-L9/.github` `origin/main` @ `1a98aa83`).
 
-Nothing here was pushed, published or merged. Local qualification only: it is not evidence of
-live operational convergence.
+Local qualification only: it is not evidence of live operational convergence. The operator
+then instructed, on 2026-12-26, "yes, publish with make pr and apply the CTO-contract
+candidate"; the sections below are amended where that changed them.
 
 ## Operator decisions this lane works under
 
@@ -43,7 +44,7 @@ live operational convergence.
 | pending Bind forced `UNRESOLVED` | historical, closed (CIR-L10, operator CIR-D1 A) |
 | `l9.domain-consumer-binding/pr-audit@1` not admitted | **current**, owner decision (below) |
 | `HOST_ATTESTATION_UNAVAILABLE` | **current**, no capability in the container (below) |
-| CTO contract tells auditors to push onto the lane branch | **current**, candidate prepared (below) |
+| CTO contract tells auditors to push onto the lane branch | closed by this lane on the operator's instruction (below) |
 | mode ACTIVE did not name or lead to the methodology | closed by this lane |
 | skill Publish step named only the route the gate refuses | closed by this lane |
 
@@ -91,11 +92,12 @@ processes. Nothing the model cannot write exists here, so `host_attestation()` s
 Admitting the stacked route needs evidence produced outside the container: a host-signed
 record, or a verifier with its own credential (a CI job reading the session API).
 
-## CTO contract: integration requirement (not applied)
+## CTO contract: candidate, applied on the operator's instruction
 
 `governance/cto-mode/MODE.yaml` is a shared CTO surface with operator-approved wording pinned by
 `tests/ops/autonomy/test_cto_mode.py`, and other campaigns are active on CTO files. This lane
-does not edit it. The bounded candidate is
+first left it alone and prepared a bounded candidate; the operator then said to apply it
+(2026-12-26), and it is applied in this branch. The candidate is kept as the record:
 [`integration/cto-mode-auditor-delivery.patch`](integration/cto-mode-auditor-delivery.patch)
 (sha256 `23cbcbab5e8aae1462ee06879e408f936bfe92f9c0a2b02cc5b9a842f442bbe8`):
 
@@ -113,8 +115,8 @@ edits, 312 passed across `test_cto_mode.py`, `test_cto_mode_launch_spec_auditor_
 `test_cto_reports_to_master.py`, `test_lcto_pec_mode.py`, `test_cto_mode_publish_remediate_on.py`
 and `test_auditor_works_proof.py`. It was then reversed; `git apply --check` still passes.
 
-Until it is applied, a commissioned auditor's prompt still names the refused route and does not
-mention the methodology. That is the one remaining break between activation and execution.
+With it applied, a commissioned auditor's prompt names the builder-applied transfer and the
+methodology. No auditor has been launched on the new prompt: that live run is still owed.
 
 ## Semantic migration
 
@@ -165,7 +167,7 @@ the same files; they are `merge=l9-generated`, and the repair is to regenerate.
 
 ## Open decisions for the operator
 
-1. Apply the CTO-contract candidate, or assign it to the lane that owns `cto-mode/MODE.yaml`.
+1. Decided 2026-12-26: apply the CTO-contract candidate (done in this branch).
 2. Admit `pr-audit@1` (`.github#437` / `#469`), including the 33 missing-selection dispositions.
 3. Host attestation: provide evidence from outside the container, or keep the stacked
    verification PR refused and the builder-applied transfer as the working route.
