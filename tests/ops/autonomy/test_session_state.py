@@ -15,6 +15,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -590,6 +591,205 @@ def test_commands_that_are_not_pushes_record_nothing(repo: Path) -> None:
 def test_push_classification(command: str, kind: str | None) -> None:
     found = session_state.classify_push(command, Path("/"))
     assert (found or {}).get("kind") == kind
+
+
+# --------------------------------------------------------------------------- notes
+
+DECISION = '"merged" - .github#461 is admitted (source: operator chat, 2026-12-25)'
+
+
+@pytest.fixture
+def held(repo: Path) -> FakePort:
+    """A State holding the record a SessionStart hook created."""
+    port = FakePort()
+    session_state.handle(_event("SessionStart", repo), env=ON, port_factory=lambda _t: port)
+    port.calls.clear()
+    return port
+
+
+def _cli(port: FakePort, *argv: str, env: dict[str, str] | None = None) -> int:
+    source = {**ON, "CLAUDE_CODE_SESSION_ID": "sess-1"} if env is None else env
+    return session_state.main(list(argv), env=source, port_factory=lambda _t: port)
+
+
+def _writes(port: FakePort) -> list[str]:
+    return [action for action, _ in port.calls if action != "state.get"]
+
+
+def test_note_fills_only_the_continuation_fields(held: FakePort, capsys: Any) -> None:
+    before = dict(held.payload("sess-1"))
+    assert _cli(held, "note", "--decision", DECISION, "--unfinished", " a\n b ", "--next", "n") == 0
+    assert capsys.readouterr().out == "L9 session state: l9.session/sess-1/session rev 2 noted\n"
+    after = held.payload("sess-1")
+    jsonschema.validate(after, SCHEMA)
+    assert after == {
+        **before,
+        "decisions": [DECISION],
+        "unfinished_work": ["a b"],
+        "next_action": "n",
+    }
+    assert after["grants_permission"] is False
+
+    assert _cli(held, "note", "--done", "a b", "--unfinished", "c", "--next", "m") == 0
+    after = held.payload("sess-1")
+    assert (after["unfinished_work"], after["next_action"]) == (["c"], "m")
+    assert after["decisions"] == [DECISION]
+
+
+def test_a_repeated_note_writes_nothing(held: FakePort, capsys: Any) -> None:
+    for _ in range(2):
+        assert _cli(held, "note", "--decision", DECISION, "--decision", DECISION) == 0
+    assert held.payload("sess-1")["decisions"] == [DECISION]
+    assert _writes(held) == ["state.transition"]
+    assert "rev 2 already says this" in capsys.readouterr().out
+
+
+def test_the_oldest_entries_beyond_the_bound_are_dropped_and_named(
+    held: FakePort, capsys: Any
+) -> None:
+    many = [arg for n in range(50) for arg in ("--unfinished", f"task {n}")]
+    assert _cli(held, "note", *many) == 0
+    assert "dropped" not in capsys.readouterr().out
+    assert _cli(held, "note", "--unfinished", "task 50", "--unfinished", "task 51") == 0
+    after = held.payload("sess-1")
+    jsonschema.validate(after, SCHEMA)
+    assert after["unfinished_work"] == [f"task {n}" for n in range(2, 52)]
+    assert capsys.readouterr().out.splitlines()[1:] == [
+        "dropped oldest unfinished_work: task 0",
+        "dropped oldest unfinished_work: task 1",
+    ]
+
+
+def test_every_hook_keeps_what_was_noted(repo: Path, held: FakePort) -> None:
+    assert _cli(held, "note", "--decision", DECISION, "--unfinished", "u", "--next", "n") == 0
+    for name in ("UserPromptSubmit", "Stop", "SessionEnd", "SessionStart"):
+        session_state.handle(_event(name, repo), env=ON, port_factory=lambda _t: held)
+        after = held.payload("sess-1")
+        jsonschema.validate(after, SCHEMA)
+        assert after["decisions"] == [DECISION], name
+        assert (after["unfinished_work"], after["next_action"]) == (["u"], "n"), name
+
+
+@pytest.mark.parametrize("races", [1, 2])
+def test_a_note_keeps_a_concurrent_hook_write_or_fails(
+    held: FakePort, capsys: Any, races: int
+) -> None:
+    real = held.call
+    left = {"races": races}
+
+    def racing(action: str, request: dict[str, Any]) -> dict[str, Any]:
+        if action == "state.transition" and left["races"]:
+            left["races"] -= 1
+            key = (request["scope_ref"], request["object_id"])
+            record = held.records[key]
+            hooked = dict(record["payload"], holds=[f"hook {left['races']}"], decisions=["theirs"])
+            ref = held._ref(key, record["ref"]["revision"] + 1, hooked)
+            held.records[key] = {"ref": ref, "payload": hooked}
+        return real(action, request)
+
+    held.call = racing  # type: ignore[method-assign]
+    code = _cli(held, "note", "--decision", DECISION)
+    after = held.payload("sess-1")
+    assert after["holds"] == ["hook 0"]
+    if races == 1:
+        assert code == 0 and after["decisions"] == ["theirs", DECISION]
+    else:
+        assert code == 1 and after["decisions"] == ["theirs"]
+        assert "changed twice" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    ("argv", "reason"),
+    [
+        ([], "nothing to record"),
+        (["--next", "  "], "--next is empty"),
+        (["--next", "x" * 501], "501 characters"),
+        (["--done", "never recorded"], "names no unfinished entry"),
+        (["--decision", "ship it"], "(source: ...)"),
+        (["--unfinished", "ok", "--next", "use ghp_" + "a" * 36], "credential"),
+        (["--decision", "password" + "=hunter22 (source: chat)"], "credential"),
+    ],
+)
+def test_a_refused_note_is_one_line_and_changes_nothing(
+    held: FakePort, capsys: Any, argv: list[str], reason: str
+) -> None:
+    assert _cli(held, "note", *argv) == 1
+    err = capsys.readouterr().err
+    assert reason in err and len(err.splitlines()) == 1
+    assert "hunter22" not in err and "ghp_" not in err
+    assert _writes(held) == []
+
+
+def test_a_sha_a_path_and_a_link_are_not_credentials(held: FakePort) -> None:
+    text = f"admitted {'a1' * 20} per ops/x.py https://github.com/Quantum-L9/.github/pull/461"
+    assert _cli(held, "note", "--unfinished", text) == 0
+
+
+@pytest.mark.parametrize("command", [["note", "--next", "n"], ["show"]])
+def test_no_record_no_session_or_switch_off_fails_and_creates_nothing(
+    capsys: Any, command: list[str]
+) -> None:
+    port = FakePort()
+    assert _cli(port, *command) == 1
+    assert "State holds no record" in capsys.readouterr().err
+    assert _writes(port) == [] and port.records == {}
+    port.calls.clear()
+    assert _cli(port, *command, env=ON) == 1
+    assert "no session" in capsys.readouterr().err
+    assert _cli(port, *command, "--session", "sess-1", env={}) == 1
+    assert "L9_SESSION_STATE is off" in capsys.readouterr().err
+    assert port.calls == []
+
+
+def test_state_unavailable_fails_the_command(capsys: Any) -> None:
+    def factory(_tenant: str) -> Any:
+        raise backend.StateUnavailable("l9-state client not installed (l9_state)")
+
+    argv = ["note", "--session", "sess-1", "--next", "n"]
+    assert session_state.main(argv, env=ON, port_factory=factory) == 1
+    err = capsys.readouterr().err
+    assert "client not installed" in err and len(err.splitlines()) == 1
+
+
+def test_show_prints_the_record_and_what_it_authorizes(held: FakePort, capsys: Any) -> None:
+    assert _cli(held, "show") == 0
+    shown = json.loads(capsys.readouterr().out)
+    assert shown["record"] == held.payload("sess-1") and shown["revision"] == 1
+    assert shown["authorizes"].startswith("nothing")
+    assert _writes(held) == []
+
+
+def test_no_gate_reads_the_session_record() -> None:
+    """A recorded decision is not authority: nothing that permits an action can see it."""
+    hooks = REPO_ROOT / "environment/agents/adapters/claude-code/hooks"
+    autonomy = REPO_ROOT / "ops/autonomy"
+    gates = {
+        *autonomy.glob("*gate*.py"),
+        *(REPO_ROOT / "ops/hooks").glob("*gate*"),
+        *hooks.glob("*gate*"),
+        *(REPO_ROOT / "ops/make").glob("*.mk"),
+        hooks / "operator_merge_instruction_wrap.py",
+        *(
+            autonomy / name
+            for name in (
+                "authorize_merge.py",
+                "stack_safe_merge.py",
+                "operator_merge_instruction.py",
+                "l4_local.py",
+            )
+        ),
+        REPO_ROOT / "ops/scripts/open_pr_after_gate.sh",
+        REPO_ROOT / "ops/scripts/run_pr_gate.sh",
+    }
+    assert {autonomy / "merge_gate.py", autonomy / "first_publication_gate.py"} <= gates
+    record = re.compile(
+        r"l9\.session\b|session-aggregate|\bunfinished_work\b|\bnext_action\b"
+        r"|(?:from|import) (?:ops\.autonomy\.)?session_state\b|autonomy/session_state\.py"
+    )
+    for path in sorted(p for p in gates if p.is_file()):
+        assert not record.search(path.read_text(encoding="utf-8")), path
+    for path in gates:
+        assert path.is_file() or path.is_dir(), f"{path} moved; name its successor here"
 
 
 # --------------------------------------------------------------------------- publication guard
