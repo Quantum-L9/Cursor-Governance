@@ -87,7 +87,7 @@ domain binding. The review itself belongs to `Quantum-L9/.github` and was not pe
 | Package validation | `validate_runtime_alignment.py` PASS (1.4.5, 59 behavior cases); `validate_lazy_bootstrap.py` PASS (38 files). Both failed on `main` before the manifest fix |
 | Mechanical enforcement | 652 passed across the mode (coding-agent, architect, auditor, planner, meta-planner, lcto-pec), gate, CTO and pack suites; 218 passed across `tests/tools/authority`, the SV-appraisal and G28 suites. The 9 new run tests and 2 new mode tests are among them |
 | Behavioral | One live witness: skill entered after mode `ACTIVE` in an operator-typed session. The 59 behavior cases are package-level, not live |
-| Live run on the host | **NOT RUN.** `coding_agent_run.py begin` on the task worktree was refused by the host's permission classifier, so this session edited with the mode's `BOUND` verdict and no open run |
+| Live run on the host | `coding_agent_run.py begin` on the task worktree, 2026-12-26, on the operator's instruction. First call: `BLOCKED`, `MODE_NOT_ACTIVE` (`STALE`, the mode contract had changed since the request). After `coding_agent_mode.py on`: `OPEN`, binding `BOUND` at `acbd296b0714`; `status` re-verified it `CURRENT`. The commits up to `cf38c43` were made before this, with no open run: the host's permission classifier had refused `begin` |
 | Full suite | NOT RUN (gate); CI owns it |
 
 ## Remaining operator decisions
