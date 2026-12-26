@@ -80,6 +80,16 @@ def source_revision(context: RuntimeContext) -> str | None:
     return text if done.get("exit_code") == 0 and _REVISION.fullmatch(text) else None
 
 
+def authority_revision(context: RuntimeContext) -> str | None:
+    """The org-authority commit this host verifies against: ``origin/main`` of its checkout."""
+    root = os.environ.get("L9_AUTHORITY_ROOT", "").strip()
+    if not root or not os.path.isdir(root):
+        return None
+    done = context.run(["git", "-C", root, "rev-parse", "origin/main"], timeout=30)
+    text = (done.get("stdout") or "").strip()
+    return text if done.get("exit_code") == 0 and _REVISION.fullmatch(text) else None
+
+
 def collect_binding(
     context: RuntimeContext, *, host: str = "manus", timeout: int = 90
 ) -> dict[str, Any]:

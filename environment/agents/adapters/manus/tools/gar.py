@@ -23,14 +23,14 @@ from typing import Any
 import yaml
 
 from .base import RuntimeContext, ToolInputError, ToolSpec
-from .binding import context_python, source_revision
+from .binding import authority_revision, context_python, source_revision
 
 SKILL = "l9-global-architect"
 PACK = f"skills/{SKILL}"
 AUTHORITY_REPOSITORY = "Quantum-L9/.github"
 MODE_CONTROL = "ops/autonomy/architect_mode.py"
 #: One page of runtime text, and the largest document a check accepts, in characters.
-PAGE_CHARS = 48_000
+PAGE_CHARS = 40_000
 MAX_DOCUMENT_CHARS = 400_000
 #: check name -> (validator, extra flags, whether it reads evidence repositories).
 CHECKS: dict[str, tuple[str, tuple[str, ...], bool]] = {
@@ -58,15 +58,6 @@ def _pack(context: RuntimeContext) -> Path:
 def _authority() -> Path | None:
     root = os.environ.get("L9_AUTHORITY_ROOT", "").strip()
     return Path(root) if root and Path(root).is_dir() else None
-
-
-def _authority_revision(context: RuntimeContext) -> str | None:
-    root = _authority()
-    if root is None:
-        return None
-    done = context.run(["git", "-C", root, "rev-parse", "origin/main"], timeout=30)
-    text = (done.get("stdout") or "").strip()
-    return text if done.get("exit_code") == 0 and text else None
 
 
 def _load_order(pack: Path) -> tuple[dict[str, Any], list[str]]:
@@ -124,7 +115,7 @@ def _provenance(context: RuntimeContext, pack: Path, manifest: dict[str, Any]) -
         },
         "authority": {
             "repository": AUTHORITY_REPOSITORY,
-            "revision": _authority_revision(context),
+            "revision": authority_revision(context),
         },
     }
 

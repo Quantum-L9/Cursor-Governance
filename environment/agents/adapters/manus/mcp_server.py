@@ -32,7 +32,7 @@ if str(ADAPTER_ROOT) not in sys.path:  # tools/ and session/ are local packages
     sys.path.insert(0, str(ADAPTER_ROOT))
 
 from callers import Caller, CallerRefusedError, bind_tokens, load_callers  # noqa: E402
-from tools.binding import source_revision  # noqa: E402
+from tools.binding import authority_revision, source_revision  # noqa: E402
 
 from tools import RuntimeContext, build_registry  # noqa: E402
 
@@ -40,6 +40,7 @@ SERVER_NAME = "l9-governance"
 #: environment/agents/adapters/manus -> the governance repository root.
 GOVERNANCE_ROOT = ADAPTER_ROOT.parents[3]
 UNKNOWN_VERSION = "unknown"
+PROVENANCE_KEY = "l9.governance/provenance"
 
 
 def governance_version(root: Path = GOVERNANCE_ROOT) -> str:
@@ -115,7 +116,9 @@ def _text_content(value: dict[str, Any], *, is_error: bool = False) -> dict[str,
     return result
 
 
-def _run(command: list[str], *, cwd: Path, timeout: int = 120) -> dict[str, Any]:
+def _run(
+    command: list[str], *, cwd: Path, timeout: int = 120, full_output: bool = False
+) -> dict[str, Any]:
     try:
         completed = subprocess.run(
             command,
@@ -133,7 +136,7 @@ def _run(command: list[str], *, cwd: Path, timeout: int = 120) -> dict[str, Any]
         "command": command,
         "status": "completed",
         "exit_code": completed.returncode,
-        "stdout": _truncate(completed.stdout),
+        "stdout": completed.stdout if full_output else _truncate(completed.stdout),
         "stderr": _truncate(completed.stderr),
     }
 
@@ -159,9 +162,15 @@ class GovernanceMcpService:
         self._tool_context = RuntimeContext(
             self.governance_root,
             self.adapter_root,
-            runner=lambda command, *, cwd, timeout=120: _run(command, cwd=cwd, timeout=timeout),
+            runner=lambda command, **options: _run(command, **options),
         )
         self.tool_registry = build_registry(self._tool_context)
+        #: What this process serves, on every tool result (``_meta``). An unknown part is null.
+        self.provenance = {
+            "governance_version": SERVER_VERSION,
+            "governance_revision": source_revision(self._tool_context),
+            "authority_revision": authority_revision(self._tool_context),
+        }
         #: Latest session receipt per caller name (None: the primary bearer). Never shared.
         self.session_receipts: dict[str | None, dict[str, Any]] = {}
 
@@ -515,7 +524,8 @@ class GovernanceMcpService:
         result: dict[str, Any] = {
             "governance_root": str(self.governance_root),
             "governance_version": SERVER_VERSION,
-            "governance_revision": source_revision(self._tool_context),
+            "governance_revision": self.provenance["governance_revision"],
+            "authority_revision": self.provenance["authority_revision"],
             "caller": caller.name if caller else None,
             "governance_git_head": git_head.get("stdout", "").strip(),
             "governance_git_status": git_branch.get("stdout", "").strip(),
@@ -785,9 +795,9 @@ class GovernanceMcpService:
             name = params.get("name")
             if not isinstance(name, str):
                 return self._error(request_id, -32602, "tools/call requires a string name")
-            return self._result(
-                request_id, self.call_tool(name, params.get("arguments", {}), caller)
-            )
+            result = self.call_tool(name, params.get("arguments", {}), caller)
+            result["_meta"] = {PROVENANCE_KEY: self.provenance}
+            return self._result(request_id, result)
         return self._error(request_id, -32601, f"method not found: {method}")
 
     @staticmethod

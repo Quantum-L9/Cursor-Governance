@@ -147,6 +147,29 @@ def test_a_session_belongs_to_the_caller_that_opened_it(
     assert ops.post("tools/list")[0] == 404
 
 
+def test_every_result_says_what_it_was_served_from(
+    served: tuple[Any, Client, Client], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    service, _primary, ops = served
+    monkeypatch.setitem(service.provenance, "governance_revision", "d" * 40)
+    for name, arguments in (("governance_list_skills", {}), ("governance_diff", {})):
+        meta = ops.call(name, **arguments)["_meta"]["l9.governance/provenance"]
+        assert set(meta) == {"governance_version", "governance_revision", "authority_revision"}
+        assert meta["governance_revision"] == "d" * 40
+
+
+def test_the_gar_validators_run_through_the_served_tool(
+    served: tuple[Any, Client, Client],
+) -> None:
+    """Through the service's own command runner, with a report longer than the text bound."""
+    document = {"run_state": {"machine": {"state": "CONVERGED"}}, "evaluations": []}
+    result = served[2].call("governance_gar_check", check="run_state", document=document)
+    assert result.get("isError") is not True
+    seen = result["structuredContent"]
+    assert seen["passed"] is False
+    assert seen["report"]["kind"] == "gar_run_state_conformance"
+
+
 def test_an_unknown_bearer_is_refused(served: tuple[Any, Client, Client]) -> None:
     _service, primary, _ops = served
     assert Client(primary.port, "nobody").post("initialize")[0] == 401
