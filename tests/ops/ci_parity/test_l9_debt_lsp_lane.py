@@ -303,3 +303,29 @@ def test_a_slow_check_reports_its_own_budget(
     run.mode_file(replace(loaded, lanes=lanes), [str(repo / "app.py")])
     assert seen == [15]
     assert "l9-debt-lsp: timed out after 15s" in capsys.readouterr().out
+
+
+def test_the_client_is_told_which_lines_the_agent_is_shown(tmp_path: Path, monkeypatch) -> None:
+    # Only findings on changed lines are displayed, so only those may count as shown.
+    seen: dict[str, str] = {}
+
+    def client(argv, **kwargs):
+        seen.update(kwargs["env"])
+        return subprocess.CompletedProcess(argv, 0, _result([]), "")
+
+    monkeypatch.setattr(run.subprocess, "run", client)
+    monkeypatch.setattr(run.defense_pack, "stale", lambda _record: False)
+    monkeypatch.setattr(run.defense_pack, "start_delivery", lambda _loaded: None)
+    loaded = manifest.load()
+    ctx = run.Context(
+        loaded=loaded,
+        scan_dir=tmp_path,
+        slug="o/r",
+        changed=["a.py", "b.py"],
+        ranges={"a.py": [(3, 5)]},
+    )
+    run._lane_l9_debt_lsp(ctx, loaded.lanes["l9-debt-lsp"], tmp_path / "c", ["a.py", "b.py"])
+    assert json.loads(seen["L9_DEBT_LSP_VISIBLE_LINES"]) == {
+        str((tmp_path / "a.py").resolve()): [[3, 5]],
+        str((tmp_path / "b.py").resolve()): [],
+    }
