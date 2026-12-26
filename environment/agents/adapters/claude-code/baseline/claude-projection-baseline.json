@@ -150,7 +150,7 @@
     "release_publication": "sha256:34c6299ce226a28e422a276104c659f6954e0051c437a8b7e6024630f23fac30",
     "repo_birth": "sha256:0786153e2cc60cedffb32cfdf48fc5fa27f5462f1bcf90068e8d567fdb585401",
     "repo_sync_ff": "sha256:dccb88615f3bac6658078df0cc35404dfe7cc87471b6b49012ae724a3010bae1",
-    "secrets": "sha256:7aff35f09a77c8a5f4798769d279687cd9ddf365cef29c186b665e1c041fb503",
+    "secrets": "sha256:dce5b6cf5ebd736c6771fc96ef19803ea20dd1f680e84fa89bf8ddcd34fbaca7",
     "security_audit": "sha256:2a04c6fc74e81e3a09fb2bb88718795616fb1a868ad006b5550ab5d784dc6e3f",
     "skill_compiler": "sha256:02ac6c9bf2e1f941f707c94623c937077a313a5d0d8013176177597e04cc6e71",
     "structured_reasoning": "sha256:ef79e6fc7cfdc7a7be0e4be4ab647cf0829034462120be9a16430472bc9fe210",
