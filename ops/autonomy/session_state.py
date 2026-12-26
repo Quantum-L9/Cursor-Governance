@@ -103,10 +103,11 @@ _ON = frozenset({"1", "on", "true", "yes"})
 #: session: opening the port 1.8-2.5 s, each call about 0.7 s, so read plus write is about 4 s
 #: idle and more under load. Every registration in settings.template.json allows more.
 BUDGET_SECONDS = 10.0
-#: A cloud SessionStart also waits for the client a sibling hook is still installing
-#: (it landed 10 s after this hook had given up). Other SessionStart hooks run about 55 s in
-#: parallel, so this wait does not lengthen the start.
-COLD_START_BUDGET_SECONDS = 24.0
+#: A cloud SessionStart also waits for the client a sibling hook is still installing (it landed
+#: 10 s after this hook had given up on one start, 18 s in on another). Kept under the 45 s this
+#: hook is registered for. Other SessionStart hooks run about 55 s in parallel, so this wait does
+#: not lengthen the start.
+COLD_START_BUDGET_SECONDS = 40.0
 #: A SessionStart or prompt that also hydrates a campaign reads three more records and writes
 #: one (measured 2026-12-26: 7.8 s in all). Still inside the 15 s those registrations allow.
 HYDRATION_BUDGET_SECONDS = 13.0

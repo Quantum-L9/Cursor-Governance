@@ -1,0 +1,10 @@
+{
+  "schema": "l9.uv-pin/v1",
+  "purpose": "uv installed on hosted containers by ops/scripts/install_pinned_uv.py. Equal to the setup-uv pin in .github/workflows. Core publishes no uv lock (l9-ci-core install-consumer-ci/locks), so the PyPI wheel digests are recorded here.",
+  "version": "0.13.8",
+  "wheel_sha256": {
+    "manylinux_2_17_x86_64": "e18a57b8b352eb7c8feb317b9f6f533c8f0ad9673fd6cf34bbe3cf1a9f6a8984",
+    "manylinux_2_17_aarch64": "0b3e8b1a4f5e405e31e2ff33de8af4744831e9f7338539671efbd8c3c94e791d",
+    "manylinux_2_28_aarch64": "5337c30bb893b4f9ce0ceb921ba2da0d13f649da644f40ad3bef84083bef0203"
+  }
+}

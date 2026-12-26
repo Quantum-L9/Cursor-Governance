@@ -146,6 +146,18 @@ fi
 # it those imports fall back to whatever system python3 exists, memory gates
 # cannot load, and governed writes are denied. Never install a pin by name here.
 log "Locked governance toolchain (uv.lock)"
+# Before the first sync: the hosted image's uv is older than some repositories require
+# (l9-state needs ==0.13.8). Hosted containers only; it no-ops everywhere else, and a failure
+# keeps the uv that is there.
+UV_PIN_INSTALLER="$GOV_DIR/ops/scripts/install_pinned_uv.py"
+if [ -f "$UV_PIN_INSTALLER" ] && [ "${CLAUDE_CODE_REMOTE:-}" = "true" ]; then
+  uv_pin_args=()
+  [ "$CHECK" = "1" ] && uv_pin_args=(--check)
+  python3 "$UV_PIN_INSTALLER" "${uv_pin_args[@]}" >&2 || {
+    warn "pinned uv not in place — repositories requiring it stay unprovisioned"
+    DEGRADED=$((DEGRADED + 1))
+  }
+fi
 if ! command -v uv >/dev/null 2>&1 && [ "$CHECK" != "1" ]; then
   say "uv not present — installing from PyPI (no new network host required)"
   python3 -m pip install --quiet uv 2>/dev/null || pip install --quiet uv 2>/dev/null \

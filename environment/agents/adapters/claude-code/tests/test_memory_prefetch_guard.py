@@ -525,6 +525,32 @@ class HealthOnlySessionStartTests(unittest.TestCase):
         self.assertNotIn("[partial:", context)
         self.assertNotIn("[coverage unknown:", context)
 
+    def test_boilerplate_session_closes_are_counted_not_injected(self) -> None:
+        generic = (
+            "session s{n} session_end:other: Continue work in .github | next: Resume from the "
+            "canonical continuation and the user request | continuation=relayed | "
+            "transcript=none | project=project"
+        )
+        real = (
+            "session s9 session_end:other: Repair the Gate pin | next: Resume from the canonical "
+            "continuation and the user request | continuation=relayed | transcript=none | "
+            "project=Gate"
+        )
+        extra = generic.format(n=8) + " | head=abc1234"
+        meta = "\n\n".join([generic.format(n=1), real, generic.format(n=2), extra])
+        _calls, payload, _receipt = self._run_main(
+            healthy=True,
+            namespaces=["repo-ns"],
+            sections=[("decision", "One served decision."), ("meta", meta)],
+            dropped=(),
+        )
+        context = payload["hookSpecificOutput"]["additionalContext"]
+        self.assertIn("One served decision.", context)
+        self.assertIn(real, context)
+        self.assertIn(extra, context, "a record that carries anything more is kept")
+        self.assertNotIn("session s1 ", context)
+        self.assertIn("[2 session-close record(s) left out", context)
+
     # -- State–Memory Integration M4 (CC-22 Q5a): legacy continuation is history --
 
     _SECTIONS = [

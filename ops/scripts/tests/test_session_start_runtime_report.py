@@ -773,7 +773,7 @@ class ReceiptSurfaceIsolationTests(unittest.TestCase):
     def test_receipt_without_workspace_is_not_invented_stale(self) -> None:
         lines = report.classify_claude_adapter(
             surface="claude-code",
-            receipt={"state": "ready", "reason": "all components READY (10s ago)"},
+            receipt={"state": "ready", "reason": "all installer components READY (10s ago)"},
             repair_log="",
             repair_text="",
             workspace="/tmp/this-clone",
