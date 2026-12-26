@@ -5,6 +5,24 @@ All notable changes to this repo are documented here. Format loosely follows
 file existed (2026-07-19) are not reconstructed — see `git log` for that
 history instead of trusting a backfilled entry here.
 
+## [5.1.0] - 2026-12-26
+
+The hosted governance server can serve ChatGPT through L9-Ops-MCP, and run GAR there.
+
+### Added
+- **ChatGPT is a governance host of its own** (`governance/host-bindings/chatgpt.yaml`), with its
+  own actor, surface and session receipt. A receipt issued for another host is refused.
+- **Named callers for the governance MCP** (`environment/agents/adapters/manus/callers.py`,
+  `contracts/callers.v1.yaml`). The caller `l9-ops-mcp` has its own credential
+  (`L9_GOVERNANCE_OPS_TOKEN`), one fixed host and 14 tools. It cannot refresh the authority
+  checkout or name a workspace. The main credential is unchanged.
+- **GAR over MCP**: `governance_gar_runtime` serves the pack in its own load order,
+  `governance_gar_view` releases a bound view only when every projection GAR binds is current,
+  and `governance_gar_check` runs the pack's own validators.
+- `skills/l9-global-architect/scripts/validate_run_state.py`: evaluates the predicates GAR already
+  declares for a terminal state. It adds no rule, and what it cannot read blocks.
+- Every governance MCP result names the source commit and the authority revision.
+
 ## [5.0.0] - 2026-12-24
 
 A major version because a skill was removed. It is also the first version that can
