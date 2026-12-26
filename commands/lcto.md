@@ -394,6 +394,11 @@ root session. It is not implemented and grants no authority.
   inline, or as `path@sha` once committed and pushed; never a container-local path. A
   session with no cross-session messaging sends `CTO-CHUNK <id> <i>/<n> sha256=<hex>`
   blocks, reassembled with `cto_campaign.py digest --chunks`.
+- **Runtime evidence.** Once per sweep, before realigning, read Command Center `actions`
+  (MCP `command_center_read`, or `make cc-read VIEW=actions`). A `service_down`,
+  `alert_firing`, `deployment_failed` or `release_worse` row about a repository in scope is
+  a lane candidate: record it, with the row's link, before assigning it. It authorizes
+  nothing. Unavailable is UNKNOWN and does not hold the sweep up.
 - **Tick.** `tick --children … --events …` also prints POOL needs_action and
   status_category per pool session and every UNANSWERED CTO-QUESTION with its age.
 

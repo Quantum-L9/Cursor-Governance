@@ -313,6 +313,13 @@ If `docker_sandbox.py ensure` fails, or Docker is unavailable on the surface, re
      product counts too, and so does a later rollback unless its title names another
      deploy: the host may no longer run this release. Go to Repeating safely.
    - This skill runs no host command and sends no deploy request of its own.
+   - **How it behaves is a second question.** From one hour after the deploy, for 24
+     hours, Command Center compares the release's first hour with the hour before it:
+     `make -C "$GOV" cc-read VIEW=health METRIC=infra.observability REPOSITORY=<owner/name>`,
+     field `since_deploy`. `worse`: read `METRIC=infra.traces` for the failed requests of
+     that version, report both, and repair the cause in a pull request; a rollback is the
+     operator's decision. `not measured`, or no answer: say so. It is never "no worse".
+     Neither answer changes `DEPLOY_VERIFIED`, and nothing waits for it.
 9. **Close out.** Report the trial output, the run URL, the tag, the Release URL and the
    commit, and for a deploy its host, version, image and run. If there is a release
    issue, close it with the same facts.

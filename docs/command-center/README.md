@@ -20,8 +20,8 @@ Command Center is its own service. Cursor-Governance only reads it.
 
   | Command | Returns |
   |---|---|
-  | `make cc-status [WINDOW=1h]` | identity, digest, freshness and coverage of the current snapshot |
-  | `make cc-read VIEW=ci [WINDOW=1h] [METRIC=…] [REPOSITORY=o/r]` | one view, optionally narrowed |
+  | `make cc-status [WINDOW=now]` | identity, digest, freshness and coverage of the current snapshot |
+  | `make cc-read VIEW=health [WINDOW=now] [METRIC=…] [REPOSITORY=o/r]` | one view, optionally narrowed |
   | `make cc-export [WINDOW=today] [FORMAT=md\|json]` | the brief hand-off, with the snapshot's digest |
 
 The access token `L9_COMMAND_CENTER_TOKEN` is bound in-process from Infisical and never
