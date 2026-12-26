@@ -1,13 +1,14 @@
 adr:
   id: ADR-L9-GAR-008
   title: GAR is the single architectural runtime and proves that its decisions used admitted semantics
-  status: proposed
+  status: accepted
   date: 2026-12-26
   decision_scope: l9-global-architect v0.8.4 runtime contracts and the /architect entry point
   normative: false
 authorization: >-
   The repository owner decided in L9-GAR-SUCCESSOR-CONVERGENCE-01 that l9-global-architect is the
-  single architectural successor. The design below awaits the owner's review and merge.
+  single architectural successor. The design below merged as Quantum-L9/Cursor-Governance#2385
+  (2dd2b8135), and the owner accepted this record on 2026-12-26, in the campaign session.
 context:
   - Two architectural paths existed. GAR had the reasoning runtime but bound only the predecessor architecture-intelligence projection. Architect mode bound the canonical domains, a pattern-first procedure and an alternative-evaluation order, but had no run state, foursome, integrity law or convergence, and told users to use it instead of GAR.
   - Nothing checked that a decision used the semantics it had loaded. The bound catalog's own rules on preconditions, conflicts, guarantees and provenance (ARCH-PATTERN-008..012) had no executor.

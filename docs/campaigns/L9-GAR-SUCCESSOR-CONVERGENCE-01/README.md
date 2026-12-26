@@ -1,6 +1,6 @@
 # L9-GAR-SUCCESSOR-CONVERGENCE-01
 
-GAR (`l9-global-architect`) is the single architectural reasoning runtime. `/architect` is an entry point into it. A selected L9 architecture must now show, in its own artifact, that it used the admitted semantics. The installed commands change only when this record's pull request merges.
+GAR (`l9-global-architect`) is the single architectural reasoning runtime. `/architect` is an entry point into it. A selected L9 architecture must now show, in its own artifact, that it used the admitted semantics. It merged as #2385 (`2dd2b8135`) on 2026-12-26, and the owner accepted ADR-L9-GAR-008 the same day.
 
 Baselines: Cursor-Governance `205a232a3`, `.github` `1a98aa83` (v3.63.0), compiler `5226b027` (0.20.0). Date: 2026-12-26.
 
@@ -88,8 +88,6 @@ GAR implements none of these providers. An answer from CEG or EIE is evidence fo
 | Obligation | Owner |
 |---|---|
 | Dispose of the 34 unresolved selections ([matrix and proposal](DISPOSITION-MATRIX.md)) | Foundation owner |
-| Accept ADR-L9-GAR-008, now `proposed` | Repository owner |
-| Merge the pull request. The installed `/architect` and `/l9-global-architect` do not change until then | Repository owner |
 | Run the behaviour evals in a fresh session that has not seen the recorded answers | An agent the owner starts |
 | Register `l9.capability/state`, or rule that the precondition does not apply | Foundation owner |
 | Retire `architecture-intelligence@1` from GAR, after the first row | Foundation owner, then this repository |
