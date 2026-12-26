@@ -1,10 +1,10 @@
 {
   "components": [
     {
-      "projection_digest": "sha256:cc43dfae68a6edf98a550f78cb81f92baee3e690652fbc325370749d333866c3",
+      "projection_digest": "sha256:a77aa00a4d55c0afaf1e431b4a71c119e93cb7d23ac6588a8321f8de501d0197",
       "projection_ref": "l9.projection/capabilities-dependencies@1#l9.source/capabilities@1",
       "source_class": "capabilities",
-      "source_digest": "sha256:9c790f706c79ede4d525806f68ff971ad3df20a988740f0c147ce95cdd381bf1",
+      "source_digest": "sha256:cec5a58f73ed07c26fe94367f37d7f7289e078b6bc4337742091c929b9d80588",
       "source_ref": "l9.source/capabilities@1"
     },
     {
@@ -15,10 +15,10 @@
       "source_ref": "l9.source/capability-resolution@1"
     },
     {
-      "projection_digest": "sha256:38bbc5c23ad6f75a9475894571ae1b1fc4e45f8170a8bb6ac3cb9fba21501d93",
+      "projection_digest": "sha256:94f9bd2b110c7d4988cb3a782dfb3c84dc6291404d82a41caae38e0301044051",
       "projection_ref": "l9.projection/capabilities-dependencies@1#l9.source/semantic-dependency-model@1",
       "source_class": "semantic_dependency_model",
-      "source_digest": "sha256:475837f21267a6bb2aaa25a5668480e7f86da8375593e808fb654fbb4fa1cace",
+      "source_digest": "sha256:22f2d414542088cd2f8f012ad7bc19c928a6af5ac87431159bb3c62d4c0f34bc",
       "source_ref": "l9.source/semantic-dependency-model@1"
     },
     {
@@ -36,14 +36,14 @@
       "source_ref": "l9.source/invariants@1"
     },
     {
-      "projection_digest": "sha256:b2e985eb522c9141d22baccb06fae5d7535288e39e822bd5f4fd019f6f51cc16",
+      "projection_digest": "sha256:ae084d9a11db09049b4ba10041f8f9a4f9eb001331b11e5025b47ec9a6dd2fdc",
       "projection_ref": "l9.projection/capabilities-dependencies@1#l9.source/contracts@1",
       "source_class": "contracts",
-      "source_digest": "sha256:6c3b72233ff41e9919bb186d2f1bd3efdabdb81cabd638956452b623bec8c700",
+      "source_digest": "sha256:a5d28e962a4e9b931bda0c77cd78cebffed37b4591847aa58445bd0a6646c37f",
       "source_ref": "l9.source/contracts@1"
     }
   ],
-  "composition_digest": "sha256:25e7e5c86e848986376834d3a097785364508b9ff821386810cf0246b8239378",
+  "composition_digest": "sha256:361e3bb70041742a107084d4925f9f6dd74af77c4c46a20d736b1a170c3a5d4d",
   "composition_profile": {
     "digest": "sha256:9a7a9d953896b69a0d670b5cd9dcf22190a5d602af330f110c15011efab6b0e3",
     "ref": "l9.compose/capabilities-dependencies@1"
@@ -468,6 +468,8 @@
             "product_archetype_resolution",
             "architecture_rules",
             "architecture_patterns",
+            "website_archetypes",
+            "service_archetypes",
             "node_archetypes",
             "dependency_archetypes"
           ]
@@ -568,6 +570,8 @@
           "depends_on": [
             "product_topology",
             "product_kind_resolution",
+            "website_archetypes",
+            "service_archetypes",
             "node_archetypes",
             "dependency_archetypes"
           ]
@@ -606,6 +610,8 @@
             "authority_model",
             "capability_semantics",
             "product_kinds",
+            "website_archetypes",
+            "service_archetypes",
             "node_archetypes",
             "dependency_archetypes",
             "technology_profile_semantics",

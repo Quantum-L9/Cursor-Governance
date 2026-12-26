@@ -83,10 +83,10 @@
       ]
     }
   },
-  "projection_digest": "sha256:be699836eb69bb4cbf7fe7933feb1bf0577d539ef61535baa992b05e49a5f05d",
+  "projection_digest": "sha256:2a6a30ff51afc19c01fa06bda3442b0828aff562f8b6ec036a16e08c9cd9ea68",
   "projection_profile_digest": "sha256:e3867848e5846d41c332fc6bcc8b404cba53c73167615d9df057b0f97d87dc2d",
   "projection_profile_ref": "l9.projection/governance@1",
   "schema": "l9.projection-artifact/v1",
-  "source_digest": "sha256:9303ee5910f3db2b10abe71bdcb5e360128ee77e7e4bd3ebe9e05dba77018620",
+  "source_digest": "sha256:d57a8de84700e7b318a0090157efc07bb6523ca92f86db12c2713230845eb70b",
   "source_ref": "l9.source/authority-model@1"
 }

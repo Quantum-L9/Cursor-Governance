@@ -140,7 +140,7 @@
           "artifact": "contracts.yaml",
           "artifact_id": "l9.contracts/global@1",
           "item_count": 32,
-          "sha256": "6c3b72233ff41e9919bb186d2f1bd3efdabdb81cabd638956452b623bec8c700"
+          "sha256": "a5d28e962a4e9b931bda0c77cd78cebffed37b4591847aa58445bd0a6646c37f"
         }
       ]
     },
@@ -231,10 +231,10 @@
       "no_transition_order_is_defined_here"
     ]
   },
-  "projection_digest": "sha256:406dd8493c784760de8010411f78455ece778e8e75febb3f3d3fc3f6c296f09b",
+  "projection_digest": "sha256:09bcd5ed650b397f25ebbce94fdbf58c8cbf498c3efa01fb04917fb5117606fb",
   "projection_profile_digest": "sha256:f4dfd0599742efb66de16d545a2c903a32fd3318d307c419ef51e89933fafec4",
   "projection_profile_ref": "l9.projection/architecture-intelligence@1",
   "schema": "l9.projection-artifact/v1",
-  "source_digest": "sha256:9c790f706c79ede4d525806f68ff971ad3df20a988740f0c147ce95cdd381bf1",
+  "source_digest": "sha256:cec5a58f73ed07c26fe94367f37d7f7289e078b6bc4337742091c929b9d80588",
   "source_ref": "l9.source/capabilities@1"
 }

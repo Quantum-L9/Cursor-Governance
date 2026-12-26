@@ -1,16 +1,16 @@
 {
   "authority": {
     "repository": "Quantum-L9/.github",
-    "revision": "1a98aa83a5c71492ea8a5746ebea63de0495783b"
+    "revision": "bd9cf6641f8cd11837c5abce220381539e862227"
   },
   "components": [
     {
       "path": "projections/vocabulary.projection.json",
-      "projection_digest": "sha256:bd9937e185dcc386b02ac148e579388223434a4088a58f4ae63fe0e2e043ad28",
+      "projection_digest": "sha256:489b673a46ea74dc9fe668006c4db738fdb3d12ef32d35e97c9ea2430d672c32",
       "receipt": "receipts/vocabulary.receipt.json",
-      "sha256": "sha256:6e0486643d8f37ec3b09dc1bcdbab6bb2e5f0a412e11b21cdeaf7f2061876c06",
+      "sha256": "sha256:b69e16da8ca4a7772e3d4ceada2dc08e809d0bd190a79e9233eda03ae67ec814",
       "source_class": "vocabulary",
-      "source_digest": "sha256:5329af281c6c718b18e5dc07d3196be4d86e141023e065131805ec2f027b0a2c",
+      "source_digest": "sha256:4df9e5aac2fc9d2119e6d3f0a73730eb63461fbddf984224233fa1c3d1a34f1c",
       "source_ref": "l9.source/vocabulary@1"
     },
     {
@@ -24,11 +24,11 @@
     },
     {
       "path": "projections/contracts.projection.json",
-      "projection_digest": "sha256:f586a859a2c60b7f8dda6c802557ca35cb7dd405d5c66b7d04259f045145dcd8",
+      "projection_digest": "sha256:f378db653adf5c0cbbc521d1c1ad826ef7677ac0602cc07ed5dcdd7e557fdf0b",
       "receipt": "receipts/contracts.receipt.json",
-      "sha256": "sha256:f47235a12db92cc276d3cda72ca251043ab9680bacbc705cfe1193cdb5bfd5fd",
+      "sha256": "sha256:c2af15dbf55fc09810d7ef90e91d245649b8ec46011fc388889114edda9423aa",
       "source_class": "contracts",
-      "source_digest": "sha256:6c3b72233ff41e9919bb186d2f1bd3efdabdb81cabd638956452b623bec8c700",
+      "source_digest": "sha256:a5d28e962a4e9b931bda0c77cd78cebffed37b4591847aa58445bd0a6646c37f",
       "source_ref": "l9.source/contracts@1"
     },
     {
@@ -51,29 +51,29 @@
     },
     {
       "path": "projections/architecture_rules.projection.json",
-      "projection_digest": "sha256:ff3768d709bedeee709335ab5c20466cdcd2220598bb47ccd12611e7f51acce5",
+      "projection_digest": "sha256:37189e26adb2a7c3051c1fe40e625184b3f67144c6b0b097b9eee4a1c5276b30",
       "receipt": "receipts/architecture_rules.receipt.json",
-      "sha256": "sha256:7c70ee1edd0de2a08c85a0964a97a3d4706b7a4b1d17298501d42c6b76b1b741",
+      "sha256": "sha256:46183633c81b2acd3d41b61b26c7d1113e7bf05703c4619489cc0155a586ba83",
       "source_class": "architecture_rules",
-      "source_digest": "sha256:7026597235f9a5ba168f325f92fcdb7f00c495cd04ce364ca4d70f4c51ccacbe",
+      "source_digest": "sha256:a3304c7bedcab6ffe49230ef72cf2213a49ff2a46c34e8a7ca93ca8d09fa1cd0",
       "source_ref": "l9.source/architecture-rules@1"
     },
     {
       "path": "projections/product_topology.projection.json",
-      "projection_digest": "sha256:85a75124cc7a486fe7cc3daaf51a6b75e165f2d05c18e934cf9a51c33bbb7347",
+      "projection_digest": "sha256:b985ebf910a6c1b091275d7e57fa6f7a6314c9c190de70e9e893c42db54b3784",
       "receipt": "receipts/product_topology.receipt.json",
-      "sha256": "sha256:a99653b1a54c3c08791346d83073798db90a2430e465f8ce091673ace34a5310",
+      "sha256": "sha256:64fdbe8845d65e8529a88a44f64472bd66455156e7a6bd001bb7a448dd25ef26",
       "source_class": "product_topology",
-      "source_digest": "sha256:4da86737a2a1f106a84b4a96550db267dc354d59b95fbdc9e6c0461f0bc3c8ec",
+      "source_digest": "sha256:06c0ab2457034e74d43d24b737207b734fe160d81062512b8972ec727b43a5c9",
       "source_ref": "l9.source/product-topology-schema@1"
     },
     {
       "path": "projections/product_kinds.projection.json",
-      "projection_digest": "sha256:670d20cf74880938b636a6a5ba44a0659024b7053ad66b1bd4ebb468f88e2308",
+      "projection_digest": "sha256:b2734e36a60bfd963225801e3f2abc93c1d24f6d7081bad5c8a81408c8b22f5d",
       "receipt": "receipts/product_kinds.receipt.json",
-      "sha256": "sha256:a68f0edbe3cf7e0fc6fe8cc9befc0989525a71eab4f757b6cfa60c700727f731",
+      "sha256": "sha256:e80b41a0c9784cdc1095650b78457dbda388fb19282fb6b4fc0d23bfa47b461b",
       "source_class": "product_kinds",
-      "source_digest": "sha256:294ae7a47b93619bd655619874d962b244e5c027eb6dd31ea508c53d129ace13",
+      "source_digest": "sha256:d4ff8bd06935210519a0e5bc1afd451f801efc3f92a30a952b20b94b6c87510a",
       "source_ref": "l9.source/product-kinds@1"
     },
     {
@@ -123,11 +123,11 @@
     },
     {
       "path": "projections/capabilities.projection.json",
-      "projection_digest": "sha256:406dd8493c784760de8010411f78455ece778e8e75febb3f3d3fc3f6c296f09b",
+      "projection_digest": "sha256:09bcd5ed650b397f25ebbce94fdbf58c8cbf498c3efa01fb04917fb5117606fb",
       "receipt": "receipts/capabilities.receipt.json",
-      "sha256": "sha256:c546063e6d3b5cf1dd2fa77c14543a92a91a023770ed8633efccdedbfe70c7e3",
+      "sha256": "sha256:ed694aff69521febccbc95ee5a93f5ee6d6aa83d71fd7f2906b9fc32e2fe30de",
       "source_class": "capabilities",
-      "source_digest": "sha256:9c790f706c79ede4d525806f68ff971ad3df20a988740f0c147ce95cdd381bf1",
+      "source_digest": "sha256:cec5a58f73ed07c26fe94367f37d7f7289e078b6bc4337742091c929b9d80588",
       "source_ref": "l9.source/capabilities@1"
     },
     {
@@ -150,20 +150,20 @@
     },
     {
       "path": "projections/technology_capabilities.projection.json",
-      "projection_digest": "sha256:138507dc493bb22ac196e437aa6649175278066520849f08c92d1afbb745f297",
+      "projection_digest": "sha256:490e1ced71e6bc9639b80f4142221aacda49dc404acf8e25134433f3b5d68fdb",
       "receipt": "receipts/technology_capabilities.receipt.json",
-      "sha256": "sha256:87539a9aa4823e73187688e22383b53b36406b43b13c8df83ce49951d9e5d8fa",
+      "sha256": "sha256:840d45d762b14719f585584fcd15928b20ebfce19e6630771dc447d73fc8bad3",
       "source_class": "technology_capabilities",
-      "source_digest": "sha256:7d45c29ac8d4812fc6afae8751d275d85852e5975f7238a0cecfa8077e7cc61c",
+      "source_digest": "sha256:0465c9cb2a1c3d2541ddc881bfbb2df3510be9f21ce2e32748792a6173f2338a",
       "source_ref": "l9.source/technology-capabilities@1"
     },
     {
       "path": "projections/binding_catalog.projection.json",
-      "projection_digest": "sha256:9179e210684dba22b85fdb97bce595a5c8dbbebec759484742c20d9e7578ba3d",
+      "projection_digest": "sha256:9f1d9e101874f9a3ba378d8f40bce15b708c1e88d44f1709703e5666b4579aac",
       "receipt": "receipts/binding_catalog.receipt.json",
-      "sha256": "sha256:3b2570234a8eefbade7ef4363246c5fe44589e845e4e9728995fb818417f94f4",
+      "sha256": "sha256:c9267d57f828888a9f4ebb2a484d6570faa0f76778bf8f18c11366073d2d86b9",
       "source_class": "binding_catalog",
-      "source_digest": "sha256:332ae799e95baf5df702f08816526d9333921a788efcc56b0a2e72e0f0fd33c5",
+      "source_digest": "sha256:39c4219d47ecac9ca48cb3923738af1bcc2e300044e4573bb4c169795060f66c",
       "source_ref": "l9.source/binding-catalog@1"
     },
     {
@@ -195,37 +195,37 @@
     },
     {
       "path": "projections/authority_model.projection.json",
-      "projection_digest": "sha256:7bb517d21eeb296290a678d79a1d691485a9e6801af7e75f6e9885c83632bb67",
+      "projection_digest": "sha256:7a4844142345e4f94fed2e19c97230371f3e3cd0b64b06469f1d5fc6d897df50",
       "receipt": "receipts/authority_model.receipt.json",
-      "sha256": "sha256:d236d4dacd1ebef9bc0f1ce1ea19b3cd9f8f107539c38491785c2be3effa2df5",
+      "sha256": "sha256:e3ccd5d28be3af89972a118b1d4bccf17fa94b85f02e366f061b009fe9cc1817",
       "source_class": "authority_model",
-      "source_digest": "sha256:9303ee5910f3db2b10abe71bdcb5e360128ee77e7e4bd3ebe9e05dba77018620",
+      "source_digest": "sha256:d57a8de84700e7b318a0090157efc07bb6523ca92f86db12c2713230845eb70b",
       "source_ref": "l9.source/authority-model@1"
     },
     {
       "path": "projections/lifecycle.projection.json",
-      "projection_digest": "sha256:3030efac98762cf0b799b4134ffe2842c837ee482468b5bb8bb8f8f09d2ca803",
+      "projection_digest": "sha256:9dba0682788b7004d7ca493cc1a04ab44f4864dd59648a0e8fd2d33358b2dbb2",
       "receipt": "receipts/lifecycle.receipt.json",
-      "sha256": "sha256:aca019b8eb01e3869391b8d8359cee2478d641316bad6ab6c54500d1c1d43d22",
+      "sha256": "sha256:3f43d26044d2d1184c35ff0071d3982b3986a2d0f43e2575510951ff44cff28b",
       "source_class": "lifecycle",
-      "source_digest": "sha256:5693c6c87d1d7530ace6d1e628a31920d7b2cc93937a5093312b3d1eb75190d2",
+      "source_digest": "sha256:15fd37658973e4f074a5824e761a906b862b12fabe5c76309941e39ebecd4952",
       "source_ref": "l9.source/lifecycle@1"
     },
     {
       "path": "projections/semantic_dependency_model.projection.json",
-      "projection_digest": "sha256:b132035b2d089bf3379bf01f7e9d169c33814a2e753768ddc12e00214b4aa658",
+      "projection_digest": "sha256:161694f83a9be40c563472bc5a4d13258967797e32aaf1175b6db1a466908bcc",
       "receipt": "receipts/semantic_dependency_model.receipt.json",
-      "sha256": "sha256:deb9bd8a112d6dbe61ee66fba1752936258d2da5d99a6a08515fa58073b44bb6",
+      "sha256": "sha256:fe20141f566d53efde0ba5d5148b9af84f6ea3e708bde01c0fbde103bfb249cd",
       "source_class": "semantic_dependency_model",
-      "source_digest": "sha256:475837f21267a6bb2aaa25a5668480e7f86da8375593e808fb654fbb4fa1cace",
+      "source_digest": "sha256:22f2d414542088cd2f8f012ad7bc19c928a6af5ac87431159bb3c62d4c0f34bc",
       "source_ref": "l9.source/semantic-dependency-model@1"
     }
   ],
   "composed": {
-    "composition_digest": "sha256:5a4e95d1112529abc82520812980cd9e5e869f01c54cafdf3c226c19c3245e79",
+    "composition_digest": "sha256:9d4c71e1eb67cffce341e489cfed75eea47828de4ab56e80ccc4543dea6e32db",
     "path": "composed.json",
     "receipt": "receipts/composed.receipt.json",
-    "sha256": "sha256:e921a79d70461cf33547449c86bd44d7e1082894a85fd66ba796a5e8f89c033d"
+    "sha256": "sha256:8ea40803b9f2d919e812742accb3b5bde3b1721783bd9d329a42a82f31176dbc"
   },
   "composition_profile": {
     "digest": "sha256:7b40fe358e3f1496a19389742874de622040fe124cb5139b8343680108df09c1",

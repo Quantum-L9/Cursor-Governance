@@ -144,10 +144,10 @@
       }
     }
   },
-  "projection_digest": "sha256:06f8e18f48a4704773bf1e6b0a2f7c137bb66acdad4e2f3d753d54e4e3846296",
+  "projection_digest": "sha256:9fb6bf3302dd1d3a68177b52b62e4e6f5a042def2c91d0914486b449ec934aff",
   "projection_profile_digest": "sha256:358c34a9c2adaa3faa9de6a3072ad44282f00047dfcbe0ce00e03148eeddc026",
   "projection_profile_ref": "l9.projection/cursor-governance-operating-plane@3",
   "schema": "l9.projection-artifact/v1",
-  "source_digest": "sha256:5329af281c6c718b18e5dc07d3196be4d86e141023e065131805ec2f027b0a2c",
+  "source_digest": "sha256:4df9e5aac2fc9d2119e6d3f0a73730eb63461fbddf984224233fa1c3d1a34f1c",
   "source_ref": "l9.source/vocabulary@1"
 }
