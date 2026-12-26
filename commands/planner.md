@@ -113,7 +113,8 @@ print JSON, and change nothing unless stated.
 | `planner_state.py snapshot [--campaign REF] [--session ID] [--repo OWNER/NAME] [--since FILE]` | what execution state records, read-only from State. `plan_refs` on a session or work record names the Plan node that work serves, as its session recorded it. `STATE_UNAVAILABLE` is not an empty answer. Needs the State switch `L9_CTO_STATE_BACKEND` on, as CTO mode does |
 
 Every command that takes `--bundle` refuses until an admitted Plan revision reads `VERIFIED`; with
-no Plan it answers `PROVEN_ABSENT`. A refusal is the answer. Report it with its reason; do not
+no Plan it answers `PROVEN_ABSENT`. `admit` refuses every input until Foundation v3.64.0
+(`Quantum-L9/.github#469`) is admitted and bound here. A refusal is the answer. Report it with its reason; do not
 work around it.
 
 ## One planning pass

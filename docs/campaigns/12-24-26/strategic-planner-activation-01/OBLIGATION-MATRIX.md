@@ -309,7 +309,7 @@ a live qualification.
 
 | # | Now |
 |---|---|
-| F-1, F-2, F-3, F-6 | Foundation candidate v3.64.0, `Quantum-L9/.github#469`, which contains #457. It resolves `strategic_authority_ref` to `l9.authority/strategic`. The bindings in this repository are regenerated from its admitted merge commit. |
+| F-1, F-2, F-3, F-6 | Foundation candidate v3.64.0, `Quantum-L9/.github#469`, which contains #457. It resolves `strategic_authority_ref` to `l9.authority/strategic`. Not admitted yet. The bundles here are regenerated, and F-6 is closed in code, from its merge commit. |
 | O-79 | Kept: no witness of the first Plan waits on CEG. The projection below is a separate obligation of the operational closure brief. |
 | P-1 (new) Planner to CEG | implemented: `ops/autonomy/planner_ceg.py project`, over the `l9-ops` pack in `Quantum-L9/Cognitive.Engine.Graphs#888`. Only the head verified in-process is sent. Live: `NOT_RUN`; `l9-ops` is served by no deployed CEG and the Gate key holds no CEG action. |
 | P-2 (new) CEG to Planner | implemented: `planner_ceg.py frontier` checks what CEG returned against the verified Plan; `strategic_reconcile.py evidence --ceg` admits only a `CURRENT` reading, as claims with no readiness rung. Live: `NOT_RUN`. |

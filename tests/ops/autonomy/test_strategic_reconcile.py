@@ -1619,7 +1619,10 @@ def test_a_ceg_reading_that_is_not_current_is_named_and_gives_nothing(
     assert row["kind"] == "ceg_strategic_frontier" and row["reason"].startswith(reason)
 
 
-def test_an_episode_may_cite_ceg_and_state_together(ws: Path, ruled: Any) -> None:
+def test_an_episode_may_cite_ceg_and_state_together(
+    ws: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    declare_all(monkeypatch)
     evidence = bundle(state=state_snapshot(), ceg=ceg_reading())
     cited = next(item["ref"] for item in evidence["items"] if item["ref"].startswith("ceg:"))
     observed = [
@@ -1632,7 +1635,10 @@ def test_an_episode_may_cite_ceg_and_state_together(ws: Path, ruled: Any) -> Non
     assert result["reasons"] == [f"OBSERVATION_SOURCE_UNKNOWN: o1 cites {cited}"]
 
 
-def test_an_episode_refuses_what_ceg_computed_over_another_revision(ws: Path, ruled: Any) -> None:
+def test_an_episode_refuses_what_ceg_computed_over_another_revision(
+    ws: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    declare_all(monkeypatch)
     evidence = bundle(ceg=ceg_reading("plan:l9@another"))
     result = assemble(ws, evidence=evidence)
     assert result["status"] == "REFUSED"
