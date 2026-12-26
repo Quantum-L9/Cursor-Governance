@@ -67,7 +67,7 @@ Detect via `pyproject.toml`, Python source, packaging or test configuration. Ver
 
 Detect via a parsed `package.json`, JS/TS source, lockfile, CI and actual tests. Confirm whether the project uses Node built-in tests, Jest, Vitest or another framework and resolve the verified command. Do not run `npm install` from unpinned live dependencies by default. `node --test` and an actual `node:test` fixture have been executed locally. `failure_parser=node-test` is applicable to compatible TAP-style output, not arbitrary JS test runners. Static TypeScript compilation is a separate verified check if required.
 
-**Fixture witness:** a committed Node repository passes `node --test` in a disposable local fixture checkout. Node inside the Docker profile remains unproven: the toolchain image carries no Node runtime.
+**Fixture witness:** a committed Node repository passes `node --test` in a disposable local fixture checkout. The toolchain image carries Node and npm (`NODE_VERSION` in `ops/scripts/docker_sandbox.py`), but no Node fixture has been run inside the Docker profile yet.
 
 ## Containerized and multi-service systems
 
