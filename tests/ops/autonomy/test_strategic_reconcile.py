@@ -20,6 +20,7 @@ import strategic_reconcile  # noqa: E402
 
 from ops.memory import plan_write as pw  # noqa: E402
 
+pytestmark = pytest.mark.usefixtures("undeclared_plan_projection")
 PROJECTION = (
     REPO
     / "generated/governance/strategic_planning_context/projections"
@@ -236,7 +237,7 @@ def graph(**evidence_refs: list[str]) -> dict[str, Any]:
         "schema": "l9.strategic-plan-graph/v1",
         "plan_ref": PLAN,
         "revision_ref": REVISION,
-        "strategic_authority_ref": "authority:founder-grant",
+        "strategic_authority_ref": "l9.authority/strategic",
         "scope": "quantum-l9",
         "strategic_intent_refs": ["intent:autonomous-engineering"],
         "objective_refs": ["objective:continuity"],
@@ -2378,7 +2379,7 @@ def test_with_the_rules_declared_a_schema_valid_episode_is_assembled(
     assert episode["schema"] == "l9.strategic-planning-episode/v1"
     assert (episode["plan_ref"], episode["plan_revision_ref"]) == (PLAN, REVISION)
     assert episode["plan_graph_digest"] == GRAPH_DIGEST
-    assert episode["strategic_authority_ref"] == "authority:founder-grant"
+    assert episode["strategic_authority_ref"] == "l9.authority/strategic"
     assert episode["current_meta_view"] == CONTEXT_META
     assert episode["trigger_sources"] == [trigger()["trigger_source"]]
     assert episode["recommendation"] == {
@@ -2591,7 +2592,7 @@ def test_two_of_the_three_meta_view_rules_open_nothing(
 
 HEADER = {
     "plan_ref": PLAN,
-    "strategic_authority_ref": "authority:founder-grant",
+    "strategic_authority_ref": "l9.authority/strategic",
     "strategic_intent_refs": ["intent:autonomous-engineering"],
     "objective_refs": [],
 }

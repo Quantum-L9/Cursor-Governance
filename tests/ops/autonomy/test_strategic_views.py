@@ -28,7 +28,9 @@ import strategic_views  # noqa: E402
 from strategic_views import _mint  # noqa: E402  (test-only: the verifier's private constructor)
 
 RULE = strategic_plan.GRAPH_DIGEST_RULE
-REAL = strategic_views.load_schemas()
+pytestmark = pytest.mark.usefixtures("undeclared_plan_projection")
+with fx.undeclared_projection():
+    REAL = strategic_views.load_schemas()
 
 
 @pytest.fixture(autouse=True)
@@ -95,7 +97,7 @@ def graph() -> dict[str, Any]:
             "plan_ref": "plan:l9",
             "revision_ref": "plan:l9@r2",
             "predecessor_revision_ref": "plan:l9@r1",
-            "strategic_authority_ref": "grant:founder-strategic",
+            "strategic_authority_ref": "l9.authority/strategic",
             "scope": "organization",
             "strategic_intent_refs": ["intent:continuous-organization"],
             "objective_refs": ["objective:planner-operational"],
@@ -2549,7 +2551,7 @@ def test_a_record_the_validator_cannot_judge_is_marked_unvalidatable() -> None:
 def test_a_well_formed_episode_is_never_invalid_under_the_projected_schema() -> None:
     whole = episode("episode:1")
     whole.update(
-        strategic_authority_ref="grant:founder-strategic",
+        strategic_authority_ref="l9.authority/strategic",
         strategic_intent_refs=["intent:continuous-organization"],
         objective_refs=[],
         current_meta_view={"ref": "meta:1", "digest": digest("6")},
