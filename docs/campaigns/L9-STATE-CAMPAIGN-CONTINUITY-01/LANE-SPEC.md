@@ -24,6 +24,9 @@ Operator decisions (lane brief, 2026-12-26) are binding and are not restated her
    launched. The campaign must exist in State.
 2. **Hydration.** No hook read a campaign. Now SessionStart and UserPromptSubmit, the two
    hooks whose output the host puts in the agent's context, print the bound campaign's State.
+   When State cannot be asked at the first prompt (a cold container), the campaign the prompt
+   stated is kept as stated, not as a binding, and the next Bash tool call that reaches State
+   verifies it and hands the hydration to the agent as `additionalContext`.
 3. **Progression.** A builder had no place in a campaign's State to checkpoint to. Now every
    note, push, Stop and SessionEnd of a bound session is written to the campaign's work
    record, `work.<lane>` in `l9.cto.campaign/<campaign>`, which a replacement resumes from.
@@ -59,6 +62,7 @@ These are not changed here. Each is a bounded request, not a blocker to the cons
 | S1 | `ops/autonomy/cto_mode.py` `judge_brief`, `governance/cto-mode/MODE.yaml` `child_brief_must_include` | A builder brief is accepted without a `Campaign:` line, so whether a spawned child is bound depends on the CTO writing it. `launch-spec` and `assign-spec` know the campaign and could add the line or refuse a brief without it. |
 | S2 | `governance/cto-mode/MODE.yaml` `child_system_prompt` | It tells a child to resume from Memory. It does not name the State hydration or `session_state.py note`. The hydration text carries the instruction itself, so this is wording only. |
 | S3 | the admitted session schema (l9-state catalog) | The session's own State record cannot hold its campaign, so the binding lives in the container's marker and is rebuilt from the launch prompt on a new container. A session bound by `bind` that moves to a new container must run `bind` again. A `campaign` field needs a new schema ref admitted by l9-state. |
+| S5 | `ops/autonomy/projection_mode.py` `build_launch_spec`, `ops/scripts/install_state_client.py`, the environment's repository access | **Can leave a spawned child without State.** A session launched with only Cursor-Governance as its source may be unable to read the private `Quantum-L9/l9-state` release, so SessionStart cannot install the State client (`release ... has no readable asset`) and every State call in that session fails: no session record, no hydration, no checkpoint. Observed 2026-12-26 in one of two witness children, on `main`'s hooks; it predates this lane. The other child had the client. After the failing child took read access with `add_repo` and re-ran the installer, State worked. The installer is not re-run when access arrives later, and the launch does not make l9-state readable before SessionStart. |
 | S4 | `cto_campaign.py tick` | The lane aggregate is rebuilt from the pool and has no room for a builder's checkpoint, which is why the work record is its own object. |
 
 Not duplicated: G8, G9 and G11 of L9-UNIVERSAL-AGENT-MEMORY-01 concern a session finding its

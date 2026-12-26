@@ -55,5 +55,45 @@ work record needed no admission. One bind with hydration and checkpoint took 7.8
 
 ## Live witness W2: sessions the host launches
 
-See the section added below once the lane's branch is published; a spawned session runs the
-hooks of the governance checkout it was started from, so it cannot run before then.
+2026-12-26. Two child sessions launched from this lane's session through the existing surface
+(`cto_mode.py launch-spec`, then `create_session`), each in its own cloud container, each with
+a brief whose head names lane `WITNESS-2` and `Campaign: L9-STATE-CAMPAIGN-CONTINUITY-01`.
+Hook session ids: child 1 `01eb6654-6ea4-5c88-86a8-2638f905f546`, child 2
+`cf7b181a-648d-56eb-b71f-2ea0a09b4fe7`. Child 1 was not continued after its checkpoint.
+
+What the host ran by itself, and what it did not:
+
+| Fact | Observed |
+|---|---|
+| Hooks a spawned session runs | those of `$HOME/.cursor-governance`, which was `main` `c6e46444` in both children although both were started on this lane's branch. The host cannot run this lane's hooks before merge. |
+| Child 1 SessionStart and first prompt (main's hooks) | `skipped (StateUnavailable: l9-state client not installed)`, twice. Its install log: `release Quantum-L9/l9-state@v0.1.3 has no readable asset`. `note` and `show` failed the same way. No session record existed. |
+| Child 2 SessionStart and first prompt (main's hooks) | client present; session record rev 0 created, rev 1 updated. No campaign line, as expected on `main`. |
+
+So the lane's own hook script, from each child's checkout of the lane's branch at `12bf5ba8`,
+was run in that child's container with the child's real session id and the launch prompt's
+head as the payload. Child 1 first took read access to `Quantum-L9/l9-state` (`add_repo`,
+read) and re-ran `install_state_client.py`, which then installed the client.
+
+| Step | Observed |
+|---|---|
+| Child 1 hook, launch prompt | session record rev 0 created; `HYDRATED campaign ... lane WITNESS-2`; refs `campaign rev 0`, `work.WITNESS-2 not held`; participation `work.WITNESS-2` rev 0 |
+| Child 1 `note` (one unfinished item, a next step) | session rev 1; `work.WITNESS-2` rev 1 committed |
+| Child 1 `show` | binding `campaign`, lane `WITNESS-2`, source "the launch prompt"; hydration receipt `delivered: UserPromptSubmit`, campaign rev 0, state digest `899c1023f790225f` |
+| Child 1 interrupted | no further turn; no SessionEnd checkpoint |
+| Child 2 hook, launch prompt (another container, another session) | `HYDRATED`; refs `work.WITNESS-2 rev 1`; "last written 2026-12-26T02:13:58Z by session 01eb6654-..."; child 1's unfinished item and next step; participation rev 2 |
+| Child 2, told to act on that output only | named child 1 as last writer, the unfinished item and the next step, then `note --done` that item: session rev 3, `work.WITNESS-2` rev 3 committed |
+| Child 2 `show` | hydration receipt cites `work.WITNESS-2` revision 1, state digest `302c457a57f4b351` |
+
+Neither child edited, committed or pushed a file.
+
+## What is and is not proven
+
+| Claim | Status |
+|---|---|
+| A session with no agent mode is bound, hydrated and checkpointed (parent, by `bind`) | proven live |
+| A launch prompt naming the campaign binds, and the hook's output carries the campaign's State | proven live with the real hook and real State, in this container (W1) and in two spawned containers (W2) |
+| A replacement in another container resumes from the committed checkpoint | proven live (W2: rev 1 read, rev 3 written) |
+| Concurrent campaigns stay isolated; an unregistered campaign is refused | proven live (W1) |
+| The host itself delivers the hydration at a spawned session's first prompt | **not proven**. It needs this lane's hooks on `main`, and a child whose State client installed. Repeat W2 after merge without running the hook by hand. |
+| Delivery on the next tool call after a cold start | regression test only; not yet observed in a host-run session |
+| A CTO's `launch-spec` or `assign-spec` puts the `Campaign:` line in every brief | not built (seam S1); both witness briefs carried it because their author wrote it |
