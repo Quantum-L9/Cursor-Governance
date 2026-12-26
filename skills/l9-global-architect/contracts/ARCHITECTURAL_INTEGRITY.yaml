@@ -1,6 +1,6 @@
 metadata:
   contract_id: L9.GAR.ARCHITECTURAL_INTEGRITY.001
-  version: 0.7.1
+  version: 0.8.0
   kind: invariant
   status: review
   title: GAR Architectural Integrity
@@ -80,10 +80,19 @@ normative_clauses:
     conditions:
       - profile_applicability_is_resolved_from_explicit_scope_or_current_target_evidence
       - current_role_and_capability_claims_require_current_evidence
+  - clause_id: AI-006
+    effect: require
+    subject: selected_l9_governed_architecture
+    action: be_a_checked_delta_over_current_admitted_architecture_semantics
+    object: architecture
+    conditions:
+      - obligations_are_resolved_before_patterns_are_chosen
+      - admitted_patterns_are_reused_before_new_domain_meaning_is_proposed
 dependencies:
   requires_contracts:
     - L9.GAR.EPISTEMIC_DISCIPLINE.001
     - L9.GAR.L9_ARCHITECTURE_PROFILE.001
+    - L9.GAR.DOMAIN_SEMANTICS_BINDING.001
   conflicts_with: []
 enforcement:
   class: mixed
@@ -134,6 +143,14 @@ evidence_obligations:
       repositories, versions, capabilities, registration, or routability.
     blocking: true
     negative_proof_required: true
+  - property_id: AI-006
+    evidence_contract_ref: integrations/DOMAIN_SEMANTICS_BINDING.yaml
+    proof: >-
+      Record the architecture in the bound architecture_synthesis contract's fields and bind the
+      report scripts/validate_architecture_synthesis.py returns for it at the current composition
+      digest. A statement that patterns were considered, an active mode, or a file read proves nothing.
+    blocking: true
+    negative_proof_required: true
 projections:
   binding_refs: []
 provenance:
@@ -156,10 +173,10 @@ lifecycle:
   change_policy: semantic_versioning
 invariant_definition:
   assertion: >-
-    Every applicable GAR architectural decision satisfies all five blocking integrity properties: complexity is
+    Every applicable GAR architectural decision satisfies all six blocking integrity properties: complexity is
     earned, ownership is explicit, material assumptions are supported, required architecture direction and intervention
-    fidelity are evidenced, and applicable L9 architecture satisfies the L9 Architecture Profile without using the
-    profile as live inventory.
+    fidelity are evidenced, applicable L9 architecture satisfies the L9 Architecture Profile without using the
+    profile as live inventory, and a selected L9 architecture is a checked delta over current admitted semantics.
   subject: applicable_gar_architectural_decision
   predicate: blocking_architectural_integrity_properties
   expected_state:
@@ -168,6 +185,7 @@ invariant_definition:
     AI-003: SATISFIED
     AI-004: SATISFIED
     AI-005: SATISFIED
+    AI-006: SATISFIED
   applies_when: []
   forbidden_states:
     - property_id: AI-001
@@ -179,6 +197,8 @@ invariant_definition:
     - property_id: AI-004
       states: [VIOLATED, UNKNOWN, DISPUTED]
     - property_id: AI-005
+      states: [VIOLATED, UNKNOWN, DISPUTED]
+    - property_id: AI-006
       states: [VIOLATED, UNKNOWN, DISPUTED]
 violation:
   effect: fail_closed
@@ -359,6 +379,35 @@ integrity_properties:
       - violated_profile_invariant_ignored_by_architecture
     violation_reason_code: CONSTELLATION_MISALIGNED
     unresolved_reason_code: REQUIRED_ARCHITECTURE_QUESTIONS_UNANSWERED
+  AI-006:
+    name: selected_l9_architecture_must_be_a_checked_delta_over_admitted_semantics
+    evaluator: EVAL-HYBRID
+    binding_ref: integrations/DOMAIN_SEMANTICS_BINDING.yaml
+    procedure_ref: integrations/DOMAIN_SEMANTICS_BINDING.yaml#procedure
+    applies_when_all:
+      - architecture_profile.applicability == APPLICABLE
+      - architecture_candidate_is_selected
+    not_applicable_when:
+      - architecture_profile.applicability == NOT_APPLICABLE
+      - no_architecture_candidate_is_selected
+    not_applicable_still_requires_recorded_answer: true
+    required_proof:
+      - every_bound_domain_ADMITTED_AND_CURRENT_when_the_record_was_judged
+      - architecture_synthesis_record_ref
+      - validator_report_ref_with_status_PASS_for_that_record_and_composition_digest
+      - evidence_anchors_reviewed_and_reviewer_recorded
+    forbidden_states:
+      - mode_activation_or_file_read_offered_as_utilization_evidence
+      - pattern_absent_from_the_bound_catalog_selected
+      - applicable_pattern_never_considered
+      - selected_pattern_with_unmet_precondition_or_exercised_forbidden_use
+      - strategic_value_used_to_rescue_an_eliminated_alternative
+      - new_domain_meaning_proposed_where_an_admitted_pattern_or_owner_covers_the_demand
+      - new_domain_meaning_treated_as_admitted
+      - record_judged_against_superseded_semantics
+      - blocked_domain_reconstructed_from_another_input
+    violation_reason_code: PATTERN_SYNTHESIS_NONCONFORMANT
+    unresolved_reason_code: SEMANTIC_BINDING_NOT_CURRENT
 
 cross_rules:
   - id: AI-X001
@@ -389,6 +438,10 @@ cross_rules:
     rule: The L9 Architecture Profile supplies stable architecture law and role semantics, never current inventory; live ownership, capability, revision, registration, and routability claims require current evidence.
   - id: AI-X011
     rule: An applicable L9 Architecture Profile is a hard feasibility constraint consumed by First-Order and GAR, not an intervention ranking engine.
+  - id: AI-X012
+    rule: Pattern selection happens inside the bound First-Order intervention. A pattern that needs another intervention class is counterevidence for First-Order, never a selection.
+  - id: AI-X013
+    rule: A conformant record proves what the artifact accounts for. It does not prove private reasoning, and it grants no authority.
 promotion_gate:
   pass_when:
     - AI-001 in [SATISFIED, NOT_APPLICABLE]
@@ -396,6 +449,7 @@ promotion_gate:
     - AI-003 in [SATISFIED, NOT_APPLICABLE]
     - AI-004 in [SATISFIED, NOT_APPLICABLE]
     - AI-005 in [SATISFIED, NOT_APPLICABLE]
+    - AI-006 in [SATISFIED, NOT_APPLICABLE]
   fail_closed_on:
     - VIOLATED
     - UNKNOWN
@@ -413,3 +467,5 @@ semantic_boundary:
     - leverage_evaluation
     - l9_architecture_profile_semantics
     - current_constellation_inventory
+    - architecture_pattern_semantics
+    - pattern_first_procedure

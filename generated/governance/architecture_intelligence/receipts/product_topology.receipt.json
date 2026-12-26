@@ -14,7 +14,7 @@
       "ref": "l9.compiler/generic@1"
     },
     "compiler_manifest": {
-      "digest": "sha256:70ccc61448ced50e41f5f8de8859a9cfc2fb3ca801ee4d67fbb010f1f303f99e",
+      "digest": "sha256:938836aa5b028de75af1142a0c9efffc7b9692e4806f38ef4b90e40042ae575e",
       "path": "semantics/generic_compiler_manifest.yaml",
       "ref": "l9.generic-compiler/global@1"
     },
@@ -24,7 +24,7 @@
       "ref": "l9.compiler/projection-engine@1"
     },
     "profile_catalog": {
-      "digest": "sha256:0ec84c17171e2a73ce978eafceaa016e64394bce1a42635e1ac1f5e5e4078382",
+      "digest": "sha256:df53d9da405cd3e644902075dc239065a4449736e787814bd00e4744ced62abf",
       "path": "semantics/projection_profiles.yaml",
       "ref": "l9.projection-profile-catalog/global@1"
     },
@@ -34,7 +34,7 @@
       "ref": "l9.schema/compiler-receipt@1"
     },
     "repository": "Quantum-L9/.github",
-    "revision": "3d8e88c66e2dfd4e4ce2187f7516ae9d238164e1",
+    "revision": "1a98aa83a5c71492ea8a5746ebea63de0495783b",
     "selector_model": {
       "digest": "sha256:2c2e221c3e5455f3359723d0e1b4da2cdbd02542782b7cd4bb22bfb7cd5aad56",
       "path": "semantics/selector_model.yaml",
@@ -48,15 +48,15 @@
   },
   "inputs": [
     {
-      "digest": "sha256:2f3d9f8b92c33170b67b25d696ffae9a64a7fa7bff6cae8b97f4cc5da310f2ed",
+      "digest": "sha256:4da86737a2a1f106a84b4a96550db267dc354d59b95fbdc9e6c0461f0bc3c8ec",
       "path": "semantics/product_topology.schema.yaml",
       "ref": "l9.source/product-topology-schema@1",
-      "revision": "3d8e88c66e2dfd4e4ce2187f7516ae9d238164e1"
+      "revision": "1a98aa83a5c71492ea8a5746ebea63de0495783b"
     }
   ],
   "operation": "projection",
   "output": {
-    "digest": "sha256:b68abb4030d331adb09910607e7606f6806ebb1c57abb4d01690279dacf24075",
+    "digest": "sha256:85a75124cc7a486fe7cc3daaf51a6b75e165f2d05c18e934cf9a51c33bbb7347",
     "ref": "l9.projection/architecture-intelligence@1#l9.source/product-topology-schema@1"
   },
   "producer_identity": {
@@ -67,8 +67,8 @@
     "digest": "sha256:f4dfd0599742efb66de16d545a2c903a32fd3318d307c419ef51e89933fafec4",
     "ref": "l9.projection/architecture-intelligence@1"
   },
-  "receipt_digest": "sha256:3576986674f70ca6384909bed04dba5c96e8bc5ea13866466efd9c1cea02c3ac",
-  "receipt_identity": "l9.receipt-instance/c396bbdd21cb2bf6e8ffe68f76e6b4f9a8d32b9b0d00a62208650c0cbbc9cb16",
+  "receipt_digest": "sha256:7e9a6e4cc73d893cf9b332da7888ccef30c699d3b67c0701009db3698f5bd5f4",
+  "receipt_identity": "l9.receipt-instance/174d3a41c6d6e11267b4380715f64a3a342aaa5b0b539d8006c72ea26a4dd26f",
   "receipt_type": "l9.receipt/compilation@1",
   "result": "pass",
   "schema": "l9.compiler-receipt/v1",
@@ -91,7 +91,7 @@
         "status": "pass"
       },
       "delivered_bytes": {
-        "content_digest": "sha256:cb5174a601b1caaa5be6549e10ce359b16f2031e8d91b332176bf3d30b9754cc",
+        "content_digest": "sha256:a99653b1a54c3c08791346d83073798db90a2430e465f8ce091673ace34a5310",
         "path": "l9.projection_architecture-intelligence_1/l9.source_product-topology-schema_1.projection.json",
         "status": "pass"
       },
@@ -118,7 +118,7 @@
         "status": "pass"
       },
       "projection_digest": {
-        "digest": "sha256:b68abb4030d331adb09910607e7606f6806ebb1c57abb4d01690279dacf24075",
+        "digest": "sha256:85a75124cc7a486fe7cc3daaf51a6b75e165f2d05c18e934cf9a51c33bbb7347",
         "status": "pass"
       },
       "selection_equivalence": {
@@ -126,8 +126,8 @@
         "status": "pass"
       },
       "source_currentness": {
-        "digest": "sha256:2f3d9f8b92c33170b67b25d696ffae9a64a7fa7bff6cae8b97f4cc5da310f2ed",
-        "revision": "3d8e88c66e2dfd4e4ce2187f7516ae9d238164e1",
+        "digest": "sha256:4da86737a2a1f106a84b4a96550db267dc354d59b95fbdc9e6c0461f0bc3c8ec",
+        "revision": "1a98aa83a5c71492ea8a5746ebea63de0495783b",
         "status": "pass"
       },
       "source_identity": {

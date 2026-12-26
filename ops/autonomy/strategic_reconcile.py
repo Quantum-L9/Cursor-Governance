@@ -74,7 +74,8 @@ that is not merged or lacks a full merge or head SHA. The item's ``digest`` is t
 ``semantic_digest`` of the ``evidence`` record printed beside it, so anyone can reproduce it.
 
 ``evidence`` builds the ``l9.planner-evidence/v1`` bundle from the existing readers' outputs:
-``trigger`` files, a ``planner_state.py`` snapshot, the Executive Intelligence Brief index
+``trigger`` files, a ``planner_state.py`` snapshot, a ``planner_ceg.py frontier`` reading, the
+Executive Intelligence Brief index
 (through ``ops/scripts/intelligence_index.py``) and Command Center snapshot files. Without
 ``--live`` it makes no network call and every item has ``rung: UNKNOWN``. With ``--live``:
 
@@ -98,9 +99,13 @@ that is not merged or lacks a full merge or head SHA. The item's ``digest`` is t
 A fetched snapshot is used only when its digest and integrity recompute by the service's rule
 and it is not stale by its own sealed ``generated_at``. State records and briefs are written by
 agents and never raise a rung; a State item carries its locator and a fixed statement, never
-State payload text. A source that could not be read or fetched is listed in
-``unavailable_sources``; it is never dropped. ``persistable`` is the bundle without any
-statement.
+State payload text, and names in ``context_refs`` the Plan node its campaign recorded. A CEG
+item carries the counts CEG computed for one Plan node of the projected revision. It is a claim
+(``hypothesized``): a graph of what the Plan states and Topology observed proves neither
+readiness nor value. A frontier that is not ``CURRENT`` against the verified Plan gives no item,
+and an episode refuses one read from another revision (``CEG_FRONTIER_NOT_THIS_REVISION``).
+A source that could not be read or fetched is listed in ``unavailable_sources``; it is never
+dropped. ``persistable`` is the bundle without any statement.
 
 ``closure`` derives the Affected Strategic Closure (``affected_strategic_closure_schema``) of
 one verified Plan revision for one set of triggers. The projection declares that it does not
@@ -153,7 +158,8 @@ a cross-check only: it must equal the closure derived here (``--affects`` and
 
 Usage: strategic_reconcile.py trigger --repo OWNER/NAME --evidence PR.json
        strategic_reconcile.py evidence [--trigger T.json ...] [--state SNAPSHOT.json]
-           [--cc-snapshot SNAPSHOT.json ...] [--intel-index INDEX.json | --no-intel]
+           [--ceg FRONTIER.json] [--cc-snapshot SNAPSHOT.json ...]
+           [--intel-index INDEX.json | --no-intel]
            [--live [--cc-window WINDOW ...]]
        strategic_reconcile.py closure --bundle MEMORY_READ.json --satisfied-at RUNG
            (--evidence EVIDENCE.json | --live --trigger T.json ... [--cc-window WINDOW ...])
@@ -294,6 +300,7 @@ MODE_PATH = REPO / "governance/planner-mode/MODE.yaml"
 
 EVIDENCE_SCHEMA_ID = "l9.planner-evidence/v1"
 STATE_SNAPSHOT_SCHEMA_ID = "l9.planner-state-snapshot/v1"
+CEG_FRONTIER_SCHEMA_ID = "l9.planner-ceg-frontier/v1"
 CLOSURE_RESULT_SCHEMA_ID = "l9.planner-closure/v1"
 CLASSIFICATION_SCHEMA_ID = "l9.planner-scope-classification/v1"
 ASSEMBLY_SCHEMA_ID = "l9.strategic-planning-episode-assembly/v1"
@@ -533,6 +540,7 @@ PERSISTABLE_EVIDENCE_SCHEMA_ID = "l9.planner-evidence-record/v1"
 
 MERGED_PR = "merged_pull_request"
 STATE_REVISION = "state_revision"
+CEG_FRONTIER = "ceg_strategic_frontier"
 INTEL_BRIEF = "executive_intelligence_brief"
 CC_SNAPSHOT = "command_center_snapshot"
 CC_OBSERVATION = "command_center_observation"
@@ -861,6 +869,8 @@ def _state_statement(kind: str, summary: Mapping[str, Any]) -> str:
         return f"State holds a ledger record with {'open' if open_items else 'no open'} items."
     if kind == "session":
         return "State holds a session record."
+    if kind == "work":
+        return "State holds a campaign's work record."
     if kind == "reservations":
         count = summary.get("reservation_count")
         live = isinstance(count, int) and count > 0
@@ -906,6 +916,7 @@ def _state_items(snapshot: Any) -> tuple[list[dict[str, Any]], list[dict[str, st
             )
             continue
         summary = scope.get("summary")
+        served = _dicts(summary.get("plan_refs")) if isinstance(summary, dict) else []
         # State is execution status written by agents. An item cites the revision and says
         # what kind of record it is; State's payload stays in State (Memory complements
         # State and never mirrors it), and nothing here raises a rung.
@@ -918,10 +929,54 @@ def _state_items(snapshot: Any) -> tuple[list[dict[str, Any]], list[dict[str, st
                 _state_statement(
                     str(scope.get("kind")), summary if isinstance(summary, dict) else {}
                 ),
-                context_refs=_state_subjects(str(scope.get("scope")), str(scope.get("object"))),
+                context_refs=[
+                    *_state_subjects(str(scope.get("scope")), str(scope.get("object"))),
+                    *(f"{row.get('plan_revision_ref')}#{row.get('node_ref')}" for row in served),
+                ],
             )
         )
     return items, unavailable
+
+
+def _ceg_items(reading: Any) -> tuple[list[dict[str, Any]], list[dict[str, str]]]:
+    """One claim per Plan node of a ``planner_ceg.py frontier`` reading that is CURRENT."""
+    if not isinstance(reading, dict) or reading.get("schema") != CEG_FRONTIER_SCHEMA_ID:
+        return [], [
+            {"kind": CEG_FRONTIER, "reason": f"NOT_A_CEG_FRONTIER: {CEG_FRONTIER_SCHEMA_ID}"}
+        ]
+    projection, source = reading.get("projection"), reading.get("source")
+    current = projection.get("status") if isinstance(projection, dict) else None
+    revision = source.get("plan_revision_ref") if isinstance(source, dict) else None
+    digest = reading.get("frontier_digest")
+    if reading.get("status") != "OK" or current != "CURRENT":
+        reason = f"{reading.get('status')}: projection {current}"
+        return [], [{"kind": CEG_FRONTIER, "locator": str(revision), "reason": reason}]
+    # The digest planner_ceg.py seals its reading with: an edited count is not what CEG answered.
+    sealed = {key: reading.get(key) for key in ("source", "nodes", "projection")}
+    if not _is_ref(revision) or digest != semantic_digest(sealed):
+        return [], [{"kind": CEG_FRONTIER, "reason": "CEG_FRONTIER_DIGEST_MISMATCH"}]
+    items: list[dict[str, Any]] = []
+    for node in _dicts(reading.get("nodes")):
+        ref, dimensions = node.get("node_ref"), node.get("dimensions")
+        if not _is_ref(ref) or not isinstance(dimensions, dict):
+            continue
+        counts = ", ".join(
+            f"{name} {'not recorded' if value is None else value}"
+            for name, value in sorted(dimensions.items())
+        )
+        items.append(
+            _item(
+                f"ceg:{revision}#{ref}@{digest}",
+                semantic_digest(node),
+                CEG_FRONTIER,
+                f"ceg:{reading.get('tenant')}/{reading.get('match_direction')}@{digest}",
+                f"CEG computed over the projected Plan revision: {counts}.",
+                subject_refs=[str(ref)],
+                context_refs=[str(revision)],
+                claim_status="hypothesized",
+            )
+        )
+    return items, []
 
 
 def _intel_reader() -> Any:
@@ -1381,6 +1436,7 @@ def evidence_bundle(
     *,
     triggers: Sequence[tuple[str, Any]] = (),
     state: Any = None,
+    ceg: Any = None,
     cc_snapshots: Sequence[tuple[str, Any]] = (),
     intel: bool = True,
     intel_index: Path | None = None,
@@ -1411,6 +1467,12 @@ def evidence_bundle(
         not_supplied.append(STATE_REVISION)
     else:
         found, missing = _state_items(state)
+        items += found
+        unavailable += missing
+    if ceg is None:
+        not_supplied.append(CEG_FRONTIER)
+    else:
+        found, missing = _ceg_items(ceg)
         items += found
         unavailable += missing
     if intel:
@@ -2696,6 +2758,15 @@ def assemble_episode(
         ("STATE_SNAPSHOT_INVALID", state_snapshot_problems(state) if state is not None else []),
     ):
         reasons += [f"{code}: {problem}" for problem in found[:5]]
+    if not reasons and evidence is not None:
+        # What CEG computed over another revision says nothing about this one.
+        other = {
+            ref
+            for item in evidence["items"]
+            if item["source"]["kind"] == CEG_FRONTIER
+            for ref in item["context_refs"]
+        } - {header["plan_revision_ref"]}
+        reasons += [f"CEG_FRONTIER_NOT_THIS_REVISION: {ref}" for ref in sorted(other)]
     if reasons:
         return refused()
 
@@ -2930,6 +3001,7 @@ def main(argv: list[str] | None = None) -> int:
     evid = sub.add_parser("evidence", help="evidence bundle from the existing readers' outputs")
     evid.add_argument("--trigger", type=Path, action="append", default=[])
     evid.add_argument("--state", type=Path, default=None)
+    evid.add_argument("--ceg", type=Path, default=None, help="a planner_ceg.py frontier reading")
     evid.add_argument(
         "--cc-snapshot", "--cc-export", dest="cc_snapshot", type=Path, action="append", default=[]
     )
@@ -2985,9 +3057,13 @@ def main(argv: list[str] | None = None) -> int:
             state = _source(args.state)[1] if args.state is not None else None
             if args.state is not None and state is None:
                 state = {"schema": "unreadable"}
+            ceg = _source(args.ceg)[1] if args.ceg is not None else None
+            if args.ceg is not None and ceg is None:
+                ceg = {"schema": "unreadable"}
             bundle = evidence_bundle(
                 triggers=[_source(path) for path in args.trigger],
                 state=state,
+                ceg=ceg,
                 cc_snapshots=[_source(path) for path in args.cc_snapshot],
                 intel=not args.no_intel,
                 intel_index=args.intel_index,

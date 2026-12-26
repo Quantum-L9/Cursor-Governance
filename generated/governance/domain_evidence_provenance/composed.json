@@ -15,10 +15,10 @@
       "source_ref": "l9.source/artifact-model@1"
     },
     {
-      "projection_digest": "sha256:ea7dc79d1e20f39bbe8f4804c643e5c45b39e3e9dd543a8c803d9063b8c385b0",
+      "projection_digest": "sha256:376a66fb49a3cc0d8dc1e2716222755711f8413c9cc0c9255d59667d44dc275e",
       "projection_ref": "l9.projection/evidence-provenance@1#l9.source/semantic-dependency-model@1",
       "source_class": "semantic_dependency_model",
-      "source_digest": "sha256:b6204c0128ba0493c6e70dfd6976fd409efdc6e8a68b70fac8ea9226833fcf9c",
+      "source_digest": "sha256:475837f21267a6bb2aaa25a5668480e7f86da8375593e808fb654fbb4fa1cace",
       "source_ref": "l9.source/semantic-dependency-model@1"
     },
     {
@@ -36,7 +36,7 @@
       "source_ref": "l9.source/contracts@1"
     }
   ],
-  "composition_digest": "sha256:410287fec3068f986baead30fa2a44e3019794563d7cf2883f60ae5a5ab7565b",
+  "composition_digest": "sha256:36c2662e261422a760b264bff35b607b874c66b0327fbf1df08cbc85f1689d0c",
   "composition_profile": {
     "digest": "sha256:49dbb04dd497cbd5e0bd2f3d87556323e19d388eb2734d54b809e81ac25fc7a3",
     "ref": "l9.compose/evidence-provenance@1"
@@ -926,7 +926,10 @@
             "product_kinds",
             "node_archetypes",
             "dependency_archetypes",
-            "technology_profile_semantics"
+            "technology_profile_semantics",
+            "technology_capabilities",
+            "binding_catalog",
+            "architecture_patterns"
           ]
         },
         "provider_binding_resolution": {

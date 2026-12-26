@@ -1,15 +1,16 @@
 ---
 name: architect
-version: "1.0.0"
+version: "1.1.0"
 description: "Architect mode — opt-in binding of the architecture and strategic-planning projections"
 ---
 
 # /architect — Architect Mode
 
 Turns on architect mode for this session: canonical architecture and strategic-planning
-semantics, bound from admitted `Quantum-L9/.github` domain projections. Use it instead of
-`/l9-global-architect` when you need architectural context. It is never always on and it is
-not the default operating plane. Contract: `governance/architect-mode/MODE.yaml`.
+semantics, bound from admitted `Quantum-L9/.github` domain projections. It is an entry point into
+the `l9-global-architect` (GAR) runtime, the single architectural reasoning path;
+`/l9-global-architect` starts the same runtime. It is never always on and it is not the default
+operating plane. Contract: `governance/architect-mode/MODE.yaml`.
 
 ## Bound projections (all required)
 
@@ -24,7 +25,7 @@ not the default operating plane. Contract: `governance/architect-mode/MODE.yaml`
 | `l9.projection/signals@1` | signal propagation and consumption (strategic planning) |
 
 The set is the union of the required domains of the canonical bindings
-`l9.domain-consumer-binding/gar@1` and `l9.domain-consumer-binding/strategic-planner@1`.
+`l9.domain-consumer-binding/gar@2` and `l9.domain-consumer-binding/strategic-planner@2`.
 
 ## Execution
 
@@ -42,7 +43,18 @@ The set is the union of the required domains of the canonical bindings
    - `REJECTED` or `STALE`: stop and report. `STALE` means the mode contract changed after
      the request; run `on` again.
    - `OFF` with `SESSION_UNRESOLVED`: pass `--session-id`.
-3. `/architect off` runs the same command with `off` in place of `on`.
+3. To select or review an architecture, continue in GAR: read
+   `$HOME/.cursor-governance/skills/l9-global-architect/SKILL.md` and follow it. Typing
+   `/architect` is the operator's explicit request for that runtime. If an agent turned the mode on
+   by itself, it reads the views only: GAR stays explicit-only. Reading the views for context
+   needs no GAR run.
+4. Before you rely on a selected architecture, record it as
+   `integrations/DOMAIN_SEMANTICS_BINDING.yaml#synthesis_record` in that skill describes and run
+   `scripts/validate_architecture_synthesis.py` on it. Report its `status` as printed. Only
+   `PASS` shows that the decision accounts for the bound semantics; `ACTIVE` does not.
+5. After a resume or a compaction, run the same command with `status`, and judge the record again
+   if a composition digest moved.
+6. `/architect off` runs the same command with `off` in place of `on`.
 
 The mode changes what the session reads, never what it may do. Publication, merge, push and
 deploy authority are unchanged.

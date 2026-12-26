@@ -726,14 +726,19 @@ def cli(
     criteria.write_text(json.dumps(CRITERIA), "utf-8")
 
     def run(
-        doc: Any, *, events: tuple[dict, ...] = (), node: str = "n:02", ceiling: str = CEILING
+        doc: Any,
+        *,
+        events: tuple[dict, ...] = (),
+        node: str = "n:02",
+        ceiling: str = CEILING,
+        extra: tuple[str, ...] = (),
     ) -> tuple[int, dict[str, Any]]:
         path.write_text(json.dumps(doc), "utf-8")
         for event in events:
             fx.record_get_event(_scratch_host, event)
         argv = ["handoff", "--bundle", str(path), "--node", node]
         argv += ["--acceptance-criteria", str(criteria), "--authority-ceiling", ceiling]
-        code = strategic_handoff.main(argv)
+        code = strategic_handoff.main([*argv, *extra])
         return code, json.loads(capsys.readouterr().out)
 
     run.path = path  # type: ignore[attr-defined]
@@ -762,6 +767,32 @@ def test_cli_cuts_a_handoff_from_a_verified_bundle(cli: Any) -> None:
     code, out = cli(fx.bundle(records), node="n:99")
     assert code == 1
     assert out["reasons"] == ["NODE_NOT_FOUND: 'n:99' is not a node of this revision"]
+
+
+def test_a_campaign_is_tied_to_its_node_by_a_line_the_state_reader_reads_back(cli: Any) -> None:
+    _r1, r2, records, e1, e2 = _verified_lineage()
+    code, out = cli(fx.bundle(records), events=(e1, e2), extra=("--campaign", "campaign-x"))
+    assert (code, out["status"]) == (0, "ASSEMBLED"), out.get("reasons")
+    campaign = out["handoff"]["campaign"]
+    assert (campaign["campaign"], campaign["check"]) == ("campaign-x", "NOT_READ_FROM_STATE")
+    assert strategic_handoff.planner_state.plan_refs(["unrelated", campaign["decision_line"]]) == [
+        {
+            "plan_revision_ref": r2["revision_ref"],
+            "node_ref": "n:02",
+            "graph_digest": r2["graph_digest"],
+        }
+    ]
+    # Naming a campaign adds the association and changes nothing else of the handoff.
+    _code, plain = cli(fx.bundle(records))
+    assert "campaign" not in plain["handoff"]
+    assert {**plain["handoff"], "campaign": campaign} == out["handoff"]
+
+
+@pytest.mark.parametrize("name", ["", "a b", "../x", "a..b", "-x", "x" * 151, "a\nb"])
+def test_a_campaign_id_state_would_not_bind_is_refused(cli: Any, name: str) -> None:
+    _r1, _r2, records, e1, e2 = _verified_lineage()
+    code, out = cli(fx.bundle(records), events=(e1, e2), extra=(f"--campaign={name}",))
+    assert (code, out["reasons"]) == (1, ["CAMPAIGN_INVALID: not a campaign id"])
 
 
 def test_cli_refuses_the_same_bundle_without_the_operator_event(cli: Any) -> None:
