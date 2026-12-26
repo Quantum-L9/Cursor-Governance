@@ -21,7 +21,9 @@ run is not either: the run binds the canonical invariants, and the skill's stage
 target, the execution contract, validation and the receipt.
 
 Commands: begin | status | end. Exit codes: 0 run OPEN with a BOUND or CURRENT binding (begin),
-reported (status), CLOSED (end); 3 BLOCKED; 1 REJECTED.
+reported (status), CLOSED on a CURRENT binding (end); 3 BLOCKED; 1 REJECTED; 4 STALE. ``end``
+always closes the run, and exits with the pack verifier's code for the binding it re-checked,
+so a run that ended on a binding that no longer holds is never reported as success.
 """
 
 from __future__ import annotations
@@ -47,6 +49,8 @@ SCHEMA = "l9.coding-agent-run-status/v1"
 SKILL = "skills/l9-coding-agent"
 AUTHORITY_DIR = "authority"
 EXIT = {"OPEN": 0, "CLOSED": 0, "NOT_OPEN": 0, "BLOCKED": 3, "REJECTED": 1}
+# The pack verifier's exit codes (verify_canonical_binding.EXIT); anything else is Unknown.
+END_EXIT = {"BOUND": 0, "CURRENT": 0, "REJECTED": 1, "BLOCKED": 3, "STALE": 4}
 NOT_COMPLIANCE = (
     "Mode ACTIVE and an open run bind what the session reads and the canonical invariants. "
     "Neither is execution-contract compliance: the l9-coding-agent stages bind the target, "
@@ -260,6 +264,8 @@ def main(argv: list[str] | None = None) -> int:
     else:
         report = end(workspace)
     print(json.dumps(report, indent=2, sort_keys=True))
+    if report["status"] == "CLOSED":
+        return END_EXIT.get(report["final_binding"], EXIT["BLOCKED"])
     return EXIT[report["status"]]
 
 

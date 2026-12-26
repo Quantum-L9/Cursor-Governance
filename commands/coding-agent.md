@@ -57,7 +57,8 @@ the mode's own verified evidence instead of retyping the runbook's shell steps:
 authority revision out under `.l9/coding-agent/authority`, and writes `run.json` and the
 verifier's own `binding.json`. From then on the binding gate re-verifies before every file
 mutation. `status` reports the mode and the run together; `end` re-checks the binding and
-closes the run at convergence.
+closes the run at convergence; it exits non-zero when that binding is not `CURRENT` (`STALE` is 4),
+which invalidates the binding and the evidence derived from it.
 
 The mode changes what the session reads, never what it may do. Publication, merge, push and
 deploy authority are unchanged.

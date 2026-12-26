@@ -175,6 +175,30 @@ def test_end_closes_the_run_and_keeps_the_record(host: SimpleNamespace) -> None:
     assert decision.allow and decision.reason == "no active coding-agent run"
 
 
+@pytest.mark.parametrize(
+    "live, code",
+    [("CURRENT", 0), ("STALE", 4), ("REJECTED", 1), ("BLOCKED", 3), (None, 3)],
+)
+def test_end_exit_code_is_the_final_binding_verdict(
+    host: SimpleNamespace,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    live: str | None,
+    code: int,
+) -> None:
+    run.begin(host.workspace, "s1", None)
+    monkeypatch.setattr(gate, "reverify", lambda **_: {"status": live, "reason": "R"})
+    assert run.main(["end", "--workspace", str(host.workspace)]) == code
+    report = json.loads(capsys.readouterr().out)
+    assert report["status"] == "CLOSED" and report["final_binding"] == live
+    assert not (host.workspace / gate.RUN_DIR / gate.RUN_FILE).exists()
+
+
+def test_end_codes_are_the_pack_verifiers() -> None:
+    verifier = run._projection_tools().load_verifier(REPO)
+    assert run.END_EXIT == {k: verifier.EXIT[k] for k in run.END_EXIT}
+
+
 def test_pinned_checkout_still_cleans_up_on_failure(monkeypatch: pytest.MonkeyPatch) -> None:
     """The extracted checkout_pin keeps pinned_checkout's contract: Unobserved, no leak."""
     tools = run._projection_tools()
