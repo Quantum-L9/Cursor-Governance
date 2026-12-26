@@ -332,20 +332,6 @@ def _resume_carrier(carrier: _HookCarrier | None = None) -> str | None:
     return None
 
 
-def _campaign_resume(
-    session_id: str, client: object, workspace: Path
-) -> tuple[str, list[str]] | None:
-    """``ops.memory.state_task.resume``; a fault there leaves the generic resume in place."""
-    # nosemgrep: l9.baseline.python.broad-except -- SessionStart fail-open
-    try:
-        mb.ensure_importable()
-        from ops.memory import state_task
-
-        return state_task.resume(session_id, client, str(workspace))
-    except Exception:  # noqa: BLE001 - SessionStart is fail-open
-        return None
-
-
 def _session_resume(
     session_id: str,
     workspace: Path,
@@ -435,6 +421,20 @@ def _session_resume(
             f"{SESSION_HYDRATE_TOKEN_BUDGET}-token budget; hydrate the task on demand]"
         )
     return "hydrated", lines
+
+
+def _campaign_resume(
+    session_id: str, client: object, workspace: Path
+) -> tuple[str, list[str]] | None:
+    """``ops.memory.state_task.resume``; a fault there leaves the generic resume in place."""
+    # nosemgrep: l9.baseline.python.broad-except -- SessionStart fail-open
+    try:
+        mb.ensure_importable()
+        from ops.memory import state_task
+
+        return state_task.resume(session_id, client, str(workspace))
+    except Exception:  # noqa: BLE001 - SessionStart is fail-open
+        return None
 
 
 def _close_status(roots: list[Path], session_id: str) -> tuple[list[str], list[str], list[str]]:

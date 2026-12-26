@@ -200,37 +200,6 @@ def test_an_unverified_binding_is_never_used(rig: Rig) -> None:
     assert rig.network == 0
 
 
-def _tool_call(rig: Rig) -> str | None:
-    return st.participate(
-        {"session_id": S, "hook_event_name": "PostToolUse", "cwd": "/"},
-        env=rig.env,
-        port_factory=lambda _tenant: rig.state,
-        client_factory=rig.client,
-    )
-
-
-def test_a_cold_start_is_delivered_on_a_tool_call_once_state_verified_it(rig: Rig) -> None:
-    assert "the next Bash call or prompt" in (rig.prompt(BRIEF) or "")
-    assert _tool_call(rig) is None  # still unverified: nothing is bound here
-    assert rig.network == 0
-    rig.bind()
-    text = _tool_call(rig) or ""
-    assert "(joined)" in text and rig.memory.reads[0]["task"] == OBJECTIVE
-    before = rig.network
-    assert _tool_call(rig) is None and rig.prompt("continue") is None
-    assert rig.network == before
-
-
-def test_a_tool_call_never_refreshes_or_starts_a_retrieval(rig: Rig) -> None:
-    rig.bind()
-    assert _tool_call(rig) is None
-    rig.prompt(BRIEF)
-    before = rig.network
-    _age(st.FRESH_SECONDS + 1)
-    assert _tool_call(rig) is None
-    assert rig.network == before
-
-
 def test_the_wait_ends_when_the_state_hook_says_state_did_not_answer(rig: Rig) -> None:
     pending = {"campaign": A, "lane": LANE, "tried": time.time() + 60}
     continuity.write_marker(S, rig.env, **{continuity.PENDING_KEY: pending})
@@ -435,35 +404,6 @@ def test_the_hook_hands_the_knowledge_to_the_agent_as_one_document() -> None:
             "hookEventName": "UserPromptSubmit",
             "additionalContext": "knowledge",
         }
-
-
-def test_a_tool_call_runs_no_planning_prefetch(monkeypatch, capsys) -> None:
-    import io
-
-    event = json.dumps({"hook_event_name": "PostToolUse", "session_id": S})
-    monkeypatch.setattr(wrap, "_planning", lambda *_a: pytest.fail("planning ran"))
-    for context, expected in ((None, ""), ("knowledge", "PostToolUse")):
-        monkeypatch.setattr(sys, "stdin", io.StringIO(event))
-        monkeypatch.setattr(wrap, "participant_context", lambda *_a, _c=context: _c)
-        assert wrap.main() == 0
-        out = capsys.readouterr().out
-        assert (json.loads(out)["hookSpecificOutput"]["hookEventName"] if out else "") == expected
-
-
-def test_the_join_is_registered_beside_the_state_hook_that_finishes_a_binding() -> None:
-    settings = json.loads(
-        (ROOT / "environment/agents/adapters/claude-code/settings.template.json").read_text()
-    )
-    for event in ("UserPromptSubmit", "PostToolUse"):
-        groups = [
-            g
-            for g in settings["hooks"][event]
-            if any("plan_memory_prefetch_wrap.py" in h["command"] for h in g["hooks"])
-        ]
-        assert len(groups) == 1
-        assert any("session_state_hook.py" in h["command"] for g in groups for h in g["hooks"]) or (
-            event == "UserPromptSubmit"
-        )
 
 
 def test_the_participant_part_ends_before_the_hook_does() -> None:

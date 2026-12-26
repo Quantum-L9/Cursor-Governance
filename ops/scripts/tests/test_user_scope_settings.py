@@ -130,12 +130,9 @@ class UserScopeSettingsTests(unittest.TestCase):
         # session_state_hook.py is also registered on UserPromptSubmit — 2026-12-25
         # (L9-UNIVERSAL-AGENT-MEMORY-01 PR-1): a cold SessionStart that could not reach State
         # is retried at the first prompt, which also carries the operator's objective.
-        # plan_memory_prefetch_wrap.py is also registered on PostToolUse (Bash) — 2026-12-26
-        # (STATE-MEMORY-INTEGRATION closure): it delivers a campaign participant's knowledge
-        # when a cold container verified the binding only after the first prompt.
-        self.assertEqual(len(commands), 35, "every L9 hook registration must reach user scope")
+        self.assertEqual(len(commands), 34, "every L9 hook registration must reach user scope")
         self.assertEqual(sum("--class gate" in c for c in commands), 6)
-        self.assertEqual(sum("--class observer" in c for c in commands), 29)
+        self.assertEqual(sum("--class observer" in c for c in commands), 28)
         names = {c.rsplit(" ", 1)[-1].rstrip("'") for c in commands}
         self.assertEqual(len(names), 28, "twenty-eight distinct hook scripts")
         self.assertIn("cto_wakeup_state.py", names)

@@ -98,12 +98,10 @@ for spaces in (["not-a-granted-namespace"], ["quantum-l9", "not-a-granted-namesp
     print(spaces, result["status"], len(result["record_ids"]), [ln for ln in lines if "refused" in ln or "not read" in ln])
 PYEOF
 step "11 a campaign State does not hold"; prompt "smi-x-$RUN" "$(brief "NOT-REGISTERED-$RUN" 'Anything at all.')"
-step "12 cold start: State unreachable at the first prompt, verified later on a tool call"
+step "12 cold start: State unreachable at the first prompt, verified on a tool call, retrieved at the next prompt"
 PC="smi-cold-$RUN"; event "$PC" "$(brief $B "$TASK")" > "$TMP/e"
-tool() { $PY -c 'import json,sys; print(json.dumps({"session_id":sys.argv[1],"hook_event_name":"PostToolUse","tool_name":"Bash","tool_input":{"command":"true"},"cwd":sys.argv[2]}))' "$PC" "$PWD"; }
 GATE_URL=https://127.0.0.1:9 $PY $HOOKS/session_state_hook.py < "$TMP/e" | grep -o 'continuity: UNAVAILABLE' &
 $PY $HOOKS/plan_memory_prefetch_wrap.py < "$TMP/e" | grep -o 'NOT RETRIEVED: State has not verified'; wait
-echo "tool call before State verified it: [$(tool | $PY $HOOKS/plan_memory_prefetch_wrap.py)]"
-sleep 31; tool | $PY $HOOKS/session_state_hook.py | grep -o 'continuity: HYDRATED campaign [A-Z-]*'
-tool | $PY $HOOKS/plan_memory_prefetch_wrap.py | $PY -c 'import json,sys; b=json.load(sys.stdin)["hookSpecificOutput"]; print(b["hookEventName"], "|", b["additionalContext"].splitlines()[0][:170], "| seed served", sys.argv[1] in b["additionalContext"])' "$SEED"
-echo "next tool call: [$(tool | $PY $HOOKS/plan_memory_prefetch_wrap.py)]"
+sleep 31
+$PY -c 'import json,sys; print(json.dumps({"session_id":sys.argv[1],"hook_event_name":"PostToolUse","tool_name":"Bash","tool_input":{"command":"true"},"cwd":sys.argv[2]}))' "$PC" "$PWD" | $PY $HOOKS/session_state_hook.py | grep -o 'continuity: HYDRATED campaign [A-Z-]*'
+prompt "$PC" "continue"
