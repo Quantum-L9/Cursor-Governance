@@ -138,6 +138,11 @@ every surface where this package installs the LSP.
   an event naming no published pack can never become an outcome: it would only
   pollute an append-only corpus. Until a pack is published, nothing is
   configured and nothing is queued.
+- **Shown means shown to the agent.** The lane tells the client which lines
+  changed (`L9_DEBT_LSP_VISIBLE_LINES`), because only findings on them are
+  displayed. From LSP 1.5.0 a finding elsewhere in the file is not counted, a
+  finding is counted once however many edits follow, and correcting it is
+  reported (LSP ADR-LSP-026). Counts from 1.4.0 and earlier have none of this.
 - **What leaves the machine.** Pack, rule and finding ids, an installation and a
   session pseudonym. Never source, paths, repository names or a developer's
   identity: the LSP refuses to queue an event that carries them.
