@@ -254,3 +254,108 @@ def test_a_git_ledger_sweep_is_unchanged(
     lines = _sweep(ws, 2)
     assert "LEDGER L-1 recorded plan" in lines
     assert not any(line.startswith("LEDGER-UNAVAILABLE") for line in lines)
+
+
+# ---------------------------------------------------------------- stand-down, capacity, stop
+
+
+def _tree(*children: str) -> dict[str, Any]:
+    rows = [{"id": "session_cto", "parent_session_id": "", "status": "idle"}]
+    rows += [{"id": c, "parent_session_id": "session_cto", "status": "idle"} for c in children]
+    return {"data": rows}
+
+
+def _session_sweep(ws: Path, pool: list[dict[str, Any]], tree: dict[str, Any]) -> list[str]:
+    return cto_campaign.sweep_lines(
+        ws,
+        tree=tree,
+        campaign={"cto_session": "session_cto", "pool": pool},
+        observations={},
+        now=datetime.now(UTC),
+        cadence_min=30,
+    )
+
+
+def test_an_agent_with_queued_work_is_not_a_stand_down_candidate(ws: Path) -> None:
+    _fx._init(ws)
+    idle = {"session": "session_a", "agent": "a", "state": "idle"}
+    assert "STAND-DOWN-CANDIDATE session_a" in _session_sweep(ws, [idle], _tree("session_a"))
+    queued = {**idle, "queue": ["L2"]}
+    assert "STAND-DOWN-CANDIDATE session_a" not in _session_sweep(ws, [queued], _tree("session_a"))
+
+
+@pytest.mark.parametrize(
+    ("counts", "reached"),
+    [
+        ((2, 0), False),  # a master coordinating CTOs: 2/10, and 0/0 coding is not a cap hit
+        ((0, 1), False),  # room for more coding agents
+        ((0, 5), True),  # the coding role is full
+    ],
+)
+def test_a_role_the_owner_cannot_hold_is_not_a_reached_cap(
+    ws: Path, monkeypatch: pytest.MonkeyPatch, counts: tuple[int, int], reached: bool
+) -> None:
+    _fx._root_cto(ws, monkeypatch)
+    _approved_item(ws, "ship A")  # ready work exists
+    monkeypatch.setattr(cto_campaign, "_pool_role_counts", lambda owner: counts)
+    lines = cto_campaign.capacity_lines(ws, {"cto_session": "session_cto", "pool": []}, [])
+    assert any(line.startswith("CAPACITY session_cto ") for line in lines)
+    assert any(line.startswith("CAP-REACHED session_cto") for line in lines) is reached
+
+
+def test_an_unreadable_ledger_keeps_the_check_in(
+    ws: Path, gh: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    state = _state_campaign(ws, monkeypatch)
+    assert cto_campaign.ledger_keeps_checkin(ws) is False  # no ledger yet: nothing to keep
+    _approved_item(ws, "ship A")
+    assert cto_campaign.ledger_keeps_checkin(ws) is True
+    cto_campaign.ledger_set(ws, item_id="L-1", state="done", evidence="merged #1")
+    assert cto_campaign.ledger_keeps_checkin(ws) is False
+
+    monkeypatch.setattr(cto_campaign, "STATE_PORT_FACTORY", _down)
+    assert cto_campaign.ledger_keeps_checkin(ws) is True  # unknown is not closed
+    assert cto_campaign.tick(ws)["stoppable"] is False
+    _state_on(monkeypatch, state)
+    assert cto_campaign.ledger_keeps_checkin(ws) is False
+
+
+def test_an_acknowledgment_by_hand_reaches_the_ledger(
+    ws: Path, gh: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _fx._root_cto(ws, monkeypatch)
+    _approved_item(ws, "ship A")
+    cto_campaign.ledger_dispatch(ws, item_id="L-1", to="session_a", send_id="M-1", kind="ASSIGN")
+    cto_campaign.ledger_sent(ws, item_id="L-1", send_id="M-1")
+    cto_campaign.record_send(ws, send_id="M-1", to="session_a", kind="ASSIGN")
+    assert "LEDGER-UNACCEPTED L-1 M-1" in _sweep(ws, 3)
+
+    assert _fx._cli(ws, "send", "ack", "--id", "M-1") == 0
+    item = cto_campaign.load_ledger(ws)["items"][0]
+    assert item["dispatches"][0]["acked_at_utc"]
+    assert item["state"] == "accepted"
+    assert "LEDGER-UNACCEPTED L-1 M-1" not in _sweep(ws, 4)
+
+
+def test_a_tick_without_a_session_dump_says_nothing_about_sessions(
+    ws: Path, gh: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _fx._root_cto(ws, monkeypatch)
+    _approved_item(ws, "ship A")
+    assert _fx._cli(ws, "pool", "set", "--agent", "a", "--session", "session_a") == 0
+    tree = _tree("session_a")
+    with_dump = list(cto_campaign.tick(ws, tree=tree, now=_later(2))["sweep_lines"])
+    assert "STAND-DOWN-CANDIDATE session_a" in with_dump
+    snap = json.loads(cto_campaign.snapshot_path(ws).read_text(encoding="utf-8"))
+    snap["stood_down_since"] = {"session_a": "2026-12-01T00:00:00Z"}
+    cto_campaign.snapshot_path(ws).write_text(json.dumps(snap), encoding="utf-8")
+
+    plain = _sweep(ws, 3)  # ledger only: no dump was given
+    assert not any(line.startswith("CENSUS-INCOMPLETE") for line in plain)
+    assert not any(line.startswith(("SESSION ", "STAND-DOWN")) for line in plain)
+    kept = json.loads(cto_campaign.snapshot_path(ws).read_text(encoding="utf-8"))
+    assert kept["stood_down_since"] == {"session_a": "2026-12-01T00:00:00Z"}
+    assert "STAND-DOWN-CANDIDATE session_a" in kept["sweep_findings"]
+
+    again = list(cto_campaign.tick(ws, tree=tree, now=_later(4))["sweep_lines"])
+    assert "FINDING-UNACTED STAND-DOWN-CANDIDATE session_a" in again

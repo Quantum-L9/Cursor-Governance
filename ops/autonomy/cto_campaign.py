@@ -3192,11 +3192,9 @@ def tick(
             ledger=ledger_read,
         )
         if tree is None:
-            sweep = [
-                line
-                for line in sweep
-                if line.startswith("LEDGER") or line.startswith("CENSUS-INCOMPLETE")
-            ]
+            # No session dump was given, so nothing about sessions was observed: only the
+            # ledger lines stand. A census line here would describe a dump that does not exist.
+            sweep = [line for line in sweep if line.startswith("LEDGER")]
         action_token = sweep_action_token(workspace, campaign)
         prior_sweep = previous_sweep if isinstance(previous_sweep, list) else []
         prior_tokens = previous_tokens if isinstance(previous_tokens, dict) else {}
@@ -3214,21 +3212,31 @@ def tick(
             )
         )
         kept_findings = [line for line in sweep if not line.startswith("FINDING-UNACTED")]
-        if ledger_read[1]:
-            # The ledger could not be read, so this sweep says nothing about its items. What
-            # the last readable sweep found stays on record: unavailable is not resolved.
+        if ledger_read[1] or tree is None:
+            # What this sweep could not observe (an unreadable ledger, sessions without a
+            # dump) it says nothing about. What the last sweep that could observe it found
+            # stays on record: unobserved is not resolved.
             carried = [
                 str(line)
                 for line in prior_sweep
-                if str(line).startswith("LEDGER") and not str(line).startswith(LEDGER_UNAVAILABLE)
+                if (
+                    ledger_read[1]
+                    and str(line).startswith("LEDGER")
+                    and not str(line).startswith(LEDGER_UNAVAILABLE)
+                )
+                or (
+                    tree is None
+                    and str(line).split()[:1] in (["STAND-DOWN-CANDIDATE"], ["ARCHIVE-DUE"])
+                )
             ]
             kept_findings.extend(line for line in carried if line not in kept_findings)
             for line in carried:
                 key = _finding_key(line)
                 if key in prior_tokens:
                     obligation_tokens.setdefault(key, str(prior_tokens[key]))
-        stood_now = next_stood_down_since(
-            sweep, previous_stood if isinstance(previous_stood, dict) else {}, moment
+        prior_stood = previous_stood if isinstance(previous_stood, dict) else {}
+        stood_now = (
+            dict(prior_stood) if tree is None else next_stood_down_since(sweep, prior_stood, moment)
         )
         snap_doc = _read_json(snapshot_path(workspace))
         if isinstance(snap_doc, dict):
@@ -6293,7 +6301,8 @@ def capacity_lines(
         if lifted_coding is not None:
             coding_cap = lifted_coding
         lines.append(f"CAPACITY {owner} cto {n_cto}/{cto_cap} coding {n_coding}/{coding_cap}")
-        at_cap = n_cto >= cto_cap or n_coding >= coding_cap
+        # A role this owner may not hold at all (cap 0) is not a cap it has reached.
+        at_cap = (cto_cap > 0 and n_cto >= cto_cap) or (coding_cap > 0 and n_coding >= coding_cap)
         if at_cap and ready:
             lines.append(f"CAP-REACHED {owner} ready={ready} reclaim-candidates={reclaim}")
     return lines
@@ -6411,6 +6420,8 @@ def sweep_lines(
             candidate_missing.append("lane")
         if pool_entry.get("parked_on"):
             candidate_missing.append("parked_on")
+        if pool_entry.get("queue"):
+            candidate_missing.append("queue")
         if sid in unacked_assign:
             candidate_missing.append("unacked ASSIGN")
         if sid in open_intents:
@@ -6630,9 +6641,10 @@ def next_stood_down_since(
 
 
 def ledger_keeps_checkin(workspace: Path) -> bool:
-    try:
-        document = load_ledger(workspace)
-    except LedgerError:
+    document, unreadable = _sweep_ledger(workspace)
+    if unreadable:
+        return True  # what it holds is unknown, so its obligations are not known to be closed
+    if document is None:
         return False
     for item in document.get("items") or []:
         if item.get("state") not in LEDGER_ACTIVE:
@@ -8129,6 +8141,8 @@ def _run(args: argparse.Namespace) -> int:
                 _report_snapshot(snap)
             return 0
         found = ack_send(workspace, args.send_id, how="acknowledged by hand")
+        if found:
+            ledger_stamp_acks(workspace, [args.send_id])
         if json_out:
             _emit({"id": args.send_id, "acked": found})
         elif not found:
