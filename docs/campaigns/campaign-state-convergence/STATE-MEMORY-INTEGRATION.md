@@ -387,7 +387,7 @@ beside it.
 | State-backed fresh session and assignment | LIVE PASS for the hook scripts; host-run NOT_RUN until merge |
 | State outage, Memory outage, partial and refused scope | LIVE PASS for the hook scripts |
 | State-disabled and noncampaign scope | noncampaign LIVE PASS; State-disabled IMPLEMENTATION PASS |
-| End-to-end organizational learning | OPEN: see `STATE-MEMORY-M5-WITNESS.md` |
+| End-to-end organizational learning | OPEN. A separate session in another campaign retrieved, applied and recorded the seed lesson, with retrieval run by hand; host delivery NOT_RUN. See `STATE-MEMORY-M5-WITNESS.md` |
 
 ### Open items and owners
 
