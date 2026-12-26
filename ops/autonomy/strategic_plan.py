@@ -2407,6 +2407,13 @@ def admit(
             f"MODE_NOT_ACTIVE: planner mode is {report.get('mode')} in this workspace and "
             f"session ({report.get('reason') or 'see planner_mode.py status'})"
         )
+    elif report.get("rebind_pending"):
+        # Planning may continue on the earlier release; a durable admission may not rest on it.
+        behind = ", ".join(str(item.get("ref")) for item in report["rebind_pending"])
+        reasons.append(
+            "PROJECTIONS_NOT_CURRENT: admitting a Plan needs every planner projection at the "
+            f"newest admitted release; rebuild first: {behind}"
+        )
     if isinstance(key, Exception):
         reasons.append(str(key))
     elif key is None:
