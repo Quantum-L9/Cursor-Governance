@@ -616,6 +616,7 @@ HOOK_LANE_CALLERS: dict[str, str] = {
     "environment/agents/adapters/claude-code/memory/memory_bridge.py": "claude-session-start",
     "environment/agents/adapters/manus/memory_lifecycle.py": "manus-session-start",
     "ops/hooks/plan_memory_prefetch.py": "plan-prefetch",
+    "ops/memory/state_task.py": "plan-prefetch",
     "ops/hooks/pr_publish_memory_write.py": "pr-publish",
     "environment/agents/generated-data/adapters/ingest_memory_candidate.py": "pe-sgd-ingest",
 }
