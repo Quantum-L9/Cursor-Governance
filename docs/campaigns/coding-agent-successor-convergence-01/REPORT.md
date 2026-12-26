@@ -2,8 +2,8 @@
 
 Solo coding-agent session, 2026-12-26. Base `origin/main@226c5f66`. Mode `ACTIVE`:
 `l9.projection/coding-agent-execution@1` `ADMITTED_AND_CURRENT`, bundle `@acbd296b0714`,
-authority `Quantum-L9/.github` `origin/main@1a98aa83a5c7`. Local commits only: nothing was
-pushed, published, merged or released.
+authority `Quantum-L9/.github` `origin/main@1a98aa83a5c7`. The campaign ran on local
+commits; the operator then instructed publication through `make pr` on 2026-12-26.
 
 ## Root cause of the disconnect
 
@@ -39,7 +39,7 @@ the skill. That needs the operator decision listed below. The skill's frontmatte
 
 | File | Change |
 |---|---|
-| `ops/autonomy/coding_agent_run.py` (new) | `begin`, `status`, `end`. `begin` refuses unless the mode is `ACTIVE` for this session, checks the pin out under `.l9/coding-agent/authority`, writes `run.json` and the pack verifier's own `binding.json`. It composes the mode evaluator, the pack verifier and the gate's `reverify`; it defines no convention |
+| `ops/autonomy/coding_agent_run.py` (new) | `begin`, `status`, `end`. `begin` refuses unless the mode is `ACTIVE` for this session, checks the pin out under `.l9/coding-agent/authority`, writes `run.json` and the pack verifier's own `binding.json`. It composes the mode evaluator, the pack verifier and the gate's `reverify`; it defines no convention. `end` closes the run and exits with the verifier's code for the binding it re-checked (`STALE` 4) |
 | `tools/authority/verify_coding_projection.py` | `checkout_pin` extracted from `pinned_checkout`, so the persistent checkout reuses the same four git steps |
 | `ops/autonomy/projection_mode.py` | A mode contract's `execution_lifecycle` is passed through to its status report |
 | `governance/coding-agent-mode/MODE.yaml` 1.1.0 | `execution_lifecycle`: the skill is the execution methodology, entered only by explicit operator invocation; `mode_active_is_execution_contract_compliance: false`. `depends_on_skill: false` stands |
@@ -85,9 +85,9 @@ domain binding. The review itself belongs to `Quantum-L9/.github` and was not pe
 | Kind | Result |
 |---|---|
 | Package validation | `validate_runtime_alignment.py` PASS (1.4.5, 59 behavior cases); `validate_lazy_bootstrap.py` PASS (38 files). Both failed on `main` before the manifest fix |
-| Mechanical enforcement | 652 passed across the mode (coding-agent, architect, auditor, planner, meta-planner, lcto-pec), gate, CTO and pack suites; 218 passed across `tests/tools/authority`, the SV-appraisal and G28 suites. The 9 new run tests and 2 new mode tests are among them |
+| Mechanical enforcement | 652 passed across the mode (coding-agent, architect, auditor, planner, meta-planner, lcto-pec), gate, CTO and pack suites; 218 passed across `tests/tools/authority`, the SV-appraisal and G28 suites. These ran at `cf38c43`. The later `end` exit-code change ran the run, mode and binding-gate suites: 78 passed |
 | Behavioral | One live witness: skill entered after mode `ACTIVE` in an operator-typed session. The 59 behavior cases are package-level, not live |
-| Live run on the host | `coding_agent_run.py begin` on the task worktree, 2026-12-26, on the operator's instruction. First call: `BLOCKED`, `MODE_NOT_ACTIVE` (`STALE`, the mode contract had changed since the request). After `coding_agent_mode.py on`: `OPEN`, binding `BOUND` at `acbd296b0714`; `status` re-verified it `CURRENT`. The commits up to `cf38c43` were made before this, with no open run: the host's permission classifier had refused `begin` |
+| Live run on the host | `coding_agent_run.py begin` on the task worktree, 2026-12-26, on the operator's instruction. First call: `BLOCKED`, `MODE_NOT_ACTIVE` (`STALE`, the mode contract had changed since the request). After `coding_agent_mode.py on`: `OPEN`, binding `BOUND` at `acbd296b0714`; `status` re-verified it `CURRENT`. The commits up to `cf38c43` were made before this, with no open run: the host's permission classifier had refused `begin`. `end` then closed the run with `final_binding: CURRENT`. A real `STALE` binding was only simulated in tests |
 | Full suite | NOT RUN (gate); CI owns it |
 
 ## Remaining operator decisions
@@ -102,7 +102,6 @@ domain binding. The review itself belongs to `Quantum-L9/.github` and was not pe
    against `@2` in the binding entry, in `Quantum-L9/.github`.
 4. **Solo enforcement.** Decide whether a solo session with mode `ACTIVE` must have an open
    run before a file mutation. Not decidable before item 1.
-5. **Publication** of this branch through `make pr`.
 
 SCU: no surface of `L9-SCU-OPERATIONAL-CONSUMPTION-01` was found in this checkout under that
 id, and none was changed. The skill's stages remain the utilization boundaries.
