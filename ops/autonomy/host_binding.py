@@ -2,11 +2,12 @@
 """Host default projection binding — what every session of a host reads without opting in.
 
 Contract: governance/host-bindings/<host>.yaml (`l9.cursor-governance.host-binding/v1`), one
-per host (`cursor`, `claude-code`, `manus`). Every host's SessionStart path calls this module,
-so every bootstrapped session is bound automatically: no skill, command or opt-in is involved,
-and a contract that does not declare `session_start.autobind: true` with
+per host (`cursor`, `claude-code`, `manus`, `chatgpt`). Every host's SessionStart path calls this
+module, so every bootstrapped session is bound automatically: no skill, command or opt-in is
+involved, and a contract that does not declare `session_start.autobind: true` with
 `depends_on_skill: false` is rejected. Cursor and Claude Code fire a host hook; Manus has no
-hook, so its adapter bootstrap is the SessionStart path. `autobind` means "no skill gates it",
+hook, so its adapter bootstrap is the SessionStart path; ChatGPT has neither hook nor shell, so
+the governance MCP's ``governance_session_start`` is. `autobind` means "no skill gates it",
 not "the host fires a hook" — a Manus session whose bootstrap did not run is unbound.
 
 The default binding is the admitted operating plane
@@ -43,8 +44,9 @@ for the per-session state a mode writes. Other projections are bound only by the
 modes the contract lists (`session_start.manual_bindings`).
 
 Usage:
-  host_binding.py [--host cursor|claude-code|manus] [--activate ACTIVATION ...] [--workspace DIR]
-                  [--authority-root DIR] [--domains-only] [--format json|markdown|line]
+  host_binding.py [--host cursor|claude-code|manus|chatgpt] [--activate ACTIVATION ...]
+                  [--workspace DIR] [--authority-root DIR] [--domains-only]
+                  [--format json|markdown|line]
                   [--result-file PATH]
 
 json exits 0 BOUND, 3 DEGRADED or NOT_BOUND, 1 REJECTED; markdown and line are SessionStart
@@ -89,6 +91,7 @@ except ImportError:  # pragma: no cover - interpreter without PyYAML
     sys.exit(3)
 
 SCHEMA = "l9.cursor-governance.host-binding/v1"
+HOSTS = ("cursor", "claude-code", "manus", "chatgpt")
 ACTIVATIONS = ("always", "hosted_skill_requirement", "explicit_task_requirement")
 EXIT = {"BOUND": 0, "DEGRADED": 3, "NOT_BOUND": 3, "REJECTED": 1}
 BASE_CURRENT = "CURRENT"
@@ -524,7 +527,7 @@ def write_result(path: Path, host: str, workspace: Path, report: dict[str, Any] 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--host", default="cursor", choices=("cursor", "claude-code", "manus"))
+    parser.add_argument("--host", default="cursor", choices=HOSTS)
     parser.add_argument(
         "--activate",
         action="append",

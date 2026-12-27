@@ -107,7 +107,9 @@ storage:
 secrets:
   authority: infisical
   runtime_mode: deploy_render
-  # The one runtime secret, a copy of an existing credential (no new one is minted):
+  # Two runtime secrets. L9_GOVERNANCE_OPS_TOKEN (2026-12-26) is the credential of the
+  # named, limited caller l9-ops-mcp only (contracts/callers.v1.yaml); absent, that caller
+  # does not exist. The other is the primary bearer, a copy of an existing credential (no new one is minted):
   # L9_GOVERNANCE_TOKEN, the same value as the governance bearer already in the
   # cursor-governance project as L9_BOX_GOVERNANCE_BEARER_TOKEN. Rotate it in place,
   # together with its vault copy. The project is a dedicated Infisical project, not the

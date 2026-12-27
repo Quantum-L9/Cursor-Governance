@@ -21,7 +21,8 @@ authority:
   scope: architect_mode_consumer_contract
   authority_class: local_canonical_binding
 intended_consumer:
-  hosts: [claude-code, cursor]
+  # chatgpt: through the governance MCP only (governance_gar_view), one scratch session per call.
+  hosts: [claude-code, cursor, chatgpt]
   role: architecture_and_strategic_planning
   runtime: skills/l9-global-architect/runtime/MANIFEST.yaml
   entry_point_into: >-

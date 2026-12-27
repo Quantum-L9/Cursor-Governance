@@ -248,6 +248,7 @@ package_validation_refs:
   architecture_intelligence: scripts/verify_architecture_intelligence.py
   architecture_synthesis: scripts/validate_architecture_synthesis.py
   coding_delegation: scripts/verify_coding_delegation.py
+  run_state: scripts/validate_run_state.py
   rule: >-
     Package validators verify shipped cross-file wiring, schema integrity, decision-artifact behavior,
     final-state hygiene, and reproducible package readiness; they do not become runtime semantic owners.
