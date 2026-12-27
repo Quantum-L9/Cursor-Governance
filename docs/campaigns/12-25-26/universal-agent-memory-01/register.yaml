@@ -150,8 +150,9 @@ receipts:
     at: "2026-12-27T06:44:00Z"
     what: session_succession.py coverage from live State
     result: >-
-      10 sessions indexed, 5 of them rehearsals or this campaign's own; all 10 with an objective
-      and a repository, 5 with stated continuation, 2 with a recorded end, 1 adopted.
+      10 sessions indexed, none of them ordinary: this campaign's session, its 5 rehearsals and
+      4 test sessions of other work. The index went live with #2404 at 06:42Z the same day, so
+      this proves that counting works and says nothing yet about adoption.
 changes_by_other_work:
   - "#2370: session_state.py note and show, the agent's way to write G8's fields"
   - "#2374, #2375, #2381: a session bound to a named campaign gets its State and Memory"
