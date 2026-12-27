@@ -42,6 +42,11 @@ def _close(workspace: Path, **kwargs: Any) -> dict[str, Any]:
 def test_a_publication_close_asks_nothing_and_owes_nothing(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    # The session that publishes is an agent's. On a host with no agent markers (a CI
+    # runner, a release build) the close is refused for want of an identity instead.
+    monkeypatch.setenv("CLAUDECODE", "1")
+    monkeypatch.setenv("CLAUDE_CODE_ENTRYPOINT", "cli")
+
     def never(*_a: Any, **_k: Any) -> Any:
         raise AssertionError("State was asked whether a running session ended")
 
