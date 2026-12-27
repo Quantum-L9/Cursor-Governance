@@ -5,13 +5,13 @@ ids made for the run.
 
 ## Regression tests
 
-`tests/ops/autonomy/test_campaign_binding_closure.py` (19) and
+`tests/ops/autonomy/test_campaign_binding_closure.py` (20) and
 `tests/ops/memory/test_state_session_open_close.py` (5), run together:
 
 | Tree | Result |
 |---|---|
-| base `3c9fed44` (#2404's head, both files copied in) | 20 failed, 4 passed |
-| this branch | 24 passed |
+| base `3c9fed44` (#2404's head, both files copied in) | 21 failed, 4 passed |
+| this branch | 25 passed |
 
 ## Live witness
 

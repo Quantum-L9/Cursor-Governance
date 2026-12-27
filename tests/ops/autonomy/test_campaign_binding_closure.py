@@ -245,6 +245,14 @@ def test_a_replaced_session_does_not_overwrite_its_successor(state, env, capsys)
     assert ready(state, env, capsys)["state"] == "READY"
 
 
+def test_the_record_and_not_the_marker_says_who_takes_part(state, env, capsys) -> None:
+    """Seen live: a session bound by the earlier hooks has no such marker, and was not ready."""
+    register(state)
+    hook(state, env, "UserPromptSubmit", prompt=f"Campaign: {CAMPAIGN}\n\nRealize the product.")
+    session_state.write_marker("s1", env, **{session_state.JOINED_KEY: None})
+    assert ready(state, env, capsys)["state"] == "READY"
+
+
 def test_joining_late_keeps_the_lanes_open_work_and_your_own(state, env) -> None:
     register(state)
     brief = f"Campaign: {CAMPAIGN}\nLane: L1\n\nRealize the product."

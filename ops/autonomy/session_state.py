@@ -2115,9 +2115,10 @@ def readiness(
     verdict["memory"] = _memory_status(session_id, binding)
     if _closed(view):
         return answer("CLOSED", "the campaign is closed and takes no checkpoint")
-    if marker.get(JOINED_KEY) != _place(binding) or not work:
-        return answer("NOT_CHECKPOINTED", "nothing of this session is in the work record", again)
     if work.get("session") != session_id:
+        if marker.get(JOINED_KEY) != _place(binding) or not work:
+            why = "nothing of this session is in the work record"
+            return answer("NOT_CHECKPOINTED", why, again)
         why = f"session {_clip(work.get('session'), 80)} carries this lane on"
         return answer("SUPERSEDED", why, again)
     if verdict["memory"] != "retrieved":
