@@ -1,6 +1,6 @@
 # Cursor governance rules manifest
 
-Generated: `2026-12-27T02:08:02Z`. Source: `rules/*.mdc`.
+Generated: `2026-12-27T02:08:11Z`. Source: `rules/*.mdc`.
 
 ## Counts
 
@@ -73,7 +73,7 @@ Generated: `2026-12-27T02:08:02Z`. Source: `rules/*.mdc`.
 | `84-cursor-governance-wiring.mdc` | `l9.rule.cursor-governance-wiring` | global | governance | always | 73 | `7121eb2a6c46` |
 | `85-workflow-state-bridge.mdc` | `l9.rule.85.workflow.state.bridge` | global | memory | agent_requested | 95 | `5620265a45b5` |
 | `86-module-tier-mapping.mdc` | `l9.rule.86.module.tier.mapping` | global | governance | agent_requested | 60 | `da28192d77ed` |
-| `87-cursor-memory-kernel.mdc` | `l9.rule.cursor.memory.kernel` | global | memory | always | 261 | `98f9dffc7c2a` |
+| `87-cursor-memory-kernel.mdc` | `l9.rule.cursor.memory.kernel` | global | memory | always | 261 | `56e8b87a6c4a` |
 | `88-l4-local-autonomy.mdc` | `l9.rule.l4.local-autonomy` | global | git | always | 120 | `866c4f25c544` |
 | `89-constellation-gate-workspace-session.mdc` | `l9.rule.89.constellation.gate.workspace.session` | global | governance | agent_requested | 40 | `3b1b5e0cfd03` |
 | `90-protected-core.mdc` | `l9.rule.90.protected.core` | global | governance | always | 106 | `0e67f1cc2c17` |

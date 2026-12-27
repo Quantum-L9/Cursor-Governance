@@ -501,9 +501,9 @@
       "alias": null,
       "class": "always",
       "output": "87-cursor-memory-kernel.md",
-      "output_sha256": "0e61ac96e427977c73b5fd8d18379489d5f1c3bb8fe83e037825fc9dbf7d5a5e",
+      "output_sha256": "c10ec1fa3bbe011719cb65d0df9d48ef1a8eb002378b138d14991628d57ea8ef",
       "source": "rules/87-cursor-memory-kernel.mdc",
-      "source_sha256": "98f9dffc7c2a6e131a13ed3cda7e6b676d4f62d15929fcaaabaee5d860b17e5b",
+      "source_sha256": "56e8b87a6c4a9e3f5786d7bc1f9c8120e8726adc76c9a7cd446f0ce4a4be2247",
       "stem": "87-cursor-memory-kernel"
     },
     {
@@ -632,5 +632,5 @@
     "skipped_agent_requested": 14,
     "source_mdc": 68
   },
-  "tree_sha256": "a00619629b435084352e1d40deaee6cdb460ed31bb986729bb5f3382118dd9f7"
+  "tree_sha256": "408674c6a0cf21e465318e150d86f7e9829802fa365279e4be44d879d9586753"
 }
