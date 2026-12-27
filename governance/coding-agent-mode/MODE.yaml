@@ -48,9 +48,10 @@ activation:
   off: $HOME/.cursor-governance/.venv/bin/python $HOME/.cursor-governance/ops/autonomy/coding_agent_mode.py off --workspace <workspace>
 # The selection is l9.projection/coding-agent-execution@1, the predecessor profile
 # Quantum-L9/.github l9.domain-consumer-binding/coding-agent@1 names, through its existing
-# admitted binding. That canonical binding's domain set is not selected: its own unresolved
-# coordinate added_selection_review ("none has been reviewed for authority neutrality")
-# blocks consumer_migration. Select it only once the owner resolves that review.
+# admitted binding. Its successor l9.domain-consumer-binding/coding-agent@2 (Foundation
+# v3.64.0) names the same predecessor and leaves nothing unresolved. Its domain set is still
+# not selected: this repository pins @1 and has not materialized a bundle for @2
+# (governance/authority-bindings/coding-agent-domain-binding.yaml).
 selection:
   owner: repository owner
   status: complete

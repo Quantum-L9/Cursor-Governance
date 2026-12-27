@@ -19,8 +19,9 @@ that in every session. Contract: `governance/coding-agent-mode/MODE.yaml`.
 | `l9.projection/coding-agent-execution@1` | execution invariants, contracts and the authority model for bounded code changes |
 
 It is the predecessor profile of the canonical binding `l9.domain-consumer-binding/coding-agent@1`,
-bound through `governance/authority-bindings/coding-agent-execution.yaml`. That canonical
-binding's domain set is not bound: its review for authority neutrality is unresolved.
+bound through `governance/authority-bindings/coding-agent-execution.yaml`. Its successor
+`l9.domain-consumer-binding/coding-agent@2` (Foundation v3.64.0) leaves nothing unresolved, but
+its domain set is not bound here: no bundle for it is materialized yet.
 
 ## Execution
 

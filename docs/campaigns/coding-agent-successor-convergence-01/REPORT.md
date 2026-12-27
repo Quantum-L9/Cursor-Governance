@@ -59,33 +59,37 @@ frontmatter and routing tier, hook registration, the settings template.
 | A solo session with mode `ACTIVE` and no run | **Not gated.** Unchanged. Requiring a run would block every swarm child, which cannot enter the skill |
 | Target revision, execution contract, semantic envelope, validation, receipt | Instructional: the skill's stages. No hook reads them |
 
-## Successor binding `l9.domain-consumer-binding/coding-agent@1`
+## Successor binding `l9.domain-consumer-binding/coding-agent@2`
 
-Disposition: **blocked upstream; not migrated.** Observed with the existing readers, at
-`.github` `origin/main@1a98aa83a5c7`:
+Disposition: **unblocked upstream; not migrated here.** Observed at `.github`
+`origin/main@ee0d82746ee4`, 2026-12-27. The first assessment of 2026-12-26, at
+`1a98aa83a5c7`, was of `coding-agent@1` and found it blocked by `added_selection_review`.
 
-1. The binding entry's digest is `sha256:3b8ae079…`, equal to the pin in
-   `governance/authority-bindings/coding-agent-domain-binding.yaml`. `added_selection_review`
-   is still listed as unresolved and still blocks `consumer_migration`.
-2. The entry requires `l9.projection/contracts-conformance@1`. The local pin carries a digest
-   for `contracts-conformance@2` (`sha256:9d403d41…`). That profile exists at `main` and does
-   not exist at the pin's `authority_revision` `dcd9d009`. The Foundation entry and the pin
-   name different profile versions.
-3. `generated/governance/domain_bindings/coding_agent` is not materialized. Only
-   `strategic_planner` is.
-4. Cross-domain composition and the post-merge trusted replay are open, as the pin records.
+1. `coding-agent@2` is the declared `successor_of` `@1`, in Foundation v3.64.0
+   (`bd9cf664`; owner decision recorded in `.github` `368139a7`). `unresolved: []`: the
+   authority-neutrality review no longer blocks migration.
+2. `@2` requires `contracts-conformance@2`, the version this repository already pins. The
+   mismatch with `@1` is gone.
+3. `binding_grants_permissions: false` and `action_authority: externally_resolved` are
+   unchanged from `@1`, so the wider reading grants no action.
 
-Authority neutrality, as far as local evidence goes: the entry declares
-`binding_grants_permissions: false` and `action_authority: externally_resolved`, and
-`verify_canonical_binding.py --binding-bundle` never answers `BOUND` or `CURRENT` for a
-domain binding. The review itself belongs to `Quantum-L9/.github` and was not performed here.
+Left in this repository, in order. None was done here:
+
+- Move `governance/authority-bindings/coding-agent-domain-binding.yaml` from `@1`
+  (`sha256:3b8ae079…`, at `dcd9d009`) to `@2` (`sha256:d5269423…`).
+- Materialize `generated/governance/domain_bindings/coding_agent` with
+  `produce_projection_bundle.py --binding`, and verify it with `--binding-bundle`.
+- Settle the pin's other two blockers, `cross_domain_composition` and
+  `post_merge_trusted_replay`. Whether they still hold was not re-checked.
+
+The admitted predecessor `l9.projection/coding-agent-execution@1` stays the active binding.
 
 ## Qualification
 
 | Kind | Result |
 |---|---|
 | Package validation | `validate_runtime_alignment.py` PASS (1.4.5, 59 behavior cases); `validate_lazy_bootstrap.py` PASS (38 files). Both failed on `main` before the manifest fix |
-| Mechanical enforcement | 652 passed across the mode (coding-agent, architect, auditor, planner, meta-planner, lcto-pec), gate, CTO and pack suites; 218 passed across `tests/tools/authority`, the SV-appraisal and G28 suites. These ran at `cf38c43`. The later `end` exit-code change ran the run, mode and binding-gate suites: 78 passed |
+| Mechanical enforcement | 652 passed across the mode (coding-agent, architect, auditor, planner, meta-planner, lcto-pec), gate, CTO and pack suites; 218 passed across `tests/tools/authority`, the SV-appraisal and G28 suites. These ran at `cf38c43`. The later `end` exit-code change ran the run, mode and binding-gate suites: 78 passed. After merging `main@f1e0555a`: 870 passed, 1 failed. The failure is `test_strategic_planner_binding_bundle.py`, which also fails without this change: it judges the Planner bundle against `.github` `main`, whose `product_topology` source moved |
 | Behavioral | One live witness: skill entered after mode `ACTIVE` in an operator-typed session. The 59 behavior cases are package-level, not live |
 | Live run on the host | `coding_agent_run.py begin` on the task worktree, 2026-12-26, on the operator's instruction. First call: `BLOCKED`, `MODE_NOT_ACTIVE` (`STALE`, the mode contract had changed since the request). After `coding_agent_mode.py on`: `OPEN`, binding `BOUND` at `acbd296b0714`; `status` re-verified it `CURRENT`. The commits up to `cf38c43` were made before this, with no open run: the host's permission classifier had refused `begin`. `end` then closed the run with `final_binding: CURRENT`. A real `STALE` binding was only simulated in tests |
 | Full suite | NOT RUN (gate); CI owns it |
@@ -98,9 +102,7 @@ domain binding. The review itself belongs to `Quantum-L9/.github` and was not pe
 2. **Permission to open a run.** Add `coding_agent_run.py begin|status|end` to the allow
    rules in `environment/agents/adapters/claude-code/settings.template.json`, beside
    `coding_agent_mode.py on`. Until then an unattended session cannot open a run.
-3. **Foundation.** Resolve `added_selection_review`, and settle `contracts-conformance@1`
-   against `@2` in the binding entry, in `Quantum-L9/.github`.
-4. **Solo enforcement.** Decide whether a solo session with mode `ACTIVE` must have an open
+3. **Solo enforcement.** Decide whether a solo session with mode `ACTIVE` must have an open
    run before a file mutation. Not decidable before item 1.
 
 SCU: no surface of `L9-SCU-OPERATIONAL-CONSUMPTION-01` was found in this checkout under that
