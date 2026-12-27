@@ -3410,13 +3410,8 @@ this section finishes it. The earlier text stays on disk as the record.
    retrieval. A hook never records reuse; the agent does, with `memory.record_reuse`.
    `L9_PLAN_MEMORY_PREFETCH=0` turns prompt-time retrieval off.
 
-SSOT: this section; `ops/hooks/plan_memory_prefetch.py`;
-`environment/agents/adapters/claude-code/hooks/plan_memory_prefetch_wrap.py`;
-`environment/agents/adapters/claude-code/hooks/memory_prefetch.py`.
-Register: `docs/campaigns/12-25-26/universal-agent-memory-01/register.yaml`.
-
 <!-- SESSION_CONTINUES_IN_STATE_V1 -->
-## 8.32 State keeps the session, Memory keeps the lesson (2026-12-26) — operator campaign L9-UNIVERSAL-AGENT-MEMORY-01; amends §8.22 items 1 and 3 where State is on
+### 8.31.1 State keeps the session, Memory keeps the lesson (2026-12-26) — operator campaign L9-UNIVERSAL-AGENT-MEMORY-01; amends §8.22 items 1 and 3 where State is on
 
 Append-only. The operator approved this with the campaign's plan. It covers a Claude
 session bound to no campaign; a session bound to one continues through its campaign's
@@ -3435,3 +3430,10 @@ work record (L9-STATE-CAMPAIGN-CONTINUITY-01), unchanged.
 
 SSOT: this section; `ops/autonomy/session_state.py`; `ops/autonomy/session_continuation.py`;
 `ops/autonomy/session_succession.py`; `ops/graphiti/hydration/close_session.py`.
+
+**Retrieval (§8.31 items 1–5).** The lines below are its sources.
+
+SSOT: this section; `ops/hooks/plan_memory_prefetch.py`;
+`environment/agents/adapters/claude-code/hooks/plan_memory_prefetch_wrap.py`;
+`environment/agents/adapters/claude-code/hooks/memory_prefetch.py`.
+Register: `docs/campaigns/12-25-26/universal-agent-memory-01/register.yaml`.
