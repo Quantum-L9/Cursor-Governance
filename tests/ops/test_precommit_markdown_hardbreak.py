@@ -20,6 +20,7 @@ from __future__ import annotations
 import re
 import shutil
 import subprocess
+from functools import cache
 from pathlib import Path
 
 import pytest
@@ -46,18 +47,28 @@ def _hook(hook_id: str) -> dict:
     raise AssertionError(f"hook {hook_id} missing from {CONFIG}")
 
 
+@cache
+def _exclude_patterns() -> tuple[re.Pattern[str], ...]:
+    """The config's own exclude patterns, parsed once per run.
+
+    Parsing the config for every tracked Markdown file took half of the 300 s
+    per-test limit on a normal runner, and a release build on a slow one is
+    likely to have crossed it (runs 52053442178 and 52064406967).
+    """
+    data = yaml.safe_load(CONFIG.read_text(encoding="utf-8"))
+    return (
+        re.compile(str(data.get("exclude") or r"(?!)")),
+        re.compile(str(_hook("trailing-whitespace").get("exclude") or r"(?!)")),
+    )
+
+
 def _excluded(rel: str) -> bool:
     """True when this config keeps the path away from trailing-whitespace.
 
     Read from the config rather than restated, so the scan below asserts over
     exactly the files the hook actually processes.
     """
-    data = yaml.safe_load(CONFIG.read_text(encoding="utf-8"))
-    patterns = [
-        str(data.get("exclude") or r"(?!)"),
-        str(_hook("trailing-whitespace").get("exclude") or r"(?!)"),
-    ]
-    return any(re.search(p, rel) for p in patterns)
+    return any(pattern.search(rel) for pattern in _exclude_patterns())
 
 
 def _declared_markdown_exts() -> set[str]:
