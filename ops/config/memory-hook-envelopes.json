@@ -124,16 +124,6 @@
       "max_bytes": 0,
       "provenance_required": true
     },
-    "pr-publish": {
-      "callers": [
-        "ops/hooks/pr_publish_memory_write.py (python -m ops.memory.cli --surface pr-publish write --kind pickup_context -> episodic + tag session_continuation)"
-      ],
-      "allowed_operations": ["resolve", "health", "write"],
-      "record_classes": ["episodic"],
-      "max_records": 1,
-      "max_bytes": 4096,
-      "provenance_required": true
-    },
     "pe-sgd-ingest": {
       "callers": ["environment/agents/generated-data/adapters/ingest_memory_candidate.py"],
       "allowed_operations": ["resolve", "health", "write"],

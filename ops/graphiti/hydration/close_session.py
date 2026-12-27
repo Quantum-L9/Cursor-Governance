@@ -108,13 +108,8 @@ DISTILL_MIN_BUDGET = 3.0
 STATUS_CLOSED_CANONICALLY = _latches.STATUS_CLOSED_CANONICALLY
 STATUS_CLOSE_INCOMPLETE = _latches.STATUS_CLOSE_INCOMPLETE
 STATUS_STATE_OWNED = _latches.STATUS_STATE_OWNED
-#: Cutover switch for State-owned session close (State–Memory Integration M4).
-#: Off when unset; it takes effect only together with ``L9_CTO_STATE_BACKEND`` and
-#: ``L9_SESSION_STATE`` (the hooks that keep the session record, CC-44). CTO ANSWER CC-22 kept
-#: it off until something wrote the record's continuation fields. The session hooks and
-#: ``session_state.py note`` do since 2026-12-26, and the governed Claude settings set it
-#: to ``1`` (CANONICAL_LAW SESSION_CONTINUES_IN_STATE_V1).
-STATE_SESSION_CLOSE_ENV = "L9_MEMORY_STATE_SESSION_CLOSE"
+#: A session whose record the State hooks keep is closed by that record, always: there is no
+#: third switch and no second close to choose (CANONICAL_LAW STATE_OWNS_OPERATIONS_V1).
 STATE_BACKEND_ENV = "L9_CTO_STATE_BACKEND"
 SESSION_STATE_ENV = "L9_SESSION_STATE"
 #: A publication's close in State scope. The session is still open, so there is no close to
@@ -123,11 +118,12 @@ STATUS_STATE_SESSION_OPEN = "state_session_open"
 
 
 def state_owns_close(env: Any = None) -> bool:
-    """Whether this session's close belongs to State (qualified State scope)."""
+    """Whether State keeps this session, and therefore its close. A host with no State
+    session writer (Cursor) has only the canonical Memory close below."""
 
     source = os.environ if env is None else env
     on = {"1", "on", "true", "yes"}
-    return str(source.get(STATE_SESSION_CLOSE_ENV) or "").strip().lower() == "1" and all(
+    return all(
         str(source.get(name) or "").strip().lower() in on
         for name in (STATE_BACKEND_ENV, SESSION_STATE_ENV)
     )

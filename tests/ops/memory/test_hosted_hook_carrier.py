@@ -367,7 +367,7 @@ def test_an_undeclared_write_field_is_refused_not_sent(bound, fake_cli, endpoint
 def test_drain_settles_a_malformed_entry_and_carries_the_next(endpoint, tmp_path) -> None:
     bad = relay.enqueue(
         tmp_path,
-        surface="pr-publish",
+        surface="claude-governance-handoff",
         operation="write",
         arguments={"namespace": NS, "repository": REPO, "content": "x", "agent": "y"},
     )["id"]
@@ -736,19 +736,23 @@ def test_a_token_endpoint_off_the_issuer_host_is_refused(endpoint) -> None:
 
 @pytest.mark.usefixtures("hosted_env")
 def test_the_envelope_still_bounds_what_may_be_sent(bound, fake_cli, endpoint, tmp_path) -> None:
-    client = _client(bound, fake_cli, endpoint, surface="pr-publish")  # episodic only, max 1
+    client = _client(bound, fake_cli, endpoint, surface="claude-governance-handoff")  # max 1
     wrong = client.write(
         "x", workspace=str(tmp_path), namespace=NS, memory_class="decision", source_id="PR#1"
     )
     assert wrong.status is OutcomeStatus.REJECTED
     assert endpoint.calls == [], "an envelope violation never reaches the network"
     first = client.write(
-        "published", workspace=str(tmp_path), namespace=NS, memory_class="episodic", source_id="P"
+        "published",
+        workspace=str(tmp_path),
+        namespace=NS,
+        memory_class="observation",
+        source_id="P",
     )
     second = client.write(
-        "again", workspace=str(tmp_path), namespace=NS, memory_class="episodic", source_id="P"
+        "again", workspace=str(tmp_path), namespace=NS, memory_class="observation", source_id="P"
     )
-    # pr-publish cannot close, so its hosted record is batched until a close
+    # this surface cannot close, so its hosted record is batched until a close
     # (test_hook_token_issuance.py); a batched record counts against max_records
     # exactly as a hosted commit does.
     assert first.status is OutcomeStatus.RELAYED, first.error
@@ -778,7 +782,7 @@ def test_dry_run_and_distill_send_nothing(bound, fake_cli, endpoint, tmp_path) -
 def _owe(tmp_path: Path, content: str) -> str:
     entry = relay.enqueue(
         tmp_path,
-        surface="pr-publish",
+        surface="claude-governance-handoff",
         operation="write",
         arguments={"namespace": NS, "repository": REPO, "content": content},
     )
@@ -869,9 +873,9 @@ def test_no_credential_or_token_reaches_any_output(
 
 def _owe_entry(tmp_path: Path, operation: str, arguments: dict[str, Any]) -> str:
     return str(
-        relay.enqueue(tmp_path, surface="pr-publish", operation=operation, arguments=arguments)[
-            "id"
-        ]
+        relay.enqueue(
+            tmp_path, surface="claude-governance-handoff", operation=operation, arguments=arguments
+        )["id"]
     )
 
 

@@ -229,7 +229,7 @@ def test_lane_scan_passes_when_each_lane_uses_its_own_door(tmp_path: Path) -> No
         tmp_path,
         {
             "ops/graphiti/hydration/close_session.py": HOOK_OK,
-            "ops/hooks/pr_publish_memory_write.py": "argv = ['-m', 'ops.memory.cli', 'write']\n",
+            "ops/hooks/plan_memory_prefetch.py": "argv = ['-m', 'ops.memory.cli', 'write']\n",
             AGENT_PATH: AGENT_OK,
             # The binding may do both; it is the door.
             "ops/memory/runtime_binding.py": "from l9_graphite_memory import x\n'l9-memory'\n",

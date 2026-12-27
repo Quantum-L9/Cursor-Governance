@@ -3452,6 +3452,32 @@ SSOT: this section; `ops/hooks/plan_memory_prefetch.py`;
 `environment/agents/adapters/claude-code/hooks/memory_prefetch.py`.
 Register: `docs/campaigns/12-25-26/universal-agent-memory-01/register.yaml`.
 
+<!-- STATE_OWNS_OPERATIONS_V1 -->
+### 8.31.2 Operational state has one owner (2026-12-27) — operator campaign CG-CAMPAIGN-BINDING-CLOSURE-01; amends §8.31.1 item 1 and supersedes the PR-publish write of §8.18 item 1 and §8.22 item 1
+
+Append-only. The operator commissioned this campaign ("State must operate as the
+authoritative system for operational campaign state. Memory must operate as the authoritative
+system for durable organizational intelligence.").
+
+1. **No switch picks the close.** Where the State hooks keep a session (`L9_CTO_STATE_BACKEND`
+   and `L9_SESSION_STATE` on), its close is State's. `L9_MEMORY_STATE_SESSION_CLOSE` is
+   retired. A host with no State session writer (Cursor) keeps the canonical Memory close.
+2. **A publication writes nothing to Memory.** `ops/hooks/pr_publish_memory_write.py` and the
+   `pr-publish` envelope are retired; `make pr` is not changed, and skips a writer that is
+   not there. The PR, branch, head and base are the session's State
+   record. `make pr` neither reads nor waits for State. `L9_MEMORY_PR_PUBLISH_WRITES` still
+   governs the Stop hooks' drain and governance handoff. Lessons and decisions from a
+   publication are written as always (`memory.write_agent`).
+3. **A commission is bound or said not to be.** A session named into a campaign is bound to it
+   or told, on every prompt, that it is not and what resolves it. `session_state.py ready` is
+   the verdict. Nothing is inferred from a heading or a repository name.
+4. **One participant per lane.** A session another one replaced does not write the lane's
+   record again unless it is bound again explicitly.
+5. **Existing records stay.** No Memory record is deleted by this section.
+
+SSOT: this section; `ops/autonomy/session_state.py`; `ops/graphiti/hydration/close_session.py`;
+`ops/scripts/lib/publish_memory_switch.py`; `governance/cto-mode/state/consumer-contract.yaml`.
+
 <!-- TEST_FAST_QUICK_SET_V1 -->
 ## `make test-fast` runs a quick set and then what the change affects (2026-12-27) — supersedes the last sentence of item 2 of TESTS_RUN_NIGHTLY_V1
 

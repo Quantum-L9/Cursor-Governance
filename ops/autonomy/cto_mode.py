@@ -491,7 +491,10 @@ def _attach_launch_record(
                 return "LAUNCH_RECORD_ADOPTION_NOT_REPARENTED"
             return "LAUNCH_RECORD_DELEGATION_CALLER_NOT_REPORTING_CTO"
     verdict = AUDIT_VERDICT_INSTRUCTION.rstrip("\n")
-    body = f"CTO ASSIGN {lane}\n\n{brief.rstrip()}\n\n{verdict}"
+    # The auditor's hooks bind it to the campaign exactly as a builder's do (seam S1).
+    line = campaign_binding(workspace, brief)[1]["line"]
+    head = f"CTO ASSIGN {lane}\n\n" + (f"{line}\n\n" if line else "")
+    body = f"{head}{brief.rstrip()}\n\n{verdict}"
     launch = session_role.build_launch_record(
         cto_session=args.cto_session.strip(),
         lane=lane,

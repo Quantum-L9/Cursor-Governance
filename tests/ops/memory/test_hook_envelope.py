@@ -78,7 +78,6 @@ def test_registry_declares_every_surface_the_pipeline_map_names() -> None:
         "claude-session-end",
         "manus-session-end",
         "plan-prefetch",
-        "pr-publish",
         "pe-sgd-ingest",
         "claude-governance-handoff",
     }
@@ -200,7 +199,7 @@ def test_read_surface_cannot_write_and_nothing_is_spawned(bound, fake_cli) -> No
 
 
 def test_record_class_outside_the_envelope_is_rejected(bound, fake_cli) -> None:
-    client = _client(bound, fake_cli, "pr-publish")
+    client = _client(bound, fake_cli, "claude-governance-handoff")
     outcome = client.write(
         "PICKUP", workspace=WS, namespace="cursor-governance", memory_class="insight", source_id="k"
     )
@@ -210,35 +209,35 @@ def test_record_class_outside_the_envelope_is_rejected(bound, fake_cli) -> None:
 
 
 def test_provenance_is_mandatory_on_hook_writes(bound, fake_cli) -> None:
-    client = _client(bound, fake_cli, "pr-publish")
+    client = _client(bound, fake_cli, "claude-governance-handoff")
     outcome = client.write(
-        "PICKUP", workspace=WS, namespace="cursor-governance", memory_class="episodic"
+        "PICKUP", workspace=WS, namespace="cursor-governance", memory_class="observation"
     )
     assert outcome.status is OutcomeStatus.REJECTED
     assert "requires provenance" in (outcome.error or "")
 
 
 def test_max_bytes_bounds_one_payload(bound, fake_cli) -> None:
-    client = _client(bound, fake_cli, "pr-publish")
+    client = _client(bound, fake_cli, "claude-governance-handoff")
     outcome = client.write(
-        "x" * 5000,
+        "x" * 17000,
         workspace=WS,
         namespace="cursor-governance",
-        memory_class="episodic",
+        memory_class="observation",
         source_id="k",
     )
     assert outcome.status is OutcomeStatus.REJECTED
-    assert "max_bytes=4096" in (outcome.error or "")
+    assert "max_bytes=16384" in (outcome.error or "")
 
 
 def test_max_records_is_a_running_tally_of_committed_records(bound, fake_cli) -> None:
     fake_cli.reply("write", 0, WRITE_OK)
-    client = _client(bound, fake_cli, "pr-publish")
+    client = _client(bound, fake_cli, "claude-governance-handoff")
     first = client.write(
         "PICKUP one",
         workspace=WS,
         namespace="cursor-governance",
-        memory_class="episodic",
+        memory_class="observation",
         source_id="k1",
     )
     assert first.status is OutcomeStatus.OK
@@ -246,7 +245,7 @@ def test_max_records_is_a_running_tally_of_committed_records(bound, fake_cli) ->
         "PICKUP two",
         workspace=WS,
         namespace="cursor-governance",
-        memory_class="episodic",
+        memory_class="observation",
         source_id="k2",
     )
     assert second.status is OutcomeStatus.REJECTED
@@ -256,12 +255,12 @@ def test_max_records_is_a_running_tally_of_committed_records(bound, fake_cli) ->
 
 def test_a_refused_write_does_not_consume_the_tally(bound, fake_cli) -> None:
     fake_cli.reply("write", 0, {**WRITE_OK, "status": "rejected", "record_id": None})
-    client = _client(bound, fake_cli, "pr-publish")
+    client = _client(bound, fake_cli, "claude-governance-handoff")
     refused = client.write(
         "PICKUP",
         workspace=WS,
         namespace="cursor-governance",
-        memory_class="episodic",
+        memory_class="observation",
         source_id="k1",
     )
     assert refused.status is OutcomeStatus.REJECTED
@@ -270,7 +269,7 @@ def test_a_refused_write_does_not_consume_the_tally(bound, fake_cli) -> None:
         "PICKUP",
         workspace=WS,
         namespace="cursor-governance",
-        memory_class="episodic",
+        memory_class="observation",
         source_id="k2",
     )
     assert again.status is OutcomeStatus.OK, "memory's refusal committed nothing"
@@ -617,7 +616,6 @@ HOOK_LANE_CALLERS: dict[str, str] = {
     "environment/agents/adapters/manus/memory_lifecycle.py": "manus-session-start",
     "ops/hooks/plan_memory_prefetch.py": "plan-prefetch",
     "ops/memory/state_task.py": "plan-prefetch",
-    "ops/hooks/pr_publish_memory_write.py": "pr-publish",
     "environment/agents/generated-data/adapters/ingest_memory_candidate.py": "pe-sgd-ingest",
 }
 
@@ -739,12 +737,12 @@ def test_governance_handoff_surface_writes_only_to_the_governance_namespace() ->
 
 
 def test_surfaces_without_a_namespace_list_stay_unrestricted() -> None:
-    envelope = envelope_for("pr-publish")
+    envelope = envelope_for("pe-sgd-ingest")
     assert envelope.namespaces == frozenset()
     assert (
         envelope.violation(
             "write",
-            memory_class="episodic",
+            memory_class="observation",
             records=1,
             byte_size=10,
             provenance=True,
@@ -972,7 +970,6 @@ _MEM_G6_MAIN_ALLOWED: dict[str, frozenset[str]] = {
     "plan-prefetch": frozenset(
         {"resolve", "health", "capabilities", "hydrate", "search", "conflicts"}
     ),
-    "pr-publish": frozenset({"resolve", "health", "write"}),
     "pe-sgd-ingest": frozenset({"resolve", "health", "write"}),
     "claude-governance-handoff": frozenset({"resolve", "health", "write"}),
 }

@@ -913,7 +913,6 @@ ops/
     plan_kernel_gate.py
     plan_memory_prefetch.py
     pr_gate_failure_shell.sh
-    pr_publish_memory_write.py
     pre-tool-use-code-graph-gate.sh
     pre_tool_use_code_graph_gate.sh
     session_authored_paths.py
