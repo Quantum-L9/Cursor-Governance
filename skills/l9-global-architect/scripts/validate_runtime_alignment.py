@@ -18,7 +18,7 @@ import yaml
 sys.dont_write_bytecode = True
 
 PACK_VERSION = "0.8.4"
-EXPECTED_EVAL_MAX = 61
+EXPECTED_EVAL_MAX = 66
 FORBIDDEN_DIR_NAMES = {"__pycache__", "__MACOSX", ".pytest_cache", ".mypy_cache", ".ruff_cache"}
 FORBIDDEN_FILE_NAMES = {".DS_Store", "Thumbs.db"}
 FORBIDDEN_SUFFIXES = {".pyc", ".pyo", ".swp", ".tmp", ".log"}
@@ -519,6 +519,39 @@ def main() -> None:
         fail("run state must carry an unrequested architecture_intelligence slot")
     if not any(inv.get("id") == "RS-034" for inv in run_state["transition_invariants"]):
         fail("run state must declare RS-034 for architecture intelligence")
+
+    # Domain semantics: GAR points at one selection, procedure and validator and copies none.
+    semantics = load_yaml(root / "integrations/DOMAIN_SEMANTICS_BINDING.yaml")
+    load = manifest["optional_load"].get("domain_semantics") or {}
+    if (
+        (manifest["semantic_owners"].get("domain_semantics_input") or {}).get("owner")
+        != "integrations/DOMAIN_SEMANTICS_BINDING.yaml"
+        or load.get("requires_verifier_status") != "ADMITTED_AND_CURRENT"
+        or load.get("fallback") != "none"
+        or (semantics.get("load") or {}).get("fallback") != "none"
+    ):
+        fail("domain semantics must be owned, require ADMITTED_AND_CURRENT and declare no fallback")
+    if (semantics.get("predecessor_coverage") or {}).get("retained_input") != (
+        "integrations/ARCHITECTURE_INTELLIGENCE_BINDING.yaml"
+    ):
+        fail("the predecessor architecture intelligence input must stay declared as retained")
+    if any(isinstance(ref, list) for ref in (semantics.get("procedure") or {}).values()):
+        fail("the pattern-first procedure must be referenced, never copied")
+    synthesis = (run_state["instance_template"].get("architecture") or {}).get("synthesis") or {}
+    if synthesis.get("status") != "NOT_EVALUATED":
+        fail("run state must carry an unevaluated architecture synthesis slot")
+    if not any(inv.get("id") == "RS-040" for inv in run_state["transition_invariants"]):
+        fail("run state must declare RS-040 for architecture synthesis")
+    integrity = load_yaml(root / "contracts/ARCHITECTURAL_INTEGRITY.yaml")
+    properties = set(integrity["integrity_properties"])
+    if (
+        properties != set(integrity["invariant_definition"]["expected_state"])
+        or properties != {clause["clause_id"] for clause in integrity["normative_clauses"]}
+        or properties != {item["property_id"] for item in integrity["evidence_obligations"]}
+        or properties != {gate.split()[0] for gate in integrity["promotion_gate"]["pass_when"]}
+    ):
+        fail("every architectural integrity property must be stated, evidenced, expected and gated")
+
     if "contracts/L9_ARCHITECTURE_PROFILE.yaml" not in manifest["load_order"]:
         fail("L9 Architecture Profile must stay in the required load_order")
 
@@ -528,6 +561,12 @@ def main() -> None:
         "decisions/ADR-L9-GAR-005.yaml",
         "decisions/ADR-L9-GAR-006.yaml",
         "decisions/ADR-L9-GAR-007.yaml",
+        "decisions/ADR-L9-GAR-008.yaml",
+        "integrations/DOMAIN_SEMANTICS_BINDING.yaml",
+        "scripts/validate_architecture_synthesis.py",
+        "fixtures/architecture-synthesis/state-service.yaml",
+        "fixtures/architecture-synthesis/memory-product.yaml",
+        "fixtures/architecture-synthesis/evidence-page.yaml",
         "integrations/ARCHITECTURE_INTELLIGENCE_BINDING.yaml",
         "scripts/verify_architecture_intelligence.py",
     ):
@@ -566,6 +605,7 @@ def main() -> None:
     print("security_contract_lenses: PASS")
     print("product_decision_positive_negative: PASS")
     print("architecture_intelligence_binding: PASS")
+    print("domain_semantics_binding: PASS")
     print("final_state_hygiene: PASS")
 
 

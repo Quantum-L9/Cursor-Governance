@@ -2,12 +2,12 @@
 """Architect mode — opt-in, session-bound binding of the architecture and strategic-planning
 domain projections.
 
-Binds seven admitted Quantum-L9/.github domain projections (v3.36.0, ADR-033): the required
-set of l9.domain-consumer-binding/gar@1 (architecture, governance, evidence-provenance,
+Binds seven admitted Quantum-L9/.github domain projections: the required
+set of l9.domain-consumer-binding/gar@2 (architecture, governance, evidence-provenance,
 contracts-conformance, capabilities-dependencies) plus what
-l9.domain-consumer-binding/strategic-planner@1 adds (strategic-value, signals). It is not the
-default operating plane and it replaces invoking /l9-global-architect for architectural
-context.
+l9.domain-consumer-binding/strategic-planner@2 adds (strategic-value, signals). It is not the
+default operating plane. It is an entry point into the l9-global-architect (GAR) runtime, which
+owns architectural reasoning; this module only activates and verifies what that runtime reads.
 
 Contract: governance/architect-mode/MODE.yaml (`l9.cursor-governance.architect-mode/v1`).
 State: <workspace>/.l9/architect-mode/session.json (`l9.architect-mode-session/v1`).

@@ -247,6 +247,24 @@
         ]
       },
       {
+        "class": "framework",
+        "constraints": [
+          "rendering_must_not_invent_semantic_values",
+          "framework_does_not_define_site_meaning"
+        ],
+        "id": "astro",
+        "provides": [
+          "file_based_page_routes",
+          "static_page_prerendering"
+        ],
+        "semantic_ownership": {
+          "implied": false
+        },
+        "target_roles": [
+          "static_site_source_target"
+        ]
+      },
+      {
         "class": "datastore",
         "id": "graphiti-mcp",
         "provides": [
@@ -278,10 +296,10 @@
       }
     ]
   },
-  "projection_digest": "sha256:138507dc493bb22ac196e437aa6649175278066520849f08c92d1afbb745f297",
+  "projection_digest": "sha256:490e1ced71e6bc9639b80f4142221aacda49dc404acf8e25134433f3b5d68fdb",
   "projection_profile_digest": "sha256:f4dfd0599742efb66de16d545a2c903a32fd3318d307c419ef51e89933fafec4",
   "projection_profile_ref": "l9.projection/architecture-intelligence@1",
   "schema": "l9.projection-artifact/v1",
-  "source_digest": "sha256:7d45c29ac8d4812fc6afae8751d275d85852e5975f7238a0cecfa8077e7cc61c",
+  "source_digest": "sha256:0465c9cb2a1c3d2541ddc881bfbb2df3510be9f21ce2e32748792a6173f2338a",
   "source_ref": "l9.source/technology-capabilities@1"
 }

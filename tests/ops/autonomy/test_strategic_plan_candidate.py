@@ -11,11 +11,14 @@ import pytest
 
 REPO = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO / "ops" / "autonomy"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import strategic_plan  # noqa: E402
+import strategic_plan_fixture as fx  # noqa: E402
 
-GRAPH = strategic_plan.load_schema(strategic_plan.GRAPH_SCHEMA)
-CANDIDATE = strategic_plan.load_schema(strategic_plan.CANDIDATE_SCHEMA)
+pytestmark = pytest.mark.usefixtures("undeclared_plan_projection")
+GRAPH = fx.UNDECLARED_GRAPH
+CANDIDATE = fx.UNDECLARED_CANDIDATE
 D = "sha256:" + "1" * 64
 
 
@@ -26,7 +29,7 @@ def proposed() -> dict[str, Any]:
         "plan_ref": "plan:l9",
         "revision_ref": "plan:l9@r2",
         "predecessor_revision_ref": "plan:l9@r1",
-        "strategic_authority_ref": "grant:founder-strategic",
+        "strategic_authority_ref": "l9.authority/strategic",
         "scope": "organization",
         "strategic_intent_refs": ["intent:promotion"],
         "objective_refs": ["objective:planner-operational"],
@@ -54,7 +57,7 @@ def candidate() -> dict[str, Any]:
             "digest": D,
         },
         "reasoning_episode": {"ref": "episode:1", "digest": D},
-        "strategic_authority_ref": "grant:founder-strategic",
+        "strategic_authority_ref": "l9.authority/strategic",
         "rationale_refs": ["pr:2145"],
         "provenance": {"source": "fixture"},
         "candidate_digest": D,

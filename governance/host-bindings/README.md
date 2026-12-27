@@ -63,6 +63,10 @@ Each status is reported only with the proof named:
 | `NOT_BOUND` | the base is not `CURRENT`, or its adapter could not be run | nothing; admitted domains are not bound without the base |
 | `REJECTED` | the contract or an activation is malformed | nothing |
 
+A projection that a newer Foundation release left behind counts as verified when its own
+verifier admits it at the release before (ADR-0065). It is bound, and one `NOTE:` line names
+the release it is read at and the newer ones, until its bundle is rebuilt.
+
 When the base is bound, the session is told its eight source classes and the exact
 command that releases one (`operating_plane_v2_projection.py --mode admitted
 --source-class <class>`, pinned to the authority checkout it was verified against). The

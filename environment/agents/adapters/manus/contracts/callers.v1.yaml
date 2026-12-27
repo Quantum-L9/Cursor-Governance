@@ -1,0 +1,34 @@
+# Named callers of the governance MCP, each with its own credential.
+#
+# The server's primary bearer reaches the whole declared tool surface. A caller
+# listed here holds a different bearer and reaches only `tools`; every other
+# tool is absent from its tools/list and refused by tools/call. A caller speaks
+# for exactly one host, so its session evidence can never be read as another
+# host's. tests/test_callers.py holds the proof.
+schema: l9.governance-mcp.callers.v1
+callers:
+  l9-ops-mcp:
+    # Quantum-L9/L9-Ops-MCP, ChatGPT's signed-in operations server.
+    host: chatgpt
+    # Environment variable the container receives this caller's bearer in.
+    credential: L9_GOVERNANCE_OPS_TOKEN
+    tools:
+      - governance_status
+      - governance_session_start
+      - governance_binding
+      - governance_resolve
+      - governance_capabilities
+      - governance_list_skills
+      - governance_commands
+      - governance_read
+      - governance_search
+      - governance_validate
+      - governance_validate_artifact
+      - governance_gar_runtime
+      - governance_gar_view
+      - governance_gar_check
+    # Values this caller cannot change. `host` is the caller's own, always.
+    fixed_arguments:
+      governance_session_start: {refresh: false}
+    # Arguments that name paths on the server.
+    refused_arguments: [workspace]

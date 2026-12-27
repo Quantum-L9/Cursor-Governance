@@ -13,11 +13,14 @@ import pytest
 
 REPO = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO / "ops" / "autonomy"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import strategic_plan  # noqa: E402
+import strategic_plan_fixture as fx  # noqa: E402
 
-GRAPH = strategic_plan.load_schema(strategic_plan.GRAPH_SCHEMA)
-CANDIDATE = strategic_plan.load_schema(strategic_plan.CANDIDATE_SCHEMA)
+pytestmark = pytest.mark.usefixtures("undeclared_plan_projection")
+GRAPH = fx.UNDECLARED_GRAPH
+CANDIDATE = fx.UNDECLARED_CANDIDATE
 DIGEST = "sha256:" + "0" * 64
 
 
@@ -26,7 +29,7 @@ def revision() -> dict[str, Any]:
         "schema": "l9.strategic-plan-graph/v1",
         "plan_ref": "plan:l9",
         "revision_ref": "plan:l9@r1",
-        "strategic_authority_ref": "grant:founder-strategic",
+        "strategic_authority_ref": "l9.authority/strategic",
         "scope": "organization",
         "strategic_intent_refs": ["intent:promotion"],
         "objective_refs": ["objective:planner-operational"],
@@ -188,7 +191,7 @@ def test_unreadable_projection_is_unresolved_not_valid(tmp_path: Path) -> None:
 
 # --- field types the planning-episode schema uses, and rule-driven digests (ADR-0064) -------
 
-EPISODE = strategic_plan.load_schema(strategic_plan.EPISODE_SCHEMA)
+EPISODE = fx.undeclared(strategic_plan.load_schema(strategic_plan.EPISODE_SCHEMA))
 GRAPH_DIGEST_RULE = (
     "graph_digest_is_semantic_digest_of_this_document_without_its_graph_digest_field"
 )
@@ -204,7 +207,7 @@ def episode() -> dict[str, Any]:
         "plan_ref": "plan:l9",
         "plan_revision_ref": "plan:l9@r1",
         "plan_graph_digest": DIGEST,
-        "strategic_authority_ref": "grant:founder-strategic",
+        "strategic_authority_ref": "l9.authority/strategic",
         "strategic_intent_refs": ["intent:promotion"],
         "objective_refs": ["objective:planner-operational"],
         "current_meta_view": {"ref": "l9.compose/strategic-planning-context@2", "digest": DIGEST},

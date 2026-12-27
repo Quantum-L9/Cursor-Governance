@@ -2188,7 +2188,7 @@ def episodes(
                     "record_id": record_id,
                     "original_digest_as_stated": record.get("original_digest"),
                     "created_at_as_stated": record.get("created_at"),
-                    "status_as_stated": record.get("status"),
+                    "status_as_stated": record.get("state", record.get("status")),
                 },
                 "validation": verdict,
                 "findings": findings,

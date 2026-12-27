@@ -9,12 +9,12 @@
       "ref": "l9.schema/composed-projection@1"
     },
     "compiler_contract": {
-      "digest": "sha256:e2e5252d0971aff31ef66e26894b4fcf1b6d0aff4da6d2d242fdea964354d25c",
+      "digest": "sha256:97df74c5c7093515525c0269ab0d67acd9f13529a6dbc591dbab78c9270e0933",
       "path": "semantics/compiler_contract.yaml",
       "ref": "l9.compiler/generic@1"
     },
     "compiler_manifest": {
-      "digest": "sha256:4bc1b66fc5e0fc7084ff7be5e601f5390df32b87cbece63224832f3d9afb49e4",
+      "digest": "sha256:7c3bffec989f3ff00b08d10f83366796c671a88e91f448df62185ef71ff445da",
       "path": "semantics/generic_compiler_manifest.yaml",
       "ref": "l9.generic-compiler/global@1"
     },
@@ -24,7 +24,7 @@
       "ref": "l9.compiler/composition-engine@1"
     },
     "profile_catalog": {
-      "digest": "sha256:7e72016cf56ef6f20884adcf1c6c7e98abd20f339b15489d1e2eae81f79502f9",
+      "digest": "sha256:b836d9514b22887b91deac79e33dbe1c7884b90a6328e56992c4ddd53b9b158a",
       "path": "semantics/composition_profiles.yaml",
       "ref": "l9.composition-profiles/global@1"
     },
@@ -34,9 +34,9 @@
       "ref": "l9.schema/compiler-receipt@1"
     },
     "repository": "Quantum-L9/.github",
-    "revision": "acbd296b0714d83000e4262c737e4aa34ace32d3",
+    "revision": "bd9cf6641f8cd11837c5abce220381539e862227",
     "source_registry": {
-      "digest": "sha256:28038459d4201ba391f01ac16802195245aac939efb3c34f4ac9e71098528dfe",
+      "digest": "sha256:61f1cd5f375a350cb983398efe990fc8455d7f4cf0a413cf39b2da39aace6072",
       "path": "semantics/canonical_sources.yaml",
       "ref": "l9.canonical-sources/global@1"
     }
@@ -47,11 +47,11 @@
       "ref": "l9.projection/strategic-planning-context@2#l9.source/invariants@1"
     },
     {
-      "digest": "sha256:b4eba6b40dc74b400b6a678d29558e3c6c096552ce5309761ad815f8a8d02f3d",
+      "digest": "sha256:73b514908b7ad2197c940de1492d93f43825ab02653383af63de1127b6d0dbf2",
       "ref": "l9.projection/strategic-planning-context@2#l9.source/contracts@1"
     },
     {
-      "digest": "sha256:d3ea41d5eb9f7fd531e39849278fe7fb18de1ca3c582c9abcadfb5418a8907d1",
+      "digest": "sha256:278d32a487f2a4ae29eadeff08121db0ab54e5a1fb15888b324ae4979edf71c8",
       "ref": "l9.projection/strategic-planning-context@2#l9.source/authority-model@1"
     },
     {
@@ -63,25 +63,25 @@
       "ref": "l9.projection/strategic-planning-context@2#l9.source/strategic-plan-model@1"
     },
     {
-      "digest": "sha256:23c6d1d0a91d096a5e5c4abdacc6e29e16db0c2c92a134ee26cb6dd56e94f306",
+      "digest": "sha256:6469f18e498d29abd2894ef70bf2dac65a507082d06ed1459b075e07e4e9fb11",
       "ref": "l9.projection/strategic-planning-context@2#l9.source/strategic-plan-graph-schema@1"
     },
     {
-      "digest": "sha256:deea054cc255358db38426386546688df0b7bbc6675da7ce99dd6609bd232b8e",
+      "digest": "sha256:5e739d6e46c782e83882f4f57b8967b065f4cf73835bb235eea159c0ef515369",
       "ref": "l9.projection/strategic-planning-context@2#l9.source/affected-strategic-closure-schema@1"
     },
     {
-      "digest": "sha256:337007d7f0b51a46698c8e16ed4b760c391906b2b1c220b60a0230d4aa8894d4",
+      "digest": "sha256:d02a3aeb4af78face1a78615ac49a377493f1332ce61cbc3d910a4b010d60d88",
       "ref": "l9.projection/strategic-planning-context@2#l9.source/strategic-planning-episode-schema@1"
     },
     {
-      "digest": "sha256:07a72b249e0db30d2f8ec4110bc8494b8c83846f09bf5679e278e57d1cdd7428",
+      "digest": "sha256:6241e4a53f327261d4d9005b685a74deb07508fdbfeb3c9541c1ef18e7c8cbfa",
       "ref": "l9.projection/strategic-planning-context@2#l9.source/strategic-plan-revision-candidate-schema@1"
     }
   ],
   "operation": "composition",
   "output": {
-    "digest": "sha256:c8a9785aba58055fa713f69ffe3c239d0c6443c873914fc460efea23269c565f",
+    "digest": "sha256:44e5a23b4175983ad80fa6ca640d1f5566dce5cbfad5b626564ba7a1a0439a91",
     "ref": "l9.compose/strategic-planning-context@2#l9.projection/strategic-planning-context@2"
   },
   "producer_identity": {
@@ -92,8 +92,8 @@
     "digest": "sha256:933c3c33724ddeacd97bd7abe1c2a5444b4635a4656cd91c0901cf6cf430cf43",
     "ref": "l9.compose/strategic-planning-context@2"
   },
-  "receipt_digest": "sha256:bb98de29bd5324d3100275083fbf430b4bc1e0c7a145d60ebd17060e5d72965f",
-  "receipt_identity": "l9.receipt-instance/20ba77047dba4ae7c28cd91803e3b3da6f83bc3c354ae8e4b633fea3cb60780a",
+  "receipt_digest": "sha256:1162c9bbfac38d3bb85a9c90ea998ace76042f05d75dcc476b3c8967b0bc9441",
+  "receipt_identity": "l9.receipt-instance/fe21ae376736904f47a508136be388db51d81d1a9fd0859b197fbf7fa9733ac9",
   "receipt_type": "l9.receipt/compilation@1",
   "result": "pass",
   "schema": "l9.compiler-receipt/v1",
@@ -139,7 +139,7 @@
             "status": "pass"
           },
           "projection_digest": {
-            "digest": "sha256:deea054cc255358db38426386546688df0b7bbc6675da7ce99dd6609bd232b8e",
+            "digest": "sha256:5e739d6e46c782e83882f4f57b8967b065f4cf73835bb235eea159c0ef515369",
             "status": "pass"
           },
           "selection_equivalence": {
@@ -147,8 +147,8 @@
             "status": "pass"
           },
           "source_currentness": {
-            "digest": "sha256:09d7a4f945771bb785340c06bd554d83ef813a9f8674cb542ffdd08bf58c68f4",
-            "revision": "acbd296b0714d83000e4262c737e4aa34ace32d3",
+            "digest": "sha256:14b54f2decb5ee69e36bd930b8981e7ffbf2e03b2fc28d06878f21980c5f2909",
+            "revision": "bd9cf6641f8cd11837c5abce220381539e862227",
             "status": "pass"
           },
           "source_identity": {
@@ -168,7 +168,7 @@
         },
         "projection_profile_digest": "sha256:2940f0e2ae41676d262365c594b901f4e1de27be5249affbae9480f48633e173",
         "projection_profile_ref": "l9.projection/strategic-planning-context@2",
-        "source_digest": "sha256:09d7a4f945771bb785340c06bd554d83ef813a9f8674cb542ffdd08bf58c68f4",
+        "source_digest": "sha256:14b54f2decb5ee69e36bd930b8981e7ffbf2e03b2fc28d06878f21980c5f2909",
         "source_ref": "l9.source/affected-strategic-closure-schema@1"
       },
       "l9.projection/strategic-planning-context@2#l9.source/authority-model@1": {
@@ -211,7 +211,7 @@
             "status": "pass"
           },
           "projection_digest": {
-            "digest": "sha256:d3ea41d5eb9f7fd531e39849278fe7fb18de1ca3c582c9abcadfb5418a8907d1",
+            "digest": "sha256:278d32a487f2a4ae29eadeff08121db0ab54e5a1fb15888b324ae4979edf71c8",
             "status": "pass"
           },
           "selection_equivalence": {
@@ -219,8 +219,8 @@
             "status": "pass"
           },
           "source_currentness": {
-            "digest": "sha256:9303ee5910f3db2b10abe71bdcb5e360128ee77e7e4bd3ebe9e05dba77018620",
-            "revision": "acbd296b0714d83000e4262c737e4aa34ace32d3",
+            "digest": "sha256:d57a8de84700e7b318a0090157efc07bb6523ca92f86db12c2713230845eb70b",
+            "revision": "bd9cf6641f8cd11837c5abce220381539e862227",
             "status": "pass"
           },
           "source_identity": {
@@ -240,7 +240,7 @@
         },
         "projection_profile_digest": "sha256:2940f0e2ae41676d262365c594b901f4e1de27be5249affbae9480f48633e173",
         "projection_profile_ref": "l9.projection/strategic-planning-context@2",
-        "source_digest": "sha256:9303ee5910f3db2b10abe71bdcb5e360128ee77e7e4bd3ebe9e05dba77018620",
+        "source_digest": "sha256:d57a8de84700e7b318a0090157efc07bb6523ca92f86db12c2713230845eb70b",
         "source_ref": "l9.source/authority-model@1"
       },
       "l9.projection/strategic-planning-context@2#l9.source/contracts@1": {
@@ -283,7 +283,7 @@
             "status": "pass"
           },
           "projection_digest": {
-            "digest": "sha256:b4eba6b40dc74b400b6a678d29558e3c6c096552ce5309761ad815f8a8d02f3d",
+            "digest": "sha256:73b514908b7ad2197c940de1492d93f43825ab02653383af63de1127b6d0dbf2",
             "status": "pass"
           },
           "selection_equivalence": {
@@ -291,8 +291,8 @@
             "status": "pass"
           },
           "source_currentness": {
-            "digest": "sha256:6c3b72233ff41e9919bb186d2f1bd3efdabdb81cabd638956452b623bec8c700",
-            "revision": "acbd296b0714d83000e4262c737e4aa34ace32d3",
+            "digest": "sha256:a5d28e962a4e9b931bda0c77cd78cebffed37b4591847aa58445bd0a6646c37f",
+            "revision": "bd9cf6641f8cd11837c5abce220381539e862227",
             "status": "pass"
           },
           "source_identity": {
@@ -312,7 +312,7 @@
         },
         "projection_profile_digest": "sha256:2940f0e2ae41676d262365c594b901f4e1de27be5249affbae9480f48633e173",
         "projection_profile_ref": "l9.projection/strategic-planning-context@2",
-        "source_digest": "sha256:6c3b72233ff41e9919bb186d2f1bd3efdabdb81cabd638956452b623bec8c700",
+        "source_digest": "sha256:a5d28e962a4e9b931bda0c77cd78cebffed37b4591847aa58445bd0a6646c37f",
         "source_ref": "l9.source/contracts@1"
       },
       "l9.projection/strategic-planning-context@2#l9.source/invariants@1": {
@@ -364,7 +364,7 @@
           },
           "source_currentness": {
             "digest": "sha256:a2d454c13e0eada529490f2c1584f79e4d90da4a30155b2ee35cc28e388274e4",
-            "revision": "acbd296b0714d83000e4262c737e4aa34ace32d3",
+            "revision": "bd9cf6641f8cd11837c5abce220381539e862227",
             "status": "pass"
           },
           "source_identity": {
@@ -436,7 +436,7 @@
           },
           "source_currentness": {
             "digest": "sha256:af540e9607915878b66cb7632fd3ca63f57f80707b1c605fc21536d06ec81a7d",
-            "revision": "acbd296b0714d83000e4262c737e4aa34ace32d3",
+            "revision": "bd9cf6641f8cd11837c5abce220381539e862227",
             "status": "pass"
           },
           "source_identity": {
@@ -499,7 +499,7 @@
             "status": "pass"
           },
           "projection_digest": {
-            "digest": "sha256:23c6d1d0a91d096a5e5c4abdacc6e29e16db0c2c92a134ee26cb6dd56e94f306",
+            "digest": "sha256:6469f18e498d29abd2894ef70bf2dac65a507082d06ed1459b075e07e4e9fb11",
             "status": "pass"
           },
           "selection_equivalence": {
@@ -507,8 +507,8 @@
             "status": "pass"
           },
           "source_currentness": {
-            "digest": "sha256:76bbf51d9233452d3e83e8bf4148a27eb6b8e29ff3126777c6c28d818ce1a885",
-            "revision": "acbd296b0714d83000e4262c737e4aa34ace32d3",
+            "digest": "sha256:f73270ff1ecae0b75aeac3666d04ff869b33de07517a40f74f5945493871ad17",
+            "revision": "bd9cf6641f8cd11837c5abce220381539e862227",
             "status": "pass"
           },
           "source_identity": {
@@ -528,7 +528,7 @@
         },
         "projection_profile_digest": "sha256:2940f0e2ae41676d262365c594b901f4e1de27be5249affbae9480f48633e173",
         "projection_profile_ref": "l9.projection/strategic-planning-context@2",
-        "source_digest": "sha256:76bbf51d9233452d3e83e8bf4148a27eb6b8e29ff3126777c6c28d818ce1a885",
+        "source_digest": "sha256:f73270ff1ecae0b75aeac3666d04ff869b33de07517a40f74f5945493871ad17",
         "source_ref": "l9.source/strategic-plan-graph-schema@1"
       },
       "l9.projection/strategic-planning-context@2#l9.source/strategic-plan-model@1": {
@@ -580,7 +580,7 @@
           },
           "source_currentness": {
             "digest": "sha256:4fffeb59d95fa05158c718b3637288c20bad41243b58b9ed3be50121acae840a",
-            "revision": "acbd296b0714d83000e4262c737e4aa34ace32d3",
+            "revision": "bd9cf6641f8cd11837c5abce220381539e862227",
             "status": "pass"
           },
           "source_identity": {
@@ -643,7 +643,7 @@
             "status": "pass"
           },
           "projection_digest": {
-            "digest": "sha256:07a72b249e0db30d2f8ec4110bc8494b8c83846f09bf5679e278e57d1cdd7428",
+            "digest": "sha256:6241e4a53f327261d4d9005b685a74deb07508fdbfeb3c9541c1ef18e7c8cbfa",
             "status": "pass"
           },
           "selection_equivalence": {
@@ -651,8 +651,8 @@
             "status": "pass"
           },
           "source_currentness": {
-            "digest": "sha256:48fdecd1a015f13cd739e718b3ea48948ce7891c2905311201ea90bd7d56c0fc",
-            "revision": "acbd296b0714d83000e4262c737e4aa34ace32d3",
+            "digest": "sha256:4a9455a7b1279b8e3b9ccba33bf2aa8a915ea0808ab4a9f9f760d96110b685a7",
+            "revision": "bd9cf6641f8cd11837c5abce220381539e862227",
             "status": "pass"
           },
           "source_identity": {
@@ -672,7 +672,7 @@
         },
         "projection_profile_digest": "sha256:2940f0e2ae41676d262365c594b901f4e1de27be5249affbae9480f48633e173",
         "projection_profile_ref": "l9.projection/strategic-planning-context@2",
-        "source_digest": "sha256:48fdecd1a015f13cd739e718b3ea48948ce7891c2905311201ea90bd7d56c0fc",
+        "source_digest": "sha256:4a9455a7b1279b8e3b9ccba33bf2aa8a915ea0808ab4a9f9f760d96110b685a7",
         "source_ref": "l9.source/strategic-plan-revision-candidate-schema@1"
       },
       "l9.projection/strategic-planning-context@2#l9.source/strategic-planning-episode-schema@1": {
@@ -715,7 +715,7 @@
             "status": "pass"
           },
           "projection_digest": {
-            "digest": "sha256:337007d7f0b51a46698c8e16ed4b760c391906b2b1c220b60a0230d4aa8894d4",
+            "digest": "sha256:d02a3aeb4af78face1a78615ac49a377493f1332ce61cbc3d910a4b010d60d88",
             "status": "pass"
           },
           "selection_equivalence": {
@@ -723,8 +723,8 @@
             "status": "pass"
           },
           "source_currentness": {
-            "digest": "sha256:017931d0f8a07e85124a6492e07f65c7781905ed86042c7978c7451a80ab8513",
-            "revision": "acbd296b0714d83000e4262c737e4aa34ace32d3",
+            "digest": "sha256:c221da08893ba522979002125c27a04531bee20f0c07071d2b2633e8207e9cd9",
+            "revision": "bd9cf6641f8cd11837c5abce220381539e862227",
             "status": "pass"
           },
           "source_identity": {
@@ -744,14 +744,14 @@
         },
         "projection_profile_digest": "sha256:2940f0e2ae41676d262365c594b901f4e1de27be5249affbae9480f48633e173",
         "projection_profile_ref": "l9.projection/strategic-planning-context@2",
-        "source_digest": "sha256:017931d0f8a07e85124a6492e07f65c7781905ed86042c7978c7451a80ab8513",
+        "source_digest": "sha256:c221da08893ba522979002125c27a04531bee20f0c07071d2b2633e8207e9cd9",
         "source_ref": "l9.source/strategic-planning-episode-schema@1"
       }
     },
     "coverage": "complete",
     "criteria": {
       "component_freshness": {
-        "revision": "acbd296b0714d83000e4262c737e4aa34ace32d3",
+        "revision": "bd9cf6641f8cd11837c5abce220381539e862227",
         "status": "pass"
       },
       "component_provenance": {
@@ -769,7 +769,7 @@
         "status": "pass"
       },
       "composition_digest": {
-        "digest": "sha256:c8a9785aba58055fa713f69ffe3c239d0c6443c873914fc460efea23269c565f",
+        "digest": "sha256:44e5a23b4175983ad80fa6ca640d1f5566dce5cbfad5b626564ba7a1a0439a91",
         "status": "pass"
       },
       "composition_equivalence": {
@@ -781,7 +781,7 @@
         "status": "pass"
       },
       "delivered_bytes": {
-        "content_digest": "sha256:73f16a2f5ff21a2e3c89662154c1f21b3024e0c88d0ea91a8409641d8444877d",
+        "content_digest": "sha256:b6b882713331968095d5d55093fafca84f974da20da20af99e03c5778edfabdf",
         "path": "composed/l9.compose_strategic-planning-context_2_l9.projection_strategic-planning-context_2.composed.json",
         "status": "pass"
       },

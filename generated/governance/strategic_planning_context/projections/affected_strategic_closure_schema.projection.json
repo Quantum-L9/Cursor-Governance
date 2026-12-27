@@ -23,6 +23,7 @@
       "unresolved_dependency_is_preserved_as_unknown": true
     },
     "governed_by": {
+      "digest_ref": "projection_engine_contract.yaml#binding_conventions.semantic_digest",
       "semantic_model_ref": "strategic_plan_model.yaml#reasoning_concepts.affected_strategic_closure",
       "strategic_cognition_ref": "strategic_cognition_model.yaml",
       "strategic_plan_graph_schema_ref": "l9.schema/strategic-plan-graph@1"
@@ -105,14 +106,15 @@
       "closure_does_not_modify_or_invalidate_strategic_plan",
       "closure_does_not_mark_plan_claims_false_or_stale_automatically",
       "closure_does_not_transfer_truth_source_ownership",
-      "source_provenance_and_exact_digests_are_required"
+      "source_provenance_and_exact_digests_are_required",
+      "closure_digest_is_semantic_digest_of_this_document_without_its_closure_digest_field"
     ],
     "type": "object"
   },
-  "projection_digest": "sha256:deea054cc255358db38426386546688df0b7bbc6675da7ce99dd6609bd232b8e",
+  "projection_digest": "sha256:5e739d6e46c782e83882f4f57b8967b065f4cf73835bb235eea159c0ef515369",
   "projection_profile_digest": "sha256:2940f0e2ae41676d262365c594b901f4e1de27be5249affbae9480f48633e173",
   "projection_profile_ref": "l9.projection/strategic-planning-context@2",
   "schema": "l9.projection-artifact/v1",
-  "source_digest": "sha256:09d7a4f945771bb785340c06bd554d83ef813a9f8674cb542ffdd08bf58c68f4",
+  "source_digest": "sha256:14b54f2decb5ee69e36bd930b8981e7ffbf2e03b2fc28d06878f21980c5f2909",
   "source_ref": "l9.source/affected-strategic-closure-schema@1"
 }

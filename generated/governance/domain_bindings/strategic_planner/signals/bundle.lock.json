@@ -1,16 +1,16 @@
 {
   "authority": {
     "repository": "Quantum-L9/.github",
-    "revision": "218057b03a76f7af51cf51f5cc647831b1de772e"
+    "revision": "bd9cf6641f8cd11837c5abce220381539e862227"
   },
   "components": [
     {
       "path": "projections/vocabulary.projection.json",
-      "projection_digest": "sha256:b9bf37d862a1270b63871865137a8ce1dd7fe497717295ec093367cd8f132610",
+      "projection_digest": "sha256:41b882469dc7c6c50ec85bcd35e4da358236fda79e63b9a759cc58e25aed668b",
       "receipt": "receipts/vocabulary.receipt.json",
-      "sha256": "sha256:a9bd50ad5b2cec603591f8f1e3fa67d604a735bf0c9a129c618f2b7dc6eb05ac",
+      "sha256": "sha256:94f6298c35abce24a8730b498e6b75939025f5586bd81a158e11c826fedb034a",
       "source_class": "vocabulary",
-      "source_digest": "sha256:5329af281c6c718b18e5dc07d3196be4d86e141023e065131805ec2f027b0a2c",
+      "source_digest": "sha256:4df9e5aac2fc9d2119e6d3f0a73730eb63461fbddf984224233fa1c3d1a34f1c",
       "source_ref": "l9.source/vocabulary@1"
     },
     {

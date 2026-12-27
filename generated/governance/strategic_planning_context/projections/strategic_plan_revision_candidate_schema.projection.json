@@ -11,14 +11,18 @@
       "scope": "l9_global_strategic_plan_revision_candidate_schema"
     },
     "candidate_rules": {
+      "absent_revision_predecessor_is_current_only_while_plan_lineage_has_no_admitted_revision": true,
       "admission_must_bind_candidate_digest_and_proposed_graph_digest": true,
       "candidate_change_requires_new_authority_decision": true,
       "candidate_may_be_rejected_without_mutating_current_plan": true,
+      "candidate_whose_predecessor_equals_absent_revision_is_initial_revision_candidate": true,
+      "initial_revision_candidate_proposed_graph_must_omit_predecessor_revision_ref": true,
       "predecessor_must_be_current_at_admission_or_admission_fails_closed": true,
       "proposed_graph_change_requires_new_authority_decision": true,
       "proposed_graph_must_conform_to_strategic_plan_graph_schema": true,
       "proposed_graph_plan_ref_must_equal_candidate_plan_ref": true,
-      "proposed_graph_predecessor_must_bind_exact_predecessor": true
+      "proposed_graph_predecessor_must_bind_exact_predecessor": true,
+      "proposed_graph_without_predecessor_revision_ref_requires_absent_revision_predecessor": true
     },
     "canonical": true,
     "canonical_source": {
@@ -26,8 +30,10 @@
       "format": "yaml"
     },
     "governed_by": {
+      "absent_revision_ref": "strategic_plan_graph.schema.yaml#revision_rules.absent_revision",
       "admission_pattern_ref": "l9.pattern/authority-candidate-admission@1",
       "authority_ref": "authority_model.yaml#strategic_authority",
+      "digest_ref": "projection_engine_contract.yaml#binding_conventions.semantic_digest",
       "plan_graph_schema_ref": "l9.schema/strategic-plan-graph@1",
       "semantic_model_ref": "strategic_cognition_model.yaml#reasoning_artifacts.strategic_plan_revision_candidate"
     },
@@ -145,14 +151,15 @@
       "strategic_authority_ref_does_not_itself_prove_authorization",
       "admission_is_external_to_candidate_artifact",
       "authorization_must_bind_exact_candidate_and_proposed_graph_digests",
-      "candidate_preserves_reasoning_and_predecessor_provenance"
+      "candidate_preserves_reasoning_and_predecessor_provenance",
+      "candidate_digest_is_semantic_digest_of_this_document_without_its_candidate_digest_field"
     ],
     "type": "object"
   },
-  "projection_digest": "sha256:07a72b249e0db30d2f8ec4110bc8494b8c83846f09bf5679e278e57d1cdd7428",
+  "projection_digest": "sha256:6241e4a53f327261d4d9005b685a74deb07508fdbfeb3c9541c1ef18e7c8cbfa",
   "projection_profile_digest": "sha256:2940f0e2ae41676d262365c594b901f4e1de27be5249affbae9480f48633e173",
   "projection_profile_ref": "l9.projection/strategic-planning-context@2",
   "schema": "l9.projection-artifact/v1",
-  "source_digest": "sha256:48fdecd1a015f13cd739e718b3ea48948ce7891c2905311201ea90bd7d56c0fc",
+  "source_digest": "sha256:4a9455a7b1279b8e3b9ccba33bf2aa8a915ea0808ab4a9f9f760d96110b685a7",
   "source_ref": "l9.source/strategic-plan-revision-candidate-schema@1"
 }

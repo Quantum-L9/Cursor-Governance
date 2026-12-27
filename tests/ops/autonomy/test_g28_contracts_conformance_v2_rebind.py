@@ -312,8 +312,36 @@ def test_all_eighteen_bundles_are_produced_none_excluded() -> None:
 # strategic-planner-value@2 exists only from .github v3.55.0, which the owner admitted by ADR-046
 # (Quantum-L9/.github#349, merged at 88f6f96c), so its bundle pins that admission's revision; its
 # binding holds both admission records and the digest-equality check below is unchanged.
+# Amended 2026-12-26 (campaign STRATEGIC-PLANNER-ACTIVATION-01): .github v3.63.0 (admitted at
+# 1a98aa83, #461) changed sources that architecture-intelligence@1, architecture@1,
+# capabilities-dependencies@1 and evidence-provenance@1 select, so they were re-produced at
+# that admission with unchanged profile and compose digests. Planner mode was BLOCKED until then.
+# Amended 2026-12-26 (same campaign): .github v3.64.0 (#469) brings Strategic Plan initialization,
+# full digest coverage, the Current Meta View source and the Strategic Authority reference, so
+# those four, strategic-planning-context@2, contracts-conformance@2, strategic-metacognition@2,
+# strategic-planner-value@2 and cursor-governance-operating-plane@3 were re-produced at its merge.
 # Any other bundle still pins the admitted head exactly.
 REPINNED = {
+    "l9.projection/strategic-metacognition@2": (
+        "bd9cf6641f8cd11837c5abce220381539e862227",
+        "governance/projection-bindings/strategic-metacognition.yaml",
+    ),
+    "l9.projection/contracts-conformance@2": (
+        "bd9cf6641f8cd11837c5abce220381539e862227",
+        "governance/projection-bindings/contracts-conformance.yaml",
+    ),
+    "l9.projection/strategic-planning-context@2": (
+        "bd9cf6641f8cd11837c5abce220381539e862227",
+        "governance/projection-bindings/strategic-planning-context.yaml",
+    ),
+    "l9.projection/architecture@1": (
+        "bd9cf6641f8cd11837c5abce220381539e862227",
+        "governance/projection-bindings/architecture.yaml",
+    ),
+    "l9.projection/capabilities-dependencies@1": (
+        "bd9cf6641f8cd11837c5abce220381539e862227",
+        "governance/projection-bindings/capabilities-dependencies.yaml",
+    ),
     # AUDITOR-REBIND-REPIN: auditor-execution@2 is the successor the owner admitted in v3.55.0
     # (ADR-046, Quantum-L9/.github#349 merged at 88f6f96c); its binding records that admission.
     "l9.projection/auditor-execution@2": (
@@ -321,11 +349,11 @@ REPINNED = {
         "governance/authority-bindings/auditor-execution.yaml",
     ),
     "l9.projection/evidence-provenance@1": (
-        "218057b03a76f7af51cf51f5cc647831b1de772e",
+        "bd9cf6641f8cd11837c5abce220381539e862227",
         "governance/projection-bindings/evidence-provenance.yaml",
     ),
     "l9.projection/architecture-intelligence@1": (
-        "3d8e88c66e2dfd4e4ce2187f7516ae9d238164e1",
+        "bd9cf6641f8cd11837c5abce220381539e862227",
         "skills/l9-global-architect/integrations/ARCHITECTURE_INTELLIGENCE_BINDING.yaml",
     ),
     "l9.projection/technical-coordination@3": (
@@ -337,7 +365,7 @@ REPINNED = {
         "governance/projection-bindings/autonomy.yaml",
     ),
     "l9.projection/cursor-governance-operating-plane@3": (
-        "218057b03a76f7af51cf51f5cc647831b1de772e",
+        "bd9cf6641f8cd11837c5abce220381539e862227",
         "governance/authority-bindings/operating-plane-v2.yaml",
     ),
     "l9.projection/identity-attribution@1": (
@@ -357,7 +385,7 @@ REPINNED = {
         "governance/projection-bindings/strategic-value.yaml",
     ),
     "l9.projection/strategic-planner-value@2": (
-        "88f6f96c2c1d7b61d7be3ede05df603f2174110b",
+        "bd9cf6641f8cd11837c5abce220381539e862227",
         "governance/projection-bindings/strategic-planner-value.yaml",
     ),
 }

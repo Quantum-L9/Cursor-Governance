@@ -5,8 +5,8 @@
 #   layer: governance
 #   owner: governance-control-plane
 #   status: active
-#   version: 1.1.0
-#   updated: 2026-12-11
+#   version: 1.2.0
+#   updated: 2026-12-26
 # Consumer-local contract for the opt-in auditor mode. It selects meaning; it is not
 # authority to admit a profile and it grants no permission.
 schema: l9.cursor-governance.auditor-mode/v1
@@ -71,11 +71,46 @@ selection:
       required: true
       basis: existing admitted pr-audit bundle (generated/governance/pr_audit)
       purpose: The admitted global law a pull-request audit cites
+methodology:
+  # L9-AUDITOR-SUCCESSOR-CONVERGENCE-01 (operator, 2026-12-26): l9-pr-audit is the single audit
+  # methodology; this mode stays its independently executable semantic binding. The mode names
+  # the methodology and never invokes it: activation.skill_presence_alone_activates and
+  # intended_consumer.depends_on_skill are unchanged, and so is the skill's explicit-only tier.
+  skill: l9-pr-audit
+  contract: skills/l9-pr-audit/SKILL.md
+  single_methodology: true
+  profiles:
+    - id: swarm-auditor
+      consumer: an Auditor commissioned by a CTO (role record plus verified commission chain)
+      procedure: skills/l9-pr-audit/references/swarm-auditor-profile.md
+      runtime: skills/l9-pr-audit/scripts/swarm_audit.py
+      invoked_by: the commission (the CTO's auditor brief and its L9-Launch-Record)
+    - id: deep-audit
+      consumer: an operator-initiated pull-request audit
+      procedure: skills/l9-pr-audit/SKILL.md
+      runtime: skills/l9-pr-audit/scripts/run_audit.py
+      invoked_by: the operator's explicit /l9-pr-audit
+  activation_is_not_execution: >-
+    ACTIVE reports what this session may read and cite. It is not evidence that the methodology
+    ran, and it does not invoke or authorize it.
+  execution_evidence:
+    verifier: ops/autonomy/audit_verdict.py
+    verified: skill-bundle (verified)
+    unverified: auditor-judgment (bundle not provided)
+    rule: >-
+      Only a bundle the verdict cites on its `Audit evidence:` line and audit_verdict
+      re-verifies (swarm_audit.py verify) is evidence that the methodology ran at the audited
+      head. A verdict that cites none stays eligible as the auditor's judgment (operator CIR-D1
+      A, 2026-12-12) and is never reported as verified.
 role_activation:
   activate_only_when:
     - mode_requested_in_this_session
     - every_required_projection_status_is_ADMITTED_AND_CURRENT
   missing_or_stale_required_projection: block_role_activation
+  projection_behind_a_newer_release: >-
+    ADR-0065. A projection its verifier reports STALE only because a newer Foundation release
+    was admitted, and admits at the release before, counts as admitted for this session. It
+    loads with status ADMITTED_AT_PRIOR_RELEASE and is named in rebind_pending.
   blocked_effect: >-
     No claim may cite the auditor execution or PR-audit projection, and the session reports the
     exact blocker. There is no fallback to memory, a skill pack or repository reads.

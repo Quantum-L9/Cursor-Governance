@@ -1,7 +1,7 @@
 {
   "authority": {
     "repository": "Quantum-L9/.github",
-    "revision": "acbd296b0714d83000e4262c737e4aa34ace32d3"
+    "revision": "bd9cf6641f8cd11837c5abce220381539e862227"
   },
   "components": [
     {
@@ -15,29 +15,29 @@
     },
     {
       "path": "projections/architecture_rules.projection.json",
-      "projection_digest": "sha256:41529987c0db6508c843c09c384ab03cd0da03ce5084e8b258f25baa3f151bd3",
+      "projection_digest": "sha256:b613b558c610bee998f9655f1d0ed449934848467c3b9ddd3af7c695ee65ff2f",
       "receipt": "receipts/architecture_rules.receipt.json",
-      "sha256": "sha256:5584cab07ba8aab82a59954990f14b9ab296291d81bf7c56263f0acbd5e6a1ba",
+      "sha256": "sha256:17b7ebdf17b5b4599ce5407a4cc1c18a752cc1776df7cd49cbe38c51fec3aa14",
       "source_class": "architecture_rules",
-      "source_digest": "sha256:7026597235f9a5ba168f325f92fcdb7f00c495cd04ce364ca4d70f4c51ccacbe",
+      "source_digest": "sha256:a3304c7bedcab6ffe49230ef72cf2213a49ff2a46c34e8a7ca93ca8d09fa1cd0",
       "source_ref": "l9.source/architecture-rules@1"
     },
     {
       "path": "projections/product_topology.projection.json",
-      "projection_digest": "sha256:b46e06979c3ca5f734f2372c81d7ca57c81fd440d5eb32749fdb3cefa40231e1",
+      "projection_digest": "sha256:60ffce8a29bec0b5f49d4d8b46f5160bd18e026b80fea915eb056e0304acdfdd",
       "receipt": "receipts/product_topology.receipt.json",
-      "sha256": "sha256:3399f79248591e1939e8fa3b56b1d3cae8112a4fa73d0bcd350f6ede9b4fabee",
+      "sha256": "sha256:0226dc2e6d29799d97fe1e98aeb1b1a9190c32dba38b3ebffcfe2c74ceb1f176",
       "source_class": "product_topology",
-      "source_digest": "sha256:2f3d9f8b92c33170b67b25d696ffae9a64a7fa7bff6cae8b97f4cc5da310f2ed",
+      "source_digest": "sha256:06c0ab2457034e74d43d24b737207b734fe160d81062512b8972ec727b43a5c9",
       "source_ref": "l9.source/product-topology-schema@1"
     },
     {
       "path": "projections/product_kinds.projection.json",
-      "projection_digest": "sha256:18cb7a9b731f455d4c91b49c3c8db9d40814c8d9068a1b781c7cbc7ee8a5cb1a",
+      "projection_digest": "sha256:9ddef772b0772aca75369073f1513468afc310857a9581a55d3251330725a1e3",
       "receipt": "receipts/product_kinds.receipt.json",
-      "sha256": "sha256:535a78cc3b0f30d936a4f36a6bb05bc8bb7c9a8be37e5d6be1fa5e992c3f6c9e",
+      "sha256": "sha256:cd341625502717c83d79b200236f97b4ee5dd4703ab1e84d41f8513dc04b7e85",
       "source_class": "product_kinds",
-      "source_digest": "sha256:294ae7a47b93619bd655619874d962b244e5c027eb6dd31ea508c53d129ace13",
+      "source_digest": "sha256:d4ff8bd06935210519a0e5bc1afd451f801efc3f92a30a952b20b94b6c87510a",
       "source_ref": "l9.source/product-kinds@1"
     },
     {
@@ -78,10 +78,10 @@
     }
   ],
   "composed": {
-    "composition_digest": "sha256:4ad2bdb935454cda3175cc6afd16ca2ef61d720af46ed99a9f10c8ab3623979e",
+    "composition_digest": "sha256:954615c2d35649936e0d4428cf071f13aa9da148c2b40d0560e24b1fd06ea2e7",
     "path": "composed.json",
     "receipt": "receipts/composed.receipt.json",
-    "sha256": "sha256:e749793fdf22406d209f1be22dc9a3dc663acc601535ae97b4dbb282dda0ceeb"
+    "sha256": "sha256:4624392a94440f2f759729848d01c62bbd496abf51ca179e567c75cc369ce9f0"
   },
   "composition_profile": {
     "digest": "sha256:cc7aaeb08ad637007b3539eaf9985a3c930a804fe98207524547e68b86ba56ea",

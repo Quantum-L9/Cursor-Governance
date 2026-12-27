@@ -63,12 +63,41 @@
     },
     "strategic_authority": {
       "definition": "Explicitly granted authority to create, revise, or supersede the Strategy represented by the Strategic Plan within a bounded scope.",
+      "grant": {
+        "binds": [
+          "plan_ref",
+          "candidate_digest",
+          "proposed_graph_digest"
+        ],
+        "bounded_scope": "scope_of_the_bound_strategic_plan_graph",
+        "form": "explicit_human_decision_admitting_one_exact_revision_candidate",
+        "granted_by_actor_kind": "human",
+        "granted_to_role": "plan_keeper",
+        "standing_grant_permitted": false
+      },
       "grant_must_be_explicit": true,
+      "id": "l9.authority/strategic",
+      "inherits_rules": [
+        "admission_rules",
+        "human_authority",
+        "escalation_rules"
+      ],
       "may_not_be_inferred_from": [
         "reasoning_capability",
         "projection_consumption",
         "metacognitive_output"
       ],
+      "rules": [
+        "strategic_authority_ref_names_this_authority_and_never_a_grant_decision_or_holder",
+        "strategic_authority_ref_with_any_other_value_is_unresolved",
+        "resolving_strategic_authority_ref_does_not_prove_a_grant",
+        "grant_is_external_to_the_candidate_and_graph_whose_digests_it_binds",
+        "changed_candidate_or_proposed_graph_always_requires_a_new_human_decision",
+        "grant_with_empty_or_unresolved_graph_scope_grants_nothing",
+        "grant_does_not_confer_ownership_of_strategic_intent",
+        "agent_may_not_grant_or_originate_strategic_authority"
+      ],
+      "strategic_authority_ref_resolves_to": "l9.authority/strategic",
       "strategy_concept_ref": "strategic_cognition_model.yaml#concepts.strategy"
     },
     "strategic_cognition_authority": {
@@ -92,10 +121,10 @@
       "strategic_plan_reasoning_analysis_owner": "strategic_plan_metacognitive_reasoner"
     }
   },
-  "projection_digest": "sha256:9b72b0a699edf3b59af27c1051ad4108aa2ed48a9ecc78ebcad6f54b57f96bee",
+  "projection_digest": "sha256:6f81ee16d8ef7b7c6b8604ff4433df650f015f465b26d1ac753e96a52ee68146",
   "projection_profile_digest": "sha256:6e8d62f1aac6a9ab751cb24355bac048d74a5103d63fe8612d57b6b74f64301b",
   "projection_profile_ref": "l9.projection/strategic-planner-value@2",
   "schema": "l9.projection-artifact/v1",
-  "source_digest": "sha256:9303ee5910f3db2b10abe71bdcb5e360128ee77e7e4bd3ebe9e05dba77018620",
+  "source_digest": "sha256:d57a8de84700e7b318a0090157efc07bb6523ca92f86db12c2713230845eb70b",
   "source_ref": "l9.source/authority-model@1"
 }

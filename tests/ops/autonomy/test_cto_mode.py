@@ -1410,8 +1410,10 @@ _ONE_PR_PER_LANE_PROTOCOL = (
 _ONE_PR_PER_LANE = f"{_ONE_PR_PER_LANE_APPROVED} {_ONE_PR_PER_LANE_PROTOCOL}"
 _BUILDER_SENTENCE = "never edit, move or delete a test the auditor committed to your PR"
 _AUDITOR_SENTENCE = (
-    "commit your failing tests to the lane's PR branch, never to a PR of your own, and record "
-    "the byte-identity check in every verdict"
+    "commit your failing tests on the audited head in your own clone and deliver each commit "
+    "with ops/autonomy/audit_patch.py export for the lane's builder to apply "
+    "(invariants.auditor_patch_route); never push to the lane's PR branch and never open a PR "
+    "of your own, and record the byte-identity check in every verdict"
 )
 _SPEC_AND_CODE_SENTENCES = (
     "As the builder, publish the lane's single pull request carrying both the CTO's spec and "
@@ -1451,7 +1453,8 @@ def test_the_lane_pr_carries_the_spec_and_the_code_and_findings_are_tests() -> N
 
 def test_publisher_owns_its_pr_admits_only_auditor_test_commits() -> None:
     owner = cto_mode.load_contract()["operating_protocol"]["invariants"]["publisher_owns_its_pr"]
-    assert "the auditor may push test-only commits to a lane PR it did not open" in owner
+    assert "the auditor's test-only commits reach a lane PR it did not open" in owner
+    assert "the auditor pushes nothing" in owner
     assert "remediation and the ready line stay with the builder" in owner
 
 

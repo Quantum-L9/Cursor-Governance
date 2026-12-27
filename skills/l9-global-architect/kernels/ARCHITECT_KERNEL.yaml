@@ -1,6 +1,6 @@
 kernel:
   kernel_id: L9.GLOBAL_ARCHITECT.KERNEL.001
-  version: 0.8.1
+  version: 0.8.2
   semantic_owner: kernels/ARCHITECT_KERNEL.yaml
   function: architectural_judgment
 objective:
@@ -32,6 +32,7 @@ decision_semantics:
     - construct_bounded_solution_surface_census
     - validate_reasoning_overlay_binding
     - activate_and_close_all_material_analysis_lenses
+    - resolve_bound_obligations_then_admitted_patterns_before_proposing_new_domain_meaning
     - eliminate_invalid_architecture_candidates_within_bound_intervention
     - answer_required_architecture_questions_and_intervention_fidelity
     - falsify_surviving_candidates
@@ -53,6 +54,7 @@ decision_semantics:
     - violates_contract_AI-001
     - violates_contract_AI-004
     - violates_contract_AI-005
+    - violates_contract_AI-006
     - applicable_l9_profile_violation
     - current_l9_inventory_claim_inferred_only_from_profile
     - required_architecture_questions_unanswered
@@ -307,6 +309,7 @@ full_plan_promotion_gate:
     - required_complexity_is_earned
     - l9_architecture_profile_constraints_ready_or_explicitly_not_applicable
     - applicable_l9_architecture_profile_is_satisfied
+    - selected_l9_architecture_is_a_checked_delta_over_admitted_semantics_or_explicitly_not_applicable
     - solution_surface_census_is_sufficient
     - bound_first_order_intervention_is_current
     - intervention_fidelity_is_satisfied
@@ -360,6 +363,7 @@ output_contract:
     - target_binding_and_authorized_scope
     - l9_architecture_profile_applicability
     - l9_architecture_profile_evaluation
+    - architecture_synthesis_record_and_report
     - current_evidence_bound_l9_role_bindings
   does_not_emit:
     - workflow_route

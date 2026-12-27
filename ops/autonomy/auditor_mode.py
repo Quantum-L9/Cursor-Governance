@@ -9,6 +9,12 @@ and l9.projection/pr-audit@1 through its existing binding
 skills/l9-pr-audit/integrations/CANONICAL_AUTHORITY_BINDING.yaml. Each is judged by the
 verifier its binding declares. It invokes no skill and grants no permission.
 
+The contract's ``methodology`` block names the one audit methodology an ACTIVE session executes
+through (skills/l9-pr-audit, profiles swarm-auditor and deep-audit). An ACTIVE status carries it
+as ``methodology`` so the session reads it instead of guessing; the mode still invokes nothing,
+and ACTIVE is not evidence that the methodology ran (ops/autonomy/audit_verdict.py
+``evidence_class`` decides that from a cited, re-verified bundle).
+
 Contract: governance/auditor-mode/MODE.yaml (`l9.cursor-governance.auditor-mode/v1`).
 State: <workspace>/.l9/auditor-mode/session.json (`l9.auditor-mode-session/v1`).
 Entrypoint: commands/auditor.md. The implementation is ops/autonomy/projection_mode.py.
@@ -193,14 +199,60 @@ class AuditorMode(ProjectionMode):
                     reader.load_binding(binding)
                 except reader.Rejected as exc:
                     raise ContractError(f"BINDING_MALFORMED: {rel}: {exc}") from exc
-        return super().load_contract(path)
+        contract = super().load_contract(path)
+        methodology(contract)  # a contract naming an absent methodology is rejected, not ACTIVE
+        return contract
 
     def evaluate(self, workspace: Path, **kwargs: Any) -> dict[str, Any]:
         kwargs.setdefault("verify", verify)
         report = super().evaluate(workspace, **kwargs)
         for item in report.get("load") or []:
             item["digests"] = bundle_digests(item["ref"], kwargs.get("contract_path"), self)
+        if report.get("mode") == "ACTIVE":
+            contract = yaml.safe_load(
+                (kwargs.get("contract_path") or self.contract).read_text(encoding="utf-8")
+            )
+            report["methodology"] = methodology(contract)
         return report
+
+
+_PROFILE_KEYS = ("id", "consumer", "procedure", "runtime", "invoked_by")
+
+
+def methodology(contract: dict[str, Any]) -> dict[str, Any] | None:
+    """The audit methodology the contract names, with every path proven present; None when the
+    contract declares none (a contract older than the block, or a test fixture).
+
+    Naming only: nothing here runs, routes to or authorizes the skill. A block that names a
+    file this checkout does not hold is a ContractError, so the mode is never ACTIVE while
+    pointing an auditor at a methodology that is not there.
+    """
+    block = contract.get("methodology")
+    if block is None:
+        return None
+    profiles = block.get("profiles") if isinstance(block, dict) else None
+    if not isinstance(profiles, list) or not profiles:
+        raise ContractError("METHODOLOGY_MALFORMED: profiles")
+    if block.get("single_methodology") is not True:
+        raise ContractError("METHODOLOGY_MALFORMED: single_methodology")
+    paths = [block.get("contract"), (block.get("execution_evidence") or {}).get("verifier")]
+    for profile in profiles:
+        if not isinstance(profile, dict) or not all(
+            isinstance(profile.get(key), str) and profile[key] for key in _PROFILE_KEYS
+        ):
+            raise ContractError("METHODOLOGY_MALFORMED: profile")
+        paths += [profile["procedure"], profile["runtime"]]
+    for rel in paths:
+        if not isinstance(rel, str) or not rel or not (projection_mode.REPO / rel).is_file():
+            raise ContractError(f"METHODOLOGY_ABSENT: {rel}")
+    return {
+        "skill": block.get("skill"),
+        "contract": block["contract"],
+        "profiles": [{key: profile[key] for key in _PROFILE_KEYS} for profile in profiles],
+        "invoked_by_this_mode": False,
+        "activation_is_execution_evidence": False,
+        "execution_evidence": dict(block["execution_evidence"]),
+    }
 
 
 def bundle_digests(ref: str, contract_path: Path | None, mode: ProjectionMode) -> dict[str, Any]:
@@ -256,6 +308,7 @@ __all__ = [
     "held_to_its_profile",
     "load_contract",
     "main",
+    "methodology",
     "release",
     "request",
     "resolve_session_id",

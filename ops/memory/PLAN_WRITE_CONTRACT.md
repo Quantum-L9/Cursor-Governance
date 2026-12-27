@@ -130,7 +130,7 @@ strategic_plan.py retrieve-verify --bundle FILE [--plan-ref REF]
 ```
 
 `FILE` is `l9.strategic-plan-memory-read/v1`: `{schema, query, outcome, complete, records}`,
-the records a session read with the key. A read that holds records must have read the
+the records a session read with the key, exactly as `memory_list` returned them. A read that holds records must have read the
 manifest, part and revocation tags (`RetrievalKey.read_query()`). The result is one
 `l9.strategic-plan-retrieval/v1` document. It always carries `authority_effect: "none"`.
 
@@ -157,8 +157,7 @@ A manifest is the Plan only when **all** of these hold in this run:
    until it is read. A verified revocation counts whatever the status of its record.
 3. **The bound projection's rules allow it**: digest coverage (F-2), resolution of
    `strategic_authority_ref`, initialization for a first revision (F-1), a key that declares
-   the revocation tag. On the projection bound today these fail, so nothing reads as
-   `VERIFIED`.
+   the revocation tag. They pass on the projection bound since Foundation v3.64.0.
 4. **Its graph digest binds the reassembled content.**
 5. **No manifest that may be newer was left unchecked.**
 
@@ -245,7 +244,7 @@ ADR-0064 holds, and writes nothing. Points a caller must know:
 - On a hosted session (`CLAUDE_CODE_REMOTE=true`) the session must have called `get_event`
   for its own operator event, the typed line (`INSTRUCTION_EVENT_REQUIRED` otherwise). The
   manifest cites it. Elsewhere the emission is stamped `evidence: local_receipt_only`.
-- On the projection bound today it refuses: `DIGEST_RULE_UNDECLARED` and
+- On a projection older than Foundation v3.64.0 it refuses: `DIGEST_RULE_UNDECLARED` and
   `STRATEGIC_AUTHORITY_REF_UNRESOLVED`.
 
 ## How an admission is withdrawn
