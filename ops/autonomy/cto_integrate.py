@@ -1245,6 +1245,44 @@ def parse_heads(value: str) -> dict[str, str]:
     return heads
 
 
+def coverage_reasons(
+    receipt: dict[str, Any], want: dict[str, str], open_want: dict[str, str] | None = None
+) -> list[str]:
+    """Why ``receipt`` does not prove exactly the ``want`` heads (pr -> sha); empty when it does.
+
+    ``open_want`` None: the open PRs the candidate included were not asked about.
+    """
+    reasons: list[str] = [f"schema: {e}" for e in validate_receipt(receipt)]
+    if reasons:
+        return reasons
+    if receipt["verdict"] != "pass":
+        reasons.append("verdict is fail")
+    if receipt.get("purpose") == DIAGNOSIS:
+        reasons.append("diagnosis receipt is not merge or completion evidence")
+    have = receipt["heads"]
+    for pr in sorted(set(want) | set(have), key=int):
+        if pr not in have:
+            reasons.append(f"PR {pr} is not in the receipt")
+        elif pr not in want:
+            reasons.append(f"receipt includes PR {pr}, which was not asked for")
+        elif have[pr] != want[pr]:
+            reasons.append(f"PR {pr}: receipt head {have[pr]} != {want[pr]}")
+    if open_want is not None:
+        included = {
+            str(e["number"]): e["head"]
+            for e in receipt.get("open_on_base") or []
+            if e["decision"] == "included"
+        }
+        for pr in sorted(set(open_want) | set(included), key=int):
+            if pr not in included:
+                reasons.append(f"open PR {pr} is not included in the receipt")
+            elif pr not in open_want:
+                reasons.append(f"receipt includes open PR {pr}, which was not asked for")
+            elif included[pr] != open_want[pr]:
+                reasons.append(f"open PR {pr}: receipt head {included[pr]} != {open_want[pr]}")
+    return reasons
+
+
 def check(args: argparse.Namespace) -> int:
     path = Path(args.receipt)
     try:
@@ -1260,33 +1298,7 @@ def check(args: argparse.Namespace) -> int:
         if args.open_heads is None
         else (parse_heads(args.open_heads) if args.open_heads.strip() else {})
     )
-    reasons: list[str] = [f"schema: {e}" for e in validate_receipt(receipt)]
-    if not reasons:
-        if receipt["verdict"] != "pass":
-            reasons.append("verdict is fail")
-        if receipt.get("purpose") == DIAGNOSIS:
-            reasons.append("diagnosis receipt is not merge or completion evidence")
-        have = receipt["heads"]
-        for pr in sorted(set(want) | set(have), key=int):
-            if pr not in have:
-                reasons.append(f"PR {pr} is not in the receipt")
-            elif pr not in want:
-                reasons.append(f"receipt includes PR {pr}, which was not asked for")
-            elif have[pr] != want[pr]:
-                reasons.append(f"PR {pr}: receipt head {have[pr]} != {want[pr]}")
-        if open_want is not None:
-            included = {
-                str(e["number"]): e["head"]
-                for e in receipt.get("open_on_base") or []
-                if e["decision"] == "included"
-            }
-            for pr in sorted(set(open_want) | set(included), key=int):
-                if pr not in included:
-                    reasons.append(f"open PR {pr} is not included in the receipt")
-                elif pr not in open_want:
-                    reasons.append(f"receipt includes open PR {pr}, which was not asked for")
-                elif included[pr] != open_want[pr]:
-                    reasons.append(f"open PR {pr}: receipt head {included[pr]} != {open_want[pr]}")
+    reasons = coverage_reasons(receipt, want, open_want)
     _emit(
         {
             "schema": CHECK_SCHEMA,
