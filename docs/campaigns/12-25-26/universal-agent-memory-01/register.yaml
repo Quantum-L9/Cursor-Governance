@@ -36,13 +36,13 @@ gaps:
   - id: G2
     summary: A cold SessionStart runs before the State client is installed and never retries.
     class: not_bound
-    status: in_pr
+    status: proven_live
     slice: PR-1
     evidence: 'first SessionStart printed "l9-state client not installed"'
   - id: G3
     summary: The 5 s State budget is shorter than a start under load.
     class: unavailable
-    status: in_pr
+    status: proven_live
     slice: PR-1
     evidence: >-
       second SessionStart printed "State did not answer within 5s"; port open 1.8-2.5 s and
@@ -50,32 +50,32 @@ gaps:
   - id: G4
     summary: Prompt-time retrieval writes a receipt and never reaches the model.
     class: reachable_but_unused
-    status: open
-    slice: PR-2
+    status: in_pr
+    slice: PR A
     evidence: 'ops/hooks/plan_memory_prefetch.py prints only {"continue": true}'
   - id: G5
     summary: Prompt-time retrieval runs for planning prompts only (CG #1541).
     class: not_implemented
-    status: open
-    slice: PR-2
+    status: in_pr
+    slice: PR A
   - id: G6
     summary: In a multi-repository root the prefetch hydrate ends in NAMESPACE_UNRESOLVED.
     class: defect
-    status: open
-    slice: PR-2
+    status: in_pr
+    slice: PR A
     evidence: plan-prefetch.json of the baseline session
   - id: G7
     summary: Boilerplate session-close records crowd out knowledge.
     class: consumed_not_useful
-    status: open
-    slice: PR-2 (read side), PR-5 (write side)
+    status: in_pr
+    slice: PR A (read side), PR B (write side)
     evidence: >-
       26 of 28 records in the SessionStart resume; the same query returned 5 boilerplate
       records of 6 unfiltered and the exact lesson first when filtered by memory class
   - id: G8
     summary: Nothing writes the continuation fields of the session record.
     class: not_implemented
-    status: open
+    status: merged
     slice: PR-3
   - id: G9
     summary: A fresh session cannot find its predecessor's record.
@@ -85,7 +85,7 @@ gaps:
   - id: G10
     summary: A multi-repository session records no repositories and a label as its objective.
     class: defect
-    status: in_pr
+    status: proven_live
     slice: PR-1
   - id: G11
     summary: Compaction and resume restore nothing from State.
@@ -114,4 +114,28 @@ receipts:
     result: >-
       first prompt committed the record in 3.9 s and named the three repositories worked in;
       the second prompt returned in 0.05 s without contacting State
+  - id: PR2-LIVE-1
+    at: "2026-12-25T03:52:04Z"
+    what: >-
+      UserPromptSubmit hook from the PR-2 tree against hosted Memory 3.4.12, from the
+      multi-repository root, with the task text of STATE-MEMORY-M5-WITNESS verbatim
+    result: >-
+      the M5 seed record 70f1fa9e was injected first of six in 5.8 s; an Odoo and Gate 403
+      question got exactly its one record; a thank-you and a weather question cost under 0.2 s;
+      a repeated task was not searched again
+  - id: PR-A-LIVE-1
+    at: "2026-12-26"
+    what: >-
+      the UserPromptSubmit wrapper from the PR A tree against hosted Memory 3.4.13 (search by
+      meaning on), from the multi-repository root, six prompts
+    result: >-
+      5.9 to 7.0 s for each engineering prompt and 0.2 s for a thank-you. A paraphrase and the
+      M5 task both got the M5 seed and the correction c4f845a0, first; the corrected record
+      8618ee85 was not shown. An Odoo prompt got the Odoo lesson first. An off-topic Rust request
+      still got one unrelated record.
+changes_by_other_work:
+  - "#2370: session_state.py note and show, the agent's way to write G8's fields"
+  - "#2374, #2375, #2381: a session bound to a named campaign gets its State and Memory"
+  - "#2381: generic session closes left out of the SessionStart resume"
+  - "Memory 3.4.13 deployed: search by meaning works (memory_health complete, 2026-12-26)"
 witnesses: {A: not_run, B: not_run, C: not_run, D: not_run, E: not_run, F: not_run}

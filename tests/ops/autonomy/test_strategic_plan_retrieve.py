@@ -95,6 +95,26 @@ def test_a_revision_is_verified_by_the_operators_event_and_returned_whole() -> N
     assert strategic_plan.RETRIEVAL_EXIT[out["status"]] == 0
 
 
+def _restated(records: list[dict], **stated: str) -> list[dict]:
+    """The same records with their lifecycle value stated only under the names in *stated*."""
+    return [{k: v for k, v in r.items() if k != "status"} | stated for r in records]
+
+
+def test_a_listing_is_read_exactly_as_live_memory_returns_it() -> None:
+    """``memory_list`` names a record's lifecycle value ``state``; no field is renamed first."""
+    r1 = fx.graph("r1")
+    records = fx.stored(r1, manifest_id=R1_ID, event_ref=E1)
+    event = event_for(r1, None, E1)
+    live = verify(fx.bundle(_restated(records, state="active")), admission_events=[event])
+    assert live["status"] == "VERIFIED", live["reasons"]
+    retired = verify(fx.bundle(_restated(records, state="superseded")), admission_events=[event])
+    assert retired["status"] != "VERIFIED" and retired["revision"] is None
+    for stated in ({}, {"state": "active", "status": "archived"}):
+        out = verify(fx.bundle(_restated(records, **stated)), admission_events=[event])
+        assert out["status"] == "RETRIEVAL_FAILED"
+        assert "exactly one lifecycle value under state or status" in " ".join(out["reasons"])
+
+
 def test_a_manifest_anyone_wrote_is_a_claim_never_the_plan() -> None:
     """Review finding 2: a well-formed admission block with no instruction behind it."""
     r1 = fx.graph("r1")

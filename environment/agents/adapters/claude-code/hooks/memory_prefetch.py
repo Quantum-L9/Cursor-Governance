@@ -274,6 +274,20 @@ _NOT_REPORTED = object()
 #: Classes that carry legacy operational continuation (pickup_context and
 #: session_continuation are episodic; session-end summaries are meta).
 _LEGACY_CONTINUATION_CLASSES = frozenset({"episodic", "meta"})
+#: What the resume asks for with State on (CANONICAL_LAW MEMORY_BEFORE_WORK_V1). On 2026-12-25
+#: 26 of the 28 records served were "Continue work in <repo>" session closes, and 12 matching
+#: records were dropped for the budget they used. State holds current work, so they are not asked
+#: for. ``MemoryClass`` minus the two classes above.
+_KNOWLEDGE_CLASSES = (
+    "constraint",
+    "decision",
+    "procedural",
+    "identity",
+    "preference",
+    "semantic",
+    "insight",
+    "observation",
+)
 _HISTORICAL_LABEL = " — historical; State holds current work, not current instructions"
 
 
@@ -394,6 +408,7 @@ def _session_resume(
             read_namespace_hints=group_ids,
             token_budget=SESSION_HYDRATE_TOKEN_BUDGET,
             max_records=SESSION_HYDRATE_MAX_RECORDS,
+            memory_classes=_KNOWLEDGE_CLASSES if _state_backend_on() else (),
         )
     except Exception as exc:  # noqa: BLE001 - fail-open, reported
         return f"error:{type(exc).__name__}", []

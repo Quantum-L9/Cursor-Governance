@@ -220,6 +220,27 @@ def test_manus_binds_the_operating_plane_and_its_one_surface() -> None:
     assert any("no host hook" in c for c in doc["constraints"])
 
 
+def test_chatgpt_binds_the_operating_plane_alone_under_its_own_identity() -> None:
+    doc = host_binding.load_contract(host_binding.contract_path("chatgpt"))
+    assert doc["host"] == {
+        "identity": "chatgpt",
+        "actor_ref": "l9.actor-registry/global@1#chatgpt",
+        "surface_refs": ["l9.surface-registry/global@1#chatgpt-web"],
+    }
+    # .github declares no chatgpt consumer binding, and ChatGPT has no slash-command modes.
+    assert doc["canonical_binding_ref"] is None
+    assert doc["domains"] == []
+    assert doc["session_start"] == {
+        "autobind": True,
+        "depends_on_skill": False,
+        "manual_bindings": [],
+    }
+    report = _evaluate("chatgpt")
+    assert report["host"] == "chatgpt"
+    assert report["status"] == report["default"]["status"] == "BOUND"
+    assert report["load"] == []
+
+
 def test_claude_code_binds_the_operating_plane_and_the_coding_projection() -> None:
     doc = host_binding.load_contract(host_binding.contract_path("claude-code"))
     assert doc["domains"] == [
@@ -286,7 +307,7 @@ def test_coding_projection_is_never_bound_without_the_base() -> None:
     assert report["domains"][0]["bound"] is False
 
 
-@pytest.mark.parametrize("host", ["cursor", "claude-code", "manus"])
+@pytest.mark.parametrize("host", ["cursor", "claude-code", "manus", "chatgpt"])
 def test_default_is_bound_only_on_a_current_base(host: str) -> None:
     bound = _evaluate(host)["default"]
     assert bound["status"] == "BOUND"

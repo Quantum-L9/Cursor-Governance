@@ -1,0 +1,57 @@
+# L9_META
+#   l9_schema: 1
+#   repo: Quantum-L9/Cursor-Governance
+#   path: governance/host-bindings/chatgpt.yaml
+#   layer: governance
+#   owner: governance-control-plane
+#   status: active
+#   version: 1.0.0
+#   updated: 2026-12-26
+# The ChatGPT host's default projection binding: what a ChatGPT session reads from
+# governance without opting in. It selects meaning; it grants no permission and admits
+# nothing.
+schema: l9.cursor-governance.host-binding/v1
+artifact_id: l9.cursor-governance/host-binding-chatgpt@1
+canonical: true
+authority:
+  owner: Quantum-L9/Cursor-Governance
+  scope: chatgpt_host_default_binding
+  authority_class: local_canonical_binding
+host:
+  identity: chatgpt
+  actor_ref: l9.actor-registry/global@1#chatgpt
+  surface_refs:
+    - l9.surface-registry/global@1#chatgpt-web
+# Quantum-L9/.github declares no l9.domain-consumer-binding for chatgpt, so this contract
+# mirrors none. It binds the admitted operating plane alone. GAR's own domain projections are
+# bound by the pack when it is used, never by default.
+canonical_binding_ref: null
+decided: >-
+  2026-12-26, governed session session_0144YsS3LrxxbXvo2Vsfyj2J
+  (L9-OPS-MCP-CORE-ACTIVATION-01, amendment "Governance + native GAR activation"): the
+  operator directed that ChatGPT consume governance and the canonical GAR runtime through the
+  hosted L9-Ops-MCP connector, with its own surface identity and binding evidence, never a
+  Manus or Claude Code receipt.
+# ChatGPT has no shell and no session hook. The governance MCP is its only path to this
+# control: governance_session_start binds and returns the receipt. `autobind` means no skill
+# gates it. A ChatGPT session that did not call it is unbound.
+session_start:
+  autobind: true
+  depends_on_skill: false
+  manual_bindings: []
+base:
+  ref: l9.projection/cursor-governance-operating-plane@3
+  binding: governance/authority-bindings/operating-plane-v2.yaml
+  adapter: ops/scripts/operating_plane_v2_projection.py
+  required: true
+activations:
+  always: verified whenever a ChatGPT session binds
+domains: []
+control: ops/autonomy/host_binding.py
+constraints:
+  - Binding changes what a session reads, never what it may do. Publication, merge, push and
+    deploy authority stay with CANONICAL_LAW.md and ops/autonomy/surface_profile.yaml.
+  - The base is read only after its adapter reports CURRENT; otherwise the session is not
+    bound and cites no operating-plane semantics.
+  - A receipt issued for another host is not evidence that a ChatGPT session is bound, and
+    this contract is not evidence that one did bind.

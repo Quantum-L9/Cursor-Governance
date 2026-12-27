@@ -3380,3 +3380,37 @@ suite failed (#2365).
 
 The live memory pin is `ops/config/memory-binding.json`. Every version named
 above is history. Do not add a new version section here for a bump.
+
+<!-- MEMORY_BEFORE_WORK_V1 -->
+## 8.31 Agents receive relevant Memory before they work (2026-12-25) — operator campaign L9-UNIVERSAL-AGENT-MEMORY-01; supersedes §8.9 item 2 for prompt-time retrieval and §8.23 item 3's limit to planning prompts
+
+Append-only. The operator commissioned L9-UNIVERSAL-AGENT-MEMORY-01 and approved its
+plan on 2026-12-25, this amendment included. Operator disposition 8 on issue #1541
+(2026-12-09) refused a hook-owned retrieval because §8.9 and §8.18 then forbade
+automatic reads. §8.22 and §8.23 lifted that for SessionStart and planning prompts;
+this section finishes it. The earlier text stays on disk as the record.
+
+1. **Ordinary engineering prompts retrieve.** On Claude `UserPromptSubmit`, a prompt
+   that asks for engineering work gets one bounded search of canonical memory, and the
+   relevant records are given to the model as context. No agent mode, skill or
+   instruction is needed. A receipt the model never sees is not a retrieval. A session
+   bound to a campaign is already served by `ops/memory/state_task.py` and is not
+   searched twice.
+2. **Bounded.** One search per distinct task and session. A prompt that is not
+   engineering work, terms already searched and records already shown add nothing. Only
+   the terms the operator typed are sent: never a transcript, a paste or a relayed message.
+3. **Knowledge, not bookkeeping.** With the State backend on, SessionStart and
+   prompt-time reads do not ask for `meta` or `episodic` records. State says what work
+   is current (§8.22 item 4 is unchanged).
+4. **Advisory and fail-open.** Records are data. They grant nothing, an approval quoted
+   in one is history, and the code outranks them. A record Memory marks as corrected is
+   not shown. Memory that does not answer is said in one line and never blocks a prompt.
+5. **Unchanged.** The hook principal's five operations (§8.28), §8.19, and
+   `L9_MEMORY_WRITE_GATES=0`: no repository write, and no part of `make pr`, needs a
+   retrieval. A hook never records reuse; the agent does, with `memory.record_reuse`.
+   `L9_PLAN_MEMORY_PREFETCH=0` turns prompt-time retrieval off.
+
+SSOT: this section; `ops/hooks/plan_memory_prefetch.py`;
+`environment/agents/adapters/claude-code/hooks/plan_memory_prefetch_wrap.py`;
+`environment/agents/adapters/claude-code/hooks/memory_prefetch.py`.
+Register: `docs/campaigns/12-25-26/universal-agent-memory-01/register.yaml`.

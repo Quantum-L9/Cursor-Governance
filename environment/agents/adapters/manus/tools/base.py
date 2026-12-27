@@ -57,7 +57,9 @@ def truncate(text: str, limit: int = MAX_OUTPUT_CHARS) -> str:
     return f"{text[:limit]}\n… output truncated after {limit} characters"
 
 
-def _default_run(command: list[str], *, cwd: Path, timeout: int = 120) -> dict[str, Any]:
+def _default_run(
+    command: list[str], *, cwd: Path, timeout: int = 120, full_output: bool = False
+) -> dict[str, Any]:
     try:
         completed = subprocess.run(
             command,
@@ -75,7 +77,7 @@ def _default_run(command: list[str], *, cwd: Path, timeout: int = 120) -> dict[s
         "status": "completed",
         "command": command,
         "exit_code": completed.returncode,
-        "stdout": truncate(completed.stdout),
+        "stdout": completed.stdout if full_output else truncate(completed.stdout),
         "stderr": truncate(completed.stderr),
     }
 
@@ -101,11 +103,15 @@ class RuntimeContext:
         *,
         cwd: Path | str | None = None,
         timeout: int = 120,
+        full_output: bool = False,
     ) -> dict[str, Any]:
+        """Run one command. ``full_output`` keeps stdout whole, for a JSON report to be parsed."""
+        extra = {"full_output": True} if full_output else {}
         return self._runner(
             [str(part) for part in command],
             cwd=Path(cwd or self.governance_root),
             timeout=timeout,
+            **extra,
         )
 
     def path(self, relative: str) -> Path:
