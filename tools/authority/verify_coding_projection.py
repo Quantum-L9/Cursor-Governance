@@ -106,15 +106,11 @@ def read_lock(bundle: Path) -> dict[str, Any]:
     return lock
 
 
-def pinned_checkout(root: Path, revision: str) -> tempfile.TemporaryDirectory[str]:
-    """A disposable checkout of *root* at *revision*, sharing its objects, origin set to the owner.
+def checkout_pin(root: Path, revision: str, target: Path) -> None:
+    """Check *revision* of *root* out at *target*, sharing its objects, origin set to the owner.
 
-    The verifier requires HEAD to be the pin and reads law from commit objects; a session's
-    own authority clone sits on whatever branch its operator is on, so the pin is checked out
-    beside it, never in it. The object store is shared, so no bytes are copied.
+    Raises ``Unobserved`` when the pin cannot be checked out. *target* must not exist yet.
     """
-    holder = tempfile.TemporaryDirectory(prefix="l9-coding-projection-")
-    target = Path(holder.name) / "authority"
     steps = (
         ["clone", "-q", "--shared", "--no-checkout", str(root), str(target)],
         [
@@ -138,11 +134,25 @@ def pinned_checkout(root: Path, revision: str) -> tempfile.TemporaryDirectory[st
     for step in steps:
         out = subprocess.run(["git", *step], capture_output=True, check=False, timeout=60)
         if out.returncode != 0:
-            holder.cleanup()
             raise Unobserved(
                 f"could not check out the bundle revision beside {root}: "
                 f"{out.stderr.decode('utf-8', 'replace').strip()}"
             )
+
+
+def pinned_checkout(root: Path, revision: str) -> tempfile.TemporaryDirectory[str]:
+    """A disposable checkout of *root* at *revision*, sharing its objects, origin set to the owner.
+
+    The verifier requires HEAD to be the pin and reads law from commit objects; a session's
+    own authority clone sits on whatever branch its operator is on, so the pin is checked out
+    beside it, never in it. The object store is shared, so no bytes are copied.
+    """
+    holder = tempfile.TemporaryDirectory(prefix="l9-coding-projection-")
+    try:
+        checkout_pin(root, revision, Path(holder.name) / "authority")
+    except Unobserved:
+        holder.cleanup()
+        raise
     return holder
 
 

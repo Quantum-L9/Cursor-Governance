@@ -129,6 +129,7 @@ package_inventory:
   - scripts/validate_lazy_bootstrap.py
   - scripts/verify_canonical_binding.py
   - scripts/selector_parity.json
+  - scripts/admission_evidence.py
   validation_tests:
   - tests/test_coding_agent_canonical_binding.py
   - tests/test_selection_currency.py
