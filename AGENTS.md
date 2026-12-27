@@ -3393,3 +3393,16 @@ Append-only. Law: `CANONICAL_LAW.md` TEST_FAST_QUICK_SET_V1.
   request adds a test file or changes a workflow, a make file or a lock file, which is
   most pull requests here. Those run the quick set alone in CI; the changed-file tests of
   `make pr` run a change's own tests before it is published.
+
+<!-- TEST_FAST_SMOKE_BASELINE_V1 -->
+## The quick set is a smoke baseline, and what Core selects (2026-12-27) — corrects the last bullet of TEST_FAST_QUICK_SET_V1
+
+Append-only. Law: `CANONICAL_LAW.md` TEST_FAST_SMOKE_BASELINE_V1.
+
+- **Correction.** The last bullet above says Core names no tests when a pull request adds
+  a test file or changes a make file. It does: Core's relaxed selection is on here, and it
+  named 901 of 901 files on #2404 and 410 of 900 on #2399. The trouble was too many tests.
+- Core now keeps the files nearest the change and leaves the rest to the nightly. The
+  step summary says how many it left.
+- `REPO_TEST_QUICK_PATHS` is assigned twice in `Repo.mk`, which only accepts added lines.
+  The last assignment is the live one.
