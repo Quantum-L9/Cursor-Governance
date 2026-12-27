@@ -25,14 +25,17 @@ TOKEN_DIR="${L9_GOVERNANCE_TOKEN_DIR:-/dev/shm/l9-governance}"
 
 log() { printf 'cg-entrypoint: %s\n' "$*" >&2; }
 
-# The root filesystem is read-only (.l9/deployment.yaml). Two writable places
-# the session binding needs come from the persistent scratch volume
+# The root filesystem is read-only (.l9/deployment.yaml). The writable places
+# binding and the mode controls need come from the persistent scratch volume
 # (L9_CONTAINER_SCRATCH), each owner-only:
 #   - TMPDIR: the verifier checks the admitted revision out there (~28 MB);
 #   - L9_PROJECTION_EVIDENCE_DIR: the revision-bound admission evidence store
 #     (skills/l9-coding-agent/scripts/admission_evidence.py). Without it every
 #     start re-derives every historical admission (minutes); with it a restart
-#     reuses the sealed records and re-reads the live authority objects.
+#     reuses the sealed records and re-reads the live authority objects;
+#   - L9_PROJECTION_VERDICT_STORE: the sealed verdict cache every mode control uses
+#     (ops/scripts/projection_verdict_reuse.py), keyed on byte-identical inputs. Its default
+#     is under HOME, which is read-only here, so each hosted command call verified all over.
 # Without a scratch volume TMPDIR falls back to /dev/shm and evidence is not kept.
 SCRATCH="${L9_CONTAINER_SCRATCH:-}"
 private_dir() { (umask 077 && mkdir -p "$1" && chmod 700 "$1") || { log "cannot create $1"; exit 1; }; }
@@ -46,6 +49,11 @@ if [ -n "$SCRATCH" ]; then
     export L9_PROJECTION_EVIDENCE_DIR
   fi
   private_dir "$L9_PROJECTION_EVIDENCE_DIR"
+  if [ -z "${L9_PROJECTION_VERDICT_STORE:-}" ]; then
+    L9_PROJECTION_VERDICT_STORE="$SCRATCH/projection-verdicts"
+    export L9_PROJECTION_VERDICT_STORE
+    private_dir "$L9_PROJECTION_VERDICT_STORE"
+  fi
 fi
 if [ -z "${TMPDIR:-}" ]; then
   if [ -n "$SCRATCH" ]; then

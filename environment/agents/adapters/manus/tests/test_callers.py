@@ -163,11 +163,28 @@ def test_the_gar_validators_run_through_the_served_tool(
 ) -> None:
     """Through the service's own command runner, with a report longer than the text bound."""
     document = {"run_state": {"machine": {"state": "CONVERGED"}}, "evaluations": []}
-    result = served[2].call("governance_gar_check", check="run_state", document=document)
+    result = served[2].call(
+        "governance_command",
+        command="/architect",
+        action="run",
+        operation="run_state",
+        documents={"run": document},
+    )
     assert result.get("isError") is not True
     seen = result["structuredContent"]
     assert seen["passed"] is False
     assert seen["report"]["kind"] == "gar_run_state_conformance"
+    assert seen["host"] == "chatgpt"
+
+
+def test_the_primary_bearer_cannot_open_a_named_callers_host(
+    served: tuple[Any, Client, Client],
+) -> None:
+    result = served[1].call(
+        "governance_command", command="/architect", action="status", host="chatgpt"
+    )
+    assert result["isError"] is True
+    assert result["structuredContent"]["refused"] is True
 
 
 def test_an_unknown_bearer_is_refused(served: tuple[Any, Client, Client]) -> None:
