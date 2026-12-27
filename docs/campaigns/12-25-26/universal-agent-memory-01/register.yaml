@@ -67,7 +67,7 @@ gaps:
   - id: G7
     summary: Boilerplate session-close records crowd out knowledge.
     class: consumed_not_useful
-    status: in_pr
+    status: merged
     slice: PR A (read side), PR B (write side)
     evidence: >-
       26 of 28 records in the SessionStart resume; the same query returned 5 boilerplate
@@ -75,12 +75,12 @@ gaps:
   - id: G8
     summary: Nothing writes the continuation fields of the session record.
     class: not_implemented
-    status: in_pr
+    status: merged
     slice: PR-3
   - id: G9
     summary: A fresh session cannot find its predecessor's record.
     class: not_implemented
-    status: in_pr
+    status: merged
     slice: PR-4
   - id: G10
     summary: A multi-repository session records no repositories and a label as its objective.
@@ -90,12 +90,12 @@ gaps:
   - id: G11
     summary: Compaction and resume restore nothing from State.
     class: not_implemented
-    status: in_pr
+    status: merged
     slice: PR-3
   - id: G12
     summary: Nothing asks for a lesson or a reuse record unless a pull request was published.
     class: not_implemented
-    status: in_pr
+    status: merged
     slice: PR-5
 receipts:
   - id: PR1-LIVE-1
@@ -138,12 +138,36 @@ receipts:
       note 2.9 s, record shown again after a compaction 2.6 s, "continue where we left off"
       listed three unfinished sessions and chose none (6.9 s), adoption 9.1 s citing the exact
       revision, finished items removed. No schema, policy or deploy change.
+  - id: F-OUTAGE-1
+    at: "2026-12-27T06:50:00Z"
+    what: State and Memory outages simulated inside the client process, code of main 47f1e3401
+    result: >-
+      State down: one line, exit 0, 3.1 s. Memory down: the hook showed nothing, because the
+      client had read the container's own empty store and called that complete. Fixed in the
+      prompt hook: it now says Memory did not answer, and the same prompt was searched again
+      once Memory was back. A plan-mode notification no longer searches (0.3 s).
+  - id: COVERAGE-1
+    at: "2026-12-27T06:44:00Z"
+    what: session_succession.py coverage from live State
+    result: >-
+      10 sessions indexed, none of them ordinary: this campaign's session, its 5 rehearsals and
+      4 test sessions of other work. The index went live with #2404 at 06:42Z the same day, so
+      this proves that counting works and says nothing yet about adoption.
 changes_by_other_work:
   - "#2370: session_state.py note and show, the agent's way to write G8's fields"
   - "#2374, #2375, #2381: a session bound to a named campaign gets its State and Memory"
   - "#2381: generic session closes left out of the SessionStart resume"
   - "Memory 3.4.13 deployed: search by meaning works (memory_health complete, 2026-12-26)"
-witnesses: {A: not_run, B: not_run, C: not_run, D: not_run, E: not_run, F: not_run}
+witnesses:
+  note: >-
+    A to D need ordinary sessions the operator opens. The launch gate admits only CTO children
+    from an agent session, and those are not ordinary.
+  A: not_run
+  B: not_run (rehearsed)
+  C: not_run (rehearsed on live State)
+  D: not_run (rehearsed)
+  E: partly_proven (a corrected lesson was not shown, live; stale and running sessions by tests)
+  F: partly_proven (outages, live; compaction by rehearsal)
 residuals:
   - id: R1
     summary: >-

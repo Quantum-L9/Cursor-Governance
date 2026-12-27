@@ -206,6 +206,22 @@ def test_memory_that_does_not_answer_is_said_once_and_asked_again_later() -> Non
     assert _run(TASK, Runner([_hit("r1", "a lesson")]))["state"] == hook.STATE_HIT
 
 
+@pytest.mark.parametrize("remote, told", [("true", True), ("", False)])
+def test_an_empty_container_store_is_not_an_answer(
+    monkeypatch: pytest.MonkeyPatch, remote: str, told: bool
+) -> None:
+    """Seen 2026-12-27 with the network cut: "complete, no hits" from the container's store."""
+    monkeypatch.setenv("CLAUDE_CODE_REMOTE", remote)
+
+    class Scratch(Runner):
+        def __call__(self, argv: list[str], *, cwd: Path, timeout: float = 0.0) -> SimpleNamespace:
+            body = {"status": "NO_HITS", "receipt": {"hits": [], "stores_attempted": ["sqlite"]}}
+            return SimpleNamespace(returncode=0, stdout=json.dumps(body), stderr="")
+
+    text = hook.context_text(_run(TASK, Scratch()))
+    assert ("did not answer" in text) is told
+
+
 def test_the_ledger_holds_no_prompt_text(tmp_path: Path) -> None:
     _run(TASK, Runner([_hit("r1", "a lesson")]))
     (path,) = (tmp_path / "home" / hook.SESSION_LEDGER_REL).glob("*.json")
