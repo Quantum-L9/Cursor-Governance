@@ -3399,11 +3399,12 @@ Append-only. Law: `CANONICAL_LAW.md` TEST_FAST_QUICK_SET_V1.
 
 Append-only. Law: `CANONICAL_LAW.md` TEST_FAST_SMOKE_BASELINE_V1.
 
-- **Correction.** The last bullet above says Core names no tests when a pull request adds
-  a test file or changes a make file. It does: Core's relaxed selection is on here, and it
-  named 901 of 901 files on #2404 and 410 of 900 on #2399. The trouble was too many tests.
-- Core now keeps the files nearest the change and leaves the rest to the nightly. The
-  step summary says how many it left.
+- **Correction.** The last bullet above is wrong about added test files. Core's relaxed
+  selection is on here and does name tests for them: 901 of 901 files on #2404 and 410 of
+  900 on #2399, which was the trouble. A change to a make file can still leave it unable
+  to name any (#2406), and then only the quick set runs.
+- From the Core pin that contains `Quantum-L9/l9-ci-core`#808, both cases run at most 40
+  files, the nearest the change, and the step summary says how many went to the nightly.
 - `REPO_TEST_QUICK_PATHS` is assigned twice in `Repo.mk`, which only accepts added lines.
   The last assignment is the live one.
 - The Claude Code adapter suite (about 2 minutes) runs on a pull request only when the
