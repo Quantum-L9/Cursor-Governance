@@ -378,16 +378,17 @@ beside it.
   `session_state.py note` has no way to record one, so a non-CTO participant cannot.
 - **State's work objective holds labels only** for a standard brief ("Lane … | Campaign: …"), so a
   successor whose brief states no objective depends on a recorded next step.
-- **A corrected lesson is still served**, marked with the correction. See the M5 witness record.
+- **A corrected lesson is still served**, and its correction can be dropped for budget, leaving only a
+  warning. Memory defect, reproduced; see the M5 witness record.
 
 ### Status changes to the table above
 
 | Witness | Status |
 |---|---|
-| State-backed fresh session and assignment | LIVE PASS for the hook scripts; host-run NOT_RUN until merge |
+| State-backed fresh session and assignment | LIVE PASS, run by the host for one new session after merge (session C, M5 witness record) |
 | State outage, Memory outage, partial and refused scope | LIVE PASS for the hook scripts |
 | State-disabled and noncampaign scope | noncampaign LIVE PASS; State-disabled IMPLEMENTATION PASS |
-| End-to-end organizational learning | OPEN. A separate session in another campaign retrieved, applied and recorded the seed lesson, with retrieval run by hand; host delivery NOT_RUN. See `STATE-MEMORY-M5-WITNESS.md` |
+| End-to-end organizational learning | OPEN on the negative witness only. A later session in another campaign received the seed lesson from the host, applied it and recorded the reuse; a corrected lesson can still be served without its correction. See `STATE-MEMORY-M5-WITNESS.md` |
 
 ### Open items and owners
 
