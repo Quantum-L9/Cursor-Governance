@@ -494,9 +494,10 @@ def conditional_load(
     """One conditional projection for one stated task requirement. Reads; never writes.
 
     ``status`` is LOADED only when the mode is ACTIVE in this session and the binding's own
-    verifier reports ADMITTED_AND_CURRENT; REFUSED when the request itself is not admissible
+    verifier admits it (now, or at the release before the newest one, which ``load`` then
+    names in ``rebind_pending``); REFUSED when the request itself is not admissible
     (mode not active, no stated requirement, ref not declared conditional); BLOCKED when the
-    projection cannot be read (binding absent or malformed, verifier not ADMITTED_AND_CURRENT).
+    projection cannot be read (binding absent or malformed, verifier does not admit it).
     The task requirement is echoed in the report and recorded nowhere: this is a read gate, not
     an audit trail, and ``consume`` does not cover conditional views.
     """
@@ -561,8 +562,8 @@ def conditional_load(
     if not views:
         return {**report, "status": "BLOCKED", "reason": "BINDING_DECLARES_NO_VIEW"}
     root = projection_mode.resolve_authority(authority_root, workspace)
-    verdict = verify(binding_path, root)
-    if verdict.get("status") != projection_mode.ADMITTED:
+    verdict = projection_mode.loadable_verdict(binding_path, root, verify)
+    if verdict.get("status") not in projection_mode.LOADABLE:
         return {
             **report,
             "status": "BLOCKED",
@@ -577,6 +578,11 @@ def conditional_load(
             "views": views,
             "composed_view": views[0],
             "provenance": verdict.get("architecture_intelligence"),
+            **(
+                {"rebind_pending": verdict["rebind_pending"]}
+                if verdict.get("rebind_pending")
+                else {}
+            ),
         },
     }
 

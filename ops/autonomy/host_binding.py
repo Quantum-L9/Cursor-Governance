@@ -28,7 +28,9 @@ is named, and is otherwise neither verified nor loaded.
 
 Status, each only with the proof named:
 
-* ``BOUND``      the base is CURRENT and every activated domain is ADMITTED_AND_CURRENT.
+* ``BOUND``      the base is CURRENT and every activated domain is ADMITTED_AND_CURRENT. One that
+                 a newer Foundation release left behind counts when its verifier admits it at the
+                 release before; it is then named in ``rebind_pending`` and in one NOTE line.
 * ``DEGRADED``   the base is CURRENT and at least one activated domain is not; the base and
                  the domains that verified stay bound, the others are not.
 * ``NOT_BOUND``  the base is not CURRENT (or the adapter could not be run); nothing is bound.
@@ -68,14 +70,16 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import projection_mode  # noqa: E402
 from projection_mode import (  # noqa: E402
-    ADMITTED,
+    ADMITTED,  # noqa: F401 - read as host_binding.ADMITTED by this module's callers
     CODING_BINDING_SCHEMA,
+    LOADABLE,
     REPO,
     ContractError,
     authority_main_checkout,
     binding_profile,
     binding_views,
     coding_verdict,
+    loadable_verdict,
     resolve_authority,
     resolve_verifier,
 )
@@ -201,6 +205,7 @@ def run_base(
 ) -> dict[str, Any]:
     """The base's own consumer adapter, admitted mode. No second verification lives here."""
     cmd = [sys.executable, str(REPO / base["adapter"]), "--mode", "admitted", "--format", "json"]
+    cmd.append("--allow-prior-release")
     if workspace is not None:
         cmd += ["--workspace", str(workspace)]
     if authority is not None:
@@ -236,6 +241,9 @@ def default_binding(
             "reason": f"{result.get('status')}: {result.get('reason')}",
         }
     read = [sys.executable, str(REPO / base["adapter"]), "--mode", "admitted"]
+    pending = result.get("rebind_pending")
+    if pending:
+        read.append("--allow-prior-release")
     if workspace is not None:
         read += ["--workspace", str(workspace)]
     if authority is not None:
@@ -249,6 +257,7 @@ def default_binding(
         "source_classes": result.get("source_classes") or [],
         # Releases one class (or one invariant/contract record) after re-verifying it.
         "read": [*read, "--source-class", "<class>"],
+        **({"rebind_pending": pending} if pending else {}),
     }
 
 
@@ -297,11 +306,13 @@ def evaluate(
         if entry["activation"] not in active:
             domains.append({**record, "status": "NOT_ACTIVATED"})
             continue
-        result = verify(REPO / entry["binding"], authority)
+        result = loadable_verdict(REPO / entry["binding"], authority, verify)
         record.update(status=result.get("status"), reason=result.get("reason"))
+        if result.get("rebind_pending"):
+            record["rebind_pending"] = result["rebind_pending"]
         if "binding" in result:
             record["judged_binding"] = result["binding"]
-        if result.get("status") == ADMITTED:
+        if result.get("status") in LOADABLE:
             doc = yaml.safe_load((REPO / entry["binding"]).read_text("utf-8"))
             views = [str(path) for path in binding_views(doc)]
             item: dict[str, Any] = {"ref": entry["ref"], "views": views}
@@ -383,6 +394,15 @@ def _warn(item: dict[str, Any]) -> str:
     )
 
 
+def _behind(ref: Any, pending: dict[str, Any]) -> str:
+    """The one line a bound projection gets while its bundle waits to be rebuilt."""
+    return (
+        f"NOTE: {ref} is read at {pending['admitted_release']}, behind "
+        f"{', '.join(pending['newer_releases'])} until its bundle is rebuilt "
+        f"(`{pending['repair']}`)"
+    )
+
+
 def _items(report: dict[str, Any]) -> list[str]:
     """The binding as plain items; markdown prefixes them, line indents them."""
     items = [_headline(report)]
@@ -398,6 +418,8 @@ def _items(report: dict[str, Any]) -> list[str]:
             "  read a class before deciding a question it governs, and cite the profile and "
             "authority main: `" + " ".join(_quote(a) for a in default["read"]) + "`",
         ]
+        if default.get("rebind_pending"):
+            items.append("  " + _behind(ref, default["rebind_pending"]))
     elif default.get("status") == "NOT_BOUND":
         items.append(f"operating plane {ref}: NOT BOUND ({default['reason']})")
     else:
@@ -411,10 +433,12 @@ def _items(report: dict[str, Any]) -> list[str]:
                 items.append(f"{label}: not activated, not bound (loads on {item['activation']})")
             elif item.get("bound"):
                 items.append(f"{label}: BOUND — read {', '.join(item['views'])}")
+                if item.get("rebind_pending"):
+                    items.append("    " + _behind(item["ref"], item["rebind_pending"]))
             elif default.get("status") == "BOUND":
                 items.append(_warn(item))
             else:
-                why = item["status"] if item["status"] != ADMITTED else "base not bound"
+                why = item["status"] if item["status"] not in LOADABLE else "base not bound"
                 items.append(f"{label}: NOT BOUND ({why}: {item.get('reason')})")
     items.append(f"manual bindings: {_manual(report)}")
     return items
