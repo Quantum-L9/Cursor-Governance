@@ -237,7 +237,7 @@ class PostPublishHandoffTest(unittest.TestCase):
             json.dumps(
                 {
                     "id": "owed-1",
-                    "surface": "pr-publish",
+                    "surface": "claude-governance-handoff",
                     "operation": "write",
                     "tool": "memory.write_agent",
                     "arguments": {},

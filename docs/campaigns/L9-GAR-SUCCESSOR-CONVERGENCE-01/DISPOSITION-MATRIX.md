@@ -7,15 +7,15 @@ Every one of the 143 predecessor selections that no gar@1 domain carried stays r
 | Carried by a gar@2 domain | 4 | `L9-AUDIT-001`, selected by exact id in contracts-conformance@2 |
 | Proposed removal, not recorded by the owner | 93 | Catalog metadata, realization inputs and glossary terms |
 | Unresolved in gar@2, carried by a separately admitted profile | 12 | `L9-AUTONOMY-001..003` in `l9.projection/autonomy@1` |
-| **Unresolved** | **34** | FND-D20 (R1 = A): "Leave the 34 unresolved migration selections explicitly unresolved." |
+| **Unresolved in the admitted record** | **34** | FND-D20 (R1 = A): "Leave the 34 unresolved migration selections explicitly unresolved." The owner has since decided them, see below |
 
 Sources: `.github` `docs/candidates/specialist-bindings/gar-derivation/gar_derivation.json` for the derivation, `docs/candidates/founder-decisions/v3.60.0.md` for FND-D20. I re-ran the derivation's selections against v3.63.0. The count is unchanged. One row was renamed upstream (`gate-sdk` is now `gate-sdk-transport`), so the committed `evidence/gar_dispositions.json` in `.github` is out of date on that name.
 
-This campaign records no disposition. gar@2 keeps `predecessor_migration_dispositions` unresolved, which blocks only `consumer_migration`. GAR therefore keeps `integrations/ARCHITECTURE_INTELLIGENCE_BINDING.yaml`.
+No disposition is admitted yet. gar@2 keeps `predecessor_migration_dispositions` unresolved, which blocks only `consumer_migration`. GAR therefore keeps `integrations/ARCHITECTURE_INTELLIGENCE_BINDING.yaml`.
 
-## Decision needed to finish the migration
+## Owner decision, 2026-12-26
 
-This is a proposal for the Foundation owner. Nothing here is admitted, and nothing in this repository depends on it.
+The owner approved carrying 27 of the 34 rows in successor domain profiles and removing the seven `repository_registry` rows. The Foundation change that records this goes through `.github`'s own admission. Until it is admitted, FND-D20 stands, nothing here is admitted, and nothing in this repository depends on it.
 
 | Successor profile | Selections to add | Rows |
 |---|---|---:|
@@ -23,7 +23,9 @@ This is a proposal for the Foundation owner. Nothing here is admitted, and nothi
 | `governance@2` | nine `authority_model` sections; three `lifecycle` sections; `contracts $.outcome_semantics`; `INV-VALIDATION-MONOTONICITY` and `L9-INTEGRATION-001` by exact id, replacing the whole-ledger read | 21 |
 | `capabilities-dependencies@2` | `capabilities $.catalog_authority_boundaries`, `$.effect_class_model`, `$.state_dimension_rules` | 3 |
 | `evidence-provenance@2` | `artifact_model $.authority_classes` | 1 |
-| none yet | seven `repository_registry` sections. The registry lifecycle is an open owner decision, so these need that ruling first | 7 |
+| none: removed | seven `repository_registry` sections. They cover repository identity and classification, which GAR reads from the registry or Topology | 7 |
+
+An earlier version said the seven registry rows wait for a registry lifecycle ruling. That dependency had already lapsed when `.github` #348 closed unmerged (`FND-L9-gar-planner.md`).
 
 Each successor selects from source classes its predecessor already reads, so no new source class is needed. A `gar@3` binding would then name them and drop the unresolved coordinate. Option C in `.github` `docs/candidates/founder-decisions/FND-L9-gar-planner.md` names the first three profiles; `evidence-provenance@2` is my addition, because only that domain reads `artifact_model`.
 
@@ -106,13 +108,13 @@ For an unresolved row, the name after the semicolon is the proposed successor pr
 | `product_topology` | `$.governed_by` | proposed removal, not recorded |
 | `product_topology` | `$.purpose` | proposed removal, not recorded |
 | `product_topology` | `$.type` | proposed removal, not recorded |
-| `repository_registry` | `$.aliases` | **unresolved**; registry owner decision first |
-| `repository_registry` | `$.does_not_own` | **unresolved**; registry owner decision first |
-| `repository_registry` | `$.downstream_obligations` | **unresolved**; registry owner decision first |
-| `repository_registry` | `$.global_rules` | **unresolved**; registry owner decision first |
-| `repository_registry` | `$.purpose` | **unresolved**; registry owner decision first |
-| `repository_registry` | `$.repositories` | **unresolved**; registry owner decision first |
-| `repository_registry` | `$.repository_lifecycle` | **unresolved**; registry owner decision first |
+| `repository_registry` | `$.aliases` | **unresolved**; owner decided: removed |
+| `repository_registry` | `$.does_not_own` | **unresolved**; owner decided: removed |
+| `repository_registry` | `$.downstream_obligations` | **unresolved**; owner decided: removed |
+| `repository_registry` | `$.global_rules` | **unresolved**; owner decided: removed |
+| `repository_registry` | `$.purpose` | **unresolved**; owner decided: removed |
+| `repository_registry` | `$.repositories` | **unresolved**; owner decided: removed |
+| `repository_registry` | `$.repository_lifecycle` | **unresolved**; owner decided: removed |
 | `requirement_model` | `$.governed_by` | proposed removal, not recorded |
 | `resolution_model` | `$.governed_by` | proposed removal, not recorded |
 | `technology_capabilities` | `$.binding_rules` | proposed removal, not recorded |

@@ -4644,6 +4644,34 @@ def require_state(workspace: Path, command: str) -> None:
         raise CampaignError(_state_required(command, exc)) from exc
 
 
+def refuse_registered(args: argparse.Namespace) -> None:
+    """``init`` registers a campaign State does not hold yet; it never replaces one it does.
+
+    The write after ``init`` replaces the whole campaign record, so a second registration would
+    empty another owner's pool, ledger and decisions. A session that joins an existing campaign
+    binds to it. Its own owner may start its record over, with ``--force``.
+    """
+    choice = cto_state_backend.resolve_backend(port_factory=STATE_PORT_FACTORY)
+    try:
+        store = choice.require()
+        scope = cto_state_backend.campaign_scope(str(args.campaign))
+        found = store.read(scope, "campaign") if store is not None else None
+    except cto_state_backend.StateUnavailable as exc:
+        raise CampaignError(_state_required("init", exc)) from exc
+    record = ((found or {}).get("payload") or {}).get("campaign_record")
+    if found is None:
+        return
+    owner = str(record.get("cto_session") or "") if isinstance(record, dict) else ""
+    if owner == args.cto_session and args.force:
+        return
+    raise CampaignError(
+        f"CAMPAIGN_ALREADY_REGISTERED: State holds campaign {args.campaign} (owner "
+        f"{owner or 'unknown'}); nothing was written. To take part in it, bind this session: "
+        f"ops/autonomy/session_state.py bind --campaign {args.campaign} [--lane <id>]"
+        + ("; its owner replaces the record with --force" if owner == args.cto_session else "")
+    )
+
+
 def write_state(workspace: Path, command: str, send: Mapping[str, Any] | None = None) -> None:
     """After a ledger command (not ``tick``): write the campaign aggregate to State.
 
@@ -7802,6 +7830,8 @@ def run(args: argparse.Namespace) -> int:
         consequential = cto_state_backend.switch_on() and _state_consequential(args)
         if consequential:
             require_state(workspace, str(args.command))
+            if args.command == "init":
+                refuse_registered(args)
         code = _run(args)
         if consequential and code == 0 and args.command != "tick":
             write_state(workspace, str(args.command), getattr(args, "_recorded_send", None))

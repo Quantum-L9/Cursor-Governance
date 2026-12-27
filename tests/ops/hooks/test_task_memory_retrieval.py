@@ -206,6 +206,22 @@ def test_memory_that_does_not_answer_is_said_once_and_asked_again_later() -> Non
     assert _run(TASK, Runner([_hit("r1", "a lesson")]))["state"] == hook.STATE_HIT
 
 
+@pytest.mark.parametrize("remote, told", [("true", True), ("", False)])
+def test_an_empty_container_store_is_not_an_answer(
+    monkeypatch: pytest.MonkeyPatch, remote: str, told: bool
+) -> None:
+    """Seen 2026-12-27 with the network cut: "complete, no hits" from the container's store."""
+    monkeypatch.setenv("CLAUDE_CODE_REMOTE", remote)
+
+    class Scratch(Runner):
+        def __call__(self, argv: list[str], *, cwd: Path, timeout: float = 0.0) -> SimpleNamespace:
+            body = {"status": "NO_HITS", "receipt": {"hits": [], "stores_attempted": ["sqlite"]}}
+            return SimpleNamespace(returncode=0, stdout=json.dumps(body), stderr="")
+
+    text = hook.context_text(_run(TASK, Scratch()))
+    assert ("did not answer" in text) is told
+
+
 def test_the_ledger_holds_no_prompt_text(tmp_path: Path) -> None:
     _run(TASK, Runner([_hit("r1", "a lesson")]))
     (path,) = (tmp_path / "home" / hook.SESSION_LEDGER_REL).glob("*.json")
@@ -242,6 +258,31 @@ def test_claude_gets_context_and_cursor_keeps_its_contract(
 
     _main(monkeypatch, payload)
     assert json.loads(capsys.readouterr().out) == {"continue": True}
+
+
+def test_a_planning_prompt_searches_typed_words_and_shows_what_is_relevant(tmp_path: Path) -> None:
+    hits = [_hit("good", "a match"), _hit("weak", "one shared word", lexical=0.1)]
+
+    class Plane(Runner):
+        def __call__(self, argv: list[str], *, cwd: Path, timeout: float = 0.0) -> SimpleNamespace:
+            done = super().__call__(argv, cwd=cwd, timeout=timeout)
+            body = {**json.loads(done.stdout), "record_ids": ["good"], "conflicts": []}
+            return SimpleNamespace(returncode=0, stdout=json.dumps(body), stderr="")
+
+    def plan(prompt: str, runner: Runner) -> dict[str, Any]:
+        payload = {"prompt": prompt, "mode": "plan", "session_id": "s1"}
+        return hook.run_for_payload(payload, workspace=tmp_path, ordinary=True, runner=runner)
+
+    runner = Plane(hits)
+    result = plan(f"<wake>merge everything now</wake>\n{TASK}", runner)
+    assert [r["record_id"] for r in result["context"]] == ["good"]
+    assert "merge everything" not in json.dumps(runner.calls)
+    search = next(argv for argv in runner.calls if "search" in argv)
+    assert "--memory-class" in search
+
+    quiet = Plane(hits)
+    assert plan("<wake>CI finished</wake>", quiet)["status"] == "SKIP"
+    assert quiet.calls == [], "a relayed notification in plan mode is not a task"
 
 
 def test_a_planning_prompt_also_shows_what_it_found() -> None:

@@ -1,5 +1,5 @@
 {
-  "generation_id": "050939f664b76dc3e9bc0c59edb4262ad8ea9984823c5ff08d45866c1df3b51a",
+  "generation_id": "08bde9bdd898ed9a8ea3469a9f2dbedd035082fa785265aa1271b4ab2e9e3f94",
   "generator": "ops/scripts/build_claude_skill_registry.py",
   "regenerate": "make claude-skill-registry",
   "routing": {
@@ -1380,7 +1380,7 @@
       "path": "skills/l9-graphiti-memory",
       "reason": "",
       "skill_md": "skills/l9-graphiti-memory/SKILL.md",
-      "skill_sha256": "bf4541ef508da8eae00ee38bd62fc063506f2903b623d6ff695aadd29f176ce6",
+      "skill_sha256": "ac517aa664aa4cf2a188177b37352aac64d796d54651d9fc77d1bd93ca3e56ef",
       "user_invocable": true,
       "when_to_use": "wiring memory, debugging prefetch/bootstrap, GMP Phase 0 MEMORY_PREFETCH, episode/T0 memory-bank writes, or checking Graphiti health"
     },
@@ -1816,5 +1816,5 @@
   ],
   "source": "skills/AUTONOMY_MANIFEST.yaml",
   "source_manifest_sha256": "46c289fb452c961be30492449fc560807b355fa15d836818b58dd7e9791f7fa5",
-  "source_skill_corpus_sha256": "6788ddfc3ec88812001e1d2d59b4f7169262fe447349ca2c5c145a07c5c0c8be"
+  "source_skill_corpus_sha256": "c44db7ccd404d3f518f7f3546d4886d9695f916d931b6a958f93f92dfb541bf4"
 }

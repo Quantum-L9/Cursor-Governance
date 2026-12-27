@@ -468,7 +468,11 @@ _RESERVED = ("surface:", "hook-surface:", "actor:", "claimed-")
 @pytest.mark.parametrize(
     ("surface", "memory_class"),
     # Each hook envelope admits its own classes (ops/config/memory-hook-envelopes.json).
-    [(None, "decision"), ("cursor-session-end", "decision"), ("pr-publish", "episodic")],
+    [
+        (None, "decision"),
+        ("cursor-session-end", "decision"),
+        ("claude-governance-handoff", "observation"),
+    ],
 )
 def test_no_carrier_sends_a_caller_reserved_provenance_tag(
     bound, fake_cli, monkeypatch, carrier: str, surface: str | None, memory_class: str

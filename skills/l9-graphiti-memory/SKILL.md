@@ -194,11 +194,13 @@ Boundary: [`ops/memory/README.md`](../../ops/memory/README.md).
 
 ## Session lifecycle
 
-1. **sessionStart** — health only (CANONICAL_LAW §8.9): one bounded `health`
-   call through the canonical control plane; it does not hydrate, search, or
-   inject resume content. Resume is on demand:
+1. **sessionStart** — one bounded `health` call, then one bounded hydrate whose
+   sections are injected (CANONICAL_LAW §8.22, §8.23). On Claude an engineering
+   prompt then gets its own search and the matching records as context
+   (§8.31). More is on demand:
    `python -m ops.memory.cli hydrate "<task>" --workspace <repo>` (or MCP
-   `memory.hydrate`). The health report carries three typed
+   `memory.hydrate`). What a session left to do is in l9-state, not here:
+   `ops/autonomy/session_succession.py`. The health report carries three typed
    conditions (ADR-0032): a prior-session close-gap leads with `CLOSE_GAP` +
    `REPAIR: /end-session`; an unbound runtime leads with `ENVIRONMENT_FAULT`
    + `REPAIR: make -C ~/.cursor-governance memory-readiness`; only canonical

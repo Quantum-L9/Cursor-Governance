@@ -12,6 +12,13 @@ or took longer than its limit, plus per-hook latency statistics.
 
 Usage:
   python3 ops/scripts/hook_timings.py report [--since 1h] [--session ID] [--json]
+  python3 ops/scripts/hook_timings.py continuity [--json]
+
+``continuity`` reads what the session and memory hooks left on this machine
+(``~/.l9/session-state``, ``~/.l9/memory-retrieval``): sessions State holds, and what task
+retrieval found and cost. It counts this machine only; the
+fleet's view is ``ops/autonomy/session_succession.py coverage``, read from State. Reuse is a
+Memory record an agent writes and is not visible here, so it is reported as unknown.
 
 The PostToolUse observer ``hook_timeout_posttool.py`` imports the same
 functions to surface a timed-out PreToolUse gate in the conversation.
@@ -352,6 +359,48 @@ def render_text(report: dict[str, Any], ledger: Path) -> str:
     return "\n".join(out)
 
 
+def _json_files(directory: Path, pattern: str) -> list[dict[str, Any]]:
+    found = []
+    for path in sorted(directory.glob(pattern)):
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if isinstance(data, dict):
+            found.append(data)
+    return found
+
+
+def build_continuity(home: Path) -> dict[str, Any]:
+    """Session registration and task retrieval as this machine's hooks recorded them."""
+    markers = home / ".l9" / "session-state"
+    held = [m for m in _json_files(markers, "*.json") if m.get("committed")]
+    ledgers = _json_files(home / ".l9" / "memory-retrieval", "*.json")
+    events = [e for ledger in ledgers for e in ledger.get("events") or [] if isinstance(e, dict)]
+    states = [str(e.get("state")) for e in events]
+    latencies = [float(e["latency_ms"]) / 1000 for e in events if "latency_ms" in e]
+    return {
+        "schema": "l9.continuity.report/v1",
+        "scope": "this machine",
+        "sessions": {
+            "seen": len(list(markers.glob("*.json"))),
+            "held_by_state": len(held),
+            "with_objective": sum(bool(m.get("objective")) for m in held),
+        },
+        "retrieval": {
+            "sessions": len(ledgers),
+            "searches": len(events),
+            "found": states.count("HIT"),
+            "nothing_relevant": states.count("NO_HIT"),
+            "no_answer": states.count("DEGRADED"),
+            "records_shown": sum(len(e.get("record_ids") or []) for e in events),
+            "p50_s": round(_percentile(latencies, 50), 3) if latencies else None,
+            "p95_s": round(_percentile(latencies, 95), 3) if latencies else None,
+        },
+        "reuse": "unknown: read it from Memory (memory.record_reuse events)",
+    }
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = parser.add_subparsers(dest="command", required=True)
@@ -367,7 +416,20 @@ def main(argv: list[str] | None = None) -> int:
         default=None,
         help="settings.json to read timeouts from (repeatable; default: live files)",
     )
+    continuity = sub.add_parser("continuity", help="session State and task retrieval, locally")
+    continuity.add_argument("--json", action="store_true", help="machine-readable output")
     args = parser.parse_args(argv)
+
+    if args.command == "continuity":
+        found = build_continuity(Path.home())
+        if args.json:
+            print(json.dumps(found, indent=2, sort_keys=True))
+        else:
+            for section in ("sessions", "retrieval"):
+                facts = ", ".join(f"{k} {v}" for k, v in found[section].items())
+                print(f"{section} ({found['scope']}): {facts}")
+            print(f"reuse: {found['reuse']}")
+        return 0
 
     ledger = args.ledger or ledger_path()
     table = registered_timeouts(args.settings or settings_candidates())

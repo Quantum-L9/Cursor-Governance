@@ -66,12 +66,21 @@ record_kinds:
       adopts it, UserPromptSubmit creates it when a cold SessionStart could not, Stop and
       SessionEnd refresh it, PostToolUse on Bash appends a push after the
       fact. What no hook can know (operator decisions and admissions, unfinished work, the next
-      step) an agent records with `session_state.py note` in decisions, unfinished_work and
-      next_action, the only fields that command changes, and reads with `session_state.py show`;
+      step) an agent records with `session_state.py note` in decisions, unfinished_work,
+      next_action, blockers and holds, the only fields that command changes, and reads with `session_state.py show`;
       it never creates the record. A decision line quotes the operator and names its source; it
       authorizes nothing and no gate reads it. Nothing on the publication path (make pr, open_pr_after_gate.sh, run_pr_gate.sh,
       ops/make/*.mk) reads or writes it, so publication never depends on State. Never copied
       into memory; memory complements State, it is not its backup.
+      A hook fills a continuation field the agent left empty with facts marked "[auto]"
+      (session_continuation.py), whether or not the session is bound to a campaign. A session another one took
+      over carries end_reason "adopted by <session id>".
+    index: >-
+      one pointer per session bound to no campaign, the same schema and object id = session id, in
+      "l9.session.index/<UTC day the session started>", read with state.events and never
+      acknowledged (session_succession.py). It holds no work: the record above does. Adoption
+      is one successor at a time, under state.claim on the predecessor's record, and only of a
+      session that ended or has been quiet for 30 minutes.
     object_id: session
     scope_ref: "l9.session/<session id>"
     schema_ref: governance/cto-mode/state/schemas/session-aggregate.schema.json
@@ -100,9 +109,11 @@ record_kinds:
         a campaign's progression on one lane, carried from one participant session to the
         next: the same session aggregate, filed under the campaign instead of the session.
         `session` names the last participant; repositories, owned PRs and pushes accumulate;
-        next_action, unfinished_work and decisions are the current participant's once it has
-        noted any, and its predecessor's until then. A replacement session resumes from this
-        record, never from its predecessor's transcript or session record.
+        next_action, unfinished_work, blockers, holds and decisions are the current
+        participant's, which took its predecessor's over into its own record when it joined.
+        A replacement session resumes from this record, never from its predecessor's
+        transcript or session record. Once another session has written it, the earlier one
+        writes nothing here (SUPERSEDED) until an explicit bind takes the lane back.
       object_id: "work.<lane> (work when the binding names no lane)"
       scope_ref: "l9.cto.campaign/<campaign>"
       schema_ref: governance/cto-mode/state/schemas/session-aggregate.schema.json
@@ -110,8 +121,12 @@ record_kinds:
         explicit only. A `Campaign: <id>` line in the head of the prompt a launch or CTO
         ASSIGN delivers (with `Lane <id>` or `CTO ASSIGN <lane>` when a lane is named), or
         `session_state.py bind --campaign <id> [--lane <id>]`. The campaign must be one State
-        holds (cto_campaign.py init registers it); the session's local marker keeps the
-        verified binding. An unknown campaign, two campaigns, a lane with no campaign, or a
+        holds (cto_campaign.py init registers it, and refuses one State already holds); a
+        campaign registered after the prompt that names it binds the session then. The
+        verified binding is kept in the session's local marker and in State: object
+        "campaign" in "l9.session/<session id>", the same schema, whose objective is the
+        `Campaign:` / `Lane:` lines, so a replaced container recovers it. A prompt that opens
+        with a bare campaign id binds nothing and is told the command that does. An unknown campaign, two campaigns, a lane with no campaign, or a
         prompt naming a campaign other than the bound one binds nothing, reads and writes no
         other campaign, and is said. Never inferred from a repository, a session name,
         similarity or Memory. No agent mode or role record is involved.
@@ -121,6 +136,11 @@ record_kinds:
         and the pool's assignment of the lane, and this work record, with each revision read;
         the receipt (scope, revisions, event, time) is kept in the local marker and shown by
         `session_state.py show`. `session_state.py hydrate` prints it again.
+      readiness: >-
+        `session_state.py ready` prints one JSON verdict asked of State now and exits 0 for
+        READY and NOT_A_CAMPAIGN, 1 for UNREGISTERED, UNSTATED, PENDING, NOT_CHECKPOINTED,
+        SUPERSEDED, CLOSED, REFUSED and UNAVAILABLE, each with what resolves it. It grants
+        nothing and no publication gate reads it.
       written_by: >-
         the session hooks and `session_state.py note` / `bind`, through CtoStateStore.put
         with the revision and digest last read; a conflict is re-read and re-derived once.

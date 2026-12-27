@@ -50,11 +50,13 @@ def main() -> int:
             and isinstance(event, dict)
             and event.get("hook_event_name") == "PostToolUse"
             and any(
-                f"{session_state.CONTINUITY}: {word}" in line for word in ("HYDRATED", "REFUSED")
+                f"{session_state.CONTINUITY}: {word}" in line
+                for word in ("HYDRATED", "REFUSED", "SUPERSEDED", "UNAVAILABLE", "DEGRADED")
             )
         ):
             # A tool call's plain output is not shown to the agent; its additionalContext is.
-            # This is the hydration a cold start could not deliver at the first prompt.
+            # This is the hydration a cold start could not deliver at the first prompt, or the
+            # reason there still is none: work must not go on believing State has it.
             line = json.dumps(
                 {"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": line}}
             )

@@ -43,7 +43,6 @@ narrowing, stage C8).
 
 from __future__ import annotations
 
-import importlib.util
 import json
 import os
 import sys
@@ -71,6 +70,7 @@ _GOV_LIB = _governance_lib()
 if str(_GOV_LIB) not in sys.path:
     sys.path.insert(0, str(_GOV_LIB))
 
+from publish_memory_switch import WRITES_SWITCH, writes_enabled  # noqa: E402
 from workspace_roots import workspace_roots as _shared_workspace_roots  # noqa: E402
 
 sys.path.insert(0, str(MEM))
@@ -100,40 +100,6 @@ MIN_ROOT_BUDGET = 9.0
 #: M-DIR-CG-26, CANONICAL_LAW MEMORY_ON_V1). Off (``0``): no Memory call, the relay queue stays
 #: owed; local ledgers, announcements and PR comments run.
 WRITES_OFF_STATUS = "writes_off"
-
-
-def _load_publish_switch() -> Any:
-    """The PR-publish switch helper from ``ops/hooks/pr_publish_memory_write.py``.
-
-    One definition of the publish-path switch (CG#1634, CANONICAL_LAW §8.18):
-    loaded by path from this governance tree, never copied. ``None`` when it
-    cannot be loaded, which the caller treats as off (fail-closed).
-    """
-    name = "pr_publish_memory_write"
-    if name in sys.modules:
-        return sys.modules[name]
-    path = _GOV_LIB.parents[1] / "hooks" / "pr_publish_memory_write.py"
-    # nosemgrep: l9.baseline.python.broad-except -- unloadable switch is off
-    try:
-        spec = importlib.util.spec_from_file_location(name, path)
-        if spec is None or spec.loader is None:
-            return None
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
-    except Exception:  # noqa: BLE001 - fail-closed: an unloadable switch is off
-        return None
-    sys.modules[name] = module
-    return module
-
-
-_PUBLISH_SWITCH = _load_publish_switch()
-#: Same switch as the PR-publish write (MEM-G11/G12; MEM3, MEM16, §8.18).
-WRITES_SWITCH = getattr(_PUBLISH_SWITCH, "WRITES_SWITCH", "L9_MEMORY_PR_PUBLISH_WRITES")
-
-
-def writes_enabled() -> bool:
-    """The PR-publish switch as ``pr_publish_memory_write.writes_enabled`` reads it."""
-    return bool(_PUBLISH_SWITCH is not None and _PUBLISH_SWITCH.writes_enabled())
 
 
 def _writes_off_note(what: str) -> None:
@@ -234,6 +200,10 @@ def _section(title: str, items: list, render) -> list[str]:
     return [f"  {title}:"] + [f"    - {render(i)}" for i in items]
 
 
+#: ``close_session.STATUS_STATE_SESSION_OPEN``. A literal: that module is imported lazily.
+STATE_SESSION_OPEN_STATUS = "state_session_open"
+
+
 def compose_handoff_announcement(
     session_id: str,
     root: Path,
@@ -248,6 +218,10 @@ def compose_handoff_announcement(
     if str(report.get("status")) == WRITES_OFF_STATUS:
         # Not a failure: automatic Memory writes are off by operator decision.
         title = f"OFF ({WRITES_SWITCH}=0; CANONICAL_LAW MEMORY_ON_V1)"
+    elif str(report.get("status")) == STATE_SESSION_OPEN_STATUS:
+        # The session is open and its State record holds the work: nothing failed, and
+        # nothing was written to Memory in its place.
+        title = "KEPT IN STATE"
     elif closed and brief is not None:
         title = "WRITTEN"
     elif wrote:
@@ -264,8 +238,12 @@ def compose_handoff_announcement(
         lines.append(f"  superseded earlier continuation {report['supersedes']}")
     if brief is None:
         lines.append(
-            f"  HANDOFF NOT CAPTURED: {handoff_error or 'no handoff'} — the continuation "
-            "carries only the generic session capsule"
+            f"  HANDOFF NOT CAPTURED: {handoff_error or 'no handoff'} — the continuation carries "
+            + (
+                "only what this session noted in State"
+                if str(report.get("status")) == STATE_SESSION_OPEN_STATUS
+                else "only the generic session capsule"
+            )
         )
     else:
         lines.append(f"  objective: {_clip(brief['objective'])}")
@@ -400,8 +378,8 @@ RELAY_WORKTREE_GIT_TIMEOUT_S = 5
 def _linked_worktrees(root: Path) -> list[Path]:
     """Every worktree git lists for ``root``'s repository; ``[]`` on any failure.
 
-    Agents publish from a dedicated worktree (rules 49/96), so ``make pr``
-    queues its pr-publish record in that worktree's outbox, which no workspace
+    Agents publish from a dedicated worktree (rules 49/96), so an owed
+    hook record is left in that worktree's outbox, which no workspace
     root names (lane MEM-RELAY-WORKTREE, CG#1957 P6).
     """
     import subprocess  # noqa: PLC0415 - only a Stop with relay roots needs it
