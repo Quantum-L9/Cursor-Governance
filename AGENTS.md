@@ -3389,3 +3389,7 @@ Append-only. Law: `CANONICAL_LAW.md` TEST_FAST_QUICK_SET_V1.
   its own pull request, and every test runs nightly. An entry must guard merge,
   publication, destructive commands or test selection, and the whole set must still
   finish in under a minute. Measure with `time make test-fast`.
+- An affected test runs there only when Core can name it. Core names none when a pull
+  request adds a test file or changes a workflow, a make file or a lock file, which is
+  most pull requests here. Those run the quick set alone in CI; the changed-file tests of
+  `make pr` run a change's own tests before it is published.
