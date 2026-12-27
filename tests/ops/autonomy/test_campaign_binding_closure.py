@@ -232,6 +232,7 @@ def test_a_replaced_session_does_not_overwrite_its_successor(state, env, capsys)
     capsys.readouterr()
     assert cli(state, env, "note", "--next", "mine") == 1
     assert "s2" in capsys.readouterr().err
+    assert "SUPERSEDED" in hook(state, env, "UserPromptSubmit", prompt="continue")
     assert "SUPERSEDED" in hook(state, env, "Stop", last_assistant_message="Still here.")
     assert "SUPERSEDED" in hook(state, env, "UserPromptSubmit", prompt="continue")
     forget(env)

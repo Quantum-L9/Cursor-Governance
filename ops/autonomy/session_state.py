@@ -1994,6 +1994,8 @@ def _checkpoint_line(
     try:
         status, ref = checkpoint(store, binding, payload, label="work.note", joined=joined)
     except Exception as exc:  # noqa: BLE001 - any failure fails the command, by name
+        if isinstance(exc, Superseded):
+            write_marker(session_id, env, **{SUPERSEDED_KEY: _superseded(exc)})
         raise NoteRefused(
             f"the session record was {verb}, but the campaign checkpoint {target} was NOT "
             f"persisted ({type(exc).__name__}: {_clip(exc)})"
