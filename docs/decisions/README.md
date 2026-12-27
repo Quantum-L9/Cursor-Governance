@@ -74,6 +74,7 @@ may share a number only when the filename slug is the same decision.
 | ADR-0062 | Proposed | The founder command center is a non-authoritative read model in Cursor-Governance | `docs/decisions/ADR-0062-founder-command-center-read-model.md` |
 | ADR-0063 | Accepted | The lane graph is the one readiness authority for CTO lanes | `docs/decisions/ADR-0063-lane-graph-is-the-readiness-authority.md` |
 | ADR-0064 | Proposed | A Strategic Plan revision persists through L9 Memory, and the operator's typed instruction admits it | `docs/decisions/ADR-0064-strategic-plan-persistence-through-memory.md` |
+| ADR-0065 | Accepted on merge (operator directive, 2026-12-26). | A new admission does not switch modes off | `docs/decisions/ADR-0065-a-new-admission-does-not-switch-modes-off.md` |
 
 <!-- END L9 ADR INDEX -->
 
