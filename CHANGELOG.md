@@ -5,10 +5,10 @@ All notable changes to this repo are documented here. Format loosely follows
 file existed (2026-07-19) are not reconstructed — see `git log` for that
 history instead of trusting a backfilled entry here.
 
-## [6.0.0] - 2026-12-27
+## [5.2.0] - 2026-12-27
 
 ChatGPT can run `/architect` and `/planner` themselves, through one mechanism that any later
-command can use. A major version because three governance MCP tools of 5.1.0 were replaced.
+command can use. 5.1.0 was never released, so this release carries both.
 
 ### Added
 - **`governance_command`** (`environment/agents/adapters/manus/tools/command.py`): turns a slash
@@ -21,9 +21,14 @@ command can use. A major version because three governance MCP tools of 5.1.0 wer
 - ChatGPT is an intended host of planner mode. Admission of a Strategic Plan is not hosted.
 - `governance_commands` says for a named host which commands it can run, and why not for the rest.
 
-### Removed
-- `governance_gar_runtime`, `governance_gar_view` and `governance_gar_check`. `governance_command`
-  with `/architect` does the same with `runtime`, `view` and `run`.
+### Changed
+- `governance_command` with `/architect` takes the place of 5.1.0's unreleased
+  `governance_gar_runtime`, `governance_gar_view` and `governance_gar_check`.
+- The governance container keeps the sealed projection verdict cache on its scratch volume, so a
+  hosted command call no longer verifies every projection from the start.
+
+### Fixed
+- The generated decision index was stale for ADR-0065, which made the release suite refuse 5.1.0.
 
 ## [5.1.0] - 2026-12-26
 

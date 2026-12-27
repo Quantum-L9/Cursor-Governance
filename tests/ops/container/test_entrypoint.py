@@ -213,7 +213,8 @@ def test_a_scratch_volume_holds_tmpdir_and_owner_only_admission_evidence(
     serve = root / "environment" / "agents" / "adapters" / "manus" / "serve_mcp.sh"
     serve.write_text(
         serve.read_text(encoding="utf-8")
-        + 'printf "tmpdir=%s evidence=%s\\\\n" "$TMPDIR" "$L9_PROJECTION_EVIDENCE_DIR"\\n',
+        + 'printf "tmpdir=%s evidence=%s\\\\n" "$TMPDIR" "$L9_PROJECTION_EVIDENCE_DIR"\\n'
+        + 'printf "verdicts=%s\\n" "$L9_PROJECTION_VERDICT_STORE"\n',
         encoding="utf-8",
     )
     scratch = tmp_path / "scratch"
@@ -221,7 +222,8 @@ def test_a_scratch_volume_holds_tmpdir_and_owner_only_admission_evidence(
     result = _run(tmp_path, root, L9_GOVERNANCE_TOKEN="s3cret", L9_CONTAINER_SCRATCH=str(scratch))
     assert result.returncode == 0, result.stderr
     assert f"tmpdir={scratch / 'tmp'} evidence={scratch / 'admission-evidence'}" in result.stdout
-    for name in ("tmp", "admission-evidence"):
+    assert f"verdicts={scratch / 'projection-verdicts'}" in result.stdout
+    for name in ("tmp", "admission-evidence", "projection-verdicts"):
         assert stat.S_IMODE((scratch / name).stat().st_mode) == 0o700
 
 
