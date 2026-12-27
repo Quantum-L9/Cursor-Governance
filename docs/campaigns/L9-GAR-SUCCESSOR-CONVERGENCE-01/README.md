@@ -46,7 +46,7 @@ A report proves that the artifact accounts for the bound semantics. It does not 
 
 ### Finding: State's capability is not registered
 
-`semantic-core-gate-adapter` is required for l9-state, and its precondition `capability_identity_is_registered` is unmet: the admitted `.github` `semantics/capabilities.yaml` has an empty `capabilities` list, while l9-state's topology names `l9.capability/state`. This is the only reason the State task is UNRESOLVED. The Foundation owner decides the registration.
+`semantic-core-gate-adapter` is required for l9-state, and its precondition `capability_identity_is_registered` is unmet: the admitted `.github` `semantics/capabilities.yaml` has an empty `capabilities` list, while l9-state's topology names `l9.capability/state`. This is the only reason the State task is UNRESOLVED. The owner decided on 2026-12-26 not to register it globally; see Remaining.
 
 ## L9-SCU-OPERATIONAL-CONSUMPTION-01
 
@@ -81,13 +81,13 @@ GAR implements none of these providers. An answer from CEG or EIE is evidence fo
 
 - **#2377** (STRATEGIC-PLANNER-ACTIVATION-01) re-produces the same bundles. The generated files are byte-identical, and this branch uses that PR's text for the shared test note, so either can merge first.
 - **#2379** has merged. The two generated skill registries it also changed were regenerated on this branch.
-- **`.github` #469** (v3.64.0) is pending. If it changes a selected source, the bundles go stale and must be re-produced.
+- **`.github` #469** (v3.64.0) merged on 2026-12-26 and changed sources several bundles select. #2392 re-produced those bundles.
 
 ## Remaining
 
 | Obligation | Owner |
 |---|---|
-| Dispose of the 34 unresolved selections ([matrix and proposal](DISPOSITION-MATRIX.md)) | Foundation owner |
-| Run the behaviour evals in a fresh session that has not seen the recorded answers | An agent the owner starts |
-| Register `l9.capability/state`, or rule that the precondition does not apply | Foundation owner |
+| Admit the owner's decision on the 34 selections: 27 carried, 7 removed ([matrix](DISPOSITION-MATRIX.md)) | Foundation release |
+| Run the behaviour evals in fresh sessions, on new tasks: the recorded answers are on main | This campaign, approved 2026-12-26 |
+| Record the owner's ruling that `capability_identity_is_registered` is met by a global registration or by the capability's declaration in its semantic owner's canonical source. The State task is judged again once it is admitted | Foundation release |
 | Retire `architecture-intelligence@1` from GAR, after the first row | Foundation owner, then this repository |
