@@ -42,4 +42,6 @@ def format_operator_time(moment: datetime | str) -> str:
 def operator_now() -> str:
     """The current time, rendered for the operator."""
     return format_operator_time(datetime.now(UTC))
+
+
 # Qualification run; removed before this merges (see #2410).
