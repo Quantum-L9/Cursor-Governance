@@ -153,10 +153,12 @@ jobs:
       # plus the readiness state the installer reads). The lock also supplies
       # jsonschema, so the contract-vs-schema test runs instead of skipping.
       #
-      # Scoped (operator, 2026-12-03): on a pull request it runs only when the
-      # change touches what the suite exercises (the adapter, hooks and
-      # installer it drives, and the lock it builds from); a merge group, a
-      # push to main and a dispatch run it whole, so nothing lands untested.
+      # Scoped (operator, 2026-12-03; narrowed 2026-12-27, founder: no whole suite on
+      # an ordinary pull request): on a pull request it runs only when the change
+      # touches the adapter, the lock it builds from or this workflow. The suite also
+      # reads ops/, skills/ and generated trees; a change there skips it here, and
+      # post-merge.yml runs it whole right after the merge, because a skipped step
+      # is not proven. A merge group, a dispatch and the nightly run it whole too.
       - id: adapter_scope
         name: Scope the Claude Code adapter suite
         env:
@@ -175,7 +177,7 @@ jobs:
               echo "Claude Code adapter suite: ${EVENT_NAME}, runs whole"
               exit 0 ;;
           esac
-          pattern='^(environment/agents/|environment/generated/|environment/skill-adapters/|ops/scripts/|ops/autonomy/|ops/hooks/|ops/secrets/|ops/generated/|skills/|pyproject\.toml$|uv\.lock$|\.python-version$|\.github/workflows/governance-self-check\.yml$)'
+          pattern='^(environment/agents/adapters/claude-code/|pyproject\.toml$|uv\.lock$|\.python-version$|\.github/workflows/governance-self-check\.yml$)'
           if ! changed="$(git diff --name-only "${BASE_SHA}...${HEAD_SHA}")"; then
             echo "::warning::cannot diff ${BASE_SHA}...${HEAD_SHA}; running the adapter suite"
             echo "run=true" >> "$GITHUB_OUTPUT"
@@ -186,7 +188,7 @@ jobs:
             echo "Claude Code adapter suite: the change touches its paths, runs"
           else
             echo "run=false" >> "$GITHUB_OUTPUT"
-            echo "Claude Code adapter suite: the change touches none of its paths, skipped"
+            echo "Claude Code adapter suite: the change touches none of its paths, left to the post-merge run"
           fi
 
       - name: Claude Code adapter suite

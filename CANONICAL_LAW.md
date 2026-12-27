@@ -3421,6 +3421,15 @@ Register: `docs/campaigns/12-25-26/universal-agent-memory-01/register.yaml`.
 Append-only. Founder decision, 2026-12-26, for `make test-fast` on pull requests: "cut
 it down to a set that finishes in under a minute".
 
+**Amended 2026-12-27 (TEST_FAST_SMOKE_BASELINE_V1), items 1 and 3 below.** Founder
+direction: "Retain only a justified, inexpensive smoke baseline". The quick set now holds
+only what must hold whatever changed: the checks on destructive, force-push and
+verification-bypass commands and the guards on test selection. It takes seconds. The
+merge, publication and other gate suites left it: they run when a change reaches them, and
+every night. Core bounds the affected selection before it runs (`Quantum-L9/l9-ci-core`
+`docs/pr-test-scope.md`), so a green pull request proves the tests it ran, not the rest.
+The last `REPO_TEST_QUICK_PATHS` assignment in `Repo.mk` is the live one.
+
 1. **The quick set always runs to the end.** `REPO_TEST_QUICK_PATHS` in `Repo.mk` holds
    the merge, publication and destructive-command gates and the guards on test
    selection. A failure there fails the check.
@@ -3434,20 +3443,3 @@ it down to a set that finishes in under a minute".
    `REPO_TEST_FAST_PATHS` keeps its entries.
 
 SSOT: this section; `Repo.mk` `repo-test-fast`.
-
-<!-- TEST_FAST_SMOKE_BASELINE_V1 -->
-## The quick set is a smoke baseline (2026-12-27) — amends items 1 and 3 of TEST_FAST_QUICK_SET_V1
-
-Append-only. Founder direction, 2026-12-27: "Retain only a justified, inexpensive smoke
-baseline", and a pull request must not repeat unrelated tests.
-
-1. **The quick set holds only what must hold whatever changed:** the checks on
-   destructive, force-push and verification-bypass commands, and the guards on test
-   selection. It takes seconds.
-2. **The merge, publication and other gate suites left it.** They run when a change
-   reaches them, and every night.
-3. **Core bounds the affected selection before it runs** (`Quantum-L9/l9-ci-core`
-   `docs/pr-test-scope.md`) and leaves the rest to the nightly. A green pull request
-   proves the tests it ran, not the ones it left.
-
-SSOT: this section; `Repo.mk` `REPO_TEST_QUICK_PATHS`, its last assignment.

@@ -1,9 +1,10 @@
 """The Claude Code adapter suite runs on a pull request only when it can be affected.
 
 Operator, 2026-12-03: the suite took about 3 minutes on every pull request. The
-`adapter_scope` step of governance-self-check.yml now skips it on a pull request
-that touches none of the paths it exercises, and every other event (merge group,
-push to main, dispatch) runs it whole. These tests run that step's own script
+`adapter_scope` step of governance-self-check.yml skips it on a pull request that
+does not change the adapter, its lock or that workflow (founder, 2026-12-27: no whole
+suite on an ordinary pull request), and every other event (merge group, push to main,
+nightly, dispatch) runs it whole. These tests run that step's own script
 against real diffs.
 """
 
@@ -85,10 +86,7 @@ def _scope(tmp_path: Path, changed: str | None, event: str = "pull_request") -> 
     "changed",
     [
         "environment/agents/adapters/claude-code/hooks/memory_prefetch.py",
-        "ops/scripts/ensure_gov_python.sh",
-        "ops/autonomy/swarm_role_gate.py",
-        "ops/hooks/before_submit_skill_router.py",
-        "skills/l9-pr-remediation/SKILL.md",
+        "environment/agents/adapters/claude-code/tests/test_x.py",
         "uv.lock",
         ".github/workflows/governance-self-check.yml",
     ],
@@ -99,7 +97,15 @@ def test_a_change_to_what_the_suite_exercises_runs_it(tmp_path: Path, changed: s
 
 @pytest.mark.parametrize(
     "changed",
-    ["docs/ci/CI-DEDUP-CG.md", "rules/00-global.mdc", "tests/ops/memory/test_x.py"],
+    [
+        "docs/ci/CI-DEDUP-CG.md",
+        "rules/00-global.mdc",
+        "tests/ops/memory/test_x.py",
+        "ops/scripts/ensure_gov_python.sh",
+        "ops/autonomy/swarm_role_gate.py",
+        "ops/hooks/before_submit_skill_router.py",
+        "skills/l9-pr-remediation/SKILL.md",
+    ],
 )
 def test_a_change_touching_none_of_its_paths_skips_it(tmp_path: Path, changed: str) -> None:
     assert _scope(tmp_path, changed) == "run=false"
@@ -120,19 +126,15 @@ def test_the_suite_step_is_gated_on_the_scope_and_runs_in_parallel() -> None:
     )
 
 
-def test_the_scope_covers_every_tree_the_suite_reads() -> None:
-    """Each top-level tree the adapter tests reach is in the scope pattern."""
-    pattern = _scope_step()["run"]
-    for tree in (
-        "environment/agents/",
-        "ops/scripts/",
-        "ops/autonomy/",
-        "ops/hooks/",
-        "ops/secrets/",
-        "ops/generated/",
-        "environment/generated/",
-        "environment/skill-adapters/",
-        "skills/",
-    ):
-        assert tree in pattern, tree
+def test_what_a_pull_request_skips_runs_after_the_merge() -> None:
+    """The scope is narrower than what the suite reads, so a skip must never count as a
+    pass: post_merge_reuse.py then has the push run the check whole."""
+    text = (ROOT / "ops" / "scripts" / "post_merge_reuse.py").read_text(encoding="utf-8")
+    assert "Scope the Claude Code adapter suite" in text
+    assert "a skipped step is not proven" in text
+    jobs = yaml.safe_load(
+        (ROOT / ".github" / "workflows" / "post-merge.yml").read_text(encoding="utf-8")
+    )["jobs"]
+    assert jobs["governance-self-check"]["uses"] == "./.github/workflows/governance-self-check.yml"
+    assert "!= 'proven'" in jobs["governance-self-check"]["if"]
     assert ADAPTER_TESTS.is_dir()

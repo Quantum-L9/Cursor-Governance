@@ -3406,3 +3406,6 @@ Append-only. Law: `CANONICAL_LAW.md` TEST_FAST_SMOKE_BASELINE_V1.
   step summary says how many it left.
 - `REPO_TEST_QUICK_PATHS` is assigned twice in `Repo.mk`, which only accepts added lines.
   The last assignment is the live one.
+- The Claude Code adapter suite (about 2 minutes) runs on a pull request only when the
+  adapter, the lock or `governance-self-check.yml` changes. For any other change it runs
+  right after the merge: read `Post-merge checks` on `main` once your pull request lands.
