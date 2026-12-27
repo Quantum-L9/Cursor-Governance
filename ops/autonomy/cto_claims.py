@@ -2661,3 +2661,6 @@ def _stood_down_args(values: Sequence[str], lane: str | None) -> dict[str, str]:
 
 if __name__ == "__main__":
     raise SystemExit(main())
+
+
+# Qualification run; removed before this merges (see #2410).

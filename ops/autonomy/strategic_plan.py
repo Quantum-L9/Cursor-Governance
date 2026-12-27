@@ -2699,3 +2699,6 @@ def main(argv: list[str] | None = None) -> int:
 
 if __name__ == "__main__":
     sys.exit(main())
+
+
+# Qualification run; removed before this merges (see #2410).
