@@ -1240,12 +1240,11 @@ STATE_SESSION_REF = (
 STATE_SWITCHES = {
     "L9_CTO_STATE_BACKEND": "1",
     "L9_SESSION_STATE": "1",
-    "L9_MEMORY_STATE_SESSION_CLOSE": "1",
 }
 
 
 def _state_scope(monkeypatch: pytest.MonkeyPatch, answer: SessionClose | None = None) -> list[str]:
-    """All three switches on. State answers ``answer``; a read nobody expected fails the test."""
+    """Both State switches on. State answers ``answer``; a read nobody expected fails the test."""
     for name, value in STATE_SWITCHES.items():
         monkeypatch.setenv(name, value)
     asked: list[str] = []

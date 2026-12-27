@@ -18,7 +18,7 @@ from ops.graphiti.hydration import close_session as cs
 
 ROOT = Path(__file__).resolve().parents[3]
 HOOKS = ROOT / "environment/agents/adapters/claude-code/hooks"
-SWITCHES = ("L9_CTO_STATE_BACKEND", "L9_SESSION_STATE", "L9_MEMORY_STATE_SESSION_CLOSE")
+SWITCHES = ("L9_CTO_STATE_BACKEND", "L9_SESSION_STATE")
 
 
 @pytest.fixture
@@ -77,3 +77,26 @@ def test_the_governed_settings_give_the_close_to_state() -> None:
     for path in (HOOKS.parent / "settings.template.json", ROOT / ".claude" / "settings.json"):
         env = json.loads(path.read_text(encoding="utf-8"))["env"]
         assert all(env.get(name) == "1" for name in SWITCHES), path
+
+
+def test_a_session_state_keeps_has_no_second_close(monkeypatch: pytest.MonkeyPatch) -> None:
+    """CG-CAMPAIGN-BINDING-CLOSURE-01: one owner per session, and no switch that picks another."""
+    retired = "L9_MEMORY_STATE" + "_SESSION_CLOSE"
+    for name in SWITCHES:
+        monkeypatch.setenv(name, "1")
+    monkeypatch.setenv(retired, "0")
+    assert cs.state_owns_close()
+    monkeypatch.delenv(SWITCHES[1])
+    assert not cs.state_owns_close(), "a host with no State session writer keeps its own close"
+    for path in (HOOKS.parent / "settings.template.json", ROOT / ".claude" / "settings.json"):
+        assert retired not in path.read_text(encoding="utf-8")
+
+
+def test_a_publication_writes_nothing_to_memory() -> None:
+    """Its facts are operational: the session's State record has them (pushes, owned_prs)."""
+    publisher = (ROOT / "ops/scripts/open_pr_after_gate.sh").read_text(encoding="utf-8")
+    assert "write_pr_summary.py" in publisher, "the receipt State reads is still written"
+    commands = [ln for ln in publisher.splitlines() if not ln.lstrip().startswith("#")]
+    assert not [ln for ln in commands if "ops.memory" in ln or "_memory_" in ln]
+    envelopes = json.loads((ROOT / "ops/config/memory-hook-envelopes.json").read_text("utf-8"))
+    assert "pr-publish" not in envelopes["surfaces"]

@@ -157,7 +157,7 @@ def _repo(path: Path) -> Path:
 def _owe(root: Path, content: str) -> str:
     entry = relay.enqueue(
         root,
-        surface="pr-publish",
+        surface="claude-governance-handoff",
         operation="write",
         arguments={"namespace": NS, "repository": REPO, "content": content},
     )
@@ -287,7 +287,7 @@ def test_no_token_or_secret_reaches_the_outbox_or_a_reason(issuer: Issuer, tmp_p
 
 # --- bounded batching (CTO HOOK-TOKEN option 1) --------------------------------
 #
-# A surface that cannot close (pr-publish, claude-governance-handoff,
+# A surface that cannot close (claude-governance-handoff,
 # pe-sgd-ingest) queues its hosted record; the closing surface's close flushes
 # the queue through the token it already holds. Each "turn" below is a separate
 # hook process, simulated by forgetting the in-process caches.
@@ -310,7 +310,7 @@ def _publish(client: Any, root: Path, turn: int) -> Any:
         f"Published PR #{turn}.",
         workspace=str(root),
         namespace=NS,
-        memory_class="episodic",
+        memory_class="observation",
         tags=("session_continuation",),
         idempotency_key=f"publish-{turn}",
         source_id=f"pr:{turn}",
@@ -338,7 +338,9 @@ def test_records_spread_over_turns_cost_one_token_at_the_close(
     turns = 6
     for turn in range(turns):
         hht.reset_caches()  # a new hook process per turn
-        outcome = _publish(_client(bound, fake_cli, issuer, "pr-publish"), root, turn)
+        outcome = _publish(
+            _client(bound, fake_cli, issuer, "claude-governance-handoff"), root, turn
+        )
         assert outcome.status is OutcomeStatus.RELAYED, outcome.error
     assert issuer.token_requests == 0
     assert len(relay.pending(root)) == turns
@@ -356,7 +358,7 @@ def test_a_batched_record_is_queued_with_its_reason_and_carrier(
     bound: Any, fake_cli: Any, issuer: Issuer, tmp_path: Path
 ) -> None:
     root = _repo(tmp_path)
-    _publish(_client(bound, fake_cli, issuer, "pr-publish"), root, 1)
+    _publish(_client(bound, fake_cli, issuer, "claude-governance-handoff"), root, 1)
     (entry,) = relay.pending(root)
     assert entry["carrier"] == "hosted"
     assert entry["reason"] == hht.BATCH_REASON
@@ -386,7 +388,7 @@ def test_a_failed_close_flush_parks_every_record(
 
     root = _repo(tmp_path)
     for turn in range(3):
-        _publish(_client(bound, fake_cli, issuer, "pr-publish"), root, turn)
+        _publish(_client(bound, fake_cli, issuer, "claude-governance-handoff"), root, turn)
     queued = [entry["id"] for entry in relay.pending(root)]
     issuer.mcp_status = 503
     closed = _close(_client(bound, fake_cli, issuer, "claude-session-end"), root)
@@ -492,11 +494,11 @@ def test_trigger_age_flushes_once_the_oldest_record_is_15_minutes_old(
     bound: Any, fake_cli: Any, issuer: Issuer, tmp_path: Path
 ) -> None:
     root = _repo(tmp_path)
-    _publish(_client(bound, fake_cli, issuer, "pr-publish"), root, 1)
+    _publish(_client(bound, fake_cli, issuer, "claude-governance-handoff"), root, 1)
     assert issuer.token_requests == 0
     _age_outbox(root, hht.FLUSH_AGE_S + 1)
     hht.reset_caches()  # the next hook process
-    _publish(_client(bound, fake_cli, issuer, "pr-publish"), root, 2)
+    _publish(_client(bound, fake_cli, issuer, "claude-governance-handoff"), root, 2)
     assert issuer.token_requests == 1
     assert relay.pending(root) == []
 
@@ -509,7 +511,7 @@ def test_trigger_count_flushes_at_20_records_and_stays_bounded(
     peak = 0
     for turn in range(45):
         hht.reset_caches()  # one hook process per record
-        _publish(_client(bound, fake_cli, issuer, "pr-publish"), root, turn)
+        _publish(_client(bound, fake_cli, issuer, "claude-governance-handoff"), root, turn)
         peak = max(peak, len(relay.pending(root)))
     assert issuer.token_requests == 2  # at the 20th and the 40th record
     assert peak == hht.FLUSH_RECORDS - 1
@@ -525,7 +527,7 @@ def test_trigger_close_flushes_with_the_close_token(
     root = _repo(tmp_path)
     for turn in range(3):
         hht.reset_caches()
-        _publish(_client(bound, fake_cli, issuer, "pr-publish"), root, turn)
+        _publish(_client(bound, fake_cli, issuer, "claude-governance-handoff"), root, turn)
     hht.reset_caches()
     closed = _close(_client(bound, fake_cli, issuer, "claude-session-end"), root)
     assert closed.status is OutcomeStatus.OK, closed.error
@@ -544,7 +546,7 @@ def test_a_reclaimed_container_risks_at_most_one_window(
     root = _repo(tmp_path)
     for turn in range(23):
         hht.reset_caches()
-        _publish(_client(bound, fake_cli, issuer, "pr-publish"), root, turn)
+        _publish(_client(bound, fake_cli, issuer, "claude-governance-handoff"), root, turn)
         if turn == 10:
             _age_outbox(root, hht.FLUSH_AGE_S + 1)  # a quiet quarter of an hour
     at_risk = relay.pending(root)
