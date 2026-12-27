@@ -26,7 +26,6 @@ def test_the_workflow_publishes_the_profile_image_and_holds_on_the_c2_variable()
     assert "compare/main..." in WORKFLOW.read_text(encoding="utf-8")
 
 
-
 def test_the_workflow_records_the_commit_the_image_reports_as_its_source() -> None:
     """Without it the image says ``unknown`` and every hosted command and session is refused."""
     steps = _workflow()["jobs"]["release"]["steps"]
@@ -35,6 +34,7 @@ def test_the_workflow_records_the_commit_the_image_reports_as_its_source() -> No
     dockerfile = (REPOSITORY / "Dockerfile").read_text(encoding="utf-8")
     assert re.search(rf"^ARG {argument}\b", dockerfile, re.MULTILINE)
     assert f'ENV L9_SOURCE_REVISION="${{{argument}}}"' in dockerfile
+
 
 def test_the_workflow_pins_every_action_by_full_sha() -> None:
     for line in WORKFLOW.read_text(encoding="utf-8").splitlines():
