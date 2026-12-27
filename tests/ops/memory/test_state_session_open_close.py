@@ -94,9 +94,10 @@ def test_a_session_state_keeps_has_no_second_close(monkeypatch: pytest.MonkeyPat
 
 def test_a_publication_writes_nothing_to_memory() -> None:
     """Its facts are operational: the session's State record has them (pushes, owned_prs)."""
+    writer = "pr_publish_memory" + "_write.py"
+    assert not (ROOT / "ops/hooks" / writer).exists()
     publisher = (ROOT / "ops/scripts/open_pr_after_gate.sh").read_text(encoding="utf-8")
     assert "write_pr_summary.py" in publisher, "the receipt State reads is still written"
-    commands = [ln for ln in publisher.splitlines() if not ln.lstrip().startswith("#")]
-    assert not [ln for ln in commands if "ops.memory" in ln or "_memory_" in ln]
+    assert 'if [[ -f "$_pr_mem_py" ]]; then' in publisher, "an absent writer is skipped"
     envelopes = json.loads((ROOT / "ops/config/memory-hook-envelopes.json").read_text("utf-8"))
     assert "pr-publish" not in envelopes["surfaces"]

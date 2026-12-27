@@ -33,9 +33,9 @@
       "alias": null,
       "class": "always",
       "output": "03-graphiti-memory.md",
-      "output_sha256": "c888ea91dd4d6f231015829b4f567b39edbb23bf97d47110e5173f0fc90f1738",
+      "output_sha256": "86d3251ae17de4e79fe7b8c1aca7c5c9f46c9040476908d18e3a730077dad4d1",
       "source": "rules/03-graphiti-memory.mdc",
-      "source_sha256": "fd11958b9a8683b4413103226a4bf023bc7005bd0578978732108b803495875f",
+      "source_sha256": "1491b404c7cd93f10ecff78022083394a16bddea58d3825615f730c4c1a961ac",
       "stem": "03-graphiti-memory"
     },
     {
@@ -632,5 +632,5 @@
     "skipped_agent_requested": 14,
     "source_mdc": 68
   },
-  "tree_sha256": "c72592b317d117140a387fb196ce1970e58a38d8ff65d79efe317e0f0365b7d0"
+  "tree_sha256": "51fd4848db6d9529e0b6920ccdab6cea3896bf2efc8c4aa1f79675f33b875a71"
 }

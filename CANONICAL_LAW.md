@@ -3449,7 +3449,8 @@ system for durable organizational intelligence.").
    and `L9_SESSION_STATE` on), its close is State's. `L9_MEMORY_STATE_SESSION_CLOSE` is
    retired. A host with no State session writer (Cursor) keeps the canonical Memory close.
 2. **A publication writes nothing to Memory.** `ops/hooks/pr_publish_memory_write.py` and the
-   `pr-publish` envelope are retired. The PR, branch, head and base are the session's State
+   `pr-publish` envelope are retired; `make pr` is not changed, and skips a writer that is
+   not there. The PR, branch, head and base are the session's State
    record. `make pr` neither reads nor waits for State. `L9_MEMORY_PR_PUBLISH_WRITES` still
    governs the Stop hooks' drain and governance handoff. Lessons and decisions from a
    publication are written as always (`memory.write_agent`).

@@ -1,6 +1,6 @@
 # Cursor governance rules manifest
 
-Generated: `2026-12-27T04:17:19Z`. Source: `rules/*.mdc`.
+Generated: `2026-12-27T04:28:10Z`. Source: `rules/*.mdc`.
 
 ## Counts
 
@@ -21,7 +21,7 @@ Generated: `2026-12-27T04:17:19Z`. Source: `rules/*.mdc`.
 | `00-global.mdc` | `l9.rule.00.global` | global | governance | always | 41 | `d92b573ca45a` |
 | `01-authority-chain.mdc` | `l9.rule.01.authority.chain` | global | general | always | 73 | `42a3d1f1d8b4` |
 | `02-slash-commands.mdc` | `l9.rule.slash-commands` | global | governance | always | 139 | `3dba5eed2fcd` |
-| `03-graphiti-memory.mdc` | `l9.rule.graphiti.memory` | global | memory | always | 140 | `fd11958b9a86` |
+| `03-graphiti-memory.mdc` | `l9.rule.graphiti.memory` | global | memory | always | 140 | `1491b404c7cd` |
 | `04-cursor-redis-session.mdc` | `l9.rule.04.cursor.redis.session` | global | memory | agent_requested | 72 | `97752a5553dd` |
 | `05-ask-mode.mdc` | `l9.rule.05.ask.mode` | global | governance | always | 65 | `bab10ed1adf9` |
 | `06-governance-ssot-paths.mdc` | `l9.rule.governance-ssot-paths` | global | git | always | 56 | `d08e5923b2c6` |

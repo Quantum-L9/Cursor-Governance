@@ -1,8 +1,8 @@
 $schema: l9.cursor-rules-manifest/v2
-generated_utc: '2026-12-27T04:17:19Z'
+generated_utc: '2026-12-27T04:28:10Z'
 generator: ops/scripts/generate_rules_manifest.py
 rules_directory: rules
-source_tree_digest: sha256:e0dfabaee34dfab13e9b9b1c1e80971fd1f03cc7e8b055e7f8602852a789b78f
+source_tree_digest: sha256:c95a20cd27e370da1441137e3ce404f065eece22b2ac2fccb89943a09322d82c
 summary:
   total_mdc_files: 68
   always_apply_true: 36
@@ -92,7 +92,7 @@ rules:
   first_heading: Graphiti Memory (SSOT)
   has_yaml_frontmatter: true
   line_count: 140
-  content_digest: sha256:fd11958b9a8683b4413103226a4bf023bc7005bd0578978732108b803495875f
+  content_digest: sha256:1491b404c7cd93f10ecff78022083394a16bddea58d3825615f730c4c1a961ac
   authority: canonical_global
   context_cost: moderate
   deprecated: false
