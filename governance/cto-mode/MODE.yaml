@@ -93,6 +93,10 @@ role_activation:
     - mode_requested_in_this_session
     - every_required_projection_status_is_ADMITTED_AND_CURRENT
   missing_or_stale_required_projection: block_role_activation
+  projection_behind_a_newer_release: >-
+    ADR-0065. A projection its verifier reports STALE only because a newer Foundation release
+    was admitted, and admits at the release before, counts as admitted for this session. It
+    loads with status ADMITTED_AT_PRIOR_RELEASE and is named in rebind_pending.
   optional_projection_unavailable: preserve_unknown_and_continue
   blocked_effect: >-
     The /lcto persona may still be used, but no claim may cite a blocked

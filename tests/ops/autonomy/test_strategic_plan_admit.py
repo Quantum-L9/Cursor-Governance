@@ -368,6 +368,16 @@ def test_planner_mode_not_active(tmp_path: Path, report: dict[str, Any]) -> None
     assert seen == [fx.SESSION], "the mode is evaluated for the host session only"
 
 
+def test_an_active_mode_behind_a_newer_release_cannot_admit_a_plan(tmp_path: Path) -> None:
+    """ADR-0065: a session keeps planning on the earlier release; a durable admission waits."""
+    case = Case(tmp_path)
+    case.grant()
+    report = {"mode": "ACTIVE", "rebind_pending": [{"ref": "l9.projection/strategic-value@1"}]}
+    result = case.admit(mode_status=lambda _w, _s: report)
+    assert codes(result) == ["PROJECTIONS_NOT_CURRENT"]
+    assert "l9.projection/strategic-value@1" in result["reasons"][0]
+
+
 def test_the_real_mode_reader_reports_off_in_a_workspace_that_never_asked(
     tmp_path: Path,
 ) -> None:
