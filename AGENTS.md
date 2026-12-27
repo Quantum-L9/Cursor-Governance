@@ -3377,3 +3377,15 @@ adapters over `ops/autonomy/capability_evidence.py`, registered once for every m
 
 Witnesses, coverage and limits:
 `docs/campaigns/L9-SCU-OPERATIONAL-CONSUMPTION-01/EVIDENCE.md`.
+
+<!-- TEST_FAST_QUICK_SET_V1 -->
+## `make test-fast` is a quick set, then the affected tests (2026-12-27) — supersedes "one `pytest` call" in § Root Makefile is the make-v2 facade
+
+Append-only. Law: `CANONICAL_LAW.md` TEST_FAST_QUICK_SET_V1.
+
+- `repo-test-fast` runs `REPO_TEST_QUICK_PATHS` first, to the end, on every run. It then
+  runs the wide selection only when `PYTEST_ADDOPTS` carries Core's `@argsfile`.
+- Do not add a new test file to the quick set by habit: an affected test already runs on
+  its own pull request, and every test runs nightly. An entry must guard merge,
+  publication, destructive commands or test selection, and the whole set must still
+  finish in under a minute. Measure with `time make test-fast`.
