@@ -139,7 +139,8 @@ conditional projection with its `task_requirement`, one source class at a time; 
 operation the contract's `hosted_execution` names, starting with `consume`. Read State, CEG and
 the Command Center with the host's own L9 tools, and the Plan with its Memory connector. This
 server cannot see the operator's admission event, so a Plan read there stays
-`ADMISSION_UNVERIFIED`: use it as claimed, and say so. An answer of `CAPABILITY_LIMITED` is a
+`ADMISSION_UNVERIFIED`: use it as claimed, and say so. A projection that carries `rebind_pending`
+is read at an earlier admitted release: say so beside what you take from it. An answer of `CAPABILITY_LIMITED` is a
 limit to report, not one to work around.
 
 The mode changes what the session reads, never what it may do. A Plan change is a

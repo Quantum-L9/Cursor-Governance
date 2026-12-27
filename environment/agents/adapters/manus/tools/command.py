@@ -276,20 +276,27 @@ def _report(done: dict[str, Any]) -> dict[str, Any]:
 # --- on, status, off ----------------------------------------------------------------------
 
 
-def _loaded(report: dict[str, Any]) -> dict[str, Path]:
+def _loaded(report: dict[str, Any]) -> dict[str, dict[str, Any]]:
     return {
-        item["ref"]: Path(item.get("composed_view") or item["views"][0])
+        item["ref"]: item
         for item in report.get("load") or []
         if isinstance(item, dict) and item.get("ref") and item.get("views")
     }
 
 
-def _composed(path: Path) -> dict[str, Any]:
+def _composed(item: dict[str, Any]) -> dict[str, Any]:
+    path = Path(item.get("composed_view") or item["views"][0])
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-def _projection(command: _Command, ref: str, composed: dict[str, Any]) -> dict[str, Any]:
-    """One admitted view's outline, and which of its classes this session was handed."""
+def _projection(
+    command: _Command, item: dict[str, Any], composed: dict[str, Any]
+) -> dict[str, Any]:
+    """One admitted view's outline, and which of its classes this session was handed.
+
+    A view read at an earlier release says so wherever it is shown (ADR-0065, decision 3).
+    """
+    ref, pending = item["ref"], item.get("rebind_pending")
     digest = composed.get("composition_digest")
     served = _served(command).get("views", {})
     payload = composed.get("payload") or {}
@@ -298,6 +305,7 @@ def _projection(command: _Command, ref: str, composed: dict[str, Any]) -> dict[s
         "composition_digest": digest,
         "source_classes": {key: len(json.dumps(value)) for key, value in payload.items()},
         "served": sorted(key for key in payload if served.get(f"{ref}#{key}") == digest),
+        **({"rebind_pending": pending} if pending else {}),
     }
 
 
@@ -316,8 +324,8 @@ def _mode(command: _Command, report: dict[str, Any]) -> dict[str, Any]:
         },
     }
     if mode == "ACTIVE":
-        views = {ref: _composed(path) for ref, path in _loaded(report).items()}
-        result["load"] = [_projection(command, ref, view) for ref, view in views.items()]
+        items = _loaded(report).values()
+        result["load"] = [_projection(command, item, _composed(item)) for item in items]
     result["operations"] = {
         name: {
             "documents": list(spec.get("documents") or {}),
@@ -524,7 +532,7 @@ def _view(command: _Command, arguments: dict[str, Any]) -> dict[str, Any]:
         result["content"] = payload[source_class]
         digest = composed.get("composition_digest")
         _note_served(command, "views", {f"{wanted}#{source_class}": digest})
-    result["projection"] = _projection(command, wanted, composed)
+    result["projection"] = _projection(command, views[wanted], composed)
     return result
 
 

@@ -62,7 +62,8 @@ The same control runs behind the governance MCP. `governance_command` takes the 
 commands above: `on`, `status` and `off` are this control; `runtime` serves this file, the
 contract and the GAR pack in order; `view` serves each `load[]` entry one source class at a time;
 `run` runs an operation the contract's `hosted_execution` names, `architecture_synthesis` for
-step 4 and `run_state` for a terminal state. An answer of `CAPABILITY_LIMITED` is a limit to
+step 4 and `run_state` for a terminal state. A projection that carries `rebind_pending` is read at
+an earlier admitted release: say so beside what you take from it. An answer of `CAPABILITY_LIMITED` is a limit to
 report, not one to work around.
 
 The mode changes what the session reads, never what it may do. Publication, merge, push and

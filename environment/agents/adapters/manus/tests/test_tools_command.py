@@ -277,6 +277,29 @@ def test_an_unknown_view_is_refused(repo_root: Path, composed: Path, wanted: Any
         _call(_context(repo_root, architect_mode=_mode(composed))[0], "view", **wanted)
 
 
+def test_a_view_that_is_behind_says_so_wherever_it_is_shown(
+    repo_root: Path, composed: Path
+) -> None:
+    behind = {"admitted_release": "3.63.0", "newer_releases": ["3.64.0"]}
+    item = {
+        "ref": "l9.projection/architecture@1",
+        "views": [str(composed)],
+        "rebind_pending": behind,
+    }
+    active = {"stdout": json.dumps({"mode": "ACTIVE", "load": [item]})}
+    context, runner = _context(repo_root, architect_mode=active)
+    assert _call(context, "on")["load"][0]["rebind_pending"] == behind
+    read = {"projection": item["ref"], "source_class": "rules"}
+    assert _call(context, "view", **read)["projection"]["rebind_pending"] == behind
+    planner = yaml.safe_load((repo_root / "governance/planner-mode/MODE.yaml").read_text())
+    ref = planner["conditional_projections"]["projections"][0]["ref"]
+    loaded = {"status": "LOADED", "load": {**item, "ref": ref}}
+    runner.answers["planner_mode"] = {"stdout": json.dumps(loaded)}
+    read = {"projection": ref, "source_class": "rules", "task_requirement": "needed"}
+    got = _call(context, "view", "/planner", **read)
+    assert got["projection"]["rebind_pending"] == behind
+
+
 def test_a_conditional_view_needs_a_stated_requirement(repo_root: Path, composed: Path) -> None:
     ref = "l9.projection/identity-attribution@1"
     loaded = {"status": "LOADED", "load": {"ref": ref, "views": [str(composed)]}}
