@@ -271,6 +271,21 @@ def relevant_records(
     return records
 
 
+def from_container_scratch(document: dict[str, Any]) -> bool:
+    """Whether a cloud container's own empty store answered instead of the shared one.
+
+    Without its credential (the network is down, say) the client reads locally there, and
+    "complete, no hits" from that store says nothing about what is known. SessionStart skips
+    the same read (``memory_prefetch._resume_carrier``).
+    """
+    if os.environ.get("CLAUDE_CODE_REMOTE", "").strip().lower() != "true":
+        return False
+    receipt = document.get("receipt")
+    stores = receipt.get("stores_attempted") if isinstance(receipt, dict) else None
+    transport = document.get("hydrate_transport")
+    return stores == ["sqlite"] or (transport is not None and transport != HOSTED_TRANSPORT)
+
+
 def _ledger_path(session_id: str) -> Path | None:
     safe = re.sub(r"[^A-Za-z0-9._-]+", "_", session_id)[:120].strip("._")
     return Path.home() / SESSION_LEDGER_REL / f"{safe}.json" if safe else None
@@ -340,7 +355,10 @@ def task_retrieval(payload: dict[str, Any], *, workspace: Path, runner: Any) -> 
     started = time.monotonic()
     done = call_memcli(runner, argv, cwd=gov_root, deadline=Deadline())
     document = _parse_json(done.stdout)
-    answered_now = done.returncode == 0 and isinstance(document.get("receipt"), dict)
+    scratch = from_container_scratch(document)
+    answered_now = (
+        done.returncode == 0 and isinstance(document.get("receipt"), dict) and not scratch
+    )
     shown = frozenset(str(r) for r in ledger.get("shown") or [])
     records = relevant_records(document, terms, already_shown=shown) if answered_now else []
     state = (STATE_HIT if records else STATE_NO_HIT) if answered_now else STATE_DEGRADED
@@ -356,7 +374,11 @@ def task_retrieval(payload: dict[str, Any], *, workspace: Path, runner: Any) -> 
         "schema": SCHEMA,
         "status": "OK" if answered_now else "WARN",
         "state": state,
-        "reason": "" if answered_now else str(document.get("status") or "no answer")[:80],
+        "reason": ""
+        if answered_now
+        else "shared memory not reached"
+        if scratch
+        else str(document.get("status") or "no answer")[:80],
         "context": records,
     }
 
@@ -773,6 +795,9 @@ def prefetch(
     hydrate_proc = call_memcli(runner, hydrate_argv, cwd=gov_root, deadline=deadline)
     hydrate_doc = _parse_json(hydrate_proc.stdout)
     h_state = hydrate_state(hydrate_doc, hydrate_proc.returncode)
+
+    if h_state in {STATE_HIT, STATE_NO_HIT} and from_container_scratch(hydrate_doc):
+        h_state = STATE_DEGRADED
 
     # Content only matters when hydration found something. Skipping the search
     # on NO_HIT/DEGRADED leaves the remaining budget to the conflicts call.
