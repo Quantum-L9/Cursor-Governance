@@ -3463,3 +3463,23 @@ system for durable organizational intelligence.").
 
 SSOT: this section; `ops/autonomy/session_state.py`; `ops/graphiti/hydration/close_session.py`;
 `ops/scripts/lib/publish_memory_switch.py`; `governance/cto-mode/state/consumer-contract.yaml`.
+
+<!-- TEST_FAST_QUICK_SET_V1 -->
+## `make test-fast` runs a quick set and then what the change affects (2026-12-27) — supersedes the last sentence of item 2 of TESTS_RUN_NIGHTLY_V1
+
+Append-only. Founder decision, 2026-12-26, for `make test-fast` on pull requests: "cut
+it down to a set that finishes in under a minute".
+
+1. **The quick set always runs to the end.** `REPO_TEST_QUICK_PATHS` in `Repo.mk` holds
+   the merge, publication and destructive-command gates and the guards on test
+   selection. A failure there fails the check.
+2. **Then only what the change affects.** When Core's scope names the affected test
+   files, the recipe runs them next, over `REPO_TEST_FAST_PATHS` as before. When it
+   cannot name them, and on a pull request into another base, the quick set is all that
+   runs, and the nightly runs the rest.
+3. **The set stays small.** It finishes in under a minute on 4 workers.
+   `tests/ops/scripts/test_fast_quick_set.py` caps its entries.
+4. **Unchanged.** Every test file still runs in the nightly `make test`, and
+   `REPO_TEST_FAST_PATHS` keeps its entries.
+
+SSOT: this section; `Repo.mk` `repo-test-fast`.

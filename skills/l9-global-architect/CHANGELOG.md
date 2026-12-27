@@ -16,7 +16,7 @@ This file is historical and non-authoritative. Machine-readable semantic owners 
 ### A run may claim only the state its record supports (L9-OPS-MCP-CORE-ACTIVATION-01)
 
 - `scripts/validate_run_state.py` executes the predicates the state machine, evaluator registry, run-state and convergence contracts already declared. It verifies the architecture-intelligence and domain bindings itself instead of trusting the run; an unreadable predicate is UNKNOWN and blocks. No contract changed.
-- The governance MCP serves this pack to a host without a checkout (`governance_gar_runtime`, `governance_gar_view`, `governance_gar_check`). It carries the files and runs the scripts here; it holds no GAR rule.
+- The governance MCP serves this pack to a host without a checkout (`governance_command`, under architect mode's `hosted_execution`). It carries the files and runs the scripts here; it holds no GAR rule.
 
 ## Unreleased - 2026-10-21
 

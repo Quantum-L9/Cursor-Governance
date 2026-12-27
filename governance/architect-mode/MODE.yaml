@@ -5,7 +5,7 @@
 #   layer: governance
 #   owner: governance-control-plane
 #   status: active
-#   version: 1.4.0
+#   version: 1.5.0
 #   updated: 2026-12-26
 # Consumer-local contract for the opt-in architect mode. It selects meaning; it is not
 # authority to admit a profile and it grants no permission.
@@ -21,7 +21,7 @@ authority:
   scope: architect_mode_consumer_contract
   authority_class: local_canonical_binding
 intended_consumer:
-  # chatgpt: through the governance MCP only (governance_gar_view), one scratch session per call.
+  # chatgpt: through the governance MCP only (governance_command), under hosted_execution below.
   hosts: [claude-code, cursor, chatgpt]
   role: architecture_and_strategic_planning
   runtime: skills/l9-global-architect/runtime/MANIFEST.yaml
@@ -46,6 +46,41 @@ activation:
   repository_presence_alone_activates: false
   skill_presence_alone_activates: false
   off: $HOME/.cursor-governance/.venv/bin/python $HOME/.cursor-governance/ops/autonomy/architect_mode.py off --workspace <workspace>
+# What a host without a checkout may do through the governance MCP's governance_command, which
+# reads this section and holds no list of its own. The hosts are intended_consumer.hosts. Every
+# operation is an existing program of this repository; nothing here grants a permission.
+hosted_execution:
+  pack: skills/l9-global-architect
+  pack_validator: skills/l9-global-architect/scripts/validate_runtime_alignment.py
+  operations:
+    # documents: name -> the flag that carries it (null: positional). authority: run against
+    # Quantum-L9/.github main. repositories: that checkout is also the evidence repository.
+    appraise:
+      run: [ops/autonomy/architect_mode.py, appraise]
+      documents: {alternatives: --alternatives}
+    architecture_intelligence:
+      run: [skills/l9-global-architect/scripts/verify_architecture_intelligence.py, --mode, admitted]
+      options: {cite: --cite}
+      authority: true
+    obligations:
+      run: [skills/l9-global-architect/scripts/validate_architecture_synthesis.py, --owed]
+      documents: {synthesis_record: null}
+      authority: true
+      repositories: true
+    architecture_synthesis:
+      run: [skills/l9-global-architect/scripts/validate_architecture_synthesis.py]
+      documents: {synthesis_record: null}
+      authority: true
+      repositories: true
+    product_architecture_decision:
+      run: [skills/l9-global-architect/scripts/validate_product_architecture_decision.py]
+      documents: {decision: null}
+    run_state:
+      # {runtime, run_state, evaluations, synthesis_record}
+      run: [skills/l9-global-architect/scripts/validate_run_state.py]
+      documents: {run: null}
+      authority: true
+      repositories: true
 # The selection is the union of the required domain sets of the two canonical consumer
 # bindings in Quantum-L9/.github semantics/domain_consumer_bindings.yaml:
 # l9.domain-consumer-binding/gar@2 (the global architect) and

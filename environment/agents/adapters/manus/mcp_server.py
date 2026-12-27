@@ -729,6 +729,11 @@ class GovernanceMcpService:
                 return _text_content({"error": str(exc), "refused": True}, is_error=True)
         if not isinstance(arguments, dict):
             return _text_content({"error": "tool arguments must be an object"}, is_error=True)
+        if caller is None and name == "governance_command":
+            # A named caller's host has its own credential; its sessions are opened with that one.
+            if arguments.get("host") in {entry.host for entry in load_callers().values()}:
+                error = f"host {arguments['host']} has its own caller"
+                return _text_content({"error": error, "refused": True}, is_error=True)
         try:
             if name == "governance_status":
                 return _text_content(self.status(arguments, caller))
