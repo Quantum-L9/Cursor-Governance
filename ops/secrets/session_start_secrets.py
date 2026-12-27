@@ -167,10 +167,18 @@ def hook_carrier_for(binds: list[dict[str, Any]], context: Mapping[str, str]) ->
     return next((known for known in CARRIER_NAMES if known == carrier), CARRIER_UNKNOWN)
 
 
+#: Not worth a warning on a hosted surface: agent memory goes through the account connector
+#: there, this key never reaches it by design, and nobody in the session can act on the line.
+#: The name is still reported as unbound; the hook credentials always warn.
+_HOSTED_EXPECTED_UNBOUND = frozenset({"L9_MEMORY_AGENT_AUTHORITY_JSON"})
+
+
 def memory_plane(context: Mapping[str, str]) -> dict[str, Any]:
     """Memory credentials by name and source, the hook carrier, and named WARNs."""
     binds = [_bind_entry(name, context) for name in MEMORY_BIND_NAMES]
     carrier = hook_carrier_for(binds, context)
+    hosted = surface_class(context) == MODEL_CONTROLLED
+    expected = _HOSTED_EXPECTED_UNBOUND if hosted else frozenset()
     warnings = [
         f"WARN: {name} unbound ({source}) — {MEMORY_IMPACT[name]}; hook carrier: {carrier}"
         for name, source in (
@@ -179,7 +187,7 @@ def memory_plane(context: Mapping[str, str]) -> dict[str, Any]:
                 cb.literal_source(b.get("source")),
             )
             for b in binds
-            if not b["bound"]
+            if not b["bound"] and b["name"] not in expected
         )
     ]
     return {"binds": binds, "carrier": carrier, "warnings": warnings}

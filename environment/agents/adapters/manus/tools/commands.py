@@ -23,6 +23,11 @@ INPUT_SCHEMA: dict[str, Any] = {
             "type": "string",
             "description": "Command name with or without the leading slash, e.g. 'architect'.",
         },
+        "host": {
+            "type": "string",
+            "enum": ["manus", "chatgpt"],
+            "description": "Also say which commands this host can run with governance_command.",
+        },
         "limit": {
             "type": "integer",
             "minimum": 1,
@@ -42,7 +47,7 @@ INPUT_SCHEMA: dict[str, Any] = {
 }
 
 
-def _catalog(context: RuntimeContext) -> list[dict[str, Any]]:
+def catalog(context: RuntimeContext) -> list[dict[str, Any]]:
     root = context.governance_root
     manifest = root / "commands/COMMANDS_MANIFEST.yaml"
     items: list[dict[str, Any]] = []
@@ -69,8 +74,20 @@ def _catalog(context: RuntimeContext) -> list[dict[str, Any]]:
     return items
 
 
+def _described(
+    context: RuntimeContext, entries: list[dict[str, Any]], host: str | None
+) -> list[dict[str, Any]]:
+    """The entries, each with whether *host* can run it through governance_command."""
+    if host is None:
+        return entries
+    from .command import eligibility  # noqa: PLC0415 — it reads this catalog
+
+    execution = eligibility(context, host)
+    return [{**entry, "execution": execution[entry["slash"]]} for entry in entries]
+
+
 def handle(context: RuntimeContext, arguments: dict[str, Any]) -> dict[str, Any]:
-    catalog = _catalog(context)
+    entries = catalog(context)
     name = arguments.get("name")
 
     if name is None:
@@ -78,17 +95,17 @@ def handle(context: RuntimeContext, arguments: dict[str, Any]) -> dict[str, Any]
         if not isinstance(limit, int) or not 1 <= limit <= 200:
             raise ToolInputError("limit must be an integer between 1 and 200")
         return {
-            "count": len(catalog),
-            "commands": catalog[:limit],
+            "count": len(entries),
+            "commands": _described(context, entries[:limit], arguments.get("host")),
             "source": "commands/COMMANDS_MANIFEST.yaml",
         }
 
     if not isinstance(name, str) or not name.strip():
         raise ToolInputError("name must be a non-empty string when provided")
     wanted = name.strip().lstrip("/").lower()
-    match = next((item for item in catalog if item["slash"].lstrip("/").lower() == wanted), None)
+    match = next((item for item in entries if item["slash"].lstrip("/").lower() == wanted), None)
     if match is None:
-        available = sorted(item["slash"] for item in catalog)[:40]
+        available = sorted(item["slash"] for item in entries)[:40]
         raise ToolInputError(
             f"unknown command: {name}. Known commands include: {', '.join(available)}"
         )
@@ -102,7 +119,7 @@ def handle(context: RuntimeContext, arguments: dict[str, Any]) -> dict[str, Any]
     if target is not None and target.is_file():
         body = "\n".join(read_text(target).splitlines()[:excerpt_lines])
     return {
-        "command": match,
+        "command": _described(context, [match], arguments.get("host"))[0],
         "path": match.get("file"),
         "excerpt": truncate(body),
         "truncated": bool(body) and len(body.splitlines()) >= excerpt_lines,

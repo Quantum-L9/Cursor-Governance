@@ -150,7 +150,7 @@ def test_dry_run_and_distill_open_no_store_and_queue_nothing(bound, fake_cli, tm
 
 @pytest.mark.usefixtures("relay_env")
 def test_the_envelope_still_bounds_what_may_be_queued(bound, fake_cli, tmp_path) -> None:
-    client = _client(bound, fake_cli, surface="pr-publish")  # episodic only, max 1 record
+    client = _client(bound, fake_cli, surface="claude-governance-handoff")  # max 1 record
     wrong_class = client.write(
         "x", workspace=str(tmp_path), namespace=NS, memory_class="decision", source_id="PR#1"
     )
@@ -159,16 +159,16 @@ def test_the_envelope_still_bounds_what_may_be_queued(bound, fake_cli, tmp_path)
         "published",
         workspace=str(tmp_path),
         namespace=NS,
-        memory_class="episodic",
+        memory_class="observation",
         source_id="PR#1",
     )
     second = client.write(
-        "again", workspace=str(tmp_path), namespace=NS, memory_class="episodic", source_id="PR#1"
+        "again", workspace=str(tmp_path), namespace=NS, memory_class="observation", source_id="PR#1"
     )
     assert first.status is OutcomeStatus.RELAYED
     assert second.status is OutcomeStatus.REJECTED, "a queued record counts against max_records"
     assert len(relay.pending(tmp_path)) == 1
-    assert relay.pending(tmp_path)[0]["surface"] == "pr-publish"
+    assert relay.pending(tmp_path)[0]["surface"] == "claude-governance-handoff"
 
 
 @pytest.mark.usefixtures("relay_env")
@@ -197,7 +197,7 @@ def test_local_surface_is_unchanged(bound, fake_cli, tmp_path) -> None:
 def _queue(tmp_path: Path) -> str:
     entry = relay.enqueue(
         tmp_path,
-        surface="pr-publish",
+        surface="claude-governance-handoff",
         operation="write",
         arguments={"namespace": NS, "content": "c"},
     )

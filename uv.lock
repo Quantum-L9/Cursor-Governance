@@ -370,7 +370,7 @@ wheels = [
 
 [[package]]
 name = "constellation-node-sdk"
-version = "1.3.4"
+version = "1.4.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "cryptography" },
@@ -382,9 +382,9 @@ dependencies = [
     { name = "pyyaml" },
     { name = "uvicorn", extra = ["standard"] },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/c1/e2/eeea8e6973cbc49fa2a63b6cb1cb47b6bfed0842b4576fdf1263f829c6c2/constellation_node_sdk-1.3.4.tar.gz", hash = "sha256:17d78b6a50feab01b7ae550fd3cb0d831c046fd3ff5c70f88107bb49bbc280f9", size = 84075, upload-time = "2026-11-24T14:33:12.147Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/25/4f/124c0f494065bba1c5372eb4e461f8e94c17ff1a1e67521e583f8d432c9f/constellation_node_sdk-1.4.0.tar.gz", hash = "sha256:fb2bf5df4c67bc5e9ab927d0841a7419894d9b6d03e6a363819ce5c989c91c74", size = 92594, upload-time = "2026-12-26T22:24:26.228Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/fd/f5/6930040f84625be7b392403ff3f9a0eb58e387616131bde2ba9d850df026/constellation_node_sdk-1.3.4-py3-none-any.whl", hash = "sha256:a277bfda097dc6692affec1f01f5a21289d797f08ea8bec4ca0d0f015bb93524", size = 98078, upload-time = "2026-11-24T14:33:10.697Z" },
+    { url = "https://files.pythonhosted.org/packages/8d/af/c91f106c3b7bb8618ed745dd48f570d5ee1394d4cf85ff8d3b4090281ed1/constellation_node_sdk-1.4.0-py3-none-any.whl", hash = "sha256:5e0c58311b80ca2452975db72396e90a6e3942af1482b7458d0c2045d46ba171", size = 105641, upload-time = "2026-12-26T22:24:25.024Z" },
 ]
 
 [[package]]
@@ -521,7 +521,7 @@ wheels = [
 
 [[package]]
 name = "cursor-governance"
-version = "5.0.0"
+version = "5.2.1"
 source = { virtual = "." }
 dependencies = [
     { name = "constellation-node-sdk" },
@@ -563,7 +563,7 @@ requires-dist = [
     { name = "bandit", marker = "extra == 'dev'", specifier = "==1.8.6" },
     { name = "boto3", marker = "extra == 'ui-operator'", specifier = ">=1.34,<2" },
     { name = "claude-agent-sdk", marker = "extra == 'agent-sdk'", specifier = "==0.2.193" },
-    { name = "constellation-node-sdk", specifier = "==1.3.4" },
+    { name = "constellation-node-sdk", specifier = "==1.4.0" },
     { name = "cryptography", specifier = ">=42,<51" },
     { name = "jsonschema", specifier = ">=4.22,<5" },
     { name = "l9-graphite-memory", specifier = "==3.4.13" },

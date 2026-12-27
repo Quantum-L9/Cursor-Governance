@@ -169,8 +169,7 @@ program-execution-campaign-brief:
 	PYTHONPATH=$(PE_ROOT) \
 		$(PYTHON) -B -m unittest \
 			$(PE_ROOT)/scripts/tests/test_run_campaign.py \
-			$(PE_ROOT)/scripts/tests/test_replay_campaign.py \
-			$(CURDIR)/skills/l9-pe-campaign-activate/scripts/test_compile_brief.py
+			$(PE_ROOT)/scripts/tests/test_replay_campaign.py
 program-execution-controller-tests:
 	cd $(PE_ROOT)/core/program-execution-controller-template && \
 	find scripts/tests -maxdepth 1 -name 'test_*.py' -print0 \

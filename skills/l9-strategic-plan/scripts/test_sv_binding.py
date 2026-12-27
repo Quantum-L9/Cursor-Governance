@@ -507,8 +507,9 @@ class CurrentGenerationTests(BindingTests):
     def test_lock_matches_admitted_not_retired_laws(self):
         self.assertEqual(set(self.lock["new_global_invariants"]), {"L9-SV-001", "L9-SV-002"})
         self.assertEqual(self.lock["release"], "v3.55.0")
+        # The authority the committed bundle was produced at; v3.55.0 admitted the profile pair.
         self.assertEqual(
-            self.lock["admission_revision"], "88f6f96c2c1d7b61d7be3ede05df603f2174110b"
+            self.lock["admission_revision"], "bd9cf6641f8cd11837c5abce220381539e862227"
         )
 
     def test_current_generation_is_v2_and_v1_is_historical_only(self):

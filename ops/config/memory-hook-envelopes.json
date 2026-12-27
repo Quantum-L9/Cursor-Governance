@@ -115,22 +115,13 @@
     },
     "plan-prefetch": {
       "callers": [
-        "ops/hooks/plan_memory_prefetch.py (python -m ops.memory.cli --surface plan-prefetch hydrate|search|conflicts)"
+        "ops/hooks/plan_memory_prefetch.py (python -m ops.memory.cli --surface plan-prefetch hydrate|search|conflicts)",
+        "environment/agents/adapters/claude-code/hooks/plan_memory_prefetch_wrap.py -> ops/memory/state_task.py participate (a State-bound campaign participant: two hydrates, together 24 records and 2000 tokens at most, only when its objective or blockers changed)"
       ],
       "allowed_operations": ["resolve", "health", "capabilities", "hydrate", "search", "conflicts"],
       "record_classes": [],
       "max_records": 0,
       "max_bytes": 0,
-      "provenance_required": true
-    },
-    "pr-publish": {
-      "callers": [
-        "ops/hooks/pr_publish_memory_write.py (python -m ops.memory.cli --surface pr-publish write --kind pickup_context -> episodic + tag session_continuation)"
-      ],
-      "allowed_operations": ["resolve", "health", "write"],
-      "record_classes": ["episodic"],
-      "max_records": 1,
-      "max_bytes": 4096,
       "provenance_required": true
     },
     "pe-sgd-ingest": {

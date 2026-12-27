@@ -36,6 +36,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import sys
 from pathlib import Path
 from typing import NamedTuple
@@ -273,6 +274,20 @@ _NOT_REPORTED = object()
 #: Classes that carry legacy operational continuation (pickup_context and
 #: session_continuation are episodic; session-end summaries are meta).
 _LEGACY_CONTINUATION_CLASSES = frozenset({"episodic", "meta"})
+#: What the resume asks for with State on (CANONICAL_LAW MEMORY_BEFORE_WORK_V1). On 2026-12-25
+#: 26 of the 28 records served were "Continue work in <repo>" session closes, and 12 matching
+#: records were dropped for the budget they used. State holds current work, so they are not asked
+#: for. ``MemoryClass`` minus the two classes above.
+_KNOWLEDGE_CLASSES = (
+    "constraint",
+    "decision",
+    "procedural",
+    "identity",
+    "preference",
+    "semantic",
+    "insight",
+    "observation",
+)
 _HISTORICAL_LABEL = " — historical; State holds current work, not current instructions"
 
 
@@ -332,6 +347,25 @@ def _resume_carrier(carrier: _HookCarrier | None = None) -> str | None:
     return None
 
 
+#: The closing record of a session that had nothing of its own to say (written by
+#: ops/graphiti/hydration/close_session.py from its default objective and next action). Matched
+#: whole, so a record that carries anything more is kept.
+_GENERIC_CLOSE = re.compile(
+    r"session \S+ session_end:\S+: Continue work in \S+ "
+    r"\| next: Resume from the canonical continuation and the user request "
+    r"\| continuation=\S+ \| transcript=\S+ \| project=\S+"
+)
+
+
+def _without_generic_closes(content: str) -> tuple[str, int]:
+    """``content`` minus its boilerplate session closes, and how many were left out."""
+    records = [part.strip() for part in re.split(r"\n\s*\n", content) if part.strip()]
+    kept = [part for part in records if not _GENERIC_CLOSE.fullmatch(part)]
+    if len(kept) == len(records):
+        return content, 0
+    return "\n\n".join(kept), len(records) - len(kept)
+
+
 def _session_resume(
     session_id: str,
     workspace: Path,
@@ -343,7 +377,8 @@ def _session_resume(
 
     Returns ``(status, lines)``: ``status`` is ``hydrated``, ``empty``,
     ``skipped`` or the outcome status of a failed read; ``lines`` is the
-    resume block to inject (empty unless hydrated). Never raises.
+    resume block to inject (empty unless hydrated). Never raises. A session bound to a
+    campaign resumes that campaign's knowledge instead (``_campaign_resume``).
     """
     if not group_ids or not _hydrate_enabled():
         return "skipped", []
@@ -361,6 +396,11 @@ def _session_resume(
         envelope = getattr(client, "envelope", None)
         if envelope is not None and not envelope.permits("hydrate"):
             return "skipped (envelope does not admit hydrate)", []
+        # A session bound to a campaign gets that work's knowledge back, not the generic
+        # resume. Unbound, or nothing retrieved yet, it answers None and nothing changes.
+        campaign = _campaign_resume(session_id, client, workspace)
+        if campaign is not None:
+            return campaign
         outcome = client.hydrate(  # type: ignore[attr-defined]
             SESSION_HYDRATE_TASK,
             workspace=str(workspace),
@@ -368,6 +408,7 @@ def _session_resume(
             read_namespace_hints=group_ids,
             token_budget=SESSION_HYDRATE_TOKEN_BUDGET,
             max_records=SESSION_HYDRATE_MAX_RECORDS,
+            memory_classes=_KNOWLEDGE_CLASSES if _state_backend_on() else (),
         )
     except Exception as exc:  # noqa: BLE001 - fail-open, reported
         return f"error:{type(exc).__name__}", []
@@ -385,8 +426,13 @@ def _session_resume(
         "Advisory memory, not repository truth: verify against the code before acting.",
     ]
     used = 0
+    generic = 0
     state_on = _state_backend_on()
     for section in sections:
+        content, left_out = _without_generic_closes(str(section.content).strip())
+        generic += left_out
+        if not content:
+            continue
         label = str(section.memory_class)
         if state_on and label in _LEGACY_CONTINUATION_CLASSES:
             # State–Memory Integration M4 (CTO ANSWER CC-22, Q5a): with State on,
@@ -394,12 +440,17 @@ def _session_resume(
             # stay visible as evidence, labelled so they are never read as the
             # current task or next action.
             label += _HISTORICAL_LABEL
-        block = f"[{label}]\n{str(section.content).strip()}"
+        block = f"[{label}]\n{content}"
         if used + len(block) > SESSION_HYDRATE_MAX_CHARS:
             lines.append("[truncated: injection cap reached]")
             break
         lines.append(block)
         used += len(block)
+    if generic:
+        lines.append(
+            f"[{generic} session-close record(s) left out: each says only to continue work in "
+            "its repository]"
+        )
     # Served is not the same as complete (L9-UNKNOWN-001): say when memory matched
     # records it did not serve, or did not report whether it left any out. A
     # receipt type without the field (an older client) says nothing either way.
@@ -415,6 +466,20 @@ def _session_resume(
             f"{SESSION_HYDRATE_TOKEN_BUDGET}-token budget; hydrate the task on demand]"
         )
     return "hydrated", lines
+
+
+def _campaign_resume(
+    session_id: str, client: object, workspace: Path
+) -> tuple[str, list[str]] | None:
+    """``ops.memory.state_task.resume``; a fault there leaves the generic resume in place."""
+    # nosemgrep: l9.baseline.python.broad-except -- SessionStart fail-open
+    try:
+        mb.ensure_importable()
+        from ops.memory import state_task
+
+        return state_task.resume(session_id, client, str(workspace))
+    except Exception:  # noqa: BLE001 - SessionStart is fail-open
+        return None
 
 
 def _close_status(roots: list[Path], session_id: str) -> tuple[list[str], list[str], list[str]]:

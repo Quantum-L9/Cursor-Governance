@@ -1,14 +1,25 @@
 #!/usr/bin/env python3
-"""Thin Claude UserPromptSubmit wrapper -> ops/hooks/plan_memory_prefetch.py.
+"""Claude UserPromptSubmit memory: the planning prefetch, and a campaign participant's knowledge.
+
+Two independent parts share this one registration. The second is
+``ops/memory/state_task.participate``: for a session the State continuity lane has bound to a
+campaign, whatever its mode, it retrieves what Memory holds for the session's current
+objective and blockers and adds it to the agent's context. It reads the binding and never
+makes one. A session bound to no campaign gets the ordinary retrieval below instead, never
+both.
+
+The first is the thin wrapper -> ops/hooks/plan_memory_prefetch.py.
 
 Memory is ON (operator decision M-DIR-CG-26, CANONICAL_LAW MEMORY_ON_V1 item 1): the
 planning-prompt prefetch that Cursor runs at ``beforeSubmitPrompt`` also runs on
 Claude Code. ``L9_PLAN_MEMORY_PREFETCH=0`` turns it off on both surfaces.
 
-Registered ``--class observer``. The prefetch itself skips non-planning prompts
-and is fail-open; it runs with ``--hook`` so it prints only
-``{"continue": true}`` and never adds noise to the prompt. The workspace is the
-event's ``cwd``, else ``CLAUDE_PROJECT_DIR``. Every failure path exits 0.
+Registered ``--class observer``. It runs the prefetch with ``--claude-context``
+(CANONICAL_LAW MEMORY_BEFORE_WORK_V1): the records it finds are returned to the
+model as ``additionalContext``, for planning prompts and for ordinary engineering
+tasks. A prompt that needs no retrieval prints nothing. The prefetch is fail-open.
+The workspace is the event's ``cwd``, else ``CLAUDE_PROJECT_DIR``.
+Every failure path exits 0.
 
 Claude's planning signals are translated before the shared detector sees them
 (Codex P1 on #2128). That detector recognizes Cursor's ``mode`` fields, the route
@@ -27,6 +38,8 @@ import json
 import os
 import subprocess
 import sys
+import threading
+import time
 from pathlib import Path
 
 #: Below the registration timeout in settings.template.json (45 s).
@@ -101,8 +114,61 @@ def translate(raw: str, root: Path | None) -> str:
     return json.dumps({**event, "mode": "plan"})
 
 
-def command(script: Path, workspace: str) -> list[str]:
-    return [sys.executable, str(script), "--hook", "--workspace", workspace]
+def command(script: Path, workspace: str, *, ordinary: bool = True) -> list[str]:
+    context = ["--claude-context"] if ordinary else []
+    return [sys.executable, str(script), "--hook", *context, "--workspace", workspace]
+
+
+def campaign_session(raw: str, root: Path) -> bool:
+    """Whether ``state_task.participate`` serves this session: it is bound to a campaign, or
+    this prompt states one. Such a session is not searched a second time. Local reads only."""
+    try:
+        event = json.loads(raw)
+        autonomy = str(root / "ops" / "autonomy")
+        if autonomy not in sys.path:
+            sys.path.insert(0, autonomy)
+        import session_state
+
+        if not session_state.switch_on(os.environ):
+            return False
+        named, _problem = session_state.binding_of(str(event.get("prompt") or ""))
+        return bool(named or session_state.bound(str(event.get("session_id") or ""), os.environ))
+    except (AttributeError, ImportError, OSError, TypeError, ValueError):
+        # Unknown is treated as an ordinary session.
+        return False
+
+
+def participant_context(raw: str, root: Path) -> str | None:
+    """What a bound campaign participant is due, else ``None``. Fail-open."""
+    try:
+        event = json.loads(raw) if raw.strip() else {}
+        if not isinstance(event, dict):
+            return None
+        if str(root) not in sys.path:
+            sys.path.insert(0, str(root))
+        from ops.memory import state_task
+
+        return state_task.participate(event)
+    # nosemgrep: l9.baseline.python.broad-except -- an observer never fails the prompt
+    except Exception as exc:  # noqa: BLE001 - said in one line
+        return f"L9 campaign memory: skipped ({type(exc).__name__})"
+
+
+def with_context(stdout: str, context: str | None) -> str:
+    """The prefetch's output, carrying ``context`` for the agent when there is any."""
+    if not context:
+        return stdout
+    try:
+        body = json.loads(stdout)
+    except ValueError:
+        body = None
+    if not isinstance(body, dict):
+        body = {"continue": True}
+    body["hookSpecificOutput"] = {
+        "hookEventName": "UserPromptSubmit",
+        "additionalContext": context,
+    }
+    return json.dumps(body) + "\n"
 
 
 def main() -> int:
@@ -113,9 +179,26 @@ def main() -> int:
         raw = sys.stdin.read()
     except OSError:
         raw = ""
+    root = script.parents[2]
+    due: list[str | None] = []
+    participant = threading.Thread(
+        target=lambda: due.append(participant_context(raw, root)), daemon=True
+    )
+    participant.start()
+    started = time.monotonic()
+    stdout = _planning(script, raw)
+    participant.join(max(0.0, TIMEOUT_S - (time.monotonic() - started)))
+    out = with_context(stdout, due[0] if due else None)
+    if out.strip():
+        print(out, end="", flush=True)
+    return 0
+
+
+def _planning(script: Path, raw: str) -> str:
+    """Run the shared planning prefetch; its stdout, or ``""`` on any failure."""
     try:
         completed = subprocess.run(  # noqa: S603 - fixed argv, no shell
-            command(script, _workspace(raw)),
+            command(script, _workspace(raw), ordinary=not campaign_session(raw, script.parents[2])),
             input=translate(raw, script.parents[2]),
             capture_output=True,
             text=True,
@@ -123,10 +206,8 @@ def main() -> int:
             check=False,
         )
     except (OSError, subprocess.SubprocessError):
-        return 0
-    if completed.stdout.strip():
-        print(completed.stdout, end="")
-    return 0
+        return ""
+    return completed.stdout
 
 
 if __name__ == "__main__":

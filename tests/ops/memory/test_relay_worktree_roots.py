@@ -1,7 +1,7 @@
 """Lane MEM-RELAY-WORKTREE: the Stop hook drains records queued in agent worktrees.
 
 Every mutating agent publishes from a dedicated worktree (rules 49/96), so
-``make pr`` queues its pr-publish hook record in that worktree's relay outbox.
+a hook record it owes is queued in that worktree's relay outbox.
 ``memory_writeback._relay_roots`` read only the session's workspace roots and
 the governance clone, so such a record was never drained (CG#1957, P6).
 
@@ -67,7 +67,7 @@ def _repo_with_worktrees(base: Path, count: int) -> tuple[Path, list[Path]]:
 def _owe_due(root: Path, content: str) -> str:
     entry = relay.enqueue(
         root,
-        surface="pr-publish",
+        surface="claude-governance-handoff",
         operation="write",
         arguments={"namespace": "cursor-governance", "content": content},
     )

@@ -66,7 +66,13 @@ EXCLUDED_TOOLS = {
 # l9-release-publication) fails a phase that passes in the real release. python3
 # is for scripts run with only /usr/bin on PATH: the image's own Python is in
 # /usr/local/bin and stays the one PATH finds first.
-SYSTEM_PACKAGES = ("curl", "gh", "git", "jq", "make", "nodejs", "procps", "python3", "python3-venv")
+SYSTEM_PACKAGES = ("curl", "gh", "git", "jq", "make", "procps", "python3", "python3-venv")
+# Core's release runner installs no Node: it uses the one on GitHub's ubuntu-24.04
+# image, and this is that version (image 20261129.29, which has npm 10.9.9 too).
+# Debian's nodejs is 20 without npm, which refuses a repository that needs 22. Node and
+# npm come from the official image of this version, pinned by digest when built.
+NODE_VERSION = "22.23.5"
+IMAGE_CONTENTS = " ".join((*SYSTEM_PACKAGES, f"node={NODE_VERSION}"))
 PACKAGES_LABEL = "org.l9.system-packages"
 
 # Trust-bundle discovery order: the variables a hosted session exports for its
@@ -155,11 +161,19 @@ def image_tag(core_sha: str, with_semgrep: bool) -> str:
 
 
 def render_dockerfile(
-    base_image: str, lock: dict[str, str], *, with_semgrep: bool, with_ca: bool, core_sha: str
+    base_image: str,
+    lock: dict[str, str],
+    *,
+    node_image: str,
+    with_semgrep: bool,
+    with_ca: bool,
+    core_sha: str,
 ) -> str:
     """The toolchain image. Pin files and the CA are bind-mounted, never copied in."""
     if "@sha256:" not in base_image:
         raise SandboxError("base image must be pinned by digest")
+    if "@sha256:" not in node_image:
+        raise SandboxError("node image must be pinned by digest")
     pip_cert = "PIP_CERT=/run/secrets/ca " if with_ca else ""
     ca_mount = "--mount=type=secret,id=ca " if with_ca else ""
     lines = [
@@ -167,6 +181,10 @@ def render_dockerfile(
         "RUN apt-get update \\",
         f" && apt-get install -y --no-install-recommends {' '.join(SYSTEM_PACKAGES)} \\",
         " && rm -rf /var/lib/apt/lists/*",
+        f"COPY --from={node_image} /usr/local/bin/node /usr/local/bin/node",
+        f"COPY --from={node_image} /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/npm",
+        "RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \\",
+        " && ln -s ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx",
         f"RUN {ca_mount}--mount=type=bind,source=requirements-consumer-ci.txt,"
         "target=/tmp/l9/requirements.txt \\",
         f"    {pip_cert}python -m pip install --no-cache-dir pip=={lock['pip']} \\",
@@ -183,7 +201,7 @@ def render_dockerfile(
         ]
     lines.append(
         f'LABEL org.l9.core-repo="{CORE_REPO}" org.l9.core-sha="{core_sha}" '
-        f'org.l9.base-image="{base_image}" {PACKAGES_LABEL}="{" ".join(SYSTEM_PACKAGES)}"'
+        f'org.l9.base-image="{base_image}" {PACKAGES_LABEL}="{IMAGE_CONTENTS}"'
     )
     return "\n".join(lines) + "\n"
 
@@ -198,6 +216,12 @@ for n in names:
         out[n] = m.version(n)
     except m.PackageNotFoundError:
         out[n] = None
+for n in ("node", "npm"):
+    try:
+        tool = subprocess.run([n, "--version"], capture_output=True, text=True)
+        out[n] = tool.stdout.strip().removeprefix("v") or None
+    except FileNotFoundError:
+        out[n] = None
 out["git"] = subprocess.run(["git", "--version"], capture_output=True, text=True).stdout.strip()
 try:
     semgrep = subprocess.run(["semgrep", "--version"], capture_output=True, text=True)
@@ -211,15 +235,22 @@ print(json.dumps(out))
 def verify_versions(
     observed: dict[str, str | None], lock: dict[str, str], *, with_semgrep: bool
 ) -> list[str]:
-    """Every provided tool must report exactly the Core-locked version."""
+    """Every provided tool must report exactly its pinned version, and npm must run."""
     expected = {key: lock[key] for key in REQUIRED_LOCK_KEYS}
     if with_semgrep:
         expected["semgrep"] = lock.get("semgrep", "")
-    return [
+    mismatches = [
         f"{tool}: image has {observed.get(tool)!r}, Core lock pins {version!r}"
         for tool, version in expected.items()
         if observed.get(tool) != version
     ]
+    if observed.get("node") != NODE_VERSION:
+        mismatches.append(
+            f"node: image has {observed.get('node')!r}, NODE_VERSION is {NODE_VERSION!r}"
+        )
+    if not observed.get("npm"):
+        mismatches.append("npm: does not run in the image")
+    return mismatches
 
 
 # --- Host side ---------------------------------------------------------------
@@ -553,12 +584,12 @@ def image_label(ref: str, name: str) -> str:
 
 
 def current_image(tag: str) -> str | None:
-    """The image under ``tag``, unless it was built with other system packages.
+    """The image under ``tag``, unless it was built with other system packages or Node.
 
     The tag names only the Core commit, so an older image would keep being reused.
     """
     built = image_id(tag)
-    if built and image_label(built, PACKAGES_LABEL) == " ".join(SYSTEM_PACKAGES):
+    if built and image_label(built, PACKAGES_LABEL) == IMAGE_CONTENTS:
         return built
     return None
 
@@ -573,6 +604,7 @@ def build_image(
     ca: Path | None,
 ) -> str:
     base = pinned_base(lock["python"])
+    node_image = pin_image(f"node:{NODE_VERSION}-slim")
     with tempfile.TemporaryDirectory(prefix="l9-sandbox-build-") as context:
         ctx = Path(context)
         (ctx / "requirements-consumer-ci.txt").write_text(requirements)
@@ -584,7 +616,12 @@ def build_image(
             )
         (ctx / "Dockerfile").write_text(
             render_dockerfile(
-                base, lock, with_semgrep=with_semgrep, with_ca=ca is not None, core_sha=core_sha
+                base,
+                lock,
+                node_image=node_image,
+                with_semgrep=with_semgrep,
+                with_ca=ca is not None,
+                core_sha=core_sha,
             )
         )
         args = ["docker", "build", "--quiet", "--tag", tag]
@@ -664,7 +701,7 @@ def ensure(core_ref: str, with_semgrep: bool) -> dict:
             observed = probe_versions(built)
             mismatches = verify_versions(observed, lock, with_semgrep=with_semgrep)
             if mismatches:
-                raise SandboxError("image does not match the Core lock: " + "; ".join(mismatches))
+                raise SandboxError("image does not match its pins: " + "; ".join(mismatches))
             receipt.update(
                 status="READY",
                 core_sha=core_sha,

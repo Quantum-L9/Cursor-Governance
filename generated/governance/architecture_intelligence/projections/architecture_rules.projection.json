@@ -88,6 +88,47 @@
       {
         "derive": {
           "architecture_obligations": [
+            "public_web_retrieval",
+            "published_site_artifact",
+            "declared_public_origin",
+            "no_independent_constellation_runtime_identity"
+          ]
+        },
+        "id": "l9.arch-rule/product-kind-website@1",
+        "source_refs": [
+          "L9-SEM-001",
+          "L9-IDENTITY-001",
+          "L9-OWNER-001"
+        ],
+        "when": {
+          "product_kind": "website"
+        }
+      },
+      {
+        "derive": {
+          "architecture_obligations": [
+            "direct_service_invocation",
+            "independent_runtime",
+            "independent_runtime_identity",
+            "independent_health_and_readiness",
+            "declared_authentication_contract",
+            "no_independent_constellation_identity"
+          ]
+        },
+        "id": "l9.arch-rule/product-kind-service@1",
+        "source_refs": [
+          "L9-SEM-001",
+          "L9-IDENTITY-001",
+          "L9-OWNER-001",
+          "L9-CAPABILITY-001"
+        ],
+        "when": {
+          "product_kind": "service"
+        }
+      },
+      {
+        "derive": {
+          "architecture_obligations": [
             "exact_subject_binding_of_the_product_kind_exception",
             "only_enumerated_kind_obligations_displaced",
             "enumerated_replacement_obligations_applied",
@@ -185,10 +226,10 @@
       }
     ]
   },
-  "projection_digest": "sha256:ff3768d709bedeee709335ab5c20466cdcd2220598bb47ccd12611e7f51acce5",
+  "projection_digest": "sha256:37189e26adb2a7c3051c1fe40e625184b3f67144c6b0b097b9eee4a1c5276b30",
   "projection_profile_digest": "sha256:f4dfd0599742efb66de16d545a2c903a32fd3318d307c419ef51e89933fafec4",
   "projection_profile_ref": "l9.projection/architecture-intelligence@1",
   "schema": "l9.projection-artifact/v1",
-  "source_digest": "sha256:7026597235f9a5ba168f325f92fcdb7f00c495cd04ce364ca4d70f4c51ccacbe",
+  "source_digest": "sha256:a3304c7bedcab6ffe49230ef72cf2213a49ff2a46c34e8a7ca93ca8d09fa1cd0",
   "source_ref": "l9.source/architecture-rules@1"
 }

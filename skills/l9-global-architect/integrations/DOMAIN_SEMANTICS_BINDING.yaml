@@ -1,0 +1,108 @@
+integration:
+  integration_id: L9.GAR.DOMAIN_SEMANTICS_BINDING.001
+  version: 0.1.0
+  artifact_class: runtime_integration_binding
+  status: active
+  semantic_owner: integrations/DOMAIN_SEMANTICS_BINDING.yaml
+purpose:
+  assertion: >-
+    Say which canonical domain semantics GAR consumes when it selects L9 architecture, through
+    which existing control they become readable, and which check shows that a decision used them.
+    This file selects and points. It defines no pattern, rule, output contract or procedure.
+binding:
+  ref: l9.domain-consumer-binding/gar@2
+  repository: Quantum-L9/.github
+  path: semantics/domain_consumer_bindings.yaml
+  admitted_by: ADR-052 (semantic foundation v3.60.0)
+  consumer_identity: l9-global-architect
+  binding_grants_permissions: false
+domains:
+  # One selection for every architecture entry point. The mode contract is the only place it is
+  # written; scripts/validate_architecture_synthesis.py and the mode read it from there.
+  selection_ref: governance/architect-mode/MODE.yaml#selection
+  requires:
+    - l9.projection/architecture@1
+    - l9.projection/governance@1
+    - l9.projection/evidence-provenance@1
+    - l9.projection/contracts-conformance@2
+    - l9.projection/capabilities-dependencies@1
+  # gar@2 makes these conditional. The shared selection always binds the first two, because
+  # comparing feasible alternatives needs them, so their condition is already met.
+  conditional:
+    - profile: l9.projection/strategic-value@1
+      carried_by: selection_ref
+    - profile: l9.projection/signals@1
+      carried_by: selection_ref
+    - profile: l9.projection/identity-attribution@1
+      activation: explicit_task_requirement
+      load: >-
+        scripts/verify_architecture_intelligence.py --binding
+        governance/projection-bindings/identity-attribution.yaml --mode admitted
+  requires_verifier_status: ADMITTED_AND_CURRENT
+load:
+  when:
+    - architecture_profile.applicability == APPLICABLE
+    - architecture_is_being_selected_or_reviewed
+  control: ops/autonomy/architect_mode.py on --workspace <workspace>
+  re_check: ops/autonomy/architect_mode.py status --workspace <workspace>
+  re_check_when:
+    - session_resumed
+    - context_compacted
+    - before_plan_promotion
+  repository_presence_alone_loads: false
+  fallback: none
+  on_not_active: >-
+    AI-006 is UNKNOWN. Report every blocker exactly. Do not cite a blocked domain, and do not
+    rebuild it from memory, repository reads, the L9 Architecture Profile or the predecessor.
+procedure:
+  # The steps and the evaluation order have one owner, the mode contract. GAR's kernel decides.
+  pattern_first: governance/architect-mode/MODE.yaml#pattern_first_consumption
+  alternative_evaluation: governance/architect-mode/MODE.yaml#alternative_evaluation
+  strategic_value_appraisal: governance/architect-mode/MODE.yaml#strategic_value_appraisal
+  intervention_boundary: >-
+    Patterns are chosen inside the bound First-Order intervention. A pattern that would need
+    another intervention class is counterevidence returned to First-Order, never a selection.
+synthesis_record:
+  # inputs and output carry exactly the names of the bound architecture_synthesis contract.
+  contract_ref: architecture_synthesis in source class architecture_patterns of l9.projection/architecture@1
+  semantics: composition_digest, and strategic_value_composition_digest when a preference is recorded
+  inputs.product_topology: >-
+    product_ref, kind_exception_ref when one is claimed, and rule_conditions answering true or
+    false for every condition the bound rules name (list them with --owed)
+  selected_pattern_refs: >-
+    ref, serves, guarantees; preconditions [{name, satisfied, evidence}]; forbidden_uses
+    [{name, avoided, evidence}]; appraisal when it was preferred over a feasible alternative
+  rejected_pattern_refs: >-
+    ref, reason {class, statement, constraint, evidence}. Classes: obligation, precondition,
+    forbidden_use, guarantee, preference (with preferred, and an appraisal), no_demand
+  unresolved_pattern_gaps: >-
+    id, statement, considered_pattern_refs, status candidate_requires_admission, and either demand
+    or precondition {pattern_ref, name} for an obliged pattern whose precondition is unmet
+  architecture_validation_requirements: requirement, source {kind, ref}
+  architecture_ir.elements: >-
+    id, role, source {kind, ref} where kind is obligation, pattern, existing_owner (with
+    evidence) or gap
+  evidence: "{repository, revision, path, quote} read from that commit, or {input: name}"
+validation:
+  validator: scripts/validate_architecture_synthesis.py
+  statuses:
+    PASS: AI-006 SATISFIED for the record's artifact, subject to review of its anchors
+    UNRESOLVED: AI-006 UNKNOWN; an obliged pattern has an unmet precondition
+    FAIL: AI-006 VIOLATED
+    BLOCKED: AI-006 UNKNOWN; a bound domain is not admitted and current
+  state_target: $.architecture.synthesis
+  independence: >-
+    The validator recomputes obligations from the verified views and never from the record. Whether
+    a quoted line establishes its claim is a judgment. Record who reviewed the anchors, and report
+    a review by the record's own author as exactly that.
+  does_not_prove: [private_reasoning, record_authorship, live_operational_use]
+predecessor_coverage:
+  # Operator decision FND-D20 (R1 = A): keep the existing coverage, leave the unresolved
+  # selections explicitly unresolved, and activate the new binding without retiring the old input.
+  retained_input: integrations/ARCHITECTURE_INTELLIGENCE_BINDING.yaml
+  retained_profile: l9.projection/architecture-intelligence@1
+  decision_ref: Quantum-L9/.github docs/candidates/founder-decisions/v3.60.0.md
+  unresolved_coordinate: predecessor_migration_dispositions
+  blocks: consumer_migration
+  dispositions_ref: Quantum-L9/.github docs/candidates/specialist-bindings/evidence/gar_dispositions.json
+  retirement: forbidden_until_the_coordinate_is_resolved_by_its_owner

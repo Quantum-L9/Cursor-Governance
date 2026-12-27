@@ -13,6 +13,17 @@ max_request_bytes: 1000000
 
 tools:
   # --- registry tools (this package) -------------------------------------
+  - name: governance_command
+    module: tools/command.py
+    status: registry
+    # Read-only for every repository and store. It keeps a session's own mode request and
+    # receipts in a private scratch directory, as the mode controls do on any host.
+    read_only: true
+    max_output_chars: 16000
+    owner: commands/COMMANDS_MANIFEST.yaml and governance/*-mode/MODE.yaml
+    test: tests/test_tools_command.py
+    purpose: Run a canonical slash command's mode, skill and validators for one session.
+
   - name: governance_binding
     module: tools/binding.py
     status: registry

@@ -60,6 +60,7 @@ class ManusMcpServerTests(unittest.TestCase):
                 "governance_capabilities",
                 "governance_commands",
                 "governance_diff",
+                "governance_command",
                 "governance_resolve",
                 "governance_session_start",
                 "governance_validate_artifact",

@@ -5,8 +5,8 @@
 #   layer: governance
 #   owner: governance-control-plane
 #   status: active
-#   version: 1.4.0
-#   updated: 2026-12-24
+#   version: 1.6.0
+#   updated: 2026-12-26
 # Consumer-local contract for the opt-in planner mode, a sibling of architect mode
 # (governance/architect-mode/MODE.yaml) and CTO mode (governance/cto-mode/MODE.yaml). It selects
 # meaning; it is not authority to admit a profile, it grants no permission, and it never
@@ -23,7 +23,8 @@ authority:
   scope: planner_mode_consumer_contract
   authority_class: local_canonical_binding
 intended_consumer:
-  hosts: [claude-code, cursor]
+  # chatgpt: through the governance MCP only (governance_command), under hosted_execution below.
+  hosts: [claude-code, cursor, chatgpt]
   role: strategic_planning_navigation
   skill: skills/l9-strategic-plan/SKILL.md
   not:
@@ -43,6 +44,46 @@ activation:
   repository_presence_alone_activates: false
   skill_presence_alone_activates: false
   off: $HOME/.cursor-governance/.venv/bin/python $HOME/.cursor-governance/ops/autonomy/planner_mode.py off --workspace <workspace>
+# What a host without a checkout may do through the governance MCP's governance_command, which
+# reads this section and holds no list of its own (same shape as governance/architect-mode/MODE.yaml).
+hosted_execution:
+  pack: skills/l9-strategic-plan
+  operations:
+    consume:
+      # Writes l9.planner-mode-consumption/v1 in this session's own scratch, nowhere else.
+      run: [ops/autonomy/planner_mode.py, consume]
+      session: true
+    appraise:
+      run: [ops/autonomy/planner_mode.py, appraise]
+      documents: {answers: --answers}
+    intelligence_latest:
+      run: [ops/scripts/intelligence_index.py, --json, latest]
+    plan_retrieve_verify:
+      run: [ops/autonomy/strategic_plan.py, retrieve-verify]
+      documents: {bundle: --bundle}
+      options: {plan_ref: --plan-ref}
+    plan_check:
+      run: [ops/autonomy/strategic_plan.py, check]
+      documents: {revision: --file}
+    plan_candidate:
+      run: [ops/autonomy/strategic_plan.py, candidate]
+      documents: {candidate: --file, proposed_graph: --proposed-graph}
+      optional: [proposed_graph]
+    classify:
+      run: [ops/autonomy/strategic_reconcile.py, classify]
+      documents: {item: --file, bundle: --bundle}
+      optional: [bundle]
+  # Known limits of a hosted surface, answered as CAPABILITY_LIMITED with this reason.
+  not_hosted:
+    admit: Plan admission needs the operator's own typed line in a host session this server cannot read.
+    views: They need a VERIFIED revision, and admission is verified from a host transcript this server does not have.
+    episode: It needs a VERIFIED revision, as views does.
+    closure: It needs a VERIFIED revision, as views does.
+    handoff: It needs a VERIFIED revision, as views does.
+    project: It writes to CEG under the Planner's own Gate identity, which this server does not hold.
+    frontier: It reads CEG under the Planner's own Gate identity; read CEG with the host's own tools.
+    state_snapshot: It reads State under the Planner's own Gate identity; read State with the host's own tools.
+    evidence: Its live sources need credentials this server does not hold; read them with the host's own tools.
 # The domain selection is exactly the required domain set of the canonical consumer binding
 # l9.domain-consumer-binding/strategic-planner@2 in Quantum-L9/.github
 # semantics/domain_consumer_bindings.yaml (v3.60.0, ADR-052), the successor of
@@ -106,6 +147,10 @@ role_activation:
     - mode_requested_in_this_session
     - every_required_projection_status_is_ADMITTED_AND_CURRENT
   missing_or_stale_required_projection: block_role_activation
+  projection_behind_a_newer_release: >-
+    ADR-0065. A projection its verifier reports STALE only because a newer Foundation release
+    was admitted, and admits at the release before, counts as admitted for this session. It
+    loads with status ADMITTED_AT_PRIOR_RELEASE and is named in rebind_pending.
   blocked_effect: >-
     No claim may cite the blocked projection, and the session reports the exact blocker. There
     is no fallback to the legacy strategic-planner profiles, memory or repository reads.
@@ -138,7 +183,7 @@ plan_access:
   # part records that carry its graph. Nothing is the Plan because Memory stores it, only
   # because an admitted manifest names it. `tags` lists every record kind the Planner keeps
   # under the same namespace and repository; only `revision_manifest` is the Plan's key.
-  # Declarative until the persistence slice lands: no code reads or writes these yet.
+  # Read by ops/memory/plan_write.py load_retrieval_key and strategic_plan.py retrieve-verify.
   retrieval_key:
     namespace: quantum-l9
     repository: Quantum-L9/Cursor-Governance
@@ -154,8 +199,32 @@ plan_access:
     absence: >-
       Proven absence is an empty, complete listing by this key. A failed call, a denied call or
       an unavailable connector is reported as that, never as "no Plan".
+  # L9 Memory's own graph tools (memory.graph.*). CEG is graph_projection below.
   graph_intelligence: optional; when memory.graph capabilities report disabled, use list, get,
     search and hydrate only and say so.
+  # STRATEGIC-PLANNER-ACTIVATION-01. A read model of the admitted head in CEG, beside what
+  # Topology observed, so graph questions are answered by the engine that owns them.
+  graph_projection:
+    control: ops/autonomy/planner_ceg.py {project,frontier} --bundle <Memory read>
+    domain: l9-ops
+    direction: strategic_frontier
+    actions: [match, sync]
+    source: only the head retrieve-verify reports VERIFIED in the same process
+    authority: >-
+      none. L9 Memory is the one Plan store. The projection is rebuilt from Memory, is never read
+      back into the Plan, and a candidate or an unverified revision is never sent.
+    use: >-
+      evidence for an episode (strategic_reconcile.py evidence --ceg), and only while the
+      projection is CURRENT against the verified Plan. Graph presence proves no readiness.
+    optional: >-
+      when CEG is unavailable or forbids the caller, plan from Memory and State, and say that the
+      graph was not consulted.
+  campaign_traceability:
+    control: strategic_handoff.py handoff --campaign <id>
+    record: >-
+      the decision line it prints, kept by the commissioned session in its own State record with
+      session_state.py note --decision; planner_state.py reads it back as plan_refs.
+    authority: none. It names which Plan node a campaign serves and proves no progress.
   full_plan_graph_readers:
     - planner_mode
     - cto_mode (strategy-aligned coordination)

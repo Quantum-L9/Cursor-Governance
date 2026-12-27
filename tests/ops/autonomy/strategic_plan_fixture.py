@@ -3,21 +3,24 @@
 A plain module, imported by name like ``launch_record_fixture``. It builds Plan revisions,
 candidates and the Memory records ``ops/memory/plan_write.py`` would store, the operator
 evidence a host produces (a prompt-hook receipt with its host transcript, and a ``get_event``
-result), and a test-only projection that carries the Foundation rule ids proposed in
-Quantum-L9/.github candidate v3.68.0. The bound projection does not carry them: the strings
-are written out here, not imported from the code under test, so a constant that drifts from
-the proposal fails a test.
+result), and two test projections: one without the declarations Quantum-L9/.github admitted in
+v3.64.0 (``undeclared_projection``) and one with them (``ruled_schemas``). Neither depends on
+which of the two the committed bundle holds. The rule ids are written out here, not imported
+from the code under test, so a constant that drifts from them fails a test.
 """
 
 from __future__ import annotations
 
+import contextlib
 import copy
 import hashlib
 import json
 import sys
 import uuid
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
+from unittest import mock
 
 REPO = Path(__file__).resolve().parents[3]
 for entry in (str(REPO / "ops" / "autonomy"), str(REPO), str(Path(__file__).resolve().parent)):
@@ -44,7 +47,7 @@ PLAN = "plan:l9"
 LOCAL_HOST = strategic_plan.Host(session=SESSION, hosted=False, remote_session="")
 HOSTED_HOST = strategic_plan.Host(session=SESSION, hosted=True, remote_session=REMOTE)
 
-# --- the proposed Foundation rule ids, verbatim (F-1, F-2) -------------------------------
+# --- the admitted Foundation rule ids, verbatim (v3.64.0: F-1, F-2, F-3) ------------------
 GRAPH_DIGEST_RULE = (
     "graph_digest_is_semantic_digest_of_this_document_without_its_graph_digest_field"
 )
@@ -69,24 +72,72 @@ ABSENT = {
     "revision_ref": "l9.strategic-plan-revision/absent@1",
     "graph_digest": "sha256:74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
 }
-#: NOT proposed upstream: this repository's placeholder for what a strategic_authority_ref
-#: resolves to (D-8). Written out, so the code's constants are held to these strings.
+#: What a strategic_authority_ref resolves to (Quantum-L9/.github v3.64.0). Written out, so
+#: the code's constants are held to these strings.
 AUTHORITY_RESOLUTION_KEY = "strategic_authority_ref_resolves_to"
-AUTHORITY_RESOLUTION = (
-    "explicit_operator_instruction_for_the_exact_revision_candidate_and_proposed_graph"
+STRATEGIC_AUTHORITY = "l9.authority/strategic"
+
+#: The rest of the ``semantic_rules`` entries the same release added.
+OTHER_DECLARED_RULES = (
+    EPISODE_DIGEST_RULE,
+    "closure_digest_is_semantic_digest_of_this_document_without_its_closure_digest_field",
+    "episode_over_plan_lineage_without_admitted_revision_binds_absent_revision_as_"
+    "plan_revision_ref_and_plan_graph_digest",
+    "current_meta_view_ref_is_the_composition_profile_ref_of_one_composed_projection_and_"
+    "its_digest_is_that_composition_digest",
+    "current_meta_view_is_never_a_strategic_plan_metacognitive_analysis_and_requires_no_"
+    "metacognitive_reasoner",
+    "episode_without_one_resolvable_composed_projection_as_current_meta_view_is_not_expressible",
 )
 
-REAL_GRAPH = strategic_plan.load_schema(strategic_plan.GRAPH_SCHEMA)
-REAL_CANDIDATE = strategic_plan.load_schema(strategic_plan.CANDIDATE_SCHEMA)
-REAL_AUTHORITY = strategic_plan.load_payload(strategic_plan.AUTHORITY_MODEL)
-REAL = (REAL_GRAPH, REAL_CANDIDATE)
+BOUND_GRAPH = strategic_plan.load_schema(strategic_plan.GRAPH_SCHEMA)
+BOUND_CANDIDATE = strategic_plan.load_schema(strategic_plan.CANDIDATE_SCHEMA)
+BOUND_AUTHORITY = strategic_plan.load_payload(strategic_plan.AUTHORITY_MODEL)
+
+
+def undeclared(payload: dict[str, Any]) -> dict[str, Any]:
+    """*payload* without the declarations of v3.64.0, whether or not it carries them."""
+    out = copy.deepcopy(payload)
+    declared = {GRAPH_DIGEST_RULE, CANDIDATE_DIGEST_RULE, *OTHER_DECLARED_RULES}
+    if isinstance(out.get("semantic_rules"), list):
+        out["semantic_rules"] = [rule for rule in out["semantic_rules"] if rule not in declared]
+    for block, keys in (
+        ("revision_rules", (*GRAPH_REVISION_RULES, "absent_revision")),
+        ("candidate_rules", CANDIDATE_RULES),
+        ("strategic_authority", (AUTHORITY_RESOLUTION_KEY,)),
+    ):
+        for key in keys if isinstance(out.get(block), dict) else ():
+            out[block].pop(key, None)
+    return out
+
+
+@contextlib.contextmanager
+def undeclared_projection() -> Iterator[None]:
+    """The planner reads a projection without those declarations inside this block. The
+    refusals they lift stay tested after the committed bundle is regenerated."""
+    schema, payload = strategic_plan.load_schema, strategic_plan.load_payload
+    with mock.patch.multiple(
+        strategic_plan,
+        load_schema=lambda *args, **kwargs: undeclared(schema(*args, **kwargs)),
+        load_payload=lambda *args, **kwargs: undeclared(payload(*args, **kwargs)),
+    ):
+        yield
+
+
+UNDECLARED_GRAPH = undeclared(BOUND_GRAPH)
+UNDECLARED_CANDIDATE = undeclared(BOUND_CANDIDATE)
+UNDECLARED_AUTHORITY = undeclared(BOUND_AUTHORITY)
+UNDECLARED = (UNDECLARED_GRAPH, UNDECLARED_CANDIDATE)
 
 
 def ruled_schemas(
     *, digests: bool = True, initialization: bool = True
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     """``(graph_schema, candidate_schema)``: the bound projection plus the proposed rules."""
-    graph_schema, candidate_schema = copy.deepcopy(REAL_GRAPH), copy.deepcopy(REAL_CANDIDATE)
+    graph_schema, candidate_schema = (
+        copy.deepcopy(UNDECLARED_GRAPH),
+        copy.deepcopy(UNDECLARED_CANDIDATE),
+    )
     if digests:
         graph_schema["semantic_rules"].append(GRAPH_DIGEST_RULE)
         candidate_schema["semantic_rules"].append(CANDIDATE_DIGEST_RULE)
@@ -107,8 +158,8 @@ def ruled_schemas(
 
 def ruled_authority() -> dict[str, Any]:
     """The bound authority model plus a declared resolution target for the authority ref."""
-    model = copy.deepcopy(REAL_AUTHORITY)
-    model["strategic_authority"][AUTHORITY_RESOLUTION_KEY] = AUTHORITY_RESOLUTION
+    model = copy.deepcopy(UNDECLARED_AUTHORITY)
+    model["strategic_authority"][AUTHORITY_RESOLUTION_KEY] = STRATEGIC_AUTHORITY
     return model
 
 
@@ -126,7 +177,7 @@ def graph(revision: str = "r1", predecessor: str | None = None, nodes: int = 4) 
         "schema": "l9.strategic-plan-graph/v1",
         "plan_ref": PLAN,
         "revision_ref": f"{PLAN}@{revision}",
-        "strategic_authority_ref": "grant:founder-strategic",
+        "strategic_authority_ref": "l9.authority/strategic",
         "scope": "organization",
         "strategic_intent_refs": ["intent:promotion"],
         "objective_refs": ["objective:planner-operational"],
@@ -186,7 +237,7 @@ def candidate_for(
             "digest": proposed["graph_digest"],
         },
         "reasoning_episode": {"ref": "episode:1", "digest": "sha256:" + "e" * 64},
-        "strategic_authority_ref": "grant:founder-strategic",
+        "strategic_authority_ref": "l9.authority/strategic",
         "rationale_refs": ["pr:2338"],
         "provenance": {"source": "fixture"},
     }

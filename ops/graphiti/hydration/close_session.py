@@ -108,21 +108,22 @@ DISTILL_MIN_BUDGET = 3.0
 STATUS_CLOSED_CANONICALLY = _latches.STATUS_CLOSED_CANONICALLY
 STATUS_CLOSE_INCOMPLETE = _latches.STATUS_CLOSE_INCOMPLETE
 STATUS_STATE_OWNED = _latches.STATUS_STATE_OWNED
-#: Cutover switch for State-owned session close (State–Memory Integration M4).
-#: Off by default; it takes effect only together with ``L9_CTO_STATE_BACKEND`` and
-#: ``L9_SESSION_STATE`` (the hooks that keep the session record, CC-44), and is
-#: turned on only once State continuity is qualified (CTO ANSWER CC-22).
-STATE_SESSION_CLOSE_ENV = "L9_MEMORY_STATE_SESSION_CLOSE"
+#: A session whose record the State hooks keep is closed by that record, always: there is no
+#: third switch and no second close to choose (CANONICAL_LAW STATE_OWNS_OPERATIONS_V1).
 STATE_BACKEND_ENV = "L9_CTO_STATE_BACKEND"
 SESSION_STATE_ENV = "L9_SESSION_STATE"
+#: A publication's close in State scope. The session is still open, so there is no close to
+#: record and none is owed: its State record carries the work, and SessionEnd records the end.
+STATUS_STATE_SESSION_OPEN = "state_session_open"
 
 
 def state_owns_close(env: Any = None) -> bool:
-    """Whether this session's close belongs to State (qualified State scope)."""
+    """Whether State keeps this session, and therefore its close. A host with no State
+    session writer (Cursor) has only the canonical Memory close below."""
 
     source = os.environ if env is None else env
     on = {"1", "on", "true", "yes"}
-    return str(source.get(STATE_SESSION_CLOSE_ENV) or "").strip().lower() == "1" and all(
+    return all(
         str(source.get(name) or "").strip().lower() in on
         for name in (STATE_BACKEND_ENV, SESSION_STATE_ENV)
     )
@@ -670,6 +671,11 @@ def close_session(
         # State–Memory Integration M4: the operational continuation is State's.
         # No capsule, no memory.close, no Memory call; never a fake close.
         failure_class, why, detail = "", "", ""
+        if publication and not state_session_ref:
+            # Asking State whether a running session has ended would wait for nothing and
+            # then report a close gap that does not exist.
+            report["status"] = STATUS_STATE_SESSION_OPEN
+            return report
         if not (state_session_ref and str(state_session_ref).strip()):
             recorded = read_close(session_id, wait=total_budget / 2)
             state_session_ref = recorded.locator

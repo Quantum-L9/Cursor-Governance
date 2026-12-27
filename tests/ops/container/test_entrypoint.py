@@ -213,7 +213,8 @@ def test_a_scratch_volume_holds_tmpdir_and_owner_only_admission_evidence(
     serve = root / "environment" / "agents" / "adapters" / "manus" / "serve_mcp.sh"
     serve.write_text(
         serve.read_text(encoding="utf-8")
-        + 'printf "tmpdir=%s evidence=%s\\\\n" "$TMPDIR" "$L9_PROJECTION_EVIDENCE_DIR"\\n',
+        + 'printf "tmpdir=%s evidence=%s\\\\n" "$TMPDIR" "$L9_PROJECTION_EVIDENCE_DIR"\n'
+        + 'printf "verdicts=%s\\n" "$L9_PROJECTION_VERDICT_STORE"\n',
         encoding="utf-8",
     )
     scratch = tmp_path / "scratch"
@@ -221,7 +222,8 @@ def test_a_scratch_volume_holds_tmpdir_and_owner_only_admission_evidence(
     result = _run(tmp_path, root, L9_GOVERNANCE_TOKEN="s3cret", L9_CONTAINER_SCRATCH=str(scratch))
     assert result.returncode == 0, result.stderr
     assert f"tmpdir={scratch / 'tmp'} evidence={scratch / 'admission-evidence'}" in result.stdout
-    for name in ("tmp", "admission-evidence"):
+    assert f"verdicts={scratch / 'projection-verdicts'}" in result.stdout
+    for name in ("tmp", "admission-evidence", "projection-verdicts"):
         assert stat.S_IMODE((scratch / name).stat().st_mode) == 0o700
 
 
@@ -232,3 +234,32 @@ def test_a_scratch_root_that_is_not_a_directory_refuses_to_start(tmp_path: Path)
     )
     assert result.returncode == 1
     assert "L9_CONTAINER_SCRATCH is not a writable directory" in result.stderr
+
+
+def test_the_named_caller_gets_its_own_private_file(tmp_path: Path) -> None:
+    root = _governance(tmp_path, "BOUND")
+    serve = root / "environment" / "agents" / "adapters" / "manus" / "serve_mcp.sh"
+    serve.write_text(
+        serve.read_text(encoding="utf-8")
+        + 'printf "ops_env=%s\\n" "${L9_GOVERNANCE_OPS_TOKEN:-<unset>}"\n',
+        encoding="utf-8",
+    )
+    result = _run(tmp_path, root, L9_GOVERNANCE_TOKEN="s3cret", L9_GOVERNANCE_OPS_TOKEN="0ps")
+    assert result.returncode == 0, result.stderr
+    path = tmp_path / "shm" / "l9-ops-mcp.token"
+    assert path.read_text(encoding="utf-8") == "0ps"
+    assert stat.S_IMODE(path.stat().st_mode) == 0o600
+    assert f"--caller-token-file l9-ops-mcp={path}" in result.stdout
+    assert "ops_env=<unset>" in result.stdout
+    assert "0ps" not in result.stderr
+
+
+def test_without_its_credential_the_named_caller_does_not_exist(tmp_path: Path) -> None:
+    result = _run(tmp_path, _governance(tmp_path, "BOUND"), L9_GOVERNANCE_TOKEN="s3cret")
+    assert result.returncode == 0, result.stderr
+    assert "--caller-token-file" not in result.stdout
+
+
+def test_the_image_records_the_commit_it_was_built_from() -> None:
+    dockerfile = (REPOSITORY / "Dockerfile").read_text(encoding="utf-8")
+    assert 'ENV L9_SOURCE_REVISION="${SOURCE_REVISION}"' in dockerfile

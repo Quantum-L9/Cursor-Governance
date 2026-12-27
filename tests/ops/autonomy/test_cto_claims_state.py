@@ -450,6 +450,80 @@ def test_two_expiries_at_once_free_a_lane_once(
     assert _reserved(state) == [] and _lane(state)["claim"]["state"] == "released"
 
 
+def _orphan(state, store, workspace: Path) -> None:
+    """A reservation State holds no lane for, as a campaign renamed on 2026-12-23 left one."""
+    cto_claims.reserve_state(
+        store, repo=REPO, campaign=CAMPAIGN, lane="L1", session=CTO, paths=["tests"],
+        now=_clock(state),
+    )  # fmt: skip
+    assert (SCOPE, backend.lane_object("L1")) not in state.objects
+
+
+def test_a_reservation_with_no_lane_is_cleared_after_a_day(
+    state: PublishedContractState, store: backend.CtoStateStore, tmp_path: Path
+) -> None:
+    _orphan(state, store, tmp_path)
+    state.now += timedelta(hours=23)
+    young = _expire(state, store)
+    assert young["expired"] == [] and "last 24 h" in young["kept"][0]["why"]
+
+    state.now += timedelta(hours=2)
+    assert [row["lane"] for row in _expire(state, store, dry_run=True)["expired"]] == ["L1"]
+    assert _reserved(state) == ["L1"]
+    assert [row["lane"] for row in _expire(state, store)["expired"]] == ["L1"]
+    assert _reserved(state) == []
+    # No lane is invented to release, and nothing is claimed.
+    assert (SCOPE, backend.lane_object("L1")) not in state.objects
+    assert "state.claim" not in _actions(state)
+
+
+@pytest.mark.parametrize(
+    ("alive", "why"),
+    [(_campaign_written, "campaign was written"), (_session_seen, "session was active")],
+)
+def test_a_reservation_with_no_lane_is_kept_while_its_cto_is_active(
+    alive: Any,
+    why: str,
+    state: PublishedContractState,
+    store: backend.CtoStateStore,
+    tmp_path: Path,
+) -> None:
+    _orphan(state, store, tmp_path)
+    state.now += timedelta(hours=25)
+    alive(state, store, tmp_path)
+    done = _expire(state, store)
+    assert done["expired"] == [] and why in done["kept"][0]["why"]
+    assert _reserved(state) == ["L1"]
+
+
+def test_a_reservation_made_again_after_it_was_judged_stays(
+    state: PublishedContractState, store: backend.CtoStateStore, tmp_path: Path
+) -> None:
+    _orphan(state, store, tmp_path)
+    state.now += timedelta(hours=25)
+
+    class Renewed(backend.CtoStateStore):
+        """The CTO reserves the same lane again while its old reservation is being judged."""
+
+        done = False
+
+        def read(self, scope: str, object_id: str) -> dict[str, Any] | None:
+            found = super().read(scope, object_id)
+            if object_id == "session" and not self.done:
+                self.done = True
+                payload = store.read(backend.repo_scope(REPO), "reservations")["payload"]
+                payload = json.loads(json.dumps(payload))
+                payload["reservations"][0]["reserved_at"] = _clock(state)()
+                assert store.put(
+                    backend.repo_scope(REPO), "reservations", "reservations", payload, label="x"
+                ).committed
+            return found
+
+    done = _expire(state, Renewed(state))
+    assert done["expired"] == [] and done["kept"][0]["why"] == "its reservation changed"
+    assert _reserved(state) == ["L1"]
+
+
 def test_a_released_lane_left_holding_files_is_cleared(
     state: PublishedContractState, store: backend.CtoStateStore, tmp_path: Path
 ) -> None:

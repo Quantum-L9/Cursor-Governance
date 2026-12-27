@@ -72,3 +72,41 @@ def test_rejects_unknown_format(tmp_path: Path, binding_json: str, make_context)
     context = make_context({"host_binding.py": {"stdout": binding_json}})
     with pytest.raises(ToolInputError, match="format must be json or line"):
         binding.handle(context, {"format": "yaml"})
+
+
+def test_each_host_is_asked_for_its_own_contract(
+    tmp_path: Path, binding_payload: dict, make_context
+) -> None:
+    _root(tmp_path)
+    payload = json.dumps({**binding_payload, "host": "chatgpt"})
+    context = make_context({"host_binding.py": {"stdout": payload}})
+    result = binding.handle(context, {"host": "chatgpt"})
+    assert result["host"] == "chatgpt" and result["status"] == "BOUND"
+    command = context._runner.calls[0]
+    assert command[command.index("--host") + 1] == "chatgpt"
+
+
+def test_another_hosts_bound_report_is_never_relabelled(
+    tmp_path: Path, binding_json: str, make_context
+) -> None:
+    _root(tmp_path)
+    context = make_context({"host_binding.py": {"stdout": binding_json}})  # a Manus report
+    result = binding.collect_binding(context, host="chatgpt")
+    assert result["status"] == "UNKNOWN"
+    assert "manus" in json.dumps(result)
+
+
+def test_an_unknown_host_is_refused(tmp_path: Path, make_context) -> None:
+    _root(tmp_path)
+    with pytest.raises(ToolInputError, match="host must be one of"):
+        binding.handle(make_context(), {"host": "claude-code"})
+
+
+@pytest.mark.parametrize("recorded", ["", "unknown", "main", "a" * 39])
+def test_an_unrecorded_source_revision_is_unknown_never_guessed(
+    tmp_path: Path, make_context, monkeypatch, recorded: str
+) -> None:
+    monkeypatch.setenv("L9_SOURCE_REVISION", recorded)
+    assert binding.source_revision(make_context()) is None
+    monkeypatch.setenv("L9_SOURCE_REVISION", "b" * 40)
+    assert binding.source_revision(make_context()) == "b" * 40

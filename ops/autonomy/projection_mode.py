@@ -9,9 +9,10 @@ mode modules (`cto_mode.py`, `architect_mode.py`) only name their contract.
 State lives in <workspace>/.l9/<name>-mode/session.json, bound to the host session that
 requested it. Another session, or one whose id cannot be resolved, sees the mode as OFF.
 While requested, every selected projection is checked in admitted mode; the mode is
-ACTIVE only when every required projection is ADMITTED_AND_CURRENT, and otherwise
-BLOCKED with each exact reason and nothing loaded from that projection. A mode changes
-what a session reads, never what it may do.
+ACTIVE only when every required projection is ADMITTED_AND_CURRENT, or is behind a newer
+release and admitted at the one before (ADR-0065, reported in ``rebind_pending``), and
+otherwise BLOCKED with each exact reason and nothing loaded from that projection. A mode
+changes what a session reads, never what it may do.
 
 Exit codes: 0 ACTIVE or OFF, 3 BLOCKED, 1 REJECTED or STALE, 2 usage, 4 launch
 preflight refused (child-prompt and launch-spec only).
@@ -135,6 +136,12 @@ SESSION_ENVS = (
 )
 EXIT = {"ACTIVE": 0, "OFF": 0, "BLOCKED": 3, "REJECTED": 1, "STALE": 1}
 ADMITTED = "ADMITTED_AND_CURRENT"
+#: The bundle's verifier reports it STALE only because a newer Foundation release was admitted,
+#: and the same verifier admits it at the release before. It is loaded, and every report names
+#: what it is behind (ADR-0065). Never a verifier verdict,
+#: and never current for publication, merge, drift or a Strategic Plan admission.
+ADMITTED_PRIOR_RELEASE = "ADMITTED_AT_PRIOR_RELEASE"
+LOADABLE = frozenset({ADMITTED, ADMITTED_PRIOR_RELEASE})
 # The coding-agent execution projection keeps its own binding
 # (governance/authority-bindings/coding-agent-execution.yaml) and status reader; a mode binds
 # it through those instead of a second binding for the same projection.
@@ -704,6 +711,62 @@ def run_verifier(binding: Path, authority_root: Path | None) -> dict[str, Any]:
     return coding_verdict(report) if coding else report
 
 
+def _bundle_revision(doc: dict[str, Any]) -> str:
+    """The authority revision the binding's committed bundle was cut from."""
+    path = doc["bundle"] if doc.get("schema") == CODING_BINDING_SCHEMA else doc["input"]["bundle"]
+    lock = json.loads((REPO / path["path"] / "bundle.lock.json").read_text(encoding="utf-8"))
+    return str(lock["authority"]["revision"])
+
+
+def loadable_verdict(
+    binding: Path, authority_root: Path | None, verify: Verify = run_verifier
+) -> dict[str, Any]:
+    """*verify*'s verdict, or ``ADMITTED_AT_PRIOR_RELEASE`` for a bundle that is only behind.
+
+    Only a STALE verdict is asked again, by the same *verify*, against the authority as it
+    stood before the newest admission (``tools/authority/prior_release.py``). Any other verdict,
+    and any STALE one the earlier release does not admit, is returned unchanged.
+    """
+    verdict = verify(binding, authority_root)
+    if verdict.get("status") != "STALE" or authority_root is None:
+        return verdict
+    if str(REPO) not in sys.path:
+        sys.path.insert(0, str(REPO))
+    from tools.authority.prior_release import judge_at_prior_release  # noqa: PLC0415
+    from tools.authority.verify_coding_projection import Unobserved  # noqa: PLC0415
+
+    def judge(checkout: Path) -> tuple[str, dict[str, Any]]:
+        earlier = verify(binding, checkout)
+        status = earlier.get("status")
+        return {ADMITTED: "admitted", "STALE": "stale"}.get(str(status), "refused"), earlier
+
+    try:
+        doc = yaml.safe_load(binding.read_text(encoding="utf-8"))
+        ref, revision = str(binding_profile(doc)[0]), _bundle_revision(doc)
+    except (OSError, KeyError, TypeError, ValueError, yaml.YAMLError):
+        return verdict
+    try:
+        found = judge_at_prior_release(
+            authority_root, profile_ref=ref, bundle_revision=revision, judge=judge
+        )
+    except Unobserved as exc:
+        # Still STALE, but never silently: the reader sees the earlier release was not checked.
+        why = f"{verdict.get('reason')}; earlier release not checked: {exc}"
+        return {**verdict, "reason": why}
+    if found is None:
+        return verdict
+    prior, earlier = found
+    return {
+        **earlier,
+        "status": ADMITTED_PRIOR_RELEASE,
+        "reason": (
+            f"admitted at {prior.release}; behind {', '.join(prior.behind)} until this "
+            f"bundle is rebuilt ({verdict.get('reason')})"
+        ),
+        "rebind_pending": prior.as_dict(),
+    }
+
+
 def _verdict_store() -> Any:
     """The cross-run verdict store the CLI evaluates with, or None when it is switched off.
 
@@ -873,10 +936,13 @@ class ProjectionMode:
         if parallel and len(entries) > 1:
             with ThreadPoolExecutor(max_workers=len(entries)) as pool:
                 results = list(
-                    pool.map(lambda entry: verify(REPO / entry["binding"], root), entries)
+                    pool.map(
+                        lambda entry: loadable_verdict(REPO / entry["binding"], root, verify),
+                        entries,
+                    )
                 )
         else:
-            results = [verify(REPO / entry["binding"], root) for entry in entries]
+            results = [loadable_verdict(REPO / entry["binding"], root, verify) for entry in entries]
         projections, blockers, load = [], [], []
         for entry, result in zip(entries, results, strict=True):
             status = result.get("status")
@@ -886,8 +952,11 @@ class ProjectionMode:
                 "status": status,
                 "reason": result.get("reason"),
             }
+            pending = result.get("rebind_pending")
+            if pending:
+                record["rebind_pending"] = pending
             projections.append(record)
-            if status == ADMITTED:
+            if status in LOADABLE:
                 binding = yaml.safe_load((REPO / entry["binding"]).read_text("utf-8"))
                 views = [str(path) for path in binding_views(binding)]
                 if not views:
@@ -903,6 +972,8 @@ class ProjectionMode:
                     "views": views,
                     "provenance": result.get("architecture_intelligence"),
                 }
+                if pending:
+                    item["rebind_pending"] = pending
                 if binding.get("schema") != CODING_BINDING_SCHEMA:
                     item["composed_view"] = views[0]
                 load.append(item)
@@ -918,6 +989,12 @@ class ProjectionMode:
             "blockers": blockers,
             "load": load if mode == "ACTIVE" else [],
         }
+        behind = [item for item in projections if item.get("rebind_pending")]
+        if behind:
+            # The mode works; the operator and the next reader still see what it is behind.
+            result_report["rebind_pending"] = [
+                {"ref": item["ref"], **item["rebind_pending"]} for item in behind
+            ]
         if "operating_protocol" in contract:
             # Behavior, not projection semantics: it applies whether or not every
             # projection is admitted, because the persona still runs when BLOCKED.

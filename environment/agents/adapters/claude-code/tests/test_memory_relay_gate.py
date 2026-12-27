@@ -92,7 +92,7 @@ class RelayGateTests(unittest.TestCase):
     def _queue(self, content: str = "c") -> str:
         entry = self.relay.enqueue(
             self.root,
-            surface="pr-publish",
+            surface="claude-governance-handoff",
             operation="write",
             arguments={"namespace": "cursor-governance", "content": content},
         )

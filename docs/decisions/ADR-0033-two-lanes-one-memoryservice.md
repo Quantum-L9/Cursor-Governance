@@ -227,3 +227,10 @@ distill" under *Enforcement*. Those paragraphs stay as the 2026-09-15 record.
   (`write`, `ingest_candidate`, `close`, `write_probe` after MEM-G6), plus the
   read-only operations each surface lists. Lane classification of every other
   caller is unchanged.
+
+## Amendment 2026-12-27 — a publication writes nothing to Memory (CG-CAMPAIGN-BINDING-CLOSURE-01)
+
+CANONICAL_LAW §8.31.2. `ops/hooks/pr_publish_memory_write.py` and the
+`pr-publish` surface, listed above as a hook-lane caller, are retired. That a
+PR was published is operational: the session's State record keeps it. A lesson
+or decision a publication teaches is still an ordinary agent write.

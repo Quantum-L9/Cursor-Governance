@@ -13,6 +13,8 @@ import importlib
 import sys
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[3]
 HERE = Path(__file__).resolve().parent
 for entry in (str(HERE), str(ROOT)):
@@ -22,3 +24,11 @@ for entry in (str(HERE), str(ROOT)):
 _fixtures = importlib.import_module("memory_boundary_fixtures")
 bound = _fixtures.bound
 fake_cli = _fixtures.fake_cli
+
+
+@pytest.fixture(autouse=True)
+def _no_ambient_state_in_tests(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A Claude Code session carries both State switches on, and with them a close belongs to
+    live State. Tests of that path turn them on themselves, with a State double."""
+    for name in ("L9_CTO_STATE_BACKEND", "L9_SESSION_STATE"):
+        monkeypatch.delenv(name, raising=False)

@@ -32,7 +32,7 @@ SOURCE = "generated-data"
 #: decision M-DIR-CG-26, CANONICAL_LAW MEMORY_ON_V1 (superseding MEM3/MEM16). Its trigger is the
 #: Program Execution delivery worker draining its outbox, neither a session end
 #: nor a publication, so it has its own switch. Same semantics as
-#: ``ops/hooks/pr_publish_memory_write.py``.
+#: ``ops/scripts/lib/publish_memory_switch.py``.
 WRITES_SWITCH = "L9_MEMORY_PE_INGEST_WRITES"
 #: Reported while off, with exit 0. Not ``rejected``: the delivery worker
 #: deletes a rejected candidate; a deferred one stays queued and owed, with no

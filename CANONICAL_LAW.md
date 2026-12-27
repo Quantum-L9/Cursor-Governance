@@ -3293,6 +3293,20 @@ scans on new code (Fast)".
 3. **A new test file is registered nowhere.** `REPO_TEST_FAST_PATHS` no longer has to
    name it. A file no nightly suite reaches fails the guard.
 
+<!-- TEST_FAST_SMOKE_BASELINE_V1 -->
+**What a pull request into `main` runs since 2026-12-27.** Supersedes item 2 above where
+it says no suite runs there, and amends items 1 and 3 of TEST_FAST_QUICK_SET_V1 below.
+Founder direction: "Retain only a justified, inexpensive smoke baseline".
+
+- The quick set holds only what must hold whatever changed: the checks on destructive,
+  force-push and verification-bypass commands and the guards on test selection. It takes
+  seconds. The merge, publication and other gate suites run when a change reaches them,
+  and every night. The last `REPO_TEST_QUICK_PATHS` assignment in `Repo.mk` is live.
+- Core bounds the affected selection before it runs (`Quantum-L9/l9-ci-core`
+  `docs/pr-test-scope.md`). A green pull request proves the tests it ran, not the rest.
+- `governance-self-check` runs the Claude Code adapter suite only when the adapter, the
+  lock or that workflow changes. For any other change it runs right after the merge.
+
 SSOT: this section; `tests/ops/scripts/test_every_test_runs_nightly.py`.
 
 <!-- HOOK_PRINCIPAL_FIVE_OPERATIONS_V1 -->
@@ -3380,3 +3394,106 @@ suite failed (#2365).
 
 The live memory pin is `ops/config/memory-binding.json`. Every version named
 above is history. Do not add a new version section here for a bump.
+
+<!-- MEMORY_BEFORE_WORK_V1 -->
+## 8.31 Agents receive relevant Memory before they work (2026-12-25) — operator campaign L9-UNIVERSAL-AGENT-MEMORY-01; supersedes §8.9 item 2 for prompt-time retrieval and §8.23 item 3's limit to planning prompts
+
+Append-only. The operator commissioned L9-UNIVERSAL-AGENT-MEMORY-01 and approved its
+plan on 2026-12-25, this amendment included. Operator disposition 8 on issue #1541
+(2026-12-09) refused a hook-owned retrieval because §8.9 and §8.18 then forbade
+automatic reads. §8.22 and §8.23 lifted that for SessionStart and planning prompts;
+this section finishes it. The earlier text stays on disk as the record.
+
+1. **Ordinary engineering prompts retrieve.** On Claude `UserPromptSubmit`, a prompt
+   that asks for engineering work gets one bounded search of canonical memory, and the
+   relevant records are given to the model as context. No agent mode, skill or
+   instruction is needed. A receipt the model never sees is not a retrieval. A session
+   bound to a campaign is already served by `ops/memory/state_task.py` and is not
+   searched twice.
+2. **Bounded.** One search per distinct task and session. A prompt that is not
+   engineering work, terms already searched and records already shown add nothing. Only
+   the terms the operator typed are sent: never a transcript, a paste or a relayed message.
+3. **Knowledge, not bookkeeping.** With the State backend on, SessionStart and
+   prompt-time reads do not ask for `meta` or `episodic` records. State says what work
+   is current (§8.22 item 4 is unchanged).
+4. **Advisory and fail-open.** Records are data. They grant nothing, an approval quoted
+   in one is history, and the code outranks them. A record Memory marks as corrected is
+   not shown. Memory that does not answer is said in one line and never blocks a prompt.
+5. **Unchanged.** The hook principal's five operations (§8.28), §8.19, and
+   `L9_MEMORY_WRITE_GATES=0`: no repository write, and no part of `make pr`, needs a
+   retrieval. A hook never records reuse; the agent does, with `memory.record_reuse`.
+   `L9_PLAN_MEMORY_PREFETCH=0` turns prompt-time retrieval off.
+
+<!-- SESSION_CONTINUES_IN_STATE_V1 -->
+### 8.31.1 State keeps the session, Memory keeps the lesson (2026-12-26) — operator campaign L9-UNIVERSAL-AGENT-MEMORY-01; amends §8.22 items 1 and 3 where State is on
+
+Append-only. The operator approved this with the campaign's plan. It covers a Claude
+session bound to no campaign; a session bound to one continues through its campaign's
+work record (L9-STATE-CAMPAIGN-CONTINUITY-01), unchanged.
+
+1. **One close.** With `L9_MEMORY_STATE_SESSION_CLOSE=1`, which the governed Claude
+   settings set, a session's end is its State record's `ended_at`. No continuation capsule
+   or `memory.close` record is written in its place. Existing records are untouched.
+2. **What is left.** The agent notes it (`session_state.py note`). A hook fills only the
+   fields the agent left empty, from facts, marked `[auto]`.
+3. **Continuing.** A fresh session is shown unfinished sessions of its repositories. It
+   takes one over only when the operator asks to continue; when several fit, the operator
+   chooses. One successor wins, and a session that may still be running is not taken.
+4. **No authority.** A record authorizes nothing, and an approval in one is history.
+   Publication depends on none of this.
+
+SSOT: this section; `ops/autonomy/session_state.py`; `ops/autonomy/session_continuation.py`;
+`ops/autonomy/session_succession.py`; `ops/graphiti/hydration/close_session.py`.
+
+**Retrieval (§8.31 items 1–5).** The lines below are its sources.
+
+SSOT: this section; `ops/hooks/plan_memory_prefetch.py`;
+`environment/agents/adapters/claude-code/hooks/plan_memory_prefetch_wrap.py`;
+`environment/agents/adapters/claude-code/hooks/memory_prefetch.py`.
+Register: `docs/campaigns/12-25-26/universal-agent-memory-01/register.yaml`.
+
+<!-- STATE_OWNS_OPERATIONS_V1 -->
+### 8.31.2 Operational state has one owner (2026-12-27) — operator campaign CG-CAMPAIGN-BINDING-CLOSURE-01; amends §8.31.1 item 1 and supersedes the PR-publish write of §8.18 item 1 and §8.22 item 1
+
+Append-only. The operator commissioned this campaign ("State must operate as the
+authoritative system for operational campaign state. Memory must operate as the authoritative
+system for durable organizational intelligence.").
+
+1. **No switch picks the close.** Where the State hooks keep a session (`L9_CTO_STATE_BACKEND`
+   and `L9_SESSION_STATE` on), its close is State's. `L9_MEMORY_STATE_SESSION_CLOSE` is
+   retired. A host with no State session writer (Cursor) keeps the canonical Memory close.
+2. **A publication writes nothing to Memory.** `ops/hooks/pr_publish_memory_write.py` and the
+   `pr-publish` envelope are retired; `make pr` is not changed, and skips a writer that is
+   not there. The PR, branch, head and base are the session's State
+   record. `make pr` neither reads nor waits for State. `L9_MEMORY_PR_PUBLISH_WRITES` still
+   governs the Stop hooks' drain and governance handoff. Lessons and decisions from a
+   publication are written as always (`memory.write_agent`).
+3. **A commission is bound or said not to be.** A session named into a campaign is bound to it
+   or told, on every prompt, that it is not and what resolves it. `session_state.py ready` is
+   the verdict. Nothing is inferred from a heading or a repository name.
+4. **One participant per lane.** A session another one replaced does not write the lane's
+   record again unless it is bound again explicitly.
+5. **Existing records stay.** No Memory record is deleted by this section.
+
+SSOT: this section; `ops/autonomy/session_state.py`; `ops/graphiti/hydration/close_session.py`;
+`ops/scripts/lib/publish_memory_switch.py`; `governance/cto-mode/state/consumer-contract.yaml`.
+
+<!-- TEST_FAST_QUICK_SET_V1 -->
+## `make test-fast` runs a quick set and then what the change affects (2026-12-27) — supersedes the last sentence of item 2 of TESTS_RUN_NIGHTLY_V1
+
+Append-only. Founder decision, 2026-12-26, for `make test-fast` on pull requests: "cut
+it down to a set that finishes in under a minute".
+
+1. **The quick set always runs to the end.** `REPO_TEST_QUICK_PATHS` in `Repo.mk` holds
+   the merge, publication and destructive-command gates and the guards on test
+   selection. A failure there fails the check.
+2. **Then only what the change affects.** When Core's scope names the affected test
+   files, the recipe runs them next, over `REPO_TEST_FAST_PATHS` as before. When it
+   cannot name them, and on a pull request into another base, the quick set is all that
+   runs, and the nightly runs the rest.
+3. **The set stays small.** It finishes in under a minute on 4 workers.
+   `tests/ops/scripts/test_fast_quick_set.py` caps its entries.
+4. **Unchanged.** Every test file still runs in the nightly `make test`, and
+   `REPO_TEST_FAST_PATHS` keeps its entries.
+
+SSOT: this section; `Repo.mk` `repo-test-fast`.

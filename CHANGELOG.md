@@ -5,6 +5,57 @@ All notable changes to this repo are documented here. Format loosely follows
 file existed (2026-07-19) are not reconstructed — see `git log` for that
 history instead of trusting a backfilled entry here.
 
+## [5.2.1] - 2026-12-27
+
+### Fixed
+- The released governance image records the commit it was built from. The release workflow never
+  passed `SOURCE_REVISION`, so the 5.2.0 server answered `SOURCE_REVISION_UNKNOWN` and refused
+  hosted commands (`/architect`, `/planner`) and hosted session starts.
+
+## [5.2.0] - 2026-12-27
+
+ChatGPT can run `/architect` and `/planner` themselves, through one mechanism that any later
+command can use. 5.1.0 was never released, so this release carries both.
+
+### Added
+- **`governance_command`** (`environment/agents/adapters/manus/tools/command.py`): turns a slash
+  command's own mode control on, checks it, and turns it off for one session. It serves the
+  command, its contract, its skill and its admitted projections, and runs the validators the
+  contract names. Mode state lives in private scratch per host and session.
+- **`hosted_execution`** in `governance/architect-mode/MODE.yaml` and
+  `governance/planner-mode/MODE.yaml`: what a host without a checkout may do, and what it cannot,
+  with the reason. Adding a command is a contract change and no server change.
+- ChatGPT is an intended host of planner mode. Admission of a Strategic Plan is not hosted.
+- `governance_commands` says for a named host which commands it can run, and why not for the rest.
+
+### Changed
+- `governance_command` with `/architect` takes the place of 5.1.0's unreleased
+  `governance_gar_runtime`, `governance_gar_view` and `governance_gar_check`.
+- The governance container keeps the sealed projection verdict cache on its scratch volume, so a
+  hosted command call no longer verifies every projection from the start.
+
+### Fixed
+- The generated decision index was stale for ADR-0065, which made the release suite refuse 5.1.0.
+
+## [5.1.0] - 2026-12-26
+
+The hosted governance server can serve ChatGPT through L9-Ops-MCP, and run GAR there.
+
+### Added
+- **ChatGPT is a governance host of its own** (`governance/host-bindings/chatgpt.yaml`), with its
+  own actor, surface and session receipt. A receipt issued for another host is refused.
+- **Named callers for the governance MCP** (`environment/agents/adapters/manus/callers.py`,
+  `contracts/callers.v1.yaml`). The caller `l9-ops-mcp` has its own credential
+  (`L9_GOVERNANCE_OPS_TOKEN`), one fixed host and 14 tools. It cannot refresh the authority
+  checkout or name a workspace. The main credential is unchanged.
+- **GAR over MCP**: `governance_gar_runtime` serves the pack in its own load order,
+  `governance_gar_view` releases a bound view only when every projection GAR binds is current,
+  and `governance_gar_check` runs the pack's own validators.
+- `skills/l9-global-architect/scripts/validate_run_state.py`: evaluates the predicates GAR already
+  declares for a terminal state. It adds no rule, and what it cannot read blocks.
+- Every governance MCP result names the source commit and the authority revision.
+- The GAR checks run against authority main, not the revision the image was built at.
+
 ## [5.0.0] - 2026-12-24
 
 A major version because a skill was removed. It is also the first version that can

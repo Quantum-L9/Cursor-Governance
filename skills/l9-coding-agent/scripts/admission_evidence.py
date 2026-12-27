@@ -23,6 +23,7 @@ rests on, and re-derives the authority-bearing facts from those live bytes.
 from __future__ import annotations
 
 import atexit
+import contextlib
 import hashlib
 import hmac
 import json
@@ -33,8 +34,14 @@ import stat
 import subprocess
 import threading
 import time
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
+
+try:
+    import fcntl
+except ImportError:  # a host without POSIX locks resolves on its own, as before
+    fcntl = None  # type: ignore[assignment]
 
 SCHEMA = "l9.projection-admission-evidence/v1"
 _SHA1 = frozenset("0123456789abcdef")
@@ -58,6 +65,9 @@ _BATCH_LOCK = threading.Lock()
 #: Upper bound on one batch-reader answer, equal to the one-shot cat-file timeout.
 BATCH_READ_DEADLINE_S = 30.0
 _FLUSHED = {key: 0 for key in STATS}
+#: How long one verifier waits for another that is already resolving the same head.
+HEAD_WAIT_S = 120.0
+_HEAD_POLL_S = 0.05
 
 
 def _close_batch() -> None:
@@ -658,6 +668,62 @@ def store_admitted_head(root: Path, revision: str, result: dict[str, str] | None
     if not isinstance(release, str) or not isinstance(commit, str):
         return
     store(key, {"release": release, "commit": commit})
+
+
+@contextlib.contextmanager
+def one_head_resolution(root: Path, revision: str) -> Iterator[None]:
+    """Let one process resolve the admitted head of *revision* while the others wait for it.
+
+    A mode starts one verifier per projection. On a new authority revision none of them finds
+    a stored head, so each would walk the whole release history at the same time. The first to
+    take the lock enters at once; the others enter when it is done, and then look the head up.
+
+    The lock decides only when a process looks, never what it may trust: the caller reads the
+    record through ``lookup_admitted_head`` and re-proves it live, and resolves the head itself
+    when there is none. A process that waited holds nothing, so if the first one failed the
+    rest do not queue behind each other. No lock (an untrusted store, a host without one, an
+    I/O error) and a wait past ``HEAD_WAIT_S`` both mean: go ahead alone. The kernel drops the
+    lock when its holder exits, however it exits.
+    """
+    held = _hold_head_lock(root, revision)
+    try:
+        yield
+    finally:
+        if held is not None:
+            os.close(held)
+
+
+def _hold_head_lock(root: Path, revision: str) -> int | None:
+    """The lock's descriptor when this process is first; None after waiting, or with no lock."""
+    key = live_key(root, revision, "admitted_head", {})
+    if fcntl is None or key is None or deep_verify() or _seal_key() is None:
+        return None
+    flags = os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_CLOEXEC
+    try:
+        fd = os.open(_record_path(key).with_suffix(".lock"), flags, 0o600)
+    except OSError:
+        return None
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return fd
+    except BlockingIOError:
+        pass
+    except OSError:
+        os.close(fd)
+        return None
+    deadline = time.monotonic() + HEAD_WAIT_S
+    try:
+        while time.monotonic() < deadline:
+            try:
+                fcntl.flock(fd, fcntl.LOCK_SH | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                time.sleep(_HEAD_POLL_S)
+    except OSError:
+        pass
+    finally:
+        os.close(fd)
+    return None
 
 
 def _tree_revision(tree: Any, fallback: str) -> str:

@@ -8,24 +8,24 @@
       "source_ref": "l9.source/architecture-patterns@1"
     },
     {
-      "projection_digest": "sha256:41529987c0db6508c843c09c384ab03cd0da03ce5084e8b258f25baa3f151bd3",
+      "projection_digest": "sha256:b613b558c610bee998f9655f1d0ed449934848467c3b9ddd3af7c695ee65ff2f",
       "projection_ref": "l9.projection/architecture@1#l9.source/architecture-rules@1",
       "source_class": "architecture_rules",
-      "source_digest": "sha256:7026597235f9a5ba168f325f92fcdb7f00c495cd04ce364ca4d70f4c51ccacbe",
+      "source_digest": "sha256:a3304c7bedcab6ffe49230ef72cf2213a49ff2a46c34e8a7ca93ca8d09fa1cd0",
       "source_ref": "l9.source/architecture-rules@1"
     },
     {
-      "projection_digest": "sha256:b46e06979c3ca5f734f2372c81d7ca57c81fd440d5eb32749fdb3cefa40231e1",
+      "projection_digest": "sha256:60ffce8a29bec0b5f49d4d8b46f5160bd18e026b80fea915eb056e0304acdfdd",
       "projection_ref": "l9.projection/architecture@1#l9.source/product-topology-schema@1",
       "source_class": "product_topology",
-      "source_digest": "sha256:2f3d9f8b92c33170b67b25d696ffae9a64a7fa7bff6cae8b97f4cc5da310f2ed",
+      "source_digest": "sha256:06c0ab2457034e74d43d24b737207b734fe160d81062512b8972ec727b43a5c9",
       "source_ref": "l9.source/product-topology-schema@1"
     },
     {
-      "projection_digest": "sha256:18cb7a9b731f455d4c91b49c3c8db9d40814c8d9068a1b781c7cbc7ee8a5cb1a",
+      "projection_digest": "sha256:9ddef772b0772aca75369073f1513468afc310857a9581a55d3251330725a1e3",
       "projection_ref": "l9.projection/architecture@1#l9.source/product-kinds@1",
       "source_class": "product_kinds",
-      "source_digest": "sha256:294ae7a47b93619bd655619874d962b244e5c027eb6dd31ea508c53d129ace13",
+      "source_digest": "sha256:d4ff8bd06935210519a0e5bc1afd451f801efc3f92a30a952b20b94b6c87510a",
       "source_ref": "l9.source/product-kinds@1"
     },
     {
@@ -57,7 +57,7 @@
       "source_ref": "l9.source/invariants@1"
     }
   ],
-  "composition_digest": "sha256:4ad2bdb935454cda3175cc6afd16ca2ef61d720af46ed99a9f10c8ab3623979e",
+  "composition_digest": "sha256:954615c2d35649936e0d4428cf071f13aa9da148c2b40d0560e24b1fd06ea2e7",
   "composition_profile": {
     "digest": "sha256:cc7aaeb08ad637007b3539eaf9985a3c930a804fe98207524547e68b86ba56ea",
     "ref": "l9.compose/architecture@1"
@@ -1096,6 +1096,47 @@
         {
           "derive": {
             "architecture_obligations": [
+              "public_web_retrieval",
+              "published_site_artifact",
+              "declared_public_origin",
+              "no_independent_constellation_runtime_identity"
+            ]
+          },
+          "id": "l9.arch-rule/product-kind-website@1",
+          "source_refs": [
+            "L9-SEM-001",
+            "L9-IDENTITY-001",
+            "L9-OWNER-001"
+          ],
+          "when": {
+            "product_kind": "website"
+          }
+        },
+        {
+          "derive": {
+            "architecture_obligations": [
+              "direct_service_invocation",
+              "independent_runtime",
+              "independent_runtime_identity",
+              "independent_health_and_readiness",
+              "declared_authentication_contract",
+              "no_independent_constellation_identity"
+            ]
+          },
+          "id": "l9.arch-rule/product-kind-service@1",
+          "source_refs": [
+            "L9-SEM-001",
+            "L9-IDENTITY-001",
+            "L9-OWNER-001",
+            "L9-CAPABILITY-001"
+          ],
+          "when": {
+            "product_kind": "service"
+          }
+        },
+        {
+          "derive": {
+            "architecture_obligations": [
               "exact_subject_binding_of_the_product_kind_exception",
               "only_enumerated_kind_obligations_displaced",
               "enumerated_replacement_obligations_applied",
@@ -1842,6 +1883,90 @@
             "actor_identity_when_consequential_authorship_exists",
             "surface_identity_when_multiple_execution_surfaces_exist"
           ]
+        },
+        "service": {
+          "admission_model": {
+            "product_release_admission": [
+              "candidate",
+              "identified",
+              "contract_bound",
+              "validated",
+              "compatibility_proven",
+              "admitted",
+              "current",
+              "superseded",
+              "retired"
+            ],
+            "rule": "Service admission proves an exact release is admissible; deploying it does not self-admit it and never confers Constellation identity, Gate admission, or routability."
+          },
+          "archetype_catalog": "service_archetypes.yaml",
+          "consumption_model": "direct_service_invocation",
+          "definition": "An independently deployed L9 product that a person, program or agent uses directly at an endpoint the product itself operates, and that is not a Constellation participant.",
+          "deployment_model": "independent_runtime",
+          "forbidden": [
+            "implicit_gate_registration",
+            "independent_constellation_identity_as_service",
+            "direct_invocation_of_a_node_capability",
+            "gate_admitted_capability_offered_at_a_direct_endpoint",
+            "provider_identity_as_product_identity"
+          ],
+          "identity_contract_ref": "l9.contract/identity-topology@1",
+          "identity_dimensions": [
+            "product_identity",
+            "release_identity",
+            "runtime_identity"
+          ],
+          "required_patterns": [],
+          "requires": [
+            "independent_runtime_identity",
+            "independent_health_and_readiness",
+            "declared_operated_endpoint",
+            "declared_authentication_contract",
+            "explicit_constellation_non_participation",
+            "no_independent_constellation_identity",
+            "every_invoked_l9_product_is_a_declared_relationship",
+            "actor_identity_when_consequential_authorship_exists",
+            "surface_identity_when_multiple_execution_surfaces_exist"
+          ]
+        },
+        "website": {
+          "admission_model": {
+            "product_release_admission": [
+              "candidate",
+              "identified",
+              "contract_bound",
+              "validated",
+              "compatibility_proven",
+              "admitted",
+              "current",
+              "superseded",
+              "retired"
+            ],
+            "rule": "Website admission proves an exact release is admissible for publication; publishing it at an origin does not self-admit it and never confers Constellation identity, Gate admission, or routability."
+          },
+          "archetype_catalog": "website_archetypes.yaml",
+          "consumption_model": "public_web_retrieval",
+          "definition": "A public web property whose canonical consumption is retrieval of its published pages from its declared public origin by a person or user agent, and which is deployed as a published site artifact with no L9 runtime of its own.\n",
+          "deployment_model": "published_site_artifact",
+          "forbidden": [
+            "implicit_gate_registration",
+            "independent_constellation_identity_as_website",
+            "inter_product_capability_invocation_as_canonical_consumption",
+            "provider_identity_as_product_identity"
+          ],
+          "identity_contract_ref": "l9.contract/identity-topology@1",
+          "identity_dimensions": [
+            "product_identity",
+            "release_identity"
+          ],
+          "required_patterns": [],
+          "requires": [
+            "publishable_site_artifact",
+            "declared_public_origin",
+            "no_independent_constellation_runtime_identity",
+            "actor_identity_when_consequential_authorship_exists",
+            "surface_identity_when_local_surface_affects_governance_or_projection"
+          ]
         }
       }
     },
@@ -2030,6 +2155,20 @@
         },
         "contracts": {
           "fields": {
+            "behavior": {
+              "items": {
+                "fields": {
+                  "digest": "semantic_digest",
+                  "ref": "semantic_ref"
+                },
+                "required": [
+                  "ref",
+                  "digest"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
             "canonicalization": "semantic_ref_list",
             "compatibility": "semantic_ref_list",
             "consumed": "semantic_ref_list",
@@ -2416,9 +2555,22 @@
         "conformance_fixture_case_refs_name_product_owned_fixture_ir_documents_bound_by_digest_and_are_not_fixture_profiles",
         "conformance_harness_surface_ref_names_the_product_l9_harness_surface_document_and_grants_no_gate_action",
         "absent_fixture_case_refs_or_harness_surface_ref_changes_no_existing_topology_obligation",
+        "provider_binding_entries_follow_entry_shapes_and_provider_input_resolution",
+        "pattern_role_refs_place_a_selected_pattern_obligation_on_a_port_or_adapter_and_never_prove_it_satisfied",
+        "absent_provider_inputs_and_pattern_role_refs_change_no_existing_topology_obligation_digest_or_outcome",
         "a_conformance_product_file_digest_is_the_sha256_of_the_raw_bytes_of_the_named_file",
         "a_conformance_product_file_ref_resolves_to_exactly_one_repository_spec_authoritative_source_entry_whose_coordinate_equals_it_and_whose_path_stays_inside_the_repository",
-        "an_unresolved_ambiguous_escaping_or_digest_mismatched_product_file_ref_is_a_typed_refusal_never_a_resolution"
+        "an_unresolved_ambiguous_escaping_or_digest_mismatched_product_file_ref_is_a_typed_refusal_never_a_resolution",
+        "contracts_behavior_names_product_owned_l9_behavior_contract_documents_each_ref_once_and_each_bound_by_the_sha256_of_the_raw_bytes_of_its_file",
+        "every_behavior_contract_ref_of_an_interface_entry_equals_exactly_one_contracts_behavior_ref_and_every_contracts_behavior_ref_is_so_named",
+        "an_interface_entry_with_a_behavior_contract_ref_is_realized_by_generated_behavior_or_stays_unresolved_and_never_falls_back_to_a_bound_implementation",
+        "absent_contracts_behavior_and_behavior_contract_ref_change_no_existing_topology_obligation_digest_or_outcome",
+        "a_product_of_kind_service_declares_communication_constellation_boundary_required_as_false_and_an_absent_value_is_invalid_never_read_as_false",
+        "a_product_of_kind_service_declares_at_least_one_consumption_public_entry_mode",
+        "a_product_of_kind_service_declares_at_least_one_security_authentication_contract_ref_and_each_names_a_contract_the_topology_declares_under_contracts",
+        "the_authentication_contract_of_a_product_of_kind_service_names_every_deliberately_public_path",
+        "a_product_of_kind_service_names_every_l9_product_it_invokes_in_relationships_products_with_relation_invoke_and_its_contract",
+        "service_topology_rules_change_no_obligation_of_any_other_product_kind"
       ]
     }
   },

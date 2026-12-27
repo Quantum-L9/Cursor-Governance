@@ -1,5 +1,5 @@
 {
-  "generation_id": "8a42c6256bc4c5fa80d935017611aa739ec2c8246c50a266c525565536f98737",
+  "generation_id": "08bde9bdd898ed9a8ea3469a9f2dbedd035082fa785265aa1271b4ab2e9e3f94",
   "generator": "ops/scripts/build_claude_skill_registry.py",
   "regenerate": "make claude-skill-registry",
   "routing": {
@@ -699,7 +699,17 @@
           "INFISICAL_PROJECT_ID",
           "add a new secret",
           "bind the credential",
-          "l9-secrets"
+          "l9-secrets",
+          "need an api key",
+          "need the api key",
+          "need a token",
+          "need the token",
+          "missing api key",
+          "missing token",
+          "missing credential",
+          "which secret do i need",
+          "is the token available",
+          "credential from the vault"
         ],
         "primary": "l9-secrets",
         "signal_weight": 8,
@@ -1344,7 +1354,7 @@
       "path": "skills/l9-global-architect",
       "reason": "experimental GAR runtime bootloader whose broad architect-engineer description would hijack ordinary routing if auto-invoked; load when the user explicitly invokes the global architect runtime, iterates on the pack, or when l9-plan-simple loads it as the required upstream planner; disable-model-invocation",
       "skill_md": "skills/l9-global-architect/SKILL.md",
-      "skill_sha256": "df2ffa2067ea338bf88fb5d75e84402c2f7e2502ffb8165284b1c70cb21b21a6",
+      "skill_sha256": "0df3db9287d3911dc97f2ca4da3075d60160df7104158c6ea8cc583168d59f71",
       "user_invocable": true,
       "when_to_use": ""
     },
@@ -1370,7 +1380,7 @@
       "path": "skills/l9-graphiti-memory",
       "reason": "",
       "skill_md": "skills/l9-graphiti-memory/SKILL.md",
-      "skill_sha256": "bf4541ef508da8eae00ee38bd62fc063506f2903b623d6ff695aadd29f176ce6",
+      "skill_sha256": "ac517aa664aa4cf2a188177b37352aac64d796d54651d9fc77d1bd93ca3e56ef",
       "user_invocable": true,
       "when_to_use": "wiring memory, debugging prefetch/bootstrap, GMP Phase 0 MEMORY_PREFETCH, episode/T0 memory-bank writes, or checking Graphiti health"
     },
@@ -1526,7 +1536,7 @@
       "path": "skills/l9-pr-audit",
       "reason": "deep revision-bound PR audit that emits evidence bundles and Fable handoffs; never mutates audited PRs; slash or explicit invoke only; disable-model-invocation",
       "skill_md": "skills/l9-pr-audit/SKILL.md",
-      "skill_sha256": "30dba9f5dd65e53c6255921654b36c717f2aba7420a3311fa1f944f60385a7c3",
+      "skill_sha256": "9a4a9063085b7b643f6fa0e80a9b4270cd16b55deacb0f10c224ee212362a23d",
       "user_invocable": true,
       "when_to_use": ""
     },
@@ -1617,7 +1627,7 @@
       "path": "skills/l9-release-publication",
       "reason": "releases an L9 repository through Core's release runner via make release and proves it runs on the host it declares \u2014 checks the preconditions (enrolled by .l9/release.json, merged to main, the declared host), passes a mandatory DRY_RUN=1 trial in a Python 3.12 container, then DISPATCH=1, verifies the tag and Release and reads the deploy with DEPLOY_RESULT, routing a non-enrolled or receipt-gated repository to its own workflow; never tags, creates a Release or runs a host command itself; irreversible, so explicit only, hint_allowed so a release or deploy prompt surfaces Read/attach; disable-model-invocation",
       "skill_md": "skills/l9-release-publication/SKILL.md",
-      "skill_sha256": "2e2053d7b2de800dce0c7bc2b78bfebb18642c26f6e9bdb980d0dbd678454643",
+      "skill_sha256": "7037656dc8c3c187f6c459420c101bd7370eba378afdddacbbaf5755432dde3b",
       "user_invocable": true,
       "when_to_use": ""
     },
@@ -1682,7 +1692,7 @@
       "path": "skills/l9-secrets",
       "reason": "",
       "skill_md": "skills/l9-secrets/SKILL.md",
-      "skill_sha256": "64c9c177b935b8b9bd98e8a6227d58a55142e04a8a58938856c4324f239ba5ad",
+      "skill_sha256": "7a3bb18a7400a2d7605aeac200f5699d3b6f177769da145334ea0bfd1602ad4f",
       "user_invocable": true,
       "when_to_use": "a command must bind or check a named credential (api key, token, password) from Infisical, a new secret must be added, or a legacy openclaw-igorbot ref must be translated \u2014 never printing values"
     },
@@ -1805,6 +1815,6 @@
     }
   ],
   "source": "skills/AUTONOMY_MANIFEST.yaml",
-  "source_manifest_sha256": "e783bbfaee759ea7d4ded277ac5a230170bdfe3ce757bec0d6d6187244681b4f",
-  "source_skill_corpus_sha256": "a3e7dc1d439a07d86ebe8d0a7df78a220c002e46922728ff61f64269870e807f"
+  "source_manifest_sha256": "46c289fb452c961be30492449fc560807b355fa15d836818b58dd7e9791f7fa5",
+  "source_skill_corpus_sha256": "c44db7ccd404d3f518f7f3546d4886d9695f916d931b6a958f93f92dfb541bf4"
 }

@@ -1,0 +1,37 @@
+adr:
+  id: ADR-L9-GAR-008
+  title: GAR is the single architectural runtime and proves that its decisions used admitted semantics
+  status: accepted
+  date: 2026-12-26
+  decision_scope: l9-global-architect v0.8.4 runtime contracts and the /architect entry point
+  normative: false
+authorization: >-
+  The repository owner decided in L9-GAR-SUCCESSOR-CONVERGENCE-01 that l9-global-architect is the
+  single architectural successor. The design below merged as Quantum-L9/Cursor-Governance#2385
+  (2dd2b8135), and the owner accepted this record on 2026-12-26, in the campaign session.
+context:
+  - Two architectural paths existed. GAR had the reasoning runtime but bound only the predecessor architecture-intelligence projection. Architect mode bound the canonical domains, a pattern-first procedure and an alternative-evaluation order, but had no run state, foursome, integrity law or convergence, and told users to use it instead of GAR.
+  - Nothing checked that a decision used the semantics it had loaded. The bound catalog's own rules on preconditions, conflicts, guarantees and provenance (ARCH-PATTERN-008..012) had no executor.
+  - Quantum-L9/.github admitted l9.domain-consumer-binding/gar@2 (v3.60.0, ADR-052). It leaves predecessor_migration_dispositions unresolved, and FND-D20 (R1 = A) keeps the predecessor coverage and the unresolved selections as they are.
+decision:
+  - GAR owns the architectural lifecycle. Architect mode stays as the activation control and as the one place the domain selection, pattern-first procedure and evaluation order are written. Both entry points run GAR.
+  - integrations/DOMAIN_SEMANTICS_BINDING.yaml points at that control and those sections instead of copying them.
+  - AI-006 makes a selected L9 architecture a checked delta over current admitted semantics. It applies only when the L9 profile applies and an architecture is selected.
+  - The evidence is the decision's artifact, judged by scripts/validate_architecture_synthesis.py. An activation, a file read or an agent's statement is not evidence.
+  - A pattern the subject is obliged to use whose precondition is unmet leaves AI-006 UNKNOWN. It is neither dropped nor passed.
+alternatives_rejected:
+  - "Move the procedure into the GAR kernel: it would have had two owners, or have broken architect mode's enforced contract and its audit tests."
+  - "Commit a gar@2 binding bundle: its domain projections equal the bundles already committed for the shared selection, so it would only add a second copy to keep current."
+  - "Retire architecture-intelligence@1: FND-D20 forbids it while the unresolved selections remain."
+  - "Extend the product architecture decision schema: it is a closed contract other skills consume."
+preserved:
+  - Reasoning Foursome ownership, intervention fidelity, Signal Leverage, outcome accountability and convergence law.
+  - The skill's explicit-only invocation, its pack version, and standalone and integrated authority.
+  - Architect mode's contract sections, commands, exit codes and refusal behavior.
+consequences:
+  - Selecting L9 architecture on a host without this repository's controls now leaves AI-006 UNKNOWN and cannot be promoted. Architecture outside L9 scope is unaffected.
+  - When Quantum-L9/.github moves a selected source, the bundles go stale and L9 architecture stops until they are re-produced.
+validation:
+  - scripts/validate_runtime_alignment.py checks the wiring, and that every integrity property is stated, evidenced, expected and gated.
+  - tests/skills/l9_global_architect/test_validate_architecture_synthesis.py re-judges three recorded tasks and refuses twenty-three defects by name.
+  - tests/skills/l9_global_architect/test_domain_semantics_binding.py checks the selection against gar@2 at the admitted head, and both entry points.
