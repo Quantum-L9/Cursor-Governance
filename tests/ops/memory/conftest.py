@@ -32,6 +32,3 @@ def _no_ambient_state_in_tests(monkeypatch: pytest.MonkeyPatch) -> None:
     live State. Tests of that path turn them on themselves, with a State double."""
     for name in ("L9_CTO_STATE_BACKEND", "L9_SESSION_STATE"):
         monkeypatch.delenv(name, raising=False)
-
-
-# Qualification run; removed before this merges (see #2410).
