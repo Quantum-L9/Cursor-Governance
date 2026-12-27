@@ -20,6 +20,8 @@ Guarantees:
   * pytest, opaque command, and fresh-process command_sequence suites are supported
   * user pytest arguments are appended only to suites that explicitly permit it
   * exit status is propagated exactly; the first nonzero suite result is preserved
+  * a red run ends stderr with the failed suites and, for pytest suites, the names
+    of their failed, errored and unfinished tests
   * cancellation, timeout, missing command, malformed registry, and unknown state
     are never reinterpreted as success
 
@@ -31,10 +33,12 @@ from __future__ import annotations
 
 import argparse
 import importlib.util
+import json
 import os
 import re
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 from typing import Any
@@ -125,6 +129,18 @@ SUITE_TIMEOUT_SECONDS = 2100
 #: with its --l9-shard option. Nothing else loads it.
 SHARD_PLUGIN = "ops.pytest_shard"
 
+#: The pytest plugin run_suites loads into every pytest suite to learn which
+#: tests failed, and its directory. The directory is this runner's own, not the
+#: tree under test, so an older --repo-root tree still gets names.
+FAILED_TESTS_PLUGIN = "l9_failed_tests"
+FAILED_TESTS_PLUGIN_DIR = Path(__file__).resolve().parents[1] / "pytest_plugins"
+
+# Core's release builder reports the last 2000 characters of stderr. The whole
+# closing summary stays under this limit; the rest is for the lines make adds.
+STDERR_SUMMARY_LIMIT = 1700
+FAILED_TESTS_SHOWN = 10
+NODE_ID_LIMIT = 200
+
 # Bound for the short pre-suite drift validator and the docs-only critical witness.
 # Kept at the previous 1800 s: the suite backstop above moved for repo-root, not
 # for these runs, which fail closed with exit 2 on TimeoutExpired.
@@ -136,8 +152,6 @@ class RegistryError(Exception):
 
 
 def _load_json(path: Path) -> Any:
-    import json
-
     if not path.is_file():
         msg = f"registry not found: {path}"
         raise RegistryError(msg)
@@ -376,7 +390,7 @@ def strip_ceremony_knobs(env: dict[str, str]) -> dict[str, str]:
 
 
 def _suite_env(suite: dict[str, Any], mapping: dict[str, str]) -> dict[str, str]:
-    env = strip_ceremony_knobs(os.environ)
+    env = strip_ceremony_knobs(dict(os.environ))
     for key, value in suite["env"].items():
         env[key] = _substitute(value, mapping)
     return env
@@ -398,6 +412,113 @@ def _run_subprocess(argv: list[str], cwd: Path, env: dict[str, str]) -> int:
         print(f"[runner] ERROR: timed out after {SUITE_TIMEOUT_SECONDS}s: {argv}", file=sys.stderr)
         return 124
     return completed.returncode
+
+
+def _run_recording_failed_tests(
+    argv: list[str], cwd: Path, env: dict[str, str], failed_tests: list[tuple[str, str]]
+) -> int:
+    """Run ``python -m pytest ...`` and add its failed tests to ``failed_tests``."""
+    paths = [env["PYTHONPATH"]] if env.get("PYTHONPATH") else []
+    env = {**env, "PYTHONPATH": os.pathsep.join([*paths, str(FAILED_TESTS_PLUGIN_DIR)])}
+    with tempfile.TemporaryDirectory(prefix="l9-failed-tests-") as directory:
+        record = Path(directory) / "events.jsonl"
+        plugin = ["-p", FAILED_TESTS_PLUGIN, f"--l9-failed-tests={record}"]
+        code = _run_subprocess([*argv[:3], *plugin, *argv[3:]], cwd, env)
+        failed_tests.extend(_read_failed_tests(record))
+    return code
+
+
+def _plain_node_id(node_id: str) -> str:
+    """The node id without the ``@group`` xdist's loadgroup scheduler appends."""
+    at = node_id.rfind("@")
+    if at > max(node_id.rfind("]"), node_id.rfind("::")) >= 0:
+        node_id = node_id[:at]
+    return node_id.encode("ascii", "backslashreplace").decode("ascii")
+
+
+def _read_failed_tests(record: Path) -> list[tuple[str, str]]:
+    """``(label, node id)`` of each red test, in order, each test once.
+
+    A test that started and did not finish is UNFINISHED only when the session
+    never ended: the process was killed or exited while that test ran.
+    """
+    try:
+        lines = record.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return []
+    failed: dict[str, str] = {}
+    running: dict[str, None] = {}
+    ended = False
+    for line in lines:
+        try:
+            event, node_id = json.loads(line)
+        except ValueError:  # a line cut short by the kill
+            continue
+        node_id = _plain_node_id(node_id)
+        if event == "START":
+            running[node_id] = None
+        elif event == "FINISH":
+            running.pop(node_id, None)
+        elif event == "END":
+            ended = True
+        else:
+            failed.setdefault(node_id, event)
+    if not ended:
+        for node_id in running:
+            failed.setdefault(node_id, "UNFINISHED")
+    return [(label, node_id) for node_id, label in failed.items()]
+
+
+def _clip(text: str, limit: int) -> str:
+    """``text`` in at most ``limit`` characters, keeping the file and the test name."""
+    if len(text) <= limit:
+        return text
+    head = (limit - 3) // 2
+    return f"{text[:head]}...{text[-(limit - 3 - head) :]}"
+
+
+def _failed_test_lines(failed_tests: list[tuple[str, str]], room: int) -> list[str]:
+    """At most FAILED_TESTS_SHOWN names in ``room`` characters, then ``and N more``."""
+
+    def more(count: int) -> str:
+        return f"[runner]   and {count} more"
+
+    lines: list[str] = []
+    for label, node_id in failed_tests[:FAILED_TESTS_SHOWN]:
+        left = len(failed_tests) - len(lines) - 1
+        available = room - (len(more(left)) + 1 if left else 0)
+        prefix = f"[runner]   {label} "
+        width = NODE_ID_LIMIT
+        if not lines:  # the first name is always shown, clipped to fit
+            width = min(width, max(available - len(prefix) - 1, 20))
+        line = prefix + _clip(node_id, width)
+        if lines and len(line) + 1 > available:
+            break
+        lines.append(line)
+        room -= len(line) + 1
+    if len(lines) < len(failed_tests):
+        lines.append(more(len(failed_tests) - len(lines)))
+    return lines
+
+
+def _failure_summary(red: list[tuple[str, int, list[tuple[str, str]]]], closing: str) -> list[str]:
+    """The last stderr lines of a red run, within STDERR_SUMMARY_LIMIT.
+
+    The room left by the suite lines is shared evenly by the suites that have
+    names to print; what one leaves unused goes to the next.
+    """
+    headers = [f"[runner] FAILED suite={suite_id} exit={code}" for suite_id, code, _ in red]
+    room = STDERR_SUMMARY_LIMIT - sum(len(line) + 1 for line in [*headers, closing])
+    waiting = sum(1 for _, _, names in red if names)
+    summary: list[str] = []
+    for header, (_, _, names) in zip(headers, red, strict=True):
+        summary.append(header)
+        if names:
+            lines = _failed_test_lines(names, room // waiting)
+            room -= sum(len(line) + 1 for line in lines)
+            waiting -= 1
+            summary += lines
+    return [*summary, closing]
 
 
 def _normalize_exit(code: int, allow_exit_5: bool, suite_id: str) -> int:
@@ -594,7 +715,9 @@ def run_suite(
     scoped_paths: list[str] | None = None,
     selector: Any | None = None,
     non_dot_roots: list[str] | None = None,
+    failed_tests: list[tuple[str, str]] | None = None,
 ) -> int:
+    """Run one suite. A pytest suite's failed tests are added to ``failed_tests``."""
     suite_id = suite["id"]
     kind = suite["kind"]
     cwd = _confined(suite["working_directory"])
@@ -641,7 +764,10 @@ def run_suite(
         argv = [mapping["PYTHON"], "-m", "pytest", "--import-mode=importlib", *tokens]
         if suite["append_user_pytest_args"] and extra_args:
             argv.extend(extra_args)
-        code = _run_subprocess(argv, cwd, env)
+        if failed_tests is None:
+            code = _run_subprocess(argv, cwd, env)
+        else:
+            code = _run_recording_failed_tests(argv, cwd, env, failed_tests)
     elif kind == "command":
         argv = [_substitute(token, mapping) for token in argv_spec]
         code = _run_subprocess(argv, cwd, env)
@@ -853,6 +979,7 @@ def run_suites(
 ) -> int:
     """Run declared suites. Local profile stops at the first red suite."""
     results: list[tuple[str, int]] = []
+    red: list[tuple[str, int, list[tuple[str, str]]]] = []
     first_nonzero = 0
     for suite in suites:
         if scoped_paths is not None and selector is not None:
@@ -863,6 +990,7 @@ def run_suites(
                 )
                 results.append((suite["id"], 0))
                 continue
+        failed_tests: list[tuple[str, str]] = []
         try:
             code = run_suite(
                 suite,
@@ -872,11 +1000,14 @@ def run_suites(
                 scoped_paths=scoped_paths,
                 selector=selector,
                 non_dot_roots=non_dot_roots,
+                failed_tests=failed_tests,
             )
         except RegistryError as exc:
             print(f"[runner] FATAL: {exc}", file=sys.stderr)
             code = 2
         results.append((suite["id"], code))
+        if code != 0:
+            red.append((suite["id"], code, failed_tests))
         if code != 0 and first_nonzero == 0:
             first_nonzero = code
             if profile == "local":
@@ -894,11 +1025,11 @@ def run_suites(
         # empty. Under --profile ci the later suites keep running after a red
         # one, so their stderr pushed the failing suite's timeout line out of
         # that tail and the release log named no suite (run 50834320932).
-        # Repeat the red suites last, on stderr, so the tail always names them.
-        for suite_id, code in results:
-            if code != 0:
-                print(f"[runner] FAILED suite={suite_id} exit={code}", file=sys.stderr)
-        print(f"[runner] overall: {overall}", file=sys.stderr)
+        # Repeat the red suites last, on stderr, so the tail always names them,
+        # each with its failed tests: runs 52053442178 and 52064406967 named the
+        # suite (repo-root-3) but no test.
+        for line in _failure_summary(red, f"[runner] overall: {overall}"):
+            print(line, file=sys.stderr)
     return first_nonzero
 
 
