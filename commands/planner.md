@@ -1,6 +1,6 @@
 ---
 name: planner
-version: "1.3.0"
+version: "1.4.0"
 description: "Planner mode — opt-in binding of the strategic-planning projections and Plan Keeper context"
 ---
 
@@ -129,6 +129,18 @@ work around it.
    most one candidate. After an admission, go back to step 2.
 
 If CEG or State does not answer, say which one and continue from what did.
+
+## On a hosted surface (ChatGPT)
+
+The same control runs behind the governance MCP. `governance_command` takes the place of the
+commands above: `on`, `status` and `off` are this control; `runtime` serves this file, the
+contract and the `l9-strategic-plan` pack in order; `view` serves each `load[]` entry, or a
+conditional projection with its `task_requirement`, one source class at a time; `run` runs an
+operation the contract's `hosted_execution` names, starting with `consume`. Read State, CEG and
+the Command Center with the host's own L9 tools, and the Plan with its Memory connector. This
+server cannot see the operator's admission event, so a Plan read there stays
+`ADMISSION_UNVERIFIED`: use it as claimed, and say so. An answer of `CAPABILITY_LIMITED` is a
+limit to report, not one to work around.
 
 The mode changes what the session reads, never what it may do. A Plan change is a
 `strategic_plan_revision_candidate`; it is admitted only by the Plan Keeper under explicitly

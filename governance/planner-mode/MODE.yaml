@@ -5,7 +5,7 @@
 #   layer: governance
 #   owner: governance-control-plane
 #   status: active
-#   version: 1.5.0
+#   version: 1.6.0
 #   updated: 2026-12-26
 # Consumer-local contract for the opt-in planner mode, a sibling of architect mode
 # (governance/architect-mode/MODE.yaml) and CTO mode (governance/cto-mode/MODE.yaml). It selects
@@ -23,7 +23,8 @@ authority:
   scope: planner_mode_consumer_contract
   authority_class: local_canonical_binding
 intended_consumer:
-  hosts: [claude-code, cursor]
+  # chatgpt: through the governance MCP only (governance_command), under hosted_execution below.
+  hosts: [claude-code, cursor, chatgpt]
   role: strategic_planning_navigation
   skill: skills/l9-strategic-plan/SKILL.md
   not:
@@ -43,6 +44,46 @@ activation:
   repository_presence_alone_activates: false
   skill_presence_alone_activates: false
   off: $HOME/.cursor-governance/.venv/bin/python $HOME/.cursor-governance/ops/autonomy/planner_mode.py off --workspace <workspace>
+# What a host without a checkout may do through the governance MCP's governance_command, which
+# reads this section and holds no list of its own (same shape as governance/architect-mode/MODE.yaml).
+hosted_execution:
+  pack: skills/l9-strategic-plan
+  operations:
+    consume:
+      # Writes l9.planner-mode-consumption/v1 in this session's own scratch, nowhere else.
+      run: [ops/autonomy/planner_mode.py, consume]
+      session: true
+    appraise:
+      run: [ops/autonomy/planner_mode.py, appraise]
+      documents: {answers: --answers}
+    intelligence_latest:
+      run: [ops/scripts/intelligence_index.py, --json, latest]
+    plan_retrieve_verify:
+      run: [ops/autonomy/strategic_plan.py, retrieve-verify]
+      documents: {bundle: --bundle}
+      options: {plan_ref: --plan-ref}
+    plan_check:
+      run: [ops/autonomy/strategic_plan.py, check]
+      documents: {revision: --file}
+    plan_candidate:
+      run: [ops/autonomy/strategic_plan.py, candidate]
+      documents: {candidate: --file, proposed_graph: --proposed-graph}
+      optional: [proposed_graph]
+    classify:
+      run: [ops/autonomy/strategic_reconcile.py, classify]
+      documents: {item: --file, bundle: --bundle}
+      optional: [bundle]
+  # Known limits of a hosted surface, answered as CAPABILITY_LIMITED with this reason.
+  not_hosted:
+    admit: Plan admission needs the operator's own typed line in a host session this server cannot read.
+    views: They need a VERIFIED revision, and admission is verified from a host transcript this server does not have.
+    episode: It needs a VERIFIED revision, as views does.
+    closure: It needs a VERIFIED revision, as views does.
+    handoff: It needs a VERIFIED revision, as views does.
+    project: It writes to CEG under the Planner's own Gate identity, which this server does not hold.
+    frontier: It reads CEG under the Planner's own Gate identity; read CEG with the host's own tools.
+    state_snapshot: It reads State under the Planner's own Gate identity; read State with the host's own tools.
+    evidence: Its live sources need credentials this server does not hold; read them with the host's own tools.
 # The domain selection is exactly the required domain set of the canonical consumer binding
 # l9.domain-consumer-binding/strategic-planner@2 in Quantum-L9/.github
 # semantics/domain_consumer_bindings.yaml (v3.60.0, ADR-052), the successor of

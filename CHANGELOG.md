@@ -5,6 +5,26 @@ All notable changes to this repo are documented here. Format loosely follows
 file existed (2026-07-19) are not reconstructed — see `git log` for that
 history instead of trusting a backfilled entry here.
 
+## [6.0.0] - 2026-12-27
+
+ChatGPT can run `/architect` and `/planner` themselves, through one mechanism that any later
+command can use. A major version because three governance MCP tools of 5.1.0 were replaced.
+
+### Added
+- **`governance_command`** (`environment/agents/adapters/manus/tools/command.py`): turns a slash
+  command's own mode control on, checks it, and turns it off for one session. It serves the
+  command, its contract, its skill and its admitted projections, and runs the validators the
+  contract names. Mode state lives in private scratch per host and session.
+- **`hosted_execution`** in `governance/architect-mode/MODE.yaml` and
+  `governance/planner-mode/MODE.yaml`: what a host without a checkout may do, and what it cannot,
+  with the reason. Adding a command is a contract change and no server change.
+- ChatGPT is an intended host of planner mode. Admission of a Strategic Plan is not hosted.
+- `governance_commands` says for a named host which commands it can run, and why not for the rest.
+
+### Removed
+- `governance_gar_runtime`, `governance_gar_view` and `governance_gar_check`. `governance_command`
+  with `/architect` does the same with `runtime`, `view` and `run`.
+
 ## [5.1.0] - 2026-12-26
 
 The hosted governance server can serve ChatGPT through L9-Ops-MCP, and run GAR there.

@@ -13,32 +13,16 @@ max_request_bytes: 1000000
 
 tools:
   # --- registry tools (this package) -------------------------------------
-  - name: governance_gar_runtime
-    module: tools/gar.py
+  - name: governance_command
+    module: tools/command.py
     status: registry
+    # Read-only for every repository and store. It keeps a session's own mode request and
+    # receipts in a private scratch directory, as the mode controls do on any host.
     read_only: true
     max_output_chars: 16000
-    owner: skills/l9-global-architect/runtime/MANIFEST.yaml
-    test: tests/test_tools_gar.py
-    purpose: Load the canonical GAR runtime in its own order, with digests and revisions.
-
-  - name: governance_gar_view
-    module: tools/gar.py
-    status: registry
-    read_only: true
-    max_output_chars: 16000
-    owner: ops/autonomy/architect_mode.py
-    test: tests/test_tools_gar.py
-    purpose: Release one bound projection source class, only when every binding is current.
-
-  - name: governance_gar_check
-    module: tools/gar.py
-    status: registry
-    read_only: true
-    max_output_chars: 16000
-    owner: skills/l9-global-architect/scripts/
-    test: tests/test_tools_gar.py
-    purpose: Run one of the GAR pack's own validators on a document the caller sends.
+    owner: commands/COMMANDS_MANIFEST.yaml and governance/*-mode/MODE.yaml
+    test: tests/test_tools_command.py
+    purpose: Run a canonical slash command's mode, skill and validators for one session.
 
   - name: governance_binding
     module: tools/binding.py
