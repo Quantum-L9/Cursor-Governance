@@ -3293,6 +3293,20 @@ scans on new code (Fast)".
 3. **A new test file is registered nowhere.** `REPO_TEST_FAST_PATHS` no longer has to
    name it. A file no nightly suite reaches fails the guard.
 
+<!-- TEST_FAST_SMOKE_BASELINE_V1 -->
+**What a pull request into `main` runs since 2026-12-27.** Supersedes item 2 above where
+it says no suite runs there, and amends items 1 and 3 of TEST_FAST_QUICK_SET_V1 below.
+Founder direction: "Retain only a justified, inexpensive smoke baseline".
+
+- The quick set holds only what must hold whatever changed: the checks on destructive,
+  force-push and verification-bypass commands and the guards on test selection. It takes
+  seconds. The merge, publication and other gate suites run when a change reaches them,
+  and every night. The last `REPO_TEST_QUICK_PATHS` assignment in `Repo.mk` is live.
+- Core bounds the affected selection before it runs (`Quantum-L9/l9-ci-core`
+  `docs/pr-test-scope.md`). A green pull request proves the tests it ran, not the rest.
+- `governance-self-check` runs the Claude Code adapter suite only when the adapter, the
+  lock or that workflow changes. For any other change it runs right after the merge.
+
 SSOT: this section; `tests/ops/scripts/test_every_test_runs_nightly.py`.
 
 <!-- HOOK_PRINCIPAL_FIVE_OPERATIONS_V1 -->
