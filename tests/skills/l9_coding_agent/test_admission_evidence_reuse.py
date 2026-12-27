@@ -14,6 +14,7 @@ import shutil
 import stat
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -694,3 +695,126 @@ def test_sealed_release_classification_cannot_promote_a_packetless_release(
 
     assert result == {"release": "v1.0.0", "commit": admitted}
     assert evidence.STATS["subject_reconstructions"] > 0
+
+
+def _with_captured_evidence(root: Path) -> str:
+    """Land v1.0.0's captured admission evidence, so the head it admits can be stored."""
+    folder = root / "docs" / "semantic-foundation" / "admission-evidence"
+    folder.mkdir()
+    (folder / "v1.0.0.json").write_text("{}", encoding="utf-8")
+    return commit(root, "captured evidence")
+
+
+def _held_head_lock(root: Path, tip: str) -> int:
+    held = evidence._hold_head_lock(root, tip)
+    assert held is not None
+    return held
+
+
+def test_parallel_cold_verifiers_reconstruct_history_once(tmp_path: Path) -> None:
+    """A mode starts one verifier per projection; a new authority head is resolved by one."""
+    root, _tip, admitted = authority(tmp_path)
+    resolver = root / SCRIPTS / "check_admission_closure.py"
+    # Slow enough that every process misses the store before the first one has written it.
+    resolver.write_text(
+        resolver.read_text(encoding="utf-8").replace(
+            'CALLS["release_status"] += 1',
+            'CALLS["release_status"] += 1; import time; time.sleep(1)',
+        ),
+        encoding="utf-8",
+    )
+    tip = _with_captured_evidence(root)
+    script = f"""
+import importlib.util, json
+from pathlib import Path
+spec = importlib.util.spec_from_file_location("v", {str(SCRIPT)!r})
+mod = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(mod)
+result = mod.resolve_admitted_head(Path({str(root)!r}), {tip!r})
+print(json.dumps([result, mod._admission_evidence().STATS["subject_reconstructions"]]))
+"""
+    running = [
+        subprocess.Popen([sys.executable, "-c", script], stdout=subprocess.PIPE, text=True)
+        for _ in range(4)
+    ]
+    reports = [json.loads(process.communicate(timeout=60)[0]) for process in running]
+
+    assert all(r == {"release": "v1.0.0", "commit": admitted} for r, _ in reports)
+    assert sum(1 for _, reconstructed in reports if reconstructed) == 1
+
+
+def test_a_first_verifier_that_leaves_nothing_does_not_decide_for_the_rest(tmp_path: Path) -> None:
+    root, _tip, admitted = authority(tmp_path)
+    tip = _with_captured_evidence(root)
+    held = _held_head_lock(root, tip)
+    release = threading.Timer(0.3, os.close, [held])
+    release.start()
+    try:
+        result = verifier.resolve_admitted_head(root, tip)
+    finally:
+        release.join()
+
+    assert result == {"release": "v1.0.0", "commit": admitted}
+    assert evidence.STATS["subject_reconstructions"] > 0
+
+
+def test_a_record_left_while_waiting_is_proved_live_like_any_other(tmp_path: Path) -> None:
+    """The lock says when to look, not what to trust: a forged record is refused after a wait."""
+    root, _tip, admitted = authority(tmp_path)
+    tip = _with_captured_evidence(root)
+    key = evidence.live_key(root, tip, "admitted_head", {})
+    assert key is not None
+    held = _held_head_lock(root, tip)
+
+    def forge_then_release() -> None:
+        _seal_forged(key, {"release": "v1.1.0", "commit": tip})
+        os.close(held)
+
+    forge = threading.Timer(0.3, forge_then_release)
+    forge.start()
+    try:
+        result = verifier.resolve_admitted_head(root, tip)
+    finally:
+        forge.join()
+
+    assert result == {"release": "v1.0.0", "commit": admitted}
+    assert evidence.STATS["refused"] >= 1
+
+
+def test_a_stuck_verifier_does_not_block_the_others(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root, _tip, admitted = authority(tmp_path)
+    tip = _with_captured_evidence(root)
+    monkeypatch.setattr(evidence, "HEAD_WAIT_S", 0.2)
+    held = _held_head_lock(root, tip)
+    try:
+        result = verifier.resolve_admitted_head(root, tip)
+    finally:
+        os.close(held)
+    assert result == {"release": "v1.0.0", "commit": admitted}
+
+
+@pytest.mark.parametrize("case", ["evidence pending", "deep verify"])
+def test_nobody_waits_for_a_head_that_cannot_be_shared(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, case: str
+) -> None:
+    root, tip, admitted = authority(tmp_path)
+    if case == "deep verify":
+        tip = _with_captured_evidence(root)
+    held = _held_head_lock(root, tip)
+    if case == "deep verify":
+        monkeypatch.setenv("L9_PROJECTION_DEEP_VERIFY", "1")
+
+    class NoLock:
+        """Any use of the lock is a wait: the test holds it."""
+
+        def __getattr__(self, name: str) -> object:
+            raise AssertionError("waited for a head that is never stored or never reused")
+
+    monkeypatch.setattr(evidence, "fcntl", NoLock())
+    try:
+        result = verifier.resolve_admitted_head(root, tip)
+    finally:
+        os.close(held)
+    assert result == {"release": "v1.0.0", "commit": admitted}

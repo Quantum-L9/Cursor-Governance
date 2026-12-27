@@ -2953,6 +2953,18 @@ def resolve_admitted_head(root: Path, main_tip: str) -> dict[str, Any] | None:
     rather than falling back to an older one. ``None`` when the authority keeps no release
     records at all (then main's tip is the only currency basis, as before).
     """
+    found = _reusable_admitted_head(root, main_tip)
+    if found is not None:
+        return found
+    if not _head_will_be_stored(root, main_tip):
+        return _resolve_admitted_head_in_full(root, main_tip)
+    with _admission_evidence().one_head_resolution(root, main_tip):
+        found = _reusable_admitted_head(root, main_tip)
+        return found if found is not None else _resolve_admitted_head_in_full(root, main_tip)
+
+
+def _reusable_admitted_head(root: Path, main_tip: str) -> dict[str, Any] | None:
+    """The stored admitted head of *main_tip* when the live authority re-proves it, else None."""
     evidence = _admission_evidence()
     cached = evidence.lookup_admitted_head(root, main_tip)
     if cached is not evidence._MISS and cached is not None:
@@ -2965,6 +2977,37 @@ def resolve_admitted_head(root: Path, main_tip: str) -> dict[str, Any] | None:
             return cached
         evidence.STATS["reused"] -= 1
         evidence.STATS["refused"] += 1
+    return None
+
+
+def _head_will_be_stored(root: Path, main_tip: str) -> bool:
+    """Whether resolving *main_tip* is expected to leave a head another process can reuse.
+
+    It is when the newest release with an ``admit`` packet also has its captured admission
+    evidence on *main_tip*. While that evidence is pending delivery the head is not stored
+    (``_authority_admitted_head``), and a release without a packet is never reused, so waiting
+    for another process would only add its time to ours. This decides whether to wait, nothing
+    else: a wrong answer costs time and never changes a verdict.
+    """
+    tree = PinnedTree(root, main_tip)
+    try:
+        releases = sorted(
+            (tuple(map(int, name[1:].split("."))), name)
+            for name in tree.names(RELEASE_RECORDS, "RELEASE_RECORDS")
+            if re.fullmatch(r"v\d+\.\d+\.\d+", name)
+        )
+        for _version, name in reversed(releases):
+            if "admit" in _release_packet_decisions(tree, name):
+                folder = f"{RELEASE_RECORDS}/admission-evidence"
+                return f"{name}.json" in tree.names(folder, "ADMISSION_EVIDENCE")
+    except Outcome:
+        return False
+    return False
+
+
+def _resolve_admitted_head_in_full(root: Path, main_tip: str) -> dict[str, Any] | None:
+    """The admitted head from the authority's own resolver; stored when it may be reused."""
+    evidence = _admission_evidence()
     try:
         PinnedTree(root, main_tip).names(RELEASE_RECORDS, "RELEASE_RECORDS")
     except Outcome as outcome:
