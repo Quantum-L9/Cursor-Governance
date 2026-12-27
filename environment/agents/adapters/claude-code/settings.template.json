@@ -203,7 +203,7 @@
           {
             "type": "command",
             "command": "bash -c 'x=\"$HOME/.cursor-governance/environment/agents/adapters/claude-code/hooks/l9_hook_exec.sh\"; [ -f \"$x\" ] || exit 0; exec bash \"$x\" --class observer session_state_hook.py'",
-            "timeout": 15
+            "timeout": 30
           }
         ]
       }
@@ -636,7 +636,8 @@
     "L9_PLAN_MEMORY_PREFETCH": "1",
     "L9_MEMORY_PE_INGEST_WRITES": "1",
     "L9_CTO_STATE_BACKEND": "1",
-    "L9_SESSION_STATE": "1"
+    "L9_SESSION_STATE": "1",
+    "L9_MEMORY_STATE_SESSION_CLOSE": "1"
   },
   "skillOverrides": {
     "l9-audit-plans": "user-invocable-only",

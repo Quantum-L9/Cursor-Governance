@@ -33,13 +33,14 @@ memory or to a local file, and the record is never copied into memory. The publi
 and does not know this exists: a push is observed after the fact, from the hook layer only.
 
 **What the hooks cannot know** (admissions, the operator's decisions, what is next) an agent
-records itself, in the three ``CONTINUATION_KEYS`` and nowhere else::
+records itself, in the three ``CONTINUATION_KEYS``, ``blockers`` and ``holds``::
 
     PY="$HOME/.cursor-governance/.venv/bin/python"   # the interpreter that has the State client
     "$PY" ops/autonomy/session_state.py note \\
         --decision '"merged" - .github#461, release admitted (source: operator chat, 2026-12-25)' \\
         --unfinished 'reconcile the admitted release downstream' --next 'open the consumer PR'
-    "$PY" ops/autonomy/session_state.py note --done 'reconcile the admitted release downstream'
+    "$PY" ops/autonomy/session_state.py note --done 'reconcile the admitted release downstream' \\
+        --blocker 'C2 disk is full; owner: infra' --hold 'Odoo rollout, until the founder decides'
     "$PY" ops/autonomy/session_state.py show [--session <id>]
 
 ``--session`` defaults to ``CLAUDE_CODE_SESSION_ID``, the id the hooks file the record under.
@@ -69,6 +70,13 @@ work. Any session, in any mode or none, takes part in a campaign once it is boun
   schema changes; ``session`` names the last participant. A replacement session bound to the
   same campaign and lane is handed that record and its first ``note`` continues it.
 
+**A session bound to no campaign** (L9-UNIVERSAL-AGENT-MEMORY-01) continues through its own
+record. Stop and SessionEnd add what is left to do as far as facts show it, marked ``[auto]``
+(``session_continuation``), in the fields the agent left empty. A resume or a
+compaction gives the session its record back. ``session_succession`` lists unfinished sessions
+to a fresh one, which takes one over only when the operator asks to continue it. None of this
+runs for a session bound to a campaign.
+
 The campaign, lane, ledger and claim records stay their owners': this module reads them and
 writes none of them. State unavailable is said (``UNAVAILABLE`` / ``DEGRADED``), with no
 binding kept and nothing standing in for State.
@@ -97,6 +105,12 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+_HERE = Path(__file__).resolve().parent
+if str(_HERE) not in sys.path:
+    sys.path.insert(0, str(_HERE))
+
+import session_continuation  # noqa: E402
+
 SWITCH_ENV = "L9_SESSION_STATE"
 _ON = frozenset({"1", "on", "true", "yes"})
 #: The whole State interaction of one hook run, in seconds. Measured 2026-12-25 from a cloud
@@ -111,6 +125,10 @@ COLD_START_BUDGET_SECONDS = 40.0
 #: A SessionStart or prompt that also hydrates a campaign reads three more records and writes
 #: one (measured 2026-12-26: 7.8 s in all). Still inside the 15 s those registrations allow.
 HYDRATION_BUDGET_SECONDS = 13.0
+#: The first prompt asks to continue earlier work: finding it reads the index and up to
+#: ``session_succession.MAX_READS`` records, and the operator is waiting for exactly that.
+#: Inside the 30 s the UserPromptSubmit registration allows.
+CONTINUE_BUDGET_SECONDS = 24.0
 _CLIENT_POLL_SECONDS = 1.0
 #: Where the local "State committed this record" markers live, under HOME.
 MARKER_REL = Path(".l9") / "session-state"
@@ -267,6 +285,30 @@ def identity(env: Mapping[str, str] | None = None) -> tuple[str, str]:
     except Exception:  # noqa: BLE001 - identity is a field, never a reason to fail
         return "", ""
     return resolve_agent_id(env), resolve_surface_id(env)
+
+
+def typed_text(prompt: str) -> str:
+    """What the operator typed: relayed messages, pastes and fences removed (G24)."""
+    # By file path, as its docstring asks of hooks: the package would load the whole router.
+    path = _ROOT / "ops" / "skill_routing" / "user_text.py"
+    spec = importlib.util.spec_from_file_location("l9_user_text_for_session_state", path)
+    if spec is None or spec.loader is None:
+        return prompt
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return str(module.user_authored_text(prompt))
+
+
+def worked_roots(
+    session_id: str, env: Mapping[str, str], workspace: Path | None = None
+) -> list[Path]:
+    """The repository roots this session worked in, its current one first."""
+    roots = [workspace] if workspace is not None else []
+    for raw in reversed(read_marker(session_id, env).get("work_dirs") or []):
+        top = _git(Path(str(raw)), "rev-parse", "--show-toplevel")
+        if top and Path(top) not in roots:
+            roots.append(Path(top))
+    return roots
 
 
 def objective_of(prompt: str) -> str:
@@ -599,17 +641,40 @@ def build_record(
 
 
 #: Optional continuation content (CC-43): carried forward by every hook, never invented by one.
-#: Filled by :func:`note`.
+#: Filled by :func:`note`; :func:`_derive` puts marked facts in those it left empty.
 CONTINUATION_KEYS = ("next_action", "unfinished_work", "decisions")
+#: ``end_reason`` of a session whose work another one took over.
+ADOPTED_PREFIX = "adopted by "
+#: Marker keys: how often the operator typed, and that count when ``--next none`` was noted.
+TURN_KEY = "turn"
+FINISHED_KEY = "finished_at_turn"
+
+
+def _derive(record: dict[str, Any], event: Mapping[str, Any], env: Mapping[str, str]) -> None:
+    """Add the marked facts of ``session_continuation`` at the end of a turn or a session."""
+    if str(event.get("hook_event_name") or "") not in {"Stop", "SessionEnd"}:
+        return
+    session_id = str(event.get("session_id") or "")
+    marker = read_marker(session_id, env)
+    finished = FINISHED_KEY in marker and marker[FINISHED_KEY] == marker.get(TURN_KEY, 0)
+    try:
+        roots = worked_roots(session_id, env, workspace_of(event))
+        session_continuation.derive(record, event, roots, finished=finished)
+    except Exception:  # noqa: BLE001 - derived entries are a help, never a reason to lose the record
+        return
 
 
 def _close(event: Mapping[str, Any], prev: Mapping[str, Any], now: str) -> dict[str, Any]:
     """``ended_at`` and ``end_reason`` (CC-43): set at SessionEnd, cleared when adopted again.
 
     SessionStart reopens the session (both null). SessionEnd closes it with the hook's
-    ``reason``. Every other event carries the previous close forward unchanged.
+    ``reason``. Every other event carries the previous close forward unchanged. A session
+    another one adopted stays closed, so two sessions do not both carry the work; its own next
+    ``note``, an explicit act, takes it back.
     """
     name = str(event.get("hook_event_name") or "")
+    if str(prev.get("end_reason") or "").startswith(ADOPTED_PREFIX):
+        return {"ended_at": prev.get("ended_at"), "end_reason": prev.get("end_reason")}
     if name == "SessionEnd":
         reason = " ".join(str(event.get("reason") or "other").split())[:200] or "other"
         return {"ended_at": now, "end_reason": reason}
@@ -659,7 +724,9 @@ def _sync(
     push: dict[str, Any] | None,
     wait_until: float = 0.0,
     held: dict[str, Any] | None = None,
+    ordinary: bool = False,
 ) -> str:
+    """Write the record; the one line to print. ``ordinary``: bound to no campaign."""
     backend = _backend()
     session_id = str(event.get("session_id") or "")
     tenant = str(env.get(backend.TENANT_ENV) or backend.DEFAULT_TENANT).strip()
@@ -679,6 +746,8 @@ def _sync(
                 held["payload"] = previous
             return f"L9 session state: {where} push {push['head_sha'][:12]} already recorded"
         payload = build_record(event, previous, env=env, push=push)
+        if ordinary:
+            _derive(payload, event, env)
         outcome = store.put(
             scope(session_id),
             OBJECT_ID,
@@ -705,6 +774,43 @@ def _sync(
             codes = ",".join(outcome.reason_codes) or outcome.status
             return f"L9 session state: skipped ({where} {outcome.status}: {codes})"
     return f"L9 session state: skipped ({where} conflict twice; next hook re-reads)"
+
+
+# --------------------------------------------------------------------------- ordinary sessions
+
+#: Set on a UserPromptSubmit event whose session's first typed words ask to continue.
+_ASKS_TO_CONTINUE = "_l9_asks_to_continue"
+
+
+def _ordinary_notice(
+    event: Mapping[str, Any], env: Mapping[str, str], store: Any, payload: Mapping[str, Any]
+) -> str:
+    """What a session bound to no campaign should read once its record is written, or ``""``."""
+    import session_succession  # noqa: PLC0415 - it imports this module lazily too
+
+    name = str(event.get("hook_event_name") or "")
+    speaks = name in {"SessionStart", "UserPromptSubmit"}
+    if str(payload.get("end_reason") or "").startswith(ADOPTED_PREFIX):
+        if not speaks:
+            return ""
+        return (
+            f"This session's work was {payload['end_reason']}. Do not continue it here unless "
+            "the operator says so."
+        )
+    session_succession.publish_index(store, payload, env)
+    if name == "SessionStart":
+        if event.get("source") in {"compact", "resume"}:
+            # Derived entries repeat what the transcript or its summary already says.
+            if not session_continuation.has_stated_work(payload):
+                return ""
+            return (
+                "### This session's own State record\n"
+                f"{session_succession.RULES}\n{session_continuation.render(payload)}"
+            )
+        return session_succession.start_notice(store, payload, event)
+    if name == "UserPromptSubmit" and event.get(_ASKS_TO_CONTINUE):
+        return session_succession.prompt_notice(store, payload, event)
+    return ""
 
 
 # --------------------------------------------------------------------------- campaign continuity
@@ -1224,6 +1330,7 @@ def handle(
     session_id = str(event["session_id"])
     named, problem = _named_binding(event, source)
     campaign_work = bool(named or problem or read_marker(session_id, source).get(BINDING_KEY))
+    default_budget = budget is None
     if budget is None:
         budget = COLD_START_BUDGET_SECONDS if cold else BUDGET_SECONDS
         if campaign_work and not cold and event_name in {"SessionStart", "UserPromptSubmit"}:
@@ -1231,7 +1338,18 @@ def handle(
     if event_name == "UserPromptSubmit":
         marker = read_marker(session_id, source)
         waiting = bool(marker.get(BINDING_KEY)) and not marker.get(RECEIPT_KEY)
-        if marker.get("committed") and marker.get("objective") and not (named or waiting):
+        asks = False
+        if not campaign_work:
+            typed = typed_text(str(event.get("prompt") or ""))
+            if typed.strip():
+                turn = int(marker.get(TURN_KEY) or 0)
+                write_marker(session_id, source, **{TURN_KEY: turn + 1})
+                asks = turn == 0 and session_continuation.asks_to_continue(typed)
+            event = {**event, "prompt": typed, _ASKS_TO_CONTINUE: asks}
+            if asks and default_budget:
+                budget = CONTINUE_BUDGET_SECONDS
+        known = marker.get("committed") and marker.get("objective")
+        if known and not (named or waiting or asks):
             # A prompt that states no usable binding costs no State call; it is still said.
             if problem:
                 return _continuity(
@@ -1271,6 +1389,7 @@ def handle(
                     # Leave room after the client lands to open the port, read and write.
                     wait_until=started + budget - BUDGET_SECONDS if cold else 0.0,
                     held=held,
+                    ordinary=not campaign_work,
                 )
             )
         except Exception as exc:  # noqa: BLE001 - State unavailable, refused or broken: one line
@@ -1288,6 +1407,13 @@ def handle(
                     retry=retry,
                 )
             )
+        elif held.get("payload"):
+            try:
+                notice = _ordinary_notice(event, source, held["store"], held["payload"])
+            except Exception:  # noqa: BLE001 - the record is written; what follows is a help
+                notice = ""
+            if notice:
+                result.append(notice)
         finished.set()
 
     worker = threading.Thread(target=run, name="l9-session-state", daemon=True)
@@ -1296,7 +1422,8 @@ def handle(
     if not finished.is_set():
         late = f"State did not answer within {budget:g}s"
         if not campaign_work:
-            return f"L9 session state: skipped ({late})"
+            # The record may be written already and only the look at earlier work be late.
+            return result[0] if result else f"L9 session state: skipped ({late})"
         # What State already answered is delivered; what it did not is named, never implied.
         return "\n".join(
             [
@@ -1317,6 +1444,8 @@ AUTHORIZES = (
     "nothing: an agent recorded these lines; a decision quotes the operator and names its "
     "source, and is not proof of the operator's authority"
 )
+#: ``--next`` with this word says that nothing is left to do.
+NOTHING_LEFT = "none"
 _SOURCED = re.compile(r"\(source: \S.*\)$")
 
 
@@ -1365,6 +1494,11 @@ def _store_for(
     return backend.CtoStateStore((port_factory or backend.GateStatePort)(tenant or "quantum-l9"))
 
 
+def _add(entries: Sequence[Any], new: Sequence[str]) -> tuple[list[Any], list[Any]]:
+    """:func:`_append`; the first stated entry of a field replaces the derived ones."""
+    return _append(session_continuation.stated(entries) if new else list(entries), new)
+
+
 def _existing(store: Any, session_id: str) -> tuple[dict[str, Any], dict[str, Any]]:
     """(State's read, its payload). A record that is not there is refused, never created."""
     current = store.read(scope(session_id), OBJECT_ID)
@@ -1383,13 +1517,17 @@ def note(
     unfinished: Sequence[str] = (),
     done: Sequence[str] = (),
     next_action: str | None = None,
+    blockers: Sequence[str] = (),
+    holds: Sequence[str] = (),
     env: Mapping[str, str] | None = None,
     port_factory: Callable[[str], Any] | None = None,
 ) -> list[str]:
     """Record continuation content in an existing session record; the lines to print.
 
-    Only ``CONTINUATION_KEYS`` change, on the payload State holds now, so a hook's concurrent
-    write is kept: a conflict is re-read and re-applied once. Raises on every failure.
+    Only ``CONTINUATION_KEYS``, ``blockers`` and ``holds`` change, on the payload State holds
+    now, so a hook's concurrent write is kept: a conflict is re-read and re-applied once.
+    ``done`` removes an entry from whichever list has it; next action ``none`` says nothing is
+    left. Raises on every failure.
     """
     source = os.environ if env is None else env
     new_decisions = [_recordable(text, "--decision") for text in decisions]
@@ -1400,9 +1538,16 @@ def note(
             )
     new_unfinished = [_recordable(text, "--unfinished") for text in unfinished]
     finished = [_line(text, "--done") for text in done]
+    additions = {
+        "unfinished_work": new_unfinished,
+        "blockers": [_recordable(text, "--blocker") for text in blockers],
+        "holds": [_recordable(text, "--hold") for text in holds],
+    }
     upcoming = None if next_action is None else _recordable(next_action, "--next")
-    if not (new_decisions or new_unfinished or finished or upcoming):
-        raise NoteRefused("nothing to record: give --decision, --unfinished, --done or --next")
+    if not (new_decisions or any(additions.values()) or finished or upcoming):
+        raise NoteRefused(
+            "nothing to record: give --decision, --unfinished, --done, --blocker, --hold or --next"
+        )
     store = _store_for(session_id, source, port_factory)
     where = f"{scope(session_id)}/{OBJECT_ID}"
     binding = bound(session_id, source)
@@ -1421,24 +1566,34 @@ def note(
             held = {**{k: inherited[k] for k in CONTINUATION_KEYS if k in inherited}, **held}
         payload = dict(held)
         dropped: list[str] = []
-        if finished or new_unfinished:
-            entries = list(held.get("unfinished_work") or [])
-            if any(line not in entries for line in finished):
-                raise NoteRefused("--done names no unfinished entry exactly; run show to copy it")
+        open_entries = [entry for key in additions for entry in held.get(key) or []]
+        if any(line not in open_entries for line in finished):
+            raise NoteRefused("--done names no unfinished entry exactly; run show to copy it")
+        for key, new in additions.items():
+            entries = list(held.get(key) or [])
+            if not new and not any(line in entries for line in finished):
+                continue
             entries = [entry for entry in entries if entry not in finished]
-            payload["unfinished_work"], cut = _append(entries, new_unfinished)
-            dropped += [f"dropped oldest unfinished_work: {entry}" for entry in cut]
+            payload[key], cut = _add(entries, new)
+            dropped += [f"dropped oldest {key}: {entry}" for entry in cut]
         if new_decisions:
-            payload["decisions"], cut = _append(list(held.get("decisions") or []), new_decisions)
+            payload["decisions"], cut = _add(held.get("decisions") or [], new_decisions)
             dropped += [f"dropped oldest decisions: {entry}" for entry in cut]
         if upcoming:
-            payload["next_action"] = upcoming
+            payload["next_action"] = "" if upcoming.lower() == NOTHING_LEFT else upcoming
+        if str(payload.get("end_reason") or "").startswith(ADOPTED_PREFIX):
+            dropped.append(f"taken back: this session's work was {payload['end_reason']}")
+            payload.update(ended_at=None, end_reason=None)
         outcome = store.put(
             scope(session_id), OBJECT_ID, KIND, payload, label="session.note", current=current
         )
         if outcome.status in {"committed", "unchanged"}:
             revision = (outcome.state_ref or {}).get("revision")
             verb = "noted" if outcome.status == "committed" else "already says this"
+            if upcoming:
+                turn = read_marker(session_id, source).get(TURN_KEY, 0)
+                left = bool(payload["next_action"])
+                write_marker(session_id, source, **{FINISHED_KEY: None if left else turn})
             lines = [f"L9 session state: {where} rev {revision} {verb}", *dropped]
             if binding:
                 lines.append(_checkpoint_line(store, session_id, source, binding, payload, verb))
@@ -1566,9 +1721,19 @@ def main(
         action="append",
         default=[],
         metavar="TEXT",
-        help="remove this exact unfinished entry",
+        help="remove this exact unfinished entry, blocker or hold",
     )
-    noting.add_argument("--next", metavar="TEXT", help="the next step (replaces the last one)")
+    noting.add_argument(
+        "--next",
+        metavar="TEXT",
+        help="the next step (replaces the last one); 'none' when nothing is left",
+    )
+    noting.add_argument(
+        "--blocker", action="append", default=[], metavar="TEXT", help="what blocks, and its owner"
+    )
+    noting.add_argument(
+        "--hold", action="append", default=[], metavar="TEXT", help="what is on hold, and why"
+    )
     showing = commands.add_parser("show", help="print the record as JSON; changes nothing")
     binding = commands.add_parser(
         "bind",
@@ -1613,10 +1778,14 @@ def main(
                 unfinished=args.unfinished,
                 done=args.done,
                 next_action=args.next,
+                blockers=args.blocker,
+                holds=args.hold,
                 env=source,
                 port_factory=port_factory,
             )
             print("\n".join(lines))
+            if args.done:
+                print(session_continuation.LESSON_REMINDER)
     except Exception as exc:  # noqa: BLE001 - every failure is one line and a non-zero exit
         text = " ".join(str(exc).split())[:300]
         print(

@@ -234,6 +234,10 @@ def _section(title: str, items: list, render) -> list[str]:
     return [f"  {title}:"] + [f"    - {render(i)}" for i in items]
 
 
+#: ``close_session.STATUS_STATE_SESSION_OPEN``. A literal: that module is imported lazily.
+STATE_SESSION_OPEN_STATUS = "state_session_open"
+
+
 def compose_handoff_announcement(
     session_id: str,
     root: Path,
@@ -248,6 +252,10 @@ def compose_handoff_announcement(
     if str(report.get("status")) == WRITES_OFF_STATUS:
         # Not a failure: automatic Memory writes are off by operator decision.
         title = f"OFF ({WRITES_SWITCH}=0; CANONICAL_LAW MEMORY_ON_V1)"
+    elif str(report.get("status")) == STATE_SESSION_OPEN_STATUS:
+        # The session is open and its State record holds the work: nothing failed, and
+        # nothing was written to Memory in its place.
+        title = "KEPT IN STATE"
     elif closed and brief is not None:
         title = "WRITTEN"
     elif wrote:
@@ -264,8 +272,12 @@ def compose_handoff_announcement(
         lines.append(f"  superseded earlier continuation {report['supersedes']}")
     if brief is None:
         lines.append(
-            f"  HANDOFF NOT CAPTURED: {handoff_error or 'no handoff'} — the continuation "
-            "carries only the generic session capsule"
+            f"  HANDOFF NOT CAPTURED: {handoff_error or 'no handoff'} — the continuation carries "
+            + (
+                "only what this session noted in State"
+                if str(report.get("status")) == STATE_SESSION_OPEN_STATUS
+                else "only the generic session capsule"
+            )
         )
     else:
         lines.append(f"  objective: {_clip(brief['objective'])}")

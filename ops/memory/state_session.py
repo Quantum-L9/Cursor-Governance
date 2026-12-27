@@ -28,8 +28,8 @@ from typing import Any
 
 from ops.memory.state_ref import StateRefError, StateRevision
 
-#: The State writer has 5 s per hook run (``session_state.BUDGET_SECONDS``).
-WAIT_SECONDS = 8.0
+#: The State writer has 10 s per hook run (``session_state.BUDGET_SECONDS``).
+WAIT_SECONDS = 11.0
 POLL_SECONDS = 0.5
 
 ENDED = "ended"

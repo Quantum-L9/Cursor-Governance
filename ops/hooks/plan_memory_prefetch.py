@@ -19,7 +19,10 @@ and a record already shown cost nothing or are left out. Memory that does not an
 line to the model; it never blocks a prompt. Only the operator's typed terms leave the
 session: no transcript, no pasted block, no relayed message.
 
-**Planning prompts.** Hydrate memory before either planning skill drafts.
+**Planning prompts.** Hydrate memory before either planning skill drafts. With
+``--claude-context`` the same two rules hold there: only typed words are searched, so a relayed
+notification in plan mode costs nothing (seen live 2026-12-26), and records pass the same
+relevance rule.
 
 Cursor ``beforeSubmitPrompt`` runs this after the skill router. When the
 route (or an explicit CLI invoke) names ``l9-plan`` or ``l9-plan-simple``,
@@ -301,6 +304,21 @@ def _record_retrieval(
         pass
 
 
+def knowledge_search_argv(interpreter: Path, terms: list[str], workspace: Path) -> list[str]:
+    argv = memcli_argv(
+        interpreter,
+        "search",
+        " ".join(terms),
+        "--workspace",
+        str(workspace),
+        "--limit",
+        str(TASK_SEARCH_LIMIT),
+    )
+    for memory_class in KNOWLEDGE_CLASSES:
+        argv += ["--memory-class", memory_class]
+    return argv
+
+
 def task_retrieval(payload: dict[str, Any], *, workspace: Path, runner: Any) -> dict[str, Any]:
     """One bounded search for an ordinary engineering prompt, or why none was made."""
     text = _operator_text(extract_prompt(payload))
@@ -318,17 +336,7 @@ def task_retrieval(payload: dict[str, Any], *, workspace: Path, runner: Any) -> 
         return {"status": "REUSED", "reason": "these terms were already searched"}
 
     gov_root = _gov_root()
-    argv = memcli_argv(
-        _interpreter(gov_root),
-        "search",
-        " ".join(terms),
-        "--workspace",
-        str(workspace),
-        "--limit",
-        str(TASK_SEARCH_LIMIT),
-    )
-    for memory_class in KNOWLEDGE_CLASSES:
-        argv += ["--memory-class", memory_class]
+    argv = knowledge_search_argv(_interpreter(gov_root), terms, workspace)
     started = time.monotonic()
     done = call_memcli(runner, argv, cwd=gov_root, deadline=Deadline())
     document = _parse_json(done.stdout)
@@ -718,7 +726,9 @@ def prefetch(
     dry_run: bool = False,
     runner: Any = run_memcli,
     deadline_seconds: float = PREFETCH_DEADLINE_SECONDS,
+    terms: list[str] | None = None,
 ) -> dict[str, Any]:
+    """``terms``: search knowledge for these words and keep what is relevant to them."""
     target = workspace / RECEIPT_REL
     try:
         existing = json.loads(target.read_text(encoding="utf-8"))
@@ -735,6 +745,8 @@ def prefetch(
     )
     for memory_class in KNOWLEDGE_CLASSES:
         search_argv += ["--memory-class", memory_class]
+    if terms:
+        search_argv = knowledge_search_argv(interpreter, terms, workspace)
     conflicts_argv = memcli_argv(interpreter, "conflicts", "--workspace", str(workspace))
     if dry_run:
         body = {
@@ -771,7 +783,12 @@ def prefetch(
         search_proc = call_memcli(runner, search_argv, cwd=gov_root, deadline=deadline)
         search_returncode = search_proc.returncode
         if search_proc.returncode == 0:
-            context, context_chars = search_context(_parse_json(search_proc.stdout))
+            found = _parse_json(search_proc.stdout)
+            if terms:
+                context = relevant_records(found, terms)
+                context_chars = sum(len(r["content"]) for r in context)
+            else:
+                context, context_chars = search_context(found)
 
     # A workspace holding several repositories has no single identity, and every one of them
     # shares the organization namespace (Memory ADR-111), so that is what is checked.
@@ -891,6 +908,12 @@ def run_for_payload(
         return {"status": "SKIP", "reason": "not a planning prompt"}
     skills = sorted(route_skill_names(route) & PLAN_SKILLS) or sorted(PLAN_SKILLS)
     objective = task or extract_prompt(payload) or "current task"
+    terms: list[str] | None = None
+    if ordinary and not force:
+        typed = _operator_text(objective)
+        if not typed.strip():
+            return {"status": "SKIP", "reason": "nothing typed"}
+        objective, terms = typed.strip(), query_terms(typed)
     return prefetch(
         workspace=ws,
         gov_root=_gov_root(),
@@ -898,6 +921,7 @@ def run_for_payload(
         skills=skills,
         dry_run=dry_run,
         runner=runner,
+        terms=terms,
     )
 
 

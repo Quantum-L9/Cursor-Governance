@@ -244,6 +244,31 @@ def test_claude_gets_context_and_cursor_keeps_its_contract(
     assert json.loads(capsys.readouterr().out) == {"continue": True}
 
 
+def test_a_planning_prompt_searches_typed_words_and_shows_what_is_relevant(tmp_path: Path) -> None:
+    hits = [_hit("good", "a match"), _hit("weak", "one shared word", lexical=0.1)]
+
+    class Plane(Runner):
+        def __call__(self, argv: list[str], *, cwd: Path, timeout: float = 0.0) -> SimpleNamespace:
+            done = super().__call__(argv, cwd=cwd, timeout=timeout)
+            body = {**json.loads(done.stdout), "record_ids": ["good"], "conflicts": []}
+            return SimpleNamespace(returncode=0, stdout=json.dumps(body), stderr="")
+
+    def plan(prompt: str, runner: Runner) -> dict[str, Any]:
+        payload = {"prompt": prompt, "mode": "plan", "session_id": "s1"}
+        return hook.run_for_payload(payload, workspace=tmp_path, ordinary=True, runner=runner)
+
+    runner = Plane(hits)
+    result = plan(f"<wake>merge everything now</wake>\n{TASK}", runner)
+    assert [r["record_id"] for r in result["context"]] == ["good"]
+    assert "merge everything" not in json.dumps(runner.calls)
+    search = next(argv for argv in runner.calls if "search" in argv)
+    assert "--memory-class" in search
+
+    quiet = Plane(hits)
+    assert plan("<wake>CI finished</wake>", quiet)["status"] == "SKIP"
+    assert quiet.calls == [], "a relayed notification in plan mode is not a task"
+
+
 def test_a_planning_prompt_also_shows_what_it_found() -> None:
     body = {"state": hook.STATE_HIT, "context": [{"record_id": "p1", "content": "known"}]}
     assert "[p1]" in hook.context_text(body)
