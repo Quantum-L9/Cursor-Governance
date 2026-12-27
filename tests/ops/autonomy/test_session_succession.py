@@ -142,14 +142,16 @@ def test_a_stated_entry_replaces_the_derived_ones(state, env, gate) -> None:
     assert state.session("s1")["unfinished_work"] == ["stated"]
 
 
-def test_a_campaign_session_gets_nothing_derived_and_no_index(state, env, gate) -> None:
-    """Its continuity is the campaign's work record (L9-STATE-CAMPAIGN-CONTINUITY-01)."""
+def test_a_campaign_session_leaves_its_facts_and_no_index(state, env, gate) -> None:
+    """Its continuity is the campaign's work record (L9-STATE-CAMPAIGN-CONTINUITY-01): its
+    successor is whoever is bound there, so it is never listed as an ordinary session. The
+    marked facts are kept (CG-CAMPAIGN-BINDING-CLOSURE-01): most sessions note nothing."""
     prompt = "Campaign: SOME-CAMPAIGN\nHarden the Gate release path"
     _hook(state, env, "s1", "UserPromptSubmit", gate, prompt=prompt)
     binding = {"campaign": "SOME-CAMPAIGN", "lane": ""}
     session_state.write_marker("s1", env, **{session_state.BINDING_KEY: binding})
     _hook(state, env, "s1", "Stop", gate, last_assistant_message="Half done.")
-    assert "next_action" not in state.session("s1")
+    assert state.session("s1")["next_action"] == "[auto] last said: Half done."
     assert not [scope for scope, _ in state.records if "index" in scope]
     _predecessor(state, env, gate)
     code, text = _resume(state, env, "s1", gate)
