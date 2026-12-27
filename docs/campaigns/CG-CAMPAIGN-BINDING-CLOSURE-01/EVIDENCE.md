@@ -19,7 +19,7 @@ ids made for the run.
 [`live-witness.sh`](live-witness.sh): this branch's hook script and CLI against live State
 through Gate, and live Memory in step 8. No mock. Hook events are fed on stdin in the host's
 payload shape, and "a replaced container" means the session's local marker was deleted. **This
-is not hosted-succession proof**: hosted sessions run the hooks of `main`, so that needs the merge.
+is not hosted-succession proof**; that is the next section.
 
 | Scenario | Observed (second run) |
 |---|---|
@@ -48,6 +48,29 @@ The first run found one defect, fixed here: a replaced agent whose `note` was re
 told again at its next prompt. Its step 9 did not reach the fault it meant to inject, because
 the Gate client does not use `HTTPS_PROXY`; the second run points `GATE_URL` at a closed port.
 
+## Hosted succession
+
+2026-12-27, after #2405 merged as `158db0f5`. Three separate hosted Claude Code containers,
+launched through `cto_mode.py launch-spec` with governance `main` at or after that commit. No
+session ran the hook script or, except where stated, `bind`: the host's own hooks did the
+binding. Each result below was read back from State or from the session's own transcript.
+
+| Case | Session | Observed |
+|---|---|---|
+| Fresh hosted session (`158db0f5`) | `e07a04d1` | first prompt: `HYDRATED`, lane `HOSTED-1`; `READY`; Memory retrieved for the lane; `note` committed work rev 1 |
+| Replacement agent, another container (`ff49e82b`) | `ee29d695` | first prompt named the last writer, its unfinished item, blocker and next step, none of which was in its brief; it cleared both and committed rev 3 |
+| Replaced agent writes again | `e07a04d1` | `Superseded`, exit 1; `ready` = `SUPERSEDED`; the lane record kept rev 3 and its digest |
+| Bare heading, then late binding (`158db0f5`) | `48a3e437` | `NOT BOUND` with the command; `UNSTATED`; after `bind`: `HYDRATED`, `READY`, rev 1 |
+| Parallel lanes | `e07a04d1`, `48a3e437` | `HOSTED-1` and `HOSTED-3` open at the same time; neither record holds the other's items |
+| State failure, not injected | `e07a04d1` | Gate answered HTTP 502 to one `note`: exit 1, "nothing was noted"; State answered on retry |
+
+| Record | Revision | State digest (first 16) |
+|---|---|---|
+| `l9.cto.campaign/CG-CAMPAIGN-BINDING-CLOSURE-01/work.HOSTED-1`, predecessor | 1 | `118f09ff3f4ee771` |
+| the same record, successor joined | 2 | `30c59cfc5db56e23` |
+| the same record, successor's checkpoint | 3 | `453ee750bc93c150` |
+| `…/work.HOSTED-3` | 1 | `c83049bc24b6667b` |
+
 ## What stays in Memory
 
 `memory_list` by tag `pr-publish` on 2026-12-27 returned 200 records on its first page, with
@@ -55,5 +78,6 @@ more pages after it. All 200 begin `PICKUP: PR`. They are not deleted.
 
 ## Not proved here
 
-- Hosted succession: a fresh hosted session, and a replacement hosted agent, on these hooks.
+- Hosted recovery of one session whose own container was replaced: shown only with the marker
+  deleted (above).
 - The full test suite: NOT RUN (gate).
