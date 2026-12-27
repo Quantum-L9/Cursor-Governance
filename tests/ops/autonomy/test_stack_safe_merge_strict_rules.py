@@ -609,6 +609,30 @@ def test_non_strict_repo_reported_behind_merges(tmp_path, monkeypatch, capsys) -
     assert len(_merges(calls)) == 1, calls
 
 
+def test_behind_a_strict_rule_that_names_no_check_merges_without_a_new_head(
+    tmp_path, monkeypatch, capsys
+) -> None:
+    # Cursor-Governance main on 2026-12-24: the organization ruleset is strict and names no
+    # check, the repository ruleset names checks and is not strict. GitHub calls a behind
+    # pull request clean there. Refusing it forced an update-branch, so a second CI run.
+    rules = copy.deepcopy(STRICT_RULES)
+    by_id = {rule["ruleset_id"]: rule for rule in rules if "parameters" in rule}
+    organization = by_id[2]["parameters"]
+    organization["strict_required_status_checks_policy"] = True
+    organization["required_status_checks"] = []
+    repository = next(
+        rule["parameters"]
+        for rule in rules
+        if rule["type"] == "required_status_checks" and rule["ruleset_id"] == 1
+    )
+    repository["strict_required_status_checks_policy"] = False
+    routes = _scenario(rules=rules, behind_by=38)
+    code, calls, output = _run_merge(tmp_path, monkeypatch, routes, capsys)
+    assert code == 0, output
+    assert len(_merges(calls)) == 1, calls
+    assert not any("update-branch" in " ".join(map(str, call)) for call in calls), calls
+
+
 def test_unreadable_rules_refuse_only_that_repository(tmp_path, monkeypatch, capsys) -> None:
     unreadable = _scenario(
         rules={"__error__": {"stderr": "gh: Server Error (HTTP 502)", "stdout": ""}}

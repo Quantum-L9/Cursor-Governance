@@ -1,18 +1,27 @@
 #!/usr/bin/env python3
-"""Catch every behind PR up to its base, parent before child. REST only. Never merges a PR.
+"""Catch a PR up to its base where GitHub needs it, parent before child. REST only.
 
 The one owner of a branch that is behind its base (``pr_board.py`` names this script
 in the ``fix`` verdict's ``owner``). It runs once after the fleet plan and before
 wave 1 of a Converge run::
 
-    catch_up.py --repo owner/name [--fleet .l9/pr/fleet.json] [--dry-run]
+    catch_up.py --repo owner/name [--fleet .l9/pr/fleet.json] [--pr N ...] [--dry-run]
+
+Every update-branch makes a new head, and every new head a new CI run. So a PR that is
+only behind is left alone: its CI result stands (founder rule 2026-12-24, "avoid
+duplicating CI runs PERIOD"). It is caught up only when GitHub would refuse it otherwise:
+
+- its base requires an up-to-date head (``up_to_date_rule``: a strict ruleset that names a
+  check, or GitHub reporting the PR ``behind``); or
+- it conflicts with its base, which goes to its lane as ``conflicted`` without a call.
 
 For every PR in the fleet census (``pr_fleet.py plan`` writes ``.l9/pr/fleet.json``):
 
 1. Read the PR live (``GET pulls/{n}``): state, head sha and *base ref*, because a base
    can be retargeted mid-run.
 2. Order parents before children with ``pr_fleet.stack_edges`` over the live base refs.
-3. ``GET compare/{base}...{head}``; a PR with ``behind_by > 0`` is behind.
+3. ``GET compare/{base}...{head}``; a PR with ``behind_by > 0`` is behind. Behind alone is
+   not a reason: see above.
 4. ``PUT pulls/{n}/update-branch`` with ``expected_head_sha`` pinned to the live head.
    The direction is always base into head: the parent's branch merges into the child,
    never a child into its parent, and never a PR into its base. A child is updated only
@@ -23,7 +32,8 @@ Skipped, with the reason recorded:
 - a base under a merge queue (``board=wait``: the queue rebuilds the merge group);
 - a child whose parent was squash- or rebase-merged (the ``rebase --onto`` rule);
 - a child whose parent's catch-up conflicted or did not land;
-- a PR that is not behind, or is no longer open.
+- a PR that is not behind, is behind a base that does not mind, or is no longer open;
+- a PR that ``--pr`` does not name, when ``--pr`` is given.
 
 A ``422`` from update-branch is ``conflicted``: that lane's first cycle item becomes
 ``git merge origin/<base>`` with the conflicts resolved properly (generated paths through
@@ -54,6 +64,7 @@ _OPS_AUTONOMY = _ROOT / "ops" / "autonomy"
 if str(_OPS_AUTONOMY) not in sys.path:
     sys.path.insert(0, str(_OPS_AUTONOMY))
 import pr_fleet  # noqa: E402
+import up_to_date_rule  # noqa: E402
 
 SCHEMA = "l9.pr-remediation.catch-up.v1"
 RECEIPT = Path(".l9") / "pr" / "catch-up.json"
@@ -61,6 +72,8 @@ GH_TIMEOUT_S = 60
 #: How long a child waits for its parent's update-branch to move the parent head.
 PARENT_WAIT_S = 120.0
 POLL_S = 3.0
+#: How long GitHub gets to compute whether a PR conflicts.
+MERGEABLE_WAIT_S = 30.0
 
 
 class CatchUpError(Exception):
@@ -102,7 +115,19 @@ def live_pr(repo: str, number: int) -> dict[str, Any]:
         "headRefName": str(head.get("ref") or ""),
         "headRefOid": str(head.get("sha") or ""),
         "baseRefName": str(base.get("ref") or ""),
+        "mergeable": doc.get("mergeable"),
+        "mergeable_state": str(doc.get("mergeable_state") or "").lower(),
     }
+
+
+def settled_pr(repo: str, number: int) -> dict[str, Any]:
+    """The live PR once GitHub computed ``mergeable``; None still after MERGEABLE_WAIT_S."""
+    deadline = time.monotonic() + MERGEABLE_WAIT_S
+    while True:
+        pr = live_pr(repo, number)
+        if pr["mergeable"] is not None or time.monotonic() >= deadline:
+            return pr
+        time.sleep(POLL_S)
 
 
 def behind_by(repo: str, base: str, head: str) -> int:
@@ -112,10 +137,17 @@ def behind_by(repo: str, base: str, head: str) -> int:
     return int(doc["behind_by"])
 
 
-def has_merge_queue(repo: str, base: str) -> bool:
-    """Same test as ``pr_board.base_has_merge_queue`` on the branch's active rules."""
+def base_rules(repo: str, base: str) -> list[Any]:
+    """The branch's active rules. Anything but a list is unreadable, never "no rule"."""
     rules = _get(f"repos/{repo}/rules/branches/{base}")
-    return any(isinstance(rule, dict) and rule.get("type") == "merge_queue" for rule in rules or [])
+    if not isinstance(rules, list):
+        raise CatchUpError(f"rules of {base} are not a list")
+    return rules
+
+
+def has_merge_queue(rules: list[Any]) -> bool:
+    """Same test as ``pr_board.base_has_merge_queue`` on the branch's active rules."""
+    return any(isinstance(rule, dict) and rule.get("type") == "merge_queue" for rule in rules)
 
 
 def squash_merged(repo: str, pr: dict[str, Any]) -> bool:
@@ -196,7 +228,12 @@ def _order(
 
 
 def run(
-    repo: str, fleet: dict[str, Any], *, dry_run: bool = False, parent_wait: float = PARENT_WAIT_S
+    repo: str,
+    fleet: dict[str, Any],
+    *,
+    dry_run: bool = False,
+    parent_wait: float = PARENT_WAIT_S,
+    only: frozenset[int] = frozenset(),
 ) -> dict[str, Any]:
     census = [pr for pr in fleet.get("prs") or [] if isinstance(pr, dict)]
     if not census:
@@ -222,13 +259,16 @@ def run(
         if pr["state"] != "open":
             receipt["skipped"].append({"pr": number, "reason": f"not open ({pr['state']})"})
     outcome: dict[int, str] = {}
-    queue_cache: dict[str, bool] = {}
+    rules_cache: dict[str, list[Any]] = {}
 
     def skip(number: int, reason: str) -> None:
         outcome[number] = "skipped"
         receipt["skipped"].append({"pr": number, "reason": reason})
 
     for number in order:
+        if only and number not in only:
+            skip(number, "not named by --pr")
+            continue
         pr = live[number]
         old_parent = census_parent.get(number)
         if old_parent is not None and old_parent in live and live[old_parent]["state"] != "open":
@@ -247,15 +287,32 @@ def run(
                     skip(number, f"parent #{parent} head did not move within {parent_wait:.0f}s")
                     continue
         base = pr["baseRefName"]
-        if base not in queue_cache:
-            queue_cache[base] = has_merge_queue(repo, base)
-        if queue_cache[base]:
+        if base not in rules_cache:
+            rules_cache[base] = base_rules(repo, base)
+        if has_merge_queue(rules_cache[base]):
             skip(number, f"base {base} has a merge queue: the queue rebuilds the merge group")
             continue
         head = live_pr(repo, number)["headRefOid"] if not dry_run else pr["headRefOid"]
         if behind_by(repo, base, head) <= 0:
             skip(number, "not behind its base")
             continue
+        if not up_to_date_rule.rules_require(rules_cache[base]):
+            now = settled_pr(repo, number)
+            if now["mergeable"] is False:
+                outcome[number] = "conflicted"
+                receipt["conflicted"].append(
+                    {"pr": number, "base": base, "head": head, "reason": "conflicts with its base"}
+                )
+                continue
+            if now["mergeable_state"] != "behind":
+                skip(
+                    number,
+                    "GitHub has not said whether it conflicts; run again"
+                    if now["mergeable"] is None
+                    else f"behind, but {base} does not require an up-to-date head: "
+                    "its CI result stands",
+                )
+                continue
         if dry_run:
             outcome[number] = "updated"
             receipt["updated"].append({"pr": number, "base": base, "head_before": head})
@@ -290,12 +347,20 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--repo", required=True, help="owner/name")
     parser.add_argument("--fleet", type=Path, default=None, help="default .l9/pr/fleet.json")
     parser.add_argument("--workspace", type=Path, default=Path.cwd())
+    parser.add_argument(
+        "--pr", type=int, action="append", default=[], help="only this PR (repeatable)"
+    )
     parser.add_argument("--dry-run", action="store_true", help="read only; send no PUT")
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)
     fleet_path = args.fleet or args.workspace / ".l9" / "pr" / "fleet.json"
     try:
-        receipt = run(args.repo, _load_fleet(fleet_path, args.repo), dry_run=args.dry_run)
+        receipt = run(
+            args.repo,
+            _load_fleet(fleet_path, args.repo),
+            dry_run=args.dry_run,
+            only=frozenset(args.pr),
+        )
     except CatchUpError as exc:
         print(f"FAIL: {exc}", file=sys.stderr, flush=True)
         return 2

@@ -9,9 +9,19 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
+import subprocess
+import sys
 from pathlib import Path
 
+_HERE = Path(__file__).resolve().parent
+if str(_HERE) not in sys.path:
+    sys.path.insert(0, str(_HERE))
+
+from pack_io import gh_api, refuse  # noqa: E402
+
 HEADING = "## Issue unblock (session reference)"
+_ORIGIN = re.compile(r"github\.com[:/]([\w.-]+/[\w.-]+?)(?:\.git)?/?$")
 
 
 def plan_session_ref(repo: str, todo_exists: bool, checkout: str | None) -> dict:
@@ -31,6 +41,44 @@ def plan_session_ref(repo: str, todo_exists: bool, checkout: str | None) -> dict
         "path": "TODO.md",
         "reason": "no checkout owned by this run",
     }
+
+
+def checkout_repo(checkout: str) -> str:
+    """``owner/repo`` of a checkout, from its ``origin``."""
+    done = subprocess.run(
+        ["git", "-C", checkout, "remote", "get-url", "origin"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    match = _ORIGIN.search(done.stdout.strip())
+    if done.returncode != 0 or not match:
+        raise refuse("INVALID_CHECKOUT", f"{checkout} has no GitHub origin")
+    return match.group(1)
+
+
+def read_session_refs(repos: list[str], checkouts: list[str]) -> list[dict]:
+    """The session-reference action of each repository this run touched.
+
+    A checkout of the run answers for its own repository, else GitHub does.
+    """
+    owned = {checkout_repo(path).lower(): path for path in checkouts}
+    plans = []
+    for repo in repos:
+        checkout = owned.get(repo.lower())
+        if checkout:
+            exists = (Path(checkout) / "TODO.md").is_file()
+        else:
+            try:
+                exists = bool(gh_api(f"repos/{repo}/contents/TODO.md"))
+            except SystemExit as exc:
+                if "HTTP 404" not in str(exc):
+                    answer = {"repo": repo, "action": "unknown", "path": "TODO.md"}
+                    plans.append({**answer, "reason": str(exc)})
+                    continue
+                exists = False
+        plans.append(plan_session_ref(repo, exists, checkout))
+    return plans
 
 
 def refresh_session_ref(checkout: Path, section: str) -> dict:

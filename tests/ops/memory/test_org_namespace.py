@@ -240,10 +240,11 @@ def test_a_parked_record_without_repository_is_stamped_at_drain(tmp_path: Path) 
 
 def test_the_envelope_adds_reads_and_applies_on_the_org_namespace() -> None:
     envelope = principal.ENVELOPE
-    assert {"write", "ingest_candidate", "close"} <= set(envelope["operations"])
-    assert {"hydrate", "search", "health", "capabilities", "conflicts"} <= set(
-        envelope["operations"]
-    )
+    # The hook is granted what its hosted transport can call, and nothing else
+    # (CANONICAL_LAW HOOK_PRINCIPAL_FIVE_OPERATIONS_V1). Either side growing alone fails.
+    assert sorted(envelope["operations"]) == sorted(hht.HOSTED_TOOLS)
+    # The post-publish governance handoff is written as this class.
+    assert "observation" in envelope["record_classes"]
     assert envelope["read_namespaces"] == [nc.ORG_NAMESPACE]
     assert envelope["write_namespaces"] == [nc.ORG_NAMESPACE]
     assert principal.ORG_NAMESPACE == nc.ORG_NAMESPACE

@@ -1,0 +1,130 @@
+# Compiler-input qualification
+
+The capture validator proves that a pack is faithful to its donor. It does not read meaning: a ProductTopology holding only `schema` and `product` is `MECHANICALLY_CHECKED`. This stage answers the next question, whether the selected Semantic Compiler can accept the pack as input. It asks the compiler. It holds no copy of a native schema, gate or calculus rule.
+
+## Six separate states
+
+| State | Set by | What it does not prove |
+|---|---|---|
+| `donor_fidelity` | the capture validator, with an outside donor | that the donor is complete or authentic |
+| `canonical_authority` | ledger bytes at the captured commit, compared with the commit the compiler implements | admission of anything |
+| `semantic_expression` | the capture record against every file the compiler reads | that the architecture is good |
+| `compiler_input_compatibility` | the compiler's own checks on a disposable copy | that compilation or conformance will pass |
+| `independent_architectural_review` | recorded when a review names this `pack_digest`; never verified here | who the reviewer was |
+| `downstream_compilation_and_conformance` | never set here | everything after handoff |
+
+`outcome` is `QUALIFIED_FOR_COMPILATION` only when the first four hold. `EXPRESSION_ONLY` is the good result for a pack with no product to compile: a concept, or a governed workflow that belongs to no product. `REPAIR_REQUIRED` exits 2. `BLOCKED_ON_OWNER` and `NOT_RUN` exit 3.
+
+The report is a contract: other products read its fields. Adding a field is safe. Renaming one, or changing what a value means, needs a new version in `schema`.
+
+## Inputs
+
+- `--compiler-root`: an unmodified git checkout of `Quantum-L9/l9-semantic-compiler-engine` (default `L9_SEMANTIC_COMPILER_SRC`). An exported tree, an edited one, or a commit that no branch of its `origin` contains (a fork added as another remote does not count) cannot qualify anything, because its answers are not that compiler's. The finding names the paths that differ. An untracked `src/*.egg-info` folder, which an editable install leaves, is no edit. The report records its commit and a digest of its source.
+- `--authority-root`: a `Quantum-L9/.github` checkout that contains the commit the compiler pins (default `L9_AUTHORITY_ROOT`). The compiler refuses every other commit, so bind the capture to that one, or to one where every ledger has the same bytes.
+- `--reference-donor`, `--omission-review`: as for the capture validator.
+- `--architecture-decision`: GAR's own document, `l9.gar.product-architecture-decision/v3` or `l9.gar.receipt/v2`. It is read and never rewritten. Where GAR's validator is installed beside this skill, it is run on the document alone. It can also compare a decision with its brief, which this stage never sees; whoever holds the brief must run that check, and `owner_validation_scope` says so.
+- `--baseline`: the current source root of the product a pack changes, outside the pack.
+- `--target-binding`: needed only when the topology declares no single target and the catalog offers several.
+- `--conformance-root`, `--conformance-revision`: needed only when the topology declares conformance profiles.
+
+Python needs PyYAML and jsonschema, which the compiler itself requires. Without a compiler checkout, state 4 stays unverified and the outcome is blocked. Nothing else substitutes for it.
+
+`requirements` is the place to start writing. Besides the schemas it prints `product_gates`, each native gate quoted from the compiler's source with the values and helpers it reads, `compiler_notes`, what the compiler documents about each surface an author writes (fixtures, harness, call surfaces, packaging, workflow), and `worked_examples`, the asked kind first: source roots the compiler's own tests compile, and, in the source distribution of this skill, a command that writes a small complete pack of that kind. Copy shapes from those examples, never decisions.
+
+## Source root
+
+Put the native roots together in one directory of the pack, under their native names: `product-topology.yaml`, `repository-spec.yaml`, `workflow-spec.yaml`. A product needs all three; the compiler refuses it otherwise, so a product with no elaborate process still states how one request moves through it. One pack holds one source root. Every other file the compiler should read is declared in the RepositorySpec under `source_surfaces.authoritative`, with a `coordinate` when something refers to it. List all of them in `capture.yaml`. Any other YAML or JSON file outside `sources/` that the capture does not list is a finding too, unless the baseline holds the same bytes at the same place. The tool finds compiler inputs on disk as well, so an unlisted one is a finding.
+
+Each input is plain YAML at a plain relative path. A symbolic link, a duplicate key, an absolute or `..` path, or another format is a finding, because the compiler could read a value there that nobody traced. A file of another format may stay only when it is byte for byte the baseline's. No symbolic link may appear anywhere else in the pack either. `pack_digest` covers every file in it.
+
+Not every concern is a product. A concept, a policy, a decision record or a standalone workflow needs no topology, and none may be added to satisfy a tool.
+
+## Executable meaning
+
+Express what was decided where the compiler can act on it. `requirements` prints the exact current shape of each surface.
+
+| Decided meaning | Native surface |
+|---|---|
+| Product kind, archetype, target | ProductTopology `product`, `build`. Always a traced decision, even when only one option is legal |
+| Capability and its consumers | ProductTopology `capabilities`, `consumption` |
+| Public operation and its effect | ProductTopology `interfaces`, `effects` |
+| Typed inputs, outputs and problems | one product-owned contract file per coordinate |
+| Behavioral rule | the product's invariant catalog, cited as a law by the fixtures |
+| States, transitions, guards, pre- and postconditions | WorkflowSpec `state_machine`, `passes`, `transitions`, `preconditions` |
+| Failure and recovery | WorkflowSpec `failure_semantics`, `recovery`; each failure signal needs a transition |
+| Port and adapter obligations | ProductTopology `ports`, `adapters` |
+| Authorization limits | WorkflowSpec `authority`; ProductTopology `boundary` and `requirements` |
+| Lifecycle and admission | ProductTopology `lifecycle`, `admission` |
+| Acceptance | ProductTopology `conformance` plus fixture cases: at least one per operation, positive and adversarial |
+| Open question | `unknowns.material` of the root it affects, as `{id, question, pointer, blocks}`; `requirements` lists the stages it can block. Where a value is required, write `Unknown` there and give its pointer. Use one id for the claim, the captured unknown and this entry |
+
+Prose in a typed field is not behavior. A contract that holds only its identity and descriptions, a guard or transition written as a sentence, or a pass whose outputs are a paragraph is refused. Every rule to be proven by fixtures needs a case that cites it.
+
+## Values that are not decisions
+
+Every value the compiler reads is traced to a `converged` claim, or excluded with a reason that is checked:
+
+| Class | Holds when |
+|---|---|
+| `canonical: semantics/<ledger>.yaml#/<pointer>` | the ledger, at the compiler's pinned commit, has exactly this value there |
+| `derived:` | the value is the SHA-256 of a file in this pack |
+| `unknown:` | the value sits under `/unknowns/` or `/unresolved/`, or is `Unknown` and an `unknowns.material` entry gives its pointer |
+| `baseline:` | the existing product has the same value at the same pointer |
+| `coordinate:` | the value is one word that names something: an id, name, role, path, version, input or output, a reference to a name this pack declares, or the status `candidate` |
+
+A bare number, version or version bound must also appear in the words of its claim when those words state any number. If it follows from them, say so in the claim.
+
+A `converged` claim whose basis is `canonical_binding` needs the same citation, in its `authority_refs`. Kind, archetype and target binding can never be excluded. A value resting only on a `proposed` or `inference` claim is an unauthorized decision.
+
+Coin internal names freely. A name consumers will type or cite is different: use the donor's, ask for it, or expect it under `public_names_the_author_coined`. The import path of a public callable always needs a decision. When the structure forces a choice the donor never made, such as the order of an authority list, cite the ledger that fixes it or ask.
+
+## What only a reader can judge
+
+`for_review` never blocks. Read every topic in it before handoff.
+
+| Topic | Question to answer |
+|---|---|
+| `public_names_the_author_coined` | would the owner accept this name? |
+| `files_the_capture_does_not_list` | is this attachment or code really no part of the specification? |
+| `order_differs_from_the_evidence` | does the order matter, and is it the decided one? |
+| `blocks_the_compiler_never_reads` | is this block needed, or is its meaning lost here? |
+| `claims_kept_from_the_compiler` | is this requirement really meant only for people? |
+| `empty_declarations` | was "none" decided, or is it missing? |
+| `values_absent_from_their_evidence` | do the claim's words mean this value? |
+| `open_questions` | is it right that this does not block? |
+| `exclusions`, `other_names` | is a legal value here one that somebody chose? |
+| `references_no_ledger_registers` | does its owner know this reference? |
+| `operations_with_one_case` | which adversarial case is missing? |
+
+## Finding owners
+
+| Owner | Meaning | Action |
+|---|---|---|
+| `expression` | this skill wrote it wrong | repair here, at the earliest artifact |
+| `architecture` | a decision is missing or not accepted | return it to GAR or the user. If they postpone it, capture that as a claim and link it under `realization.deferred_unknowns` |
+| `foundation` | no admitted authority covers it | report to `Quantum-L9/.github` |
+| `compiler` | the selected revision lacks the capability | report, or select a revision that has it |
+| `operator` | an input was not supplied | supply it |
+
+When the compiler cannot realize the target binding, its other refusals come from a path it cannot finish. They are all assigned to the compiler, so that nobody adds false declarations to a sound pack.
+
+Declared code that is not written yet would also stop the compiler early and hide later defects. The disposable copy therefore gets a stand-in for exactly that code, every later check runs, and the code is listed under `awaiting_realization`. Whatever is still refused is about the specification. A stand-in proves nothing about the real code.
+
+## Repair loop
+
+1. Take the first finding; they are ordered by `return_to_step`, earliest first. For a native gate read its `rule`: the pointer names the usual place, the rule names every field that counts.
+2. Correct the artifact it names. Do not edit a later file to hide an earlier fault.
+3. Run `rebind`. It recomputes only digests derived from the pack's own files, and lists in `review_claims` every claim that points into a file edited since the last digest.
+4. Re-read those claims against the donor. A recomputed digest says the bytes match, not that they still mean what was decided.
+5. Validate the capture and qualify again. A gate can hide the next one, so repeat until no `expression` finding is left.
+
+Stop as soon as a repair would need a decision the donor does not contain.
+
+## Limits
+
+- The compiler does not resolve many references: `contracts.*`, `boundary` and `requirements` refs, pattern and law refs beyond the required set. This stage looks them up in the pinned ledgers and in the pack. Those findings carry `basis: authority`, not `native`.
+- A namespace that no ledger registers, global capabilities today, cannot be looked up by anyone. Such refs are listed for review and do not fail the pack. A misspelled namespace looks the same, so read them.
+- Tracing proves that a claim points at a value, not that its words mean it. One broad claim could be linked to every value; `values_absent_from_their_evidence` shows where that may have happened.
+- An unknown that both the capture and the roots omit is invisible here. Only the blind omission review can find it.
+- A dependency cannot expose a callable at the root of its package: the compiler generates that module, and no admitted contract says what it exports. Bind the callable in a named module below it, if the owner accepts that import path.
+- Compiler revisions without workflow lowering cannot check workflow behavior. That is reported as the compiler's gap, and the pack is blocked rather than passed.

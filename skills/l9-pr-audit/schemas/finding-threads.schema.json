@@ -6,6 +6,13 @@
   "oneOf": [{ "$ref": "#/$defs/plan" }, { "$ref": "#/$defs/posted" }],
   "$defs": {
     "p": { "enum": ["P0", "P1", "P2"] },
+    "identity": {
+      "description": "digests of the finding's title, expected and observed text; empty for no text",
+      "type": "array",
+      "items": { "type": "string", "pattern": "^([0-9a-f]{16})?$" },
+      "minItems": 3,
+      "maxItems": 3
+    },
     "plan": {
       "type": "object",
       "additionalProperties": false,
@@ -28,6 +35,7 @@
               "path": { "type": "string" },
               "line": { "type": ["integer", "null"], "minimum": 1 },
               "elsewhere": { "type": ["string", "null"] },
+              "identity": { "$ref": "#/$defs/identity" },
               "body": { "type": "string", "pattern": "^### P[0-2] · " }
             }
           }
@@ -57,7 +65,9 @@
               },
               "comment_id": { "type": ["integer", "null"] },
               "url": { "type": ["string", "null"] },
-              "detail": { "type": "string" }
+              "detail": { "type": "string" },
+              "attempt": { "type": "string", "pattern": "^[0-9a-f]{32}$" },
+              "identity": { "$ref": "#/$defs/identity" }
             }
           }
         }

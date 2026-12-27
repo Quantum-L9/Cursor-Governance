@@ -384,6 +384,41 @@ def test_rejected_contract_renders_not_bound_and_continues(tmp_path: Path) -> No
     assert "fail-open: the session continues" in text
 
 
+def test_result_file_records_running_then_the_verdict(
+    monkeypatch: pytest.MonkeyPatch, capsys, tmp_path: Path
+) -> None:
+    path = tmp_path / "state" / "host-binding.json"
+    seen: list[str] = []
+    bound = _evaluate("claude-code")
+
+    def evaluate(*_args, **_kwargs):
+        seen.append(json.loads(path.read_text())["status"])
+        return bound
+
+    monkeypatch.setattr(host_binding, "evaluate", evaluate)
+    argv = ["--host", "claude-code", "--format", "line", "--result-file", str(path)]
+    assert host_binding.main(argv) == 0
+    assert seen == ["RUNNING"]
+    record = json.loads(path.read_text())
+    assert record["schema"] == host_binding.RESULT_SCHEMA
+    assert (record["status"], record["authority_main"]) == ("BOUND", MAIN)
+    assert [p.name for p in path.parent.iterdir()] == [path.name]  # no scratch left behind
+
+    def explode(*_args, **_kwargs):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(host_binding, "evaluate", explode)
+    assert host_binding.main(argv) == 0
+    record = json.loads(path.read_text())
+    assert record["status"] == "NOT_BOUND" and "boom" in record["reason"]
+    # An unwritable result path never changes what the binding prints or returns.
+    (tmp_path / "file").write_text("")
+    argv[-1] = str(tmp_path / "file" / "x.json")
+    capsys.readouterr()
+    assert host_binding.main(argv) == 0
+    assert "NOT BOUND" in capsys.readouterr().out
+
+
 def test_module_failure_still_renders_not_bound(monkeypatch: pytest.MonkeyPatch, capsys) -> None:
     def explode(*_args, **_kwargs):
         raise RuntimeError("boom")

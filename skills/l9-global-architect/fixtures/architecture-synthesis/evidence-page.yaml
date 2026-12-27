@@ -1,0 +1,271 @@
+task:
+  id: evidence-page
+  prompt: The founder wants one page showing what is true across every repository. It must never become
+    the truth itself or control what it reports on. Every number must trace to its source, two people
+    must be able to prove they saw the same data, and the evidence readers we already have should be reused.
+    If we lack a shared vocabulary for the reported values, say so.
+  compared_with:
+    repository: Quantum-L9/Cursor-Governance
+    revision: 205a232a3174eed63dc23d3c5cbc95f3e3c975ef
+    path: docs/decisions/ADR-0062-founder-command-center-read-model.md
+    field: Decision 1-3
+synthesis_contract: architecture_synthesis
+semantics:
+  composition_digest: sha256:38d0d34b536d0ccd800625dae0b3432dfb831f72b9861e95c5789e8be6dc8648
+inputs:
+  product_topology:
+    rule_conditions:
+      requirement:
+        multiple_consumer_views_of_same_semantics: true
+        replaceable_external_realization: false
+      effect_requirement:
+        consequential: false
+      properties:
+        canonical_source: false
+        multiple_derived_views: true
+  product_kind_resolution:
+    value: NOT_APPLICABLE
+  product_archetype_resolution:
+    value: NOT_APPLICABLE
+  admitted_product_contracts: []
+  applicable_invariants:
+  - L9-AUTH-001
+  - L9-UNKNOWN-001
+  - L9-PROV-001
+  - L9-PROJECTION-001
+  applicable_laws: []
+  applicable_conformance: []
+  desired_capabilities:
+  - one_page_view_that_never_becomes_the_truth
+  - every_number_traces_to_its_source
+  - two_readers_can_prove_they_saw_the_same_data
+  - the_page_cannot_control_what_it_reports_on
+  - existing_evidence_readers_are_reused
+  - shared_vocabulary_for_reported_values
+  technology_capabilities: []
+output:
+  architecture_ir:
+    elements:
+    - id: evidence-readers
+      role: the readers that already collect the evidence
+      serves:
+      - existing_evidence_readers_are_reused
+      source:
+        kind: existing_owner
+        ref: Quantum-L9/Cursor-Governance:ops/scripts/org_dotgithub.py
+        evidence:
+        - repository: Quantum-L9/Cursor-Governance
+          revision: 205a232a3174eed63dc23d3c5cbc95f3e3c975ef
+          path: docs/decisions/ADR-0062-founder-command-center-read-model.md
+          quote: This avoids a second collection path
+    - id: observation
+      role: one value with source, time, coverage and limits
+      source:
+        kind: pattern
+        ref: l9.pattern/facts-plus-lineage-compiled-views@1
+    - id: snapshot
+      role: digest-addressed immutable file
+      source:
+        kind: pattern
+        ref: l9.pattern/session-projection-cache@1
+    - id: page
+      role: reads the snapshot, writes nothing
+      source:
+        kind: pattern
+        ref: l9.pattern/read-model-non-authority@1
+    - id: plane-boundary
+      role: no launch, merge or state write
+      source:
+        kind: pattern
+        ref: l9.pattern/control-plane-execution-plane-separation@1
+    - id: snapshot-schema
+      role: local and derived until a profile is admitted
+      source:
+        kind: gap
+        ref: gap/reporting-profile
+  selected_pattern_refs:
+  - ref: l9.pattern/read-model-non-authority@1
+    serves:
+    - one_page_view_that_never_becomes_the_truth
+    guarantees:
+    - rich_querying_without_truth_centralization
+    - cache_or_graph_failure_does_not_redefine_authority
+    preconditions: []
+    forbidden_uses: []
+  - ref: l9.pattern/facts-plus-lineage-compiled-views@1
+    serves:
+    - every_number_traces_to_its_source
+    guarantees:
+    - mechanically_detectable_staleness
+    - consumer_specific_views
+    preconditions: []
+    forbidden_uses: []
+  - ref: l9.pattern/session-projection-cache@1
+    serves:
+    - two_readers_can_prove_they_saw_the_same_data
+    guarantees:
+    - changed_governing_input_yields_new_digest
+    - cache_has_zero_authority
+    preconditions: []
+    forbidden_uses: []
+  - ref: l9.pattern/control-plane-execution-plane-separation@1
+    serves:
+    - the_page_cannot_control_what_it_reports_on
+    guarantees:
+    - operating_plane_consumes_governance_and_conformance
+    - distribution_does_not_reinterpret_artifacts
+    preconditions: []
+    forbidden_uses:
+    - name: conformance_self_defines_constitutional_law
+      avoided: true
+      evidence:
+      - repository: Quantum-L9/Cursor-Governance
+        revision: 205a232a3174eed63dc23d3c5cbc95f3e3c975ef
+        path: docs/decisions/ADR-0062-founder-command-center-read-model.md
+        quote: Assurance and conformance verdicts keep their original words
+    - name: distribution_plane_mutates_payload_semantics
+      avoided: true
+      evidence:
+      - repository: Quantum-L9/Cursor-Governance
+        revision: 205a232a3174eed63dc23d3c5cbc95f3e3c975ef
+        path: docs/decisions/ADR-0062-founder-command-center-read-model.md
+        quote: it changes no upstream schema
+    - name: operating_plane_becomes_hidden_global_ssot
+      avoided: true
+      evidence:
+      - repository: Quantum-L9/Cursor-Governance
+        revision: 205a232a3174eed63dc23d3c5cbc95f3e3c975ef
+        path: docs/decisions/ADR-0062-founder-command-center-read-model.md
+        quote: It is never cited upstream
+  rejected_pattern_refs:
+  - ref: l9.pattern/global-plus-domain-layering@1
+    reason:
+      class: no_demand
+      statement: The task layers no domain law over a global baseline.
+  - ref: l9.pattern/capability-owner-admission-projection@1
+    reason:
+      class: no_demand
+      statement: The task asks for no consumer-specific view of which capabilities exist.
+  - ref: l9.pattern/stage-scoped-semantic-compilation@1
+    reason:
+      class: no_demand
+      statement: Nothing in the task is compiled in semantic stages.
+  - ref: l9.pattern/proof-carrying-stage-state@1
+    reason:
+      class: no_demand
+      statement: There is no compilation stage whose output a later stage must trust.
+  - ref: l9.pattern/incremental-semantic-recompilation@1
+    reason:
+      class: no_demand
+      statement: Nothing in the task is recompiled when a source changes.
+  - ref: l9.pattern/stage-specific-mechanical-validation@1
+    reason:
+      class: no_demand
+      statement: There is no staged compilation to validate.
+  - ref: l9.pattern/global-fixture-domain-binding@1
+    reason:
+      class: no_demand
+      statement: The task defines no reusable global fixture template.
+  - ref: l9.pattern/harvest-promote-recompile@1
+    reason:
+      class: no_demand
+      statement: The task promotes no recurring local meaning to global law.
+  - ref: l9.pattern/canonical-source-derived-projections@1
+    reason:
+      class: precondition
+      constraint: projection_profile_exists
+      statement: No admitted reporting profile exists, so the views cannot be compiled projections of
+        a canonical source.
+      evidence:
+      - repository: Quantum-L9/Cursor-Governance
+        revision: 205a232a3174eed63dc23d3c5cbc95f3e3c975ef
+        path: docs/decisions/ADR-0062-founder-command-center-read-model.md
+        quote: because no admitted reporting profile exists
+  - ref: l9.pattern/federated-authority-graphs@1
+    reason:
+      class: precondition
+      constraint: participating_sources_expose_projection_artifacts_under_admitted_projection_semantics
+      statement: The sources are GitHub reads and local files, not projection artifacts.
+      evidence:
+      - repository: Quantum-L9/Cursor-Governance
+        revision: 205a232a3174eed63dc23d3c5cbc95f3e3c975ef
+        path: docs/decisions/ADR-0062-founder-command-center-read-model.md
+        quote: reads GitHub REST with GET only
+  - ref: l9.pattern/runnable-node@1
+    reason:
+      class: no_demand
+      statement: The task asks for a page, not a routable product.
+  - ref: l9.pattern/semantic-core-gate-adapter@1
+    reason:
+      class: no_demand
+      statement: Nothing calls the page through the router.
+  - ref: l9.pattern/dependency-package@1
+    reason:
+      class: no_demand
+      statement: No other product embeds the page.
+  - ref: l9.pattern/semantic-core-provider-adapter@1
+    reason:
+      class: no_demand
+      statement: The page owns no domain semantics to isolate from a provider.
+  - ref: l9.pattern/reference-model-conformance@1
+    reason:
+      class: no_demand
+      statement: The page implements no semantic contract that needs an independent model.
+  - ref: l9.pattern/fixture-backed-conformance@1
+    reason:
+      class: no_demand
+      statement: There is no admitted law of its own to turn into fixtures.
+  - ref: l9.pattern/authority-candidate-admission@1
+    reason:
+      class: no_demand
+      statement: The page produces no candidate that needs approval.
+  - ref: l9.pattern/immutable-revisioned-state@1
+    reason:
+      class: no_demand
+      statement: Snapshots are rebuildable evidence, not authoritative state with history to protect.
+  - ref: l9.pattern/atomic-state-receipt-journal-outbox@1
+    reason:
+      class: no_demand
+      statement: The page changes no authoritative state.
+  - ref: l9.pattern/provider-neutral-persistence@1
+    reason:
+      class: no_demand
+      statement: The page has no authoritative store.
+  unresolved_pattern_gaps:
+  - id: gap/reporting-profile
+    statement: Reported values have no admitted shared vocabulary or profile. The snapshot shape stays
+      local and derived until the Foundation owner admits one.
+    demand: shared_vocabulary_for_reported_values
+    considered_pattern_refs:
+    - l9.pattern/canonical-source-derived-projections@1
+    - l9.pattern/federated-authority-graphs@1
+    status: candidate_requires_admission
+  architecture_validation_requirements:
+  - requirement: canonical_source
+    source:
+      kind: obligation
+      ref: l9.arch-rule/canonical-source-multiple-views@1
+  - requirement: projection_profiles
+    source:
+      kind: obligation
+      ref: l9.arch-rule/canonical-source-multiple-views@1
+  - requirement: digest_bound_provenance
+    source:
+      kind: obligation
+      ref: l9.arch-rule/canonical-source-multiple-views@1
+  - requirement: the page grants no authority
+    source:
+      kind: invariant
+      ref: L9-AUTH-001
+  - requirement: missing coverage is shown as unavailable, never zero
+    source:
+      kind: invariant
+      ref: L9-UNKNOWN-001
+  - requirement: every value names its source and time
+    source:
+      kind: invariant
+      ref: L9-PROV-001
+  - requirement: a view never outranks its source
+    source:
+      kind: invariant
+      ref: L9-PROJECTION-001

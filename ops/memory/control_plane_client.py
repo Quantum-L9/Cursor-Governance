@@ -999,8 +999,16 @@ class MemoryControlPlaneClient:
         max_records: int = 40,
         task_signature: str | None = None,
         topics: Sequence[str] = (),
+        memory_classes: Sequence[str] = (),
+        prefer_repository: str | None = None,
     ) -> OperationOutcome:
-        """Canonical hydrate. Read fan-in is requested; memory authorizes it."""
+        """Canonical hydrate. Read fan-in is requested; memory authorizes it.
+
+        ``memory_classes`` limits the read to those classes. ``prefer_repository`` ranks
+        records about that repository slightly higher and filters nothing (ADR-111); the
+        bound local CLI has no option for it, so only the hosted read carries it. Neither
+        is sent unless the caller names it.
+        """
 
         if guard := self._guard("hydrate", read_records=max_records, token_budget=token_budget):
             return guard
@@ -1018,6 +1026,8 @@ class MemoryControlPlaneClient:
             argv += ["--namespace", namespace]
         for topic in topics:
             argv += ["--topic", topic]
+        for memory_class in memory_classes:
+            argv += ["--memory-class", memory_class]
         namespaces = tuple(read_namespace_hints)
         # The CLI reads ``--namespace`` values, else the ``--group-id`` one; the
         # hosted request names the same set.
@@ -1030,6 +1040,10 @@ class MemoryControlPlaneClient:
         }
         if topics:
             hosted_arguments["topics"] = list(topics)
+        if memory_classes:
+            hosted_arguments["memory_classes"] = list(memory_classes)
+        if prefer_repository:
+            hosted_arguments["prefer_repository"] = prefer_repository
         hosted = self._hosted_read(
             "hydrate", hosted_arguments, namespaces=namespaces, task_signature=task_signature
         )

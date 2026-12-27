@@ -1,17 +1,22 @@
 #!/usr/bin/env python3
 """Keep this session's record in l9-state (STATE-SESSION-HOOKS). Observer; always exits 0.
 
-Registered ``--class observer`` on Stop and SessionEnd (refresh) and PostToolUse on Bash
-(record a push the session provably made); SessionStart (create or adopt) runs it through
-``session_state_start.py``, so only that name is in the launcher's SessionStart refresh
-table. All logic is ``ops/autonomy/session_state.py``; this file only reads the payload and
-prints the one line.
+Registered ``--class observer`` on UserPromptSubmit (create the record a cold SessionStart
+could not, with the operator's objective; a no-op once State holds it), Stop and SessionEnd
+(refresh) and PostToolUse on Bash (record a push the session provably made); SessionStart
+(create or adopt) runs it through ``session_state_start.py``, so only that name is in the
+launcher's SessionStart refresh table. All logic is ``ops/autonomy/session_state.py``; this
+file only reads the payload and prints what it returns: one line about the session record and,
+for a session bound to a campaign, that campaign's State (L9-STATE-CAMPAIGN-CONTINUITY-01).
+On SessionStart and UserPromptSubmit the host puts this output in the agent's context, which
+is how a campaign's State reaches the agent before it works.
 
 ``L9_SESSION_STATE`` is OFF when unset; the governed Claude settings env sets it to ``1``
 (FO-16, 2026-12-21). Off, this hook prints nothing and does nothing: every
 other hook, and ``make pr``, behave exactly as before. On, any failure is one line and exit 0
-within a 5 s budget; nothing falls back to memory or a file. The hook never touches the
-publication path: a push is observed after it happened, never gated or altered.
+within the budget (10 s; 24 s at a cloud SessionStart). Nothing falls back to memory or a file.
+The hook never touches the publication path: a push is observed after it happened, never gated
+or altered.
 """
 
 from __future__ import annotations
@@ -40,6 +45,19 @@ def main() -> int:
         import session_state  # noqa: PLC0415
 
         line = session_state.handle(event if isinstance(event, dict) else {})
+        if (
+            line
+            and isinstance(event, dict)
+            and event.get("hook_event_name") == "PostToolUse"
+            and any(
+                f"{session_state.CONTINUITY}: {word}" in line for word in ("HYDRATED", "REFUSED")
+            )
+        ):
+            # A tool call's plain output is not shown to the agent; its additionalContext is.
+            # This is the hydration a cold start could not deliver at the first prompt.
+            line = json.dumps(
+                {"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": line}}
+            )
     except Exception as exc:  # noqa: BLE001 - an observer never fails the session
         line = f"L9 session state: skipped ({type(exc).__name__}: {exc})"[:400]
     if line:

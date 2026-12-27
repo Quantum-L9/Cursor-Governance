@@ -419,8 +419,13 @@ _sync_rc=0
   # on every machine that bootstraps this governance environment. Every package
   # in uv.lock resolves to a wheel, so this costs nothing today and fails loudly
   # rather than silently building if that ever stops being true.
+  #
+  # --inexact keeps what the lock does not name. The l9-state client installed below is a
+  # private release wheel that cannot be locked, so an exact sync uninstalled it and State was
+  # unavailable until it was downloaded again (#1303 removed the same strip from the session
+  # dependency hook). A package dropped from uv.lock stays until the venv is rebuilt.
   # shellcheck disable=SC2086 # empty flag must expand to no argument at all
-  uv sync --locked --no-build $_managed_python_flag --extra dev >&2
+  uv sync --locked --inexact --no-build $_managed_python_flag --extra dev >&2
 ) || _sync_rc=$?
 if [ "$_sync_rc" -ne 0 ]; then
   # A refused sync (offline, lock mismatch) usually never touched the old

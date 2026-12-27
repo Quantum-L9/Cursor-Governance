@@ -77,6 +77,15 @@ def test_watch_exits_on_required_red(tmp_path: Path, monkeypatch) -> None:
     assert receipt["status"] == "completed"
 
 
+def test_watch_keeps_polling_while_no_check_is_listed(tmp_path: Path, monkeypatch) -> None:
+    _probe(tmp_path, monkeypatch, _entry(rollup=_green(), merge_state="UNSTABLE"))
+    receipt = pr_watch.watch(
+        TARGET, "504", HEAD, root=tmp_path, max_snapshots=2, sleeper=lambda _s: None
+    )
+    assert receipt["terminal"] != pr_watch.TERMINAL_RED
+    assert receipt["snapshots"] == 2
+
+
 def test_watch_exits_when_head_moves(tmp_path: Path, monkeypatch) -> None:
     _probe(tmp_path, monkeypatch, _entry(rollup=_green(), head="b" * 40))
     receipt = pr_watch.watch(TARGET, "504", HEAD, root=tmp_path, sleeper=lambda _s: None)

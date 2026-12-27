@@ -11,6 +11,7 @@ description: Keep structural code graphs, canonical episodic memory (MemoryServi
 | Layer | Tool | Answers |
 |---|---|---|
 | Structural | `code-graph-rag` MCP | Where in code? Who imports it? What is the blast radius? |
+| Organization | `python3 ~/.cursor-governance/ops/scripts/topology_query.py find <name>` | Does another repository have it? No hit is not absence. |
 | Episodic | Canonical memory: `l9-graphite-memory` `MemoryService` (**one authority**; `python -m ops.memory.cli` and the `l9-graphite-memory` MCP server are adapters — ADR-0005/ADR-0030; Graphiti is its downstream projection) | What was decided? Which ADR or operating lesson applies? |
 | Session resume | Canonical continuation record (`ContinuationCapsuleV2`, `python -m ops.memory.cli hydrate`) | Where did the repository session stop? |
 | Interactive write | MCP `l9-graphite-memory`: ordinary / cold `memory.write_agent` (no `phase_lock`); conflict-sensitive `memory.phase_lock` → `memory.write_governed` (ADR-0031) | How does a model record a durable fact mid-session? |

@@ -5,6 +5,41 @@ All notable changes to this repo are documented here. Format loosely follows
 file existed (2026-07-19) are not reconstructed — see `git log` for that
 history instead of trusting a backfilled entry here.
 
+## [5.0.0] - 2026-12-24
+
+A major version because a skill was removed. It is also the first version that can
+deploy to the rebuilt C2.
+
+### Removed
+- **Skill `l9-idea-execute`**, its route and its settings entries. The full note is
+  under Unreleased below.
+
+### Added
+- The release skill reports whether a release runs on its host, and every deploy goes
+  through that one skill (#2326).
+- Skill `l9-architecture-expression` 1.3.2, with compiler-input qualification (#2325).
+
+### Changed
+- The operator's chat instruction naming a product and its host approves its release and
+  deploy (CANONICAL_LAW 6.2.25, #2330).
+- Only the merge that brings a version starts its release, and a trial builds that
+  release (#2331).
+- After a merge, CI runs only the checks the pull request did not pass on that tree
+  (#2323). Types are checked for real and the nightly suite finishes (#2321).
+
+### Fixed
+- **The C2 deployment contract pins the rebuilt C2.** C2 was rebuilt on 2026-12-24 and
+  has a new SSH host key. l9-deploy reads the contract from the released tag and refuses
+  a host whose key differs, so no earlier version can deploy there.
+- The C2 contract declares `docker: managed`, as l9-deploy ADR 0013 requires on C2, so
+  this service can deploy to a rebuilt host that has no Docker yet.
+- A safety gate that times out or crashes refuses the action instead of allowing it
+  (#2332).
+- The hosted memory hook principal holds only the five operations it calls (#2338).
+- A CTO ledger held in State can authorise a launch and keeps every edit (#2329). The
+  lifted auditor hold is recorded (#2327).
+- An audit that posts its findings can report a pull request as ready (#2316).
+
 ## [4.0.2] - 2026-12-23
 
 ### Fixed
@@ -104,7 +139,40 @@ governance MCP image deploys through l9-deploy, to C2 (`.l9/deployment.yaml`).
 
 ## [Unreleased]
 
+### Fixed
+- `make cc-read` and `make cc-status` reach every Command Center view and window. The client
+  kept its own list, which refused `actions`, `work` and `health`, and defaulted to a window that
+  is not the live one. The service now decides, and answers a wrong name with its own list.
+
+### Changed
+- Telemetry reaches three decisions through that read: an incident's triage, the hour after a
+  release, and a `/lcto` sweep. It is evidence and authorizes nothing.
+- **`l9-pr-remediation` 6.3.0: CI runs are never duplicated.** A pull request that is only
+  behind keeps its head and its CI result. `stack_safe_merge.py`, `pr_board.py` and
+  `catch_up.py` ask for an up-to-date head only where GitHub does: a strict ruleset that
+  itself names a check. No local suite runs; `ops/autonomy/ci_receipts.py` says what CI
+  already proved, Core's nightly full-suite receipt included.
+- Audit state comes from the pull request's comments first and an audit file second. No
+  comment and no file is `unaudited`: reported, not blocking. A hold covers only its own
+  pull request.
+- `UNSTABLE` with no check listed is a wait, not a red check. A board answer without
+  telemetry carries every field, null where unread.
+
+### Added
+- `stack_safe_merge.py --batch <pr>@<head> ...` merges a set into a base without a merge
+  queue, parents first, each through `--run`. It changes no branch, runs no test and
+  starts no CI run. `pr_fleet.py plan` prints the call as `merge_commands`.
+
 ### Removed
+- **Skill `l9-idea-execute` (18 files)**, its route and its settings entries.
+  Software that an IdeaOS idea calls for now leaves through GAR,
+  `l9-architecture-expression`, an independent review and the Semantic Compiler
+  Engine (Quantum-L9/IdeaOS#21); nothing replaces the skill. `l9-plan` 4.5.0
+  drops `idea_execute_binding`, which only this skill issued. `l9-repo-birth`
+  3.0.0 drops it as a caller and follows the factory's current packager, which
+  takes no IdeaOS, GAR, Plan or Program Execution history. GAR's decision record
+  keeps its `idea_execute` block: that is the field's name, and IdeaOS fills it
+  in. Recover any file with `git show 2cc08074:<path>`.
 - **Eleven retired archive directories (571 files, 1.45 MB)**
   (CG-ARCHIVE-RETIREMENT-01): 13 skill packs under `skills/_archived/`, all of
   `commands/_archived/`, and the Suite-6 archives under `foundation/`,
@@ -115,6 +183,32 @@ governance MCP image deploys through l9-deploy, to C2 (`.l9/deployment.yaml`).
   and recovery revision: `reports/archive-retirement/retirement-receipt.json`.
 
 ### Fixed
+- `l9-issue-remediation` 1.9.3: the handoff gate counts an issue with a verified
+  architecture or contract hold as a leftover. It read the ownership class alone, so a
+  finished run with a held source issue was refused its handoff to PR remediation.
+- `l9-issue-remediation` 1.9.2: what its second repository run had to decide by hand.
+  A tracker or bot-managed issue gets `Refs`, the run prints the lines a pull request
+  carries, and the handoff gate refuses one that would close such an issue. The PR
+  composer no longer turns an `Issue-Remediation-Cycle` trailer into a `Closes` line.
+  `{repo}#n` names an issue in its own repository. An issue fixed earlier that nothing
+  merged names is closed through the run's own pull request, from a fresh confirmation.
+  `--checkout` replaces the undocumented `--todo-state`. A refused code-scanning listing
+  is recorded once.
+- `l9-issue-remediation` 1.9.1: closing and completion rules. `actions.json` is keyed by
+  receipt row (issue, finding or unit) instead of by cluster, so files written for 1.9.0
+  are refused by name. A commit without a pull request, and a merge that closed nothing,
+  hold the run. `post_merge.py` takes `--actions` and closes only what the run recorded
+  for that pull request. Both closing scripts share one guard.
+- `l9-issue-remediation` 1.9.0: fifteen findings from its first repository run. A workflow
+  defect is handed to `l9-pr-remediation` and answered with a receipt, each counted
+  tracker finding has its own row, a human blocker is recorded instead of waited on, and
+  issues that `l9-ci-core` closes itself are left to it. Inputs have schemas and
+  templates, files go to a run directory, GitHub is reached only through `gh api`, and
+  `post_merge.py` closes an issue with evidence once its fix is on the default branch.
+- `l9-issue-remediation` 1.8.0: CTO registries and nightly trackers are recognised at
+  ingest instead of after a hand-written verification record, so they no longer hold a run
+  open, draw a comment, outrank a defect or block the pull-request handoff. Fleet
+  discovery falls back to issue search where the organization listing is refused.
 - **Manus session start now binds its machine prerequisites (adapter):** the
   installer is the SessionStart path because Manus fires no hook, but it left
   three things the later gates assume to the operator. `session_env.sh`

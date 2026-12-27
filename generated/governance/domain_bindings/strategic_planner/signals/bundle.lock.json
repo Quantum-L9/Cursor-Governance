@@ -1,0 +1,39 @@
+{
+  "authority": {
+    "repository": "Quantum-L9/.github",
+    "revision": "bd9cf6641f8cd11837c5abce220381539e862227"
+  },
+  "components": [
+    {
+      "path": "projections/vocabulary.projection.json",
+      "projection_digest": "sha256:41b882469dc7c6c50ec85bcd35e4da358236fda79e63b9a759cc58e25aed668b",
+      "receipt": "receipts/vocabulary.receipt.json",
+      "sha256": "sha256:94f6298c35abce24a8730b498e6b75939025f5586bd81a158e11c826fedb034a",
+      "source_class": "vocabulary",
+      "source_digest": "sha256:4df9e5aac2fc9d2119e6d3f0a73730eb63461fbddf984224233fa1c3d1a34f1c",
+      "source_ref": "l9.source/vocabulary@1"
+    },
+    {
+      "path": "projections/invariants.projection.json",
+      "projection_digest": "sha256:8c774e41423d8835d066cefd17ec75b0deabfad55cdb0e15b2e98f988b97ffc2",
+      "receipt": "receipts/invariants.receipt.json",
+      "sha256": "sha256:9c45b92a6e944e0c10895fb94dee08811f6fb4599133be11d692b059d4a47975",
+      "source_class": "invariants",
+      "source_digest": "sha256:a2d454c13e0eada529490f2c1584f79e4d90da4a30155b2ee35cc28e388274e4",
+      "source_ref": "l9.source/invariants@1"
+    }
+  ],
+  "generated_by": "tools/authority/produce_projection_bundle.py",
+  "producer": {
+    "compiler": "l9-semantic-compiler",
+    "repository": "Quantum-L9/l9-semantic-compiler-engine",
+    "revision": "5226b027546ae3b4693d594421e7fb53ed506583",
+    "revision_basis": "caller_asserted",
+    "version": "0.20.0"
+  },
+  "projection_profile": {
+    "digest": "sha256:bf19a48c6d7c70dfedf9d295e6f88e43f7a80a255212a2bae4b109a371bce843",
+    "ref": "l9.projection/signals@1"
+  },
+  "schema": "l9.projection-bundle/v1"
+}

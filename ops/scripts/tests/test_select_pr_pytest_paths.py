@@ -148,8 +148,11 @@ class UncollectableTargetTests(unittest.TestCase):
 
     def test_peer_core_impl_change_emits_no_repo_root_target(self) -> None:
         selected = select_pr_pytest_paths([f"{self.PEER_CORE}/base.py"])
-        self.assertFalse(
-            [item for item in selected if item.startswith(self.PEER_CORE)],
+        targets = [item for item in selected if item.startswith(self.PEER_CORE)]
+        # Its own suite collects them since 2026-12-23; the repo-root suite must not.
+        self.assertEqual(
+            {_pytest_owner_id(item) for item in targets},
+            {"program-execution-packages"},
             msg=f"emitted an uncollectable peer_execution target: {selected}",
         )
 
@@ -261,7 +264,11 @@ class NonPythonChangeTests(unittest.TestCase):
         selected = select_pr_pytest_paths(wide)
         self.assertIn("ops/scripts/tests/test_bootstrap_invariants.py", selected)
         self.assertNotIn(".", selected)
-        self.assertLess(len(selected), 40, selected)
+        # Judged by what the other 69 files add. A limit on the total failed on main once enough
+        # tests named the shell script, which is the selector working, not a catalog dump.
+        named = set(select_pr_pytest_paths([self.CHANGED_SHELL]))
+        self.assertLessEqual(named, set(selected))
+        self.assertLess(len(set(selected) - named), 12, sorted(set(selected) - named))
 
 
 class FixtureAndCampaignScopeTests(unittest.TestCase):

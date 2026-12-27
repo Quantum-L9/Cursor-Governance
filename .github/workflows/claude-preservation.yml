@@ -12,15 +12,16 @@ name: claude-preservation
 
 on:
   pull_request:
-  push:
-    branches: [main]
+  # A push to main reaches this through post-merge.yml.
+  workflow_call:
   workflow_dispatch:
 
 # Cancel a superseded run of the same PR (saves CI minutes on rapid pushes).
 # Non-PR events get a unique group, so push/schedule/issue runs never cancel
 # or queue behind one another.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  # A literal name: github.workflow is the caller's when post-merge.yml calls this.
+  group: claude-preservation-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
@@ -30,6 +31,9 @@ jobs:
   claude-preservation:
     runs-on: ubuntu-latest
     steps:
+      # Names the revision this run tests; post-merge.yml proves it and reuses the run.
+      - name: Tested revision ${{ github.sha }}
+        run: ":"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
       - name: Set up Python

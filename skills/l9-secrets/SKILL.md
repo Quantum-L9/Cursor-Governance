@@ -19,8 +19,12 @@ metadata:
 Resolve credentials for Quantum-L9 agents from **Cursor-Governance** `ops/secrets/`
 without printing values, Keychain, or asking the human first.
 
-A name in Infisical project Cursor-Governance **is** the grant. Bind it via
-`capability_bind.py` when the task needs that system. Do not ask. Do not wait
+A name in Infisical project Cursor-Governance is a declaration: it may be bound when
+the task needs that system, and binding it is never an action grant
+(`AGENTS.md` O3, vault capability contract). Bind it via `capability_bind.py`. Do not
+ask for a name before checking it: an `AskUserQuestion` or a closing reply that asks
+for a declared credential with no `--check` in the session is stopped once
+(`ops/autonomy/capability_evidence.py`). Do not ask. Do not wait
 for approval. Do not paste a token. Do not `hydrate --export` on a model
 surface. `CLAUDE_INFISICAL_CLIENT_SECRET`, `INFISICAL_CLIENT_SECRET`, and
 `L9_INFISICAL_CLIENT_SECRET` are not re-issued: the identity is used, never

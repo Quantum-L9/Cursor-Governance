@@ -492,14 +492,26 @@ VERDICT_STORE_ADDED = frozenset(
 #: B9 narrowing: every other definition stays pinned to the merge base.
 CAP_PIN_CHANGED = frozenset({"REPORTING_CTO_PROMPT_REQUIRED"})
 
+#: ADR-0065 (operator directive 2026-12-26): a bundle that is only behind a newer release stays
+#: loadable at the release before. Same B9 narrowing: ``evaluate`` (named above) asks through
+#: ``loadable_verdict``; ``run_verifier`` and every other definition stay pinned. The module
+#: docstring states when a mode is ACTIVE, so it changed with the rule.
+PRIOR_RELEASE_CHANGED = frozenset({"<module docstring>"})
+PRIOR_RELEASE_ADDED = frozenset(
+    {"ADMITTED_PRIOR_RELEASE", "LOADABLE", "_bundle_revision", "loadable_verdict"}
+)
+
 
 def _definitions(source: str) -> dict[str, str]:
     """Every top-level function, class method and assigned name, by its AST dump."""
     import ast  # noqa: PLC0415
 
     found: dict[str, str] = {}
-    for node in ast.parse(source).body:
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+    module = ast.parse(source)
+    for node in module.body:
+        if node is module.body[0] and ast.get_docstring(module) is not None:
+            found["<module docstring>"] = ast.dump(node)
+        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
             found[node.name] = ast.dump(node)
         elif isinstance(node, ast.ClassDef):
             body = [
@@ -547,8 +559,14 @@ def _unexpected_changes(then_source: str, now_source: str) -> list[str]:
     PUBLISH-REMEDIATE-ON sets."""
     then, now = _definitions(then_source), _definitions(now_source)
     changed = {name for name in then.keys() & now.keys() if then[name] != now[name]}
-    allowed_changed = A1_CHANGED | REMEDIATE_ON_CHANGED | VERDICT_STORE_CHANGED | CAP_PIN_CHANGED
-    allowed_added = A1_ADDED | REMEDIATE_ON_ADDED | VERDICT_STORE_ADDED
+    allowed_changed = (
+        A1_CHANGED
+        | REMEDIATE_ON_CHANGED
+        | VERDICT_STORE_CHANGED
+        | CAP_PIN_CHANGED
+        | PRIOR_RELEASE_CHANGED
+    )
+    allowed_added = A1_ADDED | REMEDIATE_ON_ADDED | VERDICT_STORE_ADDED | PRIOR_RELEASE_ADDED
     return sorted(
         [f"changed {name}" for name in changed - allowed_changed]
         + [f"removed {name}" for name in then.keys() - now.keys()]

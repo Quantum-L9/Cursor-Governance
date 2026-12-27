@@ -22,11 +22,13 @@ import copy
 import datetime
 import hashlib
 import json
+import re
 from collections import defaultdict
 from pathlib import Path
 from typing import Any
 
 import build_audit_bundle as bab
+import finding_threads
 import law_seeds
 import probe_facts
 from jsonschema import Draft202012Validator
@@ -87,6 +89,14 @@ VERIFY_PRODUCER = "run_audit.py verify"
 RECEIPT_SCHEMA = "l9.pr-audit.verification-run-receipt/v2"
 RECEIPT_REL = Path("runs") / "verification" / "receipt.json"
 CENSUS_IDENTICAL = "REBUILT_IDENTICAL"
+# A PR that left the open set while its audit ran (run_audit.py verify): SETTLED merged at the
+# audited head, SETTLED_CLOSED closed there without merging, SETTLED_MOVED either at another head.
+CENSUS_SETTLED = "SETTLED"
+CENSUS_SETTLED_CLOSED = "SETTLED_CLOSED"
+CENSUS_SETTLED_MOVED = "SETTLED_MOVED"
+CENSUS_ATTESTED = frozenset({CENSUS_IDENTICAL, CENSUS_SETTLED})
+# The head this PR was audited at is gone for a PR stacked on it: it moved, or will never merge.
+CENSUS_HEAD_GONE = frozenset({"STALE", CENSUS_SETTLED_CLOSED, CENSUS_SETTLED_MOVED})
 
 
 def blocking_findings(
@@ -176,42 +186,162 @@ def load_verification_receipt(run: Path, frozen_heads: dict[str, str]) -> tuple[
 
 
 def receipt_gaps(
-    receipt: dict | None, receipt_state: str, computed_missing: list[str] | None = None
-) -> list[str]:
-    """What keeps the receipt from attesting the run; empty when it is complete.
+    receipt: dict | None,
+    receipt_state: str,
+    prs: list[int],
+    blockers: dict[str, list[int]] | None = None,
+    computed_missing: list[str] | None = None,
+    stacked_on: dict[int, int] | None = None,
+    tested_with: dict[int, list[int]] | None = None,
+) -> dict[int, list[str]]:
+    """PR -> what keeps the receipt from attesting it; an empty list means it is attested.
+
+    A gap withholds only the PRs it concerns: a drifted census its own PR, a moved head its own
+    PR and every open PR stacked above it, a merge at another head also the open PRs tested with
+    it, a missing or stale verdict the PRs of that finding. No usable receipt, or a gap that names
+    neither, concerns every PR.
+
+    ``stacked_on`` (child -> parent, from the frozen set) carries the stack: a child's merged-tree
+    test ran on the parent's audited head, so it says nothing once that head is gone.
+    ``tested_with`` (PR -> its overlap partners, unaudited stack neighbours included) are the other
+    edges of that test, and the lanes test everything they and the stack connect as one tree. The
+    rest of that group is not in the PR's own content, so only a member that merged at another
+    head counts: its base now holds content nobody tested with the PR. A PR that is no longer open is
+    past both questions: how it ended decides.
 
     ``computed_missing`` is the assembler's own count of merge-blocking findings with no
     decided verdict in the verify files it loaded. The receipt's self-report is never trusted
     alone: a blocker the receipt omits is still a gap.
     """
+    gaps: dict[int, list[str]] = {n: [] for n in prs}
     if receipt is None:
-        return [receipt_state]
-    gaps = []
-    drift = sorted(
-        f"#{n} {state}" for n, state in receipt["census"].items() if state != CENSUS_IDENTICAL
-    )
-    if drift:
-        gaps.append("census not rebuilt identically: " + ", ".join(drift))
-    missing = sorted(receipt["missing_verdicts"])
-    if missing:
-        shown = ", ".join(missing[:8]) + (f", +{len(missing) - 8} more" if len(missing) > 8 else "")
-        gaps.append(f"merge-blocking findings without an independent verdict: {shown}")
-    omitted = sorted(set(computed_missing or []) - set(missing))
-    if omitted:
-        gaps.append(
-            "receipt omits merge-blocking findings with no decided verdict in "
-            "lanes/verify-*.json: " + ", ".join(omitted[:8])
-        )
-    if receipt["stale"]:
-        gaps.append(
-            "stale: "
-            + "; ".join(
-                str(item.get("pr") or item.get("finding_id") or item.get("where"))
-                + f" ({item.get('reason')})"
-                for item in receipt["stale"][:5]
+        return {n: [receipt_state] for n in prs}
+
+    def concern(fid: object) -> list[int]:
+        return [n for n in (blockers or {}).get(str(fid), prs) if n in gaps] or list(prs)
+
+    left: dict[int, str] = {}  # PR -> how its audited head went away
+    landed: set[int] = set()  # of those, the ones that merged
+    for key, state in receipt["census"].items():
+        if state == CENSUS_SETTLED_MOVED:
+            row = next((r for r in receipt.get("settled") or [] if r.get("pr") == int(key)), {})
+            text = (
+                f"#{key} {'merged' if row.get('merged') else 'closed'} during the audit at "
+                f"{str(row.get('head_sha'))[:12]}, not at the audited head"
             )
+        elif state == CENSUS_SETTLED_CLOSED:
+            text = f"#{key} was closed without merging during the audit"
+        elif state not in CENSUS_ATTESTED:
+            text = f"census not rebuilt identically: #{key} {state}"
+        else:
+            continue
+        gaps[int(key)].append(text)
+        if state in CENSUS_HEAD_GONE:
+            left[int(key)] = f"#{key}'s head moved" if state == "STALE" else text
+        if state == CENSUS_SETTLED_MOVED and row.get("merged"):
+            landed.add(int(key))
+    edges: dict[int, set[int]] = defaultdict(set)
+    for n, others in [
+        *(tested_with or {}).items(),
+        *((c, [p]) for c, p in (stacked_on or {}).items()),
+    ]:
+        for other in others:
+            edges[n].add(other)
+            edges[other].add(n)
+
+    def above(n: int) -> set[int]:
+        found: set[int] = set()
+        todo = [n]
+        while todo:
+            at = todo.pop()
+            todo += [c for c, p in (stacked_on or {}).items() if p == at and c not in found]
+            found |= {c for c, p in (stacked_on or {}).items() if p == at}
+        return found
+
+    for n in prs:
+        if str(receipt["census"].get(str(n))).startswith(CENSUS_SETTLED):
+            continue
+        seen = {n}
+        parent = (stacked_on or {}).get(n)
+        while parent is not None and parent not in seen:
+            if parent in left:
+                gaps[n].append(
+                    f"#{n} is stacked on #{parent} and was tested on its audited head; {left[parent]}"
+                )
+            seen.add(parent)
+            parent = (stacked_on or {}).get(parent)
+        group, todo = {n}, [n]
+        while todo:
+            found = edges[todo.pop()] - group
+            group |= found
+            todo += found
+        for other in sorted((group & landed) - seen):
+            how = (
+                f"#{other} is stacked on #{n}, which"
+                if other in above(n)
+                else f"#{n} overlaps #{other} and"
+                if other in edges[n]
+                else f"#{n} was tested in one tree with #{other} and"
+            )
+            gaps[n].append(f"{how} was tested with its audited head; {left[other]}")
+    missing = set(receipt["missing_verdicts"])
+    for fid in sorted(missing):
+        for n in concern(fid):
+            gaps[n].append(f"merge-blocking finding without an independent verdict: {fid}")
+    for fid in sorted(set(computed_missing or []) - missing):
+        for n in concern(fid):
+            gaps[n].append(
+                f"receipt omits merge-blocking finding {fid}, which has no decided verdict in "
+                "lanes/verify-*.json"
+            )
+    for item in receipt["stale"]:
+        named = item.get("pr")
+        text = (
+            f"stale: {named or item.get('finding_id') or item.get('where')} ({item.get('reason')})"
         )
+        for n in [named] if named in gaps else concern(item.get("finding_id")):
+            gaps[n].append(text)
     return gaps
+
+
+def safe_next_action(
+    judgment: dict[str, Any],
+    *,
+    ready: list[int],
+    settled: set[int],
+    prs: list[int],
+    blockers: list[str],
+) -> dict[str, str]:
+    """The one next action. It never merges a PR of SETTLED: those already merged or closed.
+
+    The parent may have written its own in judgment.json before such a PR left the open set. Any
+    text that names one, whatever it says to do with it, is out of date and is derived here
+    instead. A number inside a longer token (a finding id, a version) names no PR.
+    """
+    written = judgment.get("minimum_safe_next_action")
+    named = re.findall(r"(?<![\w.-])(\d+)(?![\w-]|\.\d)", written["action"] if written else "")
+    if written and not settled & set(map(int, named)):
+        return written
+    # A single-PR audit has no merge order (judgment.schema.json); its one PR is the candidate.
+    order = judgment["merge_order"] or (prs if len(prs) == 1 else [])
+    mergeable = [n for n in order if n in ready and n not in settled]
+    if mergeable:
+        return {
+            "action": f"Merge #{mergeable[0]}.",
+            "rationale": "First ready PR in the proven merge order.",
+            "expected_evidence": "Merge commit on the default branch.",
+        }
+    if not blockers and settled >= set(prs):
+        return {
+            "action": "None: every audited PR is already merged or closed.",
+            "rationale": "No finding blocks and nothing is left to merge.",
+            "expected_evidence": "None.",
+        }
+    return {
+        "action": f"Remediate {next(iter(blockers), 'the residual Unknowns')}.",
+        "rationale": "Highest-priority blocker in this audit.",
+        "expected_evidence": "Closing validation passes on the new head.",
+    }
 
 
 def _projected_obligation_ids(
@@ -326,10 +456,16 @@ def test_run_errors(run: Path, where: str, entry: dict[str, Any]) -> list[str]:
     if record is None:
         return [f"{where}: {why}"]
     errors = []
-    if entry["tested_revision"] not in record["commits"]:
+    # A merged tree is a tree with no commit of its own: it is cited by its tree sha.
+    if entry["tested_revision"] not in [*record["commits"], record["tree_sha"]]:
         errors.append(
             f"{where}: tested_revision {entry['tested_revision'][:12]} is not a commit of "
             f"{entry['test_run']} (it ran {record['ref']}, tree {record['tree_sha'][:12]})"
+            + (
+                ""
+                if record["commits"]
+                else f"; a merged tree has no commit: cite its tree_sha {record['tree_sha']}"
+            )
         )
     if entry["command"] != record["command"]:
         errors.append(
@@ -492,6 +628,7 @@ def validate_lane(
             )
         if judgment is not None and f["authority"] not in authorities:
             errors.append(f"{fid}: authority {f['authority']} is not declared in judgment.json")
+        errors += public_text_errors(f, snaps, run)
         proving = {
             e.get("path")
             for e in f["evidence"]
@@ -534,6 +671,59 @@ def validate_lane(
                 "record the evidence or disposition the domain UNKNOWN"
             )
     return errors
+
+
+def public_text_errors(
+    f: dict[str, Any], snaps: dict[int, dict[str, Any]], run: Path | None
+) -> list[str]:
+    """Paths of the auditing machine in text that becomes a public review thread."""
+    roots = finding_threads.machine_roots(*([run.resolve()] if run is not None else []))
+    audited = "\n".join(
+        str(part.get(k) or "")
+        for n in f["prs"]
+        for part in (snaps.get(n) or {}).get("files", [])
+        for k in ("base_content", "head_content", "patch")
+    )
+    texts = {k: f[k] for k in ("title", "expected", "observed", "closure_condition")}
+    texts["closing_validation.procedure"] = f["closing_validation"]["procedure"]
+    for i, e in enumerate(f["evidence"]):
+        texts[f"evidence[{i}].locator"], texts[f"evidence[{i}].fact"] = e["locator"], e["fact"]
+    return [
+        f"{f['id']}: {where} names {leaked}, which exists only on this machine and would be "
+        "published in the PR thread; name the repository file, the command or the test record"
+        for where, text in texts.items()
+        if (leaked := finding_threads.local_paths(text, roots, audited))
+    ]
+
+
+def bot_detection(f: dict[str, Any], snaps: dict[int, dict[str, Any]]) -> dict[str, Any]:
+    """The finding's detection, where "the bot missed it" needs a bot review that ran.
+
+    A skipped or rate-limited bot read nothing, so its silence is NOT_APPLICABLE. A snapshot
+    collected before ``bot_review_ran`` existed leaves the lane's word.
+    """
+    detection = dict(f["detection"])
+    ran = [snaps[n].get("bot_review_ran") for n in f["prs"] if n in snaps]
+    if detection["bot_review"] == "MISSED" and ran and all(r is False for r in ran):
+        detection["bot_review"] = "NOT_APPLICABLE"
+        detection["evidence"] += " (No bot review ran on this PR.)"
+    return detection
+
+
+def caught_only_note(findings: list[dict[str, Any]]) -> tuple[list[str], str]:
+    """Findings neither CI nor a bot caught, and what each signal's silence is worth."""
+    ids = [
+        f["finding_id"]
+        for f in findings
+        if f["detection"]["ci"] != "CAUGHT" and f["detection"]["bot_review"] != "CAUGHT"
+    ]
+    read = sum(
+        1 for f in findings if f["finding_id"] in ids and f["detection"]["bot_review"] == "MISSED"
+    )
+    return ids, (
+        f"{len(ids)} of {len(findings)} were caught only by this audit (CI did not catch them; a bot "
+        f"review ran and missed {read}, none ran for the other {len(ids) - read})"
+    )
 
 
 def assemble(run: Path) -> dict[str, Any]:
@@ -642,11 +832,11 @@ def assemble(run: Path) -> dict[str, Any]:
 
     frozen_heads = {str(p): snaps[p]["head_sha"] for p in sorted(snaps)}
     receipt, receipt_state = load_verification_receipt(run, frozen_heads)
-    receipt_bound = receipt is not None
     projected_obligations = _projected_obligation_ids(machine, prs, judgment)
-    # Complete means bound, every census rebuilt byte-identically at an unmoved head, and
-    # every merge-blocking finding independently verdicted on its exact head. PASS,
-    # SURVIVED, and READY below all read this flag; they do not re-derive it later.
+    # A PR is attested when the receipt is bound, its census was rebuilt byte-identically at an
+    # unmoved head (or it merged at that head), and each of its merge-blocking findings has an
+    # independent verdict on its exact head. PASS, SURVIVED, and READY below all read
+    # ``attested``; they do not re-derive it later.
     decided_in_docs = {
         v["finding_id"]
         for doc in verifications
@@ -654,8 +844,29 @@ def assemble(run: Path) -> dict[str, Any]:
         if v["verdict"] in ("REPRODUCED", "NOT_REPRODUCED")
     }
     computed_missing = sorted(set(blocking_findings(lanes, judgment)) - decided_in_docs)
-    receipt_gap_list = receipt_gaps(receipt, receipt_state, computed_missing)
-    receipt_complete = receipt_bound and not receipt_gap_list
+    stacked_on = {p["pr"]: p["stacked_on"] for p in frozen["prs"] if p.get("stacked_on")}
+    gaps_by_pr = receipt_gaps(
+        receipt,
+        receipt_state,
+        prs,
+        blocking_findings(lanes, judgment),
+        computed_missing,
+        stacked_on,
+        {
+            p["pr"]: [
+                *(p.get("overlaps_with") or []),
+                *(p.get("stacked_under_external") or []),
+                *([p["stacked_on_external"]] if p.get("stacked_on_external") else []),
+            ]
+            for p in frozen["prs"]
+        },
+    )
+    attested = {n: not gaps_by_pr[n] for n in prs}
+    census = {n: receipt["census"].get(str(n)) if receipt else None for n in prs}
+    settled = {n for n in prs if str(census[n]).startswith(CENSUS_SETTLED)}
+    # Closed, or merged at another head, while the audit ran: nothing is left to re-audit, so its
+    # gap is reported (U-SETTLED-<n>) and withholds its own READY without blocking convergence.
+    settled_out = [n for n in prs if n in settled and census[n] != CENSUS_SETTLED]
 
     # Lane PR records: several lanes may judge one PR; lists merge, the most severe readiness wins.
     lane_pr: dict[int, dict[str, Any]] = {}
@@ -842,7 +1053,7 @@ def assemble(run: Path) -> dict[str, Any]:
                 )
                 props = ["closure_property"] + (
                     ["mandatory_validation"]
-                    if on_head and record["result"] == "PASS" and receipt_complete
+                    if on_head and record["result"] == "PASS" and attested[n]
                     else []
                 )
                 vids.append(
@@ -870,7 +1081,7 @@ def assemble(run: Path) -> dict[str, Any]:
             # complete receipt attests the frozen heads, a byte-identical census and an
             # independent verdict on every blocker; only then does a lane PASS on the head
             # count as mandatory validation, and its record still says lane-reported.
-            proven_pass = on_head and run_["result"] == "PASS" and receipt_complete
+            proven_pass = on_head and run_["result"] == "PASS" and attested[n]
             props = ["closure_property"] + (["mandatory_validation"] if proven_pass else [])
             vids.append(
                 add(
@@ -927,24 +1138,23 @@ def assemble(run: Path) -> dict[str, Any]:
                 ["closure_property"],
                 source_head_sha=head,
                 tested_revision_sha=head,
-                validation_result=(
-                    "PASS" if not probe_gaps[n] and receipt_complete else "NOT_EXECUTED"
-                ),
+                validation_result=("PASS" if not probe_gaps[n] and attested[n] else "NOT_EXECUTED"),
             )
         )
         ready_pre[n] = {
             "beyond-CI probes complete ("
             + ", ".join(probe_gaps[n] or ["all done"])
             + ")": not probe_gaps[n],
-            "complete verification receipt (heads, census, blocker verdicts)": (receipt_complete),
+            "complete verification receipt (heads, census, blocker verdicts)"
+            + "".join(f"; {gap}" for gap in gaps_by_pr[n]): attested[n],
             "classic branch protection resolved (or proven absent)": classic_status != "UNKNOWN",
             "merge rules readable for the base branch": rules_known,
             "required checks green on head": required_green,
             "required workflows green on head": workflows_green,
             "no merge conflict with base": lp["merge_conflict_with_main"] is False,
-            "review threads resolved (ruleset)": not (
-                rules.get("required_review_thread_resolution") and unresolved
-            ),
+            # Whatever the ruleset demands (references/audit-protocol.md, readiness): the bundle
+            # validator refuses READY beside an open thread, so it must be withheld here.
+            f"no unresolved review thread at the freeze ({len(unresolved)} open)": not unresolved,
             "approvals meet merge rules (distinct reviewers on head)": approvals
             >= int(rules.get("required_approving_review_count") or 0),
             "passing validation on head": any(
@@ -1005,10 +1215,14 @@ def assemble(run: Path) -> dict[str, Any]:
     author = {f["id"]: lane["lane"] for lane in lanes for f in lane["findings"]}
     lane_schema = load(SKILL / "schemas" / "lane-findings.schema.json")
     finding_schema = {**lane_schema["$defs"]["finding"], "$defs": lane_schema["$defs"]}
+    leaks: list[str] = []
     for pf in judgment.get("parent_findings", []):
         Draft202012Validator(finding_schema).validate(pf)
+        leaks += public_text_errors(pf, snaps, run)
         raw[pf["id"]] = pf
         author[pf["id"]] = "parent"
+    if leaks:
+        raise InputError("judgment.json parent_findings:\n" + "\n".join(leaks))
     # Bind every finding's PRs before anything indexes the frozen heads by them.
     external_by_fid = {
         fid: bind_external(fid, f["prs"], f.get("external_prs") or []) for fid, f in raw.items()
@@ -1190,7 +1404,7 @@ def assemble(run: Path) -> dict[str, Any]:
                     "evidence_ids": [f"E-{aid}", *basis_ids] if blocking else eids[:1],
                 },
                 "merge_blocking": blocking,
-                "detection": f["detection"],
+                "detection": bot_detection(f, snaps),
             }
         )
         # Surface proof is per path: each implementation surface is certified only by a record
@@ -1819,18 +2033,37 @@ def assemble(run: Path) -> dict[str, Any]:
             f"missing={sorted(built_obligations - projected_obligations)} "
             f"extra={sorted(projected_obligations - built_obligations)}"
         )
-    if not receipt_complete:
+    unattested = [n for n in prs if not attested[n] and n not in settled_out]
+    if unattested:
         unknown(
             "U-RECEIPT",
-            "The verification-run receipt is missing or incomplete: "
-            + "; ".join(receipt_gap_list)
+            "The verification-run receipt is missing or does not attest these PRs: "
+            + "; ".join(dict.fromkeys(gap for n in unattested for gap in gaps_by_pr[n]))
             + ".",
-            prs,
+            unattested,
             "independent verification of merge-blocking findings",
             True,
-            "Run run_audit.py verify --plan, have independent lanes reproduce the assigned "
-            "findings, then run_audit.py verify; runs/verification/uncovered.json names what is left.",
+            "Run run_audit.py close (or verify): it reproduces scripted findings, re-collects the "
+            "heads and rewrites the receipt; runs/verification/uncovered.json names what is left. "
+            "A PR whose head moved needs its lane again on the new head, and so does a PR stacked "
+            "on it or overlapping one that merged at another head.",
             "VALIDATION_ONLY",
+        )
+    for n in settled_out:
+        unknown(
+            f"U-SETTLED-{n}",
+            f"PR #{n} left the audited set: " + "; ".join(gaps_by_pr[n]) + ".",
+            [n],
+            "merge readiness of the head that was audited",
+            True,
+            "None for this run: "
+            + (
+                "the PR did not merge."
+                if census[n] == CENSUS_SETTLED_CLOSED
+                else "compare the merged content with the audited head if it matters."
+            ),
+            "HUMAN",
+            convergence=False,
         )
 
     # ---- domains, inventory
@@ -2044,23 +2277,13 @@ def assemble(run: Path) -> dict[str, Any]:
         else "UNKNOWN"
     )
     ready_note = f"Ready: {sorted(ready_prs) or 'none'}." if ready_prs else "No PR is ready."
-    caught_only = [
-        f["finding_id"]
-        for f in findings
-        if f["detection"]["ci"] != "CAUGHT" and f["detection"]["bot_review"] != "CAUGHT"
-    ]
-    next_action = judgment.get("minimum_safe_next_action") or (
-        {
-            "action": f"Merge #{next(n for n in judgment['merge_order'] if n in ready_prs)}.",
-            "rationale": "First ready PR in the proven merge order.",
-            "expected_evidence": "Merge commit on the default branch.",
-        }
-        if any(n in ready_prs for n in judgment["merge_order"])
-        else {
-            "action": f"Remediate {next((f['finding_id'] for f in findings if f['merge_blocking']), 'the residual Unknowns')}.",
-            "rationale": "Highest-priority blocker in this audit.",
-            "expected_evidence": "Closing validation passes on the new head.",
-        }
+    _, caught_note = caught_only_note(findings)
+    next_action = safe_next_action(
+        judgment,
+        ready=ready_prs,
+        settled=settled,
+        prs=prs,
+        blockers=[f["finding_id"] for f in findings if f["merge_blocking"]],
     )
     audit: dict[str, Any] = {
         "schema_version": bab.SCHEMA_VERSION,
@@ -2150,8 +2373,7 @@ def assemble(run: Path) -> dict[str, Any]:
             else "UNKNOWN",
             "convergence_status": "NOT_CONVERGED" if convergence_blocked else "CONVERGED",
             "summary": f"{len(prs)} PRs audited at frozen heads; {sum(f['merge_blocking'] for f in findings)} merge-blocking "
-            f"of {len(findings)} findings; {len(caught_only)} of {len(findings)} were caught only by this audit "
-            f"(missed by CI and bot review). {ready_note}",
+            f"of {len(findings)} findings; {caught_note}. {ready_note}",
             "minimum_safe_next_action": next_action,
         },
         "per_pr_verdicts": verdicts,
@@ -2255,7 +2477,7 @@ def assemble(run: Path) -> dict[str, Any]:
 
     # Readiness claims of READY PRs: every probe was attacked by the lane's readiness checks
     # and the observed head preconditions above; record that survival on the probes. Survival
-    # is attested only when the verification-run receipt is complete (census rebuilt
+    # is attested only when the verification-run receipt attests the PR (census rebuilt
     # identically, every blocker independently verdicted); the receipt names no claim ids.
     fals = {f["falsification_id"]: f for f in audit["falsification_ledger"]}
     for n in ready_prs:
@@ -2266,7 +2488,7 @@ def assemble(run: Path) -> dict[str, Any]:
         ]
         if not cids:
             continue
-        if not receipt_complete:
+        if not attested[n]:
             continue
         add(
             evidence(
@@ -2294,9 +2516,9 @@ def assemble(run: Path) -> dict[str, Any]:
                 )
     # A PASSing CHANGE_DISCIPLINE domain mirrors SUPPORTED claims: their probes were attacked by
     # the per-file scope dispositions every lane must give, and survived. Attested only when the
-    # verification-run receipt is complete; the receipt names no claim ids.
-    if not by_domain["CHANGE_DISCIPLINE"] and receipt_complete:
-        for n in prs:
+    # verification-run receipt attests the PR; the receipt names no claim ids.
+    if not by_domain["CHANGE_DISCIPLINE"]:
+        for n in (n for n in prs if attested[n]):
             cids = [
                 c
                 for c in audit["claim_validation_matrix"]
@@ -2363,11 +2585,11 @@ def assemble(run: Path) -> dict[str, Any]:
                         judgment_required=True,
                         judgment_rationale=f"Lane disposition: {d} does not apply to this PR.",
                     )
-    if receipt_complete:
+    if any(attested.values()):
         for d in DOMAINS:
             if d == "CHANGE_DISCIPLINE" or domain_status_by[d] != "PASS":
                 continue
-            for n in prs:
+            for n in (n for n in prs if attested[n]):
                 cids = [
                     c
                     for c in audit["claim_validation_matrix"]
@@ -2460,10 +2682,12 @@ def assemble(run: Path) -> dict[str, Any]:
             "measurable_result": (
                 f"{len(judgment['reconcile'])} lane verdicts reconciled; "
                 f"{len(judgment.get('parent_findings', []))} cross-lane findings added; "
-                f"verification executed: census rebuilt for {len(receipt['census'])} PRs, "
-                f"{len(receipt['verdicts'])} blocking findings independently verdicted."
-                if receipt_complete and receipt is not None
-                else f"verification not executed: {receipt_state}."
+                f"verification executed: head and census attested for {sum(attested.values())} of "
+                f"{len(prs)} PRs, {len(receipt['verdicts'])} blocking findings independently "
+                "verdicted."
+                + (f" Closed, or merged at another head: {settled_out}." if settled_out else "")
+                if receipt is not None and not unattested
+                else f"verification not executed for {unattested}: {receipt_state}."
             ),
             "next_pass_objective": None
             if not convergence_blocked

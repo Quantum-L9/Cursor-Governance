@@ -391,8 +391,10 @@ def test_d9_a_missing_verdict_is_named_in_u_receipt(run_dir: Path) -> None:
     unknown = receipt_unknown(audit)
     assert unknown is not None and "F-2-1" in unknown["description"]
     assert uncovered(run_dir)["missing_verdicts"] == ["F-2-1"]
-    verdict = next(v for v in audit["per_pr_verdicts"] if v["pr_number"] == 1)
-    assert verdict["merge_readiness"] == "UNKNOWN"
+    # F-2-1 is PR 2's finding: its missing verdict says nothing about PR 1.
+    assert unknown["affected_prs"] == [2]
+    verdict = {v["pr_number"]: v["merge_readiness"] for v in audit["per_pr_verdicts"]}
+    assert verdict == {1: "READY", 2: "NOT_READY"}
 
 
 def test_d9_not_reproduced_is_a_decided_verdict(run_dir: Path) -> None:
@@ -784,7 +786,12 @@ def test_a_semantic_lane_may_verify_another_lanes_finding(run_dir: Path) -> None
     pipeline.write_verification(run_dir, "REPRODUCED", verifier=lane)
     done = verify(run_dir, "--fresh-snapshots", run_dir / "snapshots", "--offline")
     assert done.returncode == 0, output(done)
-    assert uncovered(run_dir) == {"missing_verdicts": [], "stale": [], "rejected": []}
+    assert uncovered(run_dir) == {
+        "missing_verdicts": [],
+        "stale": [],
+        "rejected": [],
+        "census": {},
+    }
     done = finalized(run_dir)
     assert done.returncode == 0, output(done)[-3000:]
     audit = json.loads((run_dir / "audit.json").read_text())

@@ -1,6 +1,6 @@
 [project]
 name = "cursor-governance"
-version = "4.0.2"
+version = "5.0.0"
 description = "L9 Governance — rules, skills, commands, and activation automation for Quantum-L9 coding workspaces"
 readme = "README.md"
 requires-python = ">=3.12"
@@ -31,17 +31,17 @@ dependencies = [
     # Canonical memory control plane (ops/config/memory-binding.json).
     # v3.0.1: exact pin of the published wheel. The lock hash is
     # release_evidence.artifact_sha256. No path override.
-    "l9-graphite-memory==3.4.10",
+    "l9-graphite-memory==3.4.13",
     # The same exact release with its own `postgres` extra, so `uv sync --locked`
     # installs the psycopg2-binary that its PostgresRecordStore imports. Same
     # pin, same audited wheel; no second memory package (Contract B, MEMORY-B1).
-    "l9-graphite-memory[postgres]==3.4.10",
+    "l9-graphite-memory[postgres]==3.4.13",
     # The CTO State backend's transport (ops/config/state-binding.json). The Gate SDK is
     # the published PyPI wheel the binding pins by digest. rfc8785 is the one runtime
     # dependency of the private l9-state client not already locked here; the client
     # itself is a private Release asset installed after sync, without dependencies, by
     # ops/scripts/install_state_client.py (STATE-ACTIVATION-01).
-    "constellation-node-sdk==1.3.4",
+    "constellation-node-sdk==1.4.0",
     "rfc8785==0.1.4",
 ]
 
@@ -60,7 +60,7 @@ dev = [
     # CI-only test plugins — the canonical suite runner uses -n auto (xdist) and
     # --timeout=300 (pytest-timeout) in its ci profile. Locked here so CI no longer
     # installs them through floating fallback pip commands outside uv.lock.
-    "pytest-xdist==3.8.0",
+    "pytest-xdist==3.9.0",
     "pytest-timeout==2.4.0",
     "bandit==1.8.6",
     "pip-audit==2.9.0",
@@ -69,14 +69,14 @@ dev = [
 # Portable UI Operator / AWS secrets resolve — NOT required for make pr.
 # Install: uv sync --extra ui-operator && playwright install
 ui-operator = [
-    "playwright==1.65.3",
+    "playwright==1.66.0",
     "boto3>=1.34,<2",
 ]
 # Claude Agent SDK adapter (environment/agents/adapters/claude-agent-sdk) — NOT
 # required for make pr. Optional because each platform wheel bundles the Claude
 # Code CLI (~100 MB). Install: uv sync --locked --extra dev --extra agent-sdk
 agent-sdk = [
-    "claude-agent-sdk==0.2.190",
+    "claude-agent-sdk==0.2.193",
 ]
 # In-place minor/patch pin replacement (playwright 1.63.0 to 1.64.0,
 # claude-agent-sdk 0.2.163 to 0.2.168). The remediation commit message
@@ -152,6 +152,10 @@ select = ["E", "F", "I", "UP"]
 # strings; the pack is vendored from its release, so wrapping them would fork
 # it. Same rationale as the skill packs above — F/I/UP stay on.
 "skills/l9-global-architect/scripts/**" = ["E501"]
+# The capture validator is an imported pack whose finding messages are literal strings, and
+# its tests carry donor quotes. Same rationale as the skill packs above — F/I/UP stay on.
+"skills/l9-architecture-expression/scripts/**" = ["E501"]
+"skills/l9-architecture-expression/tests/**" = ["E501"]
 # subagent-generated-data runtime/adapters/tests bootstrap sys.path before
 # importing sibling modules (the packages are not installed), so imports
 # legitimately follow executable statements — E402 is expected here.

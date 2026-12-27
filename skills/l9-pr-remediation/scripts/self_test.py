@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Contract tests for l9-pr-remediation 6.2.0. Stdlib only.
+"""Contract tests for l9-pr-remediation 6.3.0. Stdlib only.
 
 Structural and wiring checks: every link resolves, every deterministic owner
 the pack names exists, the pre-v5 contradictions stay gone, and the pack never
@@ -92,7 +92,7 @@ def _forbid(text: str, needle: str, where: str) -> None:
 
 
 def test_frontmatter_and_map() -> None:
-    _need(SKILL, "version: 6.2.0", "SKILL.md")
+    _need(SKILL, "version: 6.3.0", "SKILL.md")
     _need(SKILL, "tier: exemplary", "SKILL.md")
     _need(SKILL, "disable-model-invocation: true", "SKILL.md")
     match = re.search(r"^description: (.+)$", SKILL, re.M)
@@ -794,7 +794,7 @@ def test_runtime_manifest() -> None:
     errors = manifest_errors(MANIFEST_TEXT, set(REFS))
     if errors:
         _fail("runtime/MANIFEST.yaml: " + "; ".join(errors))
-    _need(MANIFEST_TEXT, "version: 6.2.0", "runtime/MANIFEST.yaml")
+    _need(MANIFEST_TEXT, "version: 6.3.0", "runtime/MANIFEST.yaml")
     load_order, optional = parse_manifest(MANIFEST_TEXT)
     if load_order != ["references/run-contract.md", "references/ownership-boundary.md"]:
         _fail(f"load_order is not the two always-loaded references: {load_order}")

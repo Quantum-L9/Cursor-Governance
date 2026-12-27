@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "l9.issue-remediation.pr-handoff/v1",
+  "title": "Work l9-issue-remediation hands to l9-pr-remediation",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "items"],
+  "properties": {
+    "schema": { "const": "l9.issue-remediation.pr-handoff/v1" },
+    "items": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/item" } }
+  },
+  "$defs": {
+    "sha": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
+    "item": {
+      "type": "object",
+      "required": ["id", "kind", "repo"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "kind": { "enum": ["workflow_defect", "corrective_pr"] },
+        "repo": { "type": "string", "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$" }
+      },
+      "if": { "properties": { "kind": { "const": "workflow_defect" } } },
+      "then": {
+        "additionalProperties": false,
+        "required": ["issue", "tip_sha", "paths", "observed", "issue_reference"],
+        "properties": {
+          "id": {},
+          "kind": {},
+          "repo": {},
+          "issue": { "type": "string", "pattern": "^[^#]+#[0-9]+$" },
+          "tip_sha": { "$ref": "#/$defs/sha" },
+          "paths": {
+            "type": "array",
+            "minItems": 1,
+            "items": { "type": "string", "minLength": 1 }
+          },
+          "observed": { "type": "object", "minProperties": 1 },
+          "issue_reference": { "type": "string", "pattern": "^(Fixes|Refs) [^#]+#[0-9]+$" }
+        }
+      },
+      "else": {
+        "additionalProperties": false,
+        "required": ["pr", "head_sha", "issues"],
+        "properties": {
+          "id": {},
+          "kind": {},
+          "repo": {},
+          "pr": { "type": "integer", "minimum": 1 },
+          "head_sha": { "$ref": "#/$defs/sha" },
+          "issues": { "type": "array", "minItems": 1, "items": { "type": "string" } }
+        }
+      }
+    }
+  }
+}

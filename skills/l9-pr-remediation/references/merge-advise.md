@@ -23,7 +23,29 @@ Violation: Manual file write from PR diff = CRITICAL — revert and re-merge via
 
 ## The one merge rule
 
-Every merge or enqueue is `"$HOME/.cursor-governance/.venv/bin/python" "$HOME/.cursor-governance/ops/autonomy/stack_safe_merge.py" --repo {owner}/{repo} --pr {number} --head-sha {live} --run`, nothing else, in any mode. "Any mode" means every value of `ops/config/merge-authority.json` (`disabled`, `strict`, `scoped`) and every base (a base whose rules carry a merge queue is enqueued by that same command). No other merge transport is ever typed, built or called by this skill: the tool chooses the method and the transport in code. Its batch forms on a merge-queue base (`--queue`, `--train`, below) are the same executor, not a second route.
+Every merge or enqueue is `"$HOME/.cursor-governance/.venv/bin/python" "$HOME/.cursor-governance/ops/autonomy/stack_safe_merge.py" --repo {owner}/{repo} --pr {number} --head-sha {live} --run`, nothing else, in any mode. "Any mode" means every value of `ops/config/merge-authority.json` (`disabled`, `strict`, `scoped`) and every base (a base whose rules carry a merge queue is enqueued by that same command). No other merge transport is ever typed, built or called by this skill: the tool chooses the method and the transport in code. Its batch forms (`--queue` and `--train` on a merge-queue base, `--batch` on any other, below) are the same executor, not a second route.
+
+## Batch (no merge queue)
+
+Several ready PRs on a base without a merge queue merge in one call:
+
+```bash
+"$HOME/.cursor-governance/.venv/bin/python" "$HOME/.cursor-governance/ops/autonomy/stack_safe_merge.py" --repo {owner}/{repo} --batch {n}@{head} {n}@{head} ...
+```
+
+Take the items from `merge_commands` in the fleet plan: exact heads, parents before children,
+nothing an audit finding holds. Run it from a clone of the target repository (or set
+`L9_QUEUE_REPO_PATH`), because the conflict check is git.
+
+- It refuses before merging anything when a child is listed before its parent, when a base has
+  a merge queue (use `--train`), or when the rules cannot be read.
+- Each PR is merged by the same `--run`: board, grant, thread, check and stack rules still decide.
+- It changes no branch, runs no test and starts no CI run. The proof is the CI result already
+  on each head, read by `ops/autonomy/ci_receipts.py`.
+- `LEFT_OUT` is per PR with its reason; only the PRs stacked on it are left out with it.
+- `base_has_the_checked_tree: false` means the base had moved, so the combined code is first
+  checked after the merge. `tests` is `proven` only by a nightly full-suite receipt for that
+  exact commit.
 
 ## When
 

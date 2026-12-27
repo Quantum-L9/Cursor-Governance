@@ -56,6 +56,7 @@ MemoryService  →  canonical store  →  outbox  →  optional Graphiti project
 | `hook_carrier.py` | the one hook-carrier decision: `hosted` (hook credential binds) / `relay` (cloud, unbound) / `local`; `L9_MEMORY_HOOK_CARRIER` override, unknown refused; `store_of` for supersession | reading or printing a credential value |
 | `hosted_hook_transport.py` | the hosted carrier (ADR-0055): client-credentials token for the `l9-memory-hooks` hook principal, one MCP `initialize` + `tools/call` per record to the onboarding `resource.identifier`, verdict `ok` / `refused` / `unavailable`; `drain` for the Stop hook | a host literal, a redirect, a cached token outside the process, a second door after a refusal |
 | `relay.py` | the relay outbox: queue, ack (hosted receipt UUID), reject (refusal), status | talking to memory |
+| `plan_write.py` | Strategic Plan records as Memory tool ARGUMENTS (`l9.strategic-plan-write.v1`, `PLAN_WRITE_CONTRACT.md`, ADR-0064): content-addressed parts and ordinary episode, candidate, outcome and admission-revocation writes for `memory.write_agent`; the revision manifest for `memory.phase_lock` → `memory.write_governed`; `reassemble` for readers | memory I/O, a memory client, a network call, the admission decision (a stored manifest is the Plan only for a reader that resolves the operator instruction it cites: `ops/autonomy/strategic_plan.py retrieve-verify`), an admission manifest from its command line (`manifest --draft` only), `supersedes` |
 
 ## Caller taxonomy (ADR-0033 two lanes; ADR-0030 items 7–9 as amended; CANONICAL_LAW §8.3 / §8.6)
 
@@ -426,8 +427,11 @@ with the recorded request. It runs against a real memory runtime when
 environment; `L9_MEMORY_CROSS_REPO_REQUIRED=1` turns an absent runtime into a
 failure and requires the pinned wheel.
 
-`.github/workflows/memory-cross-repo.yml` is that proof as a required,
-non-skippable PR check (audit P2-02 / P1-01): it resolves `memory-binding.json`
+`.github/workflows/memory-cross-repo.yml` is that proof in CI (audit P2-02 /
+P1-01). It runs when a pull request or a push to `main` changes what it covers
+(`ops/scripts/memory_proof_scope.py`), and nightly on `main` (founder decision,
+2026-12-22, narrowing the audit's "required, never skippable"). Once it runs it
+may not skip. It resolves `memory-binding.json`
 `source.ref` on the memory remote (the bound release tag is peeled with
 `git ls-remote`; a bare SHA is taken as is), refuses any commit other than
 `release_evidence.memory_sha` so a moved tag fails rather than rebinds, clones

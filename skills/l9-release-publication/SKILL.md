@@ -75,9 +75,10 @@ Do not use it for:
 ## Authority
 
 1. The operator's latest instruction naming the repository, and the host when it is to
-   be deployed, directly or relayed verbatim in a CTO ASSIGN. It is the only
-   publication authority. It covers that one release until it is verified, the repeats
-   under Repeating safely included. Another repository or host needs a new instruction.
+   be deployed, directly or in a CTO ASSIGN that quotes the operator's words and their
+   date (CANONICAL_LAW §6.2.25 item 1). It is the only publication authority. It covers
+   that one release until it is verified, the repeats under Repeating safely included.
+   Another repository or host needs a new instruction.
 2. Core's release engine and runner at the revision releases run at.
 3. The repository's `.l9/release.json` (Core schema
    `tools/l9_release/release.schema.json`, `l9.release/v1`), its version authority and
@@ -207,10 +208,13 @@ revision:
 - **Base:** the official `python:<version>-slim`, pinned by registry digest.
 - **Python version:** read from Core's own toolchain lock
   (`.github/actions/install-consumer-ci/toolchain-lock.json`, `"python": "3.12.14"`).
-- **Tools:** it carries `curl`, `gh`, `git`, `jq`, `make`, `node`, `ps` and a system
-  `python3` (`SYSTEM_PACKAGES`). The trial adds `uv` at the version Core's runner installs
-  (`astral-sh/setup-uv` `version: "0.13.8"`, the same value as the lock's `"uv"`) for
-  the `python-uv` adapter. The make-v1 phases' stamped `uv.toml` refuses any other uv.
+- **Node:** `node` and `npm` from the official image of `NODE_VERSION`, the version on
+  the ubuntu-24.04 machine that Core's runner uses. Core pins none, so a release run
+  that shows a newer image is the reason to raise it.
+- **Tools:** it carries `curl`, `gh`, `git`, `jq`, `make`, `ps` and a system
+  `python3` with its `venv` module (`SYSTEM_PACKAGES`). The trial adds `uv` at the
+  version Core's runner installs (`astral-sh/setup-uv` `version: "0.13.8"`, the same
+  value as the lock's `"uv"`) for the `python-uv` adapter. The make-v1 phases' stamped `uv.toml` refuses any other uv.
 - **A phase that fails only because the image lacks a command** says nothing about the
   product. Add the command's Debian package to `SYSTEM_PACKAGES`, publish that change,
   and run the trial again. Never skip the phase.
@@ -244,6 +248,9 @@ If `docker_sandbox.py ensure` fails, or Docker is unavailable on the surface, re
      at. A trial that announces the recorded fallback did not qualify this release.
    - No `DISPATCH=1`, and no merge of a version bump, without a passing trial of that
      version: the merge may start the release (step 5).
+   - Record the operator's words, their date and this session in the version's pull
+     request, in its description or a comment, before that merge or `DISPATCH=1`
+     (CANONICAL_LAW §6.2.25 item 2).
    - Try a bump at its pull request's head, with `main` merged in when the trial starts.
      Try a bump that is already on `main` at `main`'s tip. Any later commit to the pull
      request needs a new trial.
@@ -309,6 +316,13 @@ If `docker_sandbox.py ensure` fails, or Docker is unavailable on the surface, re
      product counts too, and so does a later rollback unless its title names another
      deploy: the host may no longer run this release. Go to Repeating safely.
    - This skill runs no host command and sends no deploy request of its own.
+   - **How it behaves is a second question.** From one hour after the deploy, for 24
+     hours, Command Center compares the release's first hour with the hour before it:
+     `make -C "$GOV" cc-read VIEW=health METRIC=infra.observability REPOSITORY=<owner/name>`,
+     field `since_deploy`. `worse`: read `METRIC=infra.traces` for the failed requests of
+     that version, report both, and repair the cause in a pull request; a rollback is the
+     operator's decision. `not measured`, or no answer: say so. It is never "no worse".
+     Neither answer changes `DEPLOY_VERIFIED`, and nothing waits for it.
 9. **Close out.** Report the trial output, the run URL, the tag, the Release URL and the
    commit, and for a deploy its host, version, image and run. If there is a release
    issue, close it with the same facts.
@@ -352,6 +366,8 @@ For example, `Quantum-L9/l9-graphiti-memory` publishes through its own
 `.github/workflows/release.yml`. That workflow is a `workflow_dispatch` that takes
 `version` and the receipt's `admitted_commit`, and it refuses unless a merged receipt
 `docs/receipts/l9-memory-release-<version>.md` admits that version at that commit.
+Merging its version bump with `stack_safe_merge.py --run` starts no release, and
+`l9 release DISPATCH=1` refuses it (`RECEIPT_GATED` in `ops/scripts/l9_release.py`).
 
 Then:
 
@@ -410,7 +426,7 @@ git -C "$WS" show origin/main:.l9/deployment.yaml
 "$GOV_PY" "$GOV/ops/scripts/docker_sandbox.py" ensure --core-ref "$CORE_REV" --json > "$HOME/.l9/release-sandbox.json"
 IMAGE="$("$GOV_PY" -c 'import json,sys;print(json.load(open(sys.argv[1]))["image_tag"])' "$HOME/.l9/release-sandbox.json")"
 CA="$("$GOV_PY" -c 'import json,sys;print(json.load(open(sys.argv[1]))["runner_ca_bundle"] or "")' "$HOME/.l9/release-sandbox.json")"
-CA_ARGS=(); [ -n "$CA" ] && CA_ARGS=(-v "$CA:/etc/l9-ca.crt:ro" -e SSL_CERT_FILE=/etc/l9-ca.crt -e GIT_SSL_CAINFO=/etc/l9-ca.crt -e PIP_CERT=/etc/l9-ca.crt)
+CA_ARGS=(); [ -n "$CA" ] && CA_ARGS=(-v "$CA:/etc/l9-ca.crt:ro" -e SSL_CERT_FILE=/etc/l9-ca.crt -e GIT_SSL_CAINFO=/etc/l9-ca.crt -e PIP_CERT=/etc/l9-ca.crt -e NODE_EXTRA_CA_CERTS=/etc/l9-ca.crt)
 
 # Plan (read-only)
 make -C "$GOV" release WS="$WS"

@@ -117,10 +117,10 @@
       "rule": "A capability is invocable only when every state dimension required by its applicable canonical contracts is satisfied, all declared semantic requirements and applicable authorization requirements are satisfied for the invocation scope, and no applicable hard constraint is unresolved or violated.\n"
     }
   },
-  "projection_digest": "sha256:9b6dde386a74abb3c7bb5254b887e5b0c4c7d9906e8ccdbfc194b07619a8bf08",
+  "projection_digest": "sha256:2afa1a841e027df844b527952d42869b23ba511c40c9651994cf8120a5c887bb",
   "projection_profile_digest": "sha256:358c34a9c2adaa3faa9de6a3072ad44282f00047dfcbe0ce00e03148eeddc026",
   "projection_profile_ref": "l9.projection/cursor-governance-operating-plane@3",
   "schema": "l9.projection-artifact/v1",
-  "source_digest": "sha256:9c790f706c79ede4d525806f68ff971ad3df20a988740f0c147ce95cdd381bf1",
+  "source_digest": "sha256:cec5a58f73ed07c26fe94367f37d7f7289e078b6bc4337742091c929b9d80588",
   "source_ref": "l9.source/capabilities@1"
 }

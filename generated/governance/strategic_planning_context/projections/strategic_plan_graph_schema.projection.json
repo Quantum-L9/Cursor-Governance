@@ -17,6 +17,7 @@
     },
     "governed_by": {
       "authority_ref": "authority_model.yaml#strategic_authority",
+      "digest_ref": "projection_engine_contract.yaml#binding_conventions.semantic_digest",
       "lifecycle_ref": "lifecycle.yaml",
       "semantic_model_ref": "strategic_plan_model.yaml",
       "strategic_cognition_ref": "strategic_cognition_model.yaml"
@@ -159,12 +160,23 @@
       "graph_digest"
     ],
     "revision_rules": {
+      "absent_revision": {
+        "graph_digest": "sha256:74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "graph_digest_basis": "semantic_digest_of_the_json_value_null",
+        "is_strategic_plan_revision": false,
+        "may_be_serialized_or_admitted_as_strategic_plan_graph": false,
+        "meaning": "no_revision_of_the_plan_lineage_has_been_admitted",
+        "revision_ref": "l9.strategic-plan-revision/absent@1"
+      },
+      "absent_revision_may_not_appear_as_revision_ref_or_predecessor_revision_ref": true,
       "content_change_requires_new_revision_ref": true,
       "graph_digest_binds_exact_revision_content": true,
       "graph_represents_exactly_one_plan_revision": true,
       "historical_revision_content_is_immutable": true,
+      "plan_lineage_admits_at_most_one_initial_revision": true,
       "predecessor_when_present_must_reference_prior_revision_same_plan_lineage": true,
-      "prior_revisions_remain_addressable": true
+      "prior_revisions_remain_addressable": true,
+      "revision_without_predecessor_revision_ref_is_initial_revision_of_its_plan_lineage": true
     },
     "schema": "l9.schema-definition/v1",
     "semantic_rules": [
@@ -179,14 +191,15 @@
       "planning_horizon_does_not_create_node_kinds_or_required_plan_fields",
       "confidence_probability_budget_priority_schedule_and_execution_state_are_not_admitted_plan_graph_fields",
       "graph_storage_index_or_query_provider_never_becomes_semantic_owner",
-      "strategic_authority_ref_must_resolve_before_authoritative_plan_revision_mutation"
+      "strategic_authority_ref_must_resolve_before_authoritative_plan_revision_mutation",
+      "graph_digest_is_semantic_digest_of_this_document_without_its_graph_digest_field"
     ],
     "type": "object"
   },
-  "projection_digest": "sha256:23c6d1d0a91d096a5e5c4abdacc6e29e16db0c2c92a134ee26cb6dd56e94f306",
+  "projection_digest": "sha256:6469f18e498d29abd2894ef70bf2dac65a507082d06ed1459b075e07e4e9fb11",
   "projection_profile_digest": "sha256:2940f0e2ae41676d262365c594b901f4e1de27be5249affbae9480f48633e173",
   "projection_profile_ref": "l9.projection/strategic-planning-context@2",
   "schema": "l9.projection-artifact/v1",
-  "source_digest": "sha256:76bbf51d9233452d3e83e8bf4148a27eb6b8e29ff3126777c6c28d818ce1a885",
+  "source_digest": "sha256:f73270ff1ecae0b75aeac3666d04ff869b33de07517a40f74f5945493871ad17",
   "source_ref": "l9.source/strategic-plan-graph-schema@1"
 }

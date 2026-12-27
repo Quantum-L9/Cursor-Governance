@@ -26,9 +26,9 @@ Cursor: this command or the skill name; both load the same SSOT pack.
 ## Contract (Converge — default)
 
 1. Read `skills/l9-issue-remediation/SKILL.md` and follow **Converge**.
-   Use the pack whose `SKILL.md` version matches this contract. Until
-   `1.7.0` is on `main`, name the execution checkout that contains it.
-   Refuse a `1.3.0`, `1.5.0`, or `1.6.0` copy for this contract.
+   Use the pack whose `SKILL.md` version equals `CONTRACT_VERSION` in its
+   `scripts/ownership.py`; the load path refuses any other. For a pack that
+   is not on `main` yet, name the execution checkout that contains it.
 2. Fleet default: all non-archived `Quantum-L9/*` via `scripts/fleet_discover.py`.
    Page until a short or empty following page. A partial inventory cannot look
    empty, CLEAN, or handoff-eligible.
@@ -46,23 +46,26 @@ Cursor: this command or the skill name; both load the same SSOT pack.
    next action is close or patch.
 5. Land each fix on the matching open PR by exact same-repo issue identity,
    else a new PR against `origin/main`. Stack only when this fix depends on an
-   unmerged parent (`PR_REMEDIATE=0 make pr`).
+   unmerged parent. Publish with the command `scripts/pr_landing.py` prints for
+   this session's registered role: `PR_REMEDIATE=1 make pr` for a CTO swarm
+   child, `PR_REMEDIATE=0 make pr` otherwise.
 6. Close resolved issues **in the same turn**
    (`scripts/close_resolved_issue.py`). An already-fixed issue closes when a
    merged PR or default-branch commit names that issue and current-code
    confirmation bound to the current default-branch tip shows the defect is
    gone. Do not close because a fix is only on an open PR. `status=fixed`
    with qualifying evidence must not stay OPEN. A Converge mutation run with
-   automatable `exists` issues and no close, commit, or landed PR is
+   automatable `exists` issues and no close or landed PR is
    incomplete.
-7. HUMAN/ARCHITECTURE leftover → recommended-A multiple-choice, then resume.
-   HUMAN/EXTERNAL/CI_PIPELINE leftovers stay open and reported.
-8. Invoke `/l9-pr-remediation` for PRs this run created:
+7. HUMAN/ARCHITECTURE/EXTERNAL leftover → record the blocker, its owner and the
+   unblocking action in the run receipt, and go on with every other issue. Never
+   prompt or wait. HUMAN/EXTERNAL/CI_PIPELINE leftovers stay open and reported.
+8. Hand the PRs this run created and any workflow defect to
+   `/l9-pr-remediation`: run the gate, then the `next` command it prints:
 
 ```bash
 python3 skills/l9-issue-remediation/scripts/open_issues_gate.py \
-  --intent converge --issues issues.json --created-prs {n} \
-  --corrective-prs corrective-prs.json
+  --intent converge --issues converge-actions.json --pr {url}
 ```
 
 Do not wait for every HUMAN/EXTERNAL/CI_PIPELINE issue to close. Report those

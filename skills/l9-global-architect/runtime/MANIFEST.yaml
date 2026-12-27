@@ -70,6 +70,9 @@ semantic_owners:
   architecture_intelligence_input:
     owner: integrations/ARCHITECTURE_INTELLIGENCE_BINDING.yaml
     runtime_loaded_by_default: false
+  domain_semantics_input:
+    owner: integrations/DOMAIN_SEMANTICS_BINDING.yaml
+    runtime_loaded_by_default: false
   coding_delegation_policy:
     owner: contracts/OUTCOME_OWNERSHIP.yaml
     section: coding_delegation_policy
@@ -118,6 +121,15 @@ optional_load:
       authoritative: false
     verifier: scripts/verify_architecture_intelligence.py
     state_target: $.architecture_intelligence
+    fallback: none
+  domain_semantics:
+    when:
+    - l9_architecture_profile_applicable_and_architecture_selected_or_reviewed
+    artifacts:
+    - integrations/DOMAIN_SEMANTICS_BINDING.yaml
+    requires_verifier_status: ADMITTED_AND_CURRENT
+    validator: scripts/validate_architecture_synthesis.py
+    state_target: $.architecture.synthesis
     fallback: none
 authority_precedence:
   ordered_sources:
@@ -234,6 +246,7 @@ package_validation_refs:
   runtime_alignment: scripts/validate_runtime_alignment.py
   product_architecture_decision: scripts/validate_product_architecture_decision.py
   architecture_intelligence: scripts/verify_architecture_intelligence.py
+  architecture_synthesis: scripts/validate_architecture_synthesis.py
   coding_delegation: scripts/verify_coding_delegation.py
   rule: >-
     Package validators verify shipped cross-file wiring, schema integrity, decision-artifact behavior,
@@ -263,6 +276,9 @@ composition_invariants:
 - package_validation_is_reproducible_and_does_not_require_unrelated_semantic_owner_version_churn
 - architecture_intelligence_is_a_separate_verified_input_and_never_replaces_the_l9_architecture_profile
 - architecture_intelligence_has_no_fallback_to_the_historical_observer_projection_or_any_other_input
+- gar_is_the_single_architectural_reasoning_runtime_and_architect_mode_is_an_entry_point_into_it
+- domain_semantics_selection_and_pattern_first_procedure_have_one_owner_and_gar_only_references_it
+- architecture_utilization_is_proven_by_a_validated_record_and_never_by_activation_or_a_file_read
 - gar_coding_delegation_carries_exactly_one_frozen_canonical_coding_agent_execution_contract_and_no_competing_payload
 - gar_resolves_the_coding_agent_contract_version_live_through_the_sibling_manifest_at_each_issuance_and_pins_none
 - gar_accepts_delegated_implementation_results_only_after_independent_verification_against_the_frozen_contract
@@ -279,4 +295,5 @@ historical_artifacts:
   - decisions/ADR-L9-GAR-005.yaml
   - decisions/ADR-L9-GAR-006.yaml
   - decisions/ADR-L9-GAR-007.yaml
+  - decisions/ADR-L9-GAR-008.yaml
   - ../CHANGELOG.md

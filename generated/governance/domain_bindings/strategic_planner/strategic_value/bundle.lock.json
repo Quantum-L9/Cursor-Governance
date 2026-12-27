@@ -1,0 +1,57 @@
+{
+  "authority": {
+    "repository": "Quantum-L9/.github",
+    "revision": "bd9cf6641f8cd11837c5abce220381539e862227"
+  },
+  "components": [
+    {
+      "path": "projections/strategic_value_model.projection.json",
+      "projection_digest": "sha256:685db022ba1a457c6665d01c3a34c8e93d2adf97725cf81005f0ea8a1eecea66",
+      "receipt": "receipts/strategic_value_model.receipt.json",
+      "sha256": "sha256:993c7b91439864c06ee4016ac259f54ed464d83291f8d64e64d1763beb73533d",
+      "source_class": "strategic_value_model",
+      "source_digest": "sha256:28156a3363488861fe18ee1647f5851128402e4cac93dd68319a82dab42efc69",
+      "source_ref": "l9.source/strategic-value-model@1"
+    },
+    {
+      "path": "projections/vocabulary.projection.json",
+      "projection_digest": "sha256:0a1498d571fa9aff9cc06e3fbbe9dd14b9fbaeb5672069dffaa0e11bb8517236",
+      "receipt": "receipts/vocabulary.receipt.json",
+      "sha256": "sha256:7aa1cd5314e1c18c5ea3fd9806427cce2459e1106a8d6c64c8adfa4ef3760d28",
+      "source_class": "vocabulary",
+      "source_digest": "sha256:4df9e5aac2fc9d2119e6d3f0a73730eb63461fbddf984224233fa1c3d1a34f1c",
+      "source_ref": "l9.source/vocabulary@1"
+    },
+    {
+      "path": "projections/invariants.projection.json",
+      "projection_digest": "sha256:7559e668c0514517f4fe2e9a5d8a9fe3cb7d3eed0f1712707a7978fbe1477392",
+      "receipt": "receipts/invariants.receipt.json",
+      "sha256": "sha256:58c6fe6cc05d081eedb0a159f6420e0b79d9d6f0d03cf502b9478a4b1fb0ee2d",
+      "source_class": "invariants",
+      "source_digest": "sha256:a2d454c13e0eada529490f2c1584f79e4d90da4a30155b2ee35cc28e388274e4",
+      "source_ref": "l9.source/invariants@1"
+    },
+    {
+      "path": "projections/contracts.projection.json",
+      "projection_digest": "sha256:86ae18041cb3806b7034b37c8736cbe4434f0c366d2fdef465da76b2709b7eee",
+      "receipt": "receipts/contracts.receipt.json",
+      "sha256": "sha256:ee99e7752fea1cd38bc218045bb465724e7d4f7883d95b2623b1cd6d399430bd",
+      "source_class": "contracts",
+      "source_digest": "sha256:a5d28e962a4e9b931bda0c77cd78cebffed37b4591847aa58445bd0a6646c37f",
+      "source_ref": "l9.source/contracts@1"
+    }
+  ],
+  "generated_by": "tools/authority/produce_projection_bundle.py",
+  "producer": {
+    "compiler": "l9-semantic-compiler",
+    "repository": "Quantum-L9/l9-semantic-compiler-engine",
+    "revision": "5226b027546ae3b4693d594421e7fb53ed506583",
+    "revision_basis": "caller_asserted",
+    "version": "0.20.0"
+  },
+  "projection_profile": {
+    "digest": "sha256:1c417874bfc3a16648906d01bda3e80040269fab3120738aa29b932c4cc7f1d4",
+    "ref": "l9.projection/strategic-value@1"
+  },
+  "schema": "l9.projection-bundle/v1"
+}

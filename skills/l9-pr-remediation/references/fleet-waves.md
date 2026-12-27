@@ -14,11 +14,11 @@ updated: 2026-12-19
 
 `ops/autonomy/pr_fleet.py` names the largest safe wave; the main agent launches
 it natively. Merge-train lanes (`merge_now`) start as soon as the oldest green
-PRs are safe **and** `hold_merge` is false — they do not wait for REMEDIATE_ALL.
-Same-head `/l9-pr-audit` `mutation_eligible` units (`require_audit.py`) enter
-`first_wave.remediate` first, concurrently when claims do not conflict, and set
-`hold_merge`. Independent non-overlapping remediations launch in the same wave
-whether or not an audit packet exists. Host `subagentStart` runs
+PRs are safe — they do not wait for REMEDIATE_ALL. PRs with an open audit finding
+(`require_audit.py` state `findings_open`, read from the PR's comments) enter
+`first_wave.remediate` first, concurrently when claims do not conflict, and are held:
+`merge_now` leaves out exactly those PRs. An `unaudited` PR is not held. Independent
+non-overlapping remediations launch in the same wave. Host `subagentStart` runs
 `graphiti-prefetch.sh` before the write gate; host `subagentStop` runs
 `graphiti-session-end.sh`. No Program Execution, no
 campaign, no admission token, no lease store. Safety comes from three things
@@ -45,7 +45,7 @@ There is no tighter hidden Cursor cap this skill should wait on.
 
 | Lane | Kind | Role / managed Task | Mutates | When |
 |---|---|---|---|---|
-| catch-up | (main agent) | `scripts/catch_up.py` | update-branch only (base into head) | once after the plan, before wave 1: every PR in `waves.catch_up` (board `catch_up: true`), parents before children |
+| catch-up | (main agent) | `scripts/catch_up.py` | update-branch only (base into head) | once after the plan, before wave 1, only the PRs GitHub needs up to date: `waves.catch_up` (board `catch_up: true`), parents before children |
 | merge | `merge` | `pr_remediation` / `l9-pr-remediation` | `stack_safe_merge.py --head-sha {sha} --run` only (exit 3 = MERGE_PENDING, reported, never retried by another transport) | every PR in `waves.first_wave.merge` (`merge_now`); none when `merge_disabled` (Converge without merging) |
 | remediate | `remediate` | `pr_remediation` / `l9-pr-remediation` | bounded | every PR in `waves.first_wave.remediate` |
 | recon | `recon` | `recon` / `l9-recon` | no | PRs blocked by a claim conflict or the mutation cap: diagnose now, patch next wave |
@@ -60,7 +60,8 @@ board's `catch_up: true` verdicts. The main agent runs `scripts/catch_up.py --re
 re-plans: the fingerprint moved. A `conflicted` PR in `.l9/pr/catch-up.json` is
 assigned `--kind remediate` with the conflict as its first cycle item
 ([hot-path.md](hot-path.md) step 0.5). The catch-up lane never merges a PR and
-runs under Converge (no merge) as well.
+runs under Converge (no merge) as well. When `waves.catch_up` is empty and no PR conflicts,
+skip it: an update-branch is a new CI run, and CI runs are never duplicated (law 22).
 
 ## Launch (one message)
 
@@ -70,7 +71,7 @@ GOV_PY="${GOV_PY:-$PWD/.venv/bin/python}"
   --audit-bind .l9/pr/audit-bind.json
 # wave 1, all assignments in one call per kind; --record writes the lifecycle
 # assignment the results gateway loads; --prompt renders the Task prompt
-# skip --kind merge while hold_merge is true or the plan is merge_disabled
+# merge_now already leaves out held PRs; skip --kind merge only when merge_disabled
 "$GOV_PY" ops/autonomy/pr_fleet.py assign --repo {owner}/{repo} --kind merge --record --prompt --json
 "$GOV_PY" ops/autonomy/pr_fleet.py assign --repo {owner}/{repo} --kind remediate --record --prompt --json
 "$GOV_PY" ops/autonomy/pr_fleet.py assign --repo {owner}/{repo} --kind recon --record --prompt --json
@@ -82,13 +83,13 @@ using its `cursor.managed_task_type` and `prompt` (profile caps). `--record`
 must write `.l9/pr/assignments/` before launch. Serializing independent ready
 lanes is a protocol violation. Main agent afterwards: one status read of
 each PR in `first_wave.poll`, continue independent work, and launch `--kind merge` the moment
-`hold_merge` is false for that PR and `merge_now` grows. On every poll, a PR whose
-same-head `remediation-handoff.json` appeared since its last bind is bound alone and
-launched at once, without a fleet re-plan:
+`merge_now` grows. On every poll, a PR that gained audit comments (or a
+`remediation-handoff.json`) since its last bind is bound alone and launched at once,
+without a fleet re-plan:
 
 ```bash
 "$GOV_PY" skills/l9-pr-remediation/scripts/require_audit.py --repo {owner}/{repo} \
-  --heads '{"{n}": "{head}"}' --handoff {path} --output .l9/pr/audit-bind-{n}.json
+  --heads '{"{n}": "{head}"}' --output .l9/pr/audit-bind-{n}.json
 "$GOV_PY" ops/autonomy/pr_fleet.py apply-bind --repo {owner}/{repo} --pr {n} --json \
   --audit-bind .l9/pr/audit-bind-{n}.json
 # → launch_remediate: assign --kind remediate --pr {n} --record --prompt, launch now
@@ -148,6 +149,14 @@ claims blocked it has returned. Before launching, `pr_fleet.py plan` again:
 if the fingerprint is unchanged the receipt is reused; if a head moved the
 plan is recomputed and stale assignments are discarded. Watchers persist
 across waves until their PR reaches `board=merge` or a red required check.
+
+## Bases without a merge queue
+
+Two or more ready PRs on a base without `merge_queue` are one parent-run
+`stack_safe_merge.py --batch {n}@{head} ...`, taken from the plan's `merge_commands`, not one
+`--kind merge` lane per PR: each merge moves the base, and lanes racing on it would each need a
+new CI run. A PR it leaves out returns to the remediate wave and joins the next batch. A single
+ready PR keeps its `--kind merge` lane.
 
 ## Merge-queue bases
 

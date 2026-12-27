@@ -13,8 +13,8 @@ never printed. When the service cannot be read, the answer says so: unavailable
 evidence is unknown, not healthy.
 
 Usage:
-  python -m ops.command_center_client status [--window 1h]
-  python -m ops.command_center_client read --view ci [--metric ID] [--repository o/r]
+  python -m ops.command_center_client status [--window now]
+  python -m ops.command_center_client read --view actions [--metric ID] [--repository o/r]
   python -m ops.command_center_client export [--window today] [--format md]
 """
 
@@ -41,8 +41,7 @@ HOST = "command-center.quantumaipartners.com"
 TOKEN_NAME = "L9_COMMAND_CENTER_TOKEN"  # noqa: S105 - a name, not a value
 TOKEN_FILE_ENV = "L9_COMMAND_CENTER_TOKEN_FILE"  # noqa: S105 - a name, not a value
 TIMEOUT_SECONDS = 15.0
-WINDOWS = ("1h", "today", "7d", "30d")
-VIEWS = ("executive", "ci", "agents", "strategy", "infrastructure", "semantics")
+EXPORT_WINDOWS = ("1h", "today", "7d", "30d")
 
 
 class RequestRefused(ValueError):
@@ -126,7 +125,7 @@ def _or_unavailable(path: str, arguments: dict[str, Any]) -> dict[str, Any]:
     except Unavailable as exc:
         return {
             "available": False,
-            "window": arguments.get("window", "1h"),
+            "window": arguments.get("window"),
             "reason": f"{exc}; operational evidence is unknown, not healthy",
         }
 
@@ -156,15 +155,17 @@ def export(window: str, fmt: str) -> str:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="ops.command_center_client")
     commands = parser.add_subparsers(dest="command", required=True)
+    # The service names its own views and windows and refuses any other with the list, so a
+    # copy here can only fall behind it: this client once refused actions, work and health.
     status_parser = commands.add_parser("status")
-    status_parser.add_argument("--window", choices=WINDOWS, default="1h")
+    status_parser.add_argument("--window")
     read_parser = commands.add_parser("read")
-    read_parser.add_argument("--view", choices=VIEWS, required=True)
-    read_parser.add_argument("--window", choices=WINDOWS, default="1h")
+    read_parser.add_argument("--view", required=True)
+    read_parser.add_argument("--window")
     read_parser.add_argument("--metric")
     read_parser.add_argument("--repository")
     export_parser = commands.add_parser("export")
-    export_parser.add_argument("--window", choices=WINDOWS, default="today")
+    export_parser.add_argument("--window", choices=EXPORT_WINDOWS, default="today")
     export_parser.add_argument("--format", choices=("json", "md"), default="md")
     options = parser.parse_args(argv)
     try:

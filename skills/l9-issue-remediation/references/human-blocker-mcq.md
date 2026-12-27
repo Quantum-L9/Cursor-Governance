@@ -6,25 +6,31 @@ role: human_blocker_mcq
 tags: [issues, autonomy, blocker, multiple-choice, architecture]
 owner: igor_beylin
 status: active
-version: 1.0.0
-updated: 2026-08-29
+version: 1.1.0
+updated: 2026-12-24
 /L9_META -->
 
-# Human blocker questions (max autonomy)
+# Human blockers (max autonomy)
 
 Converge does **not** pause between automatable issues. Drain the
-leverage-ranked queue until the next step is impossible without a human.
-Then stop, ask the recommended-A question in the same turn, and **resume
-the same queue** after the answer. HUMAN, architecture, and external
-leftovers use `next_action` value `ask_human`. A derived architecture hold
+leverage-ranked queue. An issue whose next step is impossible without a human
+is recorded and the run goes on with every other issue. **It never prompts and
+never waits.** Put the blocker in the issue's verification record:
+
+```json
+"blocker": {"name": "...", "owner": "...", "unblock_action": "..."}
+```
+
+`converge_run.py` prints each one under `blocked` and stays
+`INCOMPLETE_CONVERGE` (`blocker_unnamed`) while a part is missing. HUMAN,
+architecture, and external leftovers use `next_action` value `ask_human`. A
+derived architecture hold
 also returns `ask_human`, even when the agent omits the architecture flag.
 A required contract hold returns `leave_contract` and does not ask for an
 architecture letter unless an architecture hold is also present. Keep
 recommended **A** first.
 
-## When you may stop
-
-Only these force a human turn:
+## What counts as a human blocker
 
 - **ARCHITECTURE** — new module boundary, SSOT move, public API, or a
   second competing design. The human keeps architecture approval.
@@ -32,20 +38,20 @@ Only these force a human turn:
 - **EXTERNAL** secrets, vendor, or org policy the agent cannot operate
 - **Unknown owning repo** after ownership-boundary (do not guess a write)
 
-Do **not** stop to ask which cluster to do next, whether to verify, whether
-to stack, or which option the codebase already answers. Those are agent work.
-Put the recommended call in **A**.
+Which cluster is next, whether to verify, whether to stack, and any option the
+codebase already answers are agent work, never a blocker.
 
-## Question shape (required)
+## Unblocking action for a decision
 
-Keep it oral-exam simple. **A is always the recommended path** — mark it
+When the blocker is a choice, `unblock_action` names it and the final report
+shows it in this shape. Keep it oral-exam simple. **A is always the recommended path** — mark it
 `[RECOMMENDED]` and state why in one line from repo evidence. Other options
 are quieter. Two or three choices. No essays.
 
 ```markdown
 ### Human blocker — {owner}/{repo}#{n}
 
-Cannot proceed without you. I will resume the remediator queue after your letter.
+Blocked on your decision. The rest of the queue went on without it.
 
 **A) [RECOMMENDED]** {action}
 Why: {one codebase fact — path, test, or invariant}
@@ -58,7 +64,7 @@ Reply `A`, `B`, or `C` (or one short correction).
 
 If only two real options exist, omit C or make C = hold.
 
-## After the answer
+## When an answer arrives
 
 1. Apply the chosen letter (A if they say "go" / "yes" / silence-is-not-yes —
    wait for a letter; do not invent consent).

@@ -19,18 +19,11 @@ if str(_HERE) not in sys.path:
     sys.path.insert(0, str(_HERE))
 
 from ownership import apply_verification, classify_ownership  # noqa: E402
+from pack_io import output_path, write_json  # noqa: E402
 
 SEV_RANK = {"critical": 0, "high": 1, "medium": 2, "low": 3}
 NON_CODEBASE = frozenset({"UNKNOWN", "HUMAN", "EXTERNAL", "CI_PIPELINE"})
 CODEBASEISH = frozenset({"CODEBASE", "CROSS_REPO"})
-
-
-def _validated_output(value: str) -> Path:
-    base = Path.cwd().resolve()
-    resolved = (base / value).resolve()
-    if resolved != base and base not in resolved.parents:
-        raise SystemExit("BLOCKED: --output must stay within the working directory")
-    return resolved
 
 
 def _parent(ids: dict[str, str], key: str) -> str:
@@ -265,9 +258,16 @@ def cluster_issues(issues: list[dict]) -> list[dict]:
             return 1
         return 2
 
+    def _critical(cluster: dict) -> bool:
+        # A standing surface quotes other work, so credential wording there is not
+        # its own exposure. The flag stays on the cluster; only its rank changes.
+        if cluster.get("standing"):
+            return False
+        return cluster["severity"] == "critical" or bool(cluster.get("credential_exposure"))
+
     clusters.sort(
         key=lambda c: (
-            0 if c["severity"] == "critical" or c.get("credential_exposure") else 1,
+            0 if _critical(c) else 1,
             _rank_class(c),
             0 if int(c["issue_count"]) > 1 else 1,
             -int(c["repo_count"]),
@@ -305,7 +305,7 @@ def main() -> int:
         default="",
         help="previous clusters.json; refresh keeps stable ids for unchanged membership",
     )
-    parser.add_argument("--output", default="clusters.json")
+    parser.add_argument("--output", default="", help="default: beside --issues")
     parser.add_argument(
         "--automatable-only",
         action="store_true",
@@ -342,8 +342,7 @@ def main() -> int:
         "open_issues": len(issues),
         "clusters": clusters,
     }
-    dest = _validated_output(args.output)
-    dest.write_text(json.dumps(out, indent=2) + "\n", encoding="utf-8")
+    write_json(output_path(args.output, "clusters.json", beside=path.parent), out)
     print(json.dumps({"ok": True, "cluster_count": len(clusters), "open_issues": len(issues)}))
     return 0
 

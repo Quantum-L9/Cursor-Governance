@@ -1,5 +1,5 @@
 {
-  "generation_id": "f6ec4c01cecf253cd28de13a18cb3ae171046a8ba9d275a0251124ace8de22cf",
+  "generation_id": "050939f664b76dc3e9bc0c59edb4262ad8ea9984823c5ff08d45866c1df3b51a",
   "generator": "ops/scripts/build_claude_skill_registry.py",
   "regenerate": "make claude-skill-registry",
   "routing": {
@@ -26,7 +26,8 @@
       "l9-secrets",
       "l9-code-graph-rag-mcp",
       "l9-architecture-decision-records",
-      "l9-monitoring-terminal-errors"
+      "l9-monitoring-terminal-errors",
+      "l9-architecture-expression"
     ],
     "purpose": "Cross-surface proactive skill routing for Claude Code (UserPromptSubmit) and Cursor (beforeSubmitPrompt + always-apply rule). High-confidence routes reinforce native skill selection while preserving model judgment, explicit-only boundaries, and narrow composition. Recommendation never grants mutation authority.\n",
     "routes": [
@@ -242,6 +243,44 @@
         "signal_weight": 8,
         "supporting": [
           "l9-prompt-engineering"
+        ]
+      },
+      {
+        "id": "architecture_expression",
+        "negative_signals": [
+          "create a skill that",
+          "create an implementation plan",
+          "compile the semantic compiler input"
+        ],
+        "positive_signals": [
+          "in l9 semantics",
+          "expression pack",
+          "semantic compiler input",
+          "write a producttopology",
+          "write the producttopology",
+          "write a product topology",
+          "write the product topology",
+          "write a product-topology.yaml",
+          "write the product-topology.yaml",
+          "write product-topology.yaml",
+          "write a repositoryspec",
+          "write the repositoryspec",
+          "write a repository-spec.yaml",
+          "write the repository-spec.yaml",
+          "write repository-spec.yaml",
+          "write a workflowspec",
+          "write the workflowspec",
+          "write a workflow-spec.yaml",
+          "write the workflow-spec.yaml",
+          "write workflow-spec.yaml",
+          "write a semantic specification",
+          "write the semantic specification"
+        ],
+        "primary": "l9-architecture-expression",
+        "priority": -1,
+        "signal_weight": 8,
+        "supporting": [
+          "l9-structured-reasoning"
         ]
       },
       {
@@ -660,7 +699,17 @@
           "INFISICAL_PROJECT_ID",
           "add a new secret",
           "bind the credential",
-          "l9-secrets"
+          "l9-secrets",
+          "need an api key",
+          "need the api key",
+          "need a token",
+          "need the token",
+          "missing api key",
+          "missing token",
+          "missing credential",
+          "which secret do i need",
+          "is the token available",
+          "credential from the vault"
         ],
         "primary": "l9-secrets",
         "signal_weight": 8,
@@ -936,36 +985,6 @@
       },
       {
         "hint_allowed": true,
-        "id": "idea_execute",
-        "negative_signals": [
-          "refine the idea",
-          "brainstorm",
-          "ideaos only"
-        ],
-        "note": "explicit_only + hint_allowed \u2014 Read/attach only. Mutation requires explicit user invoke. Never auto-select as IdeaOS or as a generic coder.\n",
-        "positive_signals": [
-          "/l9-idea-execute",
-          "idea execute",
-          "ideaos execution",
-          "idea-to-execution",
-          "execution envelope",
-          "route this ideaos"
-        ],
-        "primary": "l9-idea-execute",
-        "required_any": [
-          "/l9-idea-execute",
-          "idea execute",
-          "ideaos execution",
-          "idea-to-execution",
-          "execution envelope"
-        ],
-        "signal_weight": 8,
-        "supporting": [
-          "l9-structured-reasoning"
-        ]
-      },
-      {
-        "hint_allowed": true,
         "id": "repo_birth",
         "negative_signals": [
           "brainstorm",
@@ -1065,6 +1084,19 @@
       "skill_sha256": "f352200d3cd68aac8040eb488279ba13b14b54ccb5eb4fd20d1f8297e3c914ab",
       "user_invocable": true,
       "when_to_use": "capturing a significant architecture/design decision, recording trade-offs, or creating an ADR"
+    },
+    {
+      "composition_role": "primary",
+      "description": "Express a converged architecture as traceable L9 semantic candidates and, when it is meant to become software, qualify those candidates as native Semantic Compiler input before handoff. Use when asked to \"express this chat in L9 semantics\", to build an architecture expression pack, to write a ProductTopology, RepositorySpec or WorkflowSpec from accepted decisions, or to audit what a specification lost from its conversation. Not for deciding architecture, compiling or admission.",
+      "disable_model_invocation": false,
+      "invocation": "model_allowed",
+      "name": "l9-architecture-expression",
+      "path": "skills/l9-architecture-expression",
+      "reason": "",
+      "skill_md": "skills/l9-architecture-expression/SKILL.md",
+      "skill_sha256": "1cf0df6a9d71b658d4b054761d7cd86fba751317bb933c170758e9651278ec36",
+      "user_invocable": true,
+      "when_to_use": "a converged architecture or chat must become traceable L9 semantic candidates, or a ProductTopology, RepositorySpec or WorkflowSpec must be written from accepted decisions and qualified as Semantic Compiler input \u2014 it writes candidate files only and mutates no repository or remote"
     },
     {
       "composition_role": "general",
@@ -1322,7 +1354,7 @@
       "path": "skills/l9-global-architect",
       "reason": "experimental GAR runtime bootloader whose broad architect-engineer description would hijack ordinary routing if auto-invoked; load when the user explicitly invokes the global architect runtime, iterates on the pack, or when l9-plan-simple loads it as the required upstream planner; disable-model-invocation",
       "skill_md": "skills/l9-global-architect/SKILL.md",
-      "skill_sha256": "df2ffa2067ea338bf88fb5d75e84402c2f7e2502ffb8165284b1c70cb21b21a6",
+      "skill_sha256": "0df3db9287d3911dc97f2ca4da3075d60160df7104158c6ea8cc583168d59f71",
       "user_invocable": true,
       "when_to_use": ""
     },
@@ -1353,19 +1385,6 @@
       "when_to_use": "wiring memory, debugging prefetch/bootstrap, GMP Phase 0 MEMORY_PREFETCH, episode/T0 memory-bank writes, or checking Graphiti health"
     },
     {
-      "composition_role": "general",
-      "description": "route a validated ideaos decision into the shortest governed execution owner. use when idea-to-execution work needs a new product repo, website-bot build, or bounded existing-repo change. campaign-shaped work whose only topology was program execution is EXECUTION_TOPOLOGY_UNSUPPORTED. do not use for raw idea refinement or when ideaos has not decided outcomes.",
-      "disable_model_invocation": true,
-      "invocation": "explicit_only",
-      "name": "l9-idea-execute",
-      "path": "skills/l9-idea-execute",
-      "reason": "routes validated IdeaOS decisions into Website-Bot, plan-simple, GAR, or an already-supported bounded repository path; Program Execution is not an execution owner; owner-selection and downstream invocation are high blast radius; disable-model-invocation",
-      "skill_md": "skills/l9-idea-execute/SKILL.md",
-      "skill_sha256": "e0ca32d20009fd5594c5cf9507d2f0ec4f70bf3cf0e81133d07243bf44335d65",
-      "user_invocable": true,
-      "when_to_use": ""
-    },
-    {
       "composition_role": "primary",
       "description": "handle production incidents \u2014 triage, mitigate, communicate, and write postmortems. use when a production incident is active (SEV1\u2013SEV4), coordinating mitigation, or writing a postmortem.",
       "disable_model_invocation": false,
@@ -1374,7 +1393,7 @@
       "path": "skills/l9-incident-response",
       "reason": "",
       "skill_md": "skills/l9-incident-response/SKILL.md",
-      "skill_sha256": "de5386268adc30c70baf74ab40f3419cc5003c71646e283a9af96da5e860e2ea",
+      "skill_sha256": "d8345de4f00c23227f5a1773e61ee04086b31f861adcbeda1c19be8464644115",
       "user_invocable": true,
       "when_to_use": "a production incident is active (SEV1\u2013SEV4), coordinating mitigation, or writing a postmortem"
     },
@@ -1393,14 +1412,14 @@
     },
     {
       "composition_role": "general",
-      "description": "remediator for open github issues across all non-archived quantum-l9 repos \u2014 verify each issue is real before trusting it, drain clusters until a human architecture blocker, ask a recommended multiple-choice (A first), then resume. close phantoms; land real fixes on a matching or stacked pr. use when the user runs /issues or /l9-issue-remediation, or asks to fix, remediate, unblock, or converge open issues.",
+      "description": "remediator for open github issues across all non-archived quantum-l9 repos \u2014 verify each issue is real before trusting it, drain every cluster, record a human blocker with its owner and unblocking action, and keep going. close phantoms; land real fixes on a matching or stacked pr. use when the user runs /issues or /l9-issue-remediation, or asks to fix, remediate, unblock, or converge open issues.",
       "disable_model_invocation": true,
       "invocation": "explicit_only",
       "name": "l9-issue-remediation",
       "path": "skills/l9-issue-remediation",
-      "reason": "/issues and /l9-issue-remediation are remediator Converge on pack 1.7.0 (verify-before-trust, bind verification to tip SHA and observed facts, derive architecture holds and contract holds from evidence, split independent defects into finding units, classify after verification, fetch linked issues, cluster only a shared defect, run converge_run.py, drain all clusters at max autonomy, recommended-A human blockers, land on matching PRs or origin/main, close verified already-fixed issues when named evidence and observed current-code confirmation show the defect is gone, chain /l9-pr-remediation for PRs this run created while HUMAN/EXTERNAL/CI_PIPELINE leftovers stay reported). /issues diagnose remains hint-routeable auditor. High blast radius, explicit only.",
+      "reason": "/issues and /l9-issue-remediation are remediator Converge on pack 1.9.3 (verify-before-trust, bind verification to tip SHA and observed facts, derive architecture holds and contract holds from evidence, split independent defects into finding units, classify after verification, fetch linked issues, cluster only a shared defect, run converge_run.py, drain all clusters at max autonomy, record human blockers with owner and unblocking action without waiting, land on matching PRs or origin/main, close verified already-fixed issues when named evidence and observed current-code confirmation show the defect is gone, settle issues after their PR merges, hand PRs this run created and verified workflow defects to /l9-pr-remediation while HUMAN/EXTERNAL/CI_PIPELINE leftovers stay reported). /issues diagnose remains hint-routeable auditor. High blast radius, explicit only.",
       "skill_md": "skills/l9-issue-remediation/SKILL.md",
-      "skill_sha256": "01cb93660ea4bfd1987a588ec00d85e3d7ef8a134b68deeac46381b8d5a8a1a2",
+      "skill_sha256": "74bed40aa75489f2d73f2490824b14dd4b551d7fe67dfdda6d661ca0b33aeba2",
       "user_invocable": true,
       "when_to_use": ""
     },
@@ -1491,7 +1510,7 @@
       "path": "skills/l9-plan",
       "reason": "Program Execution campaign planner (PROGRAM_EXECUTION_PLANNER_V1) \u2014 renders a PLAN_DOCUMENT as a campaign-source.v2 that make campaign admits unchanged \u2014 and owner of the PLAN_DOCUMENT schema, validator and renderers that l9-plan-simple runs; explicit /l9-plan only, never ambient routing. Any agent instructed to use Program Execution may invoke an already planned campaign (CL16); that invocation does not authorize planning, mutation, or publication. The broad planning description would hijack l9-plan-simple routing \u2014 user-invoked only",
       "skill_md": "skills/l9-plan/SKILL.md",
-      "skill_sha256": "c4bb66abc591485682289be655d6a101a000f2445cd638efd11e93d1d4350efc",
+      "skill_sha256": "48164c17781ddb3b209bf51ca3dadb260d26525a49b2082760aeb5073980b9fe",
       "user_invocable": true,
       "when_to_use": ""
     },
@@ -1517,7 +1536,7 @@
       "path": "skills/l9-pr-audit",
       "reason": "deep revision-bound PR audit that emits evidence bundles and Fable handoffs; never mutates audited PRs; slash or explicit invoke only; disable-model-invocation",
       "skill_md": "skills/l9-pr-audit/SKILL.md",
-      "skill_sha256": "ccf122827cf7d40ac2539d91294027408bbeef8c60aabdcbcfba1b876b8509d8",
+      "skill_sha256": "9a4a9063085b7b643f6fa0e80a9b4270cd16b55deacb0f10c224ee212362a23d",
       "user_invocable": true,
       "when_to_use": ""
     },
@@ -1549,14 +1568,14 @@
     },
     {
       "composition_role": "general",
-      "description": "diagnose or converge github prs \u2014 catch behind branches up first, fix every defect in place on its PR via make pr without waiting for ci, reply to and resolve every thread as the only github output, then merge each ready PR stack-safe under human authorization bound to its exact head (a typed /l9-pr-remediation is that authorization), else MERGE_PENDING; or stop at merge-ready with no merge. use when /l9-pr-remediation, fix, babysit, or merge failing prs.",
+      "description": "diagnose or converge github prs \u2014 read audit findings from the pr's comments, fix every defect in place on its PR via make pr without waiting for ci and never duplicate a ci run, reply to and resolve every thread as the only github output, then merge each ready PR stack-safe under human authorization bound to its exact head (a typed /l9-pr-remediation is that authorization), else MERGE_PENDING; or stop at merge-ready with no merge. use when /l9-pr-remediation, fix, babysit, or merge failing prs.",
       "disable_model_invocation": true,
       "invocation": "explicit_only",
       "name": "l9-pr-remediation",
       "path": "skills/l9-pr-remediation",
       "reason": "Diagnose remains hint-routeable. Invoking /l9-pr-remediation Converge remediates all open PRs via make precommit-repo then git push, subscribes/owns them through required checks, then merges oldest-first and stack-safe (squash only when unstacked) \u2014 each PR only under human authorization bound to its exact head; the operator typing /l9-pr-remediation is that authorization for the repo's open PRs (CANONICAL_LAW \u00a76.2.15), an agent's own Skill call never is. The board verdict (merge/fix/wait/leftover) comes from ops/autonomy/pr_board.py on required-check identity, never from an ownership class or a bare check conclusion; leftover requires a declaration. Above-paygrade HUMAN / unfixable required CI / ENVIRONMENT after best-effort opens a GitHub issue and launches l9-issue-remediation via cursor-subagents; do not ask the human to unblock. Mission is open_prs=0. Do not hand the watch back to the human. make pr is not the remediator publish path. Campaigns/make pr stay no-merge. Force-push and admin-merge stay forbidden.",
       "skill_md": "skills/l9-pr-remediation/SKILL.md",
-      "skill_sha256": "73b31a1e40bd15378c4c5c4205ae816a32c1ad9400c14153638c7f70f83e1f26",
+      "skill_sha256": "3326aedbd58e3d8b2120e648eb427f7dd9e65ff1a3fa31fb9450823a4476d0d1",
       "user_invocable": true,
       "when_to_use": ""
     },
@@ -1608,20 +1627,20 @@
       "path": "skills/l9-release-publication",
       "reason": "releases an L9 repository through Core's release runner via make release and proves it runs on the host it declares \u2014 checks the preconditions (enrolled by .l9/release.json, merged to main, the declared host), passes a mandatory DRY_RUN=1 trial in a Python 3.12 container, then DISPATCH=1, verifies the tag and Release and reads the deploy with DEPLOY_RESULT, routing a non-enrolled or receipt-gated repository to its own workflow; never tags, creates a Release or runs a host command itself; irreversible, so explicit only, hint_allowed so a release or deploy prompt surfaces Read/attach; disable-model-invocation",
       "skill_md": "skills/l9-release-publication/SKILL.md",
-      "skill_sha256": "2bf8f5bb8e0d9ac93f1cdf7cdf93b885c111a88ab46e0a6b931ea296aea14ede",
+      "skill_sha256": "7037656dc8c3c187f6c459420c101bd7370eba378afdddacbbaf5755432dde3b",
       "user_invocable": true,
       "when_to_use": ""
     },
     {
       "composition_role": "general",
-      "description": "route an explicit repository-birth handoff for a verified local PE/PEC source commit to the factory-owned packager in Quantum-L9/l9-repo-template. Use when an explicit repository-birth request or a validated Idea Execute REQUEST_BIRTH_HANDOFF graph stage requires factory packaging; never invoke after PE by default.",
+      "description": "route an explicit repository-birth handoff for a verified local PE/PEC source commit to the factory-owned packager in Quantum-L9/l9-repo-template. Use when an explicit repository-birth request requires factory packaging; never invoke after PE by default.",
       "disable_model_invocation": true,
       "invocation": "explicit_only",
       "name": "l9-repo-birth",
       "path": "skills/l9-repo-birth",
       "reason": "control surface that routes an exact verified PE/PEC source commit to the l9-repo-template packager; it holds no birth implementation, is an explicit lifecycle boundary and never a default PE successor; disable-model-invocation",
       "skill_md": "skills/l9-repo-birth/SKILL.md",
-      "skill_sha256": "ae6dba475dd3b1fd7a4d8054957fecbfa6e42e0393a199e0660bee4c9d614353",
+      "skill_sha256": "426bd78c5776e74780d875500289604c5ac83f1ee34e3343083960d5d9c7e288",
       "user_invocable": true,
       "when_to_use": ""
     },
@@ -1673,7 +1692,7 @@
       "path": "skills/l9-secrets",
       "reason": "",
       "skill_md": "skills/l9-secrets/SKILL.md",
-      "skill_sha256": "64c9c177b935b8b9bd98e8a6227d58a55142e04a8a58938856c4324f239ba5ad",
+      "skill_sha256": "7a3bb18a7400a2d7605aeac200f5699d3b6f177769da145334ea0bfd1602ad4f",
       "user_invocable": true,
       "when_to_use": "a command must bind or check a named credential (api key, token, password) from Infisical, a new secret must be added, or a legacy openclaw-igorbot ref must be translated \u2014 never printing values"
     },
@@ -1699,7 +1718,7 @@
       "path": "skills/l9-skill-compiler",
       "reason": "",
       "skill_md": "skills/l9-skill-compiler/SKILL.md",
-      "skill_sha256": "08e1a9438382a8b55502b60cfba8dcb7473f969ecc44c1ad24a9704a79a9c371",
+      "skill_sha256": "cf8ae8b492c0b3720c1c4feeedcac2f4b8693a6d5a39ae4893ffeb97bd94459c",
       "user_invocable": true,
       "when_to_use": "creating or improving a reusable skill, making a skill portable across Claude Code, Manus, or Cursor, sharpening activation and reject signals, extracting expert heuristics, eliminating drift or stubs, or producing a validated ZIP"
     },
@@ -1710,9 +1729,9 @@
       "invocation": "explicit_only",
       "name": "l9-strategic-plan",
       "path": "skills/l9-strategic-plan",
-      "reason": "UNTRIAGED \u2014 auto-registered by sync_generated_artifacts as the safe default when this pack appeared on disk with no tier. No one has decided whether it should be auto_invoke. Resolve via l9-wire-into-repo (Skill targets): give it a real reason here, or move it to tiers.auto_invoke.",
+      "reason": "Strategic Plan reasoning (plan graph, readiness, priorities, Strategic Value, bounded revisions, handoffs) driven by the opt-in /planner mode, which reads this SKILL.md after its projections verify (governance/planner-mode/MODE.yaml, commands/planner.md); its broad strategy description would hijack ordinary planning routing and compete with l9-plan and l9-plan-simple if auto-invoked, and it confers no Strategic Authority; explicit only; disable-model-invocation",
       "skill_md": "skills/l9-strategic-plan/SKILL.md",
-      "skill_sha256": "e745642247e386f90cc9c4f09635fa775265bff33f2439bbfb068366d1482e37",
+      "skill_sha256": "982e3ccf0fec1f40811ca8d205eb86c1021f02265f8b0462d6eff743252ec096",
       "user_invocable": true,
       "when_to_use": ""
     },
@@ -1796,6 +1815,6 @@
     }
   ],
   "source": "skills/AUTONOMY_MANIFEST.yaml",
-  "source_manifest_sha256": "4c8adf43ab92c4708f065410b2094a4ca6bb4e44ad0342699b435fb1e5988904",
-  "source_skill_corpus_sha256": "9974ff9c6eeaedff2466b555553540307bb09527989286f5e2756acfcac6ba9c"
+  "source_manifest_sha256": "46c289fb452c961be30492449fc560807b355fa15d836818b58dd7e9791f7fa5",
+  "source_skill_corpus_sha256": "6788ddfc3ec88812001e1d2d59b4f7169262fe447349ca2c5c145a07c5c0c8be"
 }

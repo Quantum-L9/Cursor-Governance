@@ -453,36 +453,29 @@ def test_a_failing_proof_withholds_the_push_commands(stack: Stack) -> None:
     assert receipt["push_commands"] == []
 
 
-def test_a_layer_with_nothing_to_run_is_not_reported_as_passed(stack: Stack) -> None:
+def test_a_layer_with_nothing_to_run_is_left_to_ci_and_never_called_passed(stack: Stack) -> None:
     del stack.proves[4]
     receipt = stack.run()
-    assert receipt["exit_code"] == 8
-    assert stack.layer(receipt, 4)["untested"] is True
-    assert "nothing to run for: #4" in receipt["stop"]["detail"]
+    assert receipt["exit_code"] == 0
+    layer = stack.layer(receipt, 4)
+    assert (layer["left_to_ci"], layer["tests"], layer["tests_ok"]) == (True, [], False)
+    assert "tests left to CI" in stack_propagate.render(receipt, stack.work)
 
 
-def test_proves_run_first_then_the_scoped_suite_with_xdist(stack: Stack) -> None:
+def test_no_suite_runs_even_when_the_layer_owns_a_test_file(stack: Stack) -> None:
+    """The push starts the layer's CI; the same tests are not run here first."""
     git(stack.work, "checkout", "br-b")
     commit(
         stack.work,
-        {"tests/test_layer_b.py": "def test_layer() -> None:\n    assert True\n"},
-        "a test owned by #2",
+        {"tests/test_layer_b.py": "def test_layer() -> None:\n    assert False\n"},
+        "a failing test owned by #2: CI's to report",
     )
     git(stack.work, "push", "origin", "br-b")
     git(stack.work, "checkout", "main")
     stack.files[2].append("tests/test_layer_b.py")
-
     receipt = stack.run()
-
-    assert receipt["exit_code"] == 0, stack.layer(receipt, 2)["tests"]
-    layer = stack.layer(receipt, 2)
-    proof, suite = layer["tests"]
-    assert (proof["kind"], suite["kind"]) == ("proves", "suite")
-    assert layer["suite_paths"] == ["tests/test_layer_b.py"]
-    assert suite["argv"][-2:] == ["-n", "auto"]
-    assert "tests/test_layer_b.py" in suite["argv"]
-    assert suite["exit_code"] == 0
-    assert proof["ended_ts"] <= suite["started_ts"]
+    assert receipt["exit_code"] == 0
+    assert [t["kind"] for t in stack.layer(receipt, 2)["tests"]] == ["proves"]
 
 
 def test_no_children_is_a_clean_no_op(stack: Stack) -> None:
@@ -537,36 +530,6 @@ def test_default_worktree_seam_is_the_wired_script_detached() -> None:
         "origin/br-b",
     ]
     assert Path(argv[1]).is_file()
-
-
-def test_derive_suite_maps_a_skill_to_its_test_directory(tmp_path: Path) -> None:
-    (tmp_path / "tests" / "skills" / "l9_pr_remediation").mkdir(parents=True)
-    (tmp_path / "tests" / "skills" / "l9_pr_remediation" / "test_x.py").write_text("")
-    (tmp_path / "tests" / "ops").mkdir()
-    (tmp_path / "tests" / "ops" / "test_y.py").write_text("")
-    files = [
-        "skills/l9-pr-remediation/SKILL.md",
-        "skills/l9-pr-remediation/scripts/pr_live.py",
-        "skills/l9-no-tests/SKILL.md",
-        "tests/skills/l9_pr_remediation/test_x.py",
-        "tests/ops/test_y.py",
-        "tests/ops/test_deleted.py",
-        "ops/autonomy/pr_board.py",
-    ]
-    assert stack_propagate.derive_suite(files, tmp_path) == [
-        "tests/skills/l9_pr_remediation",
-        "tests/ops/test_y.py",
-    ]
-    assert stack_propagate.suite_argv(["tests/x"])[1:] == [
-        "-m",
-        "pytest",
-        "tests/x",
-        "-q",
-        "-p",
-        "no:cacheprovider",
-        "-n",
-        "auto",
-    ]
 
 
 def test_load_proves_accepts_strings_and_argv_lists(tmp_path: Path) -> None:

@@ -89,8 +89,6 @@ DEFAULT_SKIP_PREFIXES = (
     "environment/generated",
     "ops/generated",
     "skills/_archived",
-    "commands/_archived",
-    "workflows/_archived",
 )
 # `submodule` is legacy: it was a hierarchy relation, never a renderer
 # identity, and is now emitted as `module`. Parsing still accepts it so an

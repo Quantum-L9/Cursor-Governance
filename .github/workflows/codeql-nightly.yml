@@ -29,7 +29,7 @@ permissions:
 
 jobs:
   codeql:
-    uses: Quantum-L9/Cursor-Governance/.github/workflows/codeql-reusable.yml@6067eef5147649605b66a5136b0318c84c37e1d2 # actions: write; security-extended; action v4.39.3
+    uses: Quantum-L9/Cursor-Governance/.github/workflows/codeql-reusable.yml@615b4e30415617e9509e8785c3a0cec8cb5b2c8c # actions: write; security-extended; action v4.39.7
     with:
       config-file: ./.github/codeql/codeql-config-nightly.yml
     permissions:

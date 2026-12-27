@@ -749,6 +749,58 @@ def test_state_lost_part_way_stops_the_sync_and_names_the_operation(
         )
 
 
+class _GateAnswers:
+    """A port whose reads raise the queued errors first, then reach the contract double."""
+
+    def __init__(self, inner: PublishedContractState, *errors: Exception) -> None:
+        self.inner, self.errors, self.calls = inner, [*errors], 0
+
+    def call(self, action: str, request: dict[str, Any]) -> dict[str, Any]:
+        self.calls += 1
+        if self.errors:
+            raise self.errors.pop(0)
+        return self.inner.call(action, request)
+
+
+def _gate_http(status: int) -> Exception:
+    errors = pytest.importorskip("constellation_node_sdk.gate.errors")
+    return errors.GateHTTPError(f"Gate returned {status}", status_code=status)
+
+
+@pytest.mark.parametrize("status", [502, 503, 504])
+def test_a_read_is_asked_again_after_a_passing_gate_failure(
+    state: PublishedContractState, monkeypatch: pytest.MonkeyPatch, status: int
+) -> None:
+    monkeypatch.setattr(backend, "READ_RETRY_PAUSE_SECONDS", 0)
+    scope = backend.campaign_scope("c1")
+    payload = backend.campaign_aggregate(CAMPAIGN, _ledger())
+    backend.CtoStateStore(state).put(scope, "campaign", "campaign", payload, label="tick")
+    port = _GateAnswers(state, _gate_http(status))
+    found = backend.CtoStateStore(port).read(scope, "campaign")
+    assert found is not None and port.calls == 2
+
+
+def test_a_second_gate_failure_is_unavailable_and_not_asked_a_third_time(
+    state: PublishedContractState, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(backend, "READ_RETRY_PAUSE_SECONDS", 0)
+    port = _GateAnswers(state, _gate_http(502), _gate_http(502), _gate_http(502))
+    with pytest.raises(backend.StateUnavailable, match="502") as raised:
+        backend.CtoStateStore(port).read(backend.campaign_scope("c1"), "campaign")
+    assert port.calls == 2
+    assert raised.value.unreachable is False  # Gate answered: never grounds for an offline launch
+
+
+@pytest.mark.parametrize("make", [lambda: _gate_http(403), lambda: _gate_http(500), TimeoutError])
+def test_a_refusal_or_a_timeout_is_never_asked_again(
+    state: PublishedContractState, make: Any
+) -> None:
+    port = _GateAnswers(state, make())
+    with pytest.raises(backend.StateUnavailable):
+        backend.CtoStateStore(port).read(backend.campaign_scope("c1"), "campaign")
+    assert port.calls == 1
+
+
 def test_a_state_conflict_at_tick_is_reported_not_forced(state: PublishedContractState) -> None:
     env = {backend.SWITCH_ENV: "1"}
     backend.tick_report(CAMPAIGN, _ledger(), env=env, port_factory=lambda t: state)

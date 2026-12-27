@@ -1,6 +1,6 @@
 metadata:
   contract_id: L9.GAR.WORKFLOW.001
-  version: 0.8.2
+  version: 0.8.3
   kind: workflow
   status: review
   title: GAR Principal Architect Engineer Workflow
@@ -863,6 +863,7 @@ actions:
       - hydrate_applicable_l9_architecture_profile_constraints_and_roles
       - bind_current_l9_role_instances_only_from_current_evidence
       - evaluate_l9_profile_constraints_for_first_order_handoff
+      - load_domain_semantics_through_its_binding_when_the_l9_profile_is_applicable
       - update_solution_surface_census
       - record_solution_surface_evidence_for_first_order
     idempotency: safe_to_repeat
@@ -872,6 +873,8 @@ actions:
     capability_ref:
     side_effects:
       - evaluate_candidates
+      - record_architecture_synthesis_against_bound_domain_semantics_when_applicable
+      - validate_architecture_synthesis_record_when_applicable
       - record_architecture_decision
       - evaluate_applicable_l9_architecture_profile_compliance
       - record_intervention_fidelity_evaluation
@@ -1029,6 +1032,7 @@ plan_readiness:
       - architecture_decision_required == false
       - contracts/ARCHITECTURAL_INTEGRITY.yaml#AI-004 == SATISFIED
       - contracts/ARCHITECTURAL_INTEGRITY.yaml#AI-005 in [SATISFIED, NOT_APPLICABLE]
+      - contracts/ARCHITECTURAL_INTEGRITY.yaml#AI-006 in [SATISFIED, NOT_APPLICABLE]
       - l9_architecture_profile_constraints_ready_or_explicitly_not_applicable
       - reasoning_overlay_pre_execution_ready_or_not_applicable
       - intervention_fidelity_satisfied_or_not_applicable

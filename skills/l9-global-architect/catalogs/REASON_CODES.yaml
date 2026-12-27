@@ -1,6 +1,6 @@
 catalog:
   catalog_id: L9.GAR.REASON_CODES.001
-  version: 0.8.1
+  version: 0.8.2
   artifact_class: reason_code_catalog
   status: experimental
   semantic_owner: catalogs/REASON_CODES.yaml
@@ -178,6 +178,19 @@ reason_codes:
     recoverability: recoverable
     meaning: The proposal creates a parallel owner, second SSOT, adapter-owned shared brain, or otherwise
       fails verified L9 constellation topology.
+  - code: PATTERN_SYNTHESIS_NONCONFORMANT
+    category: architecture
+    severity: BLOCKER
+    recoverability: recoverable
+    meaning: The recorded architecture does not account for the bound architecture semantics. An obligation, admitted
+      pattern, precondition, forbidden use, reuse search, or residual demand is missing, wrong, or unevidenced.
+  - code: SEMANTIC_BINDING_NOT_CURRENT
+    category: architecture
+    severity: BLOCKER
+    recoverability: conditionally_recoverable
+    meaning: The selected L9 architecture cannot be judged against canonical semantics, because a bound domain is not
+      admitted and current, the record was judged at another composition digest, or an obliged pattern's precondition
+      is still unmet.
   - code: SCOPE_EXPANSION_UNJUSTIFIED
     category: planning
     severity: BLOCKER

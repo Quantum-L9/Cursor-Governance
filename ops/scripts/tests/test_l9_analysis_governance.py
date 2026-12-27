@@ -212,8 +212,9 @@ class L9AnalysisGovernanceTests(unittest.TestCase):
         self.assertEqual(len(core_refs), 1)
         self.assertEqual(core_refs[0]["producer"], "Quantum-L9/l9-ci-core")
         self.assertEqual(core_refs[0]["version_source"], {"kind": "core-qualified"})
-        # F-2218-5: a release workflow's pin move is merged by a person, not the engine.
-        self.assertIs(core_refs[0]["policy"]["auto_merge"], False)
+        # The engine merges its own green proposal here (founder decision 2026-12-24,
+        # l9-ci-core AGENTS.md section 91), which replaces F-2218-5's merge by a person.
+        self.assertIs(core_refs[0]["policy"]["auto_merge"], True)
 
 
 if __name__ == "__main__":

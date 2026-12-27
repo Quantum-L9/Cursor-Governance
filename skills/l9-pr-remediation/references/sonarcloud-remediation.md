@@ -124,9 +124,10 @@ safe code to clear a hotspot, and never mutate remote hotspot status.
 
 ## Validate — local vs remote are different truths
 
-Run the repository-native gates (install, targeted tests for each fixed cluster, negative
-case for each runtime/security fix, lint, type-check, build, and the local Sonar scanner when
-the repo supports it and it is safe). Result values: `PASS`, `FAIL`, `BLOCKED`, `UNKNOWN`,
+Run what CI has not already proved for this code (`ops/autonomy/ci_receipts.py`): the targeted
+test for each fixed cluster, the negative case for each runtime/security fix, and the local
+Sonar scanner when the repo supports it and it is safe. Lint, type-check and build are the
+`make pr` gate's and CI's, once. Result values: `PASS`, `FAIL`, `BLOCKED`, `UNKNOWN`,
 `PENDING_REMOTE_ANALYSIS`.
 
 - `skipped` is not `PASS`; `unavailable` is not `PASS`.

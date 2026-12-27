@@ -18,9 +18,9 @@ Reason over the supplied plan and actual governing sources, never a memorized ve
 ## Skill ownership, identity and binding (L9 only)
 The **skill** source of truth is `Quantum-L9/Cursor-Governance/skills/l9-strategic-plan/` once the operator registers and publishes this pack. The installed ChatGPT instance is a versioned distribution, never an independent source owner. The **strategic semantics** remain canonical in `Quantum-L9/.github`; the **Strategic Plan** itself retains its separately established Plan Keeper and admission authority. Do not transfer that authority to the skill repository, a composed projection or Memory.
 
-At each consequential L9 episode, resolve and pin current repo/skill bytes, canonical `.github` revision, plan version, and applicable consumer projection. Read [consumer binding and projection](references/l9-consumer-binding.md). This skill's canonical consumer binding is `l9.domain-consumer-binding/strategic-planner@2` (successor of the blocked `@1`; consumer identity `strategic-planner`, entrypoint this file at `metadata.version`), consumed through planner mode (`governance/planner-mode/MODE.yaml`). Admission of `@2` is not activation: the bundle `generated/governance/domain_bindings/strategic_planner/`, its compiler artifacts/receipts and consumer replay remain separately required gates. No model-generated YAML, copied profile text, or synthetic test is a verified projection.
+At each consequential L9 episode, resolve and pin current repo/skill bytes, canonical `.github` revision, plan version, and applicable consumer projection. Read [consumer binding and projection](references/l9-consumer-binding.md). This skill's canonical consumer binding is `l9.domain-consumer-binding/strategic-planner@2` (successor of the blocked `@1`; consumer identity `strategic-planner`, entrypoint this file at `metadata.version`), consumed through planner mode (`governance/planner-mode/MODE.yaml`). Admission of `@2` is not activation: the bundle `generated/governance/domain_bindings/strategic_planner/`, its compiler artifacts/receipts and consumer replay remain separately required gates. The bundle's presence is not activation either: read its `binding.lock.json`, and while that lock records cross-domain composition as not produced and activation as blocked, the gate is not met. No model-generated YAML, copied profile text, or synthetic test is a verified projection.
 
-When bundle, source revision, or consumer identity cannot be verified, report **`L9_DOMAIN_BINDING_BLOCKED`** for claims depending on that bundle. Continue ordinary planning as clearly advisory only with independently accessible evidence; never downgrade a consequential canonical claim into an unlabelled guess. Cursor-Governance `l9-plan` and `l9-plan-simple` remain *execution* planners, not aliases of this skill. Do not invoke them as a replacement binding.
+Planner mode `ACTIVE` means each required domain projection was verified on its own (`ADMITTED_AND_CURRENT`) and may be cited by its composition digest. It does not mean the binding bundle exists: a claim that needs the binding-level bundle (the binding's domain set composed and evaluated as one) is a separate gate. Load a conditional domain only for a stated task requirement, with `planner_mode.py load-conditional`. When bundle, source revision, or consumer identity cannot be verified, report **`L9_DOMAIN_BINDING_BLOCKED`** for claims depending on that bundle. Continue ordinary planning as clearly advisory only with independently accessible evidence; never downgrade a consequential canonical claim into an unlabelled guess. Cursor-Governance `l9-plan` and `l9-plan-simple` remain *execution* planners, not aliases of this skill. Do not invoke them as a replacement binding.
 
 ## Cross-session L9 Memory (optional connector)
 For L9 work needing continuity, read [memory usage and publication](references/l9-memory.md). When the authenticated `l9-graphiti-memory` connector is available, search/hydrate relevant records with source timestamps, revision and namespaces. Distinguish memory admission from Strategy admission, and Graphiti's rebuildable projection from authoritative plan data. **Never use Supabase as a fallback.** If Memory tools are absent, state that memory retrieval or write was not performed. No second graph writer or coordinator; reuse `MemoryService` and existing governed publication boundaries. Memory writes and actual Plan revisions require their respective authorizations.
@@ -29,11 +29,15 @@ For L9 work needing continuity, read [memory usage and publication](references/l
 For an **applicable quantified Strategic Value claim**, load
 [admitted Strategic Value binding](references/strategic-value-admitted-binding.md).
 Do not apply this value-specific contract to general planning, numerical reasoning,
-or unrelated evaluations. The retained *predecessor* SV verifier binds to the historical
-admitted `Quantum-L9/.github` v3.32.0 source revision, using
-`l9.projection/strategic-planner-value@1` and
-`l9.compose/strategic-planner-value@1`. Its verified output does not activate the
-new domain-consumer binding; preserve it until its migration disposition is proven. The global new SV invariants are only
+or unrelated evaluations. The current SV context is `Quantum-L9/.github` v3.55.0 (ADR-046):
+`l9.projection/strategic-planner-value@2` and `l9.compose/strategic-planner-value@2`, bound
+by `governance/projection-bindings/strategic-planner-value.yaml` (bundle
+`generated/governance/strategic_planner_value/`). It is a per-task input: read it only for
+that claim and only while the binding's verifier reports `ADMITTED_AND_CURRENT`; planner
+mode being active does not load it. The V1 pair (v3.32.0) is historical replay only:
+`verify_sv_binding.py --historical v1` replays it against its kept lock, and it is never a
+fallback when the current context is blocked. SV verification does not activate the
+domain-consumer binding. The global new SV invariants are only
 `L9-SV-001` and `L9-SV-002`, not retired candidate IDs. The exact five source
 classes, versioned payload schemas, four composition-provenance requirements,
 and `l9.contract/strategic-value-assessment@1` are documented in the binding

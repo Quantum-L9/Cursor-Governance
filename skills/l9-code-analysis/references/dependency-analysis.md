@@ -45,6 +45,11 @@ Load when mapping module wiring, import graphs, blast radius, or architecture be
 - Cite `__manifest__.py` depends, import statements, or wiring scripts — do not invent edges.
 - For PlasticOS: run `python3 scripts/check_module_wiring.py` and `python3 ci/check_circular_deps.py` when available.
 - For cross-repo graphs: prefer `l9-code-graph-rag-mcp` importers/impact tools when indexed.
+- Across repositories, cloned or not: `python3 "$HOME/.cursor-governance/ops/scripts/topology_query.py" find <name>`
+  (`--kind symbol|import|package|workflow|document`) searches the published Topology Packets. For impact, get
+  the packet with `bundle <owner/name>` and run `cli impact` or `cli change-impact` on it. Cite the commit each
+  answer names, confirm the hit in the source, and treat `UNDETERMINED` or unresolved as unknown.
+  No hit means none in the repositories it lists as searched, never that the thing does not exist.
 
 ## Output Skeleton
 

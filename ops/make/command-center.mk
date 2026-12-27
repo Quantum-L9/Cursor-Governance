@@ -10,10 +10,11 @@ L9_TARGETS += \
 WINDOW ?= today
 FORMAT ?= md
 cc-status:
-	@PYTHONPATH="$(CURDIR)" $(PYTHON) -m ops.command_center_client status --window "$(if $(filter file,$(origin WINDOW)),1h,$(WINDOW))"
+	@PYTHONPATH="$(CURDIR)" $(PYTHON) -m ops.command_center_client status \
+		$(if $(filter file,$(origin WINDOW)),,--window "$(WINDOW)")
 cc-read:
 	@PYTHONPATH="$(CURDIR)" $(PYTHON) -m ops.command_center_client read --view "$(VIEW)" \
-		--window "$(if $(filter file,$(origin WINDOW)),1h,$(WINDOW))" \
+		$(if $(filter file,$(origin WINDOW)),,--window "$(WINDOW)") \
 		$(if $(METRIC),--metric "$(METRIC)",) $(if $(REPOSITORY),--repository "$(REPOSITORY)",)
 cc-export:
 	@PYTHONPATH="$(CURDIR)" $(PYTHON) -m ops.command_center_client export --window "$(WINDOW)" --format "$(FORMAT)"

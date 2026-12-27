@@ -1,0 +1,57 @@
+{
+  "authority": {
+    "repository": "Quantum-L9/.github",
+    "revision": "bd9cf6641f8cd11837c5abce220381539e862227"
+  },
+  "components": [
+    {
+      "path": "projections/authority_model.projection.json",
+      "projection_digest": "sha256:2a6a30ff51afc19c01fa06bda3442b0828aff562f8b6ec036a16e08c9cd9ea68",
+      "receipt": "receipts/authority_model.receipt.json",
+      "sha256": "sha256:12564e9cf86dcaa9e9ebbec7c8943835b0a89369b945dcafbc569c512cb506da",
+      "source_class": "authority_model",
+      "source_digest": "sha256:d57a8de84700e7b318a0090157efc07bb6523ca92f86db12c2713230845eb70b",
+      "source_ref": "l9.source/authority-model@1"
+    },
+    {
+      "path": "projections/lifecycle.projection.json",
+      "projection_digest": "sha256:ad658deca8ec80bd8bc8f64e9818c4ca4d8979e356f815cfbda269c49683641c",
+      "receipt": "receipts/lifecycle.receipt.json",
+      "sha256": "sha256:685d73d187c4d1293a2ff6c24d48b802659a511b1ecbf8907f24cf9da5440aa4",
+      "source_class": "lifecycle",
+      "source_digest": "sha256:15fd37658973e4f074a5824e761a906b862b12fabe5c76309941e39ebecd4952",
+      "source_ref": "l9.source/lifecycle@1"
+    },
+    {
+      "path": "projections/invariants.projection.json",
+      "projection_digest": "sha256:876fa247f779877e5a2e2c8881b8827d5b29a1c7d3f3c7aa03068b9f6e8006f7",
+      "receipt": "receipts/invariants.receipt.json",
+      "sha256": "sha256:a518ce4cebdd8890e0440a5847f875b5f7db981b674155f1c4f1efd1e3fb0412",
+      "source_class": "invariants",
+      "source_digest": "sha256:a2d454c13e0eada529490f2c1584f79e4d90da4a30155b2ee35cc28e388274e4",
+      "source_ref": "l9.source/invariants@1"
+    },
+    {
+      "path": "projections/contracts.projection.json",
+      "projection_digest": "sha256:2a35cd980318bd62ba49ca5a4a480b779a7850f7e6b09126b281ebf48a124838",
+      "receipt": "receipts/contracts.receipt.json",
+      "sha256": "sha256:f02b335c050460ab0e827f552bdc564af14fab0f1455da79bf9225c491b5c637",
+      "source_class": "contracts",
+      "source_digest": "sha256:a5d28e962a4e9b931bda0c77cd78cebffed37b4591847aa58445bd0a6646c37f",
+      "source_ref": "l9.source/contracts@1"
+    }
+  ],
+  "generated_by": "tools/authority/produce_projection_bundle.py",
+  "producer": {
+    "compiler": "l9-semantic-compiler",
+    "repository": "Quantum-L9/l9-semantic-compiler-engine",
+    "revision": "5226b027546ae3b4693d594421e7fb53ed506583",
+    "revision_basis": "caller_asserted",
+    "version": "0.20.0"
+  },
+  "projection_profile": {
+    "digest": "sha256:e3867848e5846d41c332fc6bcc8b404cba53c73167615d9df057b0f97d87dc2d",
+    "ref": "l9.projection/governance@1"
+  },
+  "schema": "l9.projection-bundle/v1"
+}

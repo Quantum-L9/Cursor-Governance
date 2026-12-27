@@ -58,20 +58,34 @@ def is_wakeup(event: dict) -> bool:
     return False
 
 
+def workspace_of(event: dict) -> Path:
+    """The session's workspace: the event's ``cwd``, else ``CLAUDE_PROJECT_DIR``, else ROOT.
+
+    A CTO's mode marker and campaign live in the workspace it runs in, which is not the
+    governance clone this hook is installed from.
+    """
+    for candidate in (event.get("cwd"), os.environ.get("CLAUDE_PROJECT_DIR")):
+        if isinstance(candidate, str) and candidate.strip():
+            path = Path(candidate)
+            if path.is_dir():
+                return path
+    return ROOT
+
+
 def cto_session(event: dict) -> str | None:
     """The CTO's coordinating session id when this session is a CTO, else None."""
     sys.path.insert(0, str(ROOT / "ops" / "autonomy"))
     import session_role  # noqa: PLC0415
 
     sid = event.get("session_id") or None
-    if not session_role.cto_session_mode(sid, workspace=ROOT):
+    if not session_role.cto_session_mode(sid, workspace=workspace_of(event)):
         return None
     return session_role.remote_session_id() or session_role.current_session_id(sid) or None
 
 
-def _run(args: list[str], timeout: float) -> str:
+def _run(args: list[str], timeout: float, workspace: Path = ROOT) -> str:
     script = ROOT / "ops" / "autonomy" / "cto_campaign.py"
-    cmd = [sys.executable, str(script), "--workspace", str(ROOT), *args]
+    cmd = [sys.executable, str(script), "--workspace", str(workspace), *args]
     # nosemgrep: l9.baseline.python.broad-except -- an observer never fails the session
     try:
         done = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, check=False)
@@ -84,7 +98,7 @@ def _run(args: list[str], timeout: float) -> str:
     return out[:MAX_SECTION_CHARS]
 
 
-def state_context(cto: str, budget: float = BUDGET_SECONDS) -> str:
+def state_context(cto: str, budget: float = BUDGET_SECONDS, workspace: Path = ROOT) -> str:
     reads = {
         "inbox": ["inbox", "read", "--session", cto],
         "ledger pending": ["ledger", "pending"],
@@ -92,7 +106,7 @@ def state_context(cto: str, budget: float = BUDGET_SECONDS) -> str:
         "pool": ["pool", "show"],
     }
     with ThreadPoolExecutor(max_workers=len(reads)) as pool:
-        futures = {k: pool.submit(_run, v, budget - 1.0) for k, v in reads.items()}
+        futures = {k: pool.submit(_run, v, budget - 1.0, workspace) for k, v in reads.items()}
         parts = [f"## {k}\n{f.result()}" for k, f in futures.items()]
     return "L9 wake-up: current State (FO-30); act on it.\n\n" + "\n\n".join(parts)
 
@@ -106,7 +120,7 @@ def handle(event: dict) -> dict | None:
     return {
         "hookSpecificOutput": {
             "hookEventName": event.get("hook_event_name"),
-            "additionalContext": state_context(cto),
+            "additionalContext": state_context(cto, workspace=workspace_of(event)),
         }
     }
 

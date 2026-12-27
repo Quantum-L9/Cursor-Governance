@@ -17,6 +17,8 @@ sys.path.insert(0, str(SCRIPTS))
 import docker_sandbox  # noqa: E402
 import pytest  # noqa: E402
 from docker_sandbox import (  # noqa: E402
+    IMAGE_CONTENTS,
+    NODE_VERSION,
     PACKAGES_LABEL,
     SYSTEM_PACKAGES,
     SandboxError,
@@ -42,6 +44,7 @@ CORE_LOCK = {
 }
 CORE_SHA = "89c9bc4e5ceafab932c92a2fdca2d3739fccf95f"
 BASE = "python@sha256:" + "a" * 64
+NODE = "node@sha256:" + "b" * 64
 
 
 def test_parse_lock_accepts_core_shape() -> None:
@@ -85,38 +88,64 @@ def test_image_tag_binds_the_core_sha_and_variant() -> None:
 
 
 def test_dockerfile_installs_from_core_pins_and_never_copies_the_ca() -> None:
-    text = render_dockerfile(BASE, CORE_LOCK, with_semgrep=True, with_ca=True, core_sha=CORE_SHA)
+    text = render_dockerfile(
+        BASE, CORE_LOCK, node_image=NODE, with_semgrep=True, with_ca=True, core_sha=CORE_SHA
+    )
     assert text.startswith(f"FROM {BASE}\n")
     assert "pip==26.2.1" in text and "pre-commit==4.4.0" in text
     assert "-r /tmp/l9/requirements.txt" in text
     assert "--require-hashes" in text and "--only-binary :all:" in text
     assert "--mount=type=secret,id=ca" in text and "PIP_CERT=/run/secrets/ca" in text
-    assert "COPY" not in text
+    copies = [line for line in text.splitlines() if line.startswith("COPY")]
+    assert copies and all(line.startswith(f"COPY --from={NODE} ") for line in copies)
     assert f'org.l9.core-sha="{CORE_SHA}"' in text
 
 
 def test_dockerfile_without_ca_or_semgrep() -> None:
-    text = render_dockerfile(BASE, CORE_LOCK, with_semgrep=False, with_ca=False, core_sha=CORE_SHA)
+    text = render_dockerfile(
+        BASE, CORE_LOCK, node_image=NODE, with_semgrep=False, with_ca=False, core_sha=CORE_SHA
+    )
     assert "secret" not in text and "PIP_CERT" not in text and "semgrep" not in text
 
 
 def test_dockerfile_installs_the_runner_commands_and_records_them() -> None:
-    text = render_dockerfile(BASE, CORE_LOCK, with_semgrep=False, with_ca=False, core_sha=CORE_SHA)
-    carried = {"curl", "gh", "git", "jq", "make", "nodejs", "procps", "python3"}
+    text = render_dockerfile(
+        BASE, CORE_LOCK, node_image=NODE, with_semgrep=False, with_ca=False, core_sha=CORE_SHA
+    )
+    carried = {"curl", "gh", "git", "jq", "make", "procps", "python3", "python3-venv"}
     assert carried <= set(SYSTEM_PACKAGES)
     packages = " ".join(SYSTEM_PACKAGES)
     assert f"apt-get install -y --no-install-recommends {packages} \\\n" in text
-    assert f'{PACKAGES_LABEL}="{packages}"' in text
+    assert f'{PACKAGES_LABEL}="{packages} node={NODE_VERSION}"' in text
 
 
-def test_an_image_built_with_other_packages_is_not_reused(
+def test_dockerfile_takes_node_and_npm_from_the_pinned_image_and_not_from_debian() -> None:
+    text = render_dockerfile(
+        BASE, CORE_LOCK, node_image=NODE, with_semgrep=False, with_ca=False, core_sha=CORE_SHA
+    )
+    assert "nodejs" not in text
+    assert f"COPY --from={NODE} /usr/local/bin/node /usr/local/bin/node\n" in text
+    assert f"COPY --from={NODE} /usr/local/lib/node_modules/npm " in text
+    assert "/usr/local/bin/npm" in text and "/usr/local/bin/npx" in text
+    with pytest.raises(SandboxError, match="node image must be pinned by digest"):
+        render_dockerfile(
+            BASE,
+            CORE_LOCK,
+            node_image=f"node:{NODE_VERSION}-slim",
+            with_semgrep=False,
+            with_ca=False,
+            core_sha=CORE_SHA,
+        )
+
+
+def test_an_image_built_with_other_packages_or_node_is_not_reused(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    label = {"value": " ".join(SYSTEM_PACKAGES)}
+    label = {"value": IMAGE_CONTENTS}
     monkeypatch.setattr(docker_sandbox, "image_id", lambda ref: "sha256:built")
     monkeypatch.setattr(docker_sandbox, "image_label", lambda ref, name: label["value"])
     assert current_image("tag") == "sha256:built"
-    for older in ("", "git make"):
+    for older in ("", "git make", " ".join(SYSTEM_PACKAGES)):
         label["value"] = older
         assert current_image("tag") is None
     monkeypatch.setattr(docker_sandbox, "image_id", lambda ref: None)
@@ -126,23 +155,34 @@ def test_an_image_built_with_other_packages_is_not_reused(
 def test_dockerfile_refuses_an_unpinned_base() -> None:
     with pytest.raises(SandboxError, match="pinned by digest"):
         render_dockerfile(
-            "python:3.12.14-slim", CORE_LOCK, with_semgrep=False, with_ca=False, core_sha=CORE_SHA
+            "python:3.12.14-slim",
+            CORE_LOCK,
+            node_image=NODE,
+            with_semgrep=False,
+            with_ca=False,
+            core_sha=CORE_SHA,
         )
 
 
 def test_verify_versions_passes_only_on_exact_match() -> None:
     observed = {key: CORE_LOCK[key] for key in ("python", "pip", "ruff", "mypy", "pytest")}
-    observed["pre-commit"] = "4.4.0"
+    observed |= {"pre-commit": "4.4.0", "node": NODE_VERSION, "npm": "10.9.9"}
     assert verify_versions(observed, CORE_LOCK, with_semgrep=False) == []
     drifted = {**observed, "ruff": "0.16.2"}
     assert verify_versions(drifted, CORE_LOCK, with_semgrep=False) == [
         "ruff: image has '0.16.2', Core lock pins '0.16.1'"
     ]
+    assert verify_versions(
+        {**observed, "node": "20.19.2", "npm": None}, CORE_LOCK, with_semgrep=False
+    ) == [
+        f"node: image has '20.19.2', NODE_VERSION is '{NODE_VERSION}'",
+        "npm: does not run in the image",
+    ]
 
 
 def test_verify_versions_requires_semgrep_only_for_that_variant() -> None:
     observed = {key: CORE_LOCK[key] for key in ("python", "pip", "ruff", "mypy", "pytest")}
-    observed |= {"pre-commit": "4.4.0", "semgrep": None}
+    observed |= {"pre-commit": "4.4.0", "semgrep": None, "node": NODE_VERSION, "npm": "10.9.9"}
     assert verify_versions(observed, CORE_LOCK, with_semgrep=False) == []
     assert verify_versions(observed, CORE_LOCK, with_semgrep=True) == [
         "semgrep: image has None, Core lock pins '1.171.0'"

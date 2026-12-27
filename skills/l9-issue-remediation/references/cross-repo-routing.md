@@ -6,8 +6,8 @@ role: cross_repo_routing
 tags: [issues, cross-repo, owner, ssot]
 owner: igor_beylin
 status: active
-version: 1.0.0
-updated: 2026-08-11
+version: 1.1.0
+updated: 2026-12-24
 /L9_META -->
 
 # Cross-Repo Routing
@@ -45,6 +45,9 @@ separate clusters and record the other id on `related_issues`.
 repositories keeps `member_owners` and sets `owner_repo` to the shared
 owning repository only when every open member names the same one.
 `context_issues` lists only the closed links of that cluster.
+Links of a standing tracker or a bot-managed issue are not followed. A link
+that cannot be read marks the issue that names it `linkage: UNREADABLE`; the
+inventory is still complete.
 A shorthand such as `SCE#167` is not fetched unless the same text also
 names `owner/repo`. Record it on `unresolved_refs`.
 

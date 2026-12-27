@@ -15,9 +15,10 @@ key to the LSP's trust registry, and calls those commands.
    ``L9_DEFENSE_PACK_CHANNELS`` (comma separated) overrides both. The GitHub API is
    not used: a hosted session's API access is limited to the repositories
    attached to it, and this one usually is not.
-2. The key ``L9_DEFENSE_PACK_PUBLIC_KEY_PEM``, bound in process through
-   ``ops/secrets/capability_bind.py`` and never printed. It is bound only when
-   there is a pack to install.
+2. The publisher's public key, ``defense-pack-publisher.pem`` beside this file.
+   It is not a secret: what matters is that nobody changes it unreviewed, so it
+   is committed rather than read from the vault, where a refused login left the
+   machine without a pack. The key a release carries is never the trusted one.
 3. ``install-pack``, ``activate-pack``, then ``active-pack`` as the check.
 4. The organization's telemetry policy, while that pack is the active one
    (``lsp_telemetry.py``): what the pack prevents is reported back.
@@ -26,9 +27,11 @@ Fail-open: with no published pack, or on any failure, the LSP keeps the pack it
 had (or its packaged SDK baseline rules) and one line says so. A release this
 module already activated is not activated again, so an operator's
 ``rollback-pack`` stands until a newer release is published.
+A failed attempt is retried after five minutes, and at every SessionStart.
 
     defense_pack.py ensure [--if-stale]   provision now; prints one line
     defense_pack.py start                 print the last result, refresh detached
+                                          (a failed attempt is always retried)
     defense_pack.py deliver               send the LSP's queued events now
 
 State root: ``L9_DEBT_LSP_STATE_ROOT`` when set, otherwise the LSP's own
@@ -63,12 +66,16 @@ import manifest  # noqa: E402
 TOOL = "l9-debt-lsp-check"
 CONTRACTS = "l9-debt-lsp-contracts"
 STATE_ROOT_ENV = "L9_DEBT_LSP_STATE_ROOT"
-KEY_NAME = "L9_DEFENSE_PACK_PUBLIC_KEY_PEM"
+PUBLISHER_KEY = HERE / "defense-pack-publisher.pem"
 ISSUER = "Quantum-L9/l9-ci-debt-intelligence"
 REPO_URL = f"https://github.com/{ISSUER}"
 MANIFEST_ASSET = "publication-manifest.json"
 RECORD = "defense-pack.json"
 STALE_AFTER = 6 * 3600
+#: An ``unavailable`` result is a fault, not a finding about the publisher: it
+#: is retried this soon. Long enough that a lasting fault costs one detached
+#: lookup per interval, not one per edit.
+RETRY_UNAVAILABLE_AFTER = 300
 TIMEOUT = 60
 CHANNELS_ENV = "L9_DEFENSE_PACK_CHANNELS"
 #: The publisher's channels (l9-ci-debt-intelligence publish-defense-pack.yml).
@@ -239,17 +246,11 @@ class Lsp:
         )
 
 
-def publisher_key(env: Mapping[str, str]) -> str:
-    import capability_bind  # noqa: PLC0415
-
-    pem = capability_bind.bind(KEY_NAME, env=env)
-    if not pem:
-        source = capability_bind.literal_source(
-            capability_bind.bind_status(KEY_NAME, env=env)["source"]
-        )
-        raise PackUnavailable(f"{KEY_NAME} not bound ({source})")
-    # The vault holds the PEM on one line, each newline written as backslash-n.
-    return pem.replace("\\n", "\n").strip() + "\n"
+def publisher_key() -> str:
+    try:
+        return PUBLISHER_KEY.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        raise PackUnavailable(f"{PUBLISHER_KEY.name} is unreadable") from exc
 
 
 # --- the step -----------------------------------------------------------------
@@ -270,12 +271,16 @@ def read_record(loaded: manifest.Manifest) -> dict[str, Any]:
 
 
 def stale(record: Mapping[str, Any], env: Mapping[str, str] | None = None) -> bool:
-    """Too old, or about another state root than the one this environment names."""
+    """Too old, or about another state root than the one this environment names.
+
+    A failed attempt (``unavailable``) goes stale after RETRY_UNAVAILABLE_AFTER.
+    """
     override = (os.environ if env is None else env).get(STATE_ROOT_ENV)
     if override and record.get("state_root") != str(Path(override).expanduser().resolve()):
         return True
     checked = record.get("checked_at")
-    return not isinstance(checked, int | float) or not 0 <= time.time() - checked < STALE_AFTER
+    fresh_for = RETRY_UNAVAILABLE_AFTER if record.get("status") == "unavailable" else STALE_AFTER
+    return not isinstance(checked, int | float) or not 0 <= time.time() - checked < fresh_for
 
 
 def lsp_env(loaded: manifest.Manifest, env: Mapping[str, str] | None = None) -> dict[str, str]:
@@ -329,7 +334,7 @@ def _provision(lsp: Lsp, previous: Mapping[str, Any], env: Mapping[str, str]) ->
                 raise PackUnavailable(f"{tag}: refusing archive name in {MANIFEST_ASSET}")
             archive = published.parent / name
             download(tag, name, archive)
-            lsp.trust(publisher_key(env))
+            lsp.trust(publisher_key())
             lsp.contracts("install-pack", "--manifest", str(published), "--archive", str(archive))
             lsp.contracts("activate-pack", "--pack-id", pack_id)
             active = lsp.active_pack()
@@ -450,9 +455,9 @@ def _detach(loaded: manifest.Manifest, log_name: str, *args: str) -> None:
         )
 
 
-def start(loaded: manifest.Manifest) -> None:
-    """Refresh the pack in a detached worker."""
-    _detach(loaded, "defense-pack.log", "ensure", "--if-stale")
+def start(loaded: manifest.Manifest, *, force: bool = False) -> None:
+    """Refresh the pack in a detached worker; ``force`` skips the freshness check."""
+    _detach(loaded, "defense-pack.log", "ensure", *(() if force else ("--if-stale",)))
 
 
 def start_delivery(loaded: manifest.Manifest) -> None:
@@ -489,9 +494,13 @@ def main(argv: list[str] | None = None) -> int:
         print(f"lsp-telemetry: {deliver(loaded)['status']}")
         return 0
     record = read_record(loaded)
-    print(describe(record))
-    if stale(record):
-        start(loaded)
+    # SessionStart is the first step that runs with the session's secrets, so a
+    # failed attempt is retried here whatever its age: the Setup script's
+    # attempt is made before the Infisical machine identity exists.
+    failed = record.get("status") == "unavailable"
+    print(describe(record) + ("; retrying in the background" if failed else ""))
+    if failed or stale(record):
+        start(loaded, force=failed)
     fault = lsp_telemetry.describe(lsp_telemetry.read_record(loaded))
     if fault and lsp_telemetry.granted(record):
         print(fault)

@@ -48,6 +48,7 @@ EXCLUDED = {
     "l9.projection/autonomy@1",
     "l9.projection/coding-agent-execution@1",
     "l9.projection/strategic-planner-value@1",
+    "l9.projection/strategic-planner-value@2",
     "l9.projection/strategic-planner-interaction@1",
     "l9.projection/strategic-metacognition@1",
     "l9.projection/architecture@1",

@@ -255,7 +255,9 @@ def test_nothing_turns_a_not_run_back_into_a_pass() -> None:
 def test_doctrine_text_matches_the_fail_closed_behaviour() -> None:
     text = WORKFLOW.read_text(encoding="utf-8")
     header = text[: text.index("\nname:")]
-    assert "required, never skippable" in header
+    assert "may not skip: a missing runtime or credential fails it" in " ".join(
+        header.replace("#", " ").split()
+    )
     assert "NOT_RUN: Dependabot run lacks GH_TOKEN" in header
     assert "FAILS" in header
     assert "NOT RUN is never PASS" in header
