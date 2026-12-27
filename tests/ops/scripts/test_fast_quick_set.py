@@ -18,7 +18,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[3]
 
 #: Entries only leave, or are swapped: the list this replaced grew one line at a time.
-MAX_ENTRIES = 36
+MAX_ENTRIES = 13
 
 
 def _paths(name: str) -> list[str]:
@@ -85,7 +85,7 @@ def test_a_scoped_change_runs_the_quick_set_then_what_core_selected(tmp_path: Pa
 
 
 def test_a_failing_quick_test_fails_the_phase(tmp_path: Path) -> None:
-    code, calls = _calls(tmp_path, "@/tmp/x.args", fail="test_merge_gate.py")
+    code, calls = _calls(tmp_path, "@/tmp/x.args", fail="test_gate_fail_closed.py")
     assert code != 0
     assert len(calls) == 1, "the phase must stop at the first failing call"
 

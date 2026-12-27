@@ -424,3 +424,21 @@ REPO_TEST_FAST_PATHS += tests/ops/command_center
 REPO_TEST_FAST_PATHS += skills/l9-update-agent-docs/tests
 # Expression capture and compiler-input qualification suites join the pull-request fast path.
 REPO_TEST_FAST_PATHS += skills/l9-architecture-expression/tests
+# TEST-FAST-SMOKE (2026-12-27): the quick set is now a smoke baseline of seconds, so a
+# pull request spends its time on the tests its own change reaches. Core bounds that
+# selection before it runs (l9-ci-core docs/pr-test-scope.md), so what left this list
+# runs when its code changes, and every night. Reset here: the list above is additive_only.
+REPO_TEST_QUICK_PATHS := \
+	tests/ops/autonomy/test_authorize_merge.py \
+	tests/ops/autonomy/test_command_parse.py \
+	tests/ops/autonomy/test_command_unwrap.py \
+	tests/ops/autonomy/test_gate_fail_closed.py \
+	tests/ops/autonomy/test_gate_full_pytest.py \
+	tests/ops/autonomy/test_git_guardrails.py \
+	tests/ops/autonomy/test_pr_g_force_push.py \
+	tests/ops/autonomy/test_verification_bypass_gate.py \
+	tests/ops/autonomy/test_worktree_isolation_gate.py \
+	tests/ops/scripts/test_every_test_runs_nightly.py \
+	tests/ops/scripts/test_fast_quick_set.py \
+	tests/ops/scripts/test_makefile_capability_graph.py \
+	tests/ops/scripts/test_required_ci_collects_all_tests.py
