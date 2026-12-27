@@ -148,6 +148,8 @@ jobs:
         with:
           deployment-profile: .l9/deployment.yaml
           image-repository: ghcr.io/quantum-l9/cursor-governance
+          # The image has no Git data: this is how the server knows its own commit.
+          source-revision-build-arg-name: SOURCE_REVISION
           environment: ${{ needs.source.outputs.environment }}
           analysis-artifact: ${{ needs.analysis.outputs.artifact-name }}
           matrix-id: release-semgrep

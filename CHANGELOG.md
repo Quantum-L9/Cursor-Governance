@@ -5,6 +5,13 @@ All notable changes to this repo are documented here. Format loosely follows
 file existed (2026-07-19) are not reconstructed — see `git log` for that
 history instead of trusting a backfilled entry here.
 
+## [5.2.1] - 2026-12-27
+
+### Fixed
+- The released governance image records the commit it was built from. The release workflow never
+  passed `SOURCE_REVISION`, so the 5.2.0 server answered `SOURCE_REVISION_UNKNOWN` and refused
+  hosted commands (`/architect`, `/planner`) and hosted session starts.
+
 ## [5.2.0] - 2026-12-27
 
 ChatGPT can run `/architect` and `/planner` themselves, through one mechanism that any later
