@@ -171,6 +171,3 @@ def venv_ready(root: Path, *, timeout: float | None = None) -> Iterator[VenvRead
             fcntl.flock(fd, fcntl.LOCK_UN)
     finally:
         os.close(fd)
-
-
-# Qualification run; removed before this merges (see #2410).

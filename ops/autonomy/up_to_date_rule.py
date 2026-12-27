@@ -33,6 +33,3 @@ def rule_requires(rule: Any) -> bool:
 def rules_require(rules: Iterable[Any] | None) -> bool:
     """Whether any applicable rule (``GET rules/branches/{base}``) requires it."""
     return any(rule_requires(rule) for rule in rules or [])
-
-
-# Qualification run; removed before this merges (see #2410).

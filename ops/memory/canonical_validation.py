@@ -198,6 +198,3 @@ __all__ = [
     "ValidationUnavailable",
     "require_canonical_validation",
 ]
-
-
-# Qualification run; removed before this merges (see #2410).

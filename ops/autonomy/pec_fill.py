@@ -686,6 +686,3 @@ def on_container_exit(status: str, environ: Mapping[str, str] | None = None) -> 
     if not queue:
         return None
     return fill(Path(queue), exited=env.get(LANE_ENV) or None, status=status)
-
-
-# Qualification run; removed before this merges (see #2410).
