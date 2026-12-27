@@ -109,12 +109,17 @@ STATUS_CLOSED_CANONICALLY = _latches.STATUS_CLOSED_CANONICALLY
 STATUS_CLOSE_INCOMPLETE = _latches.STATUS_CLOSE_INCOMPLETE
 STATUS_STATE_OWNED = _latches.STATUS_STATE_OWNED
 #: Cutover switch for State-owned session close (State–Memory Integration M4).
-#: Off by default; it takes effect only together with ``L9_CTO_STATE_BACKEND`` and
-#: ``L9_SESSION_STATE`` (the hooks that keep the session record, CC-44), and is
-#: turned on only once State continuity is qualified (CTO ANSWER CC-22).
+#: Off when unset; it takes effect only together with ``L9_CTO_STATE_BACKEND`` and
+#: ``L9_SESSION_STATE`` (the hooks that keep the session record, CC-44). CTO ANSWER CC-22 kept
+#: it off until something wrote the record's continuation fields. The session hooks and
+#: ``session_state.py note`` do since 2026-12-26, and the governed Claude settings set it
+#: to ``1`` (CANONICAL_LAW SESSION_CONTINUES_IN_STATE_V1).
 STATE_SESSION_CLOSE_ENV = "L9_MEMORY_STATE_SESSION_CLOSE"
 STATE_BACKEND_ENV = "L9_CTO_STATE_BACKEND"
 SESSION_STATE_ENV = "L9_SESSION_STATE"
+#: A publication's close in State scope. The session is still open, so there is no close to
+#: record and none is owed: its State record carries the work, and SessionEnd records the end.
+STATUS_STATE_SESSION_OPEN = "state_session_open"
 
 
 def state_owns_close(env: Any = None) -> bool:
@@ -670,6 +675,11 @@ def close_session(
         # State–Memory Integration M4: the operational continuation is State's.
         # No capsule, no memory.close, no Memory call; never a fake close.
         failure_class, why, detail = "", "", ""
+        if publication and not state_session_ref:
+            # Asking State whether a running session has ended would wait for nothing and
+            # then report a close gap that does not exist.
+            report["status"] = STATUS_STATE_SESSION_OPEN
+            return report
         if not (state_session_ref and str(state_session_ref).strip()):
             recorded = read_close(session_id, wait=total_budget / 2)
             state_session_ref = recorded.locator

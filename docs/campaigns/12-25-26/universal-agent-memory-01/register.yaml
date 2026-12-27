@@ -50,18 +50,18 @@ gaps:
   - id: G4
     summary: Prompt-time retrieval writes a receipt and never reaches the model.
     class: reachable_but_unused
-    status: in_pr
+    status: proven_live
     slice: PR A
     evidence: 'ops/hooks/plan_memory_prefetch.py prints only {"continue": true}'
   - id: G5
     summary: Prompt-time retrieval runs for planning prompts only (CG #1541).
     class: not_implemented
-    status: in_pr
+    status: proven_live
     slice: PR A
   - id: G6
     summary: In a multi-repository root the prefetch hydrate ends in NAMESPACE_UNRESOLVED.
     class: defect
-    status: in_pr
+    status: proven_live
     slice: PR A
     evidence: plan-prefetch.json of the baseline session
   - id: G7
@@ -75,12 +75,12 @@ gaps:
   - id: G8
     summary: Nothing writes the continuation fields of the session record.
     class: not_implemented
-    status: merged
+    status: in_pr
     slice: PR-3
   - id: G9
     summary: A fresh session cannot find its predecessor's record.
     class: not_implemented
-    status: open
+    status: in_pr
     slice: PR-4
   - id: G10
     summary: A multi-repository session records no repositories and a label as its objective.
@@ -90,23 +90,13 @@ gaps:
   - id: G11
     summary: Compaction and resume restore nothing from State.
     class: not_implemented
-    status: open
+    status: in_pr
     slice: PR-3
   - id: G12
     summary: Nothing asks for a lesson or a reuse record unless a pull request was published.
     class: not_implemented
-    status: open
+    status: in_pr
     slice: PR-5
-residuals:
-  - id: R1
-    summary: >-
-      Every Claude session signs as one State principal, so claims stop accidental overwrites
-      and not a hostile session.
-  - id: R2
-    summary: Lexical search misses paraphrases until semantic search is deployed.
-    owner: l9-graphiti-memory release 3.4.13 (needs the operator's deploy instruction)
-  - id: R3
-    summary: Cursor and the other hosts have no State identity. Claude Code qualifies first.
 receipts:
   - id: PR1-LIVE-1
     at: "2026-12-25T03:45:40Z"
@@ -133,9 +123,43 @@ receipts:
       M5 task both got the M5 seed and the correction c4f845a0, first; the corrected record
       8618ee85 was not shown. An Odoo prompt got the Odoo lesson first. An off-topic Rust request
       still got one unrelated record.
+  - id: PR-A-LIVE-2
+    at: "2026-12-27T00:22:00Z"
+    what: the merged hook in a real hosted session (this campaign's own), after #2387
+    result: >-
+      records reached the model. It also searched an automated notification in plan mode, through
+      the older planning path, and showed mostly unrelated records. Fixed in PR B: planning
+      prompts search typed words only and pass the same relevance rule.
+  - id: PR-B-LIVE-1
+    at: "2026-12-27T02:00:00Z"
+    kind: rehearsal, not a witness
+    what: two rehearsal sessions driven through the PR B hooks and commands against live State
+    result: >-
+      note 2.9 s, record shown again after a compaction 2.6 s, "continue where we left off"
+      listed three unfinished sessions and chose none (6.9 s), adoption 9.1 s citing the exact
+      revision, finished items removed. No schema, policy or deploy change.
 changes_by_other_work:
   - "#2370: session_state.py note and show, the agent's way to write G8's fields"
   - "#2374, #2375, #2381: a session bound to a named campaign gets its State and Memory"
   - "#2381: generic session closes left out of the SessionStart resume"
   - "Memory 3.4.13 deployed: search by meaning works (memory_health complete, 2026-12-26)"
 witnesses: {A: not_run, B: not_run, C: not_run, D: not_run, E: not_run, F: not_run}
+residuals:
+  - id: R1
+    summary: >-
+      Every Claude session signs as one State principal, so claims stop accidental overwrites
+      and not a hostile session.
+  - id: R3
+    summary: Cursor and the other hosts have no State identity. Claude Code qualifies first.
+  - id: R4
+    summary: >-
+      No PreCompact hook is registered: its count is pinned in a protected test. The record is
+      shown at the SessionStart that follows a compaction instead.
+  - id: R5
+    summary: An off-topic engineering prompt can still get an unrelated record (two shared words).
+disclosures:
+  - id: D1
+    summary: >-
+      The PR-1 commit changed the hook counts pinned in the protected user-scope settings test
+      (33 to 34 registrations, 27 to 28 observers), as the approved plan named. The gate that
+      protects the file did not refuse it.

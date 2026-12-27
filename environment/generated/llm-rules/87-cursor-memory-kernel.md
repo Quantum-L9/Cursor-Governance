@@ -89,7 +89,7 @@ Every verdict is the canonical receipt; a refused lock or write is the verdict, 
 
 When starting a session (whether via `/start-session` or manually):
 
-1. SessionStart reports memory **health only** (`### memory status` / `L9 memory: HEALTH-ONLY`); it injects no `next=` or packet
+1. SessionStart reports memory health and injects one bounded resume (`### memory resume`, CANONICAL_LAW §8.22); on Claude an engineering prompt also gets its matching records (§8.31)
 2. **Health check** if it reports DEGRADED / ENVIRONMENT_FAULT: `memcli health`, then `make memory-readiness`
 3. **Hydrate on demand** when the task needs resume or prior decisions: `memcli hydrate "current task"`
 4. **Do not** read `memory-bank/activeContext.md` as SSOT
