@@ -107,10 +107,21 @@ rm -f -- "$token_file"
 printf '%s' "$L9_GOVERNANCE_TOKEN" > "$token_file"
 chmod 600 "$token_file"
 unset L9_GOVERNANCE_TOKEN
+# The named, limited caller (environment/agents/adapters/manus/contracts/callers.v1.yaml).
+# Optional: without its credential that caller does not exist.
+caller_args=()
+if [ -n "${L9_GOVERNANCE_OPS_TOKEN:-}" ]; then
+  ops_token_file="$TOKEN_DIR/l9-ops-mcp.token"
+  rm -f -- "$ops_token_file"
+  printf '%s' "$L9_GOVERNANCE_OPS_TOKEN" > "$ops_token_file"
+  chmod 600 "$ops_token_file"
+  caller_args=(--caller-token-file "l9-ops-mcp=$ops_token_file")
+fi
+unset L9_GOVERNANCE_OPS_TOKEN
 # The MCP never holds a GitHub credential.
 unset GITHUB_TOKEN GH_TOKEN
 
 # 3. Serve. Host and port come from L9_MANUS_MCP_HOST / L9_MANUS_MCP_PORT.
 exec bash "$GOVERNANCE/environment/agents/adapters/manus/serve_mcp.sh" \
   --governance "$GOVERNANCE" \
-  --auth-token-file "$token_file"
+  --auth-token-file "$token_file" ${caller_args[@]+"${caller_args[@]}"}

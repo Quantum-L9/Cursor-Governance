@@ -44,6 +44,7 @@ R2_ID = "00000000-0000-4000-8000-000000000002"
 E1 = "e0000000-0000-4000-8000-000000000001"
 E2 = "e0000000-0000-4000-8000-000000000002"
 E3 = "e0000000-0000-4000-8000-000000000003"
+pytestmark = pytest.mark.usefixtures("undeclared_plan_projection")
 WRITE_SCHEMA = json.loads(
     (REPO / "ops/memory/schemas/l9.strategic-plan-write.v1.schema.json").read_text("utf-8")
 )
@@ -244,13 +245,13 @@ def test_the_emitted_revision_verifies_and_the_instruction_cannot_be_replayed(
     assert f"{fx.PLAN}@r2" in again["reasons"][0]
 
 
-# --- the bound projection still refuses --------------------------------------------------
+# --- a projection without the declarations refuses ---------------------------------------
 
 
-def test_on_the_real_projection_admit_still_refuses(tmp_path: Path) -> None:
-    """Every local condition holds. The bound projection declares no digest coverage rule
+def test_without_the_declared_rules_admit_refuses(tmp_path: Path) -> None:
+    """Every local condition holds. A projection that declares no digest coverage rule
     and nothing a strategic_authority_ref resolves to, so nothing is emitted."""
-    case = Case(tmp_path, hosted=True, schemas=fx.REAL, authority=fx.REAL_AUTHORITY)
+    case = Case(tmp_path, hosted=True, schemas=fx.UNDECLARED, authority=fx.UNDECLARED_AUTHORITY)
     case.grant()
     result = case.admit()
     assert result["status"] == "REFUSED" and result["authority_effect"] == "none"
@@ -265,18 +266,37 @@ def test_on_the_real_projection_admit_still_refuses(tmp_path: Path) -> None:
     assert not {"parts", "phase_lock", "write_governed"} & set(result)
 
 
-def test_the_bound_projection_declares_none_of_the_proposed_rules() -> None:
-    """If this fails, Foundation admitted the rules and the projection was rebound: the real
-    path opens, and the tests around this one must be re-read, not weakened."""
-    assert fx.GRAPH_DIGEST_RULE not in fx.REAL_GRAPH["semantic_rules"]
-    assert fx.CANDIDATE_DIGEST_RULE not in fx.REAL_CANDIDATE["semantic_rules"]
-    assert "absent_revision" not in fx.REAL_GRAPH["revision_rules"]
-    assert not set(fx.CANDIDATE_RULES) & set(fx.REAL_CANDIDATE["candidate_rules"])
-    assert fx.AUTHORITY_RESOLUTION_KEY not in fx.REAL_AUTHORITY["strategic_authority"]
-    assert strategic_plan.AUTHORITY_REF_RULE in fx.REAL_GRAPH["semantic_rules"]
+def test_a_bound_projection_that_declares_a_rule_declares_the_one_the_code_reads() -> None:
+    """True before and after the bundle is regenerated from Quantum-L9/.github v3.64.0: the
+    committed projection either lacks these declarations or carries exactly these values."""
+    declared = fx.BOUND_AUTHORITY["strategic_authority"].get(fx.AUTHORITY_RESOLUTION_KEY)
+    absent = fx.BOUND_GRAPH["revision_rules"].get("absent_revision")
+    assert declared in (None, fx.STRATEGIC_AUTHORITY)
+    assert absent is None or {key: absent[key] for key in fx.ABSENT} == fx.ABSENT
+    together = {
+        declared is not None,
+        absent is not None,
+        fx.GRAPH_DIGEST_RULE in fx.BOUND_GRAPH["semantic_rules"],
+        fx.CANDIDATE_DIGEST_RULE in fx.BOUND_CANDIDATE["semantic_rules"],
+        set(fx.CANDIDATE_RULES) <= set(fx.BOUND_CANDIDATE["candidate_rules"]),
+    }
+    assert len(together) == 1, "one release admitted them, so a bundle holds all or none"
+    assert strategic_plan.AUTHORITY_REF_RULE in fx.BOUND_GRAPH["semantic_rules"]
 
 
-def test_the_rule_ids_in_the_code_are_the_proposed_ones() -> None:
+def test_on_the_committed_projection_admit_answers_by_what_it_declares(tmp_path: Path) -> None:
+    """No rule here is written by a test: the committed bundle's own text decides. It refuses
+    while the bundle predates Quantum-L9/.github v3.64.0 and admits an exact grant after."""
+    bound = (fx.BOUND_GRAPH, fx.BOUND_CANDIDATE)
+    case = Case(tmp_path, hosted=True, schemas=bound, authority=fx.BOUND_AUTHORITY)
+    assert case.admit()["status"] == "REFUSED", "no operator instruction, whatever is declared"
+    case.grant()
+    declared = fx.AUTHORITY_RESOLUTION_KEY in fx.BOUND_AUTHORITY["strategic_authority"]
+    result = case.admit()
+    assert result["status"] == ("ADMISSIBLE" if declared else "REFUSED"), result["reasons"]
+
+
+def test_the_rule_ids_in_the_code_are_the_admitted_ones() -> None:
     assert strategic_plan.GRAPH_DIGEST_RULE == fx.GRAPH_DIGEST_RULE
     assert strategic_plan.CANDIDATE_DIGEST_RULE == fx.CANDIDATE_DIGEST_RULE
     assert strategic_plan.EPISODE_DIGEST_RULE == fx.EPISODE_DIGEST_RULE
@@ -291,7 +311,7 @@ def test_the_rule_ids_in_the_code_are_the_proposed_ones() -> None:
     assert strategic_plan.ABSENT_REVISION_KEY == "absent_revision"
     assert pw.semantic_digest(None) == fx.ABSENT["graph_digest"]
     assert strategic_plan.AUTHORITY_RESOLUTION_KEY == fx.AUTHORITY_RESOLUTION_KEY
-    assert strategic_plan.AUTHORITY_RESOLUTION_OPERATOR_INSTRUCTION == fx.AUTHORITY_RESOLUTION
+    assert strategic_plan.STRATEGIC_AUTHORITY_ID == fx.STRATEGIC_AUTHORITY
 
 
 # --- the session and the mode ----------------------------------------------------------------
@@ -346,6 +366,16 @@ def test_planner_mode_not_active(tmp_path: Path, report: dict[str, Any]) -> None
     assert codes(result) == ["MODE_NOT_ACTIVE"]
     assert report["mode"] in result["reasons"][0]
     assert seen == [fx.SESSION], "the mode is evaluated for the host session only"
+
+
+def test_an_active_mode_behind_a_newer_release_cannot_admit_a_plan(tmp_path: Path) -> None:
+    """ADR-0065: a session keeps planning on the earlier release; a durable admission waits."""
+    case = Case(tmp_path)
+    case.grant()
+    report = {"mode": "ACTIVE", "rebind_pending": [{"ref": "l9.projection/strategic-value@1"}]}
+    result = case.admit(mode_status=lambda _w, _s: report)
+    assert codes(result) == ["PROJECTIONS_NOT_CURRENT"]
+    assert "l9.projection/strategic-value@1" in result["reasons"][0]
 
 
 def test_the_real_mode_reader_reports_off_in_a_workspace_that_never_asked(
@@ -644,8 +674,8 @@ def test_a_digest_rule_that_is_not_declared(tmp_path: Path, missing: str) -> Non
 
 
 def test_the_authority_ref_must_resolve_under_the_bound_rule(tmp_path: Path) -> None:
-    """D-8. The bound authority model names nothing a strategic_authority_ref resolves to."""
-    case = Case(tmp_path, authority=fx.REAL_AUTHORITY)
+    """D-8. An authority model that names nothing a strategic_authority_ref resolves to."""
+    case = Case(tmp_path, authority=fx.UNDECLARED_AUTHORITY)
     case.grant()
     result = case.admit()
     # The same rule is evaluated when the base is read, so the base does not verify either.
@@ -661,14 +691,28 @@ def test_the_authority_ref_must_resolve_under_the_bound_rule(tmp_path: Path) -> 
     ]
 
 
-def test_candidate_and_graph_must_name_the_same_authority_ref(tmp_path: Path) -> None:
+def test_a_candidate_naming_another_authority_ref_is_refused(tmp_path: Path) -> None:
     case = Case(tmp_path)
     case.candidate["strategic_authority_ref"] = "grant:someone-else"
     case.candidate["candidate_digest"] = fx.digest_without(case.candidate, "candidate_digest")
     case.grant()
     result = case.admit()
     assert codes(result) == ["STRATEGIC_AUTHORITY_REF_UNRESOLVED"]
-    assert "different strategic_authority_ref" in result["reasons"][0]
+    assert "candidate's strategic_authority_ref is 'grant:someone-else'" in result["reasons"][0]
+
+
+@pytest.mark.parametrize("ref", ["grant:founder-strategic", "l9.authority/strategic@1", None, 7])
+def test_two_documents_agreeing_on_an_unresolvable_ref_are_refused(ref: object) -> None:
+    """Equal is not enough: only the admitted authority resolves."""
+    named = {"strategic_authority_ref": ref}
+    graph_schema, _ = fx.ruled_schemas()
+    reasons = strategic_plan.strategic_authority_reasons(
+        named, named, graph_schema, fx.ruled_authority()
+    )
+    assert [reason.split(":", 1)[0] for reason in reasons] == [
+        "STRATEGIC_AUTHORITY_REF_UNRESOLVED",
+        "STRATEGIC_AUTHORITY_REF_UNRESOLVED",
+    ]
 
 
 def test_the_authority_rule_is_evaluated_only_while_the_projection_binds_it() -> None:
@@ -676,7 +720,7 @@ def test_the_authority_rule_is_evaluated_only_while_the_projection_binds_it() ->
     graph_schema["semantic_rules"].remove(strategic_plan.AUTHORITY_REF_RULE)
     doc = fx.graph("r1")
     reasons = strategic_plan.strategic_authority_reasons(
-        fx.candidate_for(doc, None), doc, graph_schema, fx.REAL_AUTHORITY
+        fx.candidate_for(doc, None), doc, graph_schema, fx.UNDECLARED_AUTHORITY
     )
     assert reasons == []
 
@@ -723,7 +767,7 @@ def test_a_graph_memory_would_not_store_as_submitted(tmp_path: Path) -> None:
 
 
 def test_every_reason_is_reported_together(tmp_path: Path) -> None:
-    case = Case(tmp_path, hosted=True, schemas=fx.REAL, authority=fx.REAL_AUTHORITY)
+    case = Case(tmp_path, hosted=True, schemas=fx.UNDECLARED, authority=fx.UNDECLARED_AUTHORITY)
     result = case.admit(
         predecessor_bundle=strategic_plan.OMITTED,
         mode_status=lambda _w, _s: {"mode": "OFF", "reason": "NOT_REQUESTED_IN_THIS_WORKSPACE"},
@@ -778,7 +822,7 @@ def test_a_first_revision_is_refused_until_the_projection_declares_initializatio
     assert result["status"] == "REFUSED"
     assert "INITIALIZATION_UNDECLARED" in codes(result)
     assert "absent_revision" in " ".join(result["reasons"])
-    real = first(tmp_path, fx.REAL)
+    real = first(tmp_path, fx.UNDECLARED)
     assert "INITIALIZATION_UNDECLARED" in codes(real.admit())
 
 
@@ -872,7 +916,7 @@ def test_the_absent_revision_is_never_a_revision_or_an_ordinary_predecessor() ->
 
 
 def test_the_absent_revision_is_read_from_the_projection_never_assumed() -> None:
-    assert strategic_plan.absent_revision(fx.REAL_GRAPH) is None
+    assert strategic_plan.absent_revision(fx.UNDECLARED_GRAPH) is None
     graph_schema, candidate_schema = fx.ruled_schemas()
     assert strategic_plan.absent_revision(graph_schema) == fx.ABSENT
     graph_schema["revision_rules"]["absent_revision"]["graph_digest"] = "not-a-digest"
@@ -942,7 +986,7 @@ def _wire(case: Case, monkeypatch: pytest.MonkeyPatch, *, ruled: bool) -> None:
 def test_cli_refuses_on_the_bound_projection_and_emits_no_write_arguments(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    case = Case(tmp_path, hosted=True, schemas=fx.REAL, authority=fx.REAL_AUTHORITY)
+    case = Case(tmp_path, hosted=True, schemas=fx.UNDECLARED, authority=fx.UNDECLARED_AUTHORITY)
     case.grant()
     _wire(case, monkeypatch, ruled=False)
     _fetch(case)

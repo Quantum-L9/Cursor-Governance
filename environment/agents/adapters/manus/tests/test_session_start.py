@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pytest
@@ -89,3 +90,30 @@ def test_handler_validates_arguments(
     context = _context(tmp_path, binding_json, make_context)
     with pytest.raises(ValueError, match="refresh must be a boolean"):
         session_start.handle(context, {"refresh": "yes"})
+
+
+def test_a_chatgpt_receipt_is_its_own(
+    tmp_path: Path, binding_payload: dict, make_context, monkeypatch
+) -> None:
+    monkeypatch.setenv("L9_SOURCE_REVISION", "c" * 40)
+    contract = tmp_path / "governance/host-bindings/chatgpt.yaml"
+    contract.parent.mkdir(parents=True)
+    source = Path(__file__).resolve().parents[5] / "governance/host-bindings/chatgpt.yaml"
+    contract.write_text(source.read_text(encoding="utf-8"), encoding="utf-8")
+    context = _context(tmp_path, json.dumps({**binding_payload, "host": "chatgpt"}), make_context)
+
+    receipt = session_start.collect(context, refresh=False, host="chatgpt")
+    assert receipt["schema"] == "l9.chatgpt.session-receipt.v1"
+    assert receipt["host"] == "chatgpt" and receipt["bound"] is True
+    assert receipt["identity"]["actor_ref"] == "l9.actor-registry/global@1#chatgpt"
+    assert receipt["identity"]["surface_refs"] == ["l9.surface-registry/global@1#chatgpt-web"]
+    assert receipt["governance_revision"] == "c" * 40
+
+
+def test_a_manus_report_cannot_bind_a_chatgpt_session(
+    tmp_path: Path, binding_json: str, make_context
+) -> None:
+    receipt = session_start.collect(
+        _context(tmp_path, binding_json, make_context), refresh=False, host="chatgpt"
+    )
+    assert receipt["bound"] is False

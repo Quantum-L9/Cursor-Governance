@@ -29,6 +29,7 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from ops.scripts.coding_projection_status import _authority  # noqa: E402
+from tools.authority.prior_release import judge_at_prior_release  # noqa: E402
 from tools.authority.verify_coding_projection import (  # noqa: E402
     Rejected,
     Unobserved,
@@ -231,6 +232,54 @@ def classify(
         return _status("BLOCKED", "VERIFICATION_UNRESOLVED", detail=f"{type(exc).__name__}: {exc}")
 
 
+def _is_stale(result: dict[str, Any]) -> bool:
+    """STALE, or the admission adapter's ``Rejected("STALE ...")`` spelling of it."""
+    return result["status"] == "STALE" or str(result["reason"]).startswith("STALE ")
+
+
+def classify_loadable(
+    *, repo_root: Path = REPO_ROOT, workspace: Path | None = None, **kwargs: Any
+) -> dict[str, Any]:
+    """``classify``, or the same verdict at the release before the newest admission.
+
+    For sessions only (``--allow-prior-release``). CI never passes it, so a bundle that is
+    behind still fails drift, publication and merge. The result says CURRENT only together
+    with ``rebind_pending``, which names the release it verified at and the newer ones.
+    """
+    result = classify(repo_root=repo_root, workspace=workspace, **kwargs)
+    if not _is_stale(result):
+        return result
+    root, _rejected = _authority(workspace, kwargs.pop("authority_root", None))
+    try:
+        revision = read_lock(repo_root / BUNDLE_REL)["authority"]["revision"]
+    except (Rejected, Unobserved):
+        return result
+
+    def judge(checkout: Path) -> tuple[str, dict[str, Any]]:
+        earlier = classify(repo_root=repo_root, authority_root=checkout, **kwargs)
+        if earlier["status"] == "CURRENT":
+            return "admitted", earlier
+        return ("stale" if _is_stale(earlier) else "refused"), earlier
+
+    try:
+        found = judge_at_prior_release(
+            root, profile_ref=PROFILE_REF, bundle_revision=revision, judge=judge
+        )
+    except Unobserved as exc:
+        return {
+            **result,
+            "reason": f"{result['reason']}; earlier release not checked: {exc}",
+        }
+    if found is None:
+        return result
+    prior, earlier = found
+    return {
+        **earlier,
+        "reason": f"ADMITTED_AT_PRIOR_RELEASE {prior.release}, behind {', '.join(prior.behind)}",
+        "rebind_pending": prior.as_dict(),
+    }
+
+
 def render_line(result: dict[str, Any]) -> str:
     """One SessionStart line; the Claude hook prints it, the Cursor hook renders markdown."""
     return (
@@ -262,6 +311,12 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--expect-main", default=None, help="independent canonical main tip SHA")
     parser.add_argument("--mode", choices=("candidate", "admitted"), default="admitted")
+    parser.add_argument(
+        "--allow-prior-release",
+        action="store_true",
+        help="session reads only: when a newer release made the bundle STALE, accept it at the "
+        "earlier release that admitted it and say so in rebind_pending (never used by CI)",
+    )
     parser.add_argument("--source-class", choices=EXPECTED_CLASSES)
     parser.add_argument("--record-id", default=None)
     parser.add_argument(
@@ -274,8 +329,11 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.format != "json" and (args.source_class or args.record_id):
         parser.error("--format line/markdown is report-only; it never releases a source class")
+    if args.allow_prior_release and (args.expect_main or args.mode != "admitted"):
+        parser.error("--allow-prior-release is for admitted session reads, never a CI pin")
+    judge = classify_loadable if args.allow_prior_release else classify
     try:
-        result = classify(
+        result = judge(
             repo_root=args.repo_root,
             workspace=args.workspace,
             authority_root=args.authority_root,

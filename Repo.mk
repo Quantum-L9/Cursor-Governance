@@ -267,6 +267,8 @@ REPO_TEST_FAST_PATHS += tests/skills/l9_pr_audit
 # CIA-PRIVATE-PKG-DISTRIBUTION (2026-12-12, #2046): the State client binding and
 # install-provenance tests run on their own pull request. Literal directory.
 REPO_TEST_FAST_PATHS += tests/ops/state
+# #2287 added this file to a directory no pull-request job collects.
+REPO_TEST_FAST_PATHS += tests/adapters/claude_code/test_cto_wakeup_state.py
 # P-CI (2026-12-03, campaign pec-hardening-2026-12): the Program Execution,
 # autonomy and environment test roots ran in no required pull-request check, so
 # a lane's tests and its auditor's tests never ran on its own head. Literal

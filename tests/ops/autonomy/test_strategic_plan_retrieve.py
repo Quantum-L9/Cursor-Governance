@@ -95,6 +95,26 @@ def test_a_revision_is_verified_by_the_operators_event_and_returned_whole() -> N
     assert strategic_plan.RETRIEVAL_EXIT[out["status"]] == 0
 
 
+def _restated(records: list[dict], **stated: str) -> list[dict]:
+    """The same records with their lifecycle value stated only under the names in *stated*."""
+    return [{k: v for k, v in r.items() if k != "status"} | stated for r in records]
+
+
+def test_a_listing_is_read_exactly_as_live_memory_returns_it() -> None:
+    """``memory_list`` names a record's lifecycle value ``state``; no field is renamed first."""
+    r1 = fx.graph("r1")
+    records = fx.stored(r1, manifest_id=R1_ID, event_ref=E1)
+    event = event_for(r1, None, E1)
+    live = verify(fx.bundle(_restated(records, state="active")), admission_events=[event])
+    assert live["status"] == "VERIFIED", live["reasons"]
+    retired = verify(fx.bundle(_restated(records, state="superseded")), admission_events=[event])
+    assert retired["status"] != "VERIFIED" and retired["revision"] is None
+    for stated in ({}, {"state": "active", "status": "archived"}):
+        out = verify(fx.bundle(_restated(records, **stated)), admission_events=[event])
+        assert out["status"] == "RETRIEVAL_FAILED"
+        assert "exactly one lifecycle value under state or status" in " ".join(out["reasons"])
+
+
 def test_a_manifest_anyone_wrote_is_a_claim_never_the_plan() -> None:
     """Review finding 2: a well-formed admission block with no instruction behind it."""
     r1 = fx.graph("r1")
@@ -202,7 +222,7 @@ def test_on_the_bound_projection_nothing_ties_the_admitted_digest_to_content() -
     the content is not provably what the operator admitted. Never VERIFIED."""
     r1 = fx.graph("r1")
     records = fx.stored(r1, manifest_id=R1_ID, event_ref=E1)
-    out = verify(fx.bundle(records), fx.REAL, admission_events=[event_for(r1, None, E1)])
+    out = verify(fx.bundle(records), fx.UNDECLARED, admission_events=[event_for(r1, None, E1)])
     assert out["status"] == "ADMISSION_UNVERIFIED"
     assert out["graph_digest_binding"] == "UNVERIFIED"
     assert "GRAPH_DIGEST_UNBOUND" in out["reasons"][0]
@@ -1059,7 +1079,7 @@ def test_a_first_revision_is_not_verified_while_initialization_is_undeclared() -
     assert out["unverified_claims"][0]["checked"] is True
 
 
-@pytest.mark.parametrize("model", [fx.REAL_AUTHORITY, None, {}])
+@pytest.mark.parametrize("model", [fx.UNDECLARED_AUTHORITY, None, {}])
 def test_an_admission_is_not_verified_while_the_authority_ref_cannot_resolve(model: Any) -> None:
     """D-8 on read. The bound authority model names no resolution target."""
     r1 = fx.graph("r1")
@@ -1091,8 +1111,8 @@ def test_the_bound_projection_names_every_rule_it_lacks() -> None:
     records = fx.stored(r1, manifest_id=R1_ID, event_ref=E1)
     out = verify(
         fx.bundle(records),
-        fx.REAL,
-        authority_model=fx.REAL_AUTHORITY,
+        fx.UNDECLARED,
+        authority_model=fx.UNDECLARED_AUTHORITY,
         admission_events=[event_for(r1, None, E1)],
     )
     assert out["status"] == "ADMISSION_UNVERIFIED"
@@ -1576,6 +1596,17 @@ def test_the_in_process_entry_returns_what_the_command_prints(
     )
     assert document == printed
     assert document["status"] == "VERIFIED" and document["revision"] == r2
+
+
+def test_a_stored_graph_naming_another_authority_never_reads_verified() -> None:
+    """The operator's event resolves and the digest binds; ``admit`` would have refused it."""
+    doc = fx.graph("r1")
+    doc["strategic_authority_ref"] = "grant:founder-strategic"
+    doc["graph_digest"] = fx.digest_without(doc, "graph_digest")
+    records = fx.stored(doc, manifest_id=R1_ID, event_ref=E1)
+    out = verify(fx.bundle(records), admission_events=[event_for(doc, None, E1)])
+    assert out["status"] == "ADMISSION_UNVERIFIED"
+    assert any("STRATEGIC_AUTHORITY_REF_UNRESOLVED: the stored graph" in r for r in out["reasons"])
 
 
 def test_the_in_process_entry_takes_no_event_or_admission_argument() -> None:

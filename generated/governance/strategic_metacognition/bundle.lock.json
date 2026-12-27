@@ -1,7 +1,7 @@
 {
   "authority": {
     "repository": "Quantum-L9/.github",
-    "revision": "acbd296b0714d83000e4262c737e4aa34ace32d3"
+    "revision": "bd9cf6641f8cd11837c5abce220381539e862227"
   },
   "components": [
     {
@@ -15,20 +15,20 @@
     },
     {
       "path": "projections/contracts.projection.json",
-      "projection_digest": "sha256:efe5afc9a17726141f5ff049f933448e1391af2642283bd2c23950cc8ab734f8",
+      "projection_digest": "sha256:6e592773ec09e9e16d66db4c3fadd5d6a7db25a37248ce4011e35684551e1afa",
       "receipt": "receipts/contracts.receipt.json",
-      "sha256": "sha256:1907ed1d79e709478bb13e4b85095f33ec37bcab19459425a7d590308bd9704d",
+      "sha256": "sha256:eb2452a3ebed1a8377a2f1c6feb35654d17b6a174a5b7e9f3d0613382601857f",
       "source_class": "contracts",
-      "source_digest": "sha256:6c3b72233ff41e9919bb186d2f1bd3efdabdb81cabd638956452b623bec8c700",
+      "source_digest": "sha256:a5d28e962a4e9b931bda0c77cd78cebffed37b4591847aa58445bd0a6646c37f",
       "source_ref": "l9.source/contracts@1"
     },
     {
       "path": "projections/authority_model.projection.json",
-      "projection_digest": "sha256:f6fb80096a994602be876747e651dec8e46a85a20b11d1baf72b6a1737eb876f",
+      "projection_digest": "sha256:39850090ceb6567d7835c90f9c6c78235b4d4b145681d543c62ac45a7521178b",
       "receipt": "receipts/authority_model.receipt.json",
-      "sha256": "sha256:70d630f354244bcb8bdbb5504c45f4a3078a894286beba8a09cb4730c19e9335",
+      "sha256": "sha256:ddd52a6ba47d13def21a0f33907396de16c59974f346b81c4ef1b1fc45443463",
       "source_class": "authority_model",
-      "source_digest": "sha256:9303ee5910f3db2b10abe71bdcb5e360128ee77e7e4bd3ebe9e05dba77018620",
+      "source_digest": "sha256:d57a8de84700e7b318a0090157efc07bb6523ca92f86db12c2713230845eb70b",
       "source_ref": "l9.source/authority-model@1"
     },
     {
@@ -60,10 +60,10 @@
     }
   ],
   "composed": {
-    "composition_digest": "sha256:5237a4e4bc48e1a1e05e01e344ef32c85527e96b09b4232df7173f997b0a9fd6",
+    "composition_digest": "sha256:af117ab137e4baf7487cc588608e309638b233dad3729e35f65458a3f62d67fd",
     "path": "composed.json",
     "receipt": "receipts/composed.receipt.json",
-    "sha256": "sha256:305da6d600e53628f7e132a0541c51711db908abf31d28d618b1a31c9d6f0b9d"
+    "sha256": "sha256:024833ea99773a5b47b109e6d942518d5c922bbebed91582efca09a9d4b2efec"
   },
   "composition_profile": {
     "digest": "sha256:cd46f3cae3c87dfd5f3d15072c957268de3fa6ecc324dc61000da7ccd653e09f",
