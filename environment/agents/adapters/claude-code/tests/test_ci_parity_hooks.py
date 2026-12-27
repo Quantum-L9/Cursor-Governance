@@ -7,11 +7,14 @@ no make pr job, no whole-tree lane.
 
 from __future__ import annotations
 
+import dataclasses
 import importlib.util
 import io
 import json
+import os
 import subprocess
 import sys
+import time
 from pathlib import Path
 from types import ModuleType
 
@@ -231,3 +234,104 @@ def test_deps_hook_self_heals_and_fingerprints_package_lock_json() -> None:
     assert "package-lock.json" in deps and "package-lock.yaml" not in deps
     setup = (HOOKS.parent / "web" / "setup.sh").read_text()
     assert "ops/ci_parity/install.py" in setup and "SessionStart retries" in setup
+
+
+# --- files a shell command wrote ----------------------------------------------------------
+
+
+@pytest.fixture
+def shell(
+    claude: None, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture
+):
+    """A repository with one commit, and a runner that says which files it was given."""
+    hook = _load("ci_parity_posttool")
+    stub = tmp_path / "runner.py"
+    stub.write_text("import sys\nprint(*(a.rsplit('/', 1)[-1] for a in sys.argv[2:]))\n")
+    monkeypatch.setattr(hook, "RUNNER", stub)
+    import manifest  # noqa: PLC0415
+
+    real = manifest.load()
+    loaded = dataclasses.replace(real, cache_root=tmp_path / "cache")
+    monkeypatch.setattr(manifest, "load", lambda: loaded)
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    (repo / "old.py").write_text("a = 1\n")
+    git = ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t"]
+    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    subprocess.run([*git, "add", "old.py"], check=True)
+    subprocess.run([*git, "-c", "commit.gpgsign=false", "commit", "-qm", "one"], check=True)
+    clock = [time.time() + 100]
+
+    def write(name: str) -> None:
+        clock[0] += 1
+        (repo / name).write_text("b = 2\n")
+        os.utime(repo / name, (clock[0], clock[0]))
+
+    def go(command: str = "x", tool: str = "Bash", cwd: Path = repo, **tool_input: str) -> str:
+        event = {
+            "tool_name": tool,
+            "session_id": "s1",
+            "cwd": str(cwd),
+            "tool_input": {"command": command, **tool_input},
+        }
+        assert _run_main(hook, event, monkeypatch) == 0
+        # The clock runs ahead of the real one: carry the marks it left along.
+        clock[0] += 1
+        for mark in (tmp_path / "cache" / "last-check" / "s1").iterdir():
+            if mark.stat().st_mtime < time.time() + 50:
+                os.utime(mark, (clock[0], clock[0]))
+        out = capsys.readouterr().out
+        return json.loads(out)["hookSpecificOutput"]["additionalContext"] if out else ""
+
+    return repo, write, go
+
+
+def test_files_a_shell_command_wrote_are_checked_once(shell) -> None:
+    _, write, go = shell
+    assert go() == "", "the first call has nothing to compare with"
+    assert go() == "", "a command that wrote nothing checks nothing"
+    write("old.py")
+    write("new.py")
+    write("notes.txt")
+    assert go() == "new.py old.py", "changed and untracked, newest first; no lane reads .txt"
+    assert go() == "", "a file is checked once per write"
+
+
+def test_a_repository_the_command_went_to_is_checked(shell, tmp_path: Path) -> None:
+    repo, write, go = shell
+    go()
+    for command in (f"cd {repo} && x", f"cd {tmp_path}; cd 'repo'\nx", f"git -C {repo} status"):
+        write("old.py")
+        assert go(command, cwd=tmp_path) == "old.py", command
+    write("old.py")
+    assert go("echo nowhere", cwd=tmp_path) == ""
+
+
+def test_a_command_in_another_repository_hides_nothing(shell, tmp_path: Path) -> None:
+    """Two commands side by side: the other one's check must not cover this one's write."""
+    _, write, go = shell
+    other = tmp_path / "other"
+    other.mkdir()
+    subprocess.run(["git", "init", "-q", str(other)], check=True)
+    go()
+    write("old.py")
+    assert go(cwd=other) == ""
+    assert go() == "old.py"
+
+
+def test_a_command_that_wrote_many_files_says_what_was_not_checked(shell) -> None:
+    _, write, go = shell
+    go()
+    for number in range(5):
+        write(f"n{number}.py")
+    checked, note = go().split("\n")
+    assert checked == "n4.py n3.py n2.py"
+    assert note == "ci-parity: 2 more file(s) this command wrote were not checked"
+
+
+def test_a_file_the_edit_tool_wrote_is_not_checked_again(shell) -> None:
+    repo, write, go = shell
+    go()
+    write("old.py")
+    assert go(tool="Edit", file_path=str(repo / "old.py")) == "old.py"
+    assert go() == ""

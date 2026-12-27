@@ -754,10 +754,16 @@ install_repo() {
   elif [ -f "$repo/uv.lock" ] && have uv; then
     # `--inexact` (#1303): install the lock without removing packages it does
     # not name, so session tools survive a resume.
-    if ! ( cd "$repo" && { uv sync --locked --inexact --extra dev 2>/dev/null \
-        || uv sync --locked --inexact 2>/dev/null; } ); then
+    # uv's own words are kept: discarding them reported a uv version mismatch only
+    # as "uv sync --locked failed" (#1869). The narrower resolution is
+    # tried second, for repositories that declare no `dev` extra.
+    local uv_said
+    if ! uv_said="$( cd "$repo" && { uv sync --locked --inexact --extra dev \
+        || uv sync --locked --inexact; } 2>&1 )"; then
       failed=1
-      echo "WARN: $repo uv sync --locked failed" >&2
+      printf '%s\n' "$uv_said" >&2
+      echo "WARN: $repo uv sync --locked failed: $(printf '%s\n' "$uv_said" \
+        | grep -m1 -i '^ *error' || printf '%s\n' "$uv_said" | tail -n 1)" >&2
     fi
   elif is_pip_repo "$repo"; then
     if ! provision_pip_venv "$repo"; then
@@ -801,6 +807,59 @@ install_repo() {
 # finishes, a repository it already proved is not installed again.
 repo_lock_file() {
   printf '%s/deps-lock-%s.lock' "$STAMP_DIR" "$(printf '%s' "$1" | shasum -a 256 | awk '{print $1}')"
+}
+
+# The hosted image's uv can be older than a repository requires. The bootstrap
+# installer runs beside this worker, not before it, so the pin is ensured here
+# too (one lock; whoever is second finds it done). L9_UV_PIN=0 skips it.
+ensure_pinned_uv() {
+  local installer="${L9_GOVERNANCE_DIR:-$HOME/.cursor-governance}/ops/scripts/install_pinned_uv.py"
+  [ "${L9_UV_PIN:-1}" != "0" ] && [ -f "$installer" ] || return 0
+  python3 "$installer" || echo "WARN: pinned uv not in place — see the reason above" >&2
+}
+
+# What the readiness receipt reads. Names come from proof, never from the fact
+# that a pass ran; RUNNING carries the worker's pid so a worker that died is not
+# read as one still working. $1 state, $2 proven names, $3 unproven names.
+write_deps_status() {
+  local file="$STAMP_DIR/deps-status.json"
+  python3 - "$file" "$1" "$$" "${2:-}" "${3:-}" <<'PY' || echo "WARN: deps status not recorded" >&2
+import json
+import os
+import sys
+import time
+
+path, state, pid, proven, unproven = sys.argv[1:]
+record = {
+    "schema": "l9.session-deps-status/v1",
+    "status": state,
+    "pid": int(pid),
+    "proven": proven.split(),
+    "unproven": unproven.split(),
+    "recorded_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+}
+scratch = f"{path}.{pid}.tmp"
+with open(scratch, "w", encoding="utf-8") as sink:
+    json.dump(record, sink, indent=2)
+os.replace(scratch, path)
+PY
+}
+
+record_deps_proof() {
+  local repo proven="" unproven=""
+  while IFS= read -r repo; do
+    [ -n "$repo" ] || continue
+    if toolchain_proven "$repo"; then
+      proven="$proven $(basename "$repo")"
+    else
+      unproven="$unproven $(basename "$repo")"
+    fi
+  done < <(resolve_roots)
+  if [ -n "$unproven" ]; then
+    write_deps_status UNPROVEN "$proven" "$unproven"
+  else
+    write_deps_status PROVEN "$proven" ""
+  fi
 }
 
 install_and_prove() {
@@ -848,6 +907,8 @@ if [ "${SESSION_DEPS_DETACHED:-}" = "1" ]; then
     # shellcheck disable=SC2064  # expand the path now, not at trap time
     trap "printf '%s\n' \"\$?\" > '$L9_DEPS_DONE_FILE' 2>/dev/null || true" EXIT
   fi
+  write_deps_status RUNNING
+  ensure_pinned_uv
   DEPS_FAILED=0
   while IFS= read -r repo; do
     [ -n "$repo" ] || continue
@@ -855,6 +916,7 @@ if [ "${SESSION_DEPS_DETACHED:-}" = "1" ]; then
     # what that worker proved, not install the repository a second time.
     install_and_prove "$repo" 1 || DEPS_FAILED=1
   done < <(resolve_roots)
+  record_deps_proof
   echo "session-deps: install pass complete" >&2
   exit "$DEPS_FAILED"
 fi
@@ -864,6 +926,7 @@ fi
 # report from proof. No background worker, no CI-parity or sandbox warm-up:
 # those are SessionStart concerns, and a repair must finish before it reports.
 if [ "$FOREGROUND" -eq 1 ]; then
+  ensure_pinned_uv
   FG_FAILED=0
   FG_READY=""
   FG_UNPROVEN=""
@@ -881,6 +944,7 @@ if [ "$FOREGROUND" -eq 1 ]; then
       FG_UNPROVEN="$FG_UNPROVEN $(basename "$repo")"
     fi
   done < <(resolve_roots)
+  record_deps_proof
   if [ "$FG_FAILED" -ne 0 ]; then
     echo "session-deps: foreground repair FAILED — proven[$FG_READY ] UNPROVEN[$FG_UNPROVEN ]"
     exit 1
@@ -949,6 +1013,7 @@ if [ -z "$PENDING" ]; then
   # Toolchain cache hits never enter install_repo. Declared hooks are reconciled
   # here so a pre-existing stamp cannot leave the pre-push hook absent.
   reconcile_cached_declared_hooks
+  record_deps_proof
   echo "session-deps: $CACHED/$TOTAL repositories cached and proven — nothing to install"
   exit 0
 fi

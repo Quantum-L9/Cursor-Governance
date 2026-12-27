@@ -1,0 +1,165 @@
+{
+  "catalog_limits": {
+    "pairs_without_declared_compatibility": [
+      [
+        "l9.pattern/control-plane-execution-plane-separation@1",
+        "l9.pattern/facts-plus-lineage-compiled-views@1"
+      ],
+      [
+        "l9.pattern/control-plane-execution-plane-separation@1",
+        "l9.pattern/read-model-non-authority@1"
+      ],
+      [
+        "l9.pattern/control-plane-execution-plane-separation@1",
+        "l9.pattern/session-projection-cache@1"
+      ],
+      [
+        "l9.pattern/facts-plus-lineage-compiled-views@1",
+        "l9.pattern/read-model-non-authority@1"
+      ],
+      [
+        "l9.pattern/facts-plus-lineage-compiled-views@1",
+        "l9.pattern/session-projection-cache@1"
+      ],
+      [
+        "l9.pattern/read-model-non-authority@1",
+        "l9.pattern/session-projection-cache@1"
+      ]
+    ],
+    "selected_without_declared_forbidden_uses": [
+      "l9.pattern/facts-plus-lineage-compiled-views@1",
+      "l9.pattern/read-model-non-authority@1",
+      "l9.pattern/session-projection-cache@1"
+    ],
+    "selected_without_declared_preconditions": [
+      "l9.pattern/control-plane-execution-plane-separation@1",
+      "l9.pattern/facts-plus-lineage-compiled-views@1",
+      "l9.pattern/read-model-non-authority@1",
+      "l9.pattern/session-projection-cache@1"
+    ]
+  },
+  "composition_digest": "sha256:38d0d34b536d0ccd800625dae0b3432dfb831f72b9861e95c5789e8be6dc8648",
+  "does_not_prove": [
+    "private_reasoning",
+    "record_authorship",
+    "that_a_quote_entails_its_claim",
+    "live_operational_use"
+  ],
+  "evidence_anchors": [
+    {
+      "path": "docs/decisions/ADR-0062-founder-command-center-read-model.md",
+      "quote": "Assurance and conformance verdicts keep their original words",
+      "repository": "Quantum-L9/Cursor-Governance",
+      "revision": "205a232a3174eed63dc23d3c5cbc95f3e3c975ef",
+      "subject": "l9.pattern/control-plane-execution-plane-separation@1: conformance_self_defines_constitutional_law"
+    },
+    {
+      "path": "docs/decisions/ADR-0062-founder-command-center-read-model.md",
+      "quote": "it changes no upstream schema",
+      "repository": "Quantum-L9/Cursor-Governance",
+      "revision": "205a232a3174eed63dc23d3c5cbc95f3e3c975ef",
+      "subject": "l9.pattern/control-plane-execution-plane-separation@1: distribution_plane_mutates_payload_semantics"
+    },
+    {
+      "path": "docs/decisions/ADR-0062-founder-command-center-read-model.md",
+      "quote": "It is never cited upstream",
+      "repository": "Quantum-L9/Cursor-Governance",
+      "revision": "205a232a3174eed63dc23d3c5cbc95f3e3c975ef",
+      "subject": "l9.pattern/control-plane-execution-plane-separation@1: operating_plane_becomes_hidden_global_ssot"
+    },
+    {
+      "path": "docs/decisions/ADR-0062-founder-command-center-read-model.md",
+      "quote": "because no admitted reporting profile exists",
+      "repository": "Quantum-L9/Cursor-Governance",
+      "revision": "205a232a3174eed63dc23d3c5cbc95f3e3c975ef",
+      "subject": "l9.pattern/canonical-source-derived-projections@1: rejected"
+    },
+    {
+      "path": "docs/decisions/ADR-0062-founder-command-center-read-model.md",
+      "quote": "reads GitHub REST with GET only",
+      "repository": "Quantum-L9/Cursor-Governance",
+      "revision": "205a232a3174eed63dc23d3c5cbc95f3e3c975ef",
+      "subject": "l9.pattern/federated-authority-graphs@1: rejected"
+    },
+    {
+      "path": "docs/decisions/ADR-0062-founder-command-center-read-model.md",
+      "quote": "This avoids a second collection path",
+      "repository": "Quantum-L9/Cursor-Governance",
+      "revision": "205a232a3174eed63dc23d3c5cbc95f3e3c975ef",
+      "subject": "element evidence-readers"
+    }
+  ],
+  "grants_permission": false,
+  "kind": "gar_architecture_synthesis_conformance",
+  "open_preconditions": [],
+  "proves": "the artifact conforms to the bound semantics at composition_digest",
+  "record_digest": "sha256:381e0ba8f4abf055cc8cb210e4878f8752daf6d68cb607c0bcb03f219f08fb6c",
+  "status": "PASS",
+  "utilization": {
+    "capability_coverage": {
+      "every_number_traces_to_its_source": [
+        "l9.pattern/facts-plus-lineage-compiled-views@1"
+      ],
+      "existing_evidence_readers_are_reused": [
+        "existing_owner:Quantum-L9/Cursor-Governance:ops/scripts/org_dotgithub.py"
+      ],
+      "one_page_view_that_never_becomes_the_truth": [
+        "l9.pattern/read-model-non-authority@1"
+      ],
+      "shared_vocabulary_for_reported_values": [
+        "gap:gap/reporting-profile"
+      ],
+      "the_page_cannot_control_what_it_reports_on": [
+        "l9.pattern/control-plane-execution-plane-separation@1"
+      ],
+      "two_readers_can_prove_they_saw_the_same_data": [
+        "l9.pattern/session-projection-cache@1"
+      ]
+    },
+    "derived_obligations": [
+      {
+        "obligation": "canonical_source",
+        "rule": "l9.arch-rule/canonical-source-multiple-views@1"
+      },
+      {
+        "obligation": "projection_profiles",
+        "rule": "l9.arch-rule/canonical-source-multiple-views@1"
+      },
+      {
+        "obligation": "digest_bound_provenance",
+        "rule": "l9.arch-rule/canonical-source-multiple-views@1"
+      }
+    ],
+    "patterns_disposed": 24,
+    "patterns_in_catalog": 24,
+    "recommended": {},
+    "rejected_by_reason": {
+      "no_demand": 18,
+      "precondition": 2
+    },
+    "required": {},
+    "residual_demand": [
+      "gap/reporting-profile"
+    ],
+    "rule_conditions": {
+      "effect_requirement": {
+        "consequential": false
+      },
+      "properties": {
+        "canonical_source": false,
+        "multiple_derived_views": true
+      },
+      "requirement": {
+        "multiple_consumer_views_of_same_semantics": true,
+        "replaceable_external_realization": false
+      }
+    },
+    "selected": [
+      "l9.pattern/control-plane-execution-plane-separation@1",
+      "l9.pattern/facts-plus-lineage-compiled-views@1",
+      "l9.pattern/read-model-non-authority@1",
+      "l9.pattern/session-projection-cache@1"
+    ]
+  },
+  "violations": []
+}

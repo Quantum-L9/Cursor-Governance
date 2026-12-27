@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "l9.issue-remediation.corrective-prs/v1",
+  "title": "Pull requests this run opened. The title or body must close (or, for a bot-managed issue, reference) each issue it covers.",
+  "type": "array",
+  "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["repo", "number", "state", "body"],
+    "properties": {
+      "repo": { "type": "string", "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$" },
+      "number": { "type": "integer", "minimum": 1 },
+      "state": { "enum": ["OPEN", "CLOSED", "MERGED"] },
+      "title": { "type": "string" },
+      "body": { "type": "string" },
+      "url": { "type": "string" },
+      "head_sha": { "type": "string", "pattern": "^([0-9a-f]{40})?$" }
+    }
+  }
+}

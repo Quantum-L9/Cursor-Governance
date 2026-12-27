@@ -101,5 +101,8 @@ def test_an_unreadable_release_asset_is_reported_not_installed() -> None:
 def test_the_repository_binding_pins_a_release_the_installer_can_read() -> None:
     binding = json.loads(isc.BINDING.read_text(encoding="utf-8"))
     pin = isc._release(binding)  # noqa: SLF001 - the installer's own reader
-    assert pin is not None and pin["tag"] == "v0.1.0"
+    # The engine moves the version, so the test holds the pin's parts to each other.
+    version = binding["state"]["expected_package_version"]
+    assert pin is not None and pin["tag"] == f"v{version}"
+    assert pin["asset"] == f"l9_state-{version}-py3-none-any.whl"
     assert len(pin["sha256"]) == 64 and pin["asset"].endswith(".whl")

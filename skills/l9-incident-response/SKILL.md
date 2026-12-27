@@ -56,7 +56,14 @@ Handle production incidents systematically: triage by severity, mitigate first, 
 
 - Acknowledge the incident — "I'm looking into this"
 - Determine severity level
-- Check monitoring dashboards (error rates, latency, status page)
+- Read Command Center first (MCP `command_center_read`, or the shell with
+  `GOV="$HOME/.cursor-governance"`). It is evidence, never permission to act:
+  - `make -C "$GOV" cc-read VIEW=health METRIC=infra.observability REPOSITORY=<owner/name>` — state,
+    requests, failures, latency, firing alerts, and the deploy the service came from
+  - `make -C "$GOV" cc-read VIEW=health METRIC=infra.traces REPOSITORY=<owner/name>` — failed and slow
+    requests: trace, version, action, error class, packet id, and where the newest ones broke
+  - `available: false`, `unknown` and `uninstrumented` mean nobody has seen it, not that it is healthy
+- Check other dashboards the product has (error rates, latency, status page)
 - Check recent deployments: `git log --oneline -10` — was anything deployed recently?
 
 ### 2. Mitigate (next 15-30 minutes)
@@ -85,7 +92,8 @@ Quick mitigations:
 ### 4. Resolve
 
 - Deploy the fix
-- Verify the fix works in production (check metrics, not just absence of errors)
+- Verify the fix works in production (check metrics, not just absence of errors): the same two reads,
+  after the fixed version is deployed
 - Close the incident channel with a summary
 
 ### 5. Postmortem (within 48 hours)
@@ -109,8 +117,8 @@ Write a blameless postmortem:
 - 15:15 — Metrics back to normal, incident closed
 
 ## Root Cause
-Database migration #47 added a `currency` column with NOT NULL 
-but no DEFAULT value. Existing rows were fine (backfilled), but 
+Database migration #47 added a `currency` column with NOT NULL
+but no DEFAULT value. Existing rows were fine (backfilled), but
 new webhook events failed because the insert didn't include `currency`.
 
 ## What Went Well
@@ -126,6 +134,18 @@ new webhook events failed because the insert didn't include `currency`.
 - [ ] Require DEFAULT for all new NOT NULL columns in migration review (@bob)
 - [ ] Add runbook for payment failures (@charlie, due 2026-04-14)
 ```
+
+### 6. Make it a lesson
+
+- **The repair carries a test that fails without it.** Name the evidence in the pull request: trace id,
+  service version, error class and the Command Center digest. That test and that pull request are how CI
+  learning (the Resolver, Debt Intelligence and the Defense Pack) sees a failure that only production
+  showed. Send them no telemetry: they accept none.
+- **Only a defect in code, a contract or configuration is CI debt.** A provider outage, a host fault or a
+  capacity limit is not. It ends in the postmortem and, for a host, in l9-deploy's failure items.
+- **Remember the conclusion, once**, with `memory.write_agent`: one line with the cause, the repair's pull
+  request, and what production showed after the repaired version was deployed. Never write metrics, spans
+  or log lines. Before that production read the outcome is not known: say so, or wait.
 
 ## Tips
 

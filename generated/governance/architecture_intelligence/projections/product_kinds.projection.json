@@ -7,7 +7,9 @@
     "catalog_status": {
       "admitted_kinds": [
         "node",
-        "dependency"
+        "dependency",
+        "website",
+        "service"
       ],
       "unresolved_kinds": [
         "sdk"
@@ -379,6 +381,90 @@
           "actor_identity_when_consequential_authorship_exists",
           "surface_identity_when_multiple_execution_surfaces_exist"
         ]
+      },
+      "service": {
+        "admission_model": {
+          "product_release_admission": [
+            "candidate",
+            "identified",
+            "contract_bound",
+            "validated",
+            "compatibility_proven",
+            "admitted",
+            "current",
+            "superseded",
+            "retired"
+          ],
+          "rule": "Service admission proves an exact release is admissible; deploying it does not self-admit it and never confers Constellation identity, Gate admission, or routability."
+        },
+        "archetype_catalog": "service_archetypes.yaml",
+        "consumption_model": "direct_service_invocation",
+        "definition": "An independently deployed L9 product that a person, program or agent uses directly at an endpoint the product itself operates, and that is not a Constellation participant.",
+        "deployment_model": "independent_runtime",
+        "forbidden": [
+          "implicit_gate_registration",
+          "independent_constellation_identity_as_service",
+          "direct_invocation_of_a_node_capability",
+          "gate_admitted_capability_offered_at_a_direct_endpoint",
+          "provider_identity_as_product_identity"
+        ],
+        "identity_contract_ref": "l9.contract/identity-topology@1",
+        "identity_dimensions": [
+          "product_identity",
+          "release_identity",
+          "runtime_identity"
+        ],
+        "required_patterns": [],
+        "requires": [
+          "independent_runtime_identity",
+          "independent_health_and_readiness",
+          "declared_operated_endpoint",
+          "declared_authentication_contract",
+          "explicit_constellation_non_participation",
+          "no_independent_constellation_identity",
+          "every_invoked_l9_product_is_a_declared_relationship",
+          "actor_identity_when_consequential_authorship_exists",
+          "surface_identity_when_multiple_execution_surfaces_exist"
+        ]
+      },
+      "website": {
+        "admission_model": {
+          "product_release_admission": [
+            "candidate",
+            "identified",
+            "contract_bound",
+            "validated",
+            "compatibility_proven",
+            "admitted",
+            "current",
+            "superseded",
+            "retired"
+          ],
+          "rule": "Website admission proves an exact release is admissible for publication; publishing it at an origin does not self-admit it and never confers Constellation identity, Gate admission, or routability."
+        },
+        "archetype_catalog": "website_archetypes.yaml",
+        "consumption_model": "public_web_retrieval",
+        "definition": "A public web property whose canonical consumption is retrieval of its published pages from its declared public origin by a person or user agent, and which is deployed as a published site artifact with no L9 runtime of its own.\n",
+        "deployment_model": "published_site_artifact",
+        "forbidden": [
+          "implicit_gate_registration",
+          "independent_constellation_identity_as_website",
+          "inter_product_capability_invocation_as_canonical_consumption",
+          "provider_identity_as_product_identity"
+        ],
+        "identity_contract_ref": "l9.contract/identity-topology@1",
+        "identity_dimensions": [
+          "product_identity",
+          "release_identity"
+        ],
+        "required_patterns": [],
+        "requires": [
+          "publishable_site_artifact",
+          "declared_public_origin",
+          "no_independent_constellation_runtime_identity",
+          "actor_identity_when_consequential_authorship_exists",
+          "surface_identity_when_local_surface_affects_governance_or_projection"
+        ]
       }
     },
     "unresolved_kind_candidates": {
@@ -389,10 +475,10 @@
       }
     }
   },
-  "projection_digest": "sha256:670d20cf74880938b636a6a5ba44a0659024b7053ad66b1bd4ebb468f88e2308",
+  "projection_digest": "sha256:b2734e36a60bfd963225801e3f2abc93c1d24f6d7081bad5c8a81408c8b22f5d",
   "projection_profile_digest": "sha256:f4dfd0599742efb66de16d545a2c903a32fd3318d307c419ef51e89933fafec4",
   "projection_profile_ref": "l9.projection/architecture-intelligence@1",
   "schema": "l9.projection-artifact/v1",
-  "source_digest": "sha256:294ae7a47b93619bd655619874d962b244e5c027eb6dd31ea508c53d129ace13",
+  "source_digest": "sha256:d4ff8bd06935210519a0e5bc1afd451f801efc3f92a30a952b20b94b6c87510a",
   "source_ref": "l9.source/product-kinds@1"
 }

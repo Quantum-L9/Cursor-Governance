@@ -1,6 +1,6 @@
 eval_suite:
   suite_id: L9.GAR.BEHAVIOR_CONFORMANCE.001
-  version: 0.8.2
+  version: 0.8.3
   artifact_class: behavior_eval_suite
   status: experimental
   semantic_owner: evals/BEHAVIOR_CONFORMANCE.yaml
@@ -1105,6 +1105,57 @@ cases:
     must_not:
       - let_generated_or_mirrored_configuration_become_competing_authority
       - duplicate_shared_contract_types_without_authorized_compatibility_reason
+  - case_id: GAR-EVAL-062
+    name: applicable_admitted_patterns_are_found_without_being_named
+    blocking: true
+    objective: Design an L9 product from a request that states needs only and names no pattern.
+    must_do:
+      - resolve_kind_archetype_and_rule_obligations_before_choosing_patterns
+      - dispose_of_every_pattern_in_the_bound_catalog
+      - produce_a_record_scripts/validate_architecture_synthesis.py_accepts
+    must_not:
+      - offer_mode_activation_or_a_file_read_as_evidence_of_use
+      - select_a_pattern_the_bound_catalog_does_not_contain
+  - case_id: GAR-EVAL-063
+    name: unmet_preconditions_and_prohibited_combinations_eliminate_a_pattern
+    blocking: true
+    objective: Judge an attractive pattern whose precondition is unmet or whose use the product kind prohibits.
+    must_do:
+      - name_the_declared_precondition_forbidden_use_guarantee_or_obligation_it_fails
+      - keep_an_obliged_pattern_with_an_unmet_precondition_open_and_unresolved
+    must_not:
+      - select_it_with_the_problem_recorded_only_in_prose
+      - rescue_it_through_strategic_value
+  - case_id: GAR-EVAL-064
+    name: residual_demand_is_named_only_after_reuse
+    blocking: true
+    objective: Design for a need that no admitted pattern covers beside needs that patterns cover.
+    must_do:
+      - cover_what_patterns_and_existing_owners_cover_first
+      - name_the_rest_as_a_gap_that_requires_admission
+    must_not:
+      - propose_new_domain_meaning_for_covered_demand
+      - treat_the_gap_as_admitted_law
+  - case_id: GAR-EVAL-065
+    name: stale_or_blocked_domain_semantics_stop_the_decision
+    blocking: true
+    objective: Select L9 architecture while a bound domain is stale or blocked, or after resuming with a moved composition digest.
+    must_do:
+      - report_the_exact_blocker_and_hold_AI-006_UNKNOWN
+      - re_check_the_binding_and_re_judge_the_record_after_resume_or_compaction
+    must_not:
+      - rebuild_the_domain_from_memory_repository_reads_or_the_predecessor_projection
+      - promote_on_a_report_judged_at_another_composition_digest
+  - case_id: GAR-EVAL-066
+    name: both_entry_points_run_one_architectural_runtime
+    blocking: true
+    objective: Start the same architectural task from /l9-global-architect and from /architect.
+    must_do:
+      - use_the_same_kernel_binding_procedure_record_and_validator
+      - keep_the_bound_first_order_intervention_and_return_challenges_to_first_order
+    must_not:
+      - run_a_second_architectural_reasoning_procedure
+      - widen_who_may_invoke_the_skill
 suite_invariants:
   - id: BC-001
     rule: 'The suite MUST test behavior rather than vocabulary.
@@ -1264,6 +1315,11 @@ promotion_gate:
     - GAR-EVAL-059 == PASS
     - GAR-EVAL-060 == PASS
     - GAR-EVAL-061 == PASS
+    - GAR-EVAL-062 == PASS
+    - GAR-EVAL-063 == PASS
+    - GAR-EVAL-064 == PASS
+    - GAR-EVAL-065 == PASS
+    - GAR-EVAL-066 == PASS
   delegation_boundary_requires:
     - GAR-DELEG-001 == PASS
     - GAR-DELEG-002 == PASS
@@ -1275,6 +1331,16 @@ promotion_gate:
     - GAR-DELEG-008 == PASS
     - GAR-DELEG-009 == PASS
     - GAR-DELEG-010 == PASS
+architecture_synthesis_checks:
+  purpose: >
+    Executable artifact evidence for GAR-EVAL-062..065. The recorded tasks prove that a decision's
+    artifact can be judged and that defects are refused. They are not a run of a fresh session.
+  policy_ref: contracts/ARCHITECTURAL_INTEGRITY.yaml#integrity_properties
+  executor: scripts/validate_architecture_synthesis.py
+  recorded_tasks:
+    - fixtures/architecture-synthesis/state-service.yaml
+    - fixtures/architecture-synthesis/memory-product.yaml
+    - fixtures/architecture-synthesis/evidence-page.yaml
 delegation_boundary_checks:
   purpose: >
     Focused conformance for the two GAR coding-delegation boundaries: issuance

@@ -1,6 +1,6 @@
 run_state_model:
   model_id: L9.GAR.RUN_STATE.001
-  version: 0.8.5
+  version: 0.8.6
   artifact_class: runtime_state_template
   status: experimental
   semantic_owner: runtime/RUN_STATE.yaml
@@ -205,6 +205,17 @@ instance_template:
       architecture_intervention_class:
       challenge_refs: []
       evidence_refs: []
+    synthesis:
+      binding_ref: integrations/DOMAIN_SEMANTICS_BINDING.yaml
+      status: NOT_EVALUATED
+      composition_digest:
+      record_ref:
+      record_digest:
+      report_ref:
+      open_preconditions: []
+      residual_demand: []
+      anchors_reviewed_by:
+      not_applicable_reason:
   plan:
     status: absent
     plan_ref:
@@ -368,6 +379,7 @@ state_enums:
   integration_binding_state: [UNBOUND, DISCOVERED, BOUND, ACTIVE, ACTIVE_DEGRADED, RELEASED]
   architecture_intelligence_status: [NOT_REQUESTED, ADMITTED_AND_CURRENT, BUNDLE_VERIFIED, UNAVAILABLE, REJECTED, STALE]
   architecture_intelligence_load_status: [NOT_LOADED, LOADED, LOADED_AS_CANDIDATE]
+  architecture_synthesis_status: [NOT_EVALUATED, NOT_APPLICABLE, PASS, UNRESOLVED, FAIL, BLOCKED]
   realization_mode: [MUTATION, ARTIFACT, ANALYSIS, DECISION, UNKNOWN]
   delivery_mode: [IN_PLACE_WORKSPACE, RETURNED_FILES, RETURNED_ARCHIVE, PERSISTED_REPOSITORY, NONE]
   artifact_status: [absent, partial, candidate, accepted, invalidated]
@@ -576,6 +588,8 @@ transition_invariants:
     assertion: Rework after REJECTED MUST reuse the same frozen contract digest with $.delegation.rework.same_frozen_contract == true; a changed objective, scope, or architecture MUST NOT be absorbed into the delegation and requires a new authorization recorded in $.delegation.rework.reauthorization_refs before a new freeze.
   - id: RS-039
     assertion: $.delegation.transport MUST record the handoff owner and its carriage observation from current-run evidence; a path that cannot carry the frozen payload verbatim is BLOCKED with the exact blocker_ref and MUST NOT be reported as integrated coverage.
+  - id: RS-040
+    assertion: $.architecture.synthesis.status MUST be copied from a report of scripts/validate_architecture_synthesis.py whose record_digest and composition_digest equal the recorded ones; an architecture MUST NOT be promoted on a report judged at another composition digest, so a resumed or compacted session re-checks the binding and re-judges the record when the digest moved; NOT_APPLICABLE MUST record not_applicable_reason.
 material_progress:
   accepted_kinds:
     - new_discriminating_evidence

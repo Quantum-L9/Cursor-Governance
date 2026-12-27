@@ -279,11 +279,14 @@ def reconcile_scope(
     # never recorded them. Non-l9 consumer skills are not in this set.
     for stale in sorted((previous | projected_l9_names(target)) - set(desired)):
         stale_path = target / stale
-        if check:
-            if stale_path.exists() or stale_path.is_symlink():
-                result.drift.append(f"obsolete:{stale}")
-        elif (stale_path.exists() or stale_path.is_symlink()) and path_is_tracked(stale_path):
+        present = stale_path.exists() or stale_path.is_symlink()
+        # Asked in check mode too: a skill the repository commits itself is not ours to
+        # remove, and calling it obsolete reported drift no install could clear.
+        if present and path_is_tracked(stale_path):
             result.conflicts.append(f"tracked-owned:{stale}")
+        elif check:
+            if present:
+                result.drift.append(f"obsolete:{stale}")
         else:
             remove_managed(stale_path)
             result.removed.append(stale)

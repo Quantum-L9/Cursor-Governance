@@ -119,7 +119,7 @@ Companion miss is a plan-gate failure. Cursor-Governance: skill edits → `sync_
 
 Local verify **is** the gate `make pr` runs before it pushes: changed-file hooks and locked ruff, once, at publish. Do not run `make precommit-repo` first (the same gate twice). Do not run `OPEN_PR=0 make pr`. Do not require `pre-commit --all-files`. Do not invoke INTERNAL `precommit` / `pr-preflight` / `pr-full`. `improve` is optional kernels, not verify.
 
-Before publishing, run only what proves each fix: its **Proves the fix** command, then the scoped suite once with `-n auto` ([fix-engine.md](fix-engine.md) § Test Fixes).
+Before publishing, run only what proves each fix: its **Proves the fix** command, never a suite ([fix-engine.md](fix-engine.md) § Test Fixes).
 
 Rules:
 

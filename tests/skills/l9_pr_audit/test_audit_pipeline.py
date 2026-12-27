@@ -928,16 +928,43 @@ def _mutated(doc: dict, change: str) -> dict:
         "v1 schema",
         "hand-written producer",
         "unbound head",
-        "census differs",
-        "census stale",
         "census missing a PR",
-        "missing verdict",
-        "stale verdict",
     ],
 )
-def test_incomplete_or_fake_receipt_does_not_attest_execution(run_dir: Path, change: str) -> None:
+def test_fake_or_unbound_receipt_attests_no_pr(run_dir: Path, change: str) -> None:
     _write_receipt(run_dir, _mutated(_receipt(run_dir), change))
     _assert_receipt_withholds_ready(assembled(run_dir))
+
+
+@pytest.mark.parametrize(
+    ("change", "concerned"),
+    [
+        ("census differs", 1),
+        ("census stale", 1),
+        ("missing verdict", 2),  # F-2-1 is a finding of PR 2
+        ("stale verdict", 2),
+    ],
+)
+def test_a_receipt_gap_withholds_exactly_the_pr_it_concerns(
+    run_dir: Path, change: str, concerned: int
+) -> None:
+    """One PR's gap used to void every PR of the run (IB-Odoo_19 audit, 2026-12-22: 0 of 14)."""
+    _write_receipt(run_dir, _mutated(_receipt(run_dir), change))
+    audit = assembled(run_dir)
+    unknown = next(u for u in audit["residual_unknowns"] if u["unknown_id"] == "U-RECEIPT")
+    assert unknown["affected_prs"] == [concerned]
+    assert unknown["blocks_readiness"] and unknown["blocks_convergence"]
+    assert audit["executive_verdict"]["convergence_status"] == "NOT_CONVERGED"
+    assert audit["audit_passes"][-1]["measurable_result"].startswith("verification not executed")
+    ev = {e["evidence_id"]: e for e in audit["shared_evidence_index"]}
+    other = 3 - concerned
+    for n, attested in ((concerned, False), (other, True)):
+        assert ev[f"E-PROBES-{n}"]["validation_result"] == ("PASS" if attested else "NOT_EXECUTED")
+        vals = [e for i, e in ev.items() if i.startswith(f"E-VAL-{n}-")]
+        assert vals and all((e["validation_result"] == "PASS") is attested for e in vals)
+    ready = {v["pr_number"]: v["merge_readiness"] for v in audit["per_pr_verdicts"]}
+    assert ready[1] == ("UNKNOWN" if concerned == 1 else "READY")
+    assert ready[2] == "NOT_READY"  # its merge-blocking finding stands either way
 
 
 def test_a_v1_receipt_is_refused_with_a_repair_hint(run_dir: Path) -> None:

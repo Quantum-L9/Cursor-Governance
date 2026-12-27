@@ -12,6 +12,7 @@ container root, so:
 
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import subprocess
@@ -56,6 +57,8 @@ def run(
         # Same reason: left on, a case could start dockerd and build the
         # Core-locked toolchain image (~500 MB) on the session disk.
         "L9_DOCKER_SANDBOX": "0",
+        # Same reason: an ambient governance checkout would download uv here.
+        "L9_UV_PIN": "0",
     }
     if env_path is not None:
         env["PATH"] = env_path
@@ -1276,3 +1279,75 @@ def test_a_pnpm_lock_installs_frozen_then_rebuilds(tmp_path: Path) -> None:
         "pnpm install --frozen-lockfile --ignore-scripts",
         "pnpm rebuild",
     ]
+
+
+def _uv_repo(tmp_path: Path, uv_body: str) -> tuple[Path, Path]:
+    """A workspace with one plain uv repository, and a PATH directory with a stub uv."""
+    workspace = tmp_path / "container"
+    workspace.mkdir()
+    repo = make_repo(workspace, "plain-uv")
+    (repo / "uv.lock").write_text("version = 1\n", encoding="utf-8")
+    (repo / "pyproject.toml").write_text('[project]\nname="p"\n', encoding="utf-8")
+    venv_bin = repo / ".venv" / "bin"
+    venv_bin.mkdir(parents=True)
+    (venv_bin / "python").symlink_to(shutil.which("python3") or "/usr/bin/python3")
+    shims = tmp_path / "bin"
+    shims.mkdir()
+    (shims / "uv").write_text(
+        '#!/usr/bin/env bash\n[ "${1:-}" = "--version" ] && { echo "uv 9.9.9"; exit 0; }\n'
+        + uv_body,
+        encoding="utf-8",
+    )
+    (shims / "uv").chmod(0o755)
+    return workspace, shims
+
+
+def _deps_status(home: Path) -> dict:
+    path = home / ".l9" / "claude" / "deps-status.json"
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def test_uv_says_why_a_sync_failed(tmp_path: Path) -> None:
+    """The reason was discarded, so a uv version mismatch read as "sync failed" (#1869)."""
+    reason = "error: Required uv version `==0.13.8` does not match the running version `9.9.9`"
+    workspace, shims = _uv_repo(tmp_path, f"echo '{reason}' >&2\nexit 2\n")
+    home = tmp_path / "home"
+    result = run(workspace, home, path_prefix=shims)
+    assert result.returncode == 0
+    log = next((home / ".l9" / "claude").glob("deps-session-*.log")).read_text(encoding="utf-8")
+    warning = next(line for line in log.splitlines() if "uv sync --locked failed" in line)
+    assert reason in warning
+    status = _deps_status(home)
+    assert (status["status"], status["unproven"]) == ("UNPROVEN", ["plain-uv"])
+
+
+def test_the_status_file_names_what_was_proven(tmp_path: Path) -> None:
+    workspace, shims = _uv_repo(tmp_path, "exit 0\n")
+    home = tmp_path / "home"
+    for _ in range(2):  # the install pass, then the cached path
+        assert run(workspace, home, path_prefix=shims).returncode == 0
+        status = _deps_status(home)
+        assert (status["status"], status["proven"], status["unproven"]) == (
+            "PROVEN",
+            ["plain-uv"],
+            [],
+        )
+        (home / ".l9" / "claude" / "deps-status.json").unlink()
+
+
+def test_a_running_worker_is_recorded_with_its_pid(tmp_path: Path) -> None:
+    workspace, shims = _uv_repo(tmp_path, "sleep 6\nexit 0\n")
+    home = tmp_path / "home"
+    result = run(workspace, home, budget="2", path_prefix=shims)
+    assert "continues in background" in result.stdout
+    status = _deps_status(home)
+    assert status["status"] == "RUNNING"
+    os.kill(status["pid"], 0)  # the worker itself, still alive
+
+
+def test_both_install_paths_ensure_the_pinned_uv() -> None:
+    body = HELPER.read_text(encoding="utf-8")
+    detached = body[body.index('if [ "${SESSION_DEPS_DETACHED:-}" = "1" ]; then') :]
+    foreground = body[body.index('if [ "$FOREGROUND" -eq 1 ]; then\n  ensure_pinned_uv') :]
+    assert detached.index("ensure_pinned_uv") < detached.index("install_and_prove")
+    assert foreground.index("ensure_pinned_uv") < foreground.index("install_and_prove")

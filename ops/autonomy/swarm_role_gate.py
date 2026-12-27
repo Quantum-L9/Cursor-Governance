@@ -902,6 +902,7 @@ def _record_ledger_attempt(
             send_id=send_id,
             kind=target["kind"],
             caller=session_id,
+            notify=_notices.append,
         )
     except Exception as exc:  # noqa: BLE001 - not recorded means not delegated
         text = str(exc)
@@ -953,6 +954,9 @@ WATCHDOG_REASON = (
 #: deadline ends later than this, so the gate answers before the host could kill it, and a
 #: decision that misses it is still a deny.
 LEDGER_WATCHDOG_S = 11.0
+#: What an allowed call must still say (OIC-G1: a launch made while State was unreachable).
+#: It is shown to the operator and to the CTO; it decides nothing.
+_notices: list[str] = []
 _ANSWER_LOCK = threading.Lock()
 _answered = False
 _deadline_s = WATCHDOG_S
@@ -991,6 +995,16 @@ def _answer(reason: str | None) -> bool:
                     "permissionDecision": "deny",
                     "permissionDecisionReason": reason,
                 }
+            }
+            sys.stdout.write(json.dumps(payload) + "\n")
+        elif _notices:
+            notice = "\n".join(_notices)
+            payload = {
+                "systemMessage": notice,
+                "hookSpecificOutput": {
+                    "hookEventName": "PreToolUse",
+                    "additionalContext": notice,
+                },
             }
             sys.stdout.write(json.dumps(payload) + "\n")
         sys.stdout.flush()
@@ -1036,6 +1050,7 @@ def main(hook_age: float | None = None) -> int:
     global _answered, _hook_started_at, _timer  # noqa: PLW0603 - main() owes exactly one answer
     with _ANSWER_LOCK:
         _answered = False
+    _notices.clear()
     started_at = time.monotonic()
     _hook_started_at = None if hook_age is None else started_at - hook_age
     _arm_watchdog(WATCHDOG_S, started_at)

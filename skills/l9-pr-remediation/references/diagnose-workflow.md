@@ -19,7 +19,7 @@ When Converge loads this file it is the **per-PR ingest** half of [remediation-p
 
 ## Entry (moved from `SKILL.md` at pack 6.0.0)
 
-`/pr` and Diagnose-only invokes bind a same-head `/l9-pr-audit` packet when one exists (`scripts/require_audit.py`; `skills/l9-pr-audit` owns the remediation-handoff contract `l9.pr-audit.remediation-handoff`). Absent or stale is not STOP. Then run `scripts/ingest_signals.py` for that PR (`--audit` when a handoff path is bound; do not reconstruct `gh api` review loops) and follow the steps below. Optional focused lenses: [review-angles.md](review-angles.md). List unanswered **code-review agent** comments (`github-code-quality[bot]`, Copilot) as review blockers — [code-review-agents.md](code-review-agents.md). Report file-overlap across open PRs as advisory (`pr_fleet.py plan --json` is the fastest way to get it). Do not merge. Consume bound audit units; do not re-invent intent the handoff already bound.
+`/pr` and Diagnose-only invokes read the PR's audit state (`scripts/require_audit.py`: its review comments first, then an audit file; `skills/l9-pr-audit` owns the comment format and the file contract `l9.pr-audit.remediation-handoff`). No audit is not STOP. Then run `scripts/ingest_signals.py` for that PR (`--audit` when a handoff path is bound; do not reconstruct `gh api` review loops) and follow the steps below. Optional focused lenses: [review-angles.md](review-angles.md). List unanswered **code-review agent** comments (`github-code-quality[bot]`, Copilot) as review blockers — [code-review-agents.md](code-review-agents.md). Report file-overlap across open PRs as advisory (`pr_fleet.py plan --json` is the fastest way to get it). Do not merge. Consume bound audit units; do not re-invent intent the handoff already bound.
 
 **Forbidden in Diagnose:** commit, push, force-push, edit worktree for fixes, alignment %, gap matrix, deep-eval, index theater, babysit loops, `gh pr merge`.
 
@@ -33,7 +33,7 @@ When Converge loads this file it is the **per-PR ingest** half of [remediation-p
 ## Steps
 
 1. **Identify PR** — number/URL from user, else list open PRs and diagnose them.
-2. **Audit bind (optional).** Same-head `/l9-pr-audit` `remediation-handoff.json` via `scripts/require_audit.py`. Absent or stale is not STOP.
+2. **Audit state.** `scripts/require_audit.py` reads it from the PR's comments, then from a `remediation-handoff.json` when one exists. No audit is not STOP.
 
 ```bash
 python3 skills/l9-pr-remediation/scripts/require_audit.py \
@@ -76,7 +76,7 @@ GATE: `findings.json` exists before any verdict. Attribute `github-code-quality[
 - {pass/fail/pending summary — only from `gh pr checks` / run logs this run}
 
 ### Audit
-- **Bind:** {path or none} | **hold_merge:** {true|false} | **reason:** {same_head_mutation_eligible|no_handoff|stale_heads|no_eligible_units}
+- **State per PR:** {findings_open|findings_resolved|audit_clean|unaudited|unknown} | **hold_merge:** {true|false} | **file:** {path or none}
 - **Eligible PRs:** {numbers or none}
 
 ### State (Diagnose First)
@@ -111,7 +111,7 @@ GATE: `findings.json` exists before any verdict. Attribute `github-code-quality[
 
 | Rule | Severity |
 |------|----------|
-| Skip require_audit.py when a fleet receipt exists | HIGH — bind or record no_handoff |
+| Skip require_audit.py when a fleet receipt exists | HIGH — read the state or record `unknown` |
 | Skip review comments | HIGH — block verdict |
 | Commit/push/merge during Diagnose | CRITICAL |
 | Emit `gh pr merge` from Diagnose YNP (forbidden) | CRITICAL |

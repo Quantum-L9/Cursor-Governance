@@ -676,16 +676,16 @@ def verify_l4_receipt(workspace: Path, receipt: dict[str, Any] | None) -> tuple[
 
 
 def _issue_numbers(text: str) -> list[int]:
+    """Issues a commit says it closes.
+
+    An ``Issue-Remediation-Cycle:`` trailer is no closing keyword. It records which issue a
+    commit worked on, which may be a tracker that stays open or another repository's issue.
+    """
     found: list[int] = []
-    patterns = (
-        r"(?:Fixes|Closes)\s+#(\d+)",
-        r"Issue-Remediation-Cycle:\s*\S+#(\d+)",
-    )
-    for pattern in patterns:
-        for match in re.finditer(pattern, text):
-            number = int(match.group(1))
-            if number not in found:
-                found.append(number)
+    for match in re.finditer(r"(?:Fixes|Closes)\s+#(\d+)", text):
+        number = int(match.group(1))
+        if number not in found:
+            found.append(number)
     return found
 
 

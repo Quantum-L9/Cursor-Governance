@@ -79,10 +79,7 @@ lint-ruff-full: venv
 	$(RUFF) check .
 	$(RUFF) format --check .
 lint-mypy: venv
-	$(MYPY) . \
-		--show-error-codes \
-		--pretty \
-		--ignore-missing-imports
+	$(PYTHON) ops/scripts/run_mypy_tree.py
 lint: lint-ruff-full lint-mypy
 uv-lock-check:
 	@if [ -f uv.lock ]; then \

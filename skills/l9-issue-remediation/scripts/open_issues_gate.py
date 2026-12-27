@@ -3,18 +3,52 @@
 
 Diagnose never chains. A partial or errored inventory cannot look empty
 and cannot become handoff-eligible. Converge may start PR remediation for
-PRs this run created without waiting for HUMAN, EXTERNAL, or CI_PIPELINE
-leftovers to close.
+PRs this run created without waiting for HUMAN, EXTERNAL, CI_PIPELINE or held
+leftovers to close. A pull request that would close a tracker or a bot-managed
+issue is refused as ``CLOSES_KEPT_OPEN_ISSUE``.
+
+Reads the inventory from issue_ingest.py or the plan from converge_run.py as written.
+When it chains it writes ``pr-handoff.json`` (schemas/pr-handoff.schema.json) and prints
+the l9-pr-remediation command that answers it.
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import re
+import sys
 from pathlib import Path
 
-from pr_landing import pr_matches_issue
+_HERE = Path(__file__).resolve().parent
+if str(_HERE) not in sys.path:
+    sys.path.insert(0, str(_HERE))
 
+from dispositions import HANDOFF_SCHEMA, is_held  # noqa: E402
+from ownership import keeps_open  # noqa: E402
+from pack_io import (  # noqa: E402
+    gh_api,
+    gh_pages,
+    load_valid,
+    output_path,
+    pr_ref,
+    refuse,
+    require_valid,
+    write_json,
+)
+from post_merge import named_issues  # noqa: E402
+from pr_landing import pr_matches_issue, references_issue  # noqa: E402
+
+ACCEPT = _HERE.parents[1] / "l9-pr-remediation" / "scripts" / "accept_issue_handoff.py"
+_RESOLVED = frozenset(
+    {"already-fixed", "duplicate", "superseded", "not-reproducible", "does-not-exist"}
+)
+_REF = r"(?:[\w.-]+/[\w.-]+)?#[0-9]+"
+#: ``Closes #1, #2``. GitHub acts on the first only, but the PR composer writes such lists and
+#: a reader takes each as closed, so none may name an issue that stays open.
+_CLOSING_LIST = re.compile(
+    rf"(?i)\b(?:fix(?:e[sd])?|close[sd]?|resolve[sd]?):?[ \t]+{_REF}((?:[ \t]*,[ \t]*{_REF})+)"
+)
 LEFTOVER_CLASSES = frozenset({"HUMAN", "EXTERNAL", "CI_PIPELINE", "UNKNOWN", "ARCHITECTURE"})
 
 
@@ -40,6 +74,7 @@ def may_chain_pr_remediation(
     created_prs: int = 0,
     leftover_only: bool = False,
     awaiting_landing: bool = False,
+    workflow_handoff: bool = False,
 ) -> dict:
     intent_norm = (intent or "").strip().lower()
     if intent_norm in {"diagnose", "auditor"}:
@@ -97,6 +132,14 @@ def may_chain_pr_remediation(
             "open_issues": 0,
             "reason": "open_issues_zero",
         }
+    if leftover_only and workflow_handoff:
+        return {
+            "chain": True,
+            "status": "CHAIN_PR_REMEDIATION",
+            "open_issues": open_issue_count,
+            "reason": "workflow_handoff_ready",
+            "leftovers_reported": True,
+        }
     if leftover_only:
         return {
             "chain": False,
@@ -144,9 +187,18 @@ def issue_covered_by_corrective_pr(issue: dict, prs: list[dict]) -> bool:
     for pr in prs:
         if not isinstance(pr, dict) or not _pr_awaiting_or_landed(pr):
             continue
-        if pr_matches_issue(pr, issue_id, None):
+        if pr_matches_issue(pr, issue_id, None) or (
+            issue.get("bot_managed") and references_issue(pr, issue_id)
+        ):
             return True
     return False
+
+
+def _awaits_publisher(row: dict) -> bool:
+    """A resolved bot-managed issue stays open until its publisher closes it."""
+    record = row.get("verification")
+    verdict = record.get("verdict") if isinstance(record, dict) else ""
+    return bool(row.get("bot_managed")) and verdict in _RESOLVED
 
 
 def _open_mutation_row(row: dict) -> bool:
@@ -154,6 +206,16 @@ def _open_mutation_row(row: dict) -> bool:
     if row.get("open_mutation") is False or row.get("cluster_context") is True:
         return False
     return str(row.get("state") or "OPEN").upper() != "CLOSED"
+
+
+def _is_leftover(row: dict) -> bool:
+    """True when no pull request of this run is owed for an open issue."""
+    if row.get("standing") is True or _awaits_publisher(row) or is_held(row):
+        return True
+    ownership = str(row.get("ownership") or "UNKNOWN").upper()
+    # An unverified issue may be a defect. It is covered by a PR or it is owed.
+    unverified = ownership == "UNKNOWN" and row.get("ownership_source") != "verification"
+    return ownership in LEFTOVER_CLASSES and not unverified
 
 
 def automatable_issues_awaiting_landing(payload: dict, prs: list[dict]) -> bool:
@@ -165,10 +227,7 @@ def automatable_issues_awaiting_landing(payload: dict, prs: list[dict]) -> bool:
     for row in issues:
         if not isinstance(row, dict):
             return False
-        if not _open_mutation_row(row):
-            continue
-        ownership = str(row.get("ownership") or "UNKNOWN").upper()
-        if ownership in LEFTOVER_CLASSES:
+        if not _open_mutation_row(row) or _is_leftover(row):
             continue
         saw_automatable = True
         if not issue_covered_by_corrective_pr(row, prs):
@@ -176,15 +235,103 @@ def automatable_issues_awaiting_landing(payload: dict, prs: list[dict]) -> bool:
     return saw_automatable
 
 
-def load_corrective_prs(path: Path) -> list[dict]:
-    payload = json.loads(path.read_text(encoding="utf-8"))
-    if isinstance(payload, list):
-        rows = payload
-    elif isinstance(payload, dict) and isinstance(payload.get("prs"), list):
-        rows = payload["prs"]
-    else:
-        raise SystemExit("BLOCKED: corrective PR evidence must be a list")
-    return [row for row in rows if isinstance(row, dict)]
+def read_corrective_pr(reference: str) -> dict:
+    """One corrective-PR row, read live over REST."""
+    repo, number = pr_ref(reference)
+    live = gh_api(f"repos/{repo}/pulls/{number}")
+    if not isinstance(live, dict):
+        raise refuse("UNEXPECTED_PAYLOAD", f"{reference} is not a pull request")
+    merged = bool(live.get("merged_at"))
+    return {
+        "repo": repo,
+        "number": number,
+        "state": "MERGED" if merged else str(live.get("state") or "").upper(),
+        "title": str(live.get("title") or ""),
+        "body": str(live.get("body") or ""),
+        "url": str(live.get("html_url") or ""),
+        "head_sha": str((live.get("head") or {}).get("sha") or ""),
+    }
+
+
+def closes_kept_open(payload: dict, prs: list[dict]) -> tuple[dict, list[str]]:
+    """Issues that must stay open but an open pull request would close, and what went unread.
+
+    GitHub closes what the description or a commit message names with a closing keyword.
+    """
+    known = {
+        str(row.get("id") or "").lower(): row
+        for row in payload.get("issues") or []
+        if isinstance(row, dict)
+    }
+    closes: dict[str, list[str]] = {}
+    unread: list[str] = []
+    for pr in prs:
+        if str(pr.get("state") or "").upper() != "OPEN":
+            continue
+        repo, name = pr["repo"], f"{pr['repo']}#{pr['number']}"
+        text = f"{pr.get('title') or ''}\n{pr.get('body') or ''}"
+        try:
+            commits = gh_pages(f"repos/{repo}/pulls/{pr['number']}/commits")
+            messages = [str((row.get("commit") or {}).get("message") or "") for row in commits]
+            text = "\n".join([text, *messages])
+        except SystemExit as exc:
+            unread.append(f"commit messages of {name}: {exc}")
+        listed = [ref for tail in _CLOSING_LIST.findall(text) for ref in re.findall(_REF, tail)]
+        text = "\n".join([text, *(f"closes {ref}" for ref in listed)])
+        for issue_id, closing in named_issues(text, repo).items():
+            if not closing:
+                continue
+            home, _, number = issue_id.rpartition("#")
+            row = known.get(issue_id)
+            if row is None:
+                try:
+                    row = gh_api(f"repos/{home}/issues/{number}")
+                except SystemExit as exc:
+                    unread.append(f"{issue_id}: {exc}")
+                    continue
+            if isinstance(row, dict) and keeps_open(row, home):
+                # An ingested row has its id with the repository's own spelling.
+                shown = str(row.get("id") or "")
+                closes.setdefault(name, []).append(shown if "#" in shown else issue_id)
+    return closes, unread
+
+
+def _concerns(pr: dict, row: dict) -> bool:
+    """True when the PR covers the issue, or references a tracker one of whose findings it fixes."""
+    return issue_covered_by_corrective_pr(row, [pr]) or (
+        row.get("standing") is True and references_issue(pr, str(row.get("id") or ""))
+    )
+
+
+def build_handoff(payload: dict, prs: list[dict]) -> tuple[dict | None, dict[str, list[str]]]:
+    """The handoff document, and the open pull requests it had to leave out, by reason."""
+    items = [item for item in (payload.get("pr_handoff_items") or []) if isinstance(item, dict)]
+    left_out: dict[str, list[str]] = {}
+    issues = [row for row in payload.get("issues") or [] if isinstance(row, dict)]
+    for pr in prs:
+        if str(pr.get("state") or "").upper() != "OPEN":
+            continue
+        covered = [str(row["id"]) for row in issues if _concerns(pr, row)]
+        name = f"{pr['repo']}#{pr['number']}"
+        if not covered or not pr.get("head_sha"):
+            reason = "HEAD_SHA_MISSING" if covered else "NAMES_NO_ISSUE"
+            left_out.setdefault(reason, []).append(name)
+            continue
+        items.append(
+            {
+                "id": name,
+                "kind": "corrective_pr",
+                "repo": pr["repo"],
+                "pr": pr["number"],
+                "head_sha": pr["head_sha"],
+                "issues": covered,
+            }
+        )
+    if not items:
+        return None, left_out
+    document = {"schema": HANDOFF_SCHEMA, "items": items}
+    require_valid(document, "pr-handoff", "handoff")
+    return document, left_out
 
 
 def leftover_only_from_payload(payload: dict) -> bool:
@@ -198,12 +345,7 @@ def leftover_only_from_payload(payload: dict) -> bool:
         if not _open_mutation_row(row):
             continue
         saw = True
-        if row.get("standing") is True:
-            continue
-        ownership = str(row.get("ownership") or "UNKNOWN").upper()
-        if row.get("ownership_source") != "verification" and ownership == "UNKNOWN":
-            return False
-        if ownership not in LEFTOVER_CLASSES:
+        if not _is_leftover(row):
             return False
     return saw
 
@@ -228,14 +370,35 @@ def main() -> int:
         choices=["converge", "remediator", "diagnose", "auditor"],
     )
     parser.add_argument("--open-issues", type=int, help="explicit open issue count")
-    parser.add_argument("--issues", help="issues.json from issue_ingest.py")
+    parser.add_argument(
+        "--issues", help="converge-actions.json from converge_run.py, or issues.json"
+    )
     parser.add_argument("--created-prs", type=int, default=0)
     parser.add_argument("--leftover-only", action="store_true")
     parser.add_argument(
         "--corrective-prs",
-        help="JSON list of corrective PRs whose identities cover issues awaiting landing",
+        help="offline rows matching schemas/corrective-prs.schema.json",
+    )
+    parser.add_argument(
+        "--pr",
+        action="append",
+        default=[],
+        help="a pull request this run opened, read live (URL or owner/repo#n); repeatable",
+    )
+    parser.add_argument("--handoff", default="", help="default: pr-handoff.json beside --issues")
+    parser.add_argument(
+        "--template",
+        choices=["corrective-prs"],
+        help="write the --pr rows as a valid --corrective-prs file and stop",
     )
     args = parser.parse_args()
+    if args.template:
+        rows = require_valid(
+            [read_corrective_pr(item) for item in args.pr], args.template, "template"
+        )
+        dest = write_json(output_path(args.handoff, f"{args.template}.json"), rows)
+        print(json.dumps({"ok": True, "records": len(rows), "output": str(dest)}))
+        return 0
     payload: dict = {}
     if args.open_issues is None and not args.issues:
         raise SystemExit("BLOCKED: provide --open-issues or --issues")
@@ -312,8 +475,8 @@ def main() -> int:
             )
             return 2
         try:
-            corrective = load_corrective_prs(corrective_path)
-        except (OSError, json.JSONDecodeError, SystemExit) as exc:
+            corrective = load_valid(corrective_path, "corrective-prs")
+        except (OSError, SystemExit) as exc:
             print(
                 json.dumps(
                     {
@@ -324,16 +487,37 @@ def main() -> int:
                 )
             )
             return 2
+    corrective += [read_corrective_pr(item) for item in args.pr]
     awaiting_landing = automatable_issues_awaiting_landing(payload, corrective)
     decision = may_chain_pr_remediation(
         count,
         args.intent,
         inventory_complete=complete,
         errors=errors,
-        created_prs=args.created_prs,
+        created_prs=max(args.created_prs, len(args.pr)),
         leftover_only=leftover_only,
         awaiting_landing=awaiting_landing,
+        workflow_handoff=bool(payload.get("pr_handoff_items")),
     )
+    if decision["status"] != "DIAGNOSE_NO_CHAIN" and args.pr:
+        closes, unread = closes_kept_open(payload, corrective)
+        if unread:
+            decision["unchecked_references"] = unread
+        if closes:
+            decision |= {
+                "chain": False,
+                "status": "CLOSES_KEPT_OPEN_ISSUE",
+                "reason": "a tracker or bot-managed issue takes Refs, never a closing keyword",
+                "closes": closes,
+            }
+    if decision["chain"]:
+        document, left_out = build_handoff(payload, corrective)
+        if left_out:
+            decision["handoff_refused"] = left_out
+        if document:
+            target = output_path(args.handoff, "pr-handoff.json", beside=path.parent)
+            decision["handoff"] = str(write_json(target, document))
+            decision["next"] = f"python3 {ACCEPT} --handoff {target}"
     if standing:
         decision["standing_leftovers"] = standing
         decision["leftover_kind"] = "standing"

@@ -1,12 +1,29 @@
 #!/usr/bin/env python3
-"""Bind a same-head /l9-pr-audit remediation-handoff to the remediator fleet.
+"""What the audit says about each open PR, read from the PR first.
 
-Absent or stale packets do not fail Converge. Where an audit is required,
-absent or stale same-head evidence sets ``hold_merge``. An explicit
-``no_audit_required`` declaration is distinct from absence. Same-head
-``mutation_eligible`` work units enter remediation first and set
-``hold_merge``. Generators (``_emit*.py``) are never loaded. Secret-shaped
-paths are skipped.
+Founder rule, 2026-12-24: the audit's findings usually appear as comments on the open
+pull request and there is not always an audit file; with no comment and no file, resolve
+the CI failure; with none of those either, the PR is unaudited, which does not block.
+
+One state per PR, the first that applies:
+
+=====================  ==============================================================
+``unknown``            its comments could not be read: held (L9-UNKNOWN-001)
+``findings_open``      an open audit comment, or a merge-blocking finding of an audit
+                       file that no resolved comment answers: held, remediated first
+``findings_resolved``  audit comments, every one resolved: not held
+``audit_clean``        no comment, and a clean audit file for this code: not held
+``unaudited``          none of these: not held; its board verdict still applies, so a
+                       failing check is fixed first
+=====================  ==============================================================
+
+"This code" is the audited head, or that head followed only by merges from the base
+(``protocol.published_head_matches``): a catch-up does not make an audit old. A hold names
+its PRs, so it never holds the rest of the fleet.
+
+:func:`bind` without ``comments`` judges audit files alone and says so: nobody read the
+pull requests, so a missing or stale file holds. The command always reads them.
+Generators (``_emit*.py``) are never loaded. Secret-shaped paths are skipped.
 """
 
 from __future__ import annotations
@@ -14,11 +31,19 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
+_SCRIPTS = Path(__file__).resolve().parent
+for _path in (str(_SCRIPTS), str(_SCRIPTS.parents[2] / "ops" / "autonomy")):
+    if _path not in sys.path:
+        sys.path.insert(0, _path)
+
 SCHEMA_VERSION = "l9.pr-audit.remediation-handoff.v2.0"
 BIND_SCHEMA = "l9.pr-audit.bind.v1"
+READ_WORKERS = 8
 HANDOFF_NAME = "remediation-handoff.json"
 SECRET_GLOBS = ("*secret*", "*credential*", "*.pem", "*.key")
 
@@ -189,6 +214,189 @@ def _bind_one(
     return eligible, stale, units, bound_heads, held, cleared
 
 
+UNKNOWN = "unknown"
+FINDINGS_OPEN = "findings_open"
+FINDINGS_RESOLVED = "findings_resolved"
+AUDIT_CLEAN = "audit_clean"
+UNAUDITED = "unaudited"
+#: The states that hold a merge, and the order the receipt's one-word reason is picked in.
+HOLDING = (UNKNOWN, FINDINGS_OPEN)
+REASONS = (FINDINGS_OPEN, UNKNOWN, FINDINGS_RESOLVED, AUDIT_CLEAN, UNAUDITED)
+SameCode = Callable[[int, str, str], bool]
+
+
+def comment_findings(repo: str, number: int) -> dict[str, Any]:
+    """The audit findings on one PR's review threads: ``{"open", "resolved"}`` or ``{"error"}``.
+
+    ``ingest_signals`` reads the threads with their bodies and ``finding_threads`` parses the
+    marker. The count is checked against ``pr_board``'s explicitly paged listing, because a
+    listing that stopped early would read as a PR without findings.
+    """
+    import ingest_signals  # noqa: PLC0415
+    import pr_board  # noqa: PLC0415
+
+    owner, _, name = repo.partition("/")
+    try:
+        nodes = ingest_signals._paginate_threads(owner, name, number)
+        listed = pr_board.fetch_review_threads(repo, str(number))["nodes"]
+    except (Exception, SystemExit) as exc:  # noqa: BLE001 - unread is unknown, never clean
+        return {"error": f"review threads of #{number} could not be read: {exc}"}
+    if len(nodes) != len(listed):
+        return {"error": f"#{number}: read {len(nodes)} of {len(listed)} review threads"}
+    found: dict[str, dict[str, dict[str, Any]]] = {"open": {}, "resolved": {}}
+    for node in nodes:
+        comments = (node.get("comments") or {}).get("nodes") or []
+        first = comments[0] if comments and isinstance(comments[0], dict) else {}
+        parsed = ingest_signals._finding_threads.parse_finding_body(str(first.get("body") or ""))
+        if parsed is None:
+            continue
+        side = "resolved" if node.get("isResolved") is True else "open"
+        found[side][parsed["id"]] = {
+            "id": parsed["id"],
+            "p": parsed["p"],
+            "path": first.get("path"),
+        }
+    # One finding with an open thread is open, whatever another thread of it says.
+    resolved = [value for key, value in found["resolved"].items() if key not in found["open"]]
+    return {"open": list(found["open"].values()), "resolved": resolved}
+
+
+def same_code_on(repo: str) -> SameCode:
+    """``(pr, audited head, live head)``: only base merges sit between the two."""
+
+    def judge(number: int, bound: str, live: str) -> bool:
+        if not bound or not live:
+            return False
+        if bound == live:
+            return True
+        import protocol  # noqa: PLC0415
+        import reply_threads  # noqa: PLC0415
+
+        try:
+            commits = reply_threads._pr_commits(repo, number)
+            doc = {"commit_sha": bound, "head_before": ""}
+            files = reply_threads._merge_files(repo, doc, live, commits)
+        except (Exception, SystemExit):  # noqa: BLE001 - unproven is a different code
+            return False
+        return protocol.published_head_matches(bound, live, commits, files)
+
+    return judge
+
+
+def _file_view(
+    docs: list[dict[str, Any]], number: int, live: str, same: SameCode
+) -> tuple[list[dict[str, Any]], bool]:
+    """(findings that hold or need work, whether a clean audit covers this code)."""
+    named: list[tuple[bool, dict[str, Any]]] = []
+    for doc in docs:
+        bound = bound_head(doc, number)
+        if bound:
+            named.append((same(number, bound, live), doc))
+    # An audit of this code supersedes audits of older code.
+    current = [doc for is_current, doc in named if is_current]
+    findings: list[dict[str, Any]] = []
+    for doc in current or [doc for _, doc in named]:
+        for unit in doc.get("work_units") or []:
+            if not isinstance(unit, dict):
+                continue
+            mutation = bool(unit.get("mutation_eligible"))
+            if not mutation and unit.get("merge_blocking") is False:
+                continue
+            if str(number) not in {str(raw) for raw in unit.get("affected_prs") or []}:
+                continue
+            findings.append(
+                {
+                    "id": str(unit.get("finding_id") or ""),
+                    "eligible": mutation and bool(current),
+                    "write_surfaces": list(unit.get("write_surfaces") or []),
+                    "disposition": unit.get("disposition"),
+                }
+            )
+    return findings, bool(current)
+
+
+def _pr_state(
+    comments: dict[str, Any] | None, findings: list[dict[str, Any]], clean: bool
+) -> tuple[str, list[dict[str, Any]], str]:
+    """(state, the findings behind it, why) for one PR."""
+    if not isinstance(comments, dict) or comments.get("error"):
+        why = str((comments or {}).get("error") or "its comments were not read")
+        return UNKNOWN, [], why
+    answered = {item["id"] for item in comments.get("resolved") or []}
+    on_pr = [
+        {
+            "id": item["id"],
+            "eligible": True,
+            "write_surfaces": [item["path"]] if item.get("path") else [],
+            "disposition": None,
+        }
+        for item in comments.get("open") or []
+    ]
+    seen = {item["id"] for item in on_pr}
+    in_file = [f for f in findings if f["id"] not in answered and f["id"] not in seen]
+    if on_pr or in_file:
+        return FINDINGS_OPEN, [*on_pr, *in_file], ""
+    if answered:
+        return FINDINGS_RESOLVED, [], ""
+    return (AUDIT_CLEAN if clean else UNAUDITED), [], ""
+
+
+def _bind_pull_requests(
+    files: dict[str, Any],
+    docs: list[dict[str, Any]],
+    heads: dict[int, str],
+    comments: dict[int, dict[str, Any]],
+    same: SameCode,
+    repo: str,
+) -> dict[str, Any]:
+    """The receipt when the pull requests themselves were read."""
+    states: dict[str, dict[str, Any]] = {}
+    units: list[dict[str, Any]] = []
+    eligible: list[int] = []
+    for number, live in sorted(heads.items()):
+        findings, clean = _file_view(docs, number, live, same)
+        state, behind, why = _pr_state(comments.get(number), findings, clean)
+        states[str(number)] = {"state": state, "findings": [f["id"] for f in behind]}
+        if why:
+            states[str(number)]["why"] = why
+        work = [f for f in behind if f["eligible"]]
+        if work:
+            eligible.append(number)
+        units.extend(
+            {
+                "finding_id": f["id"],
+                "pr": number,
+                "repository": repo,
+                "head_sha": live,
+                "write_surfaces": f["write_surfaces"],
+                "disposition": f["disposition"],
+            }
+            for f in work
+        )
+
+    def in_state(*wanted: str) -> list[int]:
+        return [int(key) for key, value in states.items() if value["state"] in wanted]
+
+    holding = in_state(*HOLDING)
+    present = {value["state"] for value in states.values()}
+    return {
+        **files,
+        # The declaration stands in for a missing audit file; it never outranks a finding.
+        "no_audit_required": False,
+        "hold_merge": bool(holding),
+        "hold_all": False,
+        "eligible_prs": eligible,
+        "stale_prs": [],
+        "held_prs": [n for n in holding if n not in eligible],
+        "cleared_prs": in_state(FINDINGS_RESOLVED, AUDIT_CLEAN),
+        "unaudited_prs": in_state(UNAUDITED),
+        "states": states,
+        "eligible_units": units,
+        "bound_heads": {key: heads[int(key)] for key in states},
+        "reason": next((name for name in REASONS if name in present), UNAUDITED),
+    }
+
+
 def bind(
     *,
     repo: str,
@@ -196,9 +404,42 @@ def bind(
     heads: dict[int, str] | None = None,
     handoff_path: Path | None = None,
     root: Path | None = None,
+    comments: dict[int, dict[str, Any]] | None = None,
+    same_code: SameCode | None = None,
 ) -> dict[str, Any]:
-    """Return an audit-bind receipt. Never raises for a missing packet."""
+    """Return an audit-bind receipt. Never raises for a missing packet.
+
+    ``comments`` maps each PR to :func:`comment_findings`. Without it only audit files are
+    judged. An audit file named by hand that cannot be used still holds everything.
+    """
     root = root or Path.cwd()
+    files = _bind_files(repo=repo, fleet=fleet, heads=heads, handoff_path=handoff_path, root=root)
+    if comments is None or files["reason"] in {
+        "unreadable_handoff",
+        "invalid_schema",
+        "repo_mismatch",
+    }:
+        return files
+    docs = [doc for raw in files["paths"] if (doc := _load(Path(raw))) is not None]
+    return _bind_pull_requests(
+        files,
+        docs,
+        heads or (fleet_heads(fleet) if fleet else {}),
+        comments,
+        same_code or (lambda _number, bound, live: bool(bound) and bound == live),
+        repo,
+    )
+
+
+def _bind_files(
+    *,
+    repo: str,
+    fleet: dict[str, Any] | None,
+    heads: dict[int, str] | None,
+    handoff_path: Path | None,
+    root: Path,
+) -> dict[str, Any]:
+    """The receipt from audit files alone."""
     empty = {
         "schema_version": BIND_SCHEMA,
         "repo": repo,
@@ -332,6 +573,11 @@ def parser() -> argparse.ArgumentParser:
     out.add_argument("--handoff", type=Path, help="explicit remediation-handoff.json")
     out.add_argument("--root", type=Path, default=Path.cwd())
     out.add_argument("--output", type=Path, default=Path(".l9/pr/audit-bind.json"))
+    out.add_argument(
+        "--files-only",
+        action="store_true",
+        help="do not read the pull requests; a missing or stale audit file then holds",
+    )
     return out
 
 
@@ -358,12 +604,20 @@ def main(argv: list[str] | None = None) -> int:
         except (json.JSONDecodeError, ValueError, TypeError) as exc:
             print(f"FAIL: heads: {exc}", file=sys.stderr)
             return 1
+    comments: dict[int, dict[str, Any]] | None = None
+    if not args.files_only:
+        numbers = sorted(heads or (fleet_heads(fleet) if fleet else {}))
+        with ThreadPoolExecutor(max_workers=READ_WORKERS) as pool:
+            found = pool.map(lambda number: comment_findings(args.repo, number), numbers)
+            comments = dict(zip(numbers, found, strict=True))
     receipt = bind(
         repo=args.repo,
         fleet=fleet,
         heads=heads,
         handoff_path=args.handoff,
         root=args.root,
+        comments=comments,
+        same_code=same_code_on(args.repo),
     )
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(receipt, indent=2, sort_keys=True) + "\n", encoding="utf-8")

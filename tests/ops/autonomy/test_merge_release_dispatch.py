@@ -395,6 +395,21 @@ def test_live_path_dispatches_through_l9_release_dispatch_once(monkeypatch, caps
     assert f"result=dispatched run={RUN}\n" in capsys.readouterr().err
 
 
+def test_a_repository_released_by_its_own_receipt_is_never_dispatched(monkeypatch) -> None:
+    """Core's runner would tag Memory without the receipt that admits the version."""
+    monkeypatch.delenv("L9_STACK_PROBE_FILE", raising=False)
+    called: list[tuple] = []
+    record = mrd.after_merge(
+        "Quantum-L9/l9-graphiti-memory",
+        "415",
+        MERGE_COMMIT,
+        planner=lambda *a: called.append(a) or (0, BUMP, ""),
+        dispatcher=lambda *a: called.append(a) or {"html_url": RUN},
+    )
+    assert (record["status"], called) == ("skipped", [])
+    assert "its merged release receipt" in record["reason"]
+
+
 def test_live_path_leaves_a_version_that_was_waiting_alone(monkeypatch) -> None:
     record, calls = _live(monkeypatch, {**BUMP, "commit": BASE})
     assert calls == []
@@ -487,3 +502,49 @@ def test_plan_json_reads_the_engines_last_object() -> None:
     text = "l9-release: planning\n" + json.dumps(BUMP, indent=2)
     assert mrd._plan_json(text) == BUMP
     assert mrd._plan_json("no json here") is None
+
+
+# --- would_release: the same question before the merge (stack_safe_merge --batch) ----------
+
+NEW = {"configured": "true", "create_tag": "true", "exact_tag": "v2.0.0"}
+SAME = {"configured": "true", "create_tag": "false", "exact_tag": "v1.0.0"}
+PLANNED = (0, NEW, "")
+REFUSED = (1, None, "l9-release: refused: no changelog section")
+
+
+@pytest.mark.parametrize(
+    ("head", "base", "starts", "why"),
+    [
+        pytest.param(PLANNED, (0, SAME, ""), True, "v2.0.0", id="brings-the-version"),
+        pytest.param(PLANNED, REFUSED, True, "v2.0.0", id="brings-what-the-version-lacked"),
+        pytest.param(PLANNED, PLANNED, False, "already waiting", id="was-waiting-before"),
+        pytest.param((0, SAME, ""), None, False, "v1.0.0", id="no-new-version"),
+        pytest.param((0, {"configured": "false"}, ""), None, False, "no release", id="undeclared"),
+        pytest.param(REFUSED, None, False, "no changelog section", id="refused-by-the-engine"),
+    ],
+)
+def test_would_release_agrees_with_what_the_merge_would_do(
+    monkeypatch, head, base, starts: bool, why: str
+) -> None:
+    monkeypatch.setattr(mrd.l9_release, "receipt_gate", lambda repo: "")
+    monkeypatch.setattr(mrd.l9_release, "load_pin", lambda: {})
+    monkeypatch.setattr(mrd.l9_release, "released_pin", lambda pin: pin)
+    answers = {"h" * 40: head, "main": base}
+    found, reason = mrd.would_release(
+        "o/r", "h" * 40, "main", planner=lambda repo, sha, pin: answers[sha]
+    )
+    assert found is starts and why in reason
+
+
+@pytest.mark.parametrize("failed", ["head", "main"])
+def test_would_release_raises_when_the_engine_gives_no_decision(monkeypatch, failed: str) -> None:
+    monkeypatch.setattr(mrd.l9_release, "receipt_gate", lambda repo: "")
+    monkeypatch.setattr(mrd.l9_release, "load_pin", lambda: {})
+    monkeypatch.setattr(mrd.l9_release, "released_pin", lambda pin: pin)
+    with pytest.raises(RuntimeError):
+        mrd.would_release(
+            "o/r",
+            "head",
+            "main",
+            planner=lambda repo, sha, pin: (2, None, "boom") if sha == failed else PLANNED,
+        )

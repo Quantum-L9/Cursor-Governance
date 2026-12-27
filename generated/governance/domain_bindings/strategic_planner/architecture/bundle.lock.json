@@ -1,0 +1,93 @@
+{
+  "authority": {
+    "repository": "Quantum-L9/.github",
+    "revision": "bd9cf6641f8cd11837c5abce220381539e862227"
+  },
+  "components": [
+    {
+      "path": "projections/architecture_patterns.projection.json",
+      "projection_digest": "sha256:623b1786d72bede3f508a5539bd1bdb624b83b9ae54ab15a17e9225b1d50ca79",
+      "receipt": "receipts/architecture_patterns.receipt.json",
+      "sha256": "sha256:0d92c1c1ef3af8e96361af2450dc27b3bc5846647f2de157f5ce5a4e4392ea13",
+      "source_class": "architecture_patterns",
+      "source_digest": "sha256:c4adbeff6e953404aaafe275a13a387e9fdd0d9bd8dbe3adfa46af88cfe2a323",
+      "source_ref": "l9.source/architecture-patterns@1"
+    },
+    {
+      "path": "projections/architecture_rules.projection.json",
+      "projection_digest": "sha256:b613b558c610bee998f9655f1d0ed449934848467c3b9ddd3af7c695ee65ff2f",
+      "receipt": "receipts/architecture_rules.receipt.json",
+      "sha256": "sha256:17b7ebdf17b5b4599ce5407a4cc1c18a752cc1776df7cd49cbe38c51fec3aa14",
+      "source_class": "architecture_rules",
+      "source_digest": "sha256:a3304c7bedcab6ffe49230ef72cf2213a49ff2a46c34e8a7ca93ca8d09fa1cd0",
+      "source_ref": "l9.source/architecture-rules@1"
+    },
+    {
+      "path": "projections/product_topology.projection.json",
+      "projection_digest": "sha256:60ffce8a29bec0b5f49d4d8b46f5160bd18e026b80fea915eb056e0304acdfdd",
+      "receipt": "receipts/product_topology.receipt.json",
+      "sha256": "sha256:0226dc2e6d29799d97fe1e98aeb1b1a9190c32dba38b3ebffcfe2c74ceb1f176",
+      "source_class": "product_topology",
+      "source_digest": "sha256:06c0ab2457034e74d43d24b737207b734fe160d81062512b8972ec727b43a5c9",
+      "source_ref": "l9.source/product-topology-schema@1"
+    },
+    {
+      "path": "projections/product_kinds.projection.json",
+      "projection_digest": "sha256:9ddef772b0772aca75369073f1513468afc310857a9581a55d3251330725a1e3",
+      "receipt": "receipts/product_kinds.receipt.json",
+      "sha256": "sha256:cd341625502717c83d79b200236f97b4ee5dd4703ab1e84d41f8513dc04b7e85",
+      "source_class": "product_kinds",
+      "source_digest": "sha256:d4ff8bd06935210519a0e5bc1afd451f801efc3f92a30a952b20b94b6c87510a",
+      "source_ref": "l9.source/product-kinds@1"
+    },
+    {
+      "path": "projections/node_archetypes.projection.json",
+      "projection_digest": "sha256:4c452b04f16f89a2cf4b3fcb56a0bbf18bb55931c9f5557628d5700236c568e0",
+      "receipt": "receipts/node_archetypes.receipt.json",
+      "sha256": "sha256:2b7ed5230e2b70e24e25418a292c30b20a680886e6f7ef00dc5f5c8dd27f03b1",
+      "source_class": "node_archetypes",
+      "source_digest": "sha256:57bb49405e9b888ad5bcfbc3d580755fb7c330e45983bb99821113bf930132bc",
+      "source_ref": "l9.source/node-archetypes@1"
+    },
+    {
+      "path": "projections/dependency_archetypes.projection.json",
+      "projection_digest": "sha256:649005f1abc92fea0362cd30c292b1aec8fc8caa883e5bee0b7a2259dab057b3",
+      "receipt": "receipts/dependency_archetypes.receipt.json",
+      "sha256": "sha256:824dbb6048b744cd108117499e0611facc55eb2a7d88780f5255499c707e26e1",
+      "source_class": "dependency_archetypes",
+      "source_digest": "sha256:31d846c51c4f83c87c3ce697e720e73921d108a1946ed81e121f7bfa61e0a8d7",
+      "source_ref": "l9.source/dependency-archetypes@1"
+    },
+    {
+      "path": "projections/port_catalog.projection.json",
+      "projection_digest": "sha256:e42f7a5463ce67342e6c45d2c55f5129fe8f9a2b0fce610657314ef106d8cf15",
+      "receipt": "receipts/port_catalog.receipt.json",
+      "sha256": "sha256:1c40bedcf10bf92e65a3b822261d4fbfa9d9584d7748d623d4b1cd9b6e87ed46",
+      "source_class": "port_catalog",
+      "source_digest": "sha256:f53354d355b2d1f5a2e69fb80a30eccb4e73fa8bacaea43071f12a0270a07098",
+      "source_ref": "l9.source/port-catalog@1"
+    },
+    {
+      "path": "projections/invariants.projection.json",
+      "projection_digest": "sha256:2c3acc301d16a032e1aa9f4e6ccb9e41a44af7bb58fe9c8c717df248231edef1",
+      "receipt": "receipts/invariants.receipt.json",
+      "sha256": "sha256:5ca131f109700cc7bff5cafb77a001f21aaab08329fa00e71f238a4e06ed86bc",
+      "source_class": "invariants",
+      "source_digest": "sha256:a2d454c13e0eada529490f2c1584f79e4d90da4a30155b2ee35cc28e388274e4",
+      "source_ref": "l9.source/invariants@1"
+    }
+  ],
+  "generated_by": "tools/authority/produce_projection_bundle.py",
+  "producer": {
+    "compiler": "l9-semantic-compiler",
+    "repository": "Quantum-L9/l9-semantic-compiler-engine",
+    "revision": "5226b027546ae3b4693d594421e7fb53ed506583",
+    "revision_basis": "caller_asserted",
+    "version": "0.20.0"
+  },
+  "projection_profile": {
+    "digest": "sha256:136dbe9d7e87e3ea4d8bae8a2ce9046880c820eab30c80ca8d81994028531c2a",
+    "ref": "l9.projection/architecture@1"
+  },
+  "schema": "l9.projection-bundle/v1"
+}

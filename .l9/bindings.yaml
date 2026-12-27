@@ -67,7 +67,32 @@ bindings:
     proof: .github/workflows/memory-cross-repo.yml
     policy:
       auto_pr: true
-      auto_merge: false
+      auto_merge: true
+      requires_proof: true
+  # The released State client a Claude session installs
+  # (ops/scripts/install_state_client.py). l9-state is private: Core admits this
+  # consumer to read it (l9-ci-core .l9/binding-defaults.yaml private_producers).
+  # The prose state.ref_note stays a human statement, as on the memory binding.
+  - id: state-client
+    description: The l9-state release whose client Claude sessions install.
+    producer: Quantum-L9/l9-state
+    channel: v0
+    class: contract
+    file: ops/config/state-binding.json
+    artifact: "*.whl"
+    fields:
+      version: state.expected_package_version
+      revision: state.ref
+      digest: state.wheel_sha256
+      revision_note:
+        path: state.release.tag
+        template: "{tag}"
+    evidence:
+      state.release.asset: {source: file.name}
+    proof: .github/workflows/state-client-install.yml
+    policy:
+      auto_pr: true
+      auto_merge: true
       requires_proof: true
   # The CI Debt language server the edit-time lane and the terminal plugin
   # install (ops/ci_parity/tools.yaml reads the file). A contract binding,
@@ -84,7 +109,7 @@ bindings:
     proof: .github/workflows/governance-self-check.yml
     policy:
       auto_pr: true
-      auto_merge: false
+      auto_merge: true
   # The Core release surfaces the governance MCP release workflow calls
   # (analyze-semgrep.yml and the container-release action), the same edge as
   # Constellation.Gate's `core` binding. The engine moves these pins to the
@@ -98,9 +123,8 @@ bindings:
     file: .github/workflows/l9-release.yml
     version_source:
       kind: core-qualified
-    # Explicit, as the memory binding states its own: the class default for
-    # core-ref is auto_merge true, and a move of a release workflow's pins is
-    # merged by a person (audit F-2218-5).
+    # Founder decision 2026-12-24 (l9-ci-core AGENTS.md section 91): the engine merges
+    # its own green proposals here. Until then a person merged this one (F-2218-5).
     policy:
       auto_pr: true
-      auto_merge: false
+      auto_merge: true

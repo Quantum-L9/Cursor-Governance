@@ -220,6 +220,27 @@ def test_manus_binds_the_operating_plane_and_its_one_surface() -> None:
     assert any("no host hook" in c for c in doc["constraints"])
 
 
+def test_chatgpt_binds_the_operating_plane_alone_under_its_own_identity() -> None:
+    doc = host_binding.load_contract(host_binding.contract_path("chatgpt"))
+    assert doc["host"] == {
+        "identity": "chatgpt",
+        "actor_ref": "l9.actor-registry/global@1#chatgpt",
+        "surface_refs": ["l9.surface-registry/global@1#chatgpt-web"],
+    }
+    # .github declares no chatgpt consumer binding, and ChatGPT has no slash-command modes.
+    assert doc["canonical_binding_ref"] is None
+    assert doc["domains"] == []
+    assert doc["session_start"] == {
+        "autobind": True,
+        "depends_on_skill": False,
+        "manual_bindings": [],
+    }
+    report = _evaluate("chatgpt")
+    assert report["host"] == "chatgpt"
+    assert report["status"] == report["default"]["status"] == "BOUND"
+    assert report["load"] == []
+
+
 def test_claude_code_binds_the_operating_plane_and_the_coding_projection() -> None:
     doc = host_binding.load_contract(host_binding.contract_path("claude-code"))
     assert doc["domains"] == [
@@ -286,7 +307,7 @@ def test_coding_projection_is_never_bound_without_the_base() -> None:
     assert report["domains"][0]["bound"] is False
 
 
-@pytest.mark.parametrize("host", ["cursor", "claude-code", "manus"])
+@pytest.mark.parametrize("host", ["cursor", "claude-code", "manus", "chatgpt"])
 def test_default_is_bound_only_on_a_current_base(host: str) -> None:
     bound = _evaluate(host)["default"]
     assert bound["status"] == "BOUND"
@@ -382,6 +403,41 @@ def test_rejected_contract_renders_not_bound_and_continues(tmp_path: Path) -> No
     text = host_binding.markdown(_evaluate(path=path))
     assert "- NOT BOUND — host binding contract rejected: HOST_BINDING_SCHEMA_MISMATCH" in text
     assert "fail-open: the session continues" in text
+
+
+def test_result_file_records_running_then_the_verdict(
+    monkeypatch: pytest.MonkeyPatch, capsys, tmp_path: Path
+) -> None:
+    path = tmp_path / "state" / "host-binding.json"
+    seen: list[str] = []
+    bound = _evaluate("claude-code")
+
+    def evaluate(*_args, **_kwargs):
+        seen.append(json.loads(path.read_text())["status"])
+        return bound
+
+    monkeypatch.setattr(host_binding, "evaluate", evaluate)
+    argv = ["--host", "claude-code", "--format", "line", "--result-file", str(path)]
+    assert host_binding.main(argv) == 0
+    assert seen == ["RUNNING"]
+    record = json.loads(path.read_text())
+    assert record["schema"] == host_binding.RESULT_SCHEMA
+    assert (record["status"], record["authority_main"]) == ("BOUND", MAIN)
+    assert [p.name for p in path.parent.iterdir()] == [path.name]  # no scratch left behind
+
+    def explode(*_args, **_kwargs):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(host_binding, "evaluate", explode)
+    assert host_binding.main(argv) == 0
+    record = json.loads(path.read_text())
+    assert record["status"] == "NOT_BOUND" and "boom" in record["reason"]
+    # An unwritable result path never changes what the binding prints or returns.
+    (tmp_path / "file").write_text("")
+    argv[-1] = str(tmp_path / "file" / "x.json")
+    capsys.readouterr()
+    assert host_binding.main(argv) == 0
+    assert "NOT BOUND" in capsys.readouterr().out
 
 
 def test_module_failure_still_renders_not_bound(monkeypatch: pytest.MonkeyPatch, capsys) -> None:

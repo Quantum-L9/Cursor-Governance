@@ -1,6 +1,6 @@
 ---
 name: l9-repo-birth
-description: route an explicit repository-birth handoff for a verified local PE/PEC source commit to the factory-owned packager in Quantum-L9/l9-repo-template. Use when an explicit repository-birth request or a validated Idea Execute REQUEST_BIRTH_HANDOFF graph stage requires factory packaging; never invoke after PE by default.
+description: route an explicit repository-birth handoff for a verified local PE/PEC source commit to the factory-owned packager in Quantum-L9/l9-repo-template. Use when an explicit repository-birth request requires factory packaging; never invoke after PE by default.
 disable-model-invocation: true
 metadata:
   skill_schema: 1
@@ -8,7 +8,7 @@ metadata:
   role: factory_handoff_control
   tags: [l9, birth, factory, program-execution, explicit]
   status: active
-  version: 2.0.0
+  version: 3.0.0
 ---
 # L9 Repository Birth Handoff (control surface)
 
@@ -23,11 +23,11 @@ implementation or schema. A successful PEC receipt is not an activation trigger.
 
 | Concern | Owner |
 |---|---|
-| Packaging (`birth-payload.json`, `birth-contract.json`, `product-birth-binding.json`) | `l9-repo-template:scripts/birth-runner/package_birth_handoff.py` |
-| `l9.repo-birth-contract/v1` schema | `l9-repo-template:scripts/birth-runner/schemas/birth-contract.schema.json` |
+| Packaging (`birth-payload.json`, `product-manifest.json`, `product-birth-binding.json`) | `l9-repo-template:scripts/birth-runner/package_birth_handoff.py` |
+| `l9.product-birth-binding/v2` schema | `l9-repo-template:scripts/birth-runner/schemas/l9-product-birth-binding.schema.json` |
 | Admission of the bundle | `l9-repo-template:scripts/birth-runner/l9_birth_adapter.py` |
 | Remote repository birth | `l9-repo-template` — `make birth` (`l9-repo-template:scripts/birth-runner/birth_frontdoor.py`) |
-| When a handoff is legal | this skill and `l9-idea-execute` (`birth_handoff` stage) |
+| When a handoff is legal | this skill |
 
 The factory documents the packager in `docs/ops/REPO_BIRTH.md` ("Packaging the
 bundle"). Read the factory's current contract before invoking it; do not restate
@@ -38,14 +38,13 @@ or re-implement it here.
 - Run packaging only from a clean checkout of the factory whose `origin` is
   `Quantum-L9/l9-repo-template`. The packager takes the running checkout as the
   factory; there is no separate factory argument.
-- The ProductManifest and its semantic ref are explicit inputs owned upstream.
-  Never derive a manifest ref, ProductKind, or archetype from a product id,
-  repository name, topology, or path.
+- The ProductManifest is resolved by the factory's pinned semantic compiler from
+  the source's own files, never authored. Never derive a manifest ref,
+  ProductKind, or archetype from a product id, repository name, topology, or path.
 - Do not mutate product source, create a repository, calculate a factory state,
-  or hand-author a birth payload or birth contract.
-- **Packaging is not birth.** A passing package, with either
-  `--operation local_validation` or `--operation remote_birth`, uploads nothing
-  and creates nothing. Remote birth is a separately authorized request run
+  or hand-author a birth payload, manifest or binding.
+- **Packaging is not birth.** A passing package uploads nothing and creates
+  nothing. Remote birth is a separately authorized request run
   through the factory's public front door, `make birth`, and requires its own
   explicit user authorization; authority to package never implies it.
 
@@ -56,17 +55,16 @@ From the factory checkout:
 ```bash
 python3 scripts/birth-runner/package_birth_handoff.py \
   --source /path/to/clean/pec-source \
-  --evidence PE_BIRTH_EVIDENCE.json \
-  --manifest product-manifest.json \
+  --semantic-compiler-src /path/to/clean/l9-semantic-compiler-engine \
   --manifest-ref l9.product-manifest/<product>@<version> \
-  --out-dir /path/outside/source-and-factory \
-  --operation local_validation
+  --out-dir /path/outside/source-and-factory
 ```
 
-The evidence must bind Idea Execute lineage, GAR, Plan, campaign-source v2, PE
-receipt, exact commit/tree, and acceptance evidence. The packager exits 0 with a
-PASS document only when the factory adapter admits the bundle; any refusal is
-the factory's verdict and is reported as-is.
+The compiler checkout must be at the revision the factory pins in
+`l9-repo-template:scripts/birth-runner/semantic-compiler.pin.json`. IdeaOS, GAR,
+Plan, campaign and Program Execution history are not inputs to a birth. The
+packager exits 0 with a PASS document only when the factory adapter admits the
+bundle; any refusal is the factory's verdict and is reported as-is.
 
 ## Validation
 

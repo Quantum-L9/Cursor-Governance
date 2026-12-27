@@ -1,0 +1,312 @@
+{
+  "schema_version": "1.0.0",
+  "mode": "plan",
+  "title": "l9-pr-remediation 6.3.0: CI once, audit state from the pull request, batch merges",
+  "objective": "Every open pull request merged correctly with the least CI and operator time: no CI run is duplicated, a merge is held only by a real audit finding, and a base without a merge queue has one merge command.",
+  "success_criteria": [
+    "V1: test_up_to_date_rule.py and test_catch_up.py show that a pull request that is only behind keeps its head and its CI result",
+    "V2: test_require_audit.py proves every audit state, unaudited does not hold and unread comments do",
+    "V3: test_queue_train.py merges a stack in order with no branch update, test run or CI request, and leaves out what cannot merge",
+    "V4: self_test.py passes on the 6.3.0 pack"
+  ],
+  "scope": {
+    "in": [
+      "ops/autonomy merge, board, fleet and receipt tools",
+      "skills/l9-pr-remediation",
+      "their tests"
+    ],
+    "out": [
+      "Quantum-L9/.github and l9-ci-core",
+      "rulesets and repository settings",
+      "starting a nightly run or a release",
+      "a live batch merge"
+    ]
+  },
+  "code_in_scope": true,
+  "pre_validation": [
+    {
+      "id": "P0",
+      "command_or_action": "ops/scripts/agent_worktree_start.sh --agent-id claude-code --task-id pr-remediation-630",
+      "pass_criteria": "worktree on fetched origin/main",
+      "status": "passed"
+    },
+    {
+      "id": "P1",
+      "command_or_action": "offline reproduction of the three defects against origin/main",
+      "pass_criteria": "false red, stale-head hold and forced catch-up observed",
+      "status": "passed"
+    },
+    {
+      "id": "P2",
+      "command_or_action": ".pre-commit-config.yaml hook catalog, run by the make pr gate",
+      "pass_criteria": "PASS at publish",
+      "status": "pending"
+    }
+  ],
+  "todos": [
+    {
+      "id": "T1",
+      "task": "One up-to-date rule for every reader, a read-only CI receipt reader, catch-up only where GitHub needs it, no local suites",
+      "files": [
+        "ops/autonomy/up_to_date_rule.py",
+        "ops/autonomy/ci_receipts.py",
+        "ops/autonomy/stack_safe_merge.py",
+        "ops/autonomy/pr_board.py",
+        "skills/l9-pr-remediation/scripts/catch_up.py",
+        "skills/l9-pr-remediation/scripts/stack_propagate.py"
+      ],
+      "effort": "M",
+      "risk": "high",
+      "dependencies": [],
+      "operation": "Create",
+      "anchor": "required_rules and _ruleset_contexts",
+      "layer": "assurance",
+      "leverage_rank": 1,
+      "shared_root_cause": "a flag read without GitHub's own condition"
+    },
+    {
+      "id": "T2",
+      "task": "Audit state per pull request from its comments first and a file second",
+      "files": [
+        "skills/l9-pr-remediation/scripts/require_audit.py",
+        "ops/autonomy/pr_fleet.py"
+      ],
+      "effort": "M",
+      "risk": "high",
+      "dependencies": [
+        "T1"
+      ],
+      "operation": "Replace",
+      "anchor": "bind()",
+      "layer": "assurance",
+      "leverage_rank": 2,
+      "shared_root_cause": "a missing file read as a blocking finding"
+    },
+    {
+      "id": "T3",
+      "task": "stack_safe_merge.py --batch for bases without a merge queue; UNSTABLE with no check listed waits",
+      "files": [
+        "ops/autonomy/queue_train.py",
+        "ops/autonomy/stack_safe_merge.py",
+        "ops/autonomy/merge_gate.py",
+        "ops/autonomy/merge_release_dispatch.py",
+        "ops/autonomy/pr_board.py"
+      ],
+      "effort": "M",
+      "risk": "high",
+      "dependencies": [
+        "T1"
+      ],
+      "operation": "Replace",
+      "anchor": "queue_train.py direct loop",
+      "layer": "assurance",
+      "leverage_rank": 3,
+      "shared_root_cause": "merge trains exist only for queue bases"
+    },
+    {
+      "id": "T4",
+      "task": "Skill text, manifest and changelog for 6.3.0",
+      "files": [
+        "skills/l9-pr-remediation/SKILL.md",
+        "skills/l9-pr-remediation/runtime/MANIFEST.yaml",
+        "skills/l9-pr-remediation/references/",
+        "CHANGELOG.md"
+      ],
+      "effort": "M",
+      "risk": "low",
+      "dependencies": [
+        "T1",
+        "T2",
+        "T3"
+      ],
+      "operation": "Replace",
+      "anchor": "laws 15, 17, 21 and 22",
+      "layer": "assurance",
+      "leverage_rank": 4
+    }
+  ],
+  "critical_path": [
+    "T1",
+    "T3",
+    "T4"
+  ],
+  "milestones": [
+    {
+      "id": "M1",
+      "outcome": "no reader forces an update GitHub does not require",
+      "unlocks": "batch mode with exact heads"
+    },
+    {
+      "id": "M2",
+      "outcome": "batch mode merges a stack in tests",
+      "unlocks": "skill text 6.3.0"
+    }
+  ],
+  "checkpoints": [
+    {
+      "id": "C1",
+      "after": "M1",
+      "evidence_required": "test_up_to_date_rule.py PASS",
+      "no_go_action": "stop; the merge gate rule is wrong"
+    },
+    {
+      "id": "C2",
+      "after": "M2",
+      "evidence_required": "test_queue_train.py PASS and a live dry run with the merge step replaced",
+      "no_go_action": "do not document --batch"
+    }
+  ],
+  "doc_root_surface_impact": [
+    {
+      "surface": "AGENTS.md",
+      "action": "n_a",
+      "reason": "no operating instruction changes; the skill owns the text"
+    },
+    {
+      "surface": "CHANGELOG.md",
+      "action": "update",
+      "todo_ids": [
+        "T4"
+      ]
+    },
+    {
+      "surface": "skills/l9-pr-remediation/SKILL.md",
+      "action": "update",
+      "todo_ids": [
+        "T4"
+      ]
+    }
+  ],
+  "stress_test": {
+    "disconfirming_questions": [
+      "Does GitHub really merge a behind pull request under a strict ruleset that names no check?",
+      "Can an unread comment list look like a pull request without findings?",
+      "Can a batch land a pull request it left out through a child that contains it?"
+    ],
+    "assumed_false_ifs": [
+      "GitHub enforces strict without a required check",
+      "a pull request is audited without leaving a comment or a file"
+    ],
+    "blast_radius": "every merge and hold decision made by agents in this organization",
+    "rollback": "revert the pull request; no data, ruleset or setting changes"
+  },
+  "leverage": {
+    "ranked_todo_ids": [
+      "T1",
+      "T2",
+      "T3",
+      "T4"
+    ],
+    "shared_causes": [
+      "absence or an unread answer treated as a verdict"
+    ],
+    "deletions_or_consolidations": [
+      "scoped local suite in stack_propagate.py and the fix engine",
+      "three readings of the strict flag become one"
+    ]
+  },
+  "risks": [
+    {
+      "risk": "Combined code is first checked after the merge when the base has moved",
+      "mitigation": "text conflicts are probed before merging; post-merge checks and the nightly full suite cover the rest; the operator accepted this trade"
+    },
+    {
+      "risk": "An unaudited pull request merges",
+      "mitigation": "founder rule 2026-12-24; it is reported as unaudited"
+    },
+    {
+      "risk": "Batch mode is unproven on a live merge",
+      "mitigation": "live dry run with the merge step replaced; every merge still passes --run"
+    }
+  ],
+  "unknowns": [],
+  "final_validation": [
+    {
+      "id": "V1",
+      "command": "python -m pytest -q tests/ops/autonomy/test_up_to_date_rule.py tests/skills/l9_pr_remediation/test_catch_up.py",
+      "pass_criteria": "PASS",
+      "status": "passed"
+    },
+    {
+      "id": "V2",
+      "command": "python -m pytest -q tests/ops/autonomy/test_require_audit.py",
+      "pass_criteria": "PASS",
+      "status": "passed"
+    },
+    {
+      "id": "V3",
+      "command": "python -m pytest -q tests/ops/autonomy/test_queue_train.py",
+      "pass_criteria": "PASS",
+      "status": "passed"
+    },
+    {
+      "id": "V4",
+      "command": "python skills/l9-pr-remediation/scripts/self_test.py",
+      "pass_criteria": "PASS",
+      "status": "passed"
+    },
+    {
+      "id": "V5",
+      "command": ".pre-commit-config.yaml",
+      "pass_criteria": "PASS in the make pr gate",
+      "status": "pending"
+    }
+  ],
+  "convergence": {
+    "status": "partial",
+    "remaining_unknown_ids": [],
+    "next_skill": "l9-pr-remediation",
+    "stop_reason": "implemented and tested; publication and CI pending"
+  },
+  "gmp_handoff": {
+    "may_modify": [
+      "ops/autonomy/",
+      "skills/l9-pr-remediation/",
+      "tests/ops/autonomy/",
+      "tests/skills/l9_pr_remediation/",
+      "CHANGELOG.md",
+      "docs/plans/"
+    ],
+    "must_not_modify": [
+      "CANONICAL_LAW.md",
+      "AGENTS.md",
+      ".github/",
+      "ops/config/merge-authority.json"
+    ],
+    "preserved_contracts": [
+      "stack_safe_merge.py is the only merge route",
+      "unknown never becomes a pass",
+      "a grant per exact head in strict mode"
+    ],
+    "validation_commands": [
+      "python skills/l9-pr-remediation/scripts/self_test.py",
+      ".pre-commit-config.yaml"
+    ]
+  },
+  "depth": "deep",
+  "checklist": [
+    "tests first",
+    "live read-only comparison",
+    "release receipt"
+  ],
+  "estimate": "1 pull request, 3 code commits",
+  "owner": "igor_beylin",
+  "execution_envelope": {
+    "network": {
+      "mode": "named_services_only",
+      "allowed_services": [
+        "api.github.com"
+      ]
+    },
+    "secrets": {
+      "access": "none"
+    }
+  },
+  "complexity": {
+    "architectural_boundaries_crossed": [],
+    "external_systems_touched": [
+      "GitHub REST"
+    ],
+    "migration_required": false
+  }
+}

@@ -3,7 +3,7 @@ schema: 1
 parent: l9-skill-compiler
 layer: release
 role: validation-report
-version: 3.9.0
+version: 3.9.1
 status: passed
 -->
 

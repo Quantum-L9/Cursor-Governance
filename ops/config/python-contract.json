@@ -54,7 +54,6 @@
     "skills/l9-code-maintenance",
     "skills/l9-dag-authoring",
     "skills/l9-git-work-preserve",
-    "skills/l9-idea-execute",
     "skills/l9-intelligence-harvest",
     "skills/l9-issue-remediation",
     "skills/l9-pipeline-audit",
@@ -498,9 +497,7 @@
       "id": "program-execution-compiler",
       "kind": "pytest",
       "working_directory": ".",
-      "owned_paths": [
-        "environment/program-execution/compiler/tests"
-      ],
+      "owned_paths": ["environment/program-execution/compiler/tests"],
       "env": {
         "TESTING": "true",
         "PYTHONPATH": "${REPO_ROOT}:${REPO_ROOT}/environment/program-execution",
@@ -510,10 +507,7 @@
       "allow_exit_5": false,
       "profiles": {
         "local": {
-          "argv": [
-            "environment/program-execution/compiler/tests",
-            "--import-mode=importlib"
-          ]
+          "argv": ["environment/program-execution/compiler/tests", "--import-mode=importlib"]
         },
         "ci": {
           "argv": [

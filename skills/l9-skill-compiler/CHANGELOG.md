@@ -3,11 +3,22 @@ schema: 1
 parent: l9-skill-compiler
 layer: release
 role: changelog
-version: 3.9.0
+version: 3.9.1
 status: active
 -->
 
 # Changelog
+
+## 3.9.1 - 2026-12-24
+
+- `validate_skill_pack.py` no longer reports an unfinished marker for a Python
+  identifier. In a `.py` file a marker word is code when the tokens around it use
+  it as a name: `todo = [n]`, `todo.append(f)`, `todo: list[int] = []`, `tbd,`,
+  `- todo`, `*todo`, and a parameter or dict key inside brackets. It is still reported when it stands alone on its row, labels
+  a line with no assignment (`TODO: implement`), is followed by another word
+  (`Coming soon`), lies on a row inside a string that began earlier, or the file
+  does not parse as Python. Markdown, YAML and JSON are checked as before
+  (ORG-ISSUE-CONVERGENCE-01 finding OIC-3).
 
 ## 3.9.0 - 2026-11-02
 

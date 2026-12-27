@@ -13,6 +13,33 @@ max_request_bytes: 1000000
 
 tools:
   # --- registry tools (this package) -------------------------------------
+  - name: governance_gar_runtime
+    module: tools/gar.py
+    status: registry
+    read_only: true
+    max_output_chars: 16000
+    owner: skills/l9-global-architect/runtime/MANIFEST.yaml
+    test: tests/test_tools_gar.py
+    purpose: Load the canonical GAR runtime in its own order, with digests and revisions.
+
+  - name: governance_gar_view
+    module: tools/gar.py
+    status: registry
+    read_only: true
+    max_output_chars: 16000
+    owner: ops/autonomy/architect_mode.py
+    test: tests/test_tools_gar.py
+    purpose: Release one bound projection source class, only when every binding is current.
+
+  - name: governance_gar_check
+    module: tools/gar.py
+    status: registry
+    read_only: true
+    max_output_chars: 16000
+    owner: skills/l9-global-architect/scripts/
+    test: tests/test_tools_gar.py
+    purpose: Run one of the GAR pack's own validators on a document the caller sends.
+
   - name: governance_binding
     module: tools/binding.py
     status: registry

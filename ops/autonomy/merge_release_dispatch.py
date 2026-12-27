@@ -16,7 +16,8 @@ schedule, the same path as ``l9 release DISPATCH=1``), only when:
   merge brought the version, or what the engine needs to release it (its dated
   changelog section, a valid ``.l9/release.json``).
 
-Anything else is ``skipped`` with its reason: an undeclared repository, a head
+Anything else is ``skipped`` with its reason: an undeclared repository, one that
+releases only through its own merged receipt (``l9_release.RECEIPT_GATED``), a head
 whose exact tag already exists (here or elsewhere), a version the engine refuses
 (exit 1: not ahead of the latest release, without its dated changelog section, or
 under an invalid declaration; the reason quotes the engine), a merge into another
@@ -187,6 +188,36 @@ def _was_waiting(code: int, before: dict[str, Any] | None, plan: dict[str, Any])
     return before.get("exact_tag") == plan.get("exact_tag")
 
 
+def would_release(
+    repo: str,
+    head: str,
+    base: str,
+    *,
+    planner: Callable[[str, str, dict[str, str]], tuple[int, dict[str, Any] | None, str]]
+    | None = None,
+) -> tuple[bool, str]:
+    """Whether merging ``head`` into ``base`` would bring a version that starts a release.
+
+    The question :func:`after_merge` answers once the merge exists, asked before it, so a
+    batch can leave that pull request to the operator (CANONICAL_LAW 6.2.25 item 9). Reads
+    only. Raises when the engine gives no decision: unknown is not "no release".
+    """
+    if gate := l9_release.receipt_gate(repo):
+        return False, gate
+    pin = l9_release.released_pin(l9_release.load_pin())
+    ask = planner or live_plan
+    code, plan, output = ask(repo, head, pin)
+    if code not in (0, _PLAN_REFUSED):
+        raise RuntimeError(f"release plan failed (exit {code}){_said(output)}")
+    release, reason = decide(code, plan)
+    if not release or plan is None:
+        return False, reason + (_said(output) if code != 0 else "")
+    code, before, _ = ask(repo, base, pin)
+    if _was_waiting(code, before, plan):
+        return False, f"{plan['exact_tag']} was already waiting for its release"
+    return True, reason
+
+
 def _probe_outcome(
     entry: dict[str, Any], key: str = "release_plan"
 ) -> tuple[int, dict[str, Any] | None] | None:
@@ -227,6 +258,9 @@ def after_merge(
                 "the pull request was merged before this call; if its version still waits for "
                 "its release, `l9 release DISPATCH=1` starts it when no run for it is under way"
             )
+            return record
+        if gate := l9_release.receipt_gate(repo):
+            record["reason"] = gate
             return record
         entry = (
             _probe_file_entry(repo, str(pr))

@@ -5,8 +5,8 @@
 #   layer: governance
 #   owner: governance-control-plane
 #   status: active
-#   version: 1.3.0
-#   updated: 2026-12-05
+#   version: 1.4.0
+#   updated: 2026-12-26
 # Consumer-local contract for the opt-in architect mode. It selects meaning; it is not
 # authority to admit a profile and it grants no permission.
 schema: l9.cursor-governance.architect-mode/v1
@@ -21,12 +21,17 @@ authority:
   scope: architect_mode_consumer_contract
   authority_class: local_canonical_binding
 intended_consumer:
-  hosts: [claude-code, cursor]
+  # chatgpt: through the governance MCP only (governance_gar_view), one scratch session per call.
+  hosts: [claude-code, cursor, chatgpt]
   role: architecture_and_strategic_planning
-  replaces: >-
-    Invoking /l9-global-architect to obtain architectural context. Architect mode binds the
-    canonical domain projections directly; the GAR skill pack stays available for its own
-    runtime (state machine, reasoning foursome, run state) and is not required for context.
+  runtime: skills/l9-global-architect/runtime/MANIFEST.yaml
+  entry_point_into: >-
+    The l9-global-architect (GAR) runtime, the single architectural successor (operator decision,
+    L9-GAR-SUCCESSOR-CONVERGENCE-01). This mode activates and verifies the canonical domain
+    projections, and it is the one place their selection, the pattern-first procedure and the
+    evaluation order are written. Architectural reasoning, run state, the Reasoning Foursome and
+    convergence belong to GAR, which reads this contract through
+    skills/l9-global-architect/integrations/DOMAIN_SEMANTICS_BINDING.yaml.
   not: the default operating plane (l9.projection/cursor-governance-operating-plane@3)
 activation:
   default: false
@@ -43,51 +48,56 @@ activation:
   off: $HOME/.cursor-governance/.venv/bin/python $HOME/.cursor-governance/ops/autonomy/architect_mode.py off --workspace <workspace>
 # The selection is the union of the required domain sets of the two canonical consumer
 # bindings in Quantum-L9/.github semantics/domain_consumer_bindings.yaml:
-# l9.domain-consumer-binding/gar@1 (the global architect) and
-# l9.domain-consumer-binding/strategic-planner@1 (strategic planning). Every profile is an
-# admitted v3.36.0 domain projection (ADR-033). identity-attribution@1 is conditional in both
+# l9.domain-consumer-binding/gar@2 (the global architect) and
+# l9.domain-consumer-binding/strategic-planner@2 (strategic planning), both admitted in v3.60.0
+# (ADR-052). The selection did not change with them: gar@2 names contracts-conformance@2, which
+# was already bound here. Every profile is an admitted domain projection. identity-attribution@1 is conditional in both
 # bindings and is not selected. Legacy consumer profiles (architecture-intelligence@1,
 # gar-architecture-observer@1, strategic-planner-*) and the operating plane are not selected.
 selection:
   owner: repository owner
   status: complete
   basis:
-    - l9.domain-consumer-binding/gar@1
-    - l9.domain-consumer-binding/strategic-planner@1
+    - l9.domain-consumer-binding/gar@2
+    - l9.domain-consumer-binding/strategic-planner@2
   projections:
     - ref: l9.projection/architecture@1
       binding: governance/projection-bindings/architecture.yaml
       required: true
-      basis: l9.domain-consumer-binding/gar@1 requires
+      basis: l9.domain-consumer-binding/gar@2 requires
     - ref: l9.projection/governance@1
       binding: governance/projection-bindings/governance.yaml
       required: true
-      basis: l9.domain-consumer-binding/gar@1 requires
+      basis: l9.domain-consumer-binding/gar@2 requires
     - ref: l9.projection/evidence-provenance@1
       binding: governance/projection-bindings/evidence-provenance.yaml
       required: true
-      basis: l9.domain-consumer-binding/gar@1 requires
+      basis: l9.domain-consumer-binding/gar@2 requires
     - ref: l9.projection/contracts-conformance@2
       binding: governance/projection-bindings/contracts-conformance.yaml
       required: true
-      basis: l9.domain-consumer-binding/gar@1 requires
+      basis: l9.domain-consumer-binding/gar@2 requires
     - ref: l9.projection/capabilities-dependencies@1
       binding: governance/projection-bindings/capabilities-dependencies.yaml
       required: true
-      basis: l9.domain-consumer-binding/gar@1 requires
+      basis: l9.domain-consumer-binding/gar@2 requires
     - ref: l9.projection/strategic-value@1
       binding: governance/projection-bindings/strategic-value.yaml
       required: true
-      basis: l9.domain-consumer-binding/strategic-planner@1 requires
+      basis: l9.domain-consumer-binding/strategic-planner@2 requires
     - ref: l9.projection/signals@1
       binding: governance/projection-bindings/signals.yaml
       required: true
-      basis: l9.domain-consumer-binding/strategic-planner@1 requires
+      basis: l9.domain-consumer-binding/strategic-planner@2 requires
 role_activation:
   activate_only_when:
     - mode_requested_in_this_session
     - every_required_projection_status_is_ADMITTED_AND_CURRENT
   missing_or_stale_required_projection: block_role_activation
+  projection_behind_a_newer_release: >-
+    ADR-0065. A projection its verifier reports STALE only because a newer Foundation release
+    was admitted, and admits at the release before, counts as admitted for this session. It
+    loads with status ADMITTED_AT_PRIOR_RELEASE and is named in rebind_pending.
   blocked_effect: >-
     No claim may cite the blocked domain, and the session reports the exact blocker. There is
     no fallback to architecture-intelligence@1, the observer projection, memory or repository

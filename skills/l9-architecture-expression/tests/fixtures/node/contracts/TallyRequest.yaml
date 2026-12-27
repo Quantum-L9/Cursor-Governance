@@ -1,0 +1,4 @@
+schema: disposable.tally/operation-contract@1
+id: urn:disposable:tally:TallyRequest:1.0
+fields:
+  entries: {type: array, items: integer, required: true}

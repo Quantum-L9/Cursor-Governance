@@ -3,7 +3,7 @@ schema: 1
 parent: l9-skill-compiler
 layer: reference
 role: metadata-contract
-version: 3.9.0
+version: 3.9.1
 status: active
 -->
 

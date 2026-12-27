@@ -11,11 +11,18 @@ receipt store, so without this a cancellation the host hook recorded in the
 developer's own session (CANONICAL_LAW §6.2.14 item 6: a cancellation never
 lapses) turned unrelated merge tests red. A test that needs receipts still
 writes its own store and points the code at it.
+
+The same fixture redirects the recorder's WRITE path (``default_store_path``). A
+test that reaches ``capture_*`` without a ``path`` therefore writes the temporary
+store, never the account's (2026-12-24: one test file did, and left eight test
+receipts in the real store). ``test_operator_instruction_store_isolation.py``
+fails if either path resolves inside the real home during a test.
 """
 
 from __future__ import annotations
 
 import sys
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
@@ -36,6 +43,7 @@ def _isolated_operator_instruction_store(
     import operator_merge_instruction  # noqa: PLC0415
 
     monkeypatch.setattr(operator_merge_instruction, "account_store_path", lambda: store)
+    monkeypatch.setattr(operator_merge_instruction, "default_store_path", lambda: store)
     monkeypatch.setattr(authorize_merge, "account_instruction_path", lambda: store)
     return store
 
@@ -233,3 +241,12 @@ def _merge_release_dispatch_offline(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(merge_release_dispatch, "live_plan", offline_release_planner)
     monkeypatch.setattr(release, "_git", _guarded_git)
     monkeypatch.setattr(release, "dispatch", _no_dispatch)
+
+
+@pytest.fixture
+def undeclared_plan_projection() -> Iterator[None]:
+    """The planner reads a projection without the v3.64.0 Strategic Plan declarations."""
+    import strategic_plan_fixture
+
+    with strategic_plan_fixture.undeclared_projection():
+        yield

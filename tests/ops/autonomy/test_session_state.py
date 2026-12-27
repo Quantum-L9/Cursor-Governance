@@ -15,6 +15,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -313,7 +314,7 @@ def test_the_hook_with_state_unreachable_exits_0_with_one_line_in_time(repo: Pat
         timeout=30,
     )
     assert done.returncode == 0
-    assert time.monotonic() - started < 10, "5 s State budget plus interpreter start"
+    assert time.monotonic() - started < 15, "10 s State budget plus interpreter start"
     lines = done.stdout.splitlines()
     assert len(lines) == 1 and lines[0].startswith("L9 session state: skipped ("), done.stdout
 
@@ -329,6 +330,181 @@ def test_nothing_writes_memory(repo: Path) -> None:
         text = path.read_text()
         for word in ("write_agent", "memory_write", "MemoryControlPlaneClient", "ops.memory.cli"):
             assert word not in text, (path, word)
+
+
+# --------------------------------------------------------------------------- registration
+# L9-UNIVERSAL-AGENT-MEMORY-01 PR-1 (observed 2026-12-25): a cold cloud SessionStart found no
+# client, the next one ran out of its 5 s, and the session had no record for 90 minutes.
+
+
+def _cloud(home: Path) -> dict[str, str]:
+    return {**ON, "CLAUDE_CODE_REMOTE": "true", "HOME": str(home)}
+
+
+def _missing_client() -> backend.StateUnavailable:
+    error = backend.StateUnavailable("l9-state client not installed (l9_state)")
+    error.__cause__ = ImportError("l9_state")
+    return error
+
+
+def _factory_ready_after(port: FakePort, failures: int, error: Any = _missing_client) -> Any:
+    seen = {"calls": 0}
+
+    def factory(_tenant: str) -> Any:
+        seen["calls"] += 1
+        if seen["calls"] <= failures:
+            raise error()
+        return port
+
+    factory.seen = seen  # type: ignore[attr-defined]
+    return factory
+
+
+@pytest.fixture
+def fast_poll(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(session_state, "_CLIENT_POLL_SECONDS", 0.01)
+
+
+def test_a_cloud_session_start_waits_for_the_client_being_installed(
+    repo: Path, tmp_path: Path, fast_poll: None
+) -> None:
+    port = FakePort()
+    line = session_state.handle(
+        _event("SessionStart", repo),
+        env=_cloud(tmp_path),
+        port_factory=_factory_ready_after(port, 3),
+    )
+    assert line == "L9 session state: l9.session/sess-1/session rev 1 created"
+
+
+def test_the_cold_wait_fits_under_the_registered_timeout() -> None:
+    """The harness discards a hook's output at its registration timeout, so leave room to report."""
+    root = Path(session_state.__file__).resolve().parents[2]
+    template = root / "environment/agents/adapters/claude-code/settings.template.json"
+    groups = json.loads(template.read_text(encoding="utf-8"))["hooks"]["SessionStart"]
+    registered = [
+        hook["timeout"]
+        for group in groups
+        for hook in group["hooks"]
+        if "session_state_start.py" in hook["command"]
+    ]
+    assert len(registered) == 1
+    assert session_state.COLD_START_BUDGET_SECONDS + 5 <= registered[0]
+    # The client landed 18 s in on a real start; the wait must outlast that with margin.
+    assert session_state.COLD_START_BUDGET_SECONDS - session_state.BUDGET_SECONDS >= 25
+
+
+@pytest.mark.parametrize("name, env_of", [("Stop", _cloud), ("SessionStart", lambda _h: ON)])
+def test_only_a_cloud_session_start_waits(
+    repo: Path, tmp_path: Path, fast_poll: None, name: str, env_of: Any
+) -> None:
+    factory = _factory_ready_after(FakePort(), 1)
+    line = session_state.handle(_event(name, repo), env=env_of(tmp_path), port_factory=factory)
+    assert line is not None and "client not installed" in line
+    assert factory.seen["calls"] == 1
+
+
+def test_a_credential_failure_is_never_retried(repo: Path, tmp_path: Path, fast_poll: None) -> None:
+    """Repeated logins lock the Infisical identity; waiting does not heal a credential."""
+    factory = _factory_ready_after(
+        FakePort(), 1, lambda: backend.StateUnavailable("Gate identity not bound: K")
+    )
+    line = session_state.handle(
+        _event("SessionStart", repo), env=_cloud(tmp_path), port_factory=factory
+    )
+    assert line is not None and "not bound" in line
+    assert factory.seen["calls"] == 1
+
+
+def test_the_first_prompt_registers_what_session_start_could_not(
+    repo: Path, tmp_path: Path
+) -> None:
+    port, env = FakePort(), _cloud(tmp_path)
+
+    def prompt(text: str) -> str | None:
+        return session_state.handle(
+            _event("UserPromptSubmit", repo, prompt=text), env=env, port_factory=lambda _t: port
+        )
+
+    assert prompt("Fix the CI failure in Gate") == (
+        "L9 session state: l9.session/sess-1/session rev 1 created"
+    )
+    record = port.payload("sess-1")
+    jsonschema.validate(record, SCHEMA)
+    assert record["objective"] == "Fix the CI failure in Gate"
+    calls = len(port.calls)
+    assert prompt("now something else") is None
+    assert len(port.calls) == calls, "a registered session's prompt never contacts State"
+    assert port.payload("sess-1")["objective"] == "Fix the CI failure in Gate"
+
+
+def test_a_prompt_gives_an_objective_to_a_record_that_has_none(repo: Path, tmp_path: Path) -> None:
+    port, env = FakePort(), _cloud(tmp_path)
+    session_state.handle(_event("SessionStart", repo), env=env, port_factory=lambda _t: port)
+    assert port.payload("sess-1")["objective"] == ""
+    session_state.handle(
+        _event("UserPromptSubmit", repo, prompt="Review PR 12 for races"),
+        env=env,
+        port_factory=lambda _t: port,
+    )
+    assert port.payload("sess-1")["objective"] == "Review PR 12 for races"
+
+
+def test_two_sessions_register_independently(repo: Path, tmp_path: Path) -> None:
+    port, env = FakePort(), _cloud(tmp_path)
+    for sid in ("sess-1", "sess-2"):
+        event = {
+            **_event("UserPromptSubmit", repo, prompt=f"Work of {sid} here"),
+            "session_id": sid,
+        }
+        assert session_state.handle(event, env=env, port_factory=lambda _t: port)
+    assert port.payload("sess-1")["objective"] == "Work of sess-1 here"
+    assert port.payload("sess-2")["objective"] == "Work of sess-2 here"
+
+
+@pytest.mark.parametrize(
+    "prompt, objective",
+    [
+        ("Fix the hooks\nmore", "Fix the hooks"),
+        (
+            "Context:\n\nCAMPAIGN-01\n\nMission\n\nMake State and Memory work.\n\nMore.",
+            "CAMPAIGN-01 | Mission | Make State and Memory work.",
+        ),
+        ("<command-name>/lcto</command-name>\ngo", "go"),
+        ("<only>\n\n", ""),
+        ("Why does this fail:\ntrace", "Why does this fail:"),
+        ("word " * 300, ("word " * 300).strip()[:500]),
+    ],
+)
+def test_the_objective_says_what_the_work_is(prompt: str, objective: str) -> None:
+    assert session_state.objective_of(prompt) == objective
+
+
+def test_a_multi_repository_root_records_the_repositories_worked_in(
+    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The workspace root holding several checkouts is not itself a repository."""
+    root = tmp_path / "root"
+    root.mkdir()
+    monkeypatch.chdir(root)
+    monkeypatch.delenv("CLAUDE_PROJECT_DIR", raising=False)
+    port, env = FakePort(), _cloud(tmp_path)
+    session_state.handle(_event("SessionStart", root), env=env, port_factory=lambda _t: port)
+    assert port.payload("sess-1")["repositories"] == []
+    _git(repo, "remote", "set-url", "origin", "https://github.com/Quantum-L9/Example.git")
+    for _ in range(2):
+        assert (
+            session_state.handle(_post(repo, "ls"), env=env, port_factory=lambda _t: port) is None
+        )
+    session_state.handle(_event("Stop", root), env=env, port_factory=lambda _t: port)
+    assert port.payload("sess-1")["repositories"] == ["Quantum-L9/Example"]
+
+
+def test_no_home_means_no_marker_and_nothing_fails(repo: Path) -> None:
+    port = FakePort()
+    line = session_state.handle(_event("SessionStart", repo), env=ON, port_factory=lambda _t: port)
+    assert line is not None and line.endswith("created")
+    assert session_state.read_marker("sess-1", ON) == {}
 
 
 # --------------------------------------------------------------------------- pushes
@@ -432,6 +608,205 @@ def test_commands_that_are_not_pushes_record_nothing(repo: Path) -> None:
 def test_push_classification(command: str, kind: str | None) -> None:
     found = session_state.classify_push(command, Path("/"))
     assert (found or {}).get("kind") == kind
+
+
+# --------------------------------------------------------------------------- notes
+
+DECISION = '"merged" - .github#461 is admitted (source: operator chat, 2026-12-25)'
+
+
+@pytest.fixture
+def held(repo: Path) -> FakePort:
+    """A State holding the record a SessionStart hook created."""
+    port = FakePort()
+    session_state.handle(_event("SessionStart", repo), env=ON, port_factory=lambda _t: port)
+    port.calls.clear()
+    return port
+
+
+def _cli(port: FakePort, *argv: str, env: dict[str, str] | None = None) -> int:
+    source = {**ON, "CLAUDE_CODE_SESSION_ID": "sess-1"} if env is None else env
+    return session_state.main(list(argv), env=source, port_factory=lambda _t: port)
+
+
+def _writes(port: FakePort) -> list[str]:
+    return [action for action, _ in port.calls if action != "state.get"]
+
+
+def test_note_fills_only_the_continuation_fields(held: FakePort, capsys: Any) -> None:
+    before = dict(held.payload("sess-1"))
+    assert _cli(held, "note", "--decision", DECISION, "--unfinished", " a\n b ", "--next", "n") == 0
+    assert capsys.readouterr().out == "L9 session state: l9.session/sess-1/session rev 2 noted\n"
+    after = held.payload("sess-1")
+    jsonschema.validate(after, SCHEMA)
+    assert after == {
+        **before,
+        "decisions": [DECISION],
+        "unfinished_work": ["a b"],
+        "next_action": "n",
+    }
+    assert after["grants_permission"] is False
+
+    assert _cli(held, "note", "--done", "a b", "--unfinished", "c", "--next", "m") == 0
+    after = held.payload("sess-1")
+    assert (after["unfinished_work"], after["next_action"]) == (["c"], "m")
+    assert after["decisions"] == [DECISION]
+
+
+def test_a_repeated_note_writes_nothing(held: FakePort, capsys: Any) -> None:
+    for _ in range(2):
+        assert _cli(held, "note", "--decision", DECISION, "--decision", DECISION) == 0
+    assert held.payload("sess-1")["decisions"] == [DECISION]
+    assert _writes(held) == ["state.transition"]
+    assert "rev 2 already says this" in capsys.readouterr().out
+
+
+def test_the_oldest_entries_beyond_the_bound_are_dropped_and_named(
+    held: FakePort, capsys: Any
+) -> None:
+    many = [arg for n in range(50) for arg in ("--unfinished", f"task {n}")]
+    assert _cli(held, "note", *many) == 0
+    assert "dropped" not in capsys.readouterr().out
+    assert _cli(held, "note", "--unfinished", "task 50", "--unfinished", "task 51") == 0
+    after = held.payload("sess-1")
+    jsonschema.validate(after, SCHEMA)
+    assert after["unfinished_work"] == [f"task {n}" for n in range(2, 52)]
+    assert capsys.readouterr().out.splitlines()[1:] == [
+        "dropped oldest unfinished_work: task 0",
+        "dropped oldest unfinished_work: task 1",
+    ]
+
+
+def test_every_hook_keeps_what_was_noted(repo: Path, held: FakePort) -> None:
+    assert _cli(held, "note", "--decision", DECISION, "--unfinished", "u", "--next", "n") == 0
+    for name in ("UserPromptSubmit", "Stop", "SessionEnd", "SessionStart"):
+        session_state.handle(_event(name, repo), env=ON, port_factory=lambda _t: held)
+        after = held.payload("sess-1")
+        jsonschema.validate(after, SCHEMA)
+        assert after["decisions"] == [DECISION], name
+        assert (after["unfinished_work"], after["next_action"]) == (["u"], "n"), name
+
+
+@pytest.mark.parametrize("races", [1, 2])
+def test_a_note_keeps_a_concurrent_hook_write_or_fails(
+    held: FakePort, capsys: Any, races: int
+) -> None:
+    real = held.call
+    left = {"races": races}
+
+    def racing(action: str, request: dict[str, Any]) -> dict[str, Any]:
+        if action == "state.transition" and left["races"]:
+            left["races"] -= 1
+            key = (request["scope_ref"], request["object_id"])
+            record = held.records[key]
+            hooked = dict(record["payload"], holds=[f"hook {left['races']}"], decisions=["theirs"])
+            ref = held._ref(key, record["ref"]["revision"] + 1, hooked)
+            held.records[key] = {"ref": ref, "payload": hooked}
+        return real(action, request)
+
+    held.call = racing  # type: ignore[method-assign]
+    code = _cli(held, "note", "--decision", DECISION)
+    after = held.payload("sess-1")
+    assert after["holds"] == ["hook 0"]
+    if races == 1:
+        assert code == 0 and after["decisions"] == ["theirs", DECISION]
+    else:
+        assert code == 1 and after["decisions"] == ["theirs"]
+        assert "changed twice" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    ("argv", "reason"),
+    [
+        ([], "nothing to record"),
+        (["--next", "  "], "--next is empty"),
+        (["--next", "x" * 501], "501 characters"),
+        (["--done", "never recorded"], "names no unfinished entry"),
+        (["--decision", "ship it"], "(source: ...)"),
+        (["--unfinished", "ok", "--next", "use ghp_" + "a" * 36], "credential"),
+        (["--decision", "password" + "=hunter22 (source: chat)"], "credential"),
+    ],
+)
+def test_a_refused_note_is_one_line_and_changes_nothing(
+    held: FakePort, capsys: Any, argv: list[str], reason: str
+) -> None:
+    assert _cli(held, "note", *argv) == 1
+    err = capsys.readouterr().err
+    assert reason in err and len(err.splitlines()) == 1
+    assert "hunter22" not in err and "ghp_" not in err
+    assert _writes(held) == []
+
+
+def test_a_sha_a_path_and_a_link_are_not_credentials(held: FakePort) -> None:
+    text = f"admitted {'a1' * 20} per ops/x.py https://github.com/Quantum-L9/.github/pull/461"
+    assert _cli(held, "note", "--unfinished", text) == 0
+
+
+@pytest.mark.parametrize("command", [["note", "--next", "n"], ["show"]])
+def test_no_record_no_session_or_switch_off_fails_and_creates_nothing(
+    capsys: Any, command: list[str]
+) -> None:
+    port = FakePort()
+    assert _cli(port, *command) == 1
+    assert "State holds no record" in capsys.readouterr().err
+    assert _writes(port) == [] and port.records == {}
+    port.calls.clear()
+    assert _cli(port, *command, env=ON) == 1
+    assert "no session" in capsys.readouterr().err
+    assert _cli(port, *command, "--session", "sess-1", env={}) == 1
+    assert "L9_SESSION_STATE is off" in capsys.readouterr().err
+    assert port.calls == []
+
+
+def test_state_unavailable_fails_the_command(capsys: Any) -> None:
+    def factory(_tenant: str) -> Any:
+        raise backend.StateUnavailable("l9-state client not installed (l9_state)")
+
+    argv = ["note", "--session", "sess-1", "--next", "n"]
+    assert session_state.main(argv, env=ON, port_factory=factory) == 1
+    err = capsys.readouterr().err
+    assert "client not installed" in err and len(err.splitlines()) == 1
+
+
+def test_show_prints_the_record_and_what_it_authorizes(held: FakePort, capsys: Any) -> None:
+    assert _cli(held, "show") == 0
+    shown = json.loads(capsys.readouterr().out)
+    assert shown["record"] == held.payload("sess-1") and shown["revision"] == 1
+    assert shown["authorizes"].startswith("nothing")
+    assert _writes(held) == []
+
+
+def test_no_gate_reads_the_session_record() -> None:
+    """A recorded decision is not authority: nothing that permits an action can see it."""
+    hooks = REPO_ROOT / "environment/agents/adapters/claude-code/hooks"
+    autonomy = REPO_ROOT / "ops/autonomy"
+    gates = {
+        *autonomy.glob("*gate*.py"),
+        *(REPO_ROOT / "ops/hooks").glob("*gate*"),
+        *hooks.glob("*gate*"),
+        *(REPO_ROOT / "ops/make").glob("*.mk"),
+        hooks / "operator_merge_instruction_wrap.py",
+        *(
+            autonomy / name
+            for name in (
+                "authorize_merge.py",
+                "stack_safe_merge.py",
+                "operator_merge_instruction.py",
+                "l4_local.py",
+            )
+        ),
+        REPO_ROOT / "ops/scripts/open_pr_after_gate.sh",
+        REPO_ROOT / "ops/scripts/run_pr_gate.sh",
+    }
+    assert {autonomy / "merge_gate.py", autonomy / "first_publication_gate.py"} <= gates
+    record = re.compile(
+        r"l9\.session\b|session-aggregate|\bunfinished_work\b|\bnext_action\b"
+        r"|(?:from|import) (?:ops\.autonomy\.)?session_state\b|autonomy/session_state\.py"
+    )
+    for path in sorted(p for p in gates if p.is_file()):
+        assert not record.search(path.read_text(encoding="utf-8")), path
+    for path in gates:
+        assert path.is_file() or path.is_dir(), f"{path} moved; name its successor here"
 
 
 # --------------------------------------------------------------------------- publication guard

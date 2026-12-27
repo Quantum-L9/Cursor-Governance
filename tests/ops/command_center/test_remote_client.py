@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import json
+import subprocess
 import urllib.error
 import urllib.request
 from email.message import Message
@@ -121,3 +122,30 @@ def test_the_command_line_exits_non_zero_when_evidence_is_unavailable(
     assert client.main(["export"]) == 1
     output = capsys.readouterr()
     assert TOKEN not in output.out + output.err
+
+
+@pytest.mark.parametrize("view", ["actions", "work", "health", "a-view-added-later"])
+def test_the_service_decides_which_views_and_windows_exist(
+    serve: Any, view: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    service = serve(200, {"available": True, "digest": "sha256:x"})
+    assert client.main(["read", "--view", view, "--metric", "infra.traces"]) == 0
+    assert json.loads(capsys.readouterr().out)["digest"] == "sha256:x"
+    # No window is sent, so the answer is the service's live one.
+    assert service.requests[0].full_url.endswith(f"/api/v1/read?view={view}&metric=infra.traces")
+    client.main(["status"])
+    assert "window" not in service.requests[1].full_url
+
+
+def test_make_passes_a_window_only_when_the_caller_names_one() -> None:
+    root = Path(client.__file__).resolve().parents[1]
+
+    def command(*words: str) -> str:
+        done = subprocess.run(
+            ["make", "-n", "-C", str(root), *words], capture_output=True, text=True, check=True
+        )
+        return done.stdout
+
+    assert "--window" not in command("cc-read", "VIEW=health") + command("cc-status")
+    assert '--window "7d"' in command("cc-read", "VIEW=executive", "WINDOW=7d")
+    assert '--window "today"' in command("cc-export")

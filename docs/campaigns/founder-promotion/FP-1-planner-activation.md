@@ -213,3 +213,26 @@ Owner classes: **CG-local** (this lane implements, Cursor-Governance PR), **Foun
 **Foundation PRs required: none.** Every outcome is realisable with the semantics already in
 `.github` at `56e0bb25`. The stale ADR-052 status is the owner's record to reconcile; this lane
 opens no `.github` candidate for it.
+
+## Status addendum, 2026-12-24 (STRATEGIC-PLANNER-ACTIVATION-01)
+
+Additive; nothing above is rewritten. Recovered at Cursor-Governance `8e2f1a04`.
+
+- **Outdated above.** Lines 17-19 report two roadmap sources as not found; both are now under
+  `docs/roadmap/planner/`. The proposed `planner_mode.py plan-check` and `candidate` shipped in
+  `ops/autonomy/strategic_plan.py` (`check`, `candidate`, `admit`).
+- **"Foundation PRs required: none" no longer holds.** A first Plan revision is not expressible:
+  the revision-candidate schema requires a predecessor, and the episode schema requires a Plan
+  revision, a Current Meta View and an episode digest whose sources are undeclared. On
+  2026-12-24 the founder directed one `Quantum-L9/.github` candidate PR for the initialization
+  contract, the digest coverage rule and the Current Meta View source.
+- **Strategic Authority grant and location: decided 2026-12-24.** The founder's words: "Like
+  architect and cto". Implemented reading, which the founder approved in the campaign plan: the
+  mode contract grants nothing, and authority is the operator's own typed instruction for the
+  exact subject in a session where planner mode is ACTIVE.
+- **`test_sv_binding.founder.patch`.** The builder applies its intent with the Strategic Value
+  v2 migration, as an ordinary test change.
+- **`cto_mode` scoped-reader narrowing.** Still waiting on the recorded CTO answer; unchanged.
+
+The live state of every outcome is in
+`docs/campaigns/12-24-26/strategic-planner-activation-01/OBLIGATION-MATRIX.md`.

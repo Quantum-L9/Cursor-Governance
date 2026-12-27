@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "l9.issue-remediation.actions/v1",
+  "title": "What this run did, keyed by receipt row: an issue, a counted finding, or a unit of a split issue",
+  "type": "object",
+  "propertyNames": { "pattern": "^[^#]+#[0-9]+(/.+)?$" },
+  "additionalProperties": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "commit": { "type": "string", "pattern": "^([0-9a-f]{7,40})?$" },
+      "landed_pr": {
+        "type": "string",
+        "pattern": "^((https://github.com/)?[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(/pull/|#)[1-9][0-9]*)?$"
+      },
+      "closed": { "type": "boolean" },
+      "already_fixed": {
+        "description": "The fix was on the default branch before landed_pr, which only names the issue. post_merge.py then needs a --confirmation.",
+        "type": "boolean"
+      }
+    }
+  }
+}

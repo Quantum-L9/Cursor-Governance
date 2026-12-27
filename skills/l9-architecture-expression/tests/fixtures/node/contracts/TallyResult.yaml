@@ -1,0 +1,6 @@
+schema: disposable.tally/operation-contract@1
+id: urn:disposable:tally:TallyResult:1.0
+fields:
+  outcome: {type: string, values: [ok, rejected], required: true}
+  total: {type: integer, required: false}
+  reason: {type: string, values: [entries_not_whole_numbers], required: false}

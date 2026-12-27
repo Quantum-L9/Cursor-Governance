@@ -1,6 +1,7 @@
 {
-  "schema": "l9.planner-strategic-value-binding-request/v1",
+  "schema": "l9.planner-strategic-value-binding-request/v2",
   "authority_revision": "REPLACE_WITH_EXACT_ADMITTED_SHA",
+  "bundle_lock_path": "REPLACE_PRODUCER_BUNDLE_LOCK.json",
   "projections": [
     {
       "source_class": "authority_model",

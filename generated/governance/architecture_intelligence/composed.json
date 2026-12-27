@@ -1,10 +1,10 @@
 {
   "components": [
     {
-      "projection_digest": "sha256:87a3213546b05b8a6158d5fdda95e46e6f0312a8534cc4b0fbaab81366cfe698",
+      "projection_digest": "sha256:489b673a46ea74dc9fe668006c4db738fdb3d12ef32d35e97c9ea2430d672c32",
       "projection_ref": "l9.projection/architecture-intelligence@1#l9.source/vocabulary@1",
       "source_class": "vocabulary",
-      "source_digest": "sha256:4c9ffb3e8bf6abeef16ee72e37ea9cfe997c28b66ede118c95d9e8c6693f28c9",
+      "source_digest": "sha256:4df9e5aac2fc9d2119e6d3f0a73730eb63461fbddf984224233fa1c3d1a34f1c",
       "source_ref": "l9.source/vocabulary@1"
     },
     {
@@ -15,10 +15,10 @@
       "source_ref": "l9.source/invariants@1"
     },
     {
-      "projection_digest": "sha256:f586a859a2c60b7f8dda6c802557ca35cb7dd405d5c66b7d04259f045145dcd8",
+      "projection_digest": "sha256:f378db653adf5c0cbbc521d1c1ad826ef7677ac0602cc07ed5dcdd7e557fdf0b",
       "projection_ref": "l9.projection/architecture-intelligence@1#l9.source/contracts@1",
       "source_class": "contracts",
-      "source_digest": "sha256:6c3b72233ff41e9919bb186d2f1bd3efdabdb81cabd638956452b623bec8c700",
+      "source_digest": "sha256:a5d28e962a4e9b931bda0c77cd78cebffed37b4591847aa58445bd0a6646c37f",
       "source_ref": "l9.source/contracts@1"
     },
     {
@@ -36,24 +36,24 @@
       "source_ref": "l9.source/resolution-model@1"
     },
     {
-      "projection_digest": "sha256:ff3768d709bedeee709335ab5c20466cdcd2220598bb47ccd12611e7f51acce5",
+      "projection_digest": "sha256:37189e26adb2a7c3051c1fe40e625184b3f67144c6b0b097b9eee4a1c5276b30",
       "projection_ref": "l9.projection/architecture-intelligence@1#l9.source/architecture-rules@1",
       "source_class": "architecture_rules",
-      "source_digest": "sha256:7026597235f9a5ba168f325f92fcdb7f00c495cd04ce364ca4d70f4c51ccacbe",
+      "source_digest": "sha256:a3304c7bedcab6ffe49230ef72cf2213a49ff2a46c34e8a7ca93ca8d09fa1cd0",
       "source_ref": "l9.source/architecture-rules@1"
     },
     {
-      "projection_digest": "sha256:b68abb4030d331adb09910607e7606f6806ebb1c57abb4d01690279dacf24075",
+      "projection_digest": "sha256:b985ebf910a6c1b091275d7e57fa6f7a6314c9c190de70e9e893c42db54b3784",
       "projection_ref": "l9.projection/architecture-intelligence@1#l9.source/product-topology-schema@1",
       "source_class": "product_topology",
-      "source_digest": "sha256:2f3d9f8b92c33170b67b25d696ffae9a64a7fa7bff6cae8b97f4cc5da310f2ed",
+      "source_digest": "sha256:06c0ab2457034e74d43d24b737207b734fe160d81062512b8972ec727b43a5c9",
       "source_ref": "l9.source/product-topology-schema@1"
     },
     {
-      "projection_digest": "sha256:670d20cf74880938b636a6a5ba44a0659024b7053ad66b1bd4ebb468f88e2308",
+      "projection_digest": "sha256:b2734e36a60bfd963225801e3f2abc93c1d24f6d7081bad5c8a81408c8b22f5d",
       "projection_ref": "l9.projection/architecture-intelligence@1#l9.source/product-kinds@1",
       "source_class": "product_kinds",
-      "source_digest": "sha256:294ae7a47b93619bd655619874d962b244e5c027eb6dd31ea508c53d129ace13",
+      "source_digest": "sha256:d4ff8bd06935210519a0e5bc1afd451f801efc3f92a30a952b20b94b6c87510a",
       "source_ref": "l9.source/product-kinds@1"
     },
     {
@@ -92,10 +92,10 @@
       "source_ref": "l9.source/port-catalog@1"
     },
     {
-      "projection_digest": "sha256:406dd8493c784760de8010411f78455ece778e8e75febb3f3d3fc3f6c296f09b",
+      "projection_digest": "sha256:09bcd5ed650b397f25ebbce94fdbf58c8cbf498c3efa01fb04917fb5117606fb",
       "projection_ref": "l9.projection/architecture-intelligence@1#l9.source/capabilities@1",
       "source_class": "capabilities",
-      "source_digest": "sha256:9c790f706c79ede4d525806f68ff971ad3df20a988740f0c147ce95cdd381bf1",
+      "source_digest": "sha256:cec5a58f73ed07c26fe94367f37d7f7289e078b6bc4337742091c929b9d80588",
       "source_ref": "l9.source/capabilities@1"
     },
     {
@@ -113,24 +113,24 @@
       "source_ref": "l9.source/technology-profiles@1"
     },
     {
-      "projection_digest": "sha256:138507dc493bb22ac196e437aa6649175278066520849f08c92d1afbb745f297",
+      "projection_digest": "sha256:490e1ced71e6bc9639b80f4142221aacda49dc404acf8e25134433f3b5d68fdb",
       "projection_ref": "l9.projection/architecture-intelligence@1#l9.source/technology-capabilities@1",
       "source_class": "technology_capabilities",
-      "source_digest": "sha256:7d45c29ac8d4812fc6afae8751d275d85852e5975f7238a0cecfa8077e7cc61c",
+      "source_digest": "sha256:0465c9cb2a1c3d2541ddc881bfbb2df3510be9f21ce2e32748792a6173f2338a",
       "source_ref": "l9.source/technology-capabilities@1"
     },
     {
-      "projection_digest": "sha256:e0ac27a15c2e511f4511d08f756610dc68a1893bb38774f7f0a352c5a3f246eb",
+      "projection_digest": "sha256:9f1d9e101874f9a3ba378d8f40bce15b708c1e88d44f1709703e5666b4579aac",
       "projection_ref": "l9.projection/architecture-intelligence@1#l9.source/binding-catalog@1",
       "source_class": "binding_catalog",
-      "source_digest": "sha256:8fa8b9a296c47e3cf6b0329d40dac397eb997b55f2b4d4bffc616c9e2e15b6dc",
+      "source_digest": "sha256:39c4219d47ecac9ca48cb3923738af1bcc2e300044e4573bb4c169795060f66c",
       "source_ref": "l9.source/binding-catalog@1"
     },
     {
-      "projection_digest": "sha256:a3bcb07e1db4772021fb88c6a32893adba2ebb903f675355d04eefb5a69d78e1",
+      "projection_digest": "sha256:08792a0f07b953e444fc78f60cf605680ee07abcb2b1bc251e42ecdff52ccb26",
       "projection_ref": "l9.projection/architecture-intelligence@1#l9.source/repository-registry@1",
       "source_class": "repository_registry",
-      "source_digest": "sha256:ee2d03e6d4fc80184e5d428888db026fc4b12a013c44950e8752a129cf595afd",
+      "source_digest": "sha256:03940d0a5a8ee23d1e4e0351f7bcf11a52528c39ff8b46aba9357f5e3d873eaa",
       "source_ref": "l9.source/repository-registry@1"
     },
     {
@@ -148,28 +148,28 @@
       "source_ref": "l9.source/product-manifest-schema@1"
     },
     {
-      "projection_digest": "sha256:7bb517d21eeb296290a678d79a1d691485a9e6801af7e75f6e9885c83632bb67",
+      "projection_digest": "sha256:7a4844142345e4f94fed2e19c97230371f3e3cd0b64b06469f1d5fc6d897df50",
       "projection_ref": "l9.projection/architecture-intelligence@1#l9.source/authority-model@1",
       "source_class": "authority_model",
-      "source_digest": "sha256:9303ee5910f3db2b10abe71bdcb5e360128ee77e7e4bd3ebe9e05dba77018620",
+      "source_digest": "sha256:d57a8de84700e7b318a0090157efc07bb6523ca92f86db12c2713230845eb70b",
       "source_ref": "l9.source/authority-model@1"
     },
     {
-      "projection_digest": "sha256:3030efac98762cf0b799b4134ffe2842c837ee482468b5bb8bb8f8f09d2ca803",
+      "projection_digest": "sha256:9dba0682788b7004d7ca493cc1a04ab44f4864dd59648a0e8fd2d33358b2dbb2",
       "projection_ref": "l9.projection/architecture-intelligence@1#l9.source/lifecycle@1",
       "source_class": "lifecycle",
-      "source_digest": "sha256:5693c6c87d1d7530ace6d1e628a31920d7b2cc93937a5093312b3d1eb75190d2",
+      "source_digest": "sha256:15fd37658973e4f074a5824e761a906b862b12fabe5c76309941e39ebecd4952",
       "source_ref": "l9.source/lifecycle@1"
     },
     {
-      "projection_digest": "sha256:2dfe5915f4d8340c9350673a6796e1929c16d63e798005f23453565ff4e8c3bf",
+      "projection_digest": "sha256:161694f83a9be40c563472bc5a4d13258967797e32aaf1175b6db1a466908bcc",
       "projection_ref": "l9.projection/architecture-intelligence@1#l9.source/semantic-dependency-model@1",
       "source_class": "semantic_dependency_model",
-      "source_digest": "sha256:b6204c0128ba0493c6e70dfd6976fd409efdc6e8a68b70fac8ea9226833fcf9c",
+      "source_digest": "sha256:22f2d414542088cd2f8f012ad7bc19c928a6af5ac87431159bb3c62d4c0f34bc",
       "source_ref": "l9.source/semantic-dependency-model@1"
     }
   ],
-  "composition_digest": "sha256:c241212cc17df7092a9c7fc446568f4080f235e537bb93afb1088e49fe11833c",
+  "composition_digest": "sha256:9d4c71e1eb67cffce341e489cfed75eea47828de4ab56e80ccc4543dea6e32db",
   "composition_profile": {
     "digest": "sha256:7b40fe358e3f1496a19389742874de622040fe124cb5139b8343680108df09c1",
     "ref": "l9.compose/architecture-intelligence@1"
@@ -1338,6 +1338,47 @@
         {
           "derive": {
             "architecture_obligations": [
+              "public_web_retrieval",
+              "published_site_artifact",
+              "declared_public_origin",
+              "no_independent_constellation_runtime_identity"
+            ]
+          },
+          "id": "l9.arch-rule/product-kind-website@1",
+          "source_refs": [
+            "L9-SEM-001",
+            "L9-IDENTITY-001",
+            "L9-OWNER-001"
+          ],
+          "when": {
+            "product_kind": "website"
+          }
+        },
+        {
+          "derive": {
+            "architecture_obligations": [
+              "direct_service_invocation",
+              "independent_runtime",
+              "independent_runtime_identity",
+              "independent_health_and_readiness",
+              "declared_authentication_contract",
+              "no_independent_constellation_identity"
+            ]
+          },
+          "id": "l9.arch-rule/product-kind-service@1",
+          "source_refs": [
+            "L9-SEM-001",
+            "L9-IDENTITY-001",
+            "L9-OWNER-001",
+            "L9-CAPABILITY-001"
+          ],
+          "when": {
+            "product_kind": "service"
+          }
+        },
+        {
+          "derive": {
+            "architecture_obligations": [
               "exact_subject_binding_of_the_product_kind_exception",
               "only_enumerated_kind_obligations_displaced",
               "enumerated_replacement_obligations_applied",
@@ -1992,7 +2033,7 @@
             "artifact": "contracts.yaml",
             "artifact_id": "l9.contracts/global@1",
             "item_count": 32,
-            "sha256": "6c3b72233ff41e9919bb186d2f1bd3efdabdb81cabd638956452b623bec8c700"
+            "sha256": "a5d28e962a4e9b931bda0c77cd78cebffed37b4591847aa58445bd0a6646c37f"
           }
         ]
       },
@@ -2766,6 +2807,8 @@
           "guarantees": [
             "node_means_remote_invocation_plus_independent_runtime",
             "dependency_means_local_composition_plus_consumer_bound_artifact_unless_an_admitted_product_kind_exception_binds_the_exact_product",
+            "website_means_public_web_retrieval_plus_published_site_artifact",
+            "service_means_direct_service_invocation_plus_independent_runtime_outside_the_constellation",
             "kind_does_not_transfer_semantic_ownership",
             "kind_specific_archetype_catalog_is_selected_mechanically",
             "product_kind_exception_displaces_only_enumerated_obligations_of_its_exact_subject",
@@ -4771,7 +4814,9 @@
       "catalog_status": {
         "admitted_kinds": [
           "node",
-          "dependency"
+          "dependency",
+          "website",
+          "service"
         ],
         "unresolved_kinds": [
           "sdk"
@@ -5142,6 +5187,90 @@
             "runtime_admission",
             "actor_identity_when_consequential_authorship_exists",
             "surface_identity_when_multiple_execution_surfaces_exist"
+          ]
+        },
+        "service": {
+          "admission_model": {
+            "product_release_admission": [
+              "candidate",
+              "identified",
+              "contract_bound",
+              "validated",
+              "compatibility_proven",
+              "admitted",
+              "current",
+              "superseded",
+              "retired"
+            ],
+            "rule": "Service admission proves an exact release is admissible; deploying it does not self-admit it and never confers Constellation identity, Gate admission, or routability."
+          },
+          "archetype_catalog": "service_archetypes.yaml",
+          "consumption_model": "direct_service_invocation",
+          "definition": "An independently deployed L9 product that a person, program or agent uses directly at an endpoint the product itself operates, and that is not a Constellation participant.",
+          "deployment_model": "independent_runtime",
+          "forbidden": [
+            "implicit_gate_registration",
+            "independent_constellation_identity_as_service",
+            "direct_invocation_of_a_node_capability",
+            "gate_admitted_capability_offered_at_a_direct_endpoint",
+            "provider_identity_as_product_identity"
+          ],
+          "identity_contract_ref": "l9.contract/identity-topology@1",
+          "identity_dimensions": [
+            "product_identity",
+            "release_identity",
+            "runtime_identity"
+          ],
+          "required_patterns": [],
+          "requires": [
+            "independent_runtime_identity",
+            "independent_health_and_readiness",
+            "declared_operated_endpoint",
+            "declared_authentication_contract",
+            "explicit_constellation_non_participation",
+            "no_independent_constellation_identity",
+            "every_invoked_l9_product_is_a_declared_relationship",
+            "actor_identity_when_consequential_authorship_exists",
+            "surface_identity_when_multiple_execution_surfaces_exist"
+          ]
+        },
+        "website": {
+          "admission_model": {
+            "product_release_admission": [
+              "candidate",
+              "identified",
+              "contract_bound",
+              "validated",
+              "compatibility_proven",
+              "admitted",
+              "current",
+              "superseded",
+              "retired"
+            ],
+            "rule": "Website admission proves an exact release is admissible for publication; publishing it at an origin does not self-admit it and never confers Constellation identity, Gate admission, or routability."
+          },
+          "archetype_catalog": "website_archetypes.yaml",
+          "consumption_model": "public_web_retrieval",
+          "definition": "A public web property whose canonical consumption is retrieval of its published pages from its declared public origin by a person or user agent, and which is deployed as a published site artifact with no L9 runtime of its own.\n",
+          "deployment_model": "published_site_artifact",
+          "forbidden": [
+            "implicit_gate_registration",
+            "independent_constellation_identity_as_website",
+            "inter_product_capability_invocation_as_canonical_consumption",
+            "provider_identity_as_product_identity"
+          ],
+          "identity_contract_ref": "l9.contract/identity-topology@1",
+          "identity_dimensions": [
+            "product_identity",
+            "release_identity"
+          ],
+          "required_patterns": [],
+          "requires": [
+            "publishable_site_artifact",
+            "declared_public_origin",
+            "no_independent_constellation_runtime_identity",
+            "actor_identity_when_consequential_authorship_exists",
+            "surface_identity_when_local_surface_affects_governance_or_projection"
           ]
         }
       },
@@ -5578,6 +5707,20 @@
         },
         "contracts": {
           "fields": {
+            "behavior": {
+              "items": {
+                "fields": {
+                  "digest": "semantic_digest",
+                  "ref": "semantic_ref"
+                },
+                "required": [
+                  "ref",
+                  "digest"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
             "canonicalization": "semantic_ref_list",
             "compatibility": "semantic_ref_list",
             "consumed": "semantic_ref_list",
@@ -5965,9 +6108,22 @@
         "conformance_fixture_case_refs_name_product_owned_fixture_ir_documents_bound_by_digest_and_are_not_fixture_profiles",
         "conformance_harness_surface_ref_names_the_product_l9_harness_surface_document_and_grants_no_gate_action",
         "absent_fixture_case_refs_or_harness_surface_ref_changes_no_existing_topology_obligation",
+        "provider_binding_entries_follow_entry_shapes_and_provider_input_resolution",
+        "pattern_role_refs_place_a_selected_pattern_obligation_on_a_port_or_adapter_and_never_prove_it_satisfied",
+        "absent_provider_inputs_and_pattern_role_refs_change_no_existing_topology_obligation_digest_or_outcome",
         "a_conformance_product_file_digest_is_the_sha256_of_the_raw_bytes_of_the_named_file",
         "a_conformance_product_file_ref_resolves_to_exactly_one_repository_spec_authoritative_source_entry_whose_coordinate_equals_it_and_whose_path_stays_inside_the_repository",
-        "an_unresolved_ambiguous_escaping_or_digest_mismatched_product_file_ref_is_a_typed_refusal_never_a_resolution"
+        "an_unresolved_ambiguous_escaping_or_digest_mismatched_product_file_ref_is_a_typed_refusal_never_a_resolution",
+        "contracts_behavior_names_product_owned_l9_behavior_contract_documents_each_ref_once_and_each_bound_by_the_sha256_of_the_raw_bytes_of_its_file",
+        "every_behavior_contract_ref_of_an_interface_entry_equals_exactly_one_contracts_behavior_ref_and_every_contracts_behavior_ref_is_so_named",
+        "an_interface_entry_with_a_behavior_contract_ref_is_realized_by_generated_behavior_or_stays_unresolved_and_never_falls_back_to_a_bound_implementation",
+        "absent_contracts_behavior_and_behavior_contract_ref_change_no_existing_topology_obligation_digest_or_outcome",
+        "a_product_of_kind_service_declares_communication_constellation_boundary_required_as_false_and_an_absent_value_is_invalid_never_read_as_false",
+        "a_product_of_kind_service_declares_at_least_one_consumption_public_entry_mode",
+        "a_product_of_kind_service_declares_at_least_one_security_authentication_contract_ref_and_each_names_a_contract_the_topology_declares_under_contracts",
+        "the_authentication_contract_of_a_product_of_kind_service_names_every_deliberately_public_path",
+        "a_product_of_kind_service_names_every_l9_product_it_invokes_in_relationships_products_with_relation_invoke_and_its_contract",
+        "service_topology_rules_change_no_obligation_of_any_other_product_kind"
       ],
       "type": "object"
     },
@@ -6655,6 +6811,48 @@
           },
           "id": "l9-state",
           "lifecycle": "current"
+        },
+        {
+          "birth_provenance": {
+            "birth_profile": "non_constellation_python",
+            "born_at": "2026-12-19T20:54:14+00:00",
+            "factory": "Quantum-L9/l9-repo-template",
+            "org_policy_sha": "c63d2f29eb40a94693f3b99f8b11e0cbe89eb2d6",
+            "receipt_digest": "sha256:11be3fc446214d88eda016f483c9417f7e55a51a5e47e15d0b1787b66b9dea2f",
+            "receipt_schema": "l9.birth-receipt/v1",
+            "root_commit": "133ebd5965bce87eeedcf415fe0014f96541169d",
+            "template_sha": "9c3887ab7fbbc01b9e9777c46073d75be5ef1122",
+            "template_version": "2.3.0"
+          },
+          "class_ref": "l9.repository-class/l9@1",
+          "coordinate": {
+            "organization": "Quantum-L9",
+            "provider": "github",
+            "repository": "l9-feedback-gateway"
+          },
+          "id": "l9-feedback-gateway",
+          "lifecycle": "current"
+        },
+        {
+          "birth_provenance": {
+            "birth_profile": "non_constellation_python",
+            "born_at": "2026-12-22T20:20:09+00:00",
+            "factory": "Quantum-L9/l9-repo-template",
+            "org_policy_sha": "1eeddcc0544e926acde7c81e6c2cc8c0c8ee4a3e",
+            "receipt_digest": "sha256:19191d1091f90508f1667d2104eba5c69b595a3aa82ee5f127c8e259756f1deb",
+            "receipt_schema": "l9.birth-receipt/v1",
+            "root_commit": "a9abc5dd30cf1d67bdaa7c9df6e8c7b938560d08",
+            "template_sha": "caede276db5335540a65b74eb01e93896398ca92",
+            "template_version": "2.3.0"
+          },
+          "class_ref": "l9.repository-class/l9@1",
+          "coordinate": {
+            "organization": "Quantum-L9",
+            "provider": "github",
+            "repository": "l9-command-center"
+          },
+          "id": "l9-command-center",
+          "lifecycle": "current"
         }
       ],
       "repository_lifecycle": {
@@ -6806,6 +7004,8 @@
             "product_archetype_resolution",
             "architecture_rules",
             "architecture_patterns",
+            "website_archetypes",
+            "service_archetypes",
             "node_archetypes",
             "dependency_archetypes"
           ]
@@ -6906,6 +7106,8 @@
           "depends_on": [
             "product_topology",
             "product_kind_resolution",
+            "website_archetypes",
+            "service_archetypes",
             "node_archetypes",
             "dependency_archetypes"
           ]
@@ -6944,9 +7146,14 @@
             "authority_model",
             "capability_semantics",
             "product_kinds",
+            "website_archetypes",
+            "service_archetypes",
             "node_archetypes",
             "dependency_archetypes",
-            "technology_profile_semantics"
+            "technology_profile_semantics",
+            "technology_capabilities",
+            "binding_catalog",
+            "architecture_patterns"
           ]
         },
         "provider_binding_resolution": {
@@ -7235,6 +7442,24 @@
           },
           "target_roles": [
             "constellation_transport_binding"
+          ]
+        },
+        {
+          "class": "framework",
+          "constraints": [
+            "rendering_must_not_invent_semantic_values",
+            "framework_does_not_define_site_meaning"
+          ],
+          "id": "astro",
+          "provides": [
+            "file_based_page_routes",
+            "static_page_prerendering"
+          ],
+          "semantic_ownership": {
+            "implied": false
+          },
+          "target_roles": [
+            "static_site_source_target"
           ]
         },
         {

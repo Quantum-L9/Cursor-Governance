@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "l9.issue-remediation.verification/v1",
+  "title": "Verification records keyed by issue id, issue number or tracker finding id",
+  "type": "object",
+  "additionalProperties": { "$ref": "#/$defs/record" },
+  "$defs": {
+    "text": { "type": "string", "minLength": 1 },
+    "paths": { "type": "array", "items": { "$ref": "#/$defs/text" } },
+    "blocker": {
+      "description": "Who must do what before this issue can move. Required on an issue the run leaves BLOCKED.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "owner", "unblock_action"],
+      "properties": {
+        "name": { "$ref": "#/$defs/text" },
+        "owner": { "$ref": "#/$defs/text" },
+        "unblock_action": { "$ref": "#/$defs/text" }
+      }
+    },
+    "record": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["verdict"],
+      "properties": {
+        "issue": { "type": "string" },
+        "verdict": {
+          "enum": [
+            "unverified",
+            "exists",
+            "already-fixed",
+            "duplicate",
+            "superseded",
+            "not-reproducible",
+            "does-not-exist",
+            "unresolved"
+          ]
+        },
+        "tip_sha": { "type": "string", "pattern": "^([0-9a-f]{40})?$" },
+        "default_branch_sha": { "type": "string", "pattern": "^([0-9a-f]{40})?$" },
+        "expected_tip_sha": { "type": "string", "pattern": "^([0-9a-f]{40})?$" },
+        "tip_root": { "type": "string" },
+        "inspected_paths": { "$ref": "#/$defs/paths" },
+        "existing_paths": { "$ref": "#/$defs/paths" },
+        "missing_paths": { "$ref": "#/$defs/paths" },
+        "paths_exist": { "type": "boolean" },
+        "observed": { "type": "object" },
+        "owning_repo": { "type": "string" },
+        "owning_source_class": { "type": "string" },
+        "repair_requires_workflow_edit": { "type": "boolean" },
+        "repair_requires_ci_edit": { "type": "boolean" },
+        "repair_target": { "type": "string" },
+        "cannot_edit_reason": { "type": "string" },
+        "qualifying_evidence": { "type": "boolean" },
+        "current_code_confirmed": { "type": "boolean" },
+        "defect_gone": { "type": "boolean" },
+        "defect_key": { "type": "string" },
+        "missing_condition": { "type": "string" },
+        "blocker": { "$ref": "#/$defs/blocker" }
+      },
+      "if": { "properties": { "verdict": { "const": "unverified" } } },
+      "else": {
+        "required": ["inspected_paths", "observed"],
+        "properties": {
+          "inspected_paths": { "type": "array", "minItems": 1 },
+          "observed": { "type": "object", "minProperties": 1 }
+        }
+      }
+    }
+  }
+}

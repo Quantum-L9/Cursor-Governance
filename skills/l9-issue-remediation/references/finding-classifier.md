@@ -6,8 +6,8 @@ role: finding_classifier
 tags: [issues, classify, cluster, severity, leverage]
 owner: igor_beylin
 status: active
-version: 1.2.0
-updated: 2026-12-12
+version: 1.4.0
+updated: 2026-12-24
 /L9_META -->
 
 # Finding Classifier
@@ -34,7 +34,9 @@ blocking impact, such as a held publication, a blocked witness, or a blocked
 activation. A bare `blocks` phrase does not raise severity. Standing
 surfaces stay at their current severity. Rank critical severity and
 credential exposure first, then ask_human and patch clusters, then other
-non-standing clusters, then standing surfaces. Nightly candidates keep
+non-standing clusters, then standing surfaces. A standing surface ranks last
+even when its text mentions a credential: it quotes other work, and the flag
+stays on the cluster for the report. Nightly candidates keep
 counted findings and omit rules that start with `lint/` and biome advisory
 notes. Credential-like candidates keep only `rule`, `path`, and `alert_id`.
 
@@ -46,7 +48,8 @@ before clustering. After verification, raise low severity to high when the
 title or body contains blocking language such as `cannot birth`,
 `cannot activate`, `cannot reproduce`, or `blocks`. Standing surfaces keep
 their current severity. A nightly tracker body that lists counted findings
-with source paths writes `candidate_findings` with rule, path, and alert id.
+with source paths writes `candidate_findings` with rule, path, and alert id, and
+with the line when the session may read code-scanning alerts.
 
 ## Clustering signals
 
@@ -71,8 +74,9 @@ highest leverage first:
 
 Ignore UNKNOWN / HUMAN / EXTERNAL / CI_PIPELINE / ARCHITECTURE-only clusters
 for mutation (Diagnose may still list them). They remain OPEN unless
-evidence-closed. After the automatable queue is empty, ask recommended-A
-questions ([human-blocker-mcq.md](human-blocker-mcq.md)) and resume.
+evidence-closed. HUMAN, EXTERNAL and settings blockers are recorded with an
+owner and an unblocking action ([human-blocker-mcq.md](human-blocker-mcq.md)); a
+workflow defect is handed to `l9-pr-remediation`. The run waits for neither.
 
 Independent owning repos may run in parallel; dependent clusters stay serial.
 

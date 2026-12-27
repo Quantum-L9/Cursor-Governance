@@ -13,7 +13,7 @@ metadata:
 
 Deep-audit the exact current heads of one or more pull requests against the target repository's actual architecture and operational law. Use a deterministic adversarial census plus bounded LLM judgment to actively falsify material positive conclusions. Produce an evidence-complete, revision-bound audit that a downstream remediation agent can act on without repeating basic discovery.
 
-The audited repository is read-only. This skill may create local audit artifacts and the requested ZIP, and its one write to an audited PR is one review thread per finding, P-rated, at the exact failing location ([references/finding-threads.md](references/finding-threads.md)). It never edits, pushes, approves, closes, merges, or opens a PR on the audited repository, and it never writes the PR body. The one contribution it makes is the `swarm-auditor` profile's own verification PR (lifecycle steps Realize and Publish below). That PR sits on the auditor's own branch, is published only through the sanctioned publication path within the commission, and never alters the audited PR.
+The audited repository is read-only. This skill may create local audit artifacts and the requested ZIP, and its one write to an audited PR is one review thread per finding, P-rated, at the exact failing location ([references/finding-threads.md](references/finding-threads.md)). It never edits, pushes, approves, closes, merges, or opens a PR on the audited repository, and it never writes the PR body. The one contribution it makes is the `swarm-auditor` profile's own verification contribution (lifecycle steps Realize and Publish below). It is the auditor's own test-only commit, it reaches the lane only by a route the commission's publication machinery admits, and the auditor never pushes to the audited PR's branch.
 
 ## Ownership boundary
 
@@ -113,6 +113,8 @@ python $S/run_audit.py finalize --run-dir RUN --check --lane NAME   # each lane,
 python $S/run_audit.py post-lane --run-dir RUN --lane NAME [--clone PATH] [--no-post]
 #   -> re-runs that check, then posts one P-rated review thread per finding in the lane
 #      (runs/threads/<lane>.plan.json, <lane>.posted.json). --no-post only plans them.
+#      Exit 5: a finding cites the exact line of one another lane posted; drop it, or
+#      --distinct ID. close holds it too, and exits 3, until then.
 # Then write RUN/judgment.json (schemas/judgment.schema.json): authorities (one MUTATION_GUARD),
 # boundary model, reconciliation.
 python $S/run_audit.py close --run-dir RUN [--deliver PATH.zip] [--no-post]
@@ -162,9 +164,14 @@ applicable. Evidence is projected by the property each record declares in `prove
 `prepare` prints a `WARNING` with the refusal reason and its repair when the canonical authority
 is not `ADMITTED_AND_CURRENT` (for example a shallow `--authority-root`): repair it before the
 lanes run, or the run cannot reach CONVERGED. Editing `judgment.json` or a `verify-*.json` after
-`verify` makes the receipt stale, and `finalize` refuses until `verify` runs again. A complete receipt attests the
-heads, the census and an independent verdict on every blocker; it re-runs no lane probe or
-validation command, so those project as `lane-reported`.
+`verify` makes the receipt stale, and `finalize` refuses until `verify` runs again. The receipt attests
+each PR on its own: its head, its census and an independent verdict on each of its blockers. A gap
+withholds READY only from the PRs it concerns; a head that moved, or a PR closed without merging,
+concerns every open PR stacked on it too, and a merge at another head every open PR of its
+`stack_group`. The threads this run wrote are left out of the rebuild while the audit still reports
+their finding; an open thread of a withdrawn finding is a difference, and so is one anyone else
+opened since the freeze, even when it carries one of this audit's finding ids. The receipt re-runs no lane
+probe or validation command, so those project as `lane-reported`.
 
 Unadjudicated machine rows and an unadmitted canonical binding become residual Unknowns, so a
 first run is honestly `NOT_CONVERGED`; readiness is still projected per PR from that PR's own
@@ -189,8 +196,8 @@ The skill has two profiles over the same deterministic, read-only machinery (AUD
 | Registered Auditor commission | not required | required |
 | Read-only assessment | yes | yes |
 | Semantic lanes | existing lane + verifier topology | one auditor owns all judgment |
-| Verification contribution PR | never | when findings require one, within the commission |
-| Output | `audit.json` + remediation contract | evidence bundle, verification PR, verdict |
+| Verification contribution | never | when findings require one, by a route the commission's machinery admits (step 5) |
+| Output | `audit.json` + remediation contract | evidence bundle, verification contribution, verdict |
 
 The workflow above is the `deep-audit` profile. It is preserved unchanged (AUD:231-233, AUD:481).
 The `swarm-auditor` profile is the canonical CTO Auditor execution profile (AUD:152-162,
@@ -226,18 +233,34 @@ The skill owns the whole lifecycle. Each step names its owner and the evidence i
    (`PASS`, `FINDING` or `UNKNOWN`) and binds the record with `swarm_audit.py conclude`. Read-only
    helpers may gather evidence, but they never decide a disposition (AUD:244).
 4. **Realize** (AUD:205-207). For each `FINDING` that an executable check can show, the auditor
-   writes a correctness criterion on its own verification branch. The criterion fails on the
+   writes a correctness criterion as its own commit on the audited head, in its own clone. The criterion fails on the
    defective head; that failure is the negative witness (AUD:364). No skip, `xfail` or disabled
    check is allowed (AUD:314).
-5. **Publish** (AUD:211-213, AUD:254-314). The auditor publishes its own stacked PR against the
-   producer branch through `PR_REMEDIATE=0 make pr`.
-   - The PR may be published while red, and is never merge-ready while red.
-   - The auditor never pushes to the producer branch. It never changes product code or
-     verification enforcement, and never approves or merges its own PR.
+5. **Publish** (AUD:211-213, AUD:254-314). The criterion reaches the lane through a route the
+   existing role, commission and publication machinery admits, and through no other.
+   *Reconciled 2026-12-26, L9-AUDITOR-SUCCESSOR-CONVERGENCE-01, with the recorded route
+   conflict (`docs/campaigns/cg-drain-12-16/AUDITOR_PATCH_TRANSFER.md`, "Law conflict"); no
+   route is retired here and none is declared canonical.*
+   - **Builder-applied transfer (operative).** The auditor commits the criterion on the audited
+     head in its own clone, with the trailer from `session_role.py trailer`, and exports it with
+     `ops/autonomy/audit_patch.py export`. The lane's builder reads that tool result, runs
+     `audit_patch.py receive` and applies the original bytes with `git am`, which
+     `coding_agent_binding_gate.auditor_patch_route_decision` judges. The auditor's commit lands
+     on the lane's one pull request without the auditor pushing anything.
+   - **Own stacked verification PR (not admitted today).** `PR_REMEDIATE=0 make pr` from the
+     auditor's own branch against the producer branch. `first_publication_gate`
+     `contribution_admission` admits it only with host attestation, and
+     `session_role.host_attestation` returns `HOST_ATTESTATION_UNAVAILABLE` (CA-Q7, #1623).
+     Until that capability exists every such publication is refused. When admitted, the PR may
+     be published while red and is never merge-ready.
+   - The auditor never pushes to the producer branch: the gate refuses it whatever the change.
+     It never changes product code or verification enforcement, and never approves or merges.
    - Publication authority belongs to the existing role, commission and publication machinery
-     (`ops/autonomy/session_role.py`, `ops/autonomy/first_publication_gate.py`), not to this
-     skill. A refusal is a CTO-BLOCKER, never a bypass.
-   - An audit with no confirmed finding publishes no PR (AUD:260).
+     (`ops/autonomy/session_role.py`, `ops/autonomy/first_publication_gate.py`,
+     `ops/autonomy/coding_agent_binding_gate.py`), not to this skill. A refusal is a
+     CTO-BLOCKER, never a bypass. With no admitted route the audit stays read-only: the
+     finding, its criterion's location and the refusal travel in the verdict.
+   - An audit with no confirmed finding publishes nothing (AUD:260).
 6. **Verify** (AUD:217-219). On each new producer head, return to Discover; a bundle for an
    older head is stale. Then check three things:
    - the unchanged criteria pass on the corrected candidate (the positive witness, AUD:365);
@@ -415,9 +438,18 @@ finished but whose threads were never posted delivered nothing.
 3. **`status` decides the end, not the agent.** Before replying, run
    `run_audit.py status --run-dir RUN`. The invocation is finished only when it prints
    `DONE`, or when `close` exits 3 and the reply names every finding left unposted and why
-   (head moved, REST error). Context pressure, a slow lane or a long run is not a stopping
+   (head moved, REST error). A held duplicate is not such an end: drop it or mark it distinct,
+   then close again. Context pressure, a slow lane or a long run is not a stopping
    point. If the turn must end anyway, the reply is the `status` output and the command
    that resumes the run; it never reports the audit as finished.
+4. **One request, one freeze.** Never run `prepare` again to get around a close that reports a
+   gap: finish the run and report the gap. A PR that merged at the audited head while the audit
+   ran keeps its verdict; one that closed without merging, or merged at another head, is named in
+   `U-SETTLED-<n>` and is not READY. The next action never merges a PR that has already merged or
+   closed: one written in `judgment.json` that names such a PR is replaced. A PR opened after the freeze is outside this audit: name it in the
+   reply. Audit either again only when the operator asks.
+5. **"What is ready?" asked mid-run** is answered from the lanes that have returned, with their
+   findings and open threads, and says that the close has not run yet.
 
 ## Completion
 

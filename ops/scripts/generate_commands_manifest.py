@@ -14,7 +14,6 @@ DEFAULT_EXCLUDED = [
     "commands/commands-index.md",
     "commands/COMMANDS_MANIFEST.yaml",
     "commands/_harvest-copy-REVIEW.md",
-    "commands/_archived/",
     "commands/emma-repo-commands/",
 ]
 

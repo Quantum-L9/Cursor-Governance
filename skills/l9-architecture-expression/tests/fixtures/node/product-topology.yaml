@@ -1,0 +1,100 @@
+schema: l9.product-topology/v1
+product:
+  id: disposable.tally-node
+  kind: node
+  archetype_ref: l9.node-archetype/semantic-capability@1
+  name: disposable-tally-node
+  status: candidate
+identity:
+  semantic_owner: disposable.tally-node
+  semantic_scope: whole_number_tally
+  dimensions:
+    product: {identity_ref: disposable.tally-node, authority_source: product_semantic_owner, dynamic: false}
+    release: {identity_ref: disposable.tally-node.release, authority_source: product_release_admission, dynamic: false}
+    runtime: {identity_ref: disposable.tally-node.runtime, authority_source: runtime_identity_contract, dynamic: true}
+    constellation: {identity_ref: disposable.tally-node.constellation, authority_source: gate_runtime_admission, dynamic: true}
+  resolution:
+    contract_ref: l9.contract/identity-resolution@1
+    unknown_policy: fail_closed
+  identity_contract_refs: [l9.contract/identity-topology@1, l9.contract/identity-resolution@1]
+purpose:
+  statement: Sum the whole-number entries of one request and refuse any other entry.
+  capability_refs: [disposable.tally-node.capability/tally]
+boundary:
+  owns: [whole_number_tally]
+  does_not_own: [gate_routing, entry_storage]
+  authority_boundary_refs: [l9.contract/authority-boundary@1]
+requirements:
+  invariant_refs: [L9-UNKNOWN-001]
+  contract_refs: [l9.contract/product-topology@1]
+  hard_constraints: [An entry that is not a whole number is rejected as a result and nothing is raised.]
+capabilities:
+  provides:
+  - capability_ref: disposable.tally-node.capability/tally
+    contract_refs: [urn:disposable:tally:TallyRequest:1.0, urn:disposable:tally:TallyResult:1.0]
+  requires: []
+consumption:
+  model: remote_invocation
+  public_entry_modes: [gate_action]
+  invocation_contract_refs: [urn:disposable:tally:TallyRequest:1.0]
+deployment:
+  model: independent_runtime
+contracts:
+  public: [urn:disposable:tally:TallyRequest:1.0, urn:disposable:tally:TallyResult:1.0]
+  consumed: [l9.contract/authority-boundary@1]
+architecture:
+  required_pattern_refs:
+  - l9.pattern/runnable-node@1
+  - l9.pattern/semantic-core-gate-adapter@1
+  - l9.pattern/authority-candidate-admission@1
+interfaces:
+  actions:
+  - id: tally.sum
+    capability_ref: disposable.tally-node.capability/tally
+    contract_ref: urn:disposable:tally:TallyRequest:1.0
+    result_contract_ref: urn:disposable:tally:TallyResult:1.0
+    effect_class: pure
+ports:
+  inbound:
+  - port_ref: urn:disposable:tally:port:Tally:1.0
+    capability_ref: disposable.tally-node.capability/tally
+    contract_refs: [urn:disposable:tally:TallyRequest:1.0]
+    implementation_ref: src/disposable_tally/service.py::TallyService
+  outbound: []
+adapters:
+  inbound:
+  - adapter_ref: urn:disposable:tally:adapter:Gate:1.0
+    realizes_port: urn:disposable:tally:port:Tally:1.0
+    implementation_ref: src/disposable_tally/gate.py::bind_handlers
+  outbound: []
+relationships:
+  products: []
+providers:
+  allowed: []
+  provider_independence_required: true
+communication:
+  constellation_boundary_required: true
+effects:
+  effect_classes: [pure]
+  consequential_operations: []
+admission:
+  subject: exact_product_topology
+  authority_ref: l9.authority/product-admission
+  requirements: [valid_ProductTopology, exact_source_revision, required_contracts_resolve, no_material_unknowns]
+lifecycle:
+  family_ref: product_topology
+  applicable_state_refs: [candidate, identified, contract_bound, validated, admitted]
+conformance:
+  profile_refs: []
+  required_classes: [core, capability, runtime]
+  final_conformance_required: true
+  harness_surface_ref: {ref: 'urn:disposable:tally:harness-surface:1.0', digest: 'sha256:0'}
+  fixture_case_refs:
+  - {ref: 'urn:disposable:tally:fixtures:1.0', digest: 'sha256:0'}
+provenance:
+  authority_ref: disposable.tally-node
+  source_revision: disposable.tally-node/source@1
+  current_revision: disposable.tally-node/product-topology@1
+unknowns:
+  material: []
+  non_material: []

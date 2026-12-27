@@ -120,7 +120,7 @@
           {
             "type": "command",
             "command": "bash -c 'x=\"$HOME/.cursor-governance/environment/agents/adapters/claude-code/hooks/l9_hook_exec.sh\"; [ -f \"$x\" ] || exit 0; exec bash \"$x\" --class observer session_state_start.py'",
-            "timeout": 15
+            "timeout": 45
           }
         ]
       }
@@ -147,6 +147,11 @@
             "type": "command",
             "command": "bash -c 'x=\"$HOME/.cursor-governance/environment/agents/adapters/claude-code/hooks/l9_hook_exec.sh\"; [ -f \"$x\" ] || exit 0; exec bash \"$x\" --class observer session_state_hook.py'",
             "timeout": 15
+          },
+          {
+            "type": "command",
+            "command": "bash -c 'x=\"$HOME/.cursor-governance/environment/agents/adapters/claude-code/hooks/l9_hook_exec.sh\"; [ -f \"$x\" ] || exit 0; exec bash \"$x\" --class observer capability_utilization_stop.py'",
+            "timeout": 20
           }
         ]
       }
@@ -194,6 +199,11 @@
             "type": "command",
             "command": "bash -c 'x=\"$HOME/.cursor-governance/environment/agents/adapters/claude-code/hooks/l9_hook_exec.sh\"; [ -f \"$x\" ] || exit 0; exec bash \"$x\" --class observer cto_wakeup_state.py'",
             "timeout": 20
+          },
+          {
+            "type": "command",
+            "command": "bash -c 'x=\"$HOME/.cursor-governance/environment/agents/adapters/claude-code/hooks/l9_hook_exec.sh\"; [ -f \"$x\" ] || exit 0; exec bash \"$x\" --class observer session_state_hook.py'",
+            "timeout": 15
           }
         ]
       }
@@ -206,6 +216,16 @@
             "type": "command",
             "command": "bash -c 'x=\"$HOME/.cursor-governance/environment/agents/adapters/claude-code/hooks/l9_hook_exec.sh\"; [ -f \"$x\" ] || exit 0; exec bash \"$x\" --class observer skill_usage_logger.py'",
             "timeout": 5
+          }
+        ]
+      },
+      {
+        "matcher": "AskUserQuestion|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash -c 'x=\"$HOME/.cursor-governance/environment/agents/adapters/claude-code/hooks/l9_hook_exec.sh\"; [ -f \"$x\" ] || exit 0; exec bash \"$x\" --class observer capability_utilization_pretool.py'",
+            "timeout": 10
           }
         ]
       },
@@ -631,7 +651,6 @@
     "l9-git-work-preserve": "user-invocable-only",
     "l9-global-architect": "user-invocable-only",
     "l9-governance-symlinks": "user-invocable-only",
-    "l9-idea-execute": "user-invocable-only",
     "l9-intelligence-harvest": "user-invocable-only",
     "l9-issue-remediation": "user-invocable-only",
     "l9-kubernetes-deploying": "user-invocable-only",

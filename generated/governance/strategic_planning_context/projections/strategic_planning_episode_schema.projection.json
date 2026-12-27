@@ -16,7 +16,10 @@
       "format": "yaml"
     },
     "governed_by": {
+      "absent_revision_ref": "strategic_plan_graph.schema.yaml#revision_rules.absent_revision",
       "authority_ref": "authority_model.yaml#strategic_authority",
+      "current_meta_view_ref": "strategic_cognition_model.yaml#concepts.current_meta_view",
+      "digest_ref": "projection_engine_contract.yaml#binding_conventions.semantic_digest",
       "plan_graph_schema_ref": "l9.schema/strategic-plan-graph@1",
       "semantic_model_ref": "strategic_cognition_model.yaml#reasoning_artifacts.strategic_planning_episode"
     },
@@ -295,7 +298,12 @@
       "material_unknown_must_remain_unknown",
       "episode_cannot_modify_strategic_plan",
       "episode_cannot_grant_or_expand_strategic_authority",
-      "episode_is_provider_model_prompt_and_storage_neutral"
+      "episode_is_provider_model_prompt_and_storage_neutral",
+      "episode_digest_is_semantic_digest_of_this_document_without_its_episode_digest_field",
+      "episode_over_plan_lineage_without_admitted_revision_binds_absent_revision_as_plan_revision_ref_and_plan_graph_digest",
+      "current_meta_view_ref_is_the_composition_profile_ref_of_one_composed_projection_and_its_digest_is_that_composition_digest",
+      "current_meta_view_is_never_a_strategic_plan_metacognitive_analysis_and_requires_no_metacognitive_reasoner",
+      "episode_without_one_resolvable_composed_projection_as_current_meta_view_is_not_expressible"
     ],
     "type": "object",
     "workspace_rules": {
@@ -308,10 +316,10 @@
       "recommendation_is_not_a_strategic_decision": true
     }
   },
-  "projection_digest": "sha256:337007d7f0b51a46698c8e16ed4b760c391906b2b1c220b60a0230d4aa8894d4",
+  "projection_digest": "sha256:d02a3aeb4af78face1a78615ac49a377493f1332ce61cbc3d910a4b010d60d88",
   "projection_profile_digest": "sha256:2940f0e2ae41676d262365c594b901f4e1de27be5249affbae9480f48633e173",
   "projection_profile_ref": "l9.projection/strategic-planning-context@2",
   "schema": "l9.projection-artifact/v1",
-  "source_digest": "sha256:017931d0f8a07e85124a6492e07f65c7781905ed86042c7978c7451a80ab8513",
+  "source_digest": "sha256:c221da08893ba522979002125c27a04531bee20f0c07071d2b2633e8207e9cd9",
   "source_ref": "l9.source/strategic-planning-episode-schema@1"
 }
