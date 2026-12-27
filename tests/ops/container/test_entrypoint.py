@@ -213,7 +213,7 @@ def test_a_scratch_volume_holds_tmpdir_and_owner_only_admission_evidence(
     serve = root / "environment" / "agents" / "adapters" / "manus" / "serve_mcp.sh"
     serve.write_text(
         serve.read_text(encoding="utf-8")
-        + 'printf "tmpdir=%s evidence=%s\\\\n" "$TMPDIR" "$L9_PROJECTION_EVIDENCE_DIR"\\n'
+        + 'printf "tmpdir=%s evidence=%s\\\\n" "$TMPDIR" "$L9_PROJECTION_EVIDENCE_DIR"\n'
         + 'printf "verdicts=%s\\n" "$L9_PROJECTION_VERDICT_STORE"\n',
         encoding="utf-8",
     )
