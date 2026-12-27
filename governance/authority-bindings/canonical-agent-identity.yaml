@@ -142,4 +142,3 @@ forbidden:
   - redefine_surface_status
   - redefine_actor_kind
   - treat_generated_projection_as_global_canonical_authority
-# Qualification run; removed before this merges (see #2410).
