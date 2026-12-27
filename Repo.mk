@@ -355,14 +355,64 @@ REPO_TEST_FAST_PATHS += tests/tools/agent_ui_control/test_notify_fail_soft.py
 REPO_TEST_FAST_PATHS += tests/campaigns/cu_harvest_12_17/L2/test_l2_ledger.py
 REPO_TEST_FAST_PATHS += tests/campaigns/cu_harvest_12_17/audit/test_audit_L2.py
 REPO_TEST_FAST_COV_FAIL_UNDER := 55
+# TEST-FAST-QUICK (2026-12-27): what every pull request finishes, whatever it changes:
+# the merge, publication and destructive-command gates and the test-selection guards.
+# It must finish in under a minute on 4 workers. A new entry needs a measured time and,
+# past the count tests/ops/scripts/test_fast_quick_set.py holds, an entry taken out.
+# Every path here is also collected by REPO_TEST_FAST_PATHS, so the nightly runs it.
+REPO_TEST_QUICK_PATHS := \
+	tests/ops/autonomy/test_authorize_merge.py \
+	tests/ops/autonomy/test_coding_agent_binding_gate.py \
+	tests/ops/autonomy/test_command_parse.py \
+	tests/ops/autonomy/test_command_unwrap.py \
+	tests/ops/autonomy/test_gate_fail_closed.py \
+	tests/ops/autonomy/test_gate_full_pytest.py \
+	tests/ops/autonomy/test_git_guardrails.py \
+	tests/ops/autonomy/test_l4_local.py \
+	tests/ops/autonomy/test_merge_authority_switch.py \
+	tests/ops/autonomy/test_merge_gate.py \
+	tests/ops/autonomy/test_merge_gate_enqueue.py \
+	tests/ops/autonomy/test_merge_policy.py \
+	tests/ops/autonomy/test_pr_board.py \
+	tests/ops/autonomy/test_pr_g_force_push.py \
+	tests/ops/autonomy/test_pr_g_publication_gate.py \
+	tests/ops/autonomy/test_publish_authority.py \
+	tests/ops/autonomy/test_publish_path_gate.py \
+	tests/ops/autonomy/test_receipt_binding.py \
+	tests/ops/autonomy/test_session_role.py \
+	tests/ops/autonomy/test_stack_safe_merge.py \
+	tests/ops/autonomy/test_swarm_role_gate_launch.py \
+	tests/ops/autonomy/test_verification_bypass_gate.py \
+	tests/ops/autonomy/test_worktree_isolation_gate.py \
+	tests/ops/scripts/test_ci_pr_scope.py \
+	tests/ops/scripts/test_every_test_runs_nightly.py \
+	tests/ops/scripts/test_fast_quick_set.py \
+	tests/ops/scripts/test_makefile_capability_graph.py \
+	tests/ops/scripts/test_multi_agent_main_bound.py \
+	tests/ops/scripts/test_pr_gate_core_phases.py \
+	tests/ops/scripts/test_pr_gate_failure.py \
+	tests/ops/scripts/test_pr_overlap_pagination.py \
+	tests/ops/scripts/test_repo_test_fast_pythonpath.py \
+	tests/ops/scripts/test_required_ci_collects_all_tests.py \
+	tests/ops/ci_parity \
+	tests/github_workflows \
+	tests/org_policy
 L9_TARGETS += \
 	repo-test-fast
 .PHONY: repo-test-fast
 repo-test-fast: venv ## Run the bounded pull-request test selection (literal paths)
+# TEST-FAST-QUICK (2026-12-27): the quick set first and always, so a pull request gets a
+# finished answer. PYTEST_ADDOPTS is cleared for it: Core's scope would deselect it.
+	TESTING=true PYTHONPATH="$(CURDIR)$${PYTHONPATH:+:$$PYTHONPATH}" PYTEST_ADDOPTS= $(PYTHON) -m pytest $(REPO_TEST_QUICK_PATHS) \
+		-n auto --dist=loadgroup --timeout=60 --tb=short -q -p no:cacheprovider
+# Then the tests the change affects, which Core names in an @argsfile. With none, the
+# whole selection never finished inside Core's 120 s: the nightly runs it.
+ifneq (,$(findstring @,$(PYTEST_ADDOPTS)))
 	TESTING=true PYTHONPATH="$(CURDIR)$${PYTHONPATH:+:$$PYTHONPATH}" $(PYTHON) -m pytest $(REPO_TEST_FAST_PATHS) \
 		-n auto --dist=loadgroup --timeout=300 --tb=short -q -p no:cacheprovider \
 		--cov=. --cov-report=xml --cov-report=term \
 		--cov-fail-under=$(REPO_TEST_FAST_COV_FAIL_UNDER)
+endif
 # ---------------------------------------------------------------------------
 # Founder command center (ADR-0062, 2026-12-16). Appended because Repo.mk is
 # additive_only: MAKE_FRAGMENTS above is not rewritten.

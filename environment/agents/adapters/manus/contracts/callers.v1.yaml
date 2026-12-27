@@ -24,9 +24,7 @@ callers:
       - governance_search
       - governance_validate
       - governance_validate_artifact
-      - governance_gar_runtime
-      - governance_gar_view
-      - governance_gar_check
+      - governance_command
     # Values this caller cannot change. `host` is the caller's own, always.
     fixed_arguments:
       governance_session_start: {refresh: false}
