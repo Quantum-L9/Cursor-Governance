@@ -33,9 +33,9 @@
       "alias": null,
       "class": "always",
       "output": "03-graphiti-memory.md",
-      "output_sha256": "2453b62544d2efd55e83620ea12d4321373603b0ee0306f5fc323c326895f144",
+      "output_sha256": "b86fe7d761a51d4b680ddd3718b1e865604e8953e2c62de2477cd6fca4bb9b32",
       "source": "rules/03-graphiti-memory.mdc",
-      "source_sha256": "dcd5f95df9521e2fde9decbecab6c219a5d6f15f2cb5532304df5e59ca184fd1",
+      "source_sha256": "a51513c845f9ab65bae6fbfdd41d29a006c5f91de92286c09e8f55499ef8fe10",
       "stem": "03-graphiti-memory"
     },
     {
@@ -501,9 +501,9 @@
       "alias": null,
       "class": "always",
       "output": "87-cursor-memory-kernel.md",
-      "output_sha256": "ac7532824a8ecfe9e0b46df75ee085c04a1962aa5dca961627ed11298f5efd59",
+      "output_sha256": "0e61ac96e427977c73b5fd8d18379489d5f1c3bb8fe83e037825fc9dbf7d5a5e",
       "source": "rules/87-cursor-memory-kernel.mdc",
-      "source_sha256": "66caac1e7cf82517467281fc36b7527befa812651546bcd90a0e5e5c8488257c",
+      "source_sha256": "98f9dffc7c2a6e131a13ed3cda7e6b676d4f62d15929fcaaabaee5d860b17e5b",
       "stem": "87-cursor-memory-kernel"
     },
     {
@@ -632,5 +632,5 @@
     "skipped_agent_requested": 14,
     "source_mdc": 68
   },
-  "tree_sha256": "88f1120b36e1ae2aefdec4bbdac51acd29c28c016800f2642e9177d69e58a528"
+  "tree_sha256": "a00619629b435084352e1d40deaee6cdb460ed31bb986729bb5f3382118dd9f7"
 }
