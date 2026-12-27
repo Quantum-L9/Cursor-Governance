@@ -132,6 +132,7 @@ def _imports(path: Path) -> set[Path]:
 #: Named by the proof's modules and not covered, with the reason.
 NOT_READ = {
     "CANONICAL_LAW.md": "a marker: only its presence says where the repository root is",
+    "ops/autonomy/cto_campaign.py": "a command name: the session hook looks for it in a Bash command, never opens it",
 }
 
 
