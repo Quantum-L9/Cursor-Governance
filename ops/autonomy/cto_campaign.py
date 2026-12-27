@@ -72,6 +72,7 @@ if str(_HERE) not in sys.path:
     sys.path.insert(0, str(_HERE))
 
 import campaign_pack  # noqa: E402 - sibling module (G27)
+import cto_integrate  # noqa: E402 - sibling module (combined proof receipts)
 import cto_memory_snapshot  # noqa: E402 - sibling module (MEM-CTO-SNAPSHOT)
 import cto_state_backend  # noqa: E402 - sibling module (CTO-STATE-BACKEND)
 import lane_graph  # noqa: E402 - sibling module, pure stdlib
@@ -3305,17 +3306,94 @@ def _read_lane_matrix(path: Path) -> list[dict[str, Any]]:
 # close
 
 
+def _close_ledger(workspace: Path) -> tuple[list[str], str]:
+    """(items still open, why the ledger is unknown) for ``close``.
+
+    Only a ledger that was read, or a campaign that never had one, counts as settled: a missing,
+    unreadable, uncommitted or foreign ledger is unknown, never empty.
+    """
+    report = campaign_ledger_status(workspace)
+    status = report["status"]
+    if status == "none":
+        return [], ""
+    if status == "outstanding":
+        named = [f"{i['id']} ({i['state']})" for i in report["items"]]
+        more = report["outstanding"] - len(named)
+        return named + ([f"and {more} more"] if more else []), ""
+    detail = report.get("detail") or report.get("owner")
+    text = f"campaign ledger is {status}" + (f": {detail}" if detail else "")
+    return [], text + (f" (run `{report['command']}`)" if report.get("command") else "")
+
+
+def _close_receipts(
+    workspace: Path,
+    campaign: Mapping[str, Any],
+    train: Mapping[str, Any] | None,
+    paths: Sequence[str],
+    merged: Mapping[str, Mapping[str, str]],
+    handed_over: Mapping[str, Mapping[str, str]],
+) -> list[str]:
+    """Why the campaign's merged heads are not proven together; empty when they are.
+
+    A train is one repository, so each repository with a merged PR owes one passing
+    ``campaign_close`` receipt naming exactly those PRs at those heads. A receipt may also name
+    an open PR that is handed over, at its live head. Without ``paths`` the closing train's
+    ``integration_receipt`` is read.
+    """
+    gaps: list[str] = []
+    named = list(paths)
+    if not named and train and train.get("integration_receipt"):
+        named = [str(train["integration_receipt"])]
+    proofs: dict[str, dict[str, Any]] = {}
+    for raw in named:
+        path = Path(raw).expanduser()
+        path = path if path.is_absolute() else workspace / path
+        try:
+            receipt = _read_json(path)
+        except (CampaignError, FileNotFoundError) as exc:
+            gaps.append(f"receipt {raw}: {exc}")
+            continue
+        errors = (
+            cto_integrate.validate_receipt(receipt)
+            if isinstance(receipt, dict)
+            else ["not a JSON object"]
+        )
+        if errors:
+            gaps.append(f"receipt {raw}: " + "; ".join(errors))
+        elif receipt["repo"] in proofs:
+            gaps.append(f"receipt {raw}: a second receipt for {receipt['repo']}")
+        elif receipt["repo"] not in merged:
+            gaps.append(f"receipt {raw}: no merged PR of this campaign is in {receipt['repo']}")
+        else:
+            proofs[receipt["repo"]] = receipt
+    for repo, heads in merged.items():
+        receipt = proofs.get(repo)
+        if receipt is None:
+            gaps.append(f"{repo}: no usable campaign_close receipt for PR(s) {', '.join(heads)}")
+            continue
+        if receipt["campaign"] != campaign["campaign"]:
+            gaps.append(f"{repo}: receipt is for campaign {receipt['campaign']}")
+        if receipt.get("purpose") != "campaign_close":
+            gaps.append(f"{repo}: receipt purpose is {receipt.get('purpose')}, not campaign_close")
+        also = {n: h for n, h in handed_over.get(repo, {}).items() if n in receipt["heads"]}
+        reasons = cto_integrate.coverage_reasons(receipt, {**heads, **also})
+        gaps.extend(f"{repo}: {reason}" for reason in reasons)
+    return gaps
+
+
 def close_campaign(
     workspace: Path,
     *,
     owners: Sequence[str],
+    receipts: Sequence[str] = (),
     fetcher: Callable[[str, int], dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
-    """Close the campaign only when no tracked PR is left open without an owner.
+    """Close the campaign only when its PRs, its ledger and its combined proof are settled.
 
     ``owners`` are ``N=session`` or ``owner/name#N=session``: the session that
-    takes over that still-open PR. A PR that cannot be read leaves the result
-    undetermined, and nothing is written.
+    takes over that still-open PR. ``receipts`` are ``cto_integrate.py run --purpose
+    campaign_close`` receipts, one per repository with a merged PR. A PR or a ledger that
+    cannot be read leaves the result undetermined. Nothing is written unless it closes.
     """
     campaign = load_campaign(workspace)
     train, _ = load_train(workspace, campaign)
@@ -3335,19 +3413,28 @@ def close_campaign(
     fetch = fetcher or fetch_pull
     open_unowned: list[str] = []
     unreadable: list[str] = []
+    merged: dict[str, dict[str, str]] = {}
+    handed_over: dict[str, dict[str, str]] = {}
     for key, (repo, pr) in keys.items():
         try:
-            state = fetch(repo, pr)["state"]
+            pull = fetch(repo, pr)
         except CampaignError as exc:
             unreadable.append(f"{key}: {exc}")
             continue
+        state, head = pull["state"], str(pull["head"]).lower()
         if state in ("merged", "closed"):
             handoffs.pop(key, None)  # nothing left to hand over
+            if state == "merged":
+                merged.setdefault(repo, {})[str(pr)] = head
         elif key not in handoffs:
             open_unowned.append(key)
-    if unreadable:
+        else:
+            handed_over.setdefault(repo, {})[str(pr)] = head
+    ledger_open, ledger_unknown = _close_ledger(workspace)
+    unproven = _close_receipts(workspace, campaign, train, receipts, merged, handed_over)
+    if unreadable or ledger_unknown:
         status = "undetermined"
-    elif open_unowned:
+    elif open_unowned or ledger_open or unproven:
         status = "refused"
     else:
         status = "closed"
@@ -3358,6 +3445,9 @@ def close_campaign(
         "campaign": campaign["campaign"],
         "open_unowned": open_unowned,
         "unreadable": unreadable,
+        "ledger_open": ledger_open,
+        "ledger_unknown": ledger_unknown,
+        "unproven": unproven,
         "handoffs": handoffs,
     }
 
@@ -7583,6 +7673,14 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_close = sub.add_parser("close", help="close the campaign when no tracked PR is left unowned")
     p_close.add_argument(
+        "--receipt",
+        action="append",
+        default=[],
+        dest="receipts",
+        help="campaign_close receipt from cto_integrate.py run, one per repository with a merged "
+        "PR (repeatable; default: the closing train's integration_receipt)",
+    )
+    p_close.add_argument(
         "--owner", action="append", default=[], dest="owners", help="N=session (repeatable)"
     )
     p_close.add_argument("--json", action="store_true")
@@ -8228,27 +8326,31 @@ def _run(args: argparse.Namespace) -> int:
             print(packet)
         return 0
     if args.command == "close":
-        outcome = close_campaign(workspace, owners=args.owners)
+        outcome = close_campaign(workspace, owners=args.owners, receipts=args.receipts)
         if json_out:
             _emit(outcome)
         elif outcome["status"] == "closed":
             print(f"closed campaign {outcome['campaign']}")
-        if outcome["status"] == "refused":
-            print(
-                "cto_campaign: close refused; open PR(s) with no owner: "
+        if outcome["status"] == "closed":
+            return 0
+        why = []
+        if outcome["unreadable"]:
+            why.append("unreadable PR(s): " + "; ".join(outcome["unreadable"]))
+        if outcome["ledger_unknown"]:
+            why.append(outcome["ledger_unknown"])
+        if outcome["open_unowned"]:
+            why.append(
+                "open PR(s) with no owner: "
                 + ", ".join(outcome["open_unowned"])
-                + " (pass --owner N=session for each)",
-                file=sys.stderr,
+                + " (pass --owner N=session for each)"
             )
-            return 1
-        if outcome["status"] == "undetermined":
-            print(
-                "cto_campaign: close undetermined; unreadable PR(s): "
-                + "; ".join(outcome["unreadable"]),
-                file=sys.stderr,
-            )
-            return 3
-        return 0
+        if outcome["ledger_open"]:
+            why.append("campaign ledger item(s) still open: " + ", ".join(outcome["ledger_open"]))
+        if outcome["unproven"]:
+            why.append("no combined proof: " + "; ".join(outcome["unproven"]))
+        for line in why:
+            print(f"cto_campaign: close {outcome['status']}; {line}", file=sys.stderr)
+        return 3 if outcome["status"] == "undetermined" else 1
     if args.command == "digest":
         try:
             dump = json.loads(args.events.read_text(encoding="utf-8"))

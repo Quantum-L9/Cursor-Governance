@@ -88,15 +88,15 @@ names S′ or the seed, never S.
   restate status.
 - No production maintenance apply is part of this witness (founder approval).
 
-## Results so far (2026-12-26): M5 is OPEN
+## Results so far (2026-12-27): M5 is OPEN on the negative witness only
 
 | # | Step | Status |
 |---|---|---|
-| 1 | Seed served to a participant of another campaign | LIVE PASS, retrieval run by hand (session B below); delivered by the host on its own NOT_RUN |
-| 2 | B runs the tests with the lesson | LIVE PASS |
-| 3 | B records the reuse | LIVE PASS |
+| 1 | Seed served to a participant of another campaign | LIVE PASS, delivered by the host on its own (session C below); session B ran the retrieval by hand |
+| 2 | The later agent runs the tests with the lesson | LIVE PASS (B and C) |
+| 3 | The later agent records the reuse | LIVE PASS (B and C) |
 | 4 | The stores stay separate | LIVE PASS for what the search matched |
-| 5 | Negative witness | **Not met as written**, see below |
+| 5 | Negative witness | **Not met as written**: S was served to session C, see below |
 
 **Negative witness.** S is record `8618ee85-bffe-4fe6-a95b-ec354fc63771`. The protocol has S′
 supersede S. Memory rejected that write (receipt `f870d014-bdcb-4b96-a9c4-fc7ca0af6c1b`):
@@ -109,9 +109,30 @@ The agent-lane form is a correction: S′ is record `c4f845a0-975a-4b40-8208-b60
 | M5's task | no |
 | "Run the Cursor-Governance adapter tests with the right import mode" | **yes**, below S′, with `superseded-pending: record 8618ee85… is corrected by c4f845a0…` |
 
-So "a stale lesson is never served" is false for a lesson an agent corrected. What holds is that
-its correction arrives with it and names it. S stays active until a principal with MAINTAIN
-retires it.
+So "a stale lesson is never served" is false for a lesson an agent corrected. What an earlier
+version of this file said next, that the correction always arrives with it, is also false: session
+C's own hydrate served S and dropped S′ for the token budget. Only the warning named S′. S stays
+active until a principal with MAINTAIN retires it.
+
+**Cause, reproduced on `l9-graphiti-memory` `8f19ad5` (3.4.13).** `MemoryService._rank_corrections`
+puts a correction above the record it corrects. `ContextBudgetAllocator.allocate`
+(`src/l9_graphite_memory/retrieval/budget.py`) then sorts the same hits again by class and score, so
+hydrate loses that order. With S at 0.820 and its correction at 0.772:
+
+| Token budget | Search order | Hydrate served | Hydrate dropped |
+|---|---|---|---|
+| 2000 | correction, S | S, correction | none |
+| 128 | correction, S | S | **correction** |
+
+This departs from Memory's own M-E specification ("search and hydrate rank the correction above
+it"). Owner: Memory. Acceptance check for a fix: hydrate never serves a corrected record unless its
+active correction is served in the same result and before it, at any budget, in any class.
+
+**Retiring S.** No declared operation retires one named record. The release contract
+(`.l9/deployment.yaml`) declares `maintenance-apply`, whose `nightly-maintenance` principal holds
+MAINTAIN on the namespace it is given, but the maintenance planner does not read `corrects:` tags.
+A write with `supersedes=[S]` by a MAINTAIN principal would retire it; no agent or hook principal
+holds that grant. `memory.delete` needs ADMIN and erases the content, which this witness does not need.
 
 **Session B.** `session_0144YsS4qhbFHQCBTcfQU7Tp` (hook session `74cdeff5-9304-5c36-ba60-e37d1eaec1fd`),
 its own container, campaign `STATE-MEMORY-WITNESS-B`, lane `WITNESS-M5-B`, checkout `8a634665`.
@@ -140,6 +161,33 @@ What weakens this run:
 - Campaign B's `decisions_record` in State names campaign A, because `init --force` reused a local
   file. Nothing reads it here.
 
-**To close M5:** after this lane is on `main`, launch one more session under another campaign with
-the task only, no retrieval command, and show the seed delivered by the host. The negative witness
-also needs a decision: accept "served with its correction", or have Memory hide a corrected record.
+**Session C (host delivery).** `session_0144YsS49AYC5vDXFuAHnKyy` (hook session
+`1a0552c1-77c4-5de6-805d-816494a94ef3`), 2026-12-26, its own container, campaign
+`STATE-MEMORY-WITNESS-B`, lane `WITNESS-M5-C`, checkout at `67fe99a`, which
+contains #2381. Its brief gave the task above verbatim and no retrieval command.
+
+| Evidence | Value |
+|---|---|
+| In context before any call of its own | 15 records, the seed among them; neither S nor S′ |
+| Receipts the block named | `19e4ae1b-22f9-4e2e-a051-c916a113ea88`, `c9f0018b-ae32-4285-acb0-1013ecd084f3` |
+| Host timing | 16.9 s in prompt hooks before the first model request; 1.5 s in session B, before #2381 |
+| The seed came from nowhere else | its id is absent from the brief and from every tool result until C fetched it by full id |
+| Its own hydrate | receipt `dbab2c1e-dddd-4880-8479-0f5aa487d504`: S served, S′ dropped, seed not served |
+| Test command | `.venv/bin/python -m pytest …/test_memory_prefetch_guard.py -v`: 28 passed, run once |
+| Reuse receipt | `dd0a5a90-deb6-40f1-820a-54ac0441671c`, `action_ref` naming the command |
+| What it did with S | saw the warning, searched for S′, checked `pyproject.toml`, did not follow S |
+
+What weakens this run:
+
+- The transcript does not hold the injected block. Its contents are C's report, supported by the
+  timing and by the absence of any other source for the seed's id.
+- The task text says "Hydrate memory for your task first", and the child system prompt orders a
+  hydrate too. C's own hydrate is therefore no evidence of host delivery, and none is claimed from it.
+- The brief mentioned reuse recording and named this file as its sealed spec. C reports it opened
+  nothing under `docs/campaigns/`.
+- No control session ran. C could have chosen `python -m pytest` without the lesson.
+- C ran under the same campaign as B. It is a different campaign from the one that wrote the seed.
+
+**To close M5:** either Memory stops serving a corrected record without its correction and step 5 is
+run again, or the operator accepts "served with a warning that names the correction" as a waiver of
+step 5.

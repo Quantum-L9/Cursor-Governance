@@ -925,6 +925,34 @@ def _tracked(ws: Path, *prs: int) -> None:
     assert _cli(ws, *argv) == 0
 
 
+def _close_receipt(ws: Path, heads: dict[str, str], **fields: Any) -> str:
+    """A receipt as ``cto_integrate.py run`` writes it; returns its workspace-relative path."""
+    doc = {
+        "schema": "l9.cto-integration-receipt/v1",
+        "grants_permission": False,
+        "campaign": "c1",
+        "repo": GH,
+        "base_ref": "origin/main",
+        "base_sha": "d" * 40,
+        "candidate": "c1-close",
+        "heads": heads,
+        "tree_sha": "e" * 40,
+        "resolutions": [],
+        "results": {
+            "static": {"ok": True, "detail": "ok"},
+            "suite": {"ok": True, "passed": 3, "failed": 0, "skipped": 0},
+            "runtime": None,
+        },
+        "purpose": "campaign_close",
+        "verdict": "pass",
+        "created_at": "2026-12-27T00:00:00Z",
+        **fields,
+    }
+    path = ws / f"receipt-{len(list(ws.glob('receipt-*')))}.json"
+    path.write_text(json.dumps(doc), encoding="utf-8")
+    return path.name
+
+
 def test_close_refuses_an_open_unowned_pr(
     ws: Path, gh: FakeGitHub, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -942,7 +970,8 @@ def test_close_passes_when_every_pr_is_merged_closed_or_owned(ws: Path, gh: Fake
     gh.open(7)
     gh.pulls[8] = {**gh.pulls[7], "state": "merged"}
     gh.pulls[9] = {**gh.pulls[7], "state": "closed"}
-    assert _cli(ws, "close", "--owner", "7=session_next") == 0
+    receipt = _close_receipt(ws, {"8": SHA_A})
+    assert _cli(ws, "close", "--owner", "7=session_next", "--receipt", receipt) == 0
     closed = cto_campaign.load_campaign(ws)["closed"]
     assert closed["handoffs"] == {f"{GH}#7": "session_next"}
     assert closed["at"]

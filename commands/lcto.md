@@ -195,7 +195,9 @@ Operator decision D-3, 2026-12-18, quoted: "a and also drop strategic value" (a 
    - **Combined proof** at campaign close, at release admission and for cross-repository
      seams: `cto_integrate.py build` (registers the merge drivers via
      `ensure_git_merge_drivers.sh`), `run --purpose campaign_close|release_admission|cross_repo_seam`,
-     then `check`; only a pass receipt naming the proven heads counts. A
+     then `check`; only a pass receipt naming the proven heads counts, and
+     `cto_campaign.py close --receipt <receipt>` refuses without one, or while a ledger
+     item is open. A
      `run --purpose diagnosis` (diagnosing red CI) is never merge or completion evidence.
    - **Merge:** write `train.json`, then `cto_train.py plan` and `cto_train.py run`. Merges go
      through `stack_safe_merge.py` and the merge gate; never hand-merge a stack.

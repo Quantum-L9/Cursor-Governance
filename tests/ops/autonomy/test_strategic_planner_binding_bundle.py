@@ -35,10 +35,13 @@ sys.path.insert(0, str(REPO / "tools" / "authority"))
 
 import produce_projection_bundle  # noqa: E402
 import projection_mode  # noqa: E402
+from verify_coding_projection import pinned_checkout  # noqa: E402
 
 BINDING_REF = "l9.domain-consumer-binding/strategic-planner@2"
 BUNDLE = REPO / "generated/governance/domain_bindings/strategic_planner"
 MODE = REPO / "governance/planner-mode/MODE.yaml"
+#: ``l9.source/product-topology-schema@1``: the bundle selects its ``$.semantic_rules``.
+SELECTED_SOURCE = "semantics/product_topology.schema.yaml"
 CONDITIONAL = ["l9.projection/contracts-conformance@2", "l9.projection/identity-attribution@1"]
 
 
@@ -183,26 +186,35 @@ def _verifier() -> Any:
     return module
 
 
+def _judge_at_admitted_head(verifier: Any, root: Path) -> dict[str, Any]:
+    """The bundle's verdict at the latest ADMITTED release on *root*'s authority main.
+
+    A consumer is bound to admitted law only (EVPROV-CURRENCY-ADMITTED), and the producer cuts
+    bundles there (``tools/authority/reconcile_projection_bundles.py``). Authority main may also
+    carry candidate releases nobody admitted, so its tip is not the law the bundle answers to.
+    """
+    main_tip = verifier.resolve_authority_main(root)
+    admitted = verifier.resolve_admitted_head(root, main_tip)
+    basis = verifier.currency_basis(root, main_tip, admitted) if admitted else main_tip
+    with pinned_checkout(root, basis) as checkout:
+        return verifier.verify_binding_bundle(
+            Path(checkout) / "authority", BUNDLE, basis, BINDING_REF
+        )
+
+
 @needs_authority
 def test_the_shared_verifier_verifies_the_bundle_and_never_admits_or_activates_it() -> None:
-    """The real verifier at authority main: BUNDLE_VERIFIED is its ceiling for a binding bundle.
+    """The real verifier at the admitted head: BUNDLE_VERIFIED is a binding bundle's ceiling.
 
-    A STALE verdict here is real: a source the binding's domains select moved on authority
-    main, and the bundle has to be re-produced by the producer.
+    A STALE verdict here is real: a source the binding's domains select changed in a release
+    that was admitted, and the bundle has to be re-produced by the producer. A candidate that
+    is only merged to authority main does not make the bundle stale; admitting it does.
     """
     verifier = _verifier()
-    with projection_mode.authority_main_checkout(AUTHORITY) as pinned:
-        assert pinned is not None
-        head = subprocess.run(
-            ["git", "-C", str(pinned), "rev-parse", "HEAD"],
-            capture_output=True,
-            text=True,
-            check=True,
-        ).stdout.strip()
-        try:
-            verdict = verifier.verify_binding_bundle(Path(pinned), BUNDLE, head, BINDING_REF)
-        except verifier.Outcome as refused:
-            pytest.fail(f"{refused.status} {refused.reason} {refused.detail}")
+    try:
+        verdict = _judge_at_admitted_head(verifier, AUTHORITY)
+    except verifier.Outcome as refused:
+        pytest.fail(f"{refused.status} {refused.reason} {refused.detail}")
     assert (verdict["status"], verdict["reason"]) == (
         "BUNDLE_VERIFIED",
         "DOMAIN_BINDING_BUNDLE_VERIFIED",
@@ -215,3 +227,38 @@ def test_the_shared_verifier_verifies_the_bundle_and_never_admits_or_activates_i
     assert verdict["cross_domain_composition"] == "not_produced"
     assert verdict["binding"] == _lock()["binding"]
     assert [d["profile"]["ref"] for d in verdict["domains"]] == _required_by_planner_mode()
+
+
+@needs_authority
+def test_a_changed_source_makes_the_bundle_stale_once_admitted_and_not_before(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The same change to a selected source on authority main, first a candidate, then admitted."""
+    verifier = _verifier()
+    cut_at = _lock()["authority"]["revision"]
+    with pinned_checkout(AUTHORITY, cut_at) as checkout:
+        root = Path(checkout) / "authority"
+        source = root / SELECTED_SOURCE
+        document = yaml.safe_load(source.read_text(encoding="utf-8"))
+        document["semantic_rules"].append("A rule the committed bundle has never seen.")
+        source.write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
+        identity = ["-c", "user.name=t", "-c", "user.email=t@example.invalid"]
+        for step in (
+            ["add", "--", SELECTED_SOURCE],
+            [*identity, "commit", "-q", "--no-gpg-sign", "-m", "change a selected source"],
+            ["update-ref", "refs/remotes/origin/main", "HEAD"],
+        ):
+            subprocess.run(["git", "-C", str(root), *step], check=True, capture_output=True)
+        changed = verifier.resolve_authority_main(root)
+        assert changed != cut_at
+
+        def admit(commit: str) -> None:
+            head = {"release": "v0.0.0", "commit": commit}
+            monkeypatch.setattr(verifier, "resolve_admitted_head", lambda _root, _tip: head)
+
+        admit(cut_at)
+        assert _judge_at_admitted_head(verifier, root)["status"] == "BUNDLE_VERIFIED"
+        admit(changed)
+        with pytest.raises(verifier.Outcome) as refused:
+            _judge_at_admitted_head(verifier, root)
+    assert (refused.value.status, refused.value.reason) == ("STALE", "SOURCE_DIGEST_NOT_CURRENT")
