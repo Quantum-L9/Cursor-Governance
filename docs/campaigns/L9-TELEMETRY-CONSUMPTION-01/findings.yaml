@@ -2,14 +2,14 @@
 # deployed services is Command Center's `infra.observability`, not this file.
 schema: l9.findings-inventory.v1
 campaign: L9-TELEMETRY-CONSUMPTION-01
-as_of: '2026-12-25'
+as_of: '2026-12-27'
 coverage:
-  # disposition: ready = the code sends or is scraped once the stack runs; needs-sdk = one line and a
-  # new lock after Gate_SDK 1.4.0; none = not planned here, with the reason
-- {surface: constellation-gate, host: C2, metrics: ready, traces: needs-sdk, note: 'Gate d537778 is held for the SDK'}
-- {surface: cognitive-engine-graphs, host: C2, metrics: ready, traces: needs-sdk}
-- {surface: enrichment-inference-engine, host: C2, metrics: ready, traces: ready, note: 'after EIE df0ccfe is released; its node spans need the SDK extra'}
-- {surface: l9-state, host: C2, metrics: ready, traces: needs-sdk}
+  # live = seen in production; needs-extra = Gate_SDK 1.4.0 is or will be locked, and the `telemetry`
+  # extra still has to be declared and released; none = not planned here, with the reason
+- {surface: constellation-gate, host: C2, metrics: live, traces: live, note: '1.5.0, 2026-12-27; one trace per request'}
+- {surface: cognitive-engine-graphs, host: C2, metrics: live, traces: needs-extra, note: '1.4.0 is on main (#892)'}
+- {surface: enrichment-inference-engine, host: C2, metrics: live, traces: live, note: '3.2.0; its spans arrive, but no enrichment request has come since. Its node span needs the extra; 1.4.0 is on main (#651)'}
+- {surface: l9-state, host: C2, metrics: live, traces: needs-extra, note: 'l9-state #140 moves it to 1.4.0'}
 - {surface: cursor-governance, host: C2, metrics: none, traces: none, note: 'shown as uninstrumented; its image has the OpenTelemetry API and no exporter'}
 - {surface: l9-command-center, host: C2, metrics: ready, traces: none, note: 'standard-library server; /health and its own collector report'}
 - {surface: l9-feedback-gateway, host: C2, metrics: none, traces: none, note: 'shown as uninstrumented; its owner decides'}
@@ -23,86 +23,88 @@ coverage:
 findings:
 - id: TC-01
   title: The collector, Prometheus and Tempo are declared but do not run on C2
-  disposition: awaiting-operator
+  disposition: fixed-verified
   owner: operator
-  reused: l9-command-center .l9/deployment.yaml, l9-deploy ADR 0029 and 0030
-  change: none; the release of Command Center starts them
-  depends_on: [TC-03]
+  change: l9-command-center 0.3.3 and 0.3.4 (#14, #16, #17, #18)
   evidence:
-  - https://github.com/Quantum-L9/l9-deploy/actions/runs/51856658662
-  - https://github.com/Quantum-L9/l9-command-center/pull/14
-  validation: the same images and configuration ran in a container; production NOT RUN
-  remaining: release and deploy Command Center, then Host Ops Read `c2-docker-ps` and `infra.observability`
+  - https://github.com/Quantum-L9/l9-deploy/actions/runs/51882406182
+  - https://github.com/Quantum-L9/l9-deploy/actions/runs/51895241114
+  validation: all three run on C2 with no published port. 0.3.3 showed two faults that only production had, an hourly count that read as the lifetime total and an alert that failed on every evaluation; 0.3.4 fixed both, and the alert has logged no failure since
+  remaining: none
 - id: TC-02
   title: Production EIE loses every span and metric it exports
-  disposition: fixed-unpublished
+  disposition: fixed-verified
   owner: Enrichment.Inference.Engine
-  reused: l9-deploy's variables and EIE's own exporters
-  change: EIE df0ccfe
+  change: EIE 3.2.0 (#644, #648)
   evidence:
-  - https://github.com/Quantum-L9/l9-deploy/actions/runs/51850524109
-  validation: reproduced, then delivered to the pinned collector; 109 targeted, 2192 compliance and contract tests passed; full suite NOT RUN
-  remaining: publish, release, then read EIE's traces after TC-01
+  - https://github.com/Quantum-L9/l9-deploy/actions/runs/51899655503
+  validation: about 3100 spans an hour reached the collector while EIE was the only service that sends any. The number was the same under 3.1.1 once the collector ran, so 3.2.0 kept the delivery through l9-deploy's change of address and protocol; it did not start it
+  remaining: none
 - id: TC-03
   title: Command Center could not read traces, hid all metrics when one query failed, and read a new release's first failures as 0
-  disposition: fixed-unpublished
+  disposition: fixed-verified
   owner: l9-command-center
-  reused: the health and actions views, the MCP server, Tempo's search
-  change: l9-command-center 9e4807f, 01a2a02
-  evidence: [docs/runbooks/telemetry.md in that repository]
-  validation: 208 tests; the reader ran against the live local stores and a real Gate_SDK node; promtool confirmed the counting
-  remaining: publish, then let pull request 14 (0.3.3) carry it
+  change: l9-command-center 0.3.4
+  evidence: [Command Center snapshot sha256:933f34adaab6b338cc5e157a02671c4246303b45df622198ba4f980753293438]
+  validation: infra.traces lists Gate's failed production requests with action, version, commit and path
+  remaining: none
 - id: TC-04
   title: An agent's shell could not read the live views, and no procedure told an agent to read them
-  disposition: fixed-unpublished
+  disposition: fixed-verified
   owner: Cursor-Governance
-  reused: cc-read, l9-incident-response, l9-release-publication, /lcto
-  change: Cursor-Governance bfd22f9, bb2801d
+  change: Cursor-Governance c6e464441 (#2373)
   evidence: [tests/ops/command_center/test_remote_client.py]
-  validation: client, skill, routing and CTO suites passed; full suite NOT RUN (gate)
-  remaining: publish; a real read needs TC-07
+  validation: 'make cc-status answered from a cloud session on 2026-12-27; full suite NOT RUN (gate)'
+  remaining: none
 - id: TC-05
   title: Tracing is merged in Gate_SDK and not released
-  disposition: awaiting-operator
+  disposition: fixed-verified
   owner: operator
-  reused: Gate_SDK telemetry extra, its own release workflow
-  change: Gate_SDK a78e183 (notes only)
-  evidence: [https://github.com/Quantum-L9/Gate_SDK/blob/main/contracts/RELEASE_IDENTITY_LEDGER.json]
-  validation: release identity and lock validators passed
-  remaining: merge a78e183, then push tag v1.4.0 on that merge
+  change: Gate_SDK 1.4.0 (#120); the operator pushed the tag
+  evidence: [https://github.com/Quantum-L9/Gate_SDK/actions/runs/52017385454]
+  validation: all eight release gates passed; PyPI and v1 are at 1.4.0
+  remaining: none
 - id: TC-06
   title: Gate, CEG, State and EIE nodes record no execution span
-  disposition: blocked
+  disposition: open
   owner: each repository
-  reused: create_node_app in CEG and State; execution_span in Gate
-  change: constellation.gate d537778 (held); elsewhere the `telemetry` extra and a new lock
-  depends_on: [TC-05]
-  evidence: [constellation-gate/tests/api/test_execute_telemetry.py]
-  validation: Gate 1787 passed, live seam NOT RUN (needs an EIE database); the real Gate and a real node made one trace
-  remaining: relock after the tag, release, deploy
+  change: Constellation.Gate 1.5.0 (#183, #185)
+  evidence:
+  - https://github.com/Quantum-L9/l9-deploy/actions/runs/52071885224
+  - constellation-gate/tests/api/test_execute_telemetry.py in Constellation.Gate
+  validation: Gate is done; its 1787 tests and both live seams passed, and production traces are stored
+  remaining: CEG, State and EIE declare the `telemetry` extra, lock, release and deploy. Until then a trace ends at Gate's `send`
 - id: TC-07
   title: The Infisical identity of cloud sessions is locked, so no agent here can read Command Center
-  disposition: awaiting-operator
+  disposition: fixed-verified
   owner: operator
-  reused: ops/secrets/capability_bind.py
-  change: none
-  evidence: ['capability_bind.py --check L9_COMMAND_CENTER_TOKEN: login refused, HTTP 401, temporarily locked']
-  validation: still locked at the end of the campaign
-  remaining: unlock the identity, or replace its client secret in the environment
+  change: none here
+  evidence: ['capability_bind.py --check L9_COMMAND_CENTER_TOKEN: bound, 2026-12-27']
+  validation: the identity logs in again
+  remaining: none
 - id: TC-08
   title: A production failure had no route into CI learning
-  disposition: fixed-unpublished
+  disposition: open
   owner: Cursor-Governance
-  reused: Debt Intelligence learns from pull requests and CI; it quarantines any other producer
-  change: Cursor-Governance bb2801d, step 6 of l9-incident-response
+  change: Cursor-Governance c6e464441, step 6 of l9-incident-response
   evidence: [l9-ci-debt-intelligence .l9/producer-compatibility.json]
   validation: contract read; no production failure has gone through it
   remaining: the first real one
 - id: TC-09
   title: No real loop has closed
+  disposition: fixed-verified
+  owner: the campaign
+  change: l9-command-center 0.3.4
+  evidence:
+  - https://github.com/Quantum-L9/l9-command-center/pull/17
+  - https://github.com/Quantum-L9/l9-deploy/actions/runs/51895241114
+  validation: production telemetry showed the two faults of TC-01, they were reproduced on production's Prometheus image, repaired, released, and the repair was read back in production
+  remaining: none
+- id: TC-10
+  title: State answers an ordinary refusal as a failure, so failure counts for Gate and State overstate
   disposition: open
-  owner: operator, then the agent that releases
-  depends_on: [TC-01, TC-02]
-  evidence: ['41 failed and 47 retried trace exports in one tail of EIE''s production log led to EIE df0ccfe', 'https://github.com/Quantum-L9/l9-deploy/actions/runs/51850524109']
-  validation: evidence, decision and repair are real; the production result does not exist yet
-  remaining: after both releases, find EIE's spans in `infra.traces` or Tempo, then write one memory
+  owner: l9-state
+  change: none
+  evidence: [Command Center snapshot sha256:933f34adaab6b338cc5e157a02671c4246303b45df622198ba4f980753293438]
+  validation: 34 failed requests in the first 17 minutes of Gate 1.5.0; the ten listed are all `state.get`, answered in about 20 ms. A lookup of a key that does not exist is the likely cause and is not proven, because neither the span nor the log carries State's reason
+  remaining: State's owner decides how a refusal is told apart from a fault
