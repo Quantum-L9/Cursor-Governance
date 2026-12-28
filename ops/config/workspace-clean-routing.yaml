@@ -62,4 +62,3 @@ destinations:
       - "scripts/validate-*.mjs"
       - "scripts/verify-*.mjs"
       - "scripts/lib/**"
-# Qualification run; removed before this merges (see #2410).
