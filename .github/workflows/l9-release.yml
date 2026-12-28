@@ -113,7 +113,7 @@ jobs:
     needs: source
     # On a pull request `source` is skipped by design; the analysis still runs.
     if: ${{ !cancelled() && (needs.source.result == 'success' || github.event_name == 'pull_request') }}
-    uses: Quantum-L9/l9-ci-core/.github/workflows/analyze-semgrep.yml@a2f480c368d9f3b2228b0f2edce7fab5005fe8cd
+    uses: Quantum-L9/l9-ci-core/.github/workflows/analyze-semgrep.yml@2959218b34231a3a75cf3e01d46a27eac68c7d1a
     permissions:
       actions: read
       checks: write
@@ -144,7 +144,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Publish and request deployment
-        uses: Quantum-L9/l9-ci-core/.github/actions/container-release@a2f480c368d9f3b2228b0f2edce7fab5005fe8cd
+        uses: Quantum-L9/l9-ci-core/.github/actions/container-release@2959218b34231a3a75cf3e01d46a27eac68c7d1a
         with:
           deployment-profile: .l9/deployment.yaml
           image-repository: ghcr.io/quantum-l9/cursor-governance
