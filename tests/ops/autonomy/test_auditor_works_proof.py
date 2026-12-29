@@ -34,7 +34,15 @@ import session_role  # noqa: E402
 AUDITOR_REF = yaml.safe_load(
     (REPO / "governance/authority-bindings/auditor-execution.yaml").read_text(encoding="utf-8")
 )["upstream"]["profile_ref"]
-PR_AUDIT_REF = "l9.projection/pr-audit@1"
+#: The domains the PR audit cites, with the directory of each committed bundle.
+PR_AUDIT_DOMAINS = {
+    "l9.projection/architecture@2": "domain_architecture_v2",
+    "l9.projection/contracts-conformance@3": "domain_contracts_conformance_v3",
+    "l9.projection/governance@2": "domain_governance_v2",
+    "l9.projection/evidence-provenance@2": "domain_evidence_provenance_v2",
+    "l9.projection/capabilities-dependencies@2": "domain_capabilities_dependencies_v2",
+    "l9.projection/identity-attribution@1": "domain_identity_attribution",
+}
 SESSION = "fresh-auditor-1"
 CTO = "session_cto_proof"
 SHA = "b" * 40
@@ -93,7 +101,7 @@ def test_a_fresh_auditor_registers_and_reaches_active_with_readable_views(
     assert report["mode"] == "ACTIVE", report
     assert report["blockers"] == []
     loaded = {item["ref"]: item for item in report["load"]}
-    assert {AUDITOR_REF, PR_AUDIT_REF} <= set(loaded)
+    assert set(loaded) == {AUDITOR_REF, *PR_AUDIT_DOMAINS}
 
     for ref, item in loaded.items():
         assert item["views"], f"{ref} loaded no view files"
@@ -104,15 +112,16 @@ def test_a_fresh_auditor_registers_and_reaches_active_with_readable_views(
     auditor_lock = json.loads(
         (REPO / "generated/governance/auditor_execution/bundle.lock.json").read_text("utf-8")
     )
-    pr_lock = json.loads(
-        (REPO / "generated/governance/pr_audit/bundle.lock.json").read_text("utf-8")
-    )
     auditor_digests = loaded[AUDITOR_REF]["digests"]
     assert auditor_digests["projection_profile"] == auditor_lock["projection_profile"]
-    assert loaded[PR_AUDIT_REF]["digests"]["composition"] == {
-        "profile": pr_lock["composition_profile"],
-        "digest": pr_lock["composed"]["composition_digest"],
-    }
+    for ref, name in PR_AUDIT_DOMAINS.items():
+        lock = json.loads(
+            (REPO / f"generated/governance/{name}/bundle.lock.json").read_text("utf-8")
+        )
+        assert loaded[ref]["digests"]["composition"] == {
+            "profile": lock["composition_profile"],
+            "digest": lock["composed"]["composition_digest"],
+        }
     assert loaded[AUDITOR_REF]["digests"]["components"], "no auditor component digests cited"
 
 

@@ -251,7 +251,7 @@ def _produced() -> dict[str, Path]:
     return {p: REPO / str(cfg["output"]) for p, cfg in _driver().BUNDLES.items()}
 
 
-def test_all_eighteen_bundles_are_produced_none_excluded() -> None:
+def test_every_bundle_is_produced_none_excluded() -> None:
     """Master ruling (2026-12-01): G28 re-produces every bundle, architecture_intelligence included.
 
     Fourteen at authoring; #1419 added auditor-execution@1, which G28 requires; v3.59.0 (ADR-051)
@@ -260,12 +260,13 @@ def test_all_eighteen_bundles_are_produced_none_excluded() -> None:
     Meta-planner mode (2026-12-15) added strategic-metacognition@2 (ADR-032), making seventeen.
     STRATEGIC-PLANNER-ACTIVATION-01 (2026-12-24) added strategic-planner-value@2 (ADR-046), the
     Strategic Planner's numerical Strategic Value role projection (lane PLANNER-SUCC-PRESTAGE,
-    CTO answer Q5), making eighteen.
+    CTO answer Q5), making eighteen. The PR audit's move to l9.domain-consumer-binding/pr-audit@2
+    (2026-12-29) added five domain successors beside the versions other modes still bind.
     """
     driver = _driver()
     assert not getattr(driver, "EXCLUDED", None), "no bundle may stay STALE by exclusion"
     produced = _produced()
-    assert len(produced) == 18, sorted(produced)
+    assert len(produced) == 23, sorted(produced)
     assert "l9.projection/strategic-metacognition@2" in produced
     assert "l9.projection/strategic-planner-value@2" in produced
     assert "l9.projection/strategic-planner-value@1" not in produced
@@ -379,7 +380,7 @@ REPINNED = {
     ),
     "l9.projection/pr-audit@1": (
         "218057b03a76f7af51cf51f5cc647831b1de772e",
-        "skills/l9-pr-audit/integrations/CANONICAL_AUTHORITY_BINDING.yaml",
+        "governance/projection-bindings/pr-audit.yaml",
     ),
     "l9.projection/signals@1": (
         "f45e1d3407ef0a21f407f4eb82ccff349b70a17a",
