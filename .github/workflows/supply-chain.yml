@@ -42,29 +42,48 @@ env:
   PYTHON_VERSION: "3.12"
 
 jobs:
-  license-compliance:
-    name: License Compliance
+  # One job, two groups. Until 2026-12-29 these were the jobs License Compliance and
+  # CycloneDX SBOM (SOC 2 CC9.2): same trigger, same needs, same condition, 13 s and
+  # 16 s, each billed a whole minute. The steps are the old jobs' steps, unchanged, in
+  # the old order, named "<old job name>: <old step name>". The second group starts
+  # whatever the first did and checks the tree out again (which removes .venv and the
+  # license reports), so neither depends on the other, as before. A failed step fails
+  # the job; the last step names the failed group. The token is the SBOM job's: the
+  # license steps never used the wider one the workflow declares.
+  license-and-sbom:
+    name: License Compliance and CycloneDX SBOM (SOC 2 CC9.2)
     needs: dependency-review
     if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.dependency-review.outputs.locked != 'unchanged') }}
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 25  # the old jobs' 10 and 15
+    permissions:
+      contents: read
+      actions: read
 
     steps:
-      - name: Checkout Repository
+      - name: "License Compliance: start"
+        id: license_start
+        run: echo "at=$(date +%s)" >> "$GITHUB_OUTPUT"
+
+      - name: "License Compliance: Checkout Repository"
+        id: license_checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
-      - name: Set up Python
+      - name: "License Compliance: Set up Python"
+        id: license_python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
           python-version: ${{ env.PYTHON_VERSION }}
 
-      - name: Install locked toolchain
+      - name: "License Compliance: Install locked toolchain"
+        id: license_install
         run: |
           set -euo pipefail
           command -v uv >/dev/null 2>&1 || python -m pip install --only-binary=:all: uv==0.13.8
           uv sync --locked --no-build --extra dev
 
-      - name: Check License Compliance
+      - name: "License Compliance: Check License Compliance"
+        id: license_check
         run: |
           set -euo pipefail
           echo "License Compliance Report"
@@ -91,14 +110,16 @@ jobs:
           fi
           echo "All licenses are compliant"
 
-      - name: Generate License Report
+      - name: "License Compliance: Generate License Report"
+        id: license_report
         run: |
           set -euo pipefail
           uvx --from 'pip-licenses==5.0.0' pip-licenses --python .venv/bin/python --format=json --with-urls --order=license > license-report.json
           python3 -c 'import json, sys; names = {p["Name"].lower() for p in json.load(open("license-report.json"))}; sys.exit(0 if "pydantic" in names else "the license report does not list the locked packages")'
           uvx --from 'pip-licenses==5.0.0' pip-licenses --python .venv/bin/python --format=plain --with-urls --order=license > license-report.txt
 
-      - name: Upload License Report
+      - name: "License Compliance: Upload License Report"
+        id: license_upload
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: license-report
@@ -107,75 +128,37 @@ jobs:
             license-report.txt
           retention-days: 30
 
-  dependency-review:
-    name: Dependency Review
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    if: github.event_name == 'pull_request'
-    permissions:
-      contents: read
-      pull-requests: write
-    outputs:
-      locked: ${{ steps.scope.outputs.locked }}
+      - name: "CycloneDX SBOM (SOC 2 CC9.2): start"
+        id: sbom_start
+        if: ${{ !cancelled() }}
+        run: echo "at=$(date +%s)" >> "$GITHUB_OUTPUT"
 
-    steps:
-      # Names the revision this run tests; post-merge.yml proves it and reuses the run.
-      - name: Tested revision ${{ github.sha }}
-        run: ":"
-      - name: Checkout Repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        with:
-          fetch-depth: 2  # the merge commit and its first parent, the base
-
-      # Only a comparison that worked and named none of these files says
-      # "unchanged"; an error or an empty output runs the other two jobs.
-      - name: Does the change touch the locked dependencies?
-        id: scope
-        run: |
-          set -euo pipefail
-          locked=changed
-          if changed="$(git diff --name-only HEAD^1 HEAD)" && [ -n "${changed}" ] \
-            && ! grep -qxE 'pyproject\.toml|uv\.lock|requirements\.txt|\.github/workflows/supply-chain\.yml' <<< "${changed}"; then
-            locked=unchanged
-          fi
-          echo "locked=${locked}" >> "$GITHUB_OUTPUT"
-          echo "dependency manifest, lock and this workflow: ${locked}"
-
-      - name: Dependency Review
-        uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec  # v5.0.1
-        with:
-          fail-on-severity: high
-          deny-licenses: ${{ vars.PIP_LICENSES_DENY || 'GPL-3.0, AGPL-3.0' }}
-
-  cyclonedx-sbom:
-    name: CycloneDX SBOM (SOC 2 CC9.2)
-    needs: dependency-review
-    if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.dependency-review.outputs.locked != 'unchanged') }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    permissions:
-      contents: read
-      actions: read
-
-    steps:
-      - name: Checkout Repository
+      - name: "CycloneDX SBOM (SOC 2 CC9.2): Checkout Repository"
+        id: sbom_checkout
+        if: ${{ !cancelled() }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
 
-      - name: Set up Python
+      - name: "CycloneDX SBOM (SOC 2 CC9.2): Set up Python"
+        id: sbom_python
+        if: ${{ !cancelled() && steps.sbom_checkout.outcome == 'success' }}
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
           python-version: ${{ env.PYTHON_VERSION }}
 
-      - name: Install locked toolchain + pinned cyclonedx-bom
+      - name: "CycloneDX SBOM (SOC 2 CC9.2): Install locked toolchain + pinned cyclonedx-bom"
+        id: sbom_install
+        if: ${{ !cancelled() && steps.sbom_python.outcome == 'success' }}
         run: |
           set -euo pipefail
           command -v uv >/dev/null 2>&1 || python -m pip install --only-binary=:all: uv==0.13.8
           uv sync --locked --no-build --extra dev
           uvx --from 'cyclonedx-bom==7.3.0' cyclonedx-py --help >/dev/null
 
-      - name: Generate CycloneDX SBOM
+      - name: "CycloneDX SBOM (SOC 2 CC9.2): Generate CycloneDX SBOM"
+        id: sbom_generate
+        if: ${{ !cancelled() && steps.sbom_install.outcome == 'success' }}
         run: |
           set -euo pipefail
           mkdir -p artifacts
@@ -183,7 +166,9 @@ jobs:
           echo "SBOM generated: artifacts/sbom-cursor-governance.json"
           python3 -c 'import json, sys; names = {c["name"].lower() for c in json.load(open("artifacts/sbom-cursor-governance.json"))["components"]}; print("Component count:", len(names)); sys.exit(0 if "pydantic" in names else "the SBOM does not list the locked packages")'
 
-      - name: GPL/AGPL license audit (hard fail)
+      - name: "CycloneDX SBOM (SOC 2 CC9.2): GPL/AGPL license audit (hard fail)"
+        id: sbom_audit
+        if: ${{ !cancelled() && steps.sbom_generate.outcome == 'success' }}
         run: |
           set -euo pipefail
           python3 - <<'PYEOF'
@@ -236,9 +221,86 @@ jobs:
           print(f"PASS: no GPL/AGPL detected ({len(sbom.get('components', []))} components scanned)")
           PYEOF
 
-      - name: Upload SBOM artifact
+      - name: "CycloneDX SBOM (SOC 2 CC9.2): Upload SBOM artifact"
+        id: sbom_upload
+        if: ${{ !cancelled() && steps.sbom_audit.outcome == 'success' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: sbom-cursor-governance-${{ github.sha }}
           path: artifacts/sbom-cursor-governance.json
           retention-days: 90
+
+      - name: Result of each group
+        if: ${{ !cancelled() }}
+        env:
+          LICENSE_AT: ${{ steps.license_start.outputs.at }}
+          SBOM_AT: ${{ steps.sbom_start.outputs.at }}
+          LICENSE_OUTCOMES: "${{ steps.license_checkout.outcome || 'skipped' }} ${{ steps.license_python.outcome || 'skipped' }} ${{ steps.license_install.outcome || 'skipped' }} ${{ steps.license_check.outcome || 'skipped' }} ${{ steps.license_report.outcome || 'skipped' }} ${{ steps.license_upload.outcome || 'skipped' }}"
+          SBOM_OUTCOMES: "${{ steps.sbom_checkout.outcome || 'skipped' }} ${{ steps.sbom_python.outcome || 'skipped' }} ${{ steps.sbom_install.outcome || 'skipped' }} ${{ steps.sbom_generate.outcome || 'skipped' }} ${{ steps.sbom_audit.outcome || 'skipped' }} ${{ steps.sbom_upload.outcome || 'skipped' }}"
+        run: |
+          set -euo pipefail
+          now="$(date +%s)"
+          verdict() {
+            case " $1 " in
+              *" failure "*) echo failure ;;
+              *" cancelled "*) echo cancelled ;;
+              *" skipped "*) echo "not run" ;;
+              *) echo success ;;
+            esac
+          }
+          license="$(verdict "${LICENSE_OUTCOMES}")"
+          sbom="$(verdict "${SBOM_OUTCOMES}")"
+          sbom_at="${SBOM_AT:-${now}}"
+          {
+            echo "| Group | Result | Seconds |"
+            echo "|---|---|---|"
+            echo "| License Compliance | ${license} | $((sbom_at - ${LICENSE_AT:-${sbom_at}})) |"
+            echo "| CycloneDX SBOM (SOC 2 CC9.2) | ${sbom} | $((now - sbom_at)) |"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          failed=""
+          [ "${license}" = success ] || failed="License Compliance (${license})"
+          [ "${sbom}" = success ] || failed="${failed:+${failed}, }CycloneDX SBOM (SOC 2 CC9.2) (${sbom})"
+          if [ -n "${failed}" ]; then
+            echo "::error::failed group: ${failed}"
+            exit 1
+          fi
+
+  dependency-review:
+    name: Dependency Review
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    if: github.event_name == 'pull_request'
+    permissions:
+      contents: read
+      pull-requests: write
+    outputs:
+      locked: ${{ steps.scope.outputs.locked }}
+
+    steps:
+      # Names the revision this run tests; post-merge.yml proves it and reuses the run.
+      - name: Tested revision ${{ github.sha }}
+        run: ":"
+      - name: Checkout Repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 2  # the merge commit and its first parent, the base
+
+      # Only a comparison that worked and named none of these files says
+      # "unchanged"; an error or an empty output runs the license and SBOM job.
+      - name: Does the change touch the locked dependencies?
+        id: scope
+        run: |
+          set -euo pipefail
+          locked=changed
+          if changed="$(git diff --name-only HEAD^1 HEAD)" && [ -n "${changed}" ] \
+            && ! grep -qxE 'pyproject\.toml|uv\.lock|requirements\.txt|\.github/workflows/supply-chain\.yml' <<< "${changed}"; then
+            locked=unchanged
+          fi
+          echo "locked=${locked}" >> "$GITHUB_OUTPUT"
+          echo "dependency manifest, lock and this workflow: ${locked}"
+
+      - name: Dependency Review
+        uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec  # v5.0.1
+        with:
+          fail-on-severity: high
+          deny-licenses: ${{ vars.PIP_LICENSES_DENY || 'GPL-3.0, AGPL-3.0' }}
