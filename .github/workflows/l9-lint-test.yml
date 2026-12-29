@@ -33,13 +33,13 @@ on:
   push:
     branches:
       - main
-  # The whole registry suite (--profile ci) runs nightly and on demand, never on
+  # Nightly: the whole-tree mypy of the lint job. The nightly test run is Core's
+  # nightly-full-suite.yml (founder decision, 2026-12-22: one owner per repository).
+  # The copy that ran here ended on 2026-12-29, after Core's leg passed on two nights
+  # in a row (runs 52274056172 and 52499109446) with every test this copy ran.
+  # The whole registry suite (--profile ci) runs here on demand only, never on
   # pull_request, merge_group or push (issue #1162: Core's required expense judge
   # must prove every test run on those events BOUNDED).
-  # Core's nightly-full-suite.yml owns this repository's nightly test run (founder
-  # decision, 2026-12-22). This copy goes once Core's leg here is green after #2298
-  # (its 2026-12-22 leg failed, run 51031810112); the schedule then keeps only the
-  # whole-tree mypy of the lint job.
   schedule:
     - cron: "37 6 * * *"
   workflow_dispatch:
@@ -56,7 +56,7 @@ env:
 permissions:
   contents: read
 
-# The nightly and on-demand full suite get their own group. Sharing the
+# The nightly run and the on-demand full suite get their own group. Sharing the
 # refs/heads/main group with push let any merge to main cancel the in-progress
 # scheduled run (runs 48004909613 on 2026-12-08 and 48731931607 on 2026-12-11,
 # each cancelled seconds after a push run was queued), so the nightly full
@@ -212,17 +212,17 @@ jobs:
       # merge_group and push run no test, here or in Core. This supersedes
       # CI-DEDUP-CG (docs/campaigns/ci/CI-DEDUP-CG.md), which had Core run them per
       # change. This job keeps its required name and always runs and concludes
-      # (never skipped, never pending: #136); on those events it runs the
-      # fail-closed test-topology drift validator, which needs only the stdlib and
-      # no other job runs.
-      - name: Test topology contract (pull_request, merge_group and push)
-        if: github.event_name == 'pull_request' || github.event_name == 'merge_group' || github.event_name == 'push'
+      # (never skipped, never pending: #136); on every event but a dispatch, which
+      # runs the full suite, it runs the fail-closed test-topology drift validator,
+      # which needs only the stdlib and no other job runs.
+      - name: Test topology contract (every event but a dispatch)
+        if: github.event_name != 'workflow_dispatch'
         run: python3 ops/scripts/validate_python_contract.py
       - name: Install test tools
-        # Only where a test step runs: the nightly and on-demand full suite, and
-        # the bounded selection of a pull request into another base.
+        # Only where a test step runs: the on-demand full suite, and the bounded
+        # selection of a pull request into another base.
         if: >-
-          github.event_name != 'merge_group' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.base_ref != github.event.repository.default_branch))
+          github.event_name != 'merge_group' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.base_ref != github.event.repository.default_branch))
         run: |
           set -euo pipefail
           # [tool.uv] package = false — this repo is not an installable package, so
@@ -251,16 +251,16 @@ jobs:
       # #1162). Core does not run on such a pull request (ruling A+C condition 3).
       # A step-level if only: the required job itself always runs and concludes.
       # TEST-NIGHTLY (founder, 2026-12-21: "Nightly only"): a push to main runs no
-      # tests; the landed revision's tests run in the nightly full suite below and in
-      # Core's nightly-full-suite.yml. Push keeps lint and the topology contract.
+      # tests; the landed revision's tests run in Core's nightly-full-suite.yml. Push
+      # keeps lint and the topology contract.
       - name: pytest bounded selection (make test-fast)
         if: >-
           github.event_name != 'merge_group' && github.event_name == 'pull_request' && github.base_ref != github.event.repository.default_branch
         env:
           TESTING: "true"
         run: make --no-print-directory test-fast
-      # The whole registry suite runs nightly (schedule) and on demand
-      # (workflow_dispatch) only. The registry-driven runner executes every active
+      # The whole registry suite runs here on demand (workflow_dispatch) only; Core
+      # runs it every night. The registry-driven runner executes every active
       # suite (root, Claude Code autonomy, subagent-generated-data Wave 3, Program
       # Execution controller) with the per-suite PYTHONPATH, profiles, coverage and
       # exit-5 handling declared in ops/config/python-contract.json, and runs the
@@ -274,8 +274,8 @@ jobs:
       # erases the PEP 610 seal. The first repository test to reach
       # run_pr_gate.sh -> ensure_gov_python.sh would then re-seal with
       # `pip install --force-reinstall` under live xdist workers.
-      - name: pytest full suite with coverage (nightly and on demand)
-        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+      - name: pytest full suite with coverage (on demand)
+        if: github.event_name == 'workflow_dispatch'
         env:
           TESTING: "true"
         run: .venv/bin/python ops/scripts/run_python_test_suites.py --profile ci

@@ -115,3 +115,14 @@ Guards: `tests/ops/scripts/test_ci_changed_file_selector.py`
 (`test_lint_steps_core_repeats_run_only_where_core_does_not`,
 `test_the_lint_steps_core_owns_are_the_commands_core_runs`),
 `tests/ops/scripts/test_required_contexts_merge_group.py`.
+
+## The local nightly test run ended (2026-12-29)
+
+`l9-lint-test.yml` no longer runs the registry suite on its schedule; l9-ci-core
+`nightly-full-suite.yml` is the one nightly test run (founder decision, 2026-12-22). The
+schedule keeps the whole-tree mypy, and `workflow_dispatch` still runs the suite.
+
+Evidence: Core's leg passed on 2026-12-28 (run 52274056172) and 2026-12-29 (run
+52499109446). On the 29th it collected every test the local run (52466870005) ran, about
+36 minutes of repeated work. One test ran locally and was skipped in Core
+(`test_live_container_has_no_dangling_managed_links`); it now runs in both layouts.
