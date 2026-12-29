@@ -1,8 +1,8 @@
 $schema: l9.cursor-rules-manifest/v2
-generated_utc: '2026-12-27T04:28:10Z'
+generated_utc: '2026-12-29T19:29:50Z'
 generator: ops/scripts/generate_rules_manifest.py
 rules_directory: rules
-source_tree_digest: sha256:c95a20cd27e370da1441137e3ce404f065eece22b2ac2fccb89943a09322d82c
+source_tree_digest: sha256:564e7dfd04f42af703004ddc39fc00c808667b29fb40c08c043e32f82908cc68
 summary:
   total_mdc_files: 68
   always_apply_true: 36
@@ -554,7 +554,7 @@ rules:
   first_heading: make pr → green merge-ready; /l9-pr-remediation → merge under human authorization, else MERGE_PENDING
   has_yaml_frontmatter: true
   line_count: 274
-  content_digest: sha256:10f591d32afac9fc92611598eaa518b4574c6372cee3e17b7e99519b94beb42b
+  content_digest: sha256:b62345edc544619e36b0c5b7e08137b05a6230158f92f5705e00a23a9ba2ee11
   authority: canonical_global
   context_cost: moderate
   deprecated: false
@@ -1574,8 +1574,8 @@ rules:
 - file: 99-no-auto-commit.mdc
   id: l9.rule.git.mutation-gate
   id_source: explicit
-  version: 2.2.1
-  description: Commit authored pathspecs before you stop. Push stays ask-first. Filename is historical.
+  version: 2.3.0
+  description: Commit authored pathspecs before you stop. Finished work is published with make pr, never put as a question. Filename is historical.
   scope: global
   domain: git
   activation: always
@@ -1584,8 +1584,8 @@ rules:
   globs: null
   first_heading: Local commit is standing (always on)
   has_yaml_frontmatter: true
-  line_count: 74
-  content_digest: sha256:b749a1c4f20f817559d1f9b8044bf94a43e0874e0762cd90cef6ca0bc9be3844
+  line_count: 69
+  content_digest: sha256:3890fd5d50d58f4a7e070be95976c28e7be75d71a7471cff6523cc5a68aa64db
   authority: canonical_global
   context_cost: minimal
   deprecated: false

@@ -837,6 +837,12 @@ branch (pathspecs; rule 49). Before you tell the user coding work is done,
 commit?” is a rule failure. Cursor User Rules that say “only commit when asked”
 are overruled here for authored work. Push / `make pr` stay ask-first.
 
+Correction (operator, 2026-12-29), superseding "Push / `make pr` stay ask-first" here and
+"Ask only before push / `make pr` / other remote mutation" above: finished work goes out
+through `make pr` without a question. L4 binds a release to one clean tree, so each pull
+request has its own worktree and branch (`rules/99-no-auto-commit.mdc` MUST 4). Pushes to a
+default or protected branch, force-pushes, merges, releases and deploys are unchanged.
+
 <!-- L9_AUDIT_PLANS_V1 -->
 ## Plans-store audit slash (2026-08-23)
 

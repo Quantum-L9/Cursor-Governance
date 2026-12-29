@@ -1,5 +1,5 @@
 ---
-description: Commit authored pathspecs before you stop. Push stays ask-first. Filename is historical.
+description: Commit authored pathspecs before you stop. Finished work is published with make pr, never put as a question. Filename is historical.
 ---
 
 # Local commit is standing (always on)
@@ -21,9 +21,10 @@ are **overruled** here for work you authored this session.
 3. Before you tell the user the coding work is done, `git status` must show
    **no unique dirty files you authored this session**. If it does, commit now.
    Then reply.
-4. Ask only before a raw `git push` / `gh pr create` that is not the
-   finish path. Finished work is `authorize-release` then
-   `PR_REMEDIATE=0 make pr` / `l9 pr` on every surface.
+4. Push finished work, without asking or approval (operator, 2026-12-29):
+   `authorize-release`, then `PR_REMEDIATE=0 make pr` / `l9 pr`, on every
+   surface. L4 binds a release to one clean tree, so each pull request has its
+   own worktree and branch. This is the explicit permission for that branch.
 
 Silence is not permission to leave unique work uncommitted.
 
@@ -47,16 +48,10 @@ Silence is not permission to leave unique work uncommitted.
 
 1. **Mechanical gates** — `ops/autonomy/local_execution_gate.py`, L4 receipts, `merge_gate.py`
 2. **`88-l4-local-autonomy`** — during an active L4 program: local commits authorized; mid-execution `make pr` and MCP `create_pull_request` / `push_files` denied until `authorize-release`
-3. **This rule** — Cursor **local commit** is standing and mandatory after authored edits. Finished work is `authorize-release` then `PR_REMEDIATE=0 make pr` / `l9 pr` on every surface. Raw `git push` / `gh pr create` stay ask-first.
+3. **This rule** — Cursor **local commit** is standing and mandatory after authored edits. Finished work is `authorize-release` then `PR_REMEDIATE=0 make pr` / `l9 pr` on every surface. A raw first `git push` / `gh pr create` is not the finish path.
 4. Force-push, hard-reset, admin-merge, and secrets exfil: **never** waived
 
 Projected override: `zz-autonomy-surface-override.md`.
-
-## Approval phrases (raw push only)
-
-Raw push: "push", "push it", "git push", "push to origin".
-`make pr` / `l9 pr` is the finish path after L4 release, not an ask phrase.
-Commit does not need a phrase.
 
 ## Swarm-child finish (2026-12-11) — amends precedence item 3 for swarm children only
 
