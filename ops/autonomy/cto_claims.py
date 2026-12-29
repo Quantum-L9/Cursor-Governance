@@ -2210,6 +2210,11 @@ def read_records(rest: Rest, *, repo: str, campaign: str) -> dict[str, Any]:
         if not isinstance(row, dict):
             continue
         body = str(row.get("body") or "")
+        # A record of this campaign spells its name, as it is or with a JSON escape. Checking
+        # every other campaign's record costs a second of CPU on the largest registry, and the
+        # launch gate reads all its repositories at once inside 3.5 s.
+        if campaign not in body and "\\u" not in body:
+            continue
         doc, error = parse_body(body)
         if (doc is not None and doc["campaign"] == campaign) or (doc is None and tag in body):
             mine.append((int(row["id"]), doc, error))
