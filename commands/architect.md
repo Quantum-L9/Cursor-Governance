@@ -48,6 +48,9 @@ The set is the union of the required domains of the canonical bindings
    `/architect` is the operator's explicit request for that runtime. If an agent turned the mode on
    by itself, it reads the views only: GAR stays explicit-only. Reading the views for context
    needs no GAR run.
+   Record the First-Order decision before any design: `--owed` in that skill's
+   `scripts/validate_architecture_synthesis.py` refuses without it and prints the event that
+   shows the order.
 4. Before you rely on a selected architecture, record it as
    `integrations/DOMAIN_SEMANTICS_BINDING.yaml#synthesis_record` in that skill describes and run
    `scripts/validate_architecture_synthesis.py` on it. Report its `status` as printed. Only

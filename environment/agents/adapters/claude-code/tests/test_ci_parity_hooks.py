@@ -335,3 +335,81 @@ def test_a_file_the_edit_tool_wrote_is_not_checked_again(shell) -> None:
     write("old.py")
     assert go(tool="Edit", file_path=str(repo / "old.py")) == "old.py"
     assert go() == ""
+
+
+# --- analysis that did not run is said, never read as clean --------------------------------
+
+
+@pytest.mark.parametrize(
+    ("body", "words"),
+    [("import time\ntime.sleep(30)\n", "did not finish"), ("raise SystemExit(3)\n", "exit 3")],
+    ids=["timeout", "crash"],
+)
+def test_a_check_that_did_not_run_names_the_files(
+    claude: None,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    body: str,
+    words: str,
+) -> None:
+    hook = _load("ci_parity_posttool")
+    stub = tmp_path / "runner.py"
+    stub.write_text(body)
+    monkeypatch.setattr(hook, "RUNNER", stub)
+    monkeypatch.setattr(hook, "FILE_TIMEOUT", 1)
+    target = tmp_path / "a.py"
+    target.write_text("x = 1\n")
+    _run_main(hook, {"tool_name": "Edit", "tool_input": {"file_path": str(target)}}, monkeypatch)
+    text = json.loads(capsys.readouterr().out)["hookSpecificOutput"]["additionalContext"]
+    assert words in text and "a.py" in text and "not analyzed" in text
+
+
+@pytest.mark.parametrize("installed", [True, False])
+def test_a_hosted_session_without_the_lsp_is_told_so(
+    claude: None,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    installed: bool,
+) -> None:
+    hook = _load("ci_parity_posttool")
+    import manifest  # noqa: PLC0415
+
+    monkeypatch.setenv("CLAUDE_CODE_REMOTE", "true")
+    monkeypatch.setattr(hook, "RUNNER", _stub_runner(tmp_path, 0, ""))
+    monkeypatch.setattr(
+        manifest.Manifest, "resolve", lambda _self, _name: tmp_path if installed else None
+    )
+    for name in ("a.py", "b.sh"):
+        (tmp_path / name).write_text("x\n")
+        event = {"tool_name": "Edit", "tool_input": {"file_path": str(tmp_path / name)}}
+        _run_main(hook, event, monkeypatch)
+    out = capsys.readouterr().out
+    assert ("defense pack" in out) is (not installed)
+    assert "b.sh" not in out
+
+
+def test_files_written_and_committed_by_one_command_are_named_unchecked(shell) -> None:
+    repo, write, go = shell
+    git = ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t"]
+    commit = [*git, "-c", "commit.gpgsign=false", "commit", "-qam"]
+    go()
+    write("old.py")
+    subprocess.run([*commit, "two"], check=True)
+    assert "1 file(s) this command wrote and committed were not analyzed: old.py" in go()
+    # A file checked before its commit is not named again.
+    write("new.py")
+    assert go() == "new.py"
+    subprocess.run([*git, "add", "new.py"], check=True)
+    subprocess.run([*commit, "three"], check=True)
+    assert go() == ""
+
+
+def test_a_repository_named_only_by_an_absolute_path_is_checked(shell, tmp_path: Path) -> None:
+    """The task worktree is outside the session's cwd, and a heredoc needs no `cd`."""
+    repo, write, go = shell
+    go()
+    for command in (f"cat > {repo}/old.py <<'E'\nE", f"W={repo}; cp x $W/old.py"):
+        write("old.py")
+        assert go(command, cwd=tmp_path) == "old.py", command

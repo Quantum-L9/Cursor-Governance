@@ -117,7 +117,7 @@ Stacked PRs (operator default 2026-08-15; **opt-in since 2026-09-19**):
   Merge order is **bottom-up**; older PRs first.
 - Rebase and conflict resolution are **forbidden**. Disjoint scopes keep the
   stack mergeable; if scopes overlap, stop and re-plan.
-- One feature branch per program; exclusive worktree lease per mutating agent
+- One branch and one clean worktree per PR; exclusive worktree lease per agent
   (`surface_profile.pr_stacking`, `CAMPAIGN_EXECUTION_POLICY.pr_stacking`).
 
 `make pr` writes `.l9/pr/pr-remediation-handoff.json` plus

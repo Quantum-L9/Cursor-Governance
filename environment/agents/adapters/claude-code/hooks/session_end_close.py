@@ -19,6 +19,10 @@ Automatic Memory writes are default ON (operator decision M-DIR-CG-26,
 CANONICAL_LAW MEMORY_ON_V1, superseding §8.18): only ``L9_MEMORY_SESSION_END_WRITES=0``
 stops the close. Preserve is local git work and runs either way.
 
+Beside the close, a detached worker sends the CI Debt LSP's queued events and
+counts in l9-state what it could not send (``ops/ci_parity/lsp_telemetry.py``):
+a hosted container takes its spool with it.
+
 Never pushes, never stages, never touches the worktree (rules/49 item 8;
 CANONICAL_LAW §5.1). A subagent or background run closes nothing. Identity is
 derived from host markers (``ops/memory/agent_identity.py``), never configured.
@@ -29,6 +33,7 @@ from __future__ import annotations
 
 import json
 import os
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -37,6 +42,8 @@ from typing import Any
 MEM = Path(__file__).resolve().parent.parent / "memory"
 DEFAULT_TOTAL_BUDGET = 50.0
 MIN_ROOT_BUDGET = 5.0
+#: The host kills the hook at 60 s; everything here ends before that.
+HOOK_BUDGET = 57.0
 #: Automatic SessionEnd Memory writes are on unless this is exactly ``0``
 #: (M-DIR-CG-26, CANONICAL_LAW MEMORY_ON_V1). Preserve still runs.
 WRITES_SWITCH = "L9_MEMORY_SESSION_END_WRITES"
@@ -65,6 +72,8 @@ import memory_state as st  # noqa: E402
 import post_publish as pp  # noqa: E402
 from workspace_roots import workspace_roots as _shared_workspace_roots  # noqa: E402
 
+DEFENSE_PACK = _GOV / "ops" / "ci_parity" / "defense_pack.py"
+
 
 def _log(message: str) -> None:
     # SessionEnd output is discarded by the host; stderr reaches the debug log.
@@ -92,6 +101,34 @@ def preserve(event: dict[str, Any], *, ledger_home: Path | None = None) -> dict[
         return preserve_run(event, ledger_home=ledger_home)
     except Exception as exc:  # noqa: BLE001 - fail-open, reported
         return {"applied": False, "skipped": f"error:{type(exc).__name__}"}
+
+
+def start_telemetry(session_id: str) -> subprocess.Popen[str] | None:
+    """Send what the CI Debt LSP still has queued, detached; None when it cannot start."""
+    if not DEFENSE_PACK.is_file():
+        return None
+    try:
+        return subprocess.Popen(
+            [sys.executable, str(DEFENSE_PACK), "deliver", "--at-end"],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            text=True,
+            env={**os.environ, "CLAUDE_CODE_SESSION_ID": session_id},
+            start_new_session=True,
+        )
+    except OSError:
+        return None
+
+
+def telemetry_result(worker: subprocess.Popen[str] | None, wait: float) -> str:
+    if worker is None:
+        return "lsp-telemetry: not started"
+    try:
+        out, _ = worker.communicate(timeout=wait)
+    except subprocess.TimeoutExpired:
+        return "lsp-telemetry: still sending; left to finish on its own"
+    return out.strip() or f"lsp-telemetry: exit {worker.returncode}"
 
 
 def close_roots(event: dict[str, Any], session_id: str) -> list[Path]:
@@ -148,6 +185,7 @@ def close(event: dict[str, Any], session_id: str) -> list[str]:
 
 
 def main() -> int:
+    started = time.monotonic()
     event = _event()
     session_id = str(event.get("session_id") or "")
     if not session_id:
@@ -161,7 +199,9 @@ def main() -> int:
         f"preserve {session_id}: "
         + (f"parked {kept.get('ref')}" if kept.get("applied") else f"skipped {kept.get('skipped')}")
     )
+    telemetry = start_telemetry(session_id)
     _log(f"close {session_id}: " + (", ".join(close(event, session_id)) or "no roots"))
+    _log(telemetry_result(telemetry, max(1.0, HOOK_BUDGET - (time.monotonic() - started))))
     return 0
 
 

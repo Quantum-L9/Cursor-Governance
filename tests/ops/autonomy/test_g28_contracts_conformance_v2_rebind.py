@@ -320,6 +320,11 @@ def test_all_eighteen_bundles_are_produced_none_excluded() -> None:
 # full digest coverage, the Current Meta View source and the Strategic Authority reference, so
 # those four, strategic-planning-context@2, contracts-conformance@2, strategic-metacognition@2,
 # strategic-planner-value@2 and cursor-governance-operating-plane@3 were re-produced at its merge.
+# Amended 2026-12-29: .github v3.65.0 (admitted by #488, merge ffaac6b0) changed the
+# capability_resolution rules that architecture-intelligence@1 and capabilities-dependencies@1
+# select, so both were re-produced with unchanged profile and compose digests. The revision is the
+# approved subject commit, not the merge: main already held the v3.66.0 candidate, and the
+# verifier's currency_basis reads admitted law only.
 # Any other bundle still pins the admitted head exactly.
 REPINNED = {
     "l9.projection/strategic-metacognition@2": (
@@ -339,7 +344,7 @@ REPINNED = {
         "governance/projection-bindings/architecture.yaml",
     ),
     "l9.projection/capabilities-dependencies@1": (
-        "bd9cf6641f8cd11837c5abce220381539e862227",
+        "754f2f24402dcdb96a2bb7171f66ebe0edf95853",
         "governance/projection-bindings/capabilities-dependencies.yaml",
     ),
     # AUDITOR-REBIND-REPIN: auditor-execution@2 is the successor the owner admitted in v3.55.0
@@ -353,7 +358,7 @@ REPINNED = {
         "governance/projection-bindings/evidence-provenance.yaml",
     ),
     "l9.projection/architecture-intelligence@1": (
-        "bd9cf6641f8cd11837c5abce220381539e862227",
+        "754f2f24402dcdb96a2bb7171f66ebe0edf95853",
         "skills/l9-global-architect/integrations/ARCHITECTURE_INTELLIGENCE_BINDING.yaml",
     ),
     "l9.projection/technical-coordination@3": (

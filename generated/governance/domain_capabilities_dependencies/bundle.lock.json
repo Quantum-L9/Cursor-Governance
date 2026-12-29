@@ -1,7 +1,7 @@
 {
   "authority": {
     "repository": "Quantum-L9/.github",
-    "revision": "bd9cf6641f8cd11837c5abce220381539e862227"
+    "revision": "754f2f24402dcdb96a2bb7171f66ebe0edf95853"
   },
   "components": [
     {
@@ -15,11 +15,11 @@
     },
     {
       "path": "projections/capability_resolution.projection.json",
-      "projection_digest": "sha256:238c8740ee4daff9ffb208cab09dc049082d489a124d8c64a627d2347bc640cc",
+      "projection_digest": "sha256:094e568cf296b0574792fac49bd40b5c731aea7934ef04d63576879b76ce3ca8",
       "receipt": "receipts/capability_resolution.receipt.json",
-      "sha256": "sha256:d9092e9410224c00b23e6f17be3fe9c56c814ddd94f72f612c5ce9a8efbee28c",
+      "sha256": "sha256:22071259170cefa6107c5ffd3ccf774c8069bbef713bf750e71f6fee4a696817",
       "source_class": "capability_resolution",
-      "source_digest": "sha256:7063ca77d6fa9253cd1a71839f50960d2109d6afb32dda1c609b057008e36954",
+      "source_digest": "sha256:bece0a5ccb3fc08565c3f864d34e7f9428cf3c14ed19f9a5e83a5d43d9443cb9",
       "source_ref": "l9.source/capability-resolution@1"
     },
     {
@@ -60,10 +60,10 @@
     }
   ],
   "composed": {
-    "composition_digest": "sha256:361e3bb70041742a107084d4925f9f6dd74af77c4c46a20d736b1a170c3a5d4d",
+    "composition_digest": "sha256:d5094d0ed0429d6eee7c279e2c45ae2b8c9a5550048754be7f2a9cee78bbab3c",
     "path": "composed.json",
     "receipt": "receipts/composed.receipt.json",
-    "sha256": "sha256:355b50159e67bc507cc8cfc24caae38cf0256e7514743f4d21f92da8bcccd423"
+    "sha256": "sha256:aa1c3732f16cf25548e4e28d359e307fb1f2ba13daa17c629f218c28866c412f"
   },
   "composition_profile": {
     "digest": "sha256:9a7a9d953896b69a0d670b5cd9dcf22190a5d602af330f110c15011efab6b0e3",

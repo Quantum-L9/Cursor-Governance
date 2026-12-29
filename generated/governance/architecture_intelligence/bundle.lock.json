@@ -1,7 +1,7 @@
 {
   "authority": {
     "repository": "Quantum-L9/.github",
-    "revision": "bd9cf6641f8cd11837c5abce220381539e862227"
+    "revision": "754f2f24402dcdb96a2bb7171f66ebe0edf95853"
   },
   "components": [
     {
@@ -132,11 +132,11 @@
     },
     {
       "path": "projections/capability_resolution.projection.json",
-      "projection_digest": "sha256:6c8f6d1a12571ac6ec1a1a01ae343cf05147f86b6c29359bdde0b938cafa7466",
+      "projection_digest": "sha256:d0890317d43e03c06570d11a6acfde71b60ac1a0a2d68c6609e8b8dd542d9124",
       "receipt": "receipts/capability_resolution.receipt.json",
-      "sha256": "sha256:30d4731517914cdfce9ac2a11439f12bdc2bc1b2c3785674471612b6d85cfd7a",
+      "sha256": "sha256:9dcfe7df7e2aaaba5272d24f592b065be7d19f5ce4e0c187e6ce2a425e0d51a3",
       "source_class": "capability_resolution",
-      "source_digest": "sha256:7063ca77d6fa9253cd1a71839f50960d2109d6afb32dda1c609b057008e36954",
+      "source_digest": "sha256:bece0a5ccb3fc08565c3f864d34e7f9428cf3c14ed19f9a5e83a5d43d9443cb9",
       "source_ref": "l9.source/capability-resolution@1"
     },
     {
@@ -222,10 +222,10 @@
     }
   ],
   "composed": {
-    "composition_digest": "sha256:9d4c71e1eb67cffce341e489cfed75eea47828de4ab56e80ccc4543dea6e32db",
+    "composition_digest": "sha256:b4852b0ca605ceac6fe620c8caf8801802d07ff41f5eca1aba245d1080b5f4d2",
     "path": "composed.json",
     "receipt": "receipts/composed.receipt.json",
-    "sha256": "sha256:8ea40803b9f2d919e812742accb3b5bde3b1721783bd9d329a42a82f31176dbc"
+    "sha256": "sha256:8a54d326e0fb3caec51679515645dd5e4a7e8b22055ce7f9812b48de5af56993"
   },
   "composition_profile": {
     "digest": "sha256:7b40fe358e3f1496a19389742874de622040fe124cb5139b8343680108df09c1",

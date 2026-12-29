@@ -78,7 +78,7 @@ AND `L9_AUTONOMY_ENABLED=true`:
 - Stacked PRs are opt-in (`PR_STACK=auto`; empty by default): when you
   choose to stack and a PR is already open for the workstream, the next PR
   bases on the open PR's head (bottom-up merge order). Rebase and conflict
-  resolution are forbidden; one feature branch per program.
+  resolution are forbidden; one branch and one clean worktree per PR.
 
 ## Scratch hold (never-lose)
 

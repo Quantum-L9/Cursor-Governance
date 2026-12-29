@@ -45,15 +45,12 @@ BOUNDED_IF = (
     "github.base_ref != github.event.repository.default_branch"
 )
 INSTALL_IF = (
-    "github.event_name != 'merge_group' && (github.event_name == 'schedule' || "
+    "github.event_name != 'merge_group' && ("
     "github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' "
     "&& github.base_ref != github.event.repository.default_branch))"
 )
-FULL_IF = "github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'"
-PR_IF = (
-    "github.event_name == 'pull_request' || github.event_name == 'merge_group' || "
-    "github.event_name == 'push'"
-)
+FULL_IF = "github.event_name == 'workflow_dispatch'"
+CONTRACT_IF = "github.event_name != 'workflow_dispatch'"
 # L6 (2026-12-21): the lint steps Core's `make validate` / `make check` repeat run
 # only where Core does not.
 CORE_ABSENT_IF = (
@@ -71,14 +68,15 @@ def _test_suite_steps() -> dict[str, dict]:
     return {step.get("name", ""): step for step in job["steps"]}
 
 
-def test_test_suite_is_bounded_on_judged_events_and_full_only_nightly() -> None:
+def test_test_suite_is_bounded_on_judged_events_and_full_only_on_demand() -> None:
     """Issue #1162: Core's required expense judge reads every pull_request,
     merge_group and push step. Push, and a pull request into a base other than the
     default branch, run `make test-fast` (a literal, BOUNDED selection); a
     default-branch pull request and merge_group run no pytest here, because Core's
     required check owns their tests (CI-DEDUP-CG; MB-12 retired 2026-12-20);
-    the runtime-selected registry suite runs only on schedule and workflow_dispatch,
-    so the whole suite still runs nightly."""
+    the runtime-selected registry suite runs only on workflow_dispatch. Core's
+    nightly-full-suite.yml is the one nightly test run (2026-12-29); the schedule
+    here keeps the topology contract and the whole-tree mypy."""
     import yaml
 
     text = WORKFLOW.read_text(encoding="utf-8")
@@ -91,13 +89,13 @@ def test_test_suite_is_bounded_on_judged_events_and_full_only_nightly() -> None:
     bounded = steps["pytest bounded selection (make test-fast)"]
     assert bounded["if"] == BOUNDED_IF
     assert bounded["run"].strip() == "make --no-print-directory test-fast"
-    full = steps["pytest full suite with coverage (nightly and on demand)"]
+    full = steps["pytest full suite with coverage (on demand)"]
     assert full["if"] == FULL_IF
     assert full["run"].strip() == (
         ".venv/bin/python ops/scripts/run_python_test_suites.py --profile ci"
     )
-    topology = steps["Test topology contract (pull_request, merge_group and push)"]
-    assert topology["if"] == PR_IF
+    topology = steps["Test topology contract (every event but a dispatch)"]
+    assert topology["if"] == CONTRACT_IF
     assert topology["run"].strip() == "python3 ops/scripts/validate_python_contract.py"
     assert steps["Install test tools"]["if"] == INSTALL_IF
     for name, step in steps.items():
@@ -459,9 +457,9 @@ def test_a_default_branch_pull_request_leaves_its_tests_to_core() -> None:
     assert _evaluate(str(install["if"]), _context("pull_request", "lane/stacked-parent"))
     assert not _evaluate(str(install["if"]), _context("merge_group", "main"))
     assert not _evaluate(str(install["if"]), _context("push"))
-    for event in ("schedule", "workflow_dispatch"):
-        assert _evaluate(str(install["if"]), _context(event)), event
-    topology = steps["Test topology contract (pull_request, merge_group and push)"]
+    assert _evaluate(str(install["if"]), _context("workflow_dispatch"))
+    assert not _evaluate(str(install["if"]), _context("schedule"))
+    topology = steps["Test topology contract (every event but a dispatch)"]
     assert _evaluate(str(topology["if"]), _context("pull_request", "main"))
 
 

@@ -1,0 +1,8 @@
+{
+  "schema": "l9.mypy-error-ceiling/v1",
+  "description": "Shrink-only ceiling on the whole-tree mypy error count. ops/scripts/run_mypy_tree.py fails a whole-tree run (make lint-mypy; the nightly and on-demand run of .github/workflows/l9-lint-test.yml) above this number. Lower it when a run reports a count below it. Never raise it: tests/ops/scripts/test_run_mypy_tree.py holds it to the audited ceiling.",
+  "taken_at": "2026-12-29",
+  "main_sha": "3784bb945264a6c66d55581bc75862367c737fa3",
+  "command": "uv run --frozen --no-build python ops/scripts/run_mypy_tree.py",
+  "errors": 2965
+}

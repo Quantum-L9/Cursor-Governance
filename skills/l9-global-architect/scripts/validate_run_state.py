@@ -18,6 +18,14 @@ Two claims a run makes about its inputs are never taken from the run. A claimed
 ADMITTED_AND_CURRENT architecture intelligence and a claimed PASS of the architecture synthesis are
 established again here by the binding's own verifier and the synthesis validator, and must match.
 
+A run that entered ARCHITECT under an applicable reasoning overlay must hold the
+FIRST_ORDER_DECISION_BOUND event that ``validate_architecture_synthesis.py --owed`` issued for
+its decision, before that entry (RS-041). The run may not write that event itself: its id covers
+its content, its time is the program's clock, and it is issued only while the record holds no
+design. Events are refused when their times run backwards or fall outside the run, so a history
+written afterwards with one time for everything does not pass. The id is a checksum, not a
+signature: it catches a retrofitted order, not a forged one.
+
 A property the registry gives to a semantic evaluator needs a recorded evaluation result
 (``evaluations``) that is SATISFIED and names evidence. This program checks that the result exists
 and is well formed; it does not repeat the judgment, and the report lists every such property. An
@@ -25,7 +33,8 @@ input that is absent, or a predicate this program cannot read, is UNKNOWN, which
 
 Input (YAML or JSON): ``runtime`` {version, load_order_digest} as reported when the runtime was
 loaded, ``run_state`` (one instance of the template), ``evaluations`` (evaluation results in the
-registry's shape) and, when an architecture was selected, ``synthesis_record``.
+registry's shape) and, when an architecture was selected, ``synthesis_record`` and
+``first_order_decision`` (the decision receipt, as given to ``--owed``).
 
 Exit codes: 0 PASS, 1 FAIL or INCOMPLETE (no terminal state claimed), 2 usage, 3 BLOCKED (a
 binding the run relies on is not admitted and current here).
@@ -35,12 +44,14 @@ from __future__ import annotations
 
 import argparse
 import functools
+import hashlib
 import json
 import re
 import subprocess
 import sys
 import tempfile
 from collections.abc import Callable
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -74,6 +85,16 @@ NAMED_RECEIPTS = {
 }
 #: The integration binding names discovery by its own output, which run state holds here.
 DISCOVERED = "integration_discovery.installed"
+#: What the First-Order kernel's own receipt says about the intervention, beside its class.
+DECISION_FIELDS = (
+    "objective",
+    "governing_cause",
+    "authoritative_owner",
+    "decisive_intervention",
+    "work_expected_to_become_unnecessary",
+    "residual_work_still_required",
+)
+BOUND_EVENT, INVALIDATED_EVENT = "FIRST_ORDER_DECISION_BOUND", "FIRST_ORDER_DECISION_INVALIDATED"
 _COMPARE = re.compile(r"^(\$\.[\w.]+) (==|!=) (\S+)$")
 _MEMBER = re.compile(r"^(\$\.[\w.]+) in \[([^\]]+)\]$")
 _SHAPE = re.compile(r"^(\$\.[\w.]+) is (not empty|nonempty|populated|explicit|empty)$")
@@ -89,6 +110,59 @@ class DocumentError(ValueError):
 def _pack(relative: str) -> dict[str, Any]:
     """One of the pack's artifacts, read once and never changed here."""
     return yaml.safe_load((PACK / relative).read_text(encoding="utf-8"))
+
+
+def _sha(value: Any) -> str:
+    text = json.dumps(value, sort_keys=True, separators=(",", ":"), default=str)
+    return hashlib.sha256(text.encode()).hexdigest()
+
+
+def decision_problems(decision: Any) -> list[str]:
+    """Why *decision* is not a bound First-Order decision receipt; empty when it is one."""
+    if not isinstance(decision, dict):
+        return ["no first_order_decision mapping"]
+    problems = [f"{name} is absent or empty" for name in DECISION_FIELDS if not decision.get(name)]
+    classes = _pack("integrations/REASONING_FOURSOME_BINDING.yaml")["intervention_classes"]
+    if decision.get("intervention_class") not in classes:
+        problems.append(f"intervention_class {decision.get('intervention_class')!r} is not bound")
+    return problems
+
+
+def decision_ref(decision: Any) -> str:
+    return f"first_order_decision@sha256:{_sha(decision)}"
+
+
+def bound_event(decision: Any, now: datetime | None = None) -> dict[str, Any]:
+    """The event that records *decision* as bound at this program's clock."""
+    event = {
+        "occurred_at": (now or datetime.now(UTC)).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "event_type": BOUND_EVENT,
+        "state": "MODEL",
+        "summary": "First-Order decision recorded while the synthesis record held no design",
+        "evidence_refs": [decision_ref(decision)],
+    }
+    return {"event_id": f"FO-{_sha(event)[:16]}", **event}
+
+
+def _issued(event: dict[str, Any]) -> bool:
+    """Whether *event* is, unchanged, one that ``bound_event`` issued."""
+    content = {k: v for k, v in event.items() if k != "event_id"}
+    content["occurred_at"] = _stamp(content.get("occurred_at"))
+    return event.get("event_id") == f"FO-{_sha(content)[:16]}"
+
+
+def _time(value: Any) -> datetime | None:
+    """A recorded time; YAML may already have parsed an unquoted one."""
+    try:
+        at = value if isinstance(value, datetime) else datetime.fromisoformat(str(value))
+    except ValueError:
+        return None
+    return at if at.tzinfo else at.replace(tzinfo=UTC)
+
+
+def _stamp(value: Any) -> Any:
+    at = _time(value)
+    return at.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ") if at else value
 
 
 def lookup(state: dict[str, Any], path: str) -> Any:
@@ -236,6 +310,55 @@ class RunCheck:
             at = step["to"]
         if at != terminal or lookup(self.state, "$.run.current_state") != terminal:
             self.fail("TERMINAL_STATE_NOT_REACHED", f"recorded transitions end at {at}")
+
+    def check_event_times(self) -> None:
+        """RS-041: the events carry the times things happened, in that order."""
+        last = _time(lookup(self.state, "$.run.created_at"))
+        for event in [e for e in self.state.get("events") or [] if isinstance(e, dict)]:
+            at = _time(event.get("occurred_at"))
+            if at is None:
+                self.fail("EVENT_TIME_UNREADABLE", str(event.get("event_id")))
+                return
+            if last is not None and at < last:
+                self.fail("EVENT_ORDER_CONTRADICTED", f"{event.get('event_id')} precedes {last}")
+                return
+            last = at
+        ended = _time(lookup(self.state, "$.run.updated_at"))
+        if ended is not None and last is not None and ended < last:
+            self.fail("EVENT_ORDER_CONTRADICTED", f"the run was last updated before {last}")
+
+    def check_first_order_precedes_design(self) -> None:
+        """RS-041: no entry into ARCHITECT without a First-Order decision recorded before it."""
+        if lookup(self.state, "$.reasoning.applicable") is False:
+            return
+        into = {t["transition_id"] for t in self.machine["transitions"] if t["to"] == "ARCHITECT"}
+        bound: dict[str, Any] | None = None
+        entered = False
+        for event in [e for e in self.state.get("events") or [] if isinstance(e, dict)]:
+            kind = event.get("event_type")
+            if kind == INVALIDATED_EVENT:
+                bound = None
+            elif kind == BOUND_EVENT:
+                bound = event if _issued(event) else None
+                if bound is None:
+                    self.fail("FIRST_ORDER_EVENT_NOT_ISSUED", str(event.get("event_id")))
+            elif kind == "STATE_TRANSITIONED" and event.get("transition_ref") in into:
+                entered = True
+                if bound is None:
+                    self.fail(
+                        "DESIGN_BEFORE_FIRST_ORDER",
+                        f"{event.get('event_id')} enters ARCHITECT with no decision bound before it",
+                    )
+        if not entered:
+            return
+        decision = self.document.get("first_order_decision")
+        for problem in decision_problems(decision):
+            self.fail("FIRST_ORDER_DECISION_INCOMPLETE", problem)
+        if bound is not None and decision_ref(decision) not in bound["evidence_refs"]:
+            self.fail("FIRST_ORDER_DECISION_CHANGED", "not the decision the event was issued for")
+        named = lookup(self.state, "$.reasoning.first_order.intervention_class")
+        if isinstance(decision, dict) and named != decision.get("intervention_class"):
+            self.fail("FIRST_ORDER_DECISION_CHANGED", f"run state names {named}")
 
     def check_integration(self) -> None:
         binding = _pack("integrations/L9_RUNTIME_BINDING.yaml")["integration_activation"]
@@ -421,6 +544,8 @@ class RunCheck:
         self.terminal = None if claimed is MISSING else str(claimed)
         self.check_shape()
         self.check_runtime()
+        self.check_event_times()
+        self.check_first_order_precedes_design()
         self.check_integration()
         self.check_claimed_inputs()
         if self.terminal is not None:
@@ -456,6 +581,7 @@ class RunCheck:
                 "that_a_recorded_judgment_is_correct",
                 "that_an_evidence_ref_says_what_the_run_says",
                 "that_each_transition_gate_held_when_it_was_taken",
+                "that_no_design_existed_outside_the_record_when_the_decision_was_bound",
                 "who_wrote_the_run_state",
             ],
             "grants_permission": False,

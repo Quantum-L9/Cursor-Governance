@@ -49,7 +49,7 @@ wave (`ops/scripts/run_pr_security.sh`) resolves its pinned Semgrep through
 | Moment | Trigger | What | Blocks |
 |---|---|---|---|
 | Edit | PostToolUse Edit/Write/MultiEdit/NotebookEdit (`ci_parity_posttool.py`) | fast lanes: ruff, shellcheck, actionlint, zizmor, yamllint, biome, on the edited file in the workspace; `l9-debt-lsp` where the native plugin is not active (below) | no — findings on the edited lines go back to the agent |
-| Shell write | PostToolUse Bash (`ci_parity_posttool.py`) | the same fast lanes on the files the command wrote: changed vs HEAD or untracked, written since this session last checked that repository, in the repository of the command's cwd or one it `cd`s to. The newest three; the rest are counted, not checked. A file written and committed by one command has no changed line left and is not checked | no |
+| Shell write | PostToolUse Bash (`ci_parity_posttool.py`) | the same fast lanes on the files the command wrote: changed vs HEAD or untracked, written since this session last checked that repository, in the repository of the command's cwd, one it `cd`s to, or one it names by absolute path (a task worktree); three repositories at most. The newest three files; the rest are counted, not checked. A file written and committed by one command has no changed line left: it is named as not analyzed | no |
 | After push | PostToolUse Bash on `git push` | SonarCloud PR read (`sonar_status.py --auto`) | no |
 | Publish | `make pr` | no CI-parity job (security wave only, see above) | — |
 | CI / nightly | GitHub | Biome, security scan (Analyze (central Core)); Semgrep, CodeQL (nightly sink) | CI |
@@ -61,6 +61,10 @@ edited file, because Core's `biome ci` fails on any finding in a changed file
 (a whole-file format diagnostic anchors wherever Biome puts it); like Core it
 runs only when the repository root has `biome.json` or `biome.jsonc`. `block`
 only labels a finding; nothing at edit time blocks.
+
+A check that timed out or crashed names the files it did not analyze, and a
+hosted session whose LSP is not installed yet is told so for each Python file.
+Silence means the lanes ran and had nothing to say about the edited lines.
 
 ## The `l9-debt-lsp` lane (LSP prevention where native delivery is unavailable)
 
@@ -146,12 +150,20 @@ every surface where this package installs the LSP.
 - **What leaves the machine.** Pack, rule and finding ids, an installation and a
   session pseudonym. Never source, paths, repository names or a developer's
   identity: the LSP refuses to queue an event that carries them.
-- **Sending.** A detached worker (`defense_pack.py deliver`) sends one batch,
-  after an edit the LSP checked or at session start, at most once every two
-  minutes. The bearer `L9_INTELLIGENCE_INGRESS_TOKEN` reaches only that command,
+- **Sending.** A detached worker (`defense_pack.py deliver --linger`) sends one
+  batch, after an edit the LSP checked or at session start, at most once every two
+  minutes, and looks again two minutes later until nothing new is queued. The bearer `L9_INTELLIGENCE_INGRESS_TOKEN` reaches only that command,
   through `ops/secrets/capability_exec.py`. While it is unbound nothing is sent
   and the events stay queued. A failed delivery prints one `WARN` line at the
   next session start (`lsp-telemetry.json` holds the last result).
+- **When a hosted session ends.** Its container, and the spool in it, is
+  discarded. SessionEnd (`session_end_close.py`) sends every queued batch
+  (`deliver --at-end`). After each failed attempt, and at the end, the number
+  still unsent or refused is kept as one `holds` line of the session's l9-state
+  record, where it outlives the container; it is withdrawn if the events go out.
+  A count that cannot be read is said to be unknown. Not covered: a container
+  killed without a SessionEnd within two minutes of its last edit, before the
+  worker looked again, or while State is unreachable.
 - **Turning it off.** For everyone: set `mode` to `disabled` and `consent` to
   `organization_disabled` in the policy file. On one machine: apply your own
   policy with `l9-debt-lsp-contracts telemetry-policy-apply`; it stands until

@@ -426,3 +426,69 @@ def test_a_standalone_pack_is_blocked_and_never_guesses(tmp_path: Path) -> None:
     )
     assert done.returncode == 3
     assert json.loads(done.stdout)["reason"] == "MODE_CONTROL_UNRESOLVED"
+
+
+# --- obligations are listed for a decision already made (GAR-EVAL-066) ---------------------------
+
+DECISION = {
+    "objective": "every program gives the same answer",
+    "governing_cause": {"statement": "one rule set, many checkers", "status": "inferred"},
+    "authoritative_owner": "Shipping Standards",
+    "decisive_intervention": "one checker package",
+    "intervention_class": "BUILD_NEW",
+    "work_expected_to_become_unnecessary": ["separate checkers"],
+    "residual_work_still_required": ["approve the rules"],
+}
+
+
+@pytest.fixture
+def owed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> Any:
+    """Run --owed on a record against the committed view, with whatever decision file is given."""
+    ref = CONTRACT[v.architect_mode.SECTION]["projection"]
+    monkeypatch.setattr(v, "bound_views", lambda _root: (CONTRACT, {ref: VIEW}, []))
+
+    def run(record: dict[str, Any], decision: Any = None) -> tuple[int, dict[str, Any]]:
+        paths = {"record": record, "decision": decision}
+        for name, content in paths.items():
+            (tmp_path / f"{name}.json").write_text(json.dumps(content), encoding="utf-8")
+        flags = [] if decision is None else ["--first-order", str(tmp_path / "decision.json")]
+        code = v.main([str(tmp_path / "record.json"), "--owed", *flags])
+        return code, json.loads(capsys.readouterr().out)
+
+    return run
+
+
+def _inputs_only() -> dict[str, Any]:
+    record = _record("state-service")
+    del record["output"]
+    return record
+
+
+@pytest.mark.parametrize(
+    "decision",
+    [None, {}, [], {"candidates": []}, {"first_order_decision": {"objective": "x"}}],
+)
+def test_no_obligations_without_a_complete_first_order_decision(owed: Any, decision: Any) -> None:
+    code, report = owed(_inputs_only(), decision)
+    assert (code, report["reason"]) == (1, "INTERVENTION_SELECTION_UNBOUND")
+    assert "derived" not in report
+
+
+def test_the_listed_obligations_carry_the_event_a_run_must_show(owed: Any) -> None:
+    code, report = owed(_inputs_only(), {"first_order_decision": DECISION, "other": 1})
+    assert code == 0
+    assert report["derived"]
+    event = report["first_order_event"]
+    assert event["event_type"] == "FIRST_ORDER_DECISION_BOUND"
+    assert event["evidence_refs"] == [v.validate_run_state.decision_ref(DECISION)]
+    assert v.validate_run_state._issued(event)
+
+
+def test_a_record_that_already_holds_a_design_gets_no_event(owed: Any) -> None:
+    """Asking again after designing lists obligations; it cannot show a decision came first."""
+    code, report = owed(_record("state-service"), {"first_order_decision": DECISION})
+    assert code == 0
+    assert report["derived"]
+    assert report["first_order_event"] is None
