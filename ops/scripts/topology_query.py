@@ -97,6 +97,14 @@ def _gh(path: str) -> bytes:
     run = subprocess.run(["gh", "api", "--method", "GET", path], capture_output=True, check=False)
     if run.returncode != 0:
         detail = run.stderr.decode("utf-8", "replace").strip().splitlines()
+        if path.startswith(f"repos/{PUBLISHER}/") and "not enabled for this session" in "".join(
+            detail
+        ):
+            raise TopologyQueryError(
+                f"this session cannot read {PUBLISHER}, where the packets are published. Attach it "
+                "with the add_repo tool (access read), then run this command again. Attaching the "
+                "repository you search for does not help."
+            )
         raise TopologyQueryError(f"GitHub did not answer {path}: {detail[-1] if detail else ''}")
     return run.stdout
 

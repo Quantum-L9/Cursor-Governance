@@ -201,5 +201,39 @@ class TopologyQueryTests(unittest.TestCase):
             self.assertEqual(len(tq.search(lines, "retry", "import")), 1)
 
 
+class RefusedAccessTests(unittest.TestCase):
+    """2026-12-29: two sessions ran `find`, got GitHub's generic 403 and attached other
+    repositories; one never came back to the packets."""
+
+    REFUSAL = (
+        b"gh: GitHub access to this repository is not enabled for this session. If this session "
+        b"has an add_repo tool, use it. (HTTP 403)\n"
+    )
+
+    def refused(self, path: str, stderr: bytes) -> str:
+        answer = unittest.mock.Mock(returncode=1, stdout=b"", stderr=stderr)
+        with (
+            unittest.mock.patch.object(tq.subprocess, "run", return_value=answer),
+            self.assertRaises(tq.TopologyQueryError) as caught,
+        ):
+            tq._gh(path)
+        return str(caught.exception)
+
+    def test_a_session_without_the_publisher_is_told_which_repository_to_attach(self) -> None:
+        said = self.refused(f"repos/{tq.PUBLISHER}/actions/runs", self.REFUSAL)
+        self.assertIn(f"cannot read {tq.PUBLISHER}", said)
+        self.assertIn("add_repo", said)
+        self.assertIn("run this command again", said)
+
+    def test_any_other_answer_is_passed_on_as_it_came(self) -> None:
+        for path, stderr in (
+            (f"repos/{tq.PUBLISHER}/actions/runs", b"gh: Not Found (HTTP 404)\n"),
+            ("repos/Quantum-L9/example/commits", self.REFUSAL),
+        ):
+            with self.subTest(path):
+                said = self.refused(path, stderr)
+                self.assertTrue(said.startswith(f"GitHub did not answer {path}: gh: "), said)
+
+
 if __name__ == "__main__":
     unittest.main()
