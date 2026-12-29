@@ -3416,3 +3416,24 @@ Append-only. Law: `CANONICAL_LAW.md` TEST_FAST_SMOKE_BASELINE_V1.
 - The Claude Code adapter suite (about 2 minutes) runs on a pull request only when the
   adapter, the lock or `governance-self-check.yml` changes. For any other change it runs
   right after the merge: read `Post-merge checks` on `main` once your pull request lands.
+
+<!-- CODEQL_PUSH_SCAN_REMOVED_V1 -->
+## CodeQL no longer runs on push to main (2026-12-29) — corrects the last bullet of "One owner per pull-request test and scan (2026-12-02, CI-DEDUP-CG)"
+
+Append-only. Audit rank 5 of the 2026-12-29 CI cost list. No ruleset or required-check change.
+
+- **Correction.** That bullet says `codeql.yml` "still runs on `push` to main (SARIF
+  upload)". It no longer does. `codeql.yml` runs on `workflow_dispatch` only.
+- `main` is analysed every night by two scans, each wider than the push scan was:
+  `codeql-nightly.yml` (security-extended, the same languages and ignored paths) and
+  Core's nightly findings sink (security-extended, `actions` + `python` + `javascript`,
+  the whole tree, uploaded as `l9-central/codeql-<language>`).
+- The trade-off: a new alert on `main` is found up to a day later. A pull request is
+  still scanned before it merges, by Core's `CodeQL` job.
+- Do not remove the schedule of `codeql-nightly.yml`, narrow its suite, or ignore more
+  paths there without giving `main` another scan at least as wide.
+  `tests/github_workflows/test_codeql_main_coverage.py` holds this.
+- The push scan's last analysis of `main` stays in code scanning as a configuration that
+  no longer runs. An alert it reported stays open there after a fix until that
+  configuration is removed from `main` (Security, Code scanning, an alert, Affected
+  branches) or `codeql.yml` is dispatched again.
