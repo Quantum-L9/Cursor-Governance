@@ -285,6 +285,3 @@ def _state_owned_by(state: Path, owner_root: Path) -> bool:
         return Path(recorded).resolve() == Path(owner_root).resolve()
     except (OSError, ValueError):
         return False
-
-
-# Qualification run; removed before this merges (see #2410).

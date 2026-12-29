@@ -1585,6 +1585,3 @@ if __name__ == "__main__":
     if mode in {"cursor-shell", "shell"}:
         raise SystemExit(main_cursor_shell())
     raise SystemExit(main_claude())
-
-
-# Qualification run; removed before this merges (see #2410).

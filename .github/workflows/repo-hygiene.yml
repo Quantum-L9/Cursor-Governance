@@ -78,3 +78,4 @@ jobs:
           else
             echo "::warning::tools/check_repo_hygiene.py not installed yet"
           fi
+# Qualification run; removed before this merges (see #2410).
