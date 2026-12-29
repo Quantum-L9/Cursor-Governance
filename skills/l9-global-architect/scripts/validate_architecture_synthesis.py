@@ -35,7 +35,11 @@ UNRESOLVED: the record accounts for everything, but a pattern the subject is obl
 precondition nothing satisfies yet. That is a blocker to report, never a pass.
 
 ``--owed`` prints what the bound view obliges for the record's inputs and judges nothing, so
-obligations are resolved before any pattern is chosen.
+obligations are resolved before any pattern is chosen. It needs ``--first-order``, the file that
+holds ``first_order_decision``, and refuses without a complete one: patterns are chosen inside the
+bound First-Order intervention, so the decision comes first. For a record that holds no design yet
+it also prints ``first_order_event``, the run-state event that shows this order;
+``validate_run_state.py`` refuses a run that entered ARCHITECT without it (RS-041).
 
 Exit codes: 0 PASS, 1 FAIL or UNRESOLVED, 2 usage, 3 BLOCKED (a bound projection is not ADMITTED_AND_CURRENT,
 or it drifted from the mode contract).
@@ -69,6 +73,9 @@ try:
 except ImportError as exc:  # a standalone pack has no bound architecture projection
     print(json.dumps({"status": "BLOCKED", "reason": "MODE_CONTROL_UNRESOLVED", "error": str(exc)}))
     sys.exit(3)
+
+sys.path.insert(0, str(PACK / "scripts"))
+import validate_run_state  # noqa: E402
 
 REPORT_KIND = "gar_architecture_synthesis_conformance"
 ELIMINATED = ("obligation", "precondition", "forbidden_use", "guarantee")
@@ -653,6 +660,7 @@ def check(
             "record_authorship",
             "that_a_quote_entails_its_claim",
             "live_operational_use",
+            "that_the_first_order_decision_preceded_the_design",
         ],
         "grants_permission": False,
     }
@@ -701,6 +709,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--authority-root", type=Path)
     parser.add_argument("--owed", action="store_true", help="print the inputs' obligations only")
     parser.add_argument(
+        "--first-order", type=Path, help="with --owed: the file that holds first_order_decision"
+    )
+    parser.add_argument(
         "--repository-root",
         action="append",
         default=[],
@@ -708,6 +719,23 @@ def main(argv: list[str] | None = None) -> int:
         help="checkout each evidence repository is read from (repeatable)",
     )
     args = parser.parse_args(argv)
+    decision: Any = None
+    if args.owed:
+        try:
+            decision = load_record(args.first_order) if args.first_order else {}
+        except RecordError as exc:
+            decision = {"first_order_decision": str(exc)}
+        decision = decision.get("first_order_decision", decision or None)
+        if problems := validate_run_state.decision_problems(decision):
+            refusal = {
+                "kind": REPORT_KIND,
+                "status": "FAIL",
+                "reason": "INTERVENTION_SELECTION_UNBOUND",
+                "detail": problems,
+                "required_action": "record the First-Order decision, then run --owed again",
+            }
+            print(json.dumps(refusal, indent=2))
+            return 1
     roots: dict[str, Path] = {}
     for item in args.repository_root:
         name, _, path = item.partition("=")
@@ -734,6 +762,10 @@ def main(argv: list[str] | None = None) -> int:
             owed = obligations(view, _map(record.get("inputs")))
             owed["conformance_classes"] = sorted(owed["conformance_classes"])
             owed["rule_conditions_to_answer"] = rule_conditions(view)
+            # A record that already holds a design cannot show that the decision came first.
+            owed["first_order_event"] = (
+                None if record.get("output") else validate_run_state.bound_event(decision)
+            )
             print(json.dumps(owed, indent=2, sort_keys=True))
             return 0
         report = check(

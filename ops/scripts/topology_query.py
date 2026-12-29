@@ -42,7 +42,7 @@ import tempfile
 import zipfile
 from collections.abc import Iterable, Sequence
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -86,6 +86,8 @@ class Published:
     run_id: int
     run_at: str
     packet_artifact: int | None
+    #: ``source_revision`` -> repository, for each input of a packet that spans several.
+    sources: dict[str, str] = field(default_factory=dict)
 
 
 def cache_root() -> Path:
@@ -97,13 +99,15 @@ def _gh(path: str) -> bytes:
     run = subprocess.run(["gh", "api", "--method", "GET", path], capture_output=True, check=False)
     if run.returncode != 0:
         detail = run.stderr.decode("utf-8", "replace").strip().splitlines()
-        if path.startswith(f"repos/{PUBLISHER}/") and "not enabled for this session" in "".join(
+        repository = "/".join(path.split("/")[1:3])
+        if repository in (PUBLISHER, TOPOLOGY) and "not enabled for this session" in "".join(
             detail
         ):
             raise TopologyQueryError(
-                f"this session cannot read {PUBLISHER}, where the packets are published. Attach it "
-                "with the add_repo tool (access read), then run this command again. Attaching the "
-                "repository you search for does not help."
+                f"this session cannot read {repository}. Attach both {PUBLISHER} (it publishes the "
+                f"packets) and {TOPOLOGY} (its release reads them) with the add_repo tool (access "
+                "read), then run this command again. Attaching the repository you search for does "
+                "not help."
             )
         raise TopologyQueryError(f"GitHub did not answer {path}: {detail[-1] if detail else ''}")
     return run.stdout
@@ -163,6 +167,7 @@ def _published(record: dict[str, Any], run: dict[str, Any], packet: int | None) 
         run_id=int(run["id"]),
         run_at=str(run.get("created_at", "")),
         packet_artifact=packet,
+        sources={str(commit): str(subject) for subject, commit in revisions.items()},
     )
 
 
@@ -338,7 +343,7 @@ after = None
 while True:
     page = index.query(ClaimQuery(limit=10000, after=after))
     for claim in page.claims:
-        places = [[p.source_path, p.line_number] for p in claim.source_locations]
+        places = [[p.source_path, p.line_number, p.source_revision] for p in claim.source_locations]
         print(json.dumps([claim.predicate, claim.raw_value, claim.conflict_status.value, places]))
     after = page.next_after
     if not page.truncated:
@@ -347,7 +352,8 @@ while True:
 
 
 def claims_file(bundle: Path, binaries: Path) -> Path:
-    lines = bundle.parent / f"{bundle.name}.claims.jsonl"
+    # The name carries the line format: 2 added the commit each place was read at.
+    lines = bundle.parent / f"{bundle.name}.claims.2.jsonl"
     if lines.is_file():
         return lines
     handle, name = tempfile.mkstemp(dir=bundle.parent, prefix="claims-")
@@ -365,8 +371,14 @@ def claims_file(bundle: Path, binaries: Path) -> Path:
     return lines
 
 
-def search(lines: Path, text: str, kind: str) -> list[tuple[str, str, str, str]]:
-    """``(place, predicate, value, conflict)`` of every claim that holds ``text``."""
+def search(
+    lines: Path, text: str, kind: str, elsewhere: dict[str, str] | None = None
+) -> list[tuple[str, str, str, str]]:
+    """``(place, predicate, value, conflict)`` of every claim that holds ``text``.
+
+    A packet can hold several repositories. ``elsewhere`` maps the commits of those that
+    are not the packet's own to their names, and a place read at one of them says so.
+    """
     prefixes = KINDS[kind]
     needle = text.casefold()
     hits = []
@@ -383,9 +395,13 @@ def search(lines: Path, text: str, kind: str) -> list[tuple[str, str, str, str]]
                 places = [place for place in places if needle in str(place[0]).casefold()]
                 if not places:
                     continue
-            path, number = places[0] if places else ("?", None)
+            path, number, commit = places[0] if places else ("?", None, None)
             more = f" (+{len(places) - 1})" if len(places) > 1 else ""
             place = f"{path}:{number}{more}" if number else f"{path}{more}"
+            if commit in (elsewhere or {}):
+                place = (
+                    f"[{(elsewhere or {})[commit]} @ {commit.removeprefix('git:')[:12]}] {place}"
+                )
             hits.append((place, predicate, str(value), conflict))
     # A definition answers "does it exist" before a use does, and product code before tests.
     return sorted(
@@ -426,7 +442,9 @@ def cmd_find(args: argparse.Namespace) -> int:
 
     def ask(item: Published) -> tuple[Published, list[tuple[str, str, str, str]] | str]:
         try:
-            return item, search(claims_file(fetch(item), binaries), args.text, args.kind)
+            elsewhere = {c: name for c, name in item.sources.items() if name != item.unit}
+            lines = claims_file(fetch(item), binaries)
+            return item, search(lines, args.text, args.kind, elsewhere)
         except TopologyQueryError as exc:
             return item, str(exc)
 

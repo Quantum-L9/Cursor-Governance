@@ -1,6 +1,6 @@
 run_state_model:
   model_id: L9.GAR.RUN_STATE.001
-  version: 0.8.6
+  version: 0.8.7
   artifact_class: runtime_state_template
   status: experimental
   semantic_owner: runtime/RUN_STATE.yaml
@@ -590,6 +590,8 @@ transition_invariants:
     assertion: $.delegation.transport MUST record the handoff owner and its carriage observation from current-run evidence; a path that cannot carry the frozen payload verbatim is BLOCKED with the exact blocker_ref and MUST NOT be reported as integrated coverage.
   - id: RS-040
     assertion: $.architecture.synthesis.status MUST be copied from a report of scripts/validate_architecture_synthesis.py whose record_digest and composition_digest equal the recorded ones; an architecture MUST NOT be promoted on a report judged at another composition digest, so a resumed or compacted session re-checks the binding and re-judges the record when the digest moved; NOT_APPLICABLE MUST record not_applicable_reason.
+  - id: RS-041
+    assertion: Events MUST be appended when they happen and carry that time. While reasoning is applicable, every entry into ARCHITECT MUST follow a FIRST_ORDER_DECISION_BOUND event that scripts/validate_architecture_synthesis.py --owed issued for the current decision, copied unchanged; a decision written after the design MUST NOT be recorded as bound before it.
 material_progress:
   accepted_kinds:
     - new_discriminating_evidence
