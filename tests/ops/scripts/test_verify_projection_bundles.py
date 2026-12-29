@@ -148,7 +148,7 @@ def _workflow() -> dict:
 
 def test_every_leg_the_matrix_ran_is_still_a_leg_in_the_same_order() -> None:
     assert list(legs.BUNDLES) == MATRIX_BEFORE
-    assert len(set(legs.BUNDLES)) == 17
+    assert len(set(legs.BUNDLES)) == 22
 
 
 @pytest.mark.parametrize("bundle", MATRIX_BEFORE)
