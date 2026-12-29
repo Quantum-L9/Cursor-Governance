@@ -7,6 +7,9 @@ queued into the same group with ``cancel-in-progress: true``: the nightly never
 reported. The scheduled and on-demand runs therefore carry their own group and
 are never cancelled in progress; push / pull_request / merge_group keep
 cancelling superseded runs.
+
+Since 2026-12-29 the scheduled run holds only the whole-tree mypy: Core's
+nightly-full-suite.yml owns the nightly test run.
 """
 
 from __future__ import annotations
@@ -49,3 +52,11 @@ def test_scheduled_runs_are_never_cancelled_in_progress() -> None:
     text = str(cancel)
     assert "github.event_name != 'schedule'" in text
     assert "github.event_name != 'workflow_dispatch'" in text
+
+
+def test_the_schedule_type_checks_the_whole_tree() -> None:
+    jobs = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))["jobs"]
+    (mypy,) = [step for step in jobs["lint"]["steps"] if step.get("name") == "mypy"]
+    assert "github.event_name == 'schedule'" in mypy["env"]["SCOPE"]
+    assert "if" not in jobs["lint"]
+    assert "if" not in mypy

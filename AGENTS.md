@@ -3416,3 +3416,13 @@ Append-only. Law: `CANONICAL_LAW.md` TEST_FAST_SMOKE_BASELINE_V1.
 - The Claude Code adapter suite (about 2 minutes) runs on a pull request only when the
   adapter, the lock or `governance-self-check.yml` changes. For any other change it runs
   right after the merge: read `Post-merge checks` on `main` once your pull request lands.
+
+## One nightly test run, Core's (2026-12-29) — corrects the "nightly `schedule`" clauses on the registry runner above
+
+Append-only. Law: `CANONICAL_LAW.md` "Tests run nightly over the whole repository
+(2026-12-23)", item 1. Founder decision, 2026-12-22: one owner per repository.
+
+- Read a nightly test failure in l9-ci-core `nightly-full-suite.yml`, the leg
+  `Full suite Quantum-L9/Cursor-Governance`. `l9-lint-test.yml` no longer runs the suite
+  on its schedule, which keeps the whole-tree mypy.
+- To run the whole suite now, start `l9-lint-test.yml` by hand (`workflow_dispatch`).
