@@ -1,8 +1,8 @@
 $schema: l9.cursor-rules-manifest/v2
-generated_utc: '2026-12-29T19:28:57Z'
+generated_utc: '2026-12-29T19:29:50Z'
 generator: ops/scripts/generate_rules_manifest.py
 rules_directory: rules
-source_tree_digest: sha256:89458cd5ec862fb3456374af833708cee2785ead8e2a61ff1063acb4b5a061cb
+source_tree_digest: sha256:564e7dfd04f42af703004ddc39fc00c808667b29fb40c08c043e32f82908cc68
 summary:
   total_mdc_files: 68
   always_apply_true: 36
@@ -1584,8 +1584,8 @@ rules:
   globs: null
   first_heading: Local commit is standing (always on)
   has_yaml_frontmatter: true
-  line_count: 70
-  content_digest: sha256:80f0b554a10971e3bff7bf1e9e07d2adf619f3cf75feae05e71b62be619d38df
+  line_count: 69
+  content_digest: sha256:3890fd5d50d58f4a7e070be95976c28e7be75d71a7471cff6523cc5a68aa64db
   authority: canonical_global
   context_cost: minimal
   deprecated: false

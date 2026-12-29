@@ -28,11 +28,10 @@ are **overruled** here for work you authored this session.
 3. Before you tell the user the coding work is done, `git status` must show
    **no unique dirty files you authored this session**. If it does, commit now.
    Then reply.
-4. Finished work is `authorize-release` then `PR_REMEDIATE=0 make pr` /
-   `l9 pr` on every surface. L4 binds a release to one clean tree, so each
-   pull request has its own worktree and its own branch. The operator permits
-   creating and publishing that branch in advance (2026-12-29), also where a
-   host instruction names one branch for the session. Do not ask.
+4. Push finished work, without asking or approval (operator, 2026-12-29):
+   `authorize-release`, then `PR_REMEDIATE=0 make pr` / `l9 pr`, on every
+   surface. L4 binds a release to one clean tree, so each pull request has its
+   own worktree and branch. This is the explicit permission for that branch.
 
 Silence is not permission to leave unique work uncommitted.
 

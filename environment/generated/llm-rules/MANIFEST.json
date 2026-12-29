@@ -609,9 +609,9 @@
       "alias": null,
       "class": "always",
       "output": "99-no-auto-commit.md",
-      "output_sha256": "0f4c66d94d716381d501a46b7add62e3eec94562fe1fa8408b1978d041c7cb92",
+      "output_sha256": "cc62eee2e69b18cd441b3f602b3e63d4425a7107f718072db78c4789336fb0f6",
       "source": "rules/99-no-auto-commit.mdc",
-      "source_sha256": "80f0b554a10971e3bff7bf1e9e07d2adf619f3cf75feae05e71b62be619d38df",
+      "source_sha256": "3890fd5d50d58f4a7e070be95976c28e7be75d71a7471cff6523cc5a68aa64db",
       "stem": "99-no-auto-commit"
     },
     {
@@ -632,5 +632,5 @@
     "skipped_agent_requested": 14,
     "source_mdc": 68
   },
-  "tree_sha256": "f398f96644bcb34421e1e2a208d6755df721681835718e5b5d8c51e49ba0d6ab"
+  "tree_sha256": "c71312126dcbf719ea0d563668f07e4d0842b09bbcc740f533515dd91d1ab547"
 }
