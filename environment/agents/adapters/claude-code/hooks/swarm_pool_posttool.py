@@ -237,6 +237,28 @@ def confirm_ledger_dispatch(event: dict[str, Any]) -> str | None:
     return f"confirmed {item_id}" if stamped else None
 
 
+def record_ledger_message(event: dict[str, Any]) -> str | None:
+    """Record a sent CTO DIRECTIVE or CTO REMEDIATE in the campaign ledger, or return None.
+
+    The message has already gone out, so nothing is refused here and the CTO does nothing more.
+    """
+    tool = str(event.get("tool_name") or "")
+    caller = str(event.get("session_id") or "")
+    if not tool.startswith(REMOTE_PREFIX) or not caller:
+        return None
+    import swarm_role_gate  # noqa: PLC0415 - sibling on the autonomy path
+
+    target = swarm_role_gate.ledger_message_target(tool[len(REMOTE_PREFIX) :], event, caller)
+    if target is None:
+        return None
+    import cto_campaign  # noqa: PLC0415
+
+    where = cto_campaign.ledger_record_message(
+        target["workspace"], text=target["text"], to=target["recipient"], caller=caller
+    )
+    return f"recorded on {where}"
+
+
 def main() -> int:
     try:
         event = json.loads(sys.stdin.read() or "{}")
@@ -262,6 +284,15 @@ def main() -> int:
             "reconcile it: cto_campaign.py ledger reconcile-dispatch",
             file=sys.stderr,
         )
+    try:
+        record_ledger_message(event)
+    except Exception as exc:  # noqa: BLE001 - the message is sent; say it is not on the record
+        notice = (
+            "The CTO message was sent, but the campaign ledger did not record it "
+            f"({type(exc).__name__}: {exc})."
+        )
+        answer = {"hookEventName": "PostToolUse", "additionalContext": notice}
+        print(json.dumps({"hookSpecificOutput": answer}))
     return 0
 
 

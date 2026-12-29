@@ -56,7 +56,7 @@ Invariant → workflow or script that actually checks it. Local procedure remain
 | No Dropbox SSOT / L9_MEMORY_HTTP residue | pre-commit `legacy-doctrine-residue` → `ops/scripts/validate_legacy_doctrine_residue.py` |
 | Lint / format / tests | `.github/workflows/l9-lint-test.yml`; local `make pr` |
 | Supply chain | `.github/workflows/supply-chain.yml` |
-| CodeQL | `.github/workflows/codeql.yml` (reusable: `codeql-reusable.yml`) |
+| CodeQL | Core's `CodeQL` job on pull requests; `.github/workflows/codeql-nightly.yml` on `main` nightly; `.github/workflows/codeql.yml` on demand (reusable: `codeql-reusable.yml`) |
 | Repo hygiene | `.github/workflows/repo-hygiene.yml`; pre-commit `repo-hygiene` |
 | Generated artifact heal | pre-commit `sync-generated-artifacts` (make pr may WARN+continue; see hook comment) |
 | Maximum-velocity execution profile | pre-commit `max-velocity` → `ops/scripts/validate_max_velocity.py`; `tests/ops/scripts/test_validate_max_velocity.py` |
@@ -77,7 +77,7 @@ Only items with a cited exclude or ignore. No invented flakes.
 | `pyproject.toml` `[tool.ruff.lint.per-file-ignores]` | `E501` on named skill script globs; `E402` on `subagent-generated-data/**` and `environment/agents/generated-data/**` | Intentional long evidence strings; sys.path bootstrap before imports (comments in `pyproject.toml`) |
 | `pyproject.toml` `[tool.mypy] exclude` and `[tool.pytest.ini_options] norecursedirs` | same scratch trees | Do not type-check or collect archived / vendored suites |
 | `.github/workflows/l9-lint-test.yml` `lint` / `mypy` | `ops/config/mypy-error-ceiling.json` `errors` | Pre-existing mypy debt is held to a shrink-only whole-tree ceiling (nightly, dispatch, `make lint-mypy`); the changed-files run does not fail on type errors, only when mypy gives no count |
-| `.github/workflows/codeql.yml` `pull_request` `paths-ignore` | docs-only PRs (`**/*.md`, `docs/**`, `**/*.mdc`) skip CodeQL | Saves CI on prose-only changes; every other workflow runs on every event |
+| `.github/workflows/codeql.yml` triggers | `workflow_dispatch` only: no `pull_request` (CI-DEDUP-CG), no `push` (2026-12-29) | Pull requests are scanned by Core's `CodeQL` job; `main` nightly by `codeql-nightly.yml` and Core's nightly findings sink (`tests/github_workflows/test_codeql_main_coverage.py`) |
 | `ops/scripts/sync_generated_artifacts.py` `GENERATED_PATH_PREFIXES` | generated manifests / llm-rules / skill registries | Overlap-gate exempt; merge driver `l9-generated` |
 | `AGENTS.md` §6 | `SEMGREP_APP_TOKEN` / `semgrep login`, `SONAR_TOKEN` | **Not required** for `make pr` |
 

@@ -232,6 +232,29 @@ def test_legacy_machine_problem_is_replaced_when_the_newer_intent_quotes_it() ->
     assert problem.index("<!-- REQUIRED.") < problem.index("<!-- PROBLEM-INTENT:START -->")
 
 
+def test_a_closing_line_with_a_keyword_per_issue_survives_every_refresh_once() -> None:
+    line = "Closes #12, closes #40"
+    legacy = _legacy_body().replace(
+        "the relay has not landed |", "the relay has not landed |\r\n\r\n" + line, 1
+    )
+    migrated, _ = refresh_body(
+        legacy, _facts(CHANGED, head="c" * 40, intent=_legacy_intent(NEWER, LEGACY))
+    )
+    composed = compose_pr_body(
+        _facts(CHANGED, head="b" * 40, intent=_intent(FIRST), issue_closes=[12, 40]),
+        CANONICAL_TEMPLATE,
+    ).body
+    refreshed, _ = refresh_body(
+        _as_read_back(composed),
+        _facts(CHANGED, head="c" * 40, intent=_intent(NEWER), issue_closes=[12, 40]),
+    )
+    for body in (migrated, refreshed):
+        problem = _section(body, "Problem")
+        assert NEWER in problem
+        assert problem.count(line) == 1
+        assert body.lower().count("closes #") == 2
+
+
 def test_once_migrated_a_later_intent_replaces_it_without_a_quote() -> None:
     once, _ = refresh_body(
         _legacy_body(), _facts(CHANGED, head="c" * 40, intent=_legacy_intent(NEWER, LEGACY))

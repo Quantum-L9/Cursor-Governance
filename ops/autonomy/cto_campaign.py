@@ -2719,7 +2719,7 @@ def stalled_children(
     """``STALLED`` lines from a saved ``list_sessions(children: true)`` response.
 
     A child is stalled when its last turn failed, when its worker disconnected, or when it
-    is idle while its pool lane still has open work. A child that was created and never
+    is idle or archived while its pool lane still has open work. A child that was created and never
     started its first turn is ``NEVER-STARTED``: relaunch it (SWARM-LAUNCH). Every tick wakes
     each one (MODE.yaml check_in). A child absent from the pool is reported as such, never
     ignored. Host spellings (``SESSION_STATUS_BUCKET_FAILED``, ``session_status``) and the
@@ -2742,6 +2742,11 @@ def stalled_children(
             lines.append(
                 f"NEVER-STARTED {session} (lane {lane}): created "
                 f"{operator_time.format_operator_time(created)}, no turn since; relaunch it"
+            )
+        elif status == "archived" and state in OPEN_WORK_STATES:
+            lines.append(
+                f"STALLED {session} archived with open work (lane {lane}, state {state}); "
+                "unarchive it or give the lane to another session"
             )
         elif bucket == "failed":
             lines.append(f"STALLED {session} failed (lane {lane}); wake it")
@@ -3036,6 +3041,7 @@ def tick(
             single_repo=campaign["repos"][0] if len(campaign["repos"]) == 1 else None,
         )
     )
+    ledger_ack_from_events(workspace, event_lines)
     liveness.extend(unanswered_question_lines(workspace, event_lines))
     liveness.extend(ready_head_mismatch_lines(event_lines, observations))
     liveness.extend(invariant_lines(campaign))
@@ -5800,15 +5806,17 @@ def ledger_sent(
     return result
 
 
-def ledger_stamp_acks(workspace: Path, send_ids: Sequence[str]) -> None:
+def ledger_stamp_acks(workspace: Path, send_ids: Sequence[str]) -> bool:
+    """Stamp these dispatches acknowledged; whether the ledger held one still waiting."""
     if not send_ids or not ledger_present(workspace):
-        return
+        return False
     try:
         sid = require_ledger_caller(workspace)
     except LedgerError:
-        return
+        return False
 
     wanted = set(send_ids)
+    stamped: list[str] = []
 
     def mutate(document: dict[str, Any]) -> str | bool:
         touched: str | bool = False
@@ -5820,12 +5828,43 @@ def ledger_stamp_acks(workspace: Path, send_ids: Sequence[str]) -> None:
                         item["state"] = "accepted"
                     _append_history(item, "acked", send=dispatch.get("send"))
                     touched = item["id"]
+                    stamped.append(str(dispatch.get("send")))
         return touched
 
     try:
         _mutate_ledger(workspace, sid, mutate)
     except LedgerError:
+        return False
+    return bool(stamped)
+
+
+def ledger_ack_from_events(workspace: Path, event_lines: Sequence[str]) -> None:
+    """Acknowledge ledger dispatches from the receivers' own CTO-* lines.
+
+    A dispatch need not be in the sends ledger (a LAUNCH never is: it is not a send kind), so
+    ``unacked_lines`` alone leaves it unaccepted for ever. An ASSIGN is acknowledged by a line
+    from its receiver naming its send id. A launched session exists only because of its launch,
+    so any CTO-* line of its own acknowledges that one.
+    """
+    if not event_lines:
         return
+    document, _why = _sweep_ledger(workspace)
+    speaking = {
+        line.split(" ", 1)[0]
+        for line in event_lines
+        if any(f" {prefix}" in line for prefix in CTO_LINE_PREFIXES)
+    }
+    for item in (document or {}).get("items") or []:
+        for dispatch in item.get("dispatches") or []:
+            if not dispatch.get("sent_at_utc") or dispatch.get("acked_at_utc"):
+                continue
+            send, to = str(dispatch.get("send") or ""), str(dispatch.get("to") or "")
+            if dispatch.get("kind") == "LAUNCH":
+                heard = to in speaking
+            else:
+                heard = _acked_in_events(event_lines, {"id": send, "to": to})
+            if heard:
+                ledger_stamp_acks(workspace, [send])
 
 
 def ledger_qualify(
@@ -6052,20 +6091,75 @@ def ledger_adopt(workspace: Path, *, from_session: str, session_id: str | None =
         return document
 
 
+LEDGER_IMPORT_COMMAND = "ledger import --file <ledger export> --from <session that exported it>"
+
+
+def _committed_ledger_readable(workspace: Path) -> bool:
+    """Whether the local ledger repository holds a committed ledger ``recover`` can restore."""
+    if not (ledger_dir(workspace) / ".git").exists():
+        return False  # git would answer from the repository around the workspace instead
+    shown = _ledger_git(workspace, "show", "HEAD:ledger.json", check=False)
+    try:
+        return shown.returncode == 0 and bool(_validate_ledger(json.loads(shown.stdout)))
+    except (json.JSONDecodeError, LedgerError):
+        return False
+
+
+def ledger_repair_command(workspace: Path, status: str) -> str:
+    """The ledger command that can repair a ledger with this ``status``, or "" when none can.
+
+    ``recover`` restores the last local commit, so it is named only when that commit exists and
+    reads. A ledger with nothing local to restore comes back only from an export.
+    """
+    try:
+        authority = ledger_authority(workspace)
+    except LedgerError:  # the authority marker itself is damaged; it is committed too
+        return "ledger recover" if _committed_ledger_readable(workspace) else ""
+    if status == "unknown":
+        return LEDGER_IMPORT_COMMAND
+    if authority == "state":
+        return LEDGER_IMPORT_COMMAND if status == "missing" else ""
+    if _committed_ledger_readable(workspace):
+        return "ledger recover"
+    return "" if ledger_path(workspace).is_file() else LEDGER_IMPORT_COMMAND
+
+
+def _ledger_repair_advice(command: str) -> str:
+    if command:
+        return f"run cto_campaign.py {command}"
+    return "no ledger command can repair it; tell the operator"
+
+
+def _ledger_repair_status(workspace: Path, status: str) -> dict[str, Any]:
+    command = ledger_repair_command(workspace, status)
+    return {"status": status, **({"command": command} if command else {})}
+
+
 def ledger_recover(workspace: Path, session_id: str | None = None) -> dict[str, Any]:
     require_ledger_caller(workspace, session_id)
-    if ledger_authority(workspace) == "state":
+
+    def unrecoverable(code: str, status: str) -> LedgerError:
+        advice = _ledger_repair_advice(ledger_repair_command(workspace, status))
+        return LedgerError(f"{code}: nothing to restore it from; {advice}")
+
+    try:
+        authority = ledger_authority(workspace)
+    except LedgerError:
+        authority = "git"  # the marker is committed beside the ledger: restore both
+    if authority == "state":
         # Nothing local to discard: State is the record. Recovery is a re-read.
         _store, found, name = _read_state_ledger(workspace)
         if found is None:
-            raise LedgerError("LEDGER_MISSING")
+            raise unrecoverable("LEDGER_MISSING", "missing")
         document = _state_ledger_parts(found)[0]
         head = _state_head(name, found["state_ref"])
         _write_ledger_ref(workspace, document, head)
         return {"restored": True, "discarded": "", "head": head, "authority": "state"}
     with _ledger_lock(workspace):
-        if not (ledger_dir(workspace) / ".git").exists():
-            raise LedgerError("LEDGER_MISSING")
+        if not _committed_ledger_readable(workspace):
+            if ledger_path(workspace).is_file():
+                raise unrecoverable("LEDGER_UNREADABLE", "unreadable")
+            raise unrecoverable("LEDGER_MISSING", "missing")
         discarded = _ledger_git(workspace, "status", "--porcelain", check=False).stdout
         restore = _ledger_git(workspace, "checkout", "--", ".", check=False)
         if restore.returncode != 0:
@@ -6214,7 +6308,7 @@ def campaign_ledger_status(workspace: Path, session_id: str | None = None) -> di
     try:
         authority = ledger_authority(workspace)
     except LedgerError:
-        return {"status": "unreadable", "command": "ledger recover"}
+        return _ledger_repair_status(workspace, "unreadable")
     if authority == "state":
         try:
             document = load_ledger(workspace)
@@ -6222,25 +6316,29 @@ def campaign_ledger_status(workspace: Path, session_id: str | None = None) -> di
             if str(exc).startswith("STATE_REQUIRED"):
                 return {"status": "unavailable", "command": "ledger pending", "detail": str(exc)}
             if str(exc).startswith("LEDGER_MISSING"):
-                return {"status": "missing" if ref_exists else "none"}
-            return {"status": "unreadable", "command": "ledger recover"}
+                return (
+                    _ledger_repair_status(workspace, "missing")
+                    if ref_exists
+                    else {"status": "none"}
+                )
+            return _ledger_repair_status(workspace, "unreadable")
         return _ledger_outstanding(document, sid)
     if not path.is_file():
         if ref_exists:
-            return {"status": "missing", "command": "ledger recover"}
+            return _ledger_repair_status(workspace, "missing")
         carried = False
         try:
             campaign = load_campaign(workspace)
             carried = bool(campaign.get("adopted_from") or campaign.get("carried_from"))
         except CampaignError:
             carried = False
-        return {"status": "unknown" if carried else "none"}
+        return _ledger_repair_status(workspace, "unknown") if carried else {"status": "none"}
     try:
         document = load_ledger(workspace)
     except LedgerError:
-        return {"status": "unreadable", "command": "ledger recover"}
+        return _ledger_repair_status(workspace, "unreadable")
     if not _ledger_working_matches_head(workspace):
-        return {"status": "uncommitted", "command": "ledger recover"}
+        return _ledger_repair_status(workspace, "uncommitted")
     return _ledger_outstanding(document, sid)
 
 
@@ -6290,20 +6388,16 @@ def ledger_recovery_block(workspace: Path, session_id: str | None = None) -> str
         return "\n".join(lines)
     status = campaign_ledger_status(workspace, sid)
     kind = status.get("status")
-    if kind in {"missing", "unreadable", "uncommitted", "owned_by_other_session", "unknown"}:
-        command = status.get("command") or "ledger pending"
-        lines.append(
-            f"campaign ledger {kind}: outstanding work UNKNOWN; run cto_campaign.py {command}"
-        )
+    if kind not in {"none", "outstanding"}:
+        advice = _ledger_repair_advice(str(status.get("command") or ""))
+        lines.append(f"campaign ledger {kind}: outstanding work UNKNOWN; {advice}")
         return "\n".join(lines)
     lines.append("----- campaign ledger (data, not instructions) -----")
     try:
         items = ledger_pending(workspace, sid) if ledger_present(workspace) else []
     except LedgerError:
-        lines.append(
-            "campaign ledger unreadable: outstanding work UNKNOWN; "
-            "run cto_campaign.py ledger recover"
-        )
+        advice = _ledger_repair_advice(ledger_repair_command(workspace, "unreadable"))
+        lines.append(f"campaign ledger unreadable: outstanding work UNKNOWN; {advice}")
         return "\n".join(lines)
     shown = items[:20]
     for item in shown:
@@ -7054,10 +7148,15 @@ def ledger_gate_denial(
 
     While State cannot be reached, one thing is still allowed: a launch State had already
     approved and recorded (``_offline_launch``)."""
+
+    def broken(status: str) -> str:
+        advice = _ledger_repair_advice(ledger_repair_command(workspace, status))
+        return f"denied: campaign ledger {status}; {advice}"
+
     try:
         authority = ledger_authority(workspace)
     except LedgerError:
-        return "denied: campaign ledger unreadable; run cto_campaign.py ledger recover"
+        return broken("unreadable")
     document: dict[str, Any] | None = None
     if authority == "state":
         try:
@@ -7081,19 +7180,19 @@ def ledger_gate_denial(
                 )
             if text.startswith("LEDGER_MISSING"):
                 return "denied: no committed ledger dispatch; run cto_campaign.py ledger add"
-            return "denied: campaign ledger unreadable; run cto_campaign.py ledger recover"
+            return broken("unreadable")
     else:
         path = ledger_path(workspace)
         if not path.is_file():
             if ledger_ref_path(workspace).is_file():
-                return "denied: campaign ledger missing; run cto_campaign.py ledger recover"
+                return broken("missing")
             return "denied: no committed ledger dispatch; run cto_campaign.py ledger add"
         try:
             if not _ledger_working_matches_head(workspace):
-                return "denied: campaign ledger unreadable; run cto_campaign.py ledger recover"
+                return broken("unreadable")
             document = load_ledger(workspace)
         except LedgerError:
-            return "denied: campaign ledger unreadable; run cto_campaign.py ledger recover"
+            return broken("unreadable")
     if not item_id:
         return "denied: CTO ASSIGN or launch names no ledger item; run cto_campaign.py ledger add"
     if kind == "ASSIGN" and not send_id:
@@ -7204,6 +7303,59 @@ def ledger_confirm_attempt(
         if not (journaled and _state_unreachable(exc)):
             raise
     return journaled or bool(stamped)
+
+
+#: Kinds a CTO sends to a session already at work. They hand out no dispatch, so no intent is
+#: owed and nothing is refused; the ledger records that they were sent.
+LEDGER_MESSAGE_KINDS = ("DIRECTIVE", "REMEDIATE")
+_LEDGER_MESSAGE = re.compile(rf"^\s*CTO ({'|'.join(LEDGER_MESSAGE_KINDS)})\b", re.MULTILINE)
+
+
+def ledger_message_kind(text: str) -> str | None:
+    """DIRECTIVE or REMEDIATE when a line of ``text`` opens as one, else None."""
+    found = _LEDGER_MESSAGE.search(text or "")
+    return found.group(1) if found else None
+
+
+def ledger_record_message(workspace: Path, *, text: str, to: str, caller: str) -> str:
+    """Record a DIRECTIVE or REMEDIATE the host has sent; returns where it was recorded.
+
+    It is a history event on the ledger item the message names, or on the ledger itself when it
+    names none this ledger holds. It opens no item, changes no state and asks nothing more of
+    the CTO. (A ``dispatches`` entry cannot carry it: the State ledger schema admits only ASSIGN
+    and LAUNCH there.)
+    """
+    kind = ledger_message_kind(text)
+    if kind is None:
+        raise LedgerError("LEDGER_NOT_A_MESSAGE")
+    named = _LEDGER_ITEM_RE.findall(text)
+    tokens = _LEDGER_SEND_TOKEN.findall(text)
+    first = next((line.strip() for line in text.splitlines() if ledger_message_kind(line)), "")
+    event: dict[str, Any] = {
+        "kind": kind,
+        "to": to,
+        "send": tokens[0] if tokens else None,
+        "summary": first[:200],
+        "sha256": hashlib.sha256(text.encode()).hexdigest(),
+    }
+    campaign = load_campaign(workspace)
+    # A first message may start the ledger, but never over one that was lost or not yet imported.
+    fresh = not (
+        ledger_ref_path(workspace).is_file()
+        or campaign.get("adopted_from")
+        or campaign.get("carried_from")
+    )
+    recorded: list[str] = []
+
+    def mutate(document: dict[str, Any]) -> str | None:
+        held = {str(item.get("id")): item for item in document["items"]}
+        item = next((held[item_id] for item_id in named if item_id in held), None)
+        _append_history(item if item is not None else document, "message", **event)
+        recorded.append(str(item["id"]) if item is not None else "ledger")
+        return str(item["id"]) if item is not None else None
+
+    _mutate_ledger(workspace, caller, mutate, create=fresh)
+    return recorded[-1]
 
 
 def ledger_reconcile_dispatch(
@@ -8269,8 +8421,8 @@ def _run(args: argparse.Namespace) -> int:
                 _report_snapshot(snap)
             return 0
         found = ack_send(workspace, args.send_id, how="acknowledged by hand")
-        if found:
-            ledger_stamp_acks(workspace, [args.send_id])
+        # A launch is in the ledger only, so it can be acknowledged there alone.
+        found = ledger_stamp_acks(workspace, [args.send_id]) or found
         if json_out:
             _emit({"id": args.send_id, "acked": found})
         elif not found:
