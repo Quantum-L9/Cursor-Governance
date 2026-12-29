@@ -15,10 +15,10 @@
       "source_ref": "l9.source/architecture-rules@1"
     },
     {
-      "projection_digest": "sha256:60ffce8a29bec0b5f49d4d8b46f5160bd18e026b80fea915eb056e0304acdfdd",
+      "projection_digest": "sha256:1ea218d114125a93b381b2e731d0312b717a3b556b6b36145afc4110b9a9d3f9",
       "projection_ref": "l9.projection/architecture@1#l9.source/product-topology-schema@1",
       "source_class": "product_topology",
-      "source_digest": "sha256:06c0ab2457034e74d43d24b737207b734fe160d81062512b8972ec727b43a5c9",
+      "source_digest": "sha256:c48d1f4220a13eeb2cb0c76ee95111bbb43709a83cd8a4442d1ac84d9fb0bc9a",
       "source_ref": "l9.source/product-topology-schema@1"
     },
     {
@@ -57,7 +57,7 @@
       "source_ref": "l9.source/invariants@1"
     }
   ],
-  "composition_digest": "sha256:954615c2d35649936e0d4428cf071f13aa9da148c2b40d0560e24b1fd06ea2e7",
+  "composition_digest": "sha256:71b8fdaf57076a57ddd41ffb53c266aee8297b87f99387d36ed937ae7040fe02",
   "composition_profile": {
     "digest": "sha256:cc7aaeb08ad637007b3539eaf9985a3c930a804fe98207524547e68b86ba56ea",
     "ref": "l9.compose/architecture@1"
@@ -2570,7 +2570,10 @@
         "a_product_of_kind_service_declares_at_least_one_security_authentication_contract_ref_and_each_names_a_contract_the_topology_declares_under_contracts",
         "the_authentication_contract_of_a_product_of_kind_service_names_every_deliberately_public_path",
         "a_product_of_kind_service_names_every_l9_product_it_invokes_in_relationships_products_with_relation_invoke_and_its_contract",
-        "service_topology_rules_change_no_obligation_of_any_other_product_kind"
+        "service_topology_rules_change_no_obligation_of_any_other_product_kind",
+        "an_adapter_composition_names_one_consumed_product_and_maps_every_called_operation_and_every_provider_outcome_explicitly",
+        "an_adapter_composition_states_no_operator_condition_default_or_retry_and_is_never_inferred_from_names_or_shapes",
+        "absent_adapter_composition_changes_no_existing_topology_obligation_digest_or_outcome"
       ]
     }
   },

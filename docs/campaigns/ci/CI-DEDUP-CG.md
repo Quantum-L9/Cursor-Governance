@@ -39,6 +39,8 @@ numbers cite l9-ci-core `main` @ `c1f964d9`.
   `pull_request` and `merge_group`.
 - `codeql.yml` on `push` to main (SARIF upload, code-scanning alerts on main) and
   `workflow_dispatch`; `codeql-nightly.yml` and `codeql-reusable.yml` untouched.
+  Superseded 2026-12-29: `codeql.yml` no longer runs on `push`; `main` is analysed nightly
+  (`AGENTS.md`, "CodeQL no longer runs on push to main").
 
 ## Expected saving
 

@@ -326,6 +326,9 @@ def test_every_bundle_is_produced_none_excluded() -> None:
 # select, so both were re-produced with unchanged profile and compose digests. The revision is the
 # approved subject commit, not the merge: main already held the v3.66.0 candidate, and the
 # verifier's currency_basis reads admitted law only.
+# Amended 2026-12-29: .github v3.66.0 (admitted by #492, merge 6f4ab2cf) changed the
+# product_topology rules and the transport technologies that architecture-intelligence@1 and
+# architecture@1 select, so both were re-produced with unchanged profile and compose digests.
 # Any other bundle still pins the admitted head exactly.
 REPINNED = {
     "l9.projection/strategic-metacognition@2": (
@@ -341,7 +344,7 @@ REPINNED = {
         "governance/projection-bindings/strategic-planning-context.yaml",
     ),
     "l9.projection/architecture@1": (
-        "bd9cf6641f8cd11837c5abce220381539e862227",
+        "6f4ab2cfd6956353335612ba3ede6789233ff58d",
         "governance/projection-bindings/architecture.yaml",
     ),
     "l9.projection/capabilities-dependencies@1": (
@@ -359,7 +362,7 @@ REPINNED = {
         "governance/projection-bindings/evidence-provenance.yaml",
     ),
     "l9.projection/architecture-intelligence@1": (
-        "754f2f24402dcdb96a2bb7171f66ebe0edf95853",
+        "6f4ab2cfd6956353335612ba3ede6789233ff58d",
         "skills/l9-global-architect/integrations/ARCHITECTURE_INTELLIGENCE_BINDING.yaml",
     ),
     "l9.projection/technical-coordination@3": (

@@ -1,0 +1,280 @@
+#!/usr/bin/env python3
+"""Send lowered Topology evidence to CEG's ``l9-ops`` domain and check that it arrived.
+
+L9-DOMAIN-OPERATIONALIZATION-01. Two owners already exist and stay the owners:
+``ops/scripts/topology_query.py`` finds and digest-checks the published packets, and
+Cognitive.Engine.Graphs ``tools/lower_topology_packets.py`` lowers them into ``sync`` batches and a
+manifest. This module joins the two and carries the result through ``planner_ceg.GateCegPort``,
+the one Gate client for that tenant. It adds no client, store, mapping or graph semantics.
+
+    topology_ceg.py index --out INDEX.jsonl
+        Fetch every unit's newest packet and write the index the lowering tool reads. It prints
+        the ``--bundle-root`` to pass with it.
+    topology_ceg.py send --run DIR [--live]
+        DIR is one ``lower_topology_packets.py --out`` directory. Without ``--live`` nothing is
+        sent: the receipt says what would be.
+    topology_ceg.py verify --run DIR
+        Ask CEG which repositories provide each capability kind, and compare with DIR.
+
+**Only what the lowering recorded.** Every batch must match its digest in the manifest, and the
+manifest must name this tenant. A mismatch is refused before a client exists.
+
+**Order and failure.** Batches go in the manifest's order, nodes before edges. The first batch
+that fails stops the run, because later rows name nodes that may be missing. CEG refuses to write
+one ``evidence_ref`` twice, so sending the same run again creates nothing. That is why a
+stopped run is simply sent again.
+
+**What ``verify`` proves.** Presence of this run's providers, by name. A repository CEG returns
+that this run does not name is listed, not failed: a packet states no retirement, so an earlier
+run's fact may still be stored. It does not read back properties or dependency edges.
+
+Exit codes: 0 OK or dry run, 1 refused or forbidden, 2 CEG or a packet unavailable, 3 incomplete.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import sys
+from collections import defaultdict
+from collections.abc import Callable, Mapping
+from pathlib import Path
+from typing import Any
+
+_HERE = Path(__file__).resolve().parent
+for _path in (str(_HERE), str(_HERE.parent / "scripts")):
+    if _path not in sys.path:
+        sys.path.insert(0, _path)
+
+import planner_ceg  # noqa: E402
+import topology_query  # noqa: E402
+
+SEND_SCHEMA = "l9.topology-ceg-send/v1"
+VERIFY_SCHEMA = "l9.topology-ceg-verify/v1"
+RUN_SCHEMA = "l9-ops.topology-lower/v1"
+DIRECTION = "capability_providers"
+#: The entity types the lowering emits. Anything else is not Topology evidence.
+ENTITIES = ("repositories", "capabilities", "provides", "depends-on")
+
+
+class RunRefused(ValueError):
+    """The lowered run is not what its manifest describes. Nothing was sent."""
+
+
+def _digest(value: Any) -> str:
+    data = json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return f"sha256:{hashlib.sha256(data.encode('utf-8')).hexdigest()}"
+
+
+def _lines(path: Path) -> list[dict[str, Any]]:
+    try:
+        rows = [json.loads(line) for line in path.read_text("utf-8").splitlines() if line.strip()]
+    except (OSError, ValueError) as exc:
+        raise RunRefused(f"{path.name} is unreadable: {type(exc).__name__}") from exc
+    if not all(isinstance(row, dict) for row in rows):
+        raise RunRefused(f"{path.name} holds a line that is not an object")
+    return [row for row in rows if set(row) != {"_l9_meta"}]
+
+
+def load_run(directory: Path) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    """``(identity, payloads)`` of one lowered run, each batch checked against the manifest."""
+    manifest, payloads = _lines(directory / "manifest.jsonl"), _lines(directory / "batches.jsonl")
+    head, tail = (manifest[0], manifest[-1]) if manifest else ({}, {})
+    if head.get("schema") != RUN_SCHEMA or head.get("tenant") != planner_ceg.TENANT:
+        raise RunRefused(f"the manifest is not a {RUN_SCHEMA} for {planner_ceg.TENANT}")
+    recorded = [(row.get("entity_type"), row.get("sha256")) for row in manifest if "batch" in row]
+    found = [(p.get("entity_type"), _digest(p)) for p in payloads]
+    if not payloads or recorded != found:
+        raise RunRefused("the batches are not the ones the manifest records")
+    if [entity for entity, _ in found] != sorted(
+        (entity for entity, _ in found), key=lambda e: ENTITIES.index(e) if e in ENTITIES else -1
+    ) or any(entity not in ENTITIES for entity, _ in found):
+        raise RunRefused(f"the batches are not {', '.join(ENTITIES)} in that order")
+    identity = {
+        "content_sha256": tail.get("content_sha256"),
+        "publications": sorted(
+            {
+                f"{entry['publication']['run_id']} {entry['publication']['published_at']}"
+                for entry in head["inputs"]
+            }
+        ),
+    }
+    return identity, payloads
+
+
+def send(
+    directory: Path,
+    open_port: Callable[[], planner_ceg.CegPort] = planner_ceg.GateCegPort,
+    *,
+    live: bool = False,
+) -> dict[str, Any]:
+    """Send one lowered run. Without ``live`` no client is opened."""
+    identity, payloads = load_run(directory)
+    rows: dict[str, int] = defaultdict(int)
+    for payload in payloads:
+        rows[payload["entity_type"]] += len(payload["batch"])
+    receipt: dict[str, Any] = {
+        "schema": SEND_SCHEMA,
+        "tenant": planner_ceg.TENANT,
+        "source": identity,
+        "rows": dict(rows),
+        "accepted": [],
+        "authority_effect": "none",
+    }
+    if not live:
+        return {**receipt, "status": planner_ceg.DRY_RUN}
+    entity = "client"
+    try:
+        port = open_port()
+        for payload in payloads:
+            entity, batch = payload["entity_type"], payload["batch"]
+            for at in range(0, len(batch), planner_ceg.MAX_BATCH):
+                part = batch[at : at + planner_ceg.MAX_BATCH]
+                answer = port.call("sync", {"entity_type": entity, "batch": part})
+                if answer.get("status") != "success":
+                    raise planner_ceg.CegFailure("UNEXPECTED_ANSWER", str(answer.get("status")))
+                counts = {k: answer[k] for k in ("created_count", "replayed_count") if k in answer}
+                receipt["accepted"].append({"entity_type": entity, "rows": len(part), **counts})
+    except planner_ceg.CegActionRefused:
+        raise
+    except Exception as exc:  # noqa: BLE001 - every failure is classified and reported
+        outcome, detail = planner_ceg.classify(exc)
+        return {**receipt, "status": outcome, "detail": f"{entity}: {detail}"}
+    return {**receipt, "status": planner_ceg.OK}
+
+
+def expected_providers(payloads: list[dict[str, Any]]) -> dict[str, set[str]]:
+    """Capability kind to the repositories this run says provide one."""
+    kinds = {
+        row["capability_id"]: row.get("capability_kind")
+        for payload in payloads
+        if payload["entity_type"] == "capabilities"
+        for row in payload["batch"]
+    }
+    providers: dict[str, set[str]] = defaultdict(set)
+    for payload in payloads:
+        if payload["entity_type"] == "provides":
+            for row in payload["batch"]:
+                if kind := kinds.get(row["to_id"]):
+                    providers[kind].add(row["from_id"])
+    return dict(providers)
+
+
+def verify(
+    directory: Path, open_port: Callable[[], planner_ceg.CegPort] = planner_ceg.GateCegPort
+) -> dict[str, Any]:
+    """Compare CEG's answer per capability kind with the providers this run names."""
+    identity, payloads = load_run(directory)
+    document: dict[str, Any] = {
+        "schema": VERIFY_SCHEMA,
+        "tenant": planner_ceg.TENANT,
+        "source": identity,
+        "kinds": {},
+        "authority_effect": "none",
+    }
+    complete = True
+    try:
+        port = open_port()
+        for kind, expected in sorted(expected_providers(payloads).items()):
+            answer = port.call(
+                "match",
+                {
+                    "query": {"capability_kind": kind},
+                    "match_direction": DIRECTION,
+                    "top_n": planner_ceg.MAX_NODES,
+                },
+            )
+            found = _repositories(answer)
+            document["kinds"][kind] = {
+                "present": len(expected & found),
+                "missing": sorted(expected - found),
+                "not_in_this_run": sorted(found - expected),
+            }
+            complete = complete and expected <= found
+    except planner_ceg.CegActionRefused:
+        raise
+    except Exception as exc:  # noqa: BLE001 - every failure is classified and reported
+        outcome, detail = planner_ceg.classify(exc)
+        return {**document, "status": outcome, "detail": detail}
+    return {**document, "status": planner_ceg.OK if complete else planner_ceg.INCOMPLETE}
+
+
+def _repositories(answer: Mapping[str, Any]) -> set[str]:
+    try:
+        returned = [str(row["candidate"]["repository_id"]) for row in answer["candidates"]]
+    except (KeyError, TypeError) as exc:
+        raise planner_ceg.CegFailure("UNEXPECTED_ANSWER", f"malformed answer: {exc!r}") from exc
+    if len(returned) != len(set(returned)):
+        raise planner_ceg.CegFailure("UNEXPECTED_ANSWER", "one repository was returned twice")
+    return set(returned)
+
+
+def write_index(out: Path) -> dict[str, Any]:
+    """Fetch the newest packet of every unit and write the lowering tool's index."""
+    root = topology_query.cache_root() / "packets"
+    rows = []
+    for unit, published in sorted(topology_query.resolve().items()):
+        bundle = topology_query.fetch(published)
+        rows.append(
+            {
+                "bundle": bundle.relative_to(root).as_posix(),
+                "manifest_digest": published.manifest_digest,
+                "publication": {
+                    "oci_ref": published.oci_ref,
+                    "published_at": published.run_at,
+                    "run_id": published.run_id,
+                },
+                "unit": unit,
+            }
+        )
+    out.write_text("".join(json.dumps(row, sort_keys=True) + "\n" for row in rows), "utf-8")
+    return {
+        "status": planner_ceg.OK,
+        "index": str(out),
+        "bundle_root": str(root),
+        "units": len(rows),
+    }
+
+
+_EXIT = {
+    planner_ceg.OK: 0,
+    planner_ceg.DRY_RUN: 0,
+    planner_ceg.REFUSED: 1,
+    planner_ceg.FORBIDDEN: 1,
+    planner_ceg.CEG_UNAVAILABLE: 2,
+    planner_ceg.INCOMPLETE: 3,
+}
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="topology_ceg.py", allow_abbrev=False)
+    sub = parser.add_subparsers(dest="command", required=True)
+    index = sub.add_parser("index", help="write the lowering tool's index of the newest packets")
+    index.add_argument("--out", type=Path, required=True)
+    for name, text in (
+        ("send", "send one lowered run to CEG"),
+        ("verify", "check CEG against one lowered run"),
+    ):
+        command = sub.add_parser(name, help=text, allow_abbrev=False)
+        command.add_argument("--run", type=Path, required=True, help="the lowering's --out")
+        if name == "send":
+            command.add_argument("--live", action="store_true", help="send; default: dry run")
+    args = parser.parse_args(argv)
+    try:
+        if args.command == "index":
+            result = write_index(args.out)
+        elif args.command == "send":
+            result = send(args.run, live=args.live)
+        else:
+            result = verify(args.run)
+    except RunRefused as exc:
+        result = {"status": planner_ceg.REFUSED, "detail": str(exc)}
+    except topology_query.TopologyQueryError as exc:
+        result = {"status": planner_ceg.CEG_UNAVAILABLE, "detail": f"packets: {exc}"}
+    print(json.dumps(result, indent=2, sort_keys=True))
+    return _EXIT[result["status"]]
+
+
+if __name__ == "__main__":
+    sys.exit(main())
