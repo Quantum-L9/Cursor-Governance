@@ -11,6 +11,7 @@ import copy
 import importlib.util
 import json
 import sys
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -36,6 +37,16 @@ RECORD = "sha256:" + "b" * 64
 SYNTHESIS = {"status": "PASS", "composition_digest": DIGEST, "record_digest": RECORD}
 INTELLIGENCE = {"status": "ADMITTED_AND_CURRENT", "composition_digest": DIGEST}
 PATH = ("T-001", "T-002", "T-006", "T-012")
+AT = "2026-12-26T23:00:00Z"
+DECISION = {
+    "objective": "one owner answers",
+    "governing_cause": {"statement": "two owners answer today", "status": "verified"},
+    "authoritative_owner": "the label team",
+    "decisive_intervention": "use the existing owner",
+    "intervention_class": "USE_EXISTING",
+    "work_expected_to_become_unnecessary": ["the second answer"],
+    "residual_work_still_required": ["move one caller"],
+}
 
 
 def _evaluation(ref: str, result: str = "SATISFIED", evaluator: str = "EVAL-EVIDENCE-BOUND-MODEL"):
@@ -76,7 +87,19 @@ def _to_check() -> str:
     )
 
 
+def _bound(decision: dict[str, Any] = DECISION, at: str = AT) -> dict[str, Any]:
+    return v.bound_event(decision, datetime.fromisoformat(at).astimezone(UTC))
+
+
 def _events(*refs: str) -> list[dict[str, Any]]:
+    """The transitions in order, with the issued First-Order event before the design."""
+    events = _transitions(*refs)
+    if "T-006" in refs:
+        events.insert(refs.index("T-006"), _bound())
+    return events
+
+
+def _transitions(*refs: str) -> list[dict[str, Any]]:
     return [
         {
             "event_id": f"e{i}",
@@ -160,6 +183,7 @@ def document() -> dict[str, Any]:
         },
         "run_state": state,
         "evaluations": [_evaluation(ref) for ref in judged],
+        "first_order_decision": copy.deepcopy(DECISION),
     }
 
 
@@ -421,3 +445,121 @@ def test_the_program_reports_one_document(
     path.write_text("[]", encoding="utf-8")
     assert v.main([str(path)]) == 1
     assert "DOCUMENT_NEEDS_A_RUN_STATE_MAPPING" in capsys.readouterr().out
+
+
+# --- the First-Order decision comes before the design (RS-041, GAR-EVAL-066) ---
+
+NO_DECISION_YET = "DESIGN_BEFORE_FIRST_ORDER"
+
+
+def _order_codes(document: dict[str, Any]) -> set[str]:
+    return _codes(_run(document))
+
+
+def test_a_history_written_afterwards_with_one_time_for_everything_is_refused(
+    document: dict[str, Any],
+) -> None:
+    """What both sessions of GAR-EVAL-066 did: no issued event, receipts claimed in prose."""
+    events = _transitions(*PATH, _to_check(), _ending("CONVERGED"))
+    events[2]["summary"] = "receipts bound, patterns checked"
+    document["run_state"]["events"] = events
+    document["run_state"]["reasoning"]["pre_architecture_ready"] = True
+    report = _run(document)
+    assert report["status"] == "FAIL"
+    assert NO_DECISION_YET in _codes(report)
+
+
+def test_a_blocked_run_shows_the_order_too(document: dict[str, Any]) -> None:
+    _blocked(document)
+    assert _run(document)["status"] == "PASS"
+    document["run_state"]["events"] = _transitions(*PATH, _to_check(), _ending("BLOCKED"))
+    assert NO_DECISION_YET in _order_codes(document)
+
+
+def test_a_decision_bound_after_the_design_does_not_count(document: dict[str, Any]) -> None:
+    events = document["run_state"]["events"]
+    events.insert(3, events.pop(2))
+    assert events[2]["transition_ref"] == "T-006"
+    assert _order_codes(document) == {NO_DECISION_YET}
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"occurred_at": "2026-12-26T22:59:00Z"},
+        {"summary": "receipts bound"},
+        {"event_id": "FO-1"},
+        {"evidence_refs": ["reasoning.yaml#first_order_decision"]},
+    ],
+)
+def test_an_event_the_program_did_not_issue_is_refused(
+    document: dict[str, Any], change: dict[str, Any]
+) -> None:
+    document["run_state"]["events"][2].update(change)
+    assert {"FIRST_ORDER_EVENT_NOT_ISSUED", NO_DECISION_YET} <= _order_codes(document)
+
+
+def test_the_issued_event_survives_a_yaml_round_trip(document: dict[str, Any]) -> None:
+    event = document["run_state"]["events"][2]
+    event["occurred_at"] = datetime.fromisoformat(event["occurred_at"])
+    assert _run(document)["status"] == "PASS"
+
+
+def test_a_decision_changed_after_it_was_bound_needs_a_new_event(document: dict[str, Any]) -> None:
+    document["first_order_decision"]["decisive_intervention"] = "something else"
+    assert _order_codes(document) == {"FIRST_ORDER_DECISION_CHANGED"}
+    _set(document["run_state"], "reasoning.first_order.intervention_class", "BUILD_NEW")
+    document["first_order_decision"] = copy.deepcopy(DECISION)
+    assert _order_codes(document) == {"FIRST_ORDER_DECISION_CHANGED"}
+
+
+def test_an_invalidated_decision_must_be_bound_again_before_the_next_design(
+    document: dict[str, Any],
+) -> None:
+    events = document["run_state"]["events"]
+    invalidated = {**_transitions("T-001")[0], "event_type": v.INVALIDATED_EVENT}
+    events.insert(4, invalidated)
+    assert _run(document)["status"] == "PASS"  # the design had already been entered
+    events[:] = _transitions(*PATH, _to_check(), _ending("CONVERGED"))
+    events[2:2] = [_bound(), invalidated]
+    assert _order_codes(document) == {NO_DECISION_YET}
+
+
+@pytest.mark.parametrize("field", [*v.DECISION_FIELDS, "intervention_class"])
+def test_an_incomplete_decision_is_not_a_decision(document: dict[str, Any], field: str) -> None:
+    del document["first_order_decision"][field]
+    assert "FIRST_ORDER_DECISION_INCOMPLETE" in _order_codes(document)
+    assert v.decision_problems(document["first_order_decision"])
+
+
+def test_a_run_whose_overlay_does_not_apply_or_that_designs_nothing_needs_no_decision(
+    document: dict[str, Any],
+) -> None:
+    del document["first_order_decision"]
+    state = document["run_state"]
+    state["events"] = _transitions(*PATH, _to_check(), _ending("CONVERGED"))
+    _set(state, "reasoning.applicable", False)
+    assert NO_DECISION_YET not in _order_codes(document)
+    _set(state, "reasoning.applicable", True)
+    state["events"] = _transitions("T-001")
+    assert not {c for c in _order_codes(document) if "FIRST_ORDER" in c}
+
+
+@pytest.mark.parametrize(
+    ("path", "value"),
+    [("run.created_at", "2026-12-26T23:30:00Z"), ("run.updated_at", "2026-12-26T22:30:00Z")],
+)
+def test_events_outside_the_run_are_refused(
+    document: dict[str, Any], path: str, value: str
+) -> None:
+    """A run stamped at its end cannot hold a decision bound before it began."""
+    _set(document["run_state"], path, value)
+    assert _order_codes(document) == {"EVENT_ORDER_CONTRADICTED"}
+
+
+def test_event_times_do_not_run_backwards(document: dict[str, Any]) -> None:
+    events = document["run_state"]["events"]
+    events[0]["occurred_at"] = "2026-12-27T00:00:00Z"
+    assert _order_codes(document) == {"EVENT_ORDER_CONTRADICTED"}
+    events[0]["occurred_at"] = "later"
+    assert _order_codes(document) == {"EVENT_TIME_UNREADABLE"}

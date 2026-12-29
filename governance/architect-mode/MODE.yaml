@@ -5,8 +5,8 @@
 #   layer: governance
 #   owner: governance-control-plane
 #   status: active
-#   version: 1.5.0
-#   updated: 2026-12-26
+#   version: 1.6.0
+#   updated: 2026-12-29
 # Consumer-local contract for the opt-in architect mode. It selects meaning; it is not
 # authority to admit a profile and it grants no permission.
 schema: l9.cursor-governance.architect-mode/v1
@@ -64,7 +64,8 @@ hosted_execution:
       authority: true
     obligations:
       run: [skills/l9-global-architect/scripts/validate_architecture_synthesis.py, --owed]
-      documents: {synthesis_record: null}
+      # first_order_decision: {first_order_decision: <the receipt>}; refused without a complete one
+      documents: {synthesis_record: null, first_order_decision: --first-order}
       authority: true
       repositories: true
     architecture_synthesis:
@@ -76,7 +77,7 @@ hosted_execution:
       run: [skills/l9-global-architect/scripts/validate_product_architecture_decision.py]
       documents: {decision: null}
     run_state:
-      # {runtime, run_state, evaluations, synthesis_record}
+      # {runtime, run_state, evaluations, synthesis_record, first_order_decision}
       run: [skills/l9-global-architect/scripts/validate_run_state.py]
       documents: {run: null}
       authority: true
