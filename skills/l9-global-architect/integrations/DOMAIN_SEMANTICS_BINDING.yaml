@@ -62,13 +62,17 @@ procedure:
   intervention_boundary: >-
     Patterns are chosen inside the bound First-Order intervention. A pattern that would need
     another intervention class is counterevidence returned to First-Order, never a selection.
+  first_step: >-
+    Record the First-Order decision, then run scripts/validate_architecture_synthesis.py --owed
+    --first-order <decision file> on a record that holds only its inputs. It refuses without a
+    complete decision. Append the first_order_event it prints to $.events before T-006 (RS-041).
 synthesis_record:
   # inputs and output carry exactly the names of the bound architecture_synthesis contract.
   contract_ref: architecture_synthesis in source class architecture_patterns of l9.projection/architecture@1
   semantics: composition_digest, and strategic_value_composition_digest when a preference is recorded
   inputs.product_topology: >-
     product_ref, kind_exception_ref when one is claimed, and rule_conditions answering true or
-    false for every condition the bound rules name (list them with --owed)
+    false for every condition the bound rules name (procedure.first_step lists them)
   selected_pattern_refs: >-
     ref, serves, guarantees; preconditions [{name, satisfied, evidence}]; forbidden_uses
     [{name, avoided, evidence}]; appraisal when it was preferred over a feasible alternative

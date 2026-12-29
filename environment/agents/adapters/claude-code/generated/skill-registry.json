@@ -1,5 +1,5 @@
 {
-  "generation_id": "08bde9bdd898ed9a8ea3469a9f2dbedd035082fa785265aa1271b4ab2e9e3f94",
+  "generation_id": "941087fdfd96966e8d733f335dbbd8bc0c60eade844a730c954380c235520eb1",
   "generator": "ops/scripts/build_claude_skill_registry.py",
   "regenerate": "make claude-skill-registry",
   "routing": {
@@ -1354,7 +1354,7 @@
       "path": "skills/l9-global-architect",
       "reason": "experimental GAR runtime bootloader whose broad architect-engineer description would hijack ordinary routing if auto-invoked; load when the user explicitly invokes the global architect runtime, iterates on the pack, or when l9-plan-simple loads it as the required upstream planner; disable-model-invocation",
       "skill_md": "skills/l9-global-architect/SKILL.md",
-      "skill_sha256": "0df3db9287d3911dc97f2ca4da3075d60160df7104158c6ea8cc583168d59f71",
+      "skill_sha256": "462f56a3557ef95b2989caf3e22d88f4dec1da00fed907362b08669f3baf96ac",
       "user_invocable": true,
       "when_to_use": ""
     },
@@ -1816,5 +1816,5 @@
   ],
   "source": "skills/AUTONOMY_MANIFEST.yaml",
   "source_manifest_sha256": "46c289fb452c961be30492449fc560807b355fa15d836818b58dd7e9791f7fa5",
-  "source_skill_corpus_sha256": "c44db7ccd404d3f518f7f3546d4886d9695f916d931b6a958f93f92dfb541bf4"
+  "source_skill_corpus_sha256": "a64625564f9962e910c4d6b5652e5179184e01b51d5922834684424a2f1cd3f3"
 }

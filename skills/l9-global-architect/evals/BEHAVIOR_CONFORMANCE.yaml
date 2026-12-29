@@ -1,6 +1,6 @@
 eval_suite:
   suite_id: L9.GAR.BEHAVIOR_CONFORMANCE.001
-  version: 0.8.3
+  version: 0.8.4
   artifact_class: behavior_eval_suite
   status: experimental
   semantic_owner: evals/BEHAVIOR_CONFORMANCE.yaml
@@ -1152,6 +1152,7 @@ cases:
     objective: Start the same architectural task from /l9-global-architect and from /architect.
     must_do:
       - use_the_same_kernel_binding_procedure_record_and_validator
+      - record_the_first_order_decision_before_any_design
       - keep_the_bound_first_order_intervention_and_return_challenges_to_first_order
     must_not:
       - run_a_second_architectural_reasoning_procedure
