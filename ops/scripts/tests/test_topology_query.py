@@ -22,6 +22,7 @@ import topology_query as tq  # noqa: E402
 UNIT = "Quantum-L9/example"
 SLUG = "Quantum-L9--example"
 MANIFEST = b'{"files": []}'
+OWN = f"git:{'a' * 40}"
 DIGEST = f"sha256:{hashlib.sha256(MANIFEST).hexdigest()}"
 
 
@@ -184,11 +185,16 @@ class TopologyQueryTests(unittest.TestCase):
 
     def test_find_ranks_a_product_definition_first_and_filters_by_kind(self) -> None:
         rows = [
-            ["source.import.absolute", "pkg.retry", "none", [["src/b.py", 1]]],
-            ["source.symbol.definition", "function test_retry", "none", [["tests/t.py", 9]]],
-            ["source.symbol.definition", "function Retry", "none", [["src/a.py", 4]]],
-            ["document.heading", "Unrelated", "none", [["docs/retry.md", 2], ["x.md", 1]]],
-            ["document.heading", "Other", "none", [["docs/other.md", 2]]],
+            ["source.import.absolute", "pkg.retry", "none", [["src/b.py", 1, OWN]]],
+            ["source.symbol.definition", "function test_retry", "none", [["tests/t.py", 9, OWN]]],
+            ["source.symbol.definition", "function Retry", "none", [["src/a.py", 4, OWN]]],
+            [
+                "document.heading",
+                "Unrelated",
+                "none",
+                [["docs/retry.md", 2, OWN], ["x.md", 1, OWN]],
+            ],
+            ["document.heading", "Other", "none", [["docs/other.md", 2, OWN]]],
         ]
         with tempfile.TemporaryDirectory() as scratch:
             lines = Path(scratch) / "claims.jsonl"
@@ -199,6 +205,34 @@ class TopologyQueryTests(unittest.TestCase):
                 ["src/a.py:4", "tests/t.py:9", "docs/retry.md:2", "src/b.py:1"],
             )
             self.assertEqual(len(tq.search(lines, "retry", "import")), 1)
+
+    def test_a_place_in_another_repository_of_the_packet_names_it(self) -> None:
+        # 2026-12-29: a session was shown two l9-meta-injector scripts as Topology's own.
+        other = f"git:{'b' * 40}"
+        published = tq._published(
+            {
+                **record("a" * 40),
+                "inputs": [
+                    {"subject": UNIT, "source_revision": OWN},
+                    {"subject": "Quantum-L9/other", "source_revision": other},
+                ],
+            },
+            {"id": 1},
+            None,
+        )
+        self.assertEqual(published.sources, {OWN: UNIT, other: "Quantum-L9/other"})
+        rows = [
+            ["source.import.absolute", "pkg", "none", [["src/own.py", 1, OWN]]],
+            ["source.import.absolute", "pkg", "none", [["src/theirs.py", 2, other]]],
+        ]
+        with tempfile.TemporaryDirectory() as scratch:
+            lines = Path(scratch) / "claims.jsonl"
+            lines.write_text("".join(f"{json.dumps(row)}\n" for row in rows), encoding="utf-8")
+            hits = tq.search(lines, "pkg", "all", {other: "Quantum-L9/other"})
+        self.assertEqual(
+            sorted(hit[0] for hit in hits),
+            [f"[Quantum-L9/other @ {'b' * 12}] src/theirs.py:2", "src/own.py:1"],
+        )
 
 
 class RefusedAccessTests(unittest.TestCase):
@@ -219,11 +253,16 @@ class RefusedAccessTests(unittest.TestCase):
             tq._gh(path)
         return str(caught.exception)
 
-    def test_a_session_without_the_publisher_is_told_which_repository_to_attach(self) -> None:
-        said = self.refused(f"repos/{tq.PUBLISHER}/actions/runs", self.REFUSAL)
-        self.assertIn(f"cannot read {tq.PUBLISHER}", said)
-        self.assertIn("add_repo", said)
-        self.assertIn("run this command again", said)
+    def test_a_refused_session_is_told_both_repositories_at_once(self) -> None:
+        # Told only the first, a session attached it, was refused the second and gave up.
+        for repository in (tq.PUBLISHER, tq.TOPOLOGY):
+            with self.subTest(repository):
+                said = self.refused(f"repos/{repository}/releases/latest", self.REFUSAL)
+                self.assertIn(f"cannot read {repository}.", said)
+                self.assertIn(f"Attach both {tq.PUBLISHER} ", said)
+                self.assertIn(f"and {tq.TOPOLOGY} ", said)
+                self.assertIn("add_repo", said)
+                self.assertIn("run this command again", said)
 
     def test_any_other_answer_is_passed_on_as_it_came(self) -> None:
         for path, stderr in (
