@@ -54,10 +54,15 @@ BUNDLES: tuple[str, ...] = (
     "pr_audit",
     "operating_plane_v2",
     "domain_architecture",
+    "domain_architecture_v2",
     "domain_governance",
+    "domain_governance_v2",
     "domain_evidence_provenance",
+    "domain_evidence_provenance_v2",
     "domain_contracts_conformance",
+    "domain_contracts_conformance_v3",
     "domain_capabilities_dependencies",
+    "domain_capabilities_dependencies_v2",
     "domain_strategic_value",
     "domain_signals",
     "domain_identity_attribution",
@@ -152,11 +157,15 @@ code=$?
     env=("REVISION", "BUNDLE"),
 )
 
+# The committed pr_audit bundle is the predecessor of the audit's domains. Nothing loads it, so
+# only its integrity is checked, until it is retired. The admitted step below judges what the
+# audit does load: the six domains and the admitted consumer binding, as one set.
 PR_AUDIT_CANDIDATE = Step(
     "Verify the pr-audit bundle at the revision it names (candidate mode)",
     """\
 set +e
 python skills/l9-pr-audit/scripts/verify_canonical_authority.py \\
+  --binding governance/projection-bindings/pr-audit.yaml \\
   --mode candidate \\
   --authority-root ../org-authority \\
   --expect-revision "$REVISION"
