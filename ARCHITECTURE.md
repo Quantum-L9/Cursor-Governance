@@ -113,7 +113,7 @@ Index only. Job tables and pin versions live in the workflow files and `AGENTS.m
 
 ### Verified exclusions (do not treat as silent skips)
 
-- `l9-lint-test.yml` `lint` / `mypy` step: `continue-on-error: true` (advisory; see that file’s comment and `TODO.md` mypy debt).
+- `l9-lint-test.yml` `lint` / `mypy` step: no longer `continue-on-error` (2026-12-29). The whole-tree run (nightly, dispatch, `make lint-mypy`) fails above the count in `ops/config/mypy-error-ceiling.json`; the changed-files run on other events reports the count and fails only when mypy gives no count (see that file’s comment).
 - CodeQL PRs ignore `**/*.md`, `docs/**`, `**/*.mdc`.
 - Pre-commit global `exclude` and ruff/mypy excludes: see [`INVARIANTS.md`](INVARIANTS.md) false positives.
 
