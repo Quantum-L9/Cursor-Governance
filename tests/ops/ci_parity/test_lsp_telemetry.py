@@ -11,6 +11,7 @@ from __future__ import annotations
 import fcntl
 import json
 import sys
+import threading
 import time
 from collections.abc import Callable
 from dataclasses import replace
@@ -309,7 +310,7 @@ def test_a_worker_starts_at_most_once_per_interval(loaded, detached) -> None:
     dp.start_delivery(loaded)
     dp._write_json(loaded.install_root / lt.RECORD, {"attempted_at": int(time.time())})
     dp.start_delivery(loaded)
-    assert detached == [("deliver",)]
+    assert detached == [("deliver", "--linger")]
     dp._write_json(
         loaded.install_root / lt.RECORD,
         {"attempted_at": int(time.time()) - lt.DELIVER_EVERY - 1},
@@ -361,3 +362,140 @@ def test_a_local_terminal_drains_the_native_server_s_spool() -> None:
     # reconciler is the only caller there.
     source = Path(lsp_plugin.__file__).read_text(encoding="utf-8")
     assert "defense_pack.start_delivery(loaded)" in source
+
+
+# --- what a hosted session leaves behind --------------------------------------
+#
+# A hosted container is discarded after its session, and the spool with it. So
+# the worker stays for what an edit spools after its attempt, SessionEnd sends
+# the rest, and what is still unsent is counted in the session's State record.
+
+
+class Spool(Lsp):
+    """A spool whose events leave only when the (faked) ingress accepts them."""
+
+    def __init__(self, root: Path, queued: int, answers: list[str]) -> None:
+        super().__init__(root, queued)
+        self.answers, self.refused = answers, 0
+
+    def contracts(self, *args: str) -> dict[str, Any]:
+        return {**super().contracts(*args), "dead_letter_count": self.refused}
+
+    def send(self, _lsp: object) -> str:
+        status = self.answers.pop(0)
+        if status.startswith("succeeded:"):
+            self.queued = max(0, self.queued - 100)
+        elif status.startswith("dead_lettered:"):
+            self.queued, self.refused = 0, self.refused + self.queued
+        return status
+
+
+@pytest.fixture
+def state(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, str]]:
+    """What State was told: (new line, line it replaces)."""
+    told: list[tuple[str, str]] = []
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "s1")
+    monkeypatch.setattr(lt, "_note", lambda _s, new, old: told.append((new, old)) or True)
+    return told
+
+
+def test_an_event_spooled_right_after_an_attempt_is_still_sent(
+    tmp_path, loaded, state, monkeypatch
+) -> None:
+    lsp = Spool(tmp_path, 0, ["succeeded:202"])
+    monkeypatch.setattr(lt, "_send", lsp.send)
+    slept: list[float] = []
+
+    def sleep(seconds: float) -> None:
+        # The session's last edit lands behind the throttle; nothing follows it.
+        slept.append(seconds)
+        if len(slept) == 1:
+            lsp.queued = 1
+
+    monkeypatch.setattr(lt.time, "sleep", sleep)
+    record = lt.linger(lsp, loaded)
+    assert (record["status"], lsp.queued) == ("succeeded:202", 0)
+    assert slept == [lt.DELIVER_EVERY] * 2, "it leaves after one interval with nothing new"
+    assert state == [], "nothing was lost, so State is not contacted"
+
+
+def test_a_lingering_worker_gives_up_on_a_lasting_fault_and_counts_it(
+    tmp_path, loaded, state, monkeypatch
+) -> None:
+    lsp = Spool(tmp_path, 2, ["unbound"] * lt.MAX_FAILURES)
+    monkeypatch.setattr(lt, "_send", lsp.send)
+    monkeypatch.setattr(lt.time, "sleep", lambda _s: None)
+    assert lt.linger(lsp, loaded)["undelivered"] == 2
+    ((line, replaced),) = state
+    assert "2 event(s) undelivered (unbound)" in line and replaced == ""
+
+
+def test_the_end_of_a_session_sends_every_batch(tmp_path, loaded, state, monkeypatch) -> None:
+    lsp = Spool(tmp_path, 250, ["succeeded:202"] * 3)
+    monkeypatch.setattr(lt, "_send", lsp.send)
+    record = lt.finish(lsp, loaded)
+    assert (record["undelivered"], lsp.answers, state) == (0, [], [])
+
+
+def test_what_the_end_could_not_send_is_counted_outside_the_container(
+    tmp_path, loaded, state, monkeypatch
+) -> None:
+    lsp = Spool(tmp_path, 3, ["retryable_failure:http_503", "succeeded:202"])
+    monkeypatch.setattr(lt, "_send", lsp.send)
+    lt.finish(lsp, loaded)
+    ((line, _),) = state
+    assert "3 event(s) undelivered (retryable_failure:http_503)" in line
+    # The same container resumed and the events went out: the count is withdrawn.
+    lt.finish(lsp, loaded)
+    assert state[1:] == [("", line)]
+
+
+def test_events_the_ingress_refused_are_counted_as_lost(
+    tmp_path, loaded, state, monkeypatch
+) -> None:
+    lsp = Spool(tmp_path, 4, ["dead_lettered:422"])
+    monkeypatch.setattr(lt, "_send", lsp.send)
+    lt.finish(lsp, loaded)
+    assert "4 refused by the ingress" in state[0][0]
+
+
+def test_an_unreadable_count_is_unknown_never_zero(tmp_path, loaded, state) -> None:
+    lt.finish(Lsp(tmp_path, refuse="telemetry-health"), loaded)
+    assert "unknown number of events undelivered" in state[0][0]
+
+
+def test_a_count_state_did_not_take_is_told_again(tmp_path, loaded, monkeypatch) -> None:
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "s1")
+    told: list[str] = []
+    monkeypatch.setattr(lt, "_note", lambda _s, new, _old: told.append(new) or False)
+    lsp = Spool(tmp_path, 1, ["unbound", "unbound"])
+    monkeypatch.setattr(lt, "_send", lsp.send)
+    lt.finish(lsp, loaded)
+    lt.finish(lsp, loaded)
+    assert len(told) == 2
+
+
+def test_state_is_told_a_count_and_never_an_event(monkeypatch) -> None:
+    seen: list[list[str]] = []
+
+    def fake_run(argv: list[str], **_kw: Any) -> Any:
+        seen.append(argv)
+        return lt.subprocess.CompletedProcess(argv, 0 if "--done" not in argv else 1, "", "")
+
+    monkeypatch.setattr(lt.subprocess, "run", fake_run)
+    assert lt._note("s1", "new", "old") is True
+    # State no longer holds the replaced line: the new one is still recorded.
+    assert [argv[2:] for argv in seen] == [
+        ["note", "--session", "s1", "--hold", "new", "--done", "old"],
+        ["note", "--session", "s1", "--hold", "new"],
+    ]
+
+
+def test_the_end_waits_for_the_worker_that_is_sending(tmp_path, loaded, state) -> None:
+    held = (loaded.install_root / ".lsp-telemetry.lock").open("w")
+    fcntl.flock(held, fcntl.LOCK_EX)
+    lsp = Lsp(tmp_path)
+    timer = threading.Timer(0.3, held.close)
+    timer.start()
+    assert lt.finish(lsp, loaded)["status"] == "empty"
+    timer.join()
