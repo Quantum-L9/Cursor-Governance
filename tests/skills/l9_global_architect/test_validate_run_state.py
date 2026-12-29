@@ -41,7 +41,7 @@ AT = "2026-12-26T23:00:00Z"
 DECISION = {
     "objective": "one owner answers",
     "governing_cause": {"statement": "two owners answer today", "status": "verified"},
-    "authoritative_owner": "Quantum-L9/L9-Ops-MCP",
+    "authoritative_owner": "the label team",
     "decisive_intervention": "use the existing owner",
     "intervention_class": "USE_EXISTING",
     "work_expected_to_become_unnecessary": ["the second answer"],
