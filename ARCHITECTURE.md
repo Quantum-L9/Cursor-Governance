@@ -89,7 +89,7 @@ Index only. Job tables and pin versions live in the workflow files and `AGENTS.m
 - `validate-org-policy.yml` — job `validate-org-policy`
 - `repo-hygiene.yml` — job `repo-hygiene`
 - `governance.yml` — jobs `pr`, `issue`
-- `supply-chain.yml` — jobs `license-compliance`, `dependency-review`, `cyclonedx-sbom`
+- `supply-chain.yml` — jobs `dependency-review`, `license-and-sbom` (the license report and the CycloneDX SBOM as two groups of one job)
 - `codeql.yml` — job `codeql` (calls `codeql-reusable.yml`). Pull requests and pushes to `main` use the default query suite. The config sets no `queries` and no `query-filters`, so overlay analysis can reuse the `main` database.
 - `memory-cross-repo.yml` — job `proof` (exact-head memory lifecycle against the
   wheel rebuilt from `ops/config/memory-binding.json` `source.ref`; job `scope`
