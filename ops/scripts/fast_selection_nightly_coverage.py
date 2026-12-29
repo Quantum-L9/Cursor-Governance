@@ -4,17 +4,16 @@
 Core's pull-request scope (l9-ci-core ``tools/pr_test_scope.py``) may run only
 the test files a change affects. A file it leaves out must still run
 somewhere. Core's ``nightly-full-suite.yml`` runs ``make test`` here, which is
-``repo-test``: the registry suites of ``ops/config/python-contract.json`` (the
-repository's own nightly ``l9-lint-test.yml`` runs the same registry). This
-check answers, for every test file ``REPO_TEST_FAST_PATHS`` collects, which
-suite collects it:
+``repo-test``: the registry suites of ``ops/config/python-contract.json``
+(``l9-lint-test.yml`` runs the same registry on demand). This check answers, for
+every test file ``REPO_TEST_FAST_PATHS`` collects, which suite collects it:
 
 * ``repo-root``: the registry's root suite, ``.`` minus its ``--ignore``s, the
   ``pyproject.toml`` ``--ignore``s and ``norecursedirs``, and the root
   ``conftest.py`` ``collect_ignore``;
 * ``suite:<id>``: another registry ``pytest`` suite whose nightly argv
-  collects it, under every profile the suite declares (Core's nightly runs
-  ``local``; the repository's own nightly runs ``ci``).
+  collects it, under every profile the suite declares (a CI run takes ``ci``, a
+  workstation ``local``).
 
 ``owned_paths`` is a change-scoping declaration, not proof that a suite collects
 a file (auditor finding F1). A file that only a ``command`` or

@@ -53,6 +53,7 @@ from compose_pr_body import (  # noqa: E402
     GitRangeError,
     MechanicalFacts,
     TemplateError,
+    _issue_numbers,
     check_inventory,
     collect_mechanical,
     compose_pr_body,
@@ -1689,11 +1690,32 @@ class CanonicalCompletenessTests(unittest.TestCase):
         none = compose_pr_body(self._facts(), CANONICAL_TEMPLATE).body
         self.assertNotIn("Closes", _section(none, "Problem"))
         named = compose_pr_body(self._facts(issue_closes=[12, 40]), CANONICAL_TEMPLATE).body
-        self.assertIn("Closes #12, #40", _section(named, "Problem"))
+        # GitHub closes only the issues that carry a keyword of their own.
+        self.assertRegex(_section(named, "Problem"), r"(?m)^Closes #12, closes #40$")
         # The older template's bare line is filled or removed, never left.
         older = compose_pr_body(self._facts(), TEMPLATE).body
         self.assertIsNone(re.search(r"Closes #(?!\d)", older))
         self.assertIn("Closes #7", compose_pr_body(self._facts(issue_closes=[7]), TEMPLATE).body)
+        for template in (TEMPLATE, None):
+            body = compose_pr_body(self._facts(issue_closes=[12, 40]), template).body
+            self.assertRegex(body, r"(?m)^Closes #12, closes #40$")
+
+    def test_every_issue_a_commit_closes_is_read(self) -> None:
+        cases = {
+            "Closes #12, closes #40": [12, 40],
+            "Closes #12, #40": [12, 40],
+            "fixes #12,#40 , #7": [12, 40, 7],
+            "Closes #12\nFixes #40\ncloses #12": [12, 40],
+            "Closes #12, see #40": [12],
+            "Closes #12. Related: #40": [12],
+            "discloses #12": [],
+            "Refs #12, #40": [],
+            "Fixes other/repo#5": [],
+            "Issue-Remediation-Cycle: Quantum-L9/app#187/cycle-1": [],
+        }
+        for text, expected in cases.items():
+            with self.subTest(text=text):
+                self.assertEqual(_issue_numbers(text), expected)
 
     def test_closes_ends_the_problem_text_whatever_was_substituted_before_it(self) -> None:
         """PR738-F2: a Summary placeholder ahead of Problem is replaced by text

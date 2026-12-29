@@ -43,10 +43,10 @@
       "source_ref": "l9.source/architecture-rules@1"
     },
     {
-      "projection_digest": "sha256:b985ebf910a6c1b091275d7e57fa6f7a6314c9c190de70e9e893c42db54b3784",
+      "projection_digest": "sha256:0e63e28775d6e558418ac020084d9ed31f23bfc4dcf9a508760e323622355bd0",
       "projection_ref": "l9.projection/architecture-intelligence@1#l9.source/product-topology-schema@1",
       "source_class": "product_topology",
-      "source_digest": "sha256:06c0ab2457034e74d43d24b737207b734fe160d81062512b8972ec727b43a5c9",
+      "source_digest": "sha256:c48d1f4220a13eeb2cb0c76ee95111bbb43709a83cd8a4442d1ac84d9fb0bc9a",
       "source_ref": "l9.source/product-topology-schema@1"
     },
     {
@@ -113,17 +113,17 @@
       "source_ref": "l9.source/technology-profiles@1"
     },
     {
-      "projection_digest": "sha256:490e1ced71e6bc9639b80f4142221aacda49dc404acf8e25134433f3b5d68fdb",
+      "projection_digest": "sha256:ed0f45ae815778777f86a98b5fa35968e678778e62f6700fc6ed11cecef78018",
       "projection_ref": "l9.projection/architecture-intelligence@1#l9.source/technology-capabilities@1",
       "source_class": "technology_capabilities",
-      "source_digest": "sha256:0465c9cb2a1c3d2541ddc881bfbb2df3510be9f21ce2e32748792a6173f2338a",
+      "source_digest": "sha256:9678dd2535d13e6fe641e01af1880b0cdea6248f47e01c3597337dee8bc4f0fb",
       "source_ref": "l9.source/technology-capabilities@1"
     },
     {
-      "projection_digest": "sha256:9f1d9e101874f9a3ba378d8f40bce15b708c1e88d44f1709703e5666b4579aac",
+      "projection_digest": "sha256:8536aff9584b2562a5364ffab46b7242ef783555eaac186494bc2a64818adf36",
       "projection_ref": "l9.projection/architecture-intelligence@1#l9.source/binding-catalog@1",
       "source_class": "binding_catalog",
-      "source_digest": "sha256:39c4219d47ecac9ca48cb3923738af1bcc2e300044e4573bb4c169795060f66c",
+      "source_digest": "sha256:7b67ee06aca916f4cb508e20d1932e5b851ae05e0f8cb036164b4fe742a46334",
       "source_ref": "l9.source/binding-catalog@1"
     },
     {
@@ -169,7 +169,7 @@
       "source_ref": "l9.source/semantic-dependency-model@1"
     }
   ],
-  "composition_digest": "sha256:b4852b0ca605ceac6fe620c8caf8801802d07ff41f5eca1aba245d1080b5f4d2",
+  "composition_digest": "sha256:e2356c16d70e24ad99650f57a232b3513f7684e6f462c411656dd717d3140c19",
   "composition_profile": {
     "digest": "sha256:7b40fe358e3f1496a19389742874de622040fe124cb5139b8343680108df09c1",
     "ref": "l9.compose/architecture-intelligence@1"
@@ -6125,7 +6125,10 @@
         "a_product_of_kind_service_declares_at_least_one_security_authentication_contract_ref_and_each_names_a_contract_the_topology_declares_under_contracts",
         "the_authentication_contract_of_a_product_of_kind_service_names_every_deliberately_public_path",
         "a_product_of_kind_service_names_every_l9_product_it_invokes_in_relationships_products_with_relation_invoke_and_its_contract",
-        "service_topology_rules_change_no_obligation_of_any_other_product_kind"
+        "service_topology_rules_change_no_obligation_of_any_other_product_kind",
+        "an_adapter_composition_names_one_consumed_product_and_maps_every_called_operation_and_every_provider_outcome_explicitly",
+        "an_adapter_composition_states_no_operator_condition_default_or_retry_and_is_never_inferred_from_names_or_shapes",
+        "absent_adapter_composition_changes_no_existing_topology_obligation_digest_or_outcome"
       ],
       "type": "object"
     },
@@ -7444,6 +7447,27 @@
           },
           "target_roles": [
             "constellation_transport_binding"
+          ]
+        },
+        {
+          "class": "transport",
+          "compatible_with": [
+            "python"
+          ],
+          "constraints": [
+            "server_is_chosen_by_the_product",
+            "transport_does_not_define_authentication"
+          ],
+          "id": "asgi",
+          "provides": [
+            "http_application_interface",
+            "application_lifespan_events"
+          ],
+          "semantic_ownership": {
+            "implied": false
+          },
+          "target_roles": [
+            "http_service_transport_binding"
           ]
         },
         {

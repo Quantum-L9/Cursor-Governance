@@ -675,18 +675,23 @@ def verify_l4_receipt(workspace: Path, receipt: dict[str, Any] | None) -> tuple[
     return (BOUND if allowed else STALE), detail
 
 
+_CLOSING_REFS_RE = re.compile(r"\b(?:fixes|closes)\s+(#\d+(?:\s*,\s*#\d+)*)", re.IGNORECASE)
+
+
 def _issue_numbers(text: str) -> list[int]:
-    """Issues a commit says it closes.
+    """Issues a commit says it closes, including every issue of a ``Closes #1, #2`` list.
 
     An ``Issue-Remediation-Cycle:`` trailer is no closing keyword. It records which issue a
     commit worked on, which may be a tracker that stays open or another repository's issue.
     """
-    found: list[int] = []
-    for match in re.finditer(r"(?:Fixes|Closes)\s+#(\d+)", text):
-        number = int(match.group(1))
-        if number not in found:
-            found.append(number)
-    return found
+    numbers = (int(n) for refs in _CLOSING_REFS_RE.findall(text) for n in re.findall(r"\d+", refs))
+    return list(dict.fromkeys(numbers))
+
+
+def _closes_line(facts: MechanicalFacts) -> str:
+    """``Closes #1, closes #2``, or nothing: GitHub closes only an issue with its own keyword."""
+    line = ", ".join(f"closes #{number}" for number in facts.issue_closes)
+    return line[:1].upper() + line[1:]
 
 
 def _deletion_markers(text: str) -> dict[str, str]:
@@ -2199,9 +2204,9 @@ def _fill_closes(text: str, facts: MechanicalFacts, problem: str | None) -> str:
     substitution made before this one (the Summary line, for instance) shifts
     every offset computed earlier.
     """
-    closes = ", ".join(f"#{n}" for n in facts.issue_closes)
+    closes = _closes_line(facts)
     if _CLOSES_LINE.search(text):
-        line = f"\n\nCloses {closes}" if closes else ""
+        line = f"\n\n{closes}" if closes else ""
         return _CLOSES_LINE.sub(lambda _m: line, text, count=1)
     if not closes or not problem:
         return text
@@ -2210,7 +2215,7 @@ def _fill_closes(text: str, facts: MechanicalFacts, problem: str | None) -> str:
     if at < 0:
         return text
     problem_end = at + len(problem)
-    return text[:problem_end] + f"\n\nCloses {closes}" + text[problem_end:]
+    return text[:problem_end] + f"\n\n{closes}" + text[problem_end:]
 
 
 ERROR_FENCE = (
@@ -2504,8 +2509,8 @@ def _compose_pr_body_once(facts: MechanicalFacts, template: str | None) -> Compo
             filled.append("protected-root")
     else:
         # Same visible order as the canonical template: inventory first.
-        closes = ", ".join(f"#{n}" for n in facts.issue_closes)
-        problem = range_problem(facts) + (f"\n\nCloses {closes}" if closes else "")
+        closes = _closes_line(facts)
+        problem = range_problem(facts) + (f"\n\n{closes}" if closes else "")
         parts.extend(
             [
                 "## Files touched",
