@@ -201,7 +201,7 @@ pr_stacking:
   merge_order: bottom_up
   rebase: forbidden
   conflict_resolution: forbidden
-  single_feature_branch_per_program: true
+  branch_and_clean_worktree_per_pull_request: true
   exclusive_worktree_lease_per_agent: true
   helper: ops/scripts/stack_pr.py
   pr_overlap:
@@ -627,7 +627,7 @@ llm_rules_override: |
   - Stacked PRs are opt-in (`PR_STACK=auto`; empty by default): when you
     choose to stack and a PR is already open for the workstream, the next PR
     bases on the open PR's head (bottom-up merge order). Rebase and conflict
-    resolution are forbidden; one feature branch per program.
+    resolution are forbidden; one branch and one clean worktree per PR.
 
   ## Scratch hold (never-lose)
 

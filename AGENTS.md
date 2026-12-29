@@ -3410,3 +3410,12 @@ Append-only. Law: `CANONICAL_LAW.md` TEST_FAST_SMOKE_BASELINE_V1.
 - The Claude Code adapter suite (about 2 minutes) runs on a pull request only when the
   adapter, the lock or `governance-self-check.yml` changes. For any other change it runs
   right after the merge: read `Post-merge checks` on `main` once your pull request lands.
+
+<!-- L9_PUBLISH_NOT_ASK_FIRST_V1 -->
+## Correction: publishing is not ask-first (2026-12-29)
+
+Supersedes "Ask only before push / `make pr` / other remote mutation" and "Push /
+`make pr` stay ask-first" above (operator, 2026-12-29). Finished work goes out through
+`make pr` without a question. L4 binds a release to one clean tree, so each pull request
+has its own worktree and branch (`rules/99-no-auto-commit.mdc` MUST 4). Pushes to a
+default or protected branch, force-pushes, merges, releases and deploys are unchanged.

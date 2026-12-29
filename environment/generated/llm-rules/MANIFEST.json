@@ -213,9 +213,9 @@
       "alias": null,
       "class": "always",
       "output": "48-make-pr-remediation.md",
-      "output_sha256": "a2d7de3ebe83efe0e2bec4fc7a3a65e783a68df4dc8e24b1b5684b9e69cd4ef5",
+      "output_sha256": "499c9c913c8e95f701bb25e27fe35ac5acabf010daa80302e1fb9f41ad5e4131",
       "source": "rules/48-make-pr-remediation.mdc",
-      "source_sha256": "10f591d32afac9fc92611598eaa518b4574c6372cee3e17b7e99519b94beb42b",
+      "source_sha256": "b317f7c778f4be71c819eee89828e423e32bddce438907623721aabc21d8ef2f",
       "stem": "48-make-pr-remediation"
     },
     {
@@ -609,18 +609,18 @@
       "alias": null,
       "class": "always",
       "output": "99-no-auto-commit.md",
-      "output_sha256": "2efdeab8529868c4b2a0a7ee08e6c1eb76085cadc14e5604e4c13880169ba78a",
+      "output_sha256": "3a3147d3b0c581830f6399510375109e507e4d0f57a581270d07c43d0fb60e14",
       "source": "rules/99-no-auto-commit.mdc",
-      "source_sha256": "b749a1c4f20f817559d1f9b8044bf94a43e0874e0762cd90cef6ca0bc9be3844",
+      "source_sha256": "ff555c75150cd20a328ead652c4c53cbec920f733c1c0154d43458956065ab7b",
       "stem": "99-no-auto-commit"
     },
     {
       "alias": null,
       "class": "always",
       "output": "zz-autonomy-surface-override.md",
-      "output_sha256": "68a8b632bfa29ef58955b56ba0e6d7d0eedc36950217bafc27ccff9923dc6b02",
+      "output_sha256": "c58922a67b1da8ecb0669c8f61a7ef775a2dc289c06d71ff4d3f1099440f12fd",
       "source": "ops/autonomy/surface_profile.yaml",
-      "source_sha256": "afda98039ab29b9a0ddf9d64015a9bb1c89c1657ca669d3acc32777669d43888",
+      "source_sha256": "262d2ed4f55b242e79e72039525f62a9179e91663cbcc08e933a208b39e0da78",
       "stem": "zz-autonomy-surface-override"
     }
   ],
@@ -632,5 +632,5 @@
     "skipped_agent_requested": 14,
     "source_mdc": 68
   },
-  "tree_sha256": "51fd4848db6d9529e0b6920ccdab6cea3896bf2efc8c4aa1f79675f33b875a71"
+  "tree_sha256": "e3f7a134283b848f5d97d779b6a35494aa24837be81b0ce83f45767fb16bd7c8"
 }
