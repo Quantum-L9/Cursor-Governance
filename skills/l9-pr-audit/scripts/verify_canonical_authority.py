@@ -1,5 +1,11 @@
 #!/usr/bin/env python3
-"""Verify the producer-emitted canonical-authority bundle l9-pr-audit consumes.
+"""Verify the producer-emitted canonical-authority bundles l9-pr-audit consumes.
+
+The audit reads the domains ``l9.domain-consumer-binding/pr-audit@2`` requires. Each domain is one
+bundle with its own binding file and is judged by the single-bundle verification below. This
+script then holds the set to the admitted consumer binding and loads all of it or none of it. It
+never merges the views: a citation names its view by composition digest. Given a single-bundle
+binding (``--binding``), it verifies that one bundle and nothing more.
 
 l9-pr-audit is the consumer here, never the producer. This verifier executes no selector, merges or
 places no payload, and authors no schema. It holds no bundle verification of its own: every
@@ -114,6 +120,80 @@ def load_binding(path: Path) -> dict[str, Any]:
     if not isinstance(pins, dict):
         raise Outcome("BLOCKED", "BINDING_UNRESOLVED", path=str(path))
     return binding
+
+
+def is_consumer_binding(binding: dict[str, Any]) -> bool:
+    """Whether the document names domains (the audit's binding) rather than one bundle."""
+    return "domains" in binding["input"]
+
+
+def domain_bindings(binding: dict[str, Any]) -> list[tuple[str, dict[str, Any]]]:
+    """Each named domain with its own binding document, in declared order."""
+    rows = binding["input"]["domains"]
+    if not isinstance(rows, list) or not rows:
+        raise Outcome("BLOCKED", "DOMAINS_UNDECLARED")
+    refs = [row["profile"] for row in rows]
+    _expect(len(set(refs)) == len(refs), "DUPLICATE_DOMAIN", domains=refs)
+    found = []
+    for row in rows:
+        domain = load_binding(REPO / row["binding"])
+        pinned = domain["input"]["authority"].get("projection_profile_ref")
+        _expect(
+            pinned == row["profile"],
+            "DOMAIN_BINDING_MISMATCH",
+            domain=row["profile"],
+            binding=row["binding"],
+            observed=pinned,
+        )
+        found.append((row["profile"], domain))
+    return found
+
+
+def verify_consumer_binding(root: Path, main_tip: str, binding: dict[str, Any]) -> dict[str, Any]:
+    """The admitted consumer binding, read from the authority, requires exactly these domains.
+
+    It is read at the revision currency is judged at for the newest admitted release, so a
+    candidate that merged to main without the owner's decision is not found."""
+    pins = binding["input"]["authority"]
+    ref, catalog_path = pins["consumer_binding_ref"], pins["consumer_binding_catalog"]
+    admitted = core.resolve_admitted_head(root, main_tip)
+    revision = core.currency_basis(root, main_tip, admitted) if admitted else main_tip
+    tree = core.PinnedTree(root, revision)
+    catalog = tree.load(catalog_path, "BINDING_CATALOG") or {}
+    entries = [
+        b for b in catalog.get("bindings") or [] if isinstance(b, dict) and b.get("id") == ref
+    ]
+    if len(entries) != 1:
+        raise Outcome(
+            "BLOCKED",
+            "CONSUMER_BINDING_NOT_ADMITTED",
+            binding_ref=ref,
+            matches=len(entries),
+            admitted_release=(admitted or {}).get("release"),
+        )
+    entry = entries[0]
+    core._binding_rules(tree, catalog, entry)
+    _expect(
+        entry["consumer"].get("identity") == pins["consumer_identity"],
+        "CONSUMER_IDENTITY_MISMATCH",
+        observed=entry["consumer"].get("identity"),
+    )
+    declared = [str(r) for r in entry["requires"]]
+    observed = [row["profile"] for row in binding["input"]["domains"]]
+    _expect(
+        declared == observed,
+        "CONSUMER_BINDING_DOMAINS_MISMATCH",
+        declared=declared,
+        observed=observed,
+    )
+    if entry.get("unresolved"):
+        raise Outcome(
+            "BLOCKED",
+            "CONSUMER_BINDING_UNRESOLVED",
+            binding_ref=ref,
+            coordinates=[u.get("coordinate") for u in entry["unresolved"]],
+        )
+    return {"ref": ref, "digest": content_digest(entry), "revision": revision}
 
 
 def profile_spec(binding: dict[str, Any]) -> Any:
@@ -404,6 +484,35 @@ def _slot(**fields: Any) -> dict[str, Any]:
     return slot
 
 
+#: What the consumer record says once for all domains; the rest is per domain.
+DOMAIN_FIELDS = (
+    "bundle_ref",
+    "authority_revision",
+    "projection_profile",
+    "composition_profile",
+    "composition_digest",
+    "component_digests",
+    "component_sources",
+)
+
+
+def consumer_slot(**fields: Any) -> dict[str, Any]:
+    """The `canonical_authority_binding` slot of an audit: one identity row per domain."""
+    slot = {k: v for k, v in _slot().items() if k not in DOMAIN_FIELDS}
+    slot.update(authority_revision=None, consumer_binding=None, domains=[])
+    unknown = set(fields) - set(slot)
+    if unknown:
+        raise KeyError(f"not a run-state slot field: {sorted(unknown)}")
+    slot.update(fields)
+    return slot
+
+
+def domain_row(result: dict[str, Any], domain: dict[str, Any]) -> dict[str, Any]:
+    """The identity of one verified domain view, as the audit records and re-checks it."""
+    record = state_record(result, domain, mode="candidate", status="BUNDLE_VERIFIED", admission={})
+    return {field: record[field] for field in DOMAIN_FIELDS}
+
+
 def state_record(
     result: dict[str, Any], binding: dict[str, Any], *, mode: str, status: str, admission: dict
 ) -> dict[str, Any]:
@@ -484,78 +593,218 @@ def cite(bundle: Path, result: dict[str, Any], record: dict[str, Any], target: s
     }
 
 
-def _refusal(outcome: Any, mode: str) -> dict[str, Any]:
+def cite_domain(rows: list[dict[str, Any]], record: dict[str, Any], target: str) -> dict:
+    """``cite`` on the one domain *target* names: ``[PROFILE#]SOURCE_CLASS:/POINTER``.
+
+    The profile may be left out only when a single bound domain carries the source class."""
+    if record["load_status"] not in ("LOADED", "LOADED_AS_CANDIDATE"):
+        raise Outcome("REJECTED", "CITATION_REFUSED_NOT_LOADED", record_status=record["status"])
+    named, _, rest = target.rpartition("#")
+    source_class = rest.partition(":")[0]
+    carriers = [r for r in rows if source_class in r["row"]["component_sources"]]
+    if named:
+        carriers = [r for r in carriers if r["ref"] == named]
+    if not carriers:
+        raise Outcome("REJECTED", "CITATION_SOURCE_CLASS_UNKNOWN", source_class=source_class)
+    if len(carriers) > 1:
+        raise Outcome(
+            "REJECTED",
+            "CITATION_DOMAIN_AMBIGUOUS",
+            source_class=source_class,
+            domains=[r["ref"] for r in carriers],
+        )
+    [found] = carriers
+    view = {**record, **found["row"]}
+    return {"domain": found["ref"], **cite(found["bundle"], found["result"], view, rest)}
+
+
+def _refusal(outcome: Any, mode: str, consumer: bool = False) -> dict[str, Any]:
     """The slot for a refused verdict; *outcome* is the shared verifier's ``Outcome``."""
-    return _slot(
+    return (consumer_slot if consumer else _slot)(
         mode=mode,
         status="UNAVAILABLE" if outcome.status == "BLOCKED" else outcome.status,
         refusal_reason=outcome.reason,
     )
 
 
+def judge(bundle: Path, binding: dict[str, Any], args: argparse.Namespace) -> dict[str, Any]:
+    """One bundle's verdict: structure, then admission (admitted mode) or currency."""
+    result = verify_bundle(bundle, binding)
+    lock = result["lock"]
+    if args.mode == "admitted":
+        if args.authority_root is None:
+            raise Outcome("BLOCKED", "AUTHORITY_ROOT_REQUIRED")
+        main_tip = resolve_authority_main(args.authority_root, args.authority_main)
+        admission = resolve_admission(
+            args.authority_root, lock["authority"]["revision"], main_tip, lock, binding
+        )
+        if admission["status"] == "ADMITTED_AND_CURRENT":
+            coordinates = anchor(args.authority_root, bundle, main_tip, result, binding)
+            admission = {**admission, "authority_root": coordinates}
+        currentness: dict[str, Any] = {"checked_against": main_tip, "basis": "authority_main"}
+    else:
+        if args.authority_root is not None and args.expect_revision is not None:
+            verify_currentness(args.authority_root, args.expect_revision, lock, binding)
+            currentness = {"checked_against": args.expect_revision, "basis": "named_revision"}
+        else:
+            currentness = {"checked_against": None, "status": "NOT_CHECKED"}
+        admission = {"status": "NOT_EVALUATED", "reason": "CANDIDATE_MODE"}
+    status = (
+        "ADMITTED_AND_CURRENT"
+        if admission.get("status") == "ADMITTED_AND_CURRENT"
+        else "BUNDLE_VERIFIED"
+    )
+    return {
+        "status": status,
+        "result": result,
+        "admission": admission,
+        "currentness": currentness,
+    }
+
+
+def report_bundle(binding: dict[str, Any], args: argparse.Namespace) -> dict[str, Any]:
+    """The report for a binding that names one bundle."""
+    bundle = args.bundle or REPO / binding["input"]["bundle"]["path"]
+    verdict = judge(bundle, binding, args)
+    status, admission = verdict["status"], verdict["admission"]
+    record = state_record(
+        verdict["result"], binding, mode=args.mode, status=status, admission=admission
+    )
+    record["currentness"] = verdict["currentness"]
+    out = {
+        "status": status,
+        "reason": "ADMITTED" if status == "ADMITTED_AND_CURRENT" else admission["reason"],
+        "bundle_status": "BUNDLE_VERIFIED",
+        "authority_status": admission.get("status"),
+        "canonical_authority_binding": record,
+    }
+    if args.cite is not None:
+        try:
+            out["citation"] = cite(bundle, verdict["result"], record, args.cite)
+        except Outcome as refused:
+            out["citation"] = {"refused": refused.reason, **refused.detail}
+    return out
+
+
+#: Which refusal speaks for the set when several domains fail differently.
+SEVERITY = ("REJECTED", "BLOCKED", "STALE")
+
+
+def report_consumer(binding: dict[str, Any], args: argparse.Namespace) -> dict[str, Any]:
+    """The report for the audit's binding: every domain judged, all loaded or none."""
+    if args.mode == "admitted" and args.authority_root is None:
+        raise Outcome("BLOCKED", "AUTHORITY_ROOT_REQUIRED")
+    rows: list[dict[str, Any]] = []
+    verdicts: dict[str, dict[str, Any]] = {}
+    refusals: list[tuple[str, Any]] = []
+    for ref, domain in domain_bindings(binding):
+        path = Path(domain["input"]["bundle"]["path"])
+        bundle = args.bundle / path.name if args.bundle else REPO / path
+        try:
+            verdict = judge(bundle, domain, args)
+        except Outcome as outcome:
+            refusals.append((ref, outcome))
+            verdicts[ref] = {"status": outcome.status, "reason": outcome.reason}
+            continue
+        except (KeyError, TypeError, ValueError) as exc:
+            broken = Outcome("REJECTED", "BUNDLE_STRUCTURE_INVALID", error=repr(exc))
+            refusals.append((ref, broken))
+            verdicts[ref] = {"status": broken.status, "reason": broken.reason}
+            continue
+        reason = verdict["admission"].get("reason")
+        verdicts[ref] = {"status": verdict["status"], "reason": reason or "ADMITTED"}
+        rows.append(
+            {
+                "ref": ref,
+                "bundle": bundle,
+                "row": domain_row(verdict["result"], domain),
+                **verdict,
+            }
+        )
+    if refusals:
+        ref, first = min(refusals, key=lambda item: SEVERITY.index(item[1].status))
+        raise Outcome(
+            first.status, first.reason, **{**first.detail, "domain": ref}, domains=verdicts
+        )
+    consumer, checked = None, None
+    if args.mode == "admitted":
+        checked = resolve_authority_main(args.authority_root, args.authority_main)
+        consumer = verify_consumer_binding(args.authority_root, checked, binding)
+    elif args.expect_revision is not None:
+        checked = args.expect_revision
+    held = [r for r in rows if r["status"] != "ADMITTED_AND_CURRENT"]
+    status = "BUNDLE_VERIFIED" if held else "ADMITTED_AND_CURRENT"
+    if status == "ADMITTED_AND_CURRENT":
+        load_status = "LOADED"
+    else:
+        load_status = "LOADED_AS_CANDIDATE" if args.mode == "candidate" else "NOT_LOADED"
+    reason = held[0]["admission"]["reason"] if held else "ADMITTED"
+    producers = [r["result"]["lock"].get("producer") for r in rows]
+    record = consumer_slot(
+        mode=args.mode,
+        status=status,
+        bundle_status="BUNDLE_VERIFIED",
+        authority_status={r["ref"]: r["admission"] for r in rows},
+        authoritative=status == "ADMITTED_AND_CURRENT",
+        load_status=load_status,
+        authority_repository=binding["input"]["authority"]["repository"],
+        # Each view was re-verified at this one revision, whatever revision it was cut at.
+        authority_revision=checked,
+        consumer_binding=consumer,
+        domains=[r["row"] for r in rows],
+        producer=producers[0] if all(p == producers[0] for p in producers) else None,
+        assurance_limitations=binding.get("assurance_limitations") or [],
+        currentness=rows[0]["currentness"],
+        refusal_reason=reason if load_status == "NOT_LOADED" else None,
+    )
+    out = {
+        "status": status,
+        "reason": reason,
+        "bundle_status": "BUNDLE_VERIFIED",
+        "authority_status": held[0]["admission"]["status"] if held else "ADMITTED_AND_CURRENT",
+        "domains": verdicts,
+        "canonical_authority_binding": record,
+    }
+    if args.cite is not None:
+        try:
+            out["citation"] = cite_domain(rows, record, args.cite)
+        except Outcome as refused:
+            out["citation"] = {"refused": refused.reason, **refused.detail}
+    return out
+
+
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Verify l9-pr-audit's canonical-authority bundle.")
-    parser.add_argument("--bundle", type=Path)
+    parser = argparse.ArgumentParser(
+        description="Verify l9-pr-audit's canonical-authority bundles."
+    )
+    parser.add_argument(
+        "--bundle",
+        type=Path,
+        help="the bundle; for the audit's binding, the directory holding them",
+    )
     parser.add_argument("--binding", type=Path, default=DEFAULT_BINDING)
     parser.add_argument("--mode", choices=("admitted", "candidate"), default="admitted")
     parser.add_argument("--authority-root", type=Path)
     parser.add_argument("--authority-main", help="independently resolved tip of authority main")
     parser.add_argument("--expect-revision", help="candidate mode: revision to check currency at")
-    parser.add_argument("--cite", metavar="SOURCE_CLASS:/POINTER")
+    parser.add_argument("--cite", metavar="[PROFILE#]SOURCE_CLASS:/POINTER")
     args = parser.parse_args(argv)
     if args.mode == "admitted" and args.expect_revision is not None:
         parser.error("--expect-revision is candidate-mode only; admitted mode resolves main")
     if args.mode == "candidate" and args.expect_revision and args.authority_root is None:
         parser.error("--expect-revision needs --authority-root")
     report: dict[str, Any] = {"verifier": "pr-audit.canonical-authority/v1", "mode": args.mode}
+    consumer = False
     try:
         binding = load_binding(args.binding)
-        bundle = args.bundle or REPO / binding["input"]["bundle"]["path"]
-        result = verify_bundle(bundle, binding)
-        lock = result["lock"]
-        if args.mode == "admitted":
-            if args.authority_root is None:
-                raise Outcome("BLOCKED", "AUTHORITY_ROOT_REQUIRED")
-            main_tip = resolve_authority_main(args.authority_root, args.authority_main)
-            admission = resolve_admission(
-                args.authority_root, lock["authority"]["revision"], main_tip, lock, binding
-            )
-            if admission["status"] == "ADMITTED_AND_CURRENT":
-                coordinates = anchor(args.authority_root, bundle, main_tip, result, binding)
-                admission = {**admission, "authority_root": coordinates}
-            currentness: dict[str, Any] = {"checked_against": main_tip, "basis": "authority_main"}
-        else:
-            if args.authority_root is not None and args.expect_revision is not None:
-                verify_currentness(args.authority_root, args.expect_revision, lock, binding)
-                currentness = {"checked_against": args.expect_revision, "basis": "named_revision"}
-            else:
-                currentness = {"checked_against": None, "status": "NOT_CHECKED"}
-            admission = {"status": "NOT_EVALUATED", "reason": "CANDIDATE_MODE"}
-        status = (
-            "ADMITTED_AND_CURRENT"
-            if admission.get("status") == "ADMITTED_AND_CURRENT"
-            else "BUNDLE_VERIFIED"
-        )
-        record = state_record(result, binding, mode=args.mode, status=status, admission=admission)
-        record["currentness"] = currentness
-        report.update(
-            status=status,
-            reason="ADMITTED" if status == "ADMITTED_AND_CURRENT" else admission["reason"],
-            bundle_status="BUNDLE_VERIFIED",
-            authority_status=admission.get("status"),
-            canonical_authority_binding=record,
-        )
-        if args.cite is not None:
-            try:
-                report["citation"] = cite(bundle, result, record, args.cite)
-            except Outcome as refused:
-                report["citation"] = {"refused": refused.reason, **refused.detail}
+        consumer = is_consumer_binding(binding)
+        report.update((report_consumer if consumer else report_bundle)(binding, args))
     except Outcome as outcome:
         report.update(
             status=outcome.status,
             reason=outcome.reason,
             detail=outcome.detail,
-            canonical_authority_binding=_refusal(outcome, args.mode),
+            canonical_authority_binding=_refusal(outcome, args.mode, consumer),
         )
         if args.cite is not None:
             report["citation"] = {"refused": "CITATION_REFUSED_NOT_LOADED"}
@@ -565,7 +814,7 @@ def main(argv: list[str] | None = None) -> int:
             status="REJECTED",
             reason="BUNDLE_STRUCTURE_INVALID",
             detail={"error": f"{type(exc).__name__}: {exc}"},
-            canonical_authority_binding=_refusal(invalid, args.mode),
+            canonical_authority_binding=_refusal(invalid, args.mode, consumer),
         )
     print(json.dumps(report, indent=2, sort_keys=True))
     return EXIT[report["status"]]
