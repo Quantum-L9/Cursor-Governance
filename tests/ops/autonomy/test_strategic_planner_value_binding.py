@@ -32,9 +32,11 @@ import yaml
 REPO = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO / "ops" / "autonomy"))
 sys.path.insert(0, str(REPO / "tools" / "authority"))
+sys.path.insert(0, str(REPO / "ops" / "scripts"))
 
 import planner_mode  # noqa: E402
 import produce_projection_bundle  # noqa: E402
+import verify_projection_bundles  # noqa: E402
 
 PROFILE = "l9.projection/strategic-planner-value@2"
 COMPOSITION = "l9.compose/strategic-planner-value@2"
@@ -438,20 +440,22 @@ def test_both_workflows_verify_and_replay_the_bundle() -> None:
     assert "strategic_planner_value" in trusted["jobs"]["status"]["strategy"]["matrix"]["bundle"]
     verify_text = (workflows / "l9-projection-bundle-verify.yml").read_text()
     verify = yaml.safe_load(verify_text)
-    (job,) = [
-        j
-        for j in verify["jobs"].values()
-        if "strategic_planning_context"
-        in (j.get("strategy", {}).get("matrix", {}).get("bundle") or [])
-    ]
-    assert "strategic_planner_value" in job["strategy"]["matrix"]["bundle"]
-    # The binding-parameterized adapter steps (candidate and admitted) and the authority-main
-    # checkout each gate on the bundle name; the sibling role projection is in the same three.
-    sibling = "matrix.bundle == 'strategic_planning_context'"
-    ours = "matrix.bundle == 'strategic_planner_value'"
-    gated = [line for line in verify_text.splitlines() if sibling in line]
-    assert len(gated) == 3
-    assert all(ours in line for line in gated)
+    # One job runs every leg (2026-12-29); the leg list and each leg's steps live in
+    # ops/scripts/verify_projection_bundles.py, which that job runs.
+    (job,) = verify["jobs"].values()
+    assert "strategy" not in job
+    assert any(
+        step.get("run") == "python ops/scripts/verify_projection_bundles.py"
+        for step in job["steps"]
+    )
+    assert "strategic_planner_value" in verify_projection_bundles.BUNDLES
+    # The binding-parameterized adapter steps (candidate and admitted, the admitted one on
+    # its own authority-main checkout) verify it exactly as they verify the sibling role
+    # projection.
+    ours = verify_projection_bundles.plan("strategic_planner_value")
+    assert ours == verify_projection_bundles.plan("strategic_planning_context")
+    assert [step.env for step in ours] == [("REVISION", "BUNDLE"), ("BUNDLE",)]
+    assert [step.needs_main for step in ours] == [False, True]
     path_filter = '"generated/governance/strategic_planner_value/**"'
     for name in ("l9-projection-bundle-verify.yml", "l9-projection-bundle-trusted-replay.yml"):
         assert (workflows / name).read_text().count(path_filter) == 2, name
