@@ -94,8 +94,13 @@ collect_ignore = [
     "environment/program-execution/integrations",
     "environment/program-execution/conformance",
     "environment/program-execution/tests",
-    # Program Execution's own suites in ops/config/python-contract.json own
-    # these tests, so a recursive root run does not collect them a second time.
+    # Program Execution is an eviction target (CANONICAL_LAW
+    # PUBLISH_ASSURANCE_DECOUPLING_V1): the generic root suite collects none of
+    # its tests. Remove with the eviction slice.
+    # Correction 2026-12-29 (this file is append-only; the three lines above
+    # stay as written and are superseded): Program Execution's own suites in
+    # ops/config/python-contract.json own these tests, so a recursive root run
+    # does not collect them a second time.
     # This is not an eviction: CANONICAL_LAW "Program Execution eviction
     # withdrawn (2026-11-13)" item 1, "No eviction is planned." The ignore does
     # not apply to a path named explicitly (CANONICAL_LAW "Program Execution
