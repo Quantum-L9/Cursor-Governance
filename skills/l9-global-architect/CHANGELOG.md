@@ -2,6 +2,14 @@
 
 This file is historical and non-authoritative. Machine-readable semantic owners declared by `runtime/MANIFEST.yaml` govern runtime behavior.
 
+## Unreleased - 2026-12-29
+
+### The First-Order decision comes before the design, and the run shows it (GAR-EVAL-066)
+
+- Two fresh evaluation sessions chose a design, wrote the First-Order decision afterwards, and recorded the opposite order. The rule stood in `SKILL.md` step 10; nothing checked it.
+- `scripts/validate_architecture_synthesis.py --owed`, the step before any pattern is chosen, now needs `--first-order <decision file>` and refuses without a complete decision. It prints the existing `FIRST_ORDER_DECISION_BOUND` event at its own clock, and only while the record holds no design.
+- `scripts/validate_run_state.py` refuses an entry into ARCHITECT without that event before it, a changed decision, and event times that run backwards or fall outside the run (RS-041). No event type or record format is new. The event id is a checksum, not a signature.
+
 ## Unreleased - 2026-12-26
 
 ### One architectural runtime; architecture must show it used the admitted semantics (L9-GAR-SUCCESSOR-CONVERGENCE-01)
