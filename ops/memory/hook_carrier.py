@@ -133,3 +133,6 @@ def store_of(carrier: str | None) -> str | None:
     if carrier is None:
         return None
     return HOSTED if carrier in REMOTE_CARRIERS else LOCAL
+
+
+# Qualification run; removed before this merges (see #2410).

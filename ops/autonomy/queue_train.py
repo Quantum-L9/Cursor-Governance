@@ -653,3 +653,6 @@ def run_batch(
             break
         sleep(poll)
     return 0 if {lane.state for lane in batch.lanes.values()} == {MERGED} else 3
+
+
+# Qualification run; removed before this merges (see #2410).

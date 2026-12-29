@@ -121,3 +121,6 @@ def main() -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
+
+
+# Qualification run; removed before this merges (see #2410).
