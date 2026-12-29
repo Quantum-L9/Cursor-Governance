@@ -47,6 +47,11 @@ MAX_REPOS = 3
 _WENT = re.compile(
     r"""(?:(?:^|[;&|(\n])\s*cd|\bgit\s+-C)\s+(?:"([^"$`]+)"|'([^']+)'|([^\s"'$`;&|)]+))"""
 )
+#: Absolute paths a command names: a task worktree is outside the session's cwd.
+_NAMED = re.compile(r"""(?<![\w.$}/~*-])/[^\s"'`$;&|()<>*?]+""")
+MAX_NAMED = 20
+#: Reflog entries read to find what a command committed.
+RECENT_COMMITS = 20
 _PUSH = re.compile(r"(?:^|[;&|(]\s*)git(?:\s+-C\s+\S+|\s+-c\s+\S+)*\s+push\b")
 
 
@@ -85,7 +90,26 @@ def _detach(argv: list[str], log: Path) -> None:
         )
 
 
-def _check(paths: list[Path], unchecked: int = 0) -> None:
+def _unanalyzed(paths: list[Path]) -> str:
+    """What to say when a hosted session has no language server to ask."""
+    import manifest  # noqa: PLC0415
+
+    if os.environ.get("CLAUDE_CODE_REMOTE") != "true":
+        return ""  # elsewhere the native plugin may be the one delivering
+    loaded = manifest.load()
+    lane = loaded.lanes["l9-debt-lsp"]
+    names = [path.name for path in paths if lane.matches(path.name)]
+    if not names or loaded.resolve(lane.tool) is not None:
+        return ""
+    return (
+        f"ci-parity: {lane.tool} is not installed, so the defense pack did not see "
+        f"{', '.join(names)}: not analyzed, not clean"
+    )
+
+
+def _check(paths: list[Path], *notes: str) -> None:
+    names = ", ".join(path.name for path in paths)
+    text = ""
     try:
         proc = subprocess.run(
             [sys.executable, str(RUNNER), "--file", *map(str, paths)],
@@ -94,13 +118,15 @@ def _check(paths: list[Path], unchecked: int = 0) -> None:
             timeout=FILE_TIMEOUT,
             check=False,
         )
+        text = proc.stdout.strip()
+        failed = f"failed (exit {proc.returncode})" if proc.returncode else ""
     except subprocess.TimeoutExpired:
-        return
-    text = proc.stdout.strip()
-    if unchecked:
-        text += f"\nci-parity: {unchecked} more file(s) this command wrote were not checked"
-    if text.strip():
-        _emit(text.strip())
+        failed = f"did not finish in {FILE_TIMEOUT} s"
+    if failed:
+        text += f"\nci-parity: the check {failed}: {names} not analyzed, not clean"
+    text = "\n".join(filter(None, [text.strip(), _unanalyzed(paths), *notes]))
+    if text:
+        _emit(text)
 
 
 def on_edit(event: dict[str, Any], tool_input: dict[str, Any]) -> None:
@@ -136,7 +162,7 @@ def _since(event: dict[str, Any], repo: Path) -> float:
 
 
 def _repos(event: dict[str, Any], command: str) -> list[Path]:
-    """The repositories a command worked in: its cwd's, and each it went to."""
+    """The repositories a command worked in: its cwd's, each it went to or named."""
     here = Path(str(event.get("cwd") or os.getcwd()))
     places = [here]
     for match in _WENT.finditer(command):
@@ -145,8 +171,31 @@ def _repos(event: dict[str, Any], command: str) -> list[Path]:
             places.append(target)
             if not match.group(0).lstrip("\n;&|( \t").startswith("git"):
                 here = target
+    for name in list(dict.fromkeys(_NAMED.findall(command)))[:MAX_NAMED]:
+        place = Path(name) if Path(name).is_dir() else Path(name).parent
+        if place != Path("/") and place.is_dir():
+            places.append(place)
     tops = [_git(place, "rev-parse", "--show-toplevel") for place in dict.fromkeys(places)]
     return [Path(top) for top in dict.fromkeys(filter(None, tops))][:MAX_REPOS]
+
+
+def _committed(repo: Path) -> list[str]:
+    """Files in the commits at the top of the reflog: the ones just made here.
+
+    A checkout, merge or pull ends the run, so its files are never named.
+    """
+    log = _git(
+        repo,
+        *("-c", "core.quotepath=off", "log", "-g", f"-n{RECENT_COMMITS}"),
+        *("--format=%x01%gs", "--name-only", "HEAD"),
+    )
+    names: list[str] = []
+    for entry in log.split("\x01")[1:]:
+        subject, *files = entry.splitlines()
+        if not subject.startswith("commit"):
+            break
+        names += filter(None, files)
+    return list(dict.fromkeys(names))
 
 
 def on_written(event: dict[str, Any], command: str) -> None:
@@ -154,18 +203,35 @@ def on_written(event: dict[str, Any], command: str) -> None:
 
     lanes = manifest.load().lanes.values()
     written: list[tuple[float, Path]] = []
+    unseen: list[str] = []
     for repo in _repos(event, command):
         since = _since(event, repo)
         names = _git(repo, "diff", "--name-only", "-z", "HEAD").split("\0")
         names += _git(repo, "ls-files", "--others", "--exclude-standard", "-z").split("\0")
-        for name in dict.fromkeys(filter(None, names)):
+        dirty = set(filter(None, names))
+        for name in dict.fromkeys([*filter(None, names), *_committed(repo)]):
             path = repo / name
             if path.is_file() and not path.is_symlink() and path.stat().st_mtime > since:
                 if any(lane.matches(name) for lane in lanes):
-                    written.append((path.stat().st_mtime, path))
+                    if name in dirty:
+                        written.append((path.stat().st_mtime, path))
+                    else:
+                        unseen.append(name)
     newest = [path for _, path in sorted(written, reverse=True)]
+    notes = []
+    if newest[MAX_WRITTEN:]:
+        count = len(newest[MAX_WRITTEN:])
+        notes.append(f"ci-parity: {count} more file(s) this command wrote were not checked")
+    if unseen:
+        # Findings are kept on lines changed vs HEAD; a commit leaves none.
+        notes.append(
+            f"ci-parity: {len(unseen)} file(s) this command wrote and committed were not "
+            f"analyzed: {', '.join(unseen[:MAX_WRITTEN])}" + (", ..." if unseen[3:] else "")
+        )
     if newest:
-        _check(newest[:MAX_WRITTEN], len(newest[MAX_WRITTEN:]))
+        _check(newest[:MAX_WRITTEN], *notes)
+    elif notes:
+        _emit("\n".join(notes))
 
 
 def on_bash(event: dict[str, Any]) -> None:
