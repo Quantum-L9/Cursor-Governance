@@ -7,7 +7,7 @@
   },
   "authority": {
     "repository": "Quantum-L9/.github",
-    "revision": "754f2f24402dcdb96a2bb7171f66ebe0edf95853"
+    "revision": "6f4ab2cfd6956353335612ba3ede6789233ff58d"
   },
   "binding": {
     "digest": "sha256:3aa1cdba4651ad37c206de83715ac0a1556e1173bd386d8b8f108497e2eee2fc",
@@ -36,7 +36,7 @@
   "domains": [
     {
       "lock": "strategic_value/bundle.lock.json",
-      "lock_sha256": "sha256:874c46efbfc232f78f6e6fe98c8a44cb336c3d1822190d1e1d53bb3beb6e7590",
+      "lock_sha256": "sha256:38a0f7b58c75d3e0ee63dfe3f6d6cae82d63bada577da22902e378d600142659",
       "path": "strategic_value",
       "profile": {
         "digest": "sha256:1c417874bfc3a16648906d01bda3e80040269fab3120738aa29b932c4cc7f1d4",
@@ -45,7 +45,7 @@
     },
     {
       "lock": "architecture/bundle.lock.json",
-      "lock_sha256": "sha256:118a409d302c6e811247cf3b68e0f8e66c0b9d2ffdd810530a79b99c8edea76a",
+      "lock_sha256": "sha256:f7a95d071424c5dc4b94cbaae31a3534b7e3d5875a8fc47c2a36dab764551a5b",
       "path": "architecture",
       "profile": {
         "digest": "sha256:136dbe9d7e87e3ea4d8bae8a2ce9046880c820eab30c80ca8d81994028531c2a",
@@ -54,7 +54,7 @@
     },
     {
       "lock": "signals/bundle.lock.json",
-      "lock_sha256": "sha256:2e6ab4b66b346d1337096436b31da5a09459003ebc373a5805eaa0ceced85cde",
+      "lock_sha256": "sha256:ae06939c6791695b8982dc835d586f768c73ad7958eeef2d05bbf2294c386ad9",
       "path": "signals",
       "profile": {
         "digest": "sha256:bf19a48c6d7c70dfedf9d295e6f88e43f7a80a255212a2bae4b109a371bce843",
@@ -63,7 +63,7 @@
     },
     {
       "lock": "governance/bundle.lock.json",
-      "lock_sha256": "sha256:1d4863b8586355bfddaff3706482243cf5d646aa48c72d12215578632557edf7",
+      "lock_sha256": "sha256:02001665bf35dbb66a3a482e63d4eeda3c198663f24d1a1d04564c5a80a33595",
       "path": "governance",
       "profile": {
         "digest": "sha256:e3867848e5846d41c332fc6bcc8b404cba53c73167615d9df057b0f97d87dc2d",
@@ -72,7 +72,7 @@
     },
     {
       "lock": "evidence_provenance/bundle.lock.json",
-      "lock_sha256": "sha256:b772e47a5810f8b60adf3c7e9ff2576de39700e3615181afa275a58878971932",
+      "lock_sha256": "sha256:0d5449fe75e14f4d2e3678cb08435ef8930b73530d6ff14cfed5ccfe833e2f73",
       "path": "evidence_provenance",
       "profile": {
         "digest": "sha256:2719d0b29894950759445ae361831d3de6ec8662a5e91842d51c76cf241d224a",
@@ -81,7 +81,7 @@
     },
     {
       "lock": "capabilities_dependencies/bundle.lock.json",
-      "lock_sha256": "sha256:0e12d385b8b6bee5a3c9f3bf1d41beb977c4a2f28dd902845e72f33552ecf68c",
+      "lock_sha256": "sha256:de0a12cc8e100d1545bc2799a880f569eb5b735c62b1502fdc31a48a8c6e726d",
       "path": "capabilities_dependencies",
       "profile": {
         "digest": "sha256:e17c474013e3a3a150c4eac3b67ed4f5118274e1fe599cb78655c081040e3302",
