@@ -213,9 +213,9 @@
       "alias": null,
       "class": "always",
       "output": "48-make-pr-remediation.md",
-      "output_sha256": "499c9c913c8e95f701bb25e27fe35ac5acabf010daa80302e1fb9f41ad5e4131",
+      "output_sha256": "b1d85d645774b5bdb97c8de90ad1653cbb6c726c6b8a6380ea52c86594d426d5",
       "source": "rules/48-make-pr-remediation.mdc",
-      "source_sha256": "b317f7c778f4be71c819eee89828e423e32bddce438907623721aabc21d8ef2f",
+      "source_sha256": "b62345edc544619e36b0c5b7e08137b05a6230158f92f5705e00a23a9ba2ee11",
       "stem": "48-make-pr-remediation"
     },
     {
@@ -609,9 +609,9 @@
       "alias": null,
       "class": "always",
       "output": "99-no-auto-commit.md",
-      "output_sha256": "3a3147d3b0c581830f6399510375109e507e4d0f57a581270d07c43d0fb60e14",
+      "output_sha256": "0f4c66d94d716381d501a46b7add62e3eec94562fe1fa8408b1978d041c7cb92",
       "source": "rules/99-no-auto-commit.mdc",
-      "source_sha256": "ff555c75150cd20a328ead652c4c53cbec920f733c1c0154d43458956065ab7b",
+      "source_sha256": "80f0b554a10971e3bff7bf1e9e07d2adf619f3cf75feae05e71b62be619d38df",
       "stem": "99-no-auto-commit"
     },
     {
@@ -632,5 +632,5 @@
     "skipped_agent_requested": 14,
     "source_mdc": 68
   },
-  "tree_sha256": "e3f7a134283b848f5d97d779b6a35494aa24837be81b0ce83f45767fb16bd7c8"
+  "tree_sha256": "f398f96644bcb34421e1e2a208d6755df721681835718e5b5d8c51e49ba0d6ab"
 }

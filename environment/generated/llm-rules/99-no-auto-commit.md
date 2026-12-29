@@ -54,12 +54,6 @@ Silence is not permission to leave unique work uncommitted.
 
 Projected override: `zz-autonomy-surface-override.md`.
 
-## Approval phrases (raw push only)
-
-Raw push: "push", "push it", "git push", "push to origin".
-`make pr` / `l9 pr` is the finish path after L4 release, not an ask phrase.
-Commit does not need a phrase.
-
 ## Swarm-child finish (2026-12-11) — amends precedence item 3 for swarm children only
 
 A CTO swarm child finishes with `authorize-release` then
