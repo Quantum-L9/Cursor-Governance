@@ -99,10 +99,10 @@
       "source_ref": "l9.source/capabilities@1"
     },
     {
-      "projection_digest": "sha256:6c8f6d1a12571ac6ec1a1a01ae343cf05147f86b6c29359bdde0b938cafa7466",
+      "projection_digest": "sha256:d0890317d43e03c06570d11a6acfde71b60ac1a0a2d68c6609e8b8dd542d9124",
       "projection_ref": "l9.projection/architecture-intelligence@1#l9.source/capability-resolution@1",
       "source_class": "capability_resolution",
-      "source_digest": "sha256:7063ca77d6fa9253cd1a71839f50960d2109d6afb32dda1c609b057008e36954",
+      "source_digest": "sha256:bece0a5ccb3fc08565c3f864d34e7f9428cf3c14ed19f9a5e83a5d43d9443cb9",
       "source_ref": "l9.source/capability-resolution@1"
     },
     {
@@ -169,7 +169,7 @@
       "source_ref": "l9.source/semantic-dependency-model@1"
     }
   ],
-  "composition_digest": "sha256:9d4c71e1eb67cffce341e489cfed75eea47828de4ab56e80ccc4543dea6e32db",
+  "composition_digest": "sha256:b4852b0ca605ceac6fe620c8caf8801802d07ff41f5eca1aba245d1080b5f4d2",
   "composition_profile": {
     "digest": "sha256:7b40fe358e3f1496a19389742874de622040fe124cb5139b8343680108df09c1",
     "ref": "l9.compose/architecture-intelligence@1"
@@ -2155,6 +2155,8 @@
         "capability_identity_is_provider_independent",
         "dependency_closure_does_not_imply_availability_or_authorization",
         "unregistered_component_local_capability_may_be_resolved_only_from_its_semantic_owner_source",
+        "a_capability_identity_is_registered_when_the_global_catalog_registers_it_or_its_semantic_owner_declares_it_in_its_canonical_source",
+        "an_owner_declared_capability_identity_is_not_globally_registered_and_gains_no_global_scope",
         "missing_capability_semantics_remain_unresolved",
         "closure_preserves_all_source_coordinates"
       ]
