@@ -1,0 +1,243 @@
+"""The Topology sender (L9-DOMAIN-OPERATIONALIZATION-01), against a fake CEG port.
+
+The fake keeps the parts of CEG's contract this module relies on: an edge batch naming a missing
+node is refused, one ``evidence_ref`` is stored once, and ``match`` answers from stored edges.
+"""
+
+from __future__ import annotations
+
+import copy
+import json
+import sys
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+REPO = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(REPO / "ops" / "autonomy"))
+
+import cto_state_backend as backend  # noqa: E402
+import planner_ceg  # noqa: E402
+import topology_ceg  # noqa: E402
+
+A, B = "repo:Quantum-L9/alpha", "repo:Quantum-L9/beta"
+CMD, ROUTE = "capability:command:1", "capability:http-route:2"
+
+
+def batches() -> list[dict[str, Any]]:
+    return [
+        {"entity_type": "repositories", "batch": [{"repository_id": A}, {"repository_id": B}]},
+        {
+            "entity_type": "capabilities",
+            "batch": [
+                {"capability_id": CMD, "capability_kind": "command"},
+                {"capability_id": ROUTE, "capability_kind": "http-route"},
+            ],
+        },
+        {
+            "entity_type": "provides",
+            "batch": [
+                {"from_id": A, "to_id": CMD, "evidence_ref": "e1"},
+                {"from_id": B, "to_id": CMD, "evidence_ref": "e2"},
+                {"from_id": B, "to_id": ROUTE, "evidence_ref": "e3"},
+            ],
+        },
+        {
+            "entity_type": "depends-on",
+            "batch": [{"from_id": A, "to_id": B, "evidence_ref": "e4"}],
+        },
+    ]
+
+
+def write_run(directory: Path, payloads: list[dict[str, Any]] | None = None, **head: Any) -> Path:
+    """A run directory as ``lower_topology_packets.py`` writes one."""
+    payloads = batches() if payloads is None else payloads
+    publication = {"run_id": "7", "published_at": "2026-12-29T07:21:45Z"}
+    manifest = [
+        {"_l9_meta": {}},
+        {
+            "schema": topology_ceg.RUN_SCHEMA,
+            "tenant": "l9-ops",
+            "inputs": [{"publication": publication}],
+            **head,
+        },
+        *(
+            {"batch": i, "entity_type": p["entity_type"], "sha256": topology_ceg._digest(p)}
+            for i, p in enumerate(payloads)
+        ),
+        {"content": {}, "content_sha256": "sha256:0"},
+    ]
+    for name, rows in (("manifest", manifest), ("batches", [{"_l9_meta": {}}, *payloads])):
+        text = "".join(json.dumps(row) + "\n" for row in rows)
+        (directory / f"{name}.jsonl").write_text(text, "utf-8")
+    return directory
+
+
+class FakeCeg:
+    def __init__(self, fail: dict[str, Exception] | None = None) -> None:
+        self.nodes: dict[str, dict[str, Any]] = {}
+        self.edges: dict[str, dict[str, Any]] = {}
+        self.fail = fail or {}
+        self.calls: list[tuple[str, dict[str, Any]]] = []
+
+    def call(self, action: str, payload: dict[str, Any]) -> dict[str, Any]:
+        self.calls.append((action, copy.deepcopy(payload)))
+        if action == "match":
+            kind = payload["query"]["capability_kind"]
+            found = {
+                edge["from_id"]
+                for edge in self.edges.values()
+                if self.nodes[edge["to_id"]].get("capability_kind") == kind
+            }
+            return {"candidates": [{"candidate": {"repository_id": r}} for r in sorted(found)]}
+        entity, rows = payload["entity_type"], payload["batch"]
+        if entity in self.fail:
+            raise self.fail[entity]
+        if entity in ("repositories", "capabilities"):
+            for row in rows:
+                self.nodes[row.get("repository_id") or row["capability_id"]] = row
+            return {"status": "success"}
+        if any(row[end] not in self.nodes for row in rows for end in ("from_id", "to_id")):
+            raise planner_ceg.CegFailure("ValidationError", "missing endpoint")
+        new = [row for row in rows if row["evidence_ref"] not in self.edges]
+        self.edges |= {row["evidence_ref"]: row for row in new}
+        created, replayed = len(new), len(rows) - len(new)
+        return {"status": "success", "created_count": created, "replayed_count": replayed}
+
+
+def test_without_live_no_client_is_opened(tmp_path: Path) -> None:
+    def never() -> Any:
+        raise AssertionError("a client was opened")
+
+    out = topology_ceg.send(write_run(tmp_path), never)
+    assert out["status"] == "DRY_RUN"
+    assert out["rows"] == {"repositories": 2, "capabilities": 2, "provides": 3, "depends-on": 1}
+
+
+def test_a_live_send_arrives_verifies_and_replays_to_nothing(tmp_path: Path) -> None:
+    run, ceg = write_run(tmp_path), FakeCeg()
+    first = topology_ceg.send(run, lambda: ceg, live=True)
+    assert first["status"] == "OK"
+    assert [a["entity_type"] for a in first["accepted"]] == list(topology_ceg.ENTITIES)
+    assert sum(a.get("created_count", 0) for a in first["accepted"]) == 4
+    checked = topology_ceg.verify(run, lambda: ceg)
+    assert checked["status"] == "OK"
+    assert {kind: row["present"] for kind, row in checked["kinds"].items()} == {
+        "command": 2,
+        "http-route": 1,
+    }
+    again = topology_ceg.send(run, lambda: ceg, live=True)
+    assert sum(a.get("created_count", 0) for a in again["accepted"]) == 0
+
+
+def test_large_batches_are_split_at_the_clients_bound(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(planner_ceg, "MAX_BATCH", 2)
+    ceg = FakeCeg()
+    out = topology_ceg.send(write_run(tmp_path), lambda: ceg, live=True)
+    assert [a["rows"] for a in out["accepted"]] == [2, 2, 2, 1, 1]
+    assert len(ceg.edges) == 4
+
+
+@pytest.mark.parametrize(
+    ("error", "status"),
+    [
+        (planner_ceg.CegFailure("ValidationError", "no"), "REFUSED"),
+        (planner_ceg.CegFailure("TenantNotAllowedError", "no"), "FORBIDDEN"),
+        (planner_ceg.CegFailure("ExecutionError", "no"), "CEG_UNAVAILABLE"),
+    ],
+)
+def test_the_first_failed_batch_stops_the_run(
+    tmp_path: Path, error: Exception, status: str
+) -> None:
+    ceg = FakeCeg(fail={"capabilities": error})
+    out = topology_ceg.send(write_run(tmp_path), lambda: ceg, live=True)
+    assert (out["status"], len(out["accepted"]), len(ceg.calls)) == (status, 1, 2)
+    assert out["detail"].startswith("capabilities: ")
+
+
+def test_an_answer_that_is_not_success_is_not_accepted(tmp_path: Path) -> None:
+    class Odd:
+        def call(self, action: str, payload: dict[str, Any]) -> dict[str, Any]:
+            return {"status": "partial"}
+
+    out = topology_ceg.send(write_run(tmp_path), Odd, live=True)
+    assert (out["status"], out["accepted"]) == ("CEG_UNAVAILABLE", [])
+
+
+def test_no_identity_is_unavailable(tmp_path: Path) -> None:
+    def closed() -> Any:
+        raise backend.StateUnavailable("Gate identity not configured")
+
+    run = write_run(tmp_path)
+    assert topology_ceg.send(run, closed, live=True)["status"] == "CEG_UNAVAILABLE"
+    assert topology_ceg.verify(run, closed)["status"] == "CEG_UNAVAILABLE"
+
+
+def test_verify_names_what_is_missing_and_only_lists_what_is_extra(tmp_path: Path) -> None:
+    run, ceg = write_run(tmp_path), FakeCeg()
+    topology_ceg.send(run, lambda: ceg, live=True)
+    ceg.edges["old"] = {"from_id": A, "to_id": ROUTE, "evidence_ref": "old"}
+    out = topology_ceg.verify(run, lambda: ceg)
+    assert (out["status"], out["kinds"]["http-route"]["not_in_this_run"]) == ("OK", [A])
+    del ceg.edges["e1"]
+    out = topology_ceg.verify(run, lambda: ceg)
+    assert (out["status"], out["kinds"]["command"]["missing"]) == ("INCOMPLETE", [A])
+
+
+def test_a_run_that_is_not_what_its_manifest_records_is_refused(tmp_path: Path) -> None:
+    run = write_run(tmp_path)
+    changed = (run / "batches.jsonl").read_text("utf-8").replace("alpha", "gamma")
+    (run / "batches.jsonl").write_text(changed, "utf-8")
+    with pytest.raises(topology_ceg.RunRefused, match="manifest records"):
+        topology_ceg.send(run, FakeCeg, live=True)
+
+
+def test_another_tenant_order_or_entity_is_refused(tmp_path: Path) -> None:
+    with pytest.raises(topology_ceg.RunRefused, match="l9-ops"):
+        topology_ceg.load_run(write_run(tmp_path, tenant="plasticos"))
+    with pytest.raises(topology_ceg.RunRefused, match="in that order"):
+        topology_ceg.load_run(write_run(tmp_path, batches()[::-1]))
+    foreign = [{"entity_type": "strategic-nodes", "batch": [{}]}]
+    with pytest.raises(topology_ceg.RunRefused, match="in that order"):
+        topology_ceg.load_run(write_run(tmp_path, foreign))
+
+
+def test_the_command_refuses_a_bad_run_with_exit_1(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert topology_ceg.main(["send", "--run", str(tmp_path)]) == 1
+    assert json.loads(capsys.readouterr().out)["status"] == "REFUSED"
+
+
+def test_index_names_each_units_newest_verified_packet(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    tq = topology_ceg.topology_query
+    published = tq.Published(
+        unit="Quantum-L9/alpha",
+        revision="1" * 40,
+        packet_id="packet:1",
+        manifest_digest="sha256:" + "2" * 64,
+        oci_ref="registry.invalid/p@sha256:3",
+        run_id=7,
+        run_at="2026-12-29T07:21:45Z",
+        packet_artifact=1,
+    )
+    monkeypatch.setattr(tq, "cache_root", lambda: tmp_path)
+    monkeypatch.setattr(tq, "resolve", lambda: {published.unit: published})
+    monkeypatch.setattr(tq, "fetch", tq._bundle_dir)
+    out = tmp_path / "index.jsonl"
+    assert topology_ceg.write_index(out)["bundle_root"] == str(tmp_path / "packets")
+    assert json.loads(out.read_text("utf-8")) == {
+        "bundle": "Quantum-L9--alpha/" + "2" * 64,
+        "manifest_digest": published.manifest_digest,
+        "publication": {
+            "oci_ref": published.oci_ref,
+            "published_at": published.run_at,
+            "run_id": 7,
+        },
+        "unit": published.unit,
+    }
