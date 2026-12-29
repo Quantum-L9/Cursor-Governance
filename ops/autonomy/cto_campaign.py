@@ -2719,7 +2719,7 @@ def stalled_children(
     """``STALLED`` lines from a saved ``list_sessions(children: true)`` response.
 
     A child is stalled when its last turn failed, when its worker disconnected, or when it
-    is idle while its pool lane still has open work. A child that was created and never
+    is idle or archived while its pool lane still has open work. A child that was created and never
     started its first turn is ``NEVER-STARTED``: relaunch it (SWARM-LAUNCH). Every tick wakes
     each one (MODE.yaml check_in). A child absent from the pool is reported as such, never
     ignored. Host spellings (``SESSION_STATUS_BUCKET_FAILED``, ``session_status``) and the
@@ -2742,6 +2742,11 @@ def stalled_children(
             lines.append(
                 f"NEVER-STARTED {session} (lane {lane}): created "
                 f"{operator_time.format_operator_time(created)}, no turn since; relaunch it"
+            )
+        elif status == "archived" and state in OPEN_WORK_STATES:
+            lines.append(
+                f"STALLED {session} archived with open work (lane {lane}, state {state}); "
+                "unarchive it or give the lane to another session"
             )
         elif bucket == "failed":
             lines.append(f"STALLED {session} failed (lane {lane}); wake it")
@@ -3036,6 +3041,7 @@ def tick(
             single_repo=campaign["repos"][0] if len(campaign["repos"]) == 1 else None,
         )
     )
+    ledger_ack_from_events(workspace, event_lines)
     liveness.extend(unanswered_question_lines(workspace, event_lines))
     liveness.extend(ready_head_mismatch_lines(event_lines, observations))
     liveness.extend(invariant_lines(campaign))
@@ -5800,15 +5806,17 @@ def ledger_sent(
     return result
 
 
-def ledger_stamp_acks(workspace: Path, send_ids: Sequence[str]) -> None:
+def ledger_stamp_acks(workspace: Path, send_ids: Sequence[str]) -> bool:
+    """Stamp these dispatches acknowledged; whether the ledger held one still waiting."""
     if not send_ids or not ledger_present(workspace):
-        return
+        return False
     try:
         sid = require_ledger_caller(workspace)
     except LedgerError:
-        return
+        return False
 
     wanted = set(send_ids)
+    stamped: list[str] = []
 
     def mutate(document: dict[str, Any]) -> str | bool:
         touched: str | bool = False
@@ -5820,12 +5828,43 @@ def ledger_stamp_acks(workspace: Path, send_ids: Sequence[str]) -> None:
                         item["state"] = "accepted"
                     _append_history(item, "acked", send=dispatch.get("send"))
                     touched = item["id"]
+                    stamped.append(str(dispatch.get("send")))
         return touched
 
     try:
         _mutate_ledger(workspace, sid, mutate)
     except LedgerError:
+        return False
+    return bool(stamped)
+
+
+def ledger_ack_from_events(workspace: Path, event_lines: Sequence[str]) -> None:
+    """Acknowledge ledger dispatches from the receivers' own CTO-* lines.
+
+    A dispatch need not be in the sends ledger (a LAUNCH never is: it is not a send kind), so
+    ``unacked_lines`` alone leaves it unaccepted for ever. An ASSIGN is acknowledged by a line
+    from its receiver naming its send id. A launched session exists only because of its launch,
+    so any CTO-* line of its own acknowledges that one.
+    """
+    if not event_lines:
         return
+    document, _why = _sweep_ledger(workspace)
+    speaking = {
+        line.split(" ", 1)[0]
+        for line in event_lines
+        if any(f" {prefix}" in line for prefix in CTO_LINE_PREFIXES)
+    }
+    for item in (document or {}).get("items") or []:
+        for dispatch in item.get("dispatches") or []:
+            if not dispatch.get("sent_at_utc") or dispatch.get("acked_at_utc"):
+                continue
+            send, to = str(dispatch.get("send") or ""), str(dispatch.get("to") or "")
+            if dispatch.get("kind") == "LAUNCH":
+                heard = to in speaking
+            else:
+                heard = _acked_in_events(event_lines, {"id": send, "to": to})
+            if heard:
+                ledger_stamp_acks(workspace, [send])
 
 
 def ledger_qualify(
@@ -8382,8 +8421,8 @@ def _run(args: argparse.Namespace) -> int:
                 _report_snapshot(snap)
             return 0
         found = ack_send(workspace, args.send_id, how="acknowledged by hand")
-        if found:
-            ledger_stamp_acks(workspace, [args.send_id])
+        # A launch is in the ledger only, so it can be acknowledged there alone.
+        found = ledger_stamp_acks(workspace, [args.send_id]) or found
         if json_out:
             _emit({"id": args.send_id, "acked": found})
         elif not found:
