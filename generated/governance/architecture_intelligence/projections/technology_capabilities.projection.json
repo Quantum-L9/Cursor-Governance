@@ -247,6 +247,27 @@
         ]
       },
       {
+        "class": "transport",
+        "compatible_with": [
+          "python"
+        ],
+        "constraints": [
+          "server_is_chosen_by_the_product",
+          "transport_does_not_define_authentication"
+        ],
+        "id": "asgi",
+        "provides": [
+          "http_application_interface",
+          "application_lifespan_events"
+        ],
+        "semantic_ownership": {
+          "implied": false
+        },
+        "target_roles": [
+          "http_service_transport_binding"
+        ]
+      },
+      {
         "class": "framework",
         "constraints": [
           "rendering_must_not_invent_semantic_values",
@@ -296,10 +317,10 @@
       }
     ]
   },
-  "projection_digest": "sha256:490e1ced71e6bc9639b80f4142221aacda49dc404acf8e25134433f3b5d68fdb",
+  "projection_digest": "sha256:ed0f45ae815778777f86a98b5fa35968e678778e62f6700fc6ed11cecef78018",
   "projection_profile_digest": "sha256:f4dfd0599742efb66de16d545a2c903a32fd3318d307c419ef51e89933fafec4",
   "projection_profile_ref": "l9.projection/architecture-intelligence@1",
   "schema": "l9.projection-artifact/v1",
-  "source_digest": "sha256:0465c9cb2a1c3d2541ddc881bfbb2df3510be9f21ce2e32748792a6173f2338a",
+  "source_digest": "sha256:9678dd2535d13e6fe641e01af1880b0cdea6248f47e01c3597337dee8bc4f0fb",
   "source_ref": "l9.source/technology-capabilities@1"
 }

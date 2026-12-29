@@ -805,6 +805,48 @@ def evaluate(
     return _record_ledger_attempt(short, event, session_id)
 
 
+def _ledger_workspace(event: dict[str, Any] | None, session_id: str | None) -> Path | None:
+    """The workspace whose campaign ledger this call belongs to: a root /lcto CTO's, else None."""
+    if session_role.role_of(session_id) is not None:
+        return None
+    if session_role.reporting_cto_record(session_id):
+        return None
+    cwd = str((event or {}).get("cwd") or os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd())
+    workspace = Path(cwd)
+    if session_role.cto_session_mode(session_id, workspace) != "lcto":
+        return None
+    receipt = workspace / LCTO_PEC_RECEIPT_REL
+    if receipt.exists() or (session_id and _lcto_pec_session_path(session_id).exists()):
+        return None
+    return workspace
+
+
+def ledger_message_target(
+    short: str, event: dict[str, Any] | None, session_id: str | None
+) -> dict[str, Any] | None:
+    """The DIRECTIVE or REMEDIATE this ``send_message`` carries, or None.
+
+    Read only by the PostToolUse observer, which records it. This gate never judges one: an
+    ASSIGN in the same message is judged and recorded as an ASSIGN.
+    """
+    tool_input = (event or {}).get("tool_input")
+    message = tool_input.get("message") if isinstance(tool_input, dict) else None
+    if short != "send_message" or not isinstance(message, str) or CTO_ASSIGN_MARKER in message:
+        return None
+    import cto_campaign  # noqa: PLC0415 - sibling on the autonomy path
+
+    if cto_campaign.ledger_message_kind(message) is None:
+        return None
+    workspace = _ledger_workspace(event, session_id)
+    if workspace is None:
+        return None
+    return {
+        "workspace": workspace,
+        "text": message,
+        "recipient": str(tool_input.get("session_id") or ""),
+    }
+
+
 def ledger_dispatch_target(
     short: str, event: dict[str, Any] | None, session_id: str | None
 ) -> dict[str, Any] | None:
@@ -816,16 +858,8 @@ def ledger_dispatch_target(
     ``[send-id]`` when the prompt names one). Shared by this gate and the PostToolUse observer
     that confirms the dispatch on the host result.
     """
-    if session_role.role_of(session_id) is not None:
-        return None
-    if session_role.reporting_cto_record(session_id):
-        return None
-    cwd = str((event or {}).get("cwd") or os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd())
-    workspace = Path(cwd)
-    if session_role.cto_session_mode(session_id, workspace) != "lcto":
-        return None
-    receipt = workspace / LCTO_PEC_RECEIPT_REL
-    if receipt.exists() or (session_id and _lcto_pec_session_path(session_id).exists()):
+    workspace = _ledger_workspace(event, session_id)
+    if workspace is None:
         return None
     tool_input = (event or {}).get("tool_input")
     inputs = tool_input if isinstance(tool_input, dict) else {}
@@ -866,7 +900,7 @@ def _ledger_dispatch_reason(
     try:
         import cto_campaign  # noqa: PLC0415
     except Exception:  # noqa: BLE001 - unreadable ledger path refuses
-        return "denied: campaign ledger unreadable; run cto_campaign.py ledger recover"
+        return "denied: campaign ledger unreadable; ops/autonomy/cto_campaign.py does not load"
     _allow_state_ledger_time(cto_campaign, target["workspace"])
     item_id, send_id = _target_ids(cto_campaign, target)
     return cto_campaign.ledger_gate_denial(
