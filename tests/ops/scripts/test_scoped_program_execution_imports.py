@@ -6,6 +6,11 @@ deselects every other test (l9-ci-core ``tools/pr_test_scope.py`` ``write_argsfi
 registry suites put on ``PYTHONPATH``; in ``test-fast`` it was importable only if a
 ``scripts/tests`` module that appends the path was collected first. Selected without
 one, it was an import error and its three tests did not run (Core run 52575551521).
+
+``tests/environment/program_execution/test_manifest_contract.py`` was selected and silently
+not collected (Core run 52609457924): pytest 9 drops a path under another path it is
+given, and the root ``conftest.py`` ``collect_ignore``s that folder below
+``tests/environment``. ``tests/environment/conftest.py`` lifts that.
 """
 
 from __future__ import annotations
@@ -22,7 +27,10 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[3]
 PE = "environment/program-execution"
-SELECTED = f"{PE}/conformance/test_failure_mapping.py"
+SELECTED = (
+    f"{PE}/conformance/test_failure_mapping.py",
+    "tests/environment/program_execution/test_manifest_contract.py",
+)
 
 
 def _env(**extra: str) -> dict[str, str]:
@@ -50,24 +58,33 @@ def _fast_paths() -> list[str]:
 
 def _argsfile(target: Path, report: Path) -> Path:
     """Core's argsfile for a change that affects ``SELECTED`` alone."""
-    lines = [str(ROOT / SELECTED)]
+    lines = [str(ROOT / path) for path in SELECTED]
     for path in _fast_paths():
-        if SELECTED.startswith(f"{path}/"):
-            continue
-        if path.endswith(".py"):
+        if any(selected.startswith(f"{path}/") for selected in SELECTED):
+            others = (ROOT / path).rglob("test_*.py")
+            siblings = {p.relative_to(ROOT).as_posix() for p in others} - set(SELECTED)
+            for sibling in sorted(siblings):
+                lines += [f"--ignore={ROOT / sibling}", f"--deselect={sibling}"]
+        elif path.endswith(".py"):
             lines += [f"--ignore={ROOT / path}", f"--deselect={path}"]
         else:
             lines.append(f"--ignore-glob={ROOT / path}/*")
-    for sibling in sorted((ROOT / SELECTED).parent.glob("test_*.py")):
-        if sibling.name != Path(SELECTED).name:
-            relative = sibling.relative_to(ROOT).as_posix()
-            lines += [f"--ignore={sibling}", f"--deselect={relative}"]
     lines += ["--no-cov", f"--junitxml={report}"]
     target.write_text("".join(f"{line}\n" for line in lines), encoding="utf-8")
     return target
 
 
-def test_test_fast_runs_a_conformance_file_core_selected_alone(tmp_path: Path) -> None:
+def _declared(path: str) -> set[str]:
+    """The names of the test functions and methods ``path`` defines."""
+    tree = ast.parse((ROOT / path).read_text(encoding="utf-8"))
+    return {
+        node.name
+        for node in ast.walk(tree)
+        if isinstance(node, ast.FunctionDef) and node.name.startswith("test_")
+    }
+
+
+def test_test_fast_runs_the_files_core_selected_alone(tmp_path: Path) -> None:
     report = tmp_path / "report.xml"
     quick = tmp_path / "test_quick_stub.py"
     quick.write_text("def test_quick():\n    pass\n", encoding="utf-8")
@@ -90,17 +107,16 @@ def test_test_fast_runs_a_conformance_file_core_selected_alone(tmp_path: Path) -
     )
     assert done.returncode == 0, (done.stdout + done.stderr)[-3000:]
 
-    tree = ast.parse((ROOT / SELECTED).read_text(encoding="utf-8"))
-    declared = {
-        (node.name, item.name)
-        for node in tree.body
-        if isinstance(node, ast.ClassDef)
-        for item in node.body
-        if isinstance(item, ast.FunctionDef) and item.name.startswith("test_")
-    }
     cases = list(ET.parse(report).getroot().iter("testcase"))
-    assert len(declared) >= 3
-    assert {(c.get("classname", "").rsplit(".", 1)[-1], c.get("name")) for c in cases} == declared
+    for path in SELECTED:
+        module = path.removesuffix(".py").replace("/", ".")
+        ran = {
+            c.get("name", "").split("[", 1)[0]
+            for c in cases
+            if f"{c.get('classname')}.".startswith(f"{module}.")
+        }
+        assert len(ran) >= 3
+        assert ran == _declared(path), path
     assert not [c.get("name") for c in cases if len(c)], "failed, errored or skipped"
 
 
