@@ -126,13 +126,20 @@ jobs:
           github.event_name != 'merge_group' && (github.event_name != 'pull_request' || github.base_ref != github.event.repository.default_branch)
         run: uv run --frozen --no-build ruff format --check .
       - name: mypy
-        # Advisory: continue-on-error, and the count is an annotation and a line in
-        # the job summary. The whole tree nightly and on demand (2749 errors in 2152
-        # files, 58 s on 2026-12-23), the files a change touches everywhere else.
-        # `mypy .` checked nothing: it stops at the first repeated module name, and
-        # continue-on-error hid that. The script says how it avoids it, and exits 2
-        # when a run stops. Mirrors `make lint-mypy`.
-        continue-on-error: true
+        # Can fail (it was continue-on-error until 2026-12-29, so a rise from 2749
+        # errors on 2026-12-23 to 2965 on 2026-12-29 and any crash went unseen).
+        # Whole tree, nightly and on demand: fails above the ceiling committed in
+        # ops/config/mypy-error-ceiling.json (2965 errors in 2238 files, 51 s, run
+        # 52466870005 on 2026-12-29), passes at or below it and names a lower count.
+        # Changed files, everywhere else: the count is an annotation and never
+        # fails, because a changed-files run cannot know the whole-tree count and a
+        # pull request must not go red for errors already in the files it touches.
+        # The trade-off: a rise is caught by the next nightly run, not on the pull
+        # request that caused it.
+        # Both scopes fail (exit 2) when there is no count: mypy missing, crashed or
+        # stopped before some files, or no file list. `mypy .` checked nothing: it
+        # stops at the first repeated module name; the script says how it avoids it.
+        # Mirrors `make lint-mypy` (same script, same ceiling file).
         env:
           SCOPE: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 'whole' || 'changed' }}
         run: |

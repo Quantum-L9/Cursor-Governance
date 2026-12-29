@@ -76,7 +76,7 @@ Only items with a cited exclude or ignore. No invented flakes.
 | `pyproject.toml` `[tool.ruff] exclude` / `force-exclude` | archives, `C_GOV_FILES`, `.cursor-commands`, `.cursor`, `environment/generated/llm-rules`, `ops/generated`, `**/generated` | Same scratch + generated contract; `force-exclude` so pre-commit filename passes honor it |
 | `pyproject.toml` `[tool.ruff.lint.per-file-ignores]` | `E501` on named skill script globs; `E402` on `subagent-generated-data/**` and `environment/agents/generated-data/**` | Intentional long evidence strings; sys.path bootstrap before imports (comments in `pyproject.toml`) |
 | `pyproject.toml` `[tool.mypy] exclude` and `[tool.pytest.ini_options] norecursedirs` | same scratch trees | Do not type-check or collect archived / vendored suites |
-| `.github/workflows/l9-lint-test.yml` `lint` / `mypy` | `continue-on-error: true` | Advisory only; pre-existing mypy debt (`TODO.md`); does not gate merge |
+| `.github/workflows/l9-lint-test.yml` `lint` / `mypy` | `ops/config/mypy-error-ceiling.json` `errors` | Pre-existing mypy debt is held to a shrink-only whole-tree ceiling (nightly, dispatch, `make lint-mypy`); the changed-files run does not fail on type errors, only when mypy gives no count |
 | `.github/workflows/codeql.yml` `pull_request` `paths-ignore` | docs-only PRs (`**/*.md`, `docs/**`, `**/*.mdc`) skip CodeQL | Saves CI on prose-only changes; every other workflow runs on every event |
 | `ops/scripts/sync_generated_artifacts.py` `GENERATED_PATH_PREFIXES` | generated manifests / llm-rules / skill registries | Overlap-gate exempt; merge driver `l9-generated` |
 | `AGENTS.md` §6 | `SEMGREP_APP_TOKEN` / `semgrep login`, `SONAR_TOKEN` | **Not required** for `make pr` |
