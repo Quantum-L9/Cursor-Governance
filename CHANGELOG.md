@@ -191,6 +191,9 @@ governance MCP image deploys through l9-deploy, to C2 (`.l9/deployment.yaml`).
 ## [Unreleased]
 
 ### Fixed
+- `make pr` gives every issue a branch closes its own keyword in the PR body:
+  `Closes #12, closes #40`. GitHub closes only issues that have one, so the old `Closes #12, #40`
+  left the second open. Both forms are now read in full from commit messages, in any letter case.
 - `make cc-read` and `make cc-status` reach every Command Center view and window. The client
   kept its own list, which refused `actions`, `work` and `health`, and defaulted to a window that
   is not the live one. The service now decides, and answers a wrong name with its own list.
