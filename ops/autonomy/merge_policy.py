@@ -567,6 +567,8 @@ class Precondition:
     #: ``audit_verdict.evidence_class``), taken from that record itself, never from a re-read of
     #: the comment. None when no verdict was accepted.
     audit_evidence: str | None = None
+    #: The Bind coordinates that accepted record leaves pending; None when none was accepted.
+    pending_bindings: tuple[str, ...] | None = None
 
     @property
     def met(self) -> bool:
@@ -1519,6 +1521,7 @@ def evaluate(
     comment: int | None = None
     carried: str | None = None
     evidence: str | None = None
+    pending: tuple[str, ...] | None = None
     if (
         merge_facts is not None
         and isinstance(result, audit_verdict.Refusal)
@@ -1544,6 +1547,7 @@ def evaluate(
     else:
         comment = result.comment_id
         evidence = audit_verdict.evidence_class(result)
+        pending = tuple(audit_verdict.pending_bindings(result))
         verifier = (
             supersede_verifier if supersede_verifier is not None else supersede_verify.ACTIVE.get()
         )
@@ -1582,6 +1586,7 @@ def evaluate(
         live_total=None if live is None else live[1],
         carried_from=carried,
         audit_evidence=evidence,
+        pending_bindings=pending,
     )
 
 

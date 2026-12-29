@@ -2480,7 +2480,11 @@ def ready_check(
         "findings": findings + fix_first,
         "verdict_comment": result.verdict_comment,
         "audit_evidence": audit_evidence_class(result),
-        "pending_bindings": audit_verdict.pending_bindings(),
+        "pending_bindings": list(
+            audit_verdict.pending_bindings()
+            if result.pending_bindings is None
+            else result.pending_bindings
+        ),
         "grants_permission": False,
     }
     gate = READY_GATE.get()

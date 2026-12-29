@@ -58,6 +58,8 @@ admission:
   resolved_independently_of: bundle.lock.json
   resolver: skills/l9-coding-agent/scripts/verify_canonical_binding.py#resolve_admission
   authority_main_ref: refs/remotes/origin/main
+  decision_record:
+    required_by: Quantum-L9/.github semantics/authority_model.yaml#admission_rules.global_requirements.explicit_decision_record
   effect_when_absent: ADMISSION_UNRESOLVED (ADMISSION_DECISION_RECORD_ABSENT); integration is never admission.
   # Recorded only after the repository owner admits each exact candidate. Empty means
   # ADMISSION_UNRESOLVED: nothing is loaded.
