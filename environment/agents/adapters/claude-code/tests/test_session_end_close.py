@@ -269,6 +269,8 @@ def test_session_end_off_still_preserves_and_leaves_the_relay_queue_untouched(
         hook, "_event", lambda: {"session_id": "sess-off", "cwd": str(repo), "reason": "exit"}
     )
 
+    monkeypatch.setattr(hook, "start_telemetry", lambda _sid: None)
+
     assert hook.main() == 0
 
     assert preserved == ["p"], "local preserve is not a Memory write and still runs"
@@ -356,3 +358,46 @@ def test_cursor_session_end_default_on_closes(tmp_path: Path, switch: str | None
     operations = [line.split()[0] for line in calls]
     assert operations == ["close"]
     assert "--project-dir" in calls[0] and "--session-id conv-1" in calls[0]
+
+
+# --- the CI Debt LSP's queued events leave with the session ------------------
+
+
+def test_a_session_end_sends_the_queued_events_beside_the_close(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    hook = _load()
+    order: list[str] = []
+    seen = tmp_path / "seen.json"
+    stub = tmp_path / "pack.py"
+    stub.write_text(
+        "import json, os, sys\n"
+        f"open({str(seen)!r}, 'w').write(json.dumps("
+        "[sys.argv[1:], os.environ['CLAUDE_CODE_SESSION_ID']]))\n"
+        "print('lsp-telemetry: 2 undelivered')\n"
+    )
+    real = hook.start_telemetry
+    monkeypatch.setattr(hook, "DEFENSE_PACK", stub)
+    monkeypatch.setattr(hook, "start_telemetry", lambda sid: order.append("telemetry") or real(sid))
+    monkeypatch.setattr(hook, "preserve", lambda _e: order.append("preserve") or {})
+    monkeypatch.setattr(hook, "close", lambda _e, _s: order.append("close") or ["r=ok"])
+    monkeypatch.setattr(hook, "_event", lambda: {"session_id": "sess-9", "cwd": str(tmp_path)})
+    assert hook.main() == 0
+    assert order == ["preserve", "telemetry", "close"], "the network close never delays it"
+    assert json.loads(seen.read_text()) == [["deliver", "--at-end"], "sess-9"]
+    assert "2 undelivered" in capsys.readouterr().err
+
+
+def test_a_missing_or_slow_delivery_never_fails_the_session_end(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    hook = _load()
+    monkeypatch.setattr(hook, "DEFENSE_PACK", tmp_path / "absent.py")
+    assert hook.start_telemetry("s") is None
+    slow = tmp_path / "slow.py"
+    slow.write_text("import time\ntime.sleep(20)\n")
+    monkeypatch.setattr(hook, "DEFENSE_PACK", slow)
+    worker = hook.start_telemetry("s")
+    assert "still sending" in hook.telemetry_result(worker, 0.2)
+    worker.kill()
+    worker.wait()
