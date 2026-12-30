@@ -23,6 +23,12 @@ the one Gate client for that tenant. It adds no client, store, mapping or graph 
         the time. ``dependents``: a package it takes, a workflow or action it runs, a checkout whose
         code it runs. ``checked_out``: a checkout whose use Topology does not state; read the line.
 
+    topology_ceg.py feed --ceg CHECKOUT --work DIR [--live]
+        One whole refresh for a scheduled job: index, lower with that checkout of
+        Cognitive.Engine.Graphs, send, verify. It prints counts, digests, times and a status, and
+        no repository, file or message. ``STALE`` means that the newest publication is older than
+        ``MAX_AGE_HOURS``; the rows are sent all the same.
+
 **What ``dependents`` claims.** What Topology observed, never that a list is complete. An empty
 answer is ``NOT_OBSERVED``, or ``UNKNOWN_REPOSITORY`` when no published packet is of that
 repository. A reference the newest packet no longer states is listed apart.
@@ -49,7 +55,7 @@ and nothing else.
 ``GATE_URL`` there means that the process brought its own Gate settings.
 
 Exit codes: 0 OK, dry run or nothing observed, 1 refused or forbidden, 2 CEG or a packet
-unavailable, 3 incomplete or an unknown repository.
+unavailable, 3 incomplete, stale or an unknown repository.
 """
 
 from __future__ import annotations
@@ -58,9 +64,11 @@ import argparse
 import hashlib
 import json
 import os
+import subprocess
 import sys
 from collections import defaultdict
 from collections.abc import Callable, Mapping
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -76,6 +84,7 @@ SEND_SCHEMA = "l9.topology-ceg-send/v1"
 VERIFY_SCHEMA = "l9.topology-ceg-verify/v1"
 ASK_SCHEMA = "l9.topology-ceg-ask/v1"
 DEPENDENTS_SCHEMA = "l9.topology-ceg-dependents/v1"
+FEED_SCHEMA = "l9.topology-ceg-feed/v1"
 RUN_SCHEMA = "l9-ops.topology-lower/v1"
 DIRECTION = "capability_providers"
 DEPENDENTS_DIRECTION = "repository_references"
@@ -85,6 +94,9 @@ CHECKOUT_ONLY = "checkout_only"
 MAX_REFERENCES = 200
 NOT_OBSERVED = "NOT_OBSERVED"
 UNKNOWN_REPOSITORY = "UNKNOWN_REPOSITORY"
+STALE = "STALE"
+#: Topology publishes several times a day; two days without a publication is a stopped feed.
+MAX_AGE_HOURS = 48
 #: The entity types the lowering emits. Anything else is not Topology evidence.
 ENTITIES = (
     "repositories",
@@ -402,7 +414,73 @@ def write_index(out: Path) -> dict[str, Any]:
     }
 
 
+def lower(ceg: Path, work: Path, bundle_root: str) -> Path:
+    """Run the owner's lowering tool from ``ceg`` over ``work``'s index; its output directory."""
+    out = work / "run"
+    command = [sys.executable, str(ceg / "tools" / "lower_topology_packets.py")]
+    command += ["--root", str(work), "--index", str(work / "index.jsonl")]
+    command += ["--bundle-root", bundle_root, "--out", str(out), "--evidence-tag", "feed"]
+    done = subprocess.run(command, cwd=ceg, capture_output=True, text=True, check=False)
+    if done.returncode:
+        raise RunRefused("the lowering refused the packets")
+    return out
+
+
+def feed(
+    ceg: Path,
+    work: Path,
+    *,
+    live: bool = False,
+    now: Callable[[], datetime] = lambda: datetime.now(tz=UTC),
+) -> dict[str, Any]:
+    """One refresh. The document names no repository, file or error text: a job log may be read
+    by more people than the packets are."""
+    document: dict[str, Any] = {
+        "schema": FEED_SCHEMA,
+        "tenant": planner_ceg.TENANT,
+        "authority_effect": "none",
+    }
+    work = work.resolve()
+    work.mkdir(parents=True, exist_ok=True)
+    step = "index"
+    try:
+        index = write_index(work / "index.jsonl")
+        step = "lower"
+        run = lower(ceg.resolve(), work, index["bundle_root"])
+        identity, _ = load_run(run)
+        times = [entry.split(" ", 1)[1] for entry in identity["publications"]]
+        newest = max(datetime.fromisoformat(value) for value in times)
+        age = round((now() - newest).total_seconds() / 3600, 1)
+        document |= {
+            "units": index["units"],
+            "content_sha256": identity["content_sha256"],
+            "newest_publication": newest.isoformat(),
+            "age_hours": age,
+        }
+        step = "send"
+        sent = send(run, live=live)
+        document["rows"] = sent["rows"]
+        document["created"] = sum(part.get("created_count", 0) for part in sent["accepted"])
+        document["accepted_rows"] = sum(part["rows"] for part in sent["accepted"])
+        status = sent["status"]
+        if live and status == planner_ceg.OK:
+            step = "verify"
+            checked = verify(run)
+            kinds = checked["kinds"].values()
+            document["verified"] = sum(kind["present"] for kind in kinds)
+            document["missing"] = sum(len(kind["missing"]) for kind in kinds)
+            status = checked["status"]
+    except (RunRefused, planner_ceg.CegActionRefused, planner_ceg.backend.StateUnavailable):
+        return {**document, "status": planner_ceg.REFUSED, "stopped_at": step}
+    except (topology_query.TopologyQueryError, OSError):
+        return {**document, "status": planner_ceg.CEG_UNAVAILABLE, "stopped_at": step}
+    if status not in (planner_ceg.OK, planner_ceg.DRY_RUN):
+        return {**document, "status": status, "stopped_at": step}
+    return {**document, "status": STALE if age > MAX_AGE_HOURS else status}
+
+
 _EXIT = {
+    STALE: 3,
     planner_ceg.OK: 0,
     NOT_OBSERVED: 0,
     UNKNOWN_REPOSITORY: 3,
@@ -431,6 +509,10 @@ def main(argv: list[str] | None = None) -> int:
     question.add_argument("kind")
     asked = sub.add_parser("dependents", help="what refers to a repository, as CEG holds it")
     asked.add_argument("repository", metavar="OWNER/NAME")
+    refresh = sub.add_parser("feed", help="one whole refresh for a scheduled job")
+    refresh.add_argument("--ceg", type=Path, required=True, help="a CEG checkout")
+    refresh.add_argument("--work", type=Path, required=True, help="a private working directory")
+    refresh.add_argument("--live", action="store_true", help="send; default: dry run")
     args = parser.parse_args(argv)
     try:
         # Read first: a word that names no Gate stops before anything is sent.
@@ -439,6 +521,8 @@ def main(argv: list[str] | None = None) -> int:
             result = write_index(args.out)
         elif args.command == "send":
             result = send(args.run, live=args.live)
+        elif args.command == "feed":
+            result = feed(args.ceg, args.work, live=args.live)
         elif args.command == "ask":
             result = ask(args.kind)
         elif args.command == "dependents":

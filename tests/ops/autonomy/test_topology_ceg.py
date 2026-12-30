@@ -9,6 +9,7 @@ from __future__ import annotations
 import copy
 import json
 import sys
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -396,3 +397,73 @@ def test_a_run_with_dependency_records_is_sent_in_the_lowerings_order(tmp_path: 
     payloads[2], payloads[3] = payloads[3], payloads[2]
     with pytest.raises(topology_ceg.RunRefused, match="in that order"):
         topology_ceg.send(write_run(tmp_path, payloads))
+
+
+# --------------------------------------------------------------------------- feed
+
+NOON = datetime(2026, 12, 30, 12, tzinfo=UTC)
+
+
+@pytest.fixture
+def refresh(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Any:
+    """``feed`` over a run the lowering would have written, against one fake CEG."""
+    ceg = FakeCeg()
+
+    def lowered(_ceg: Path, work: Path, _root: str) -> Path:
+        (work / "run").mkdir(exist_ok=True)
+        return write_run(work / "run")
+
+    index = {"units": 13, "bundle_root": "/packets"}
+    monkeypatch.setattr(topology_ceg, "write_index", lambda _out: index)
+    monkeypatch.setattr(topology_ceg, "lower", lowered)
+    for name in ("send", "verify"):
+        whole = getattr(topology_ceg, name)
+        monkeypatch.setattr(
+            topology_ceg, name, lambda run, whole=whole, **k: whole(run, lambda: ceg, **k)
+        )
+
+    def run(live: bool = True, at: datetime = NOON) -> dict[str, Any]:
+        return topology_ceg.feed(tmp_path, tmp_path / "work", live=live, now=lambda: at)
+
+    run.ceg = ceg  # type: ignore[attr-defined]
+    return run
+
+
+def test_a_refresh_reports_counts_and_a_repeat_creates_nothing(refresh: Any) -> None:
+    first, again = refresh(), refresh()
+    assert (first["status"], first["created"], first["accepted_rows"]) == ("OK", 4, 8)
+    assert (first["verified"], first["missing"], first["units"]) == (3, 0, 13)
+    assert (first["newest_publication"], first["age_hours"]) == ("2026-12-29T07:21:45+00:00", 28.6)
+    assert (again["status"], again["created"]) == ("OK", 0)
+
+
+def test_a_dry_refresh_sends_nothing(refresh: Any) -> None:
+    out = refresh(live=False)
+    assert (out["status"], out["accepted_rows"], refresh.ceg.calls) == ("DRY_RUN", 0, [])
+
+
+def test_an_old_publication_is_sent_and_is_stale(refresh: Any) -> None:
+    out = refresh(at=datetime(2027, 1, 2, tzinfo=UTC))
+    assert (out["status"], out["accepted_rows"]) == ("STALE", 8)
+    assert topology_ceg._EXIT["STALE"] == 3
+
+
+def test_a_refresh_never_prints_a_name_a_file_or_an_error_text(refresh: Any) -> None:
+    documents = [refresh()]
+    refresh.ceg.fail = {"provides": planner_ceg.CegFailure("ValidationError", f"bad row {A} x.py")}
+    documents.append(refresh())
+    assert (documents[1]["status"], documents[1]["stopped_at"]) == ("REFUSED", "send")
+    text = json.dumps(documents)
+    assert not [word for word in ("Quantum-L9", "alpha", "x.py", "bad row") if word in text]
+
+
+def test_a_refused_lowering_stops_before_anything_is_sent(
+    refresh: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def refuse(*_: Any) -> Path:
+        raise topology_ceg.RunRefused("bundle of Quantum-L9/alpha")
+
+    monkeypatch.setattr(topology_ceg, "lower", refuse)
+    out = refresh()
+    assert (out["status"], out["stopped_at"], refresh.ceg.calls) == ("REFUSED", "lower", [])
+    assert "alpha" not in json.dumps(out)
