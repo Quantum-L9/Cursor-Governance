@@ -266,4 +266,13 @@ no new PRs, close every thread):
 - Converge is done when every open PR is green, conflict-free and thread-clean.
   Merge authority is unchanged.
 
+## Protected paths of `Quantum-L9/.github` (2026-12-30) — narrows the merge-authority switch paragraph above
+
+CANONICAL_LAW §6.2.26. The one merge that still waits for the operator while the switch says
+`disabled`: a `Quantum-L9/.github` pull request that changes a path protected by L9-ORG-007.
+`stack_safe_merge.py --queue` and `merge_gate.py` return MERGE_PENDING
+(`PROTECTED_PATHS_NEED_OPERATOR_INSTRUCTION`) until the operator types
+"merge Quantum-L9/.github#n" in that session. Report it and continue; never try another
+transport. Every other pull request, there and elsewhere, is unchanged.
+
 <!-- generated-from: rules/48-make-pr-remediation.mdc; do-not-edit -->

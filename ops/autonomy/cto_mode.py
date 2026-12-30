@@ -800,6 +800,7 @@ LCTO_PEC_PROMPT_REQUIRED = (
     "CL16 (operator decision 2026-12-08)",
     "QUANTUM-L9/.GITHUB MERGES",
     "QUANTUM-L9/.GITHUB QUEUE WITHOUT A NAMED INSTRUCTION",
+    "QUANTUM-L9/.GITHUB PROTECTED PATHS NEED THE OPERATOR",
     "Continue all independent lanes. Escalate only genuinely material decisions.",
     "REUSE BEFORE LAUNCH",
     "BOUNDED OPERATOR DELEGATION",

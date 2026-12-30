@@ -74,6 +74,17 @@ RULES: dict[str, tuple[str, ...]] = {
         "Agents must not exercise emergency bypass without explicit owner authorization.",
         "how a semantic admission is decided and recorded",
     ),
+    # Operator decision 2026-12-30: narrows rule f2 for the paths L9-ORG-007 protects.
+    "f3": (
+        "QUANTUM-L9/.GITHUB PROTECTED PATHS NEED THE OPERATOR",
+        "Changes to the authority model, admission authority contracts, or standing "
+        "delegation require my explicit authorization.",
+        "A policy that exists only on paper is insufficient.",
+        "and does not repeal it",
+        "PROTECTED_PATHS_NEED_OPERATOR_INSTRUCTION",
+        "still needs no named instruction",
+        "CANONICAL_LAW §6.2.26",
+    ),
     "i": ("Continue all independent lanes. Escalate only genuinely material decisions.",),
     "j": (
         "REUSE BEFORE LAUNCH",
