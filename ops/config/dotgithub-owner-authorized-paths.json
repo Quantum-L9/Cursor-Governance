@@ -1,0 +1,15 @@
+{
+  "schema": "l9.dotgithub-owner-authorized-paths.v1",
+  "repository": "Quantum-L9/.github",
+  "comment": "A Quantum-L9/.github pull request that changes one of these paths merges only on the operator's recorded instruction (CANONICAL_LAW §6.2.26, which names the same list and what it leaves out). Read by ops/autonomy/dotgithub_protected_paths.py. Changed only by a Cursor-Governance pull request.",
+  "paths": [
+    ".claude/skills/l9-projection-admission/scripts/**",
+    "ops/registry-admission.py",
+    "ops/admission_suite_scope.py",
+    "ops/register-birth.py",
+    "ops/register-org-repository.py",
+    "Repo.mk",
+    "policies/admission-delegation.yaml",
+    "semantics/authority_model*.yaml"
+  ]
+}

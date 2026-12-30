@@ -234,7 +234,7 @@ MERGE_UNVERIFIED_EXIT = 4
 #: autonomously." and "Confirm .github merges autonomously through its queue without personal
 #: approval." This supersedes the 2026-12-08 requirement of an explicit operator instruction
 #: naming the pull request: ``--queue`` needs none. Every gate after this one still runs.
-#: One of them is narrower: a pull request that touches a path L9-ORG-007 protects needs the
+#: One of them is narrower: a pull request that touches an owner-authorized path needs the
 #: operator's recorded instruction (:func:`protected_path_refusal`, CANONICAL_LAW §6.2.26).
 EXCLUDED_MERGE_REPOSITORIES = frozenset({"quantum-l9/.github"})
 #: Exit code of a refusal under EXCLUDED_MERGE_REPOSITORIES: never waiting on a grant.
@@ -2398,8 +2398,8 @@ def _pending(repo: str, pr: str, head: str, reason: str, **extra: Any) -> dict[s
 
 
 def protected_path_refusal(repo: str, pr: str, head: str) -> dict[str, Any] | None:
-    """MERGE_PENDING for a Quantum-L9/.github pull request that touches a protected path with
-    no recorded operator instruction covering it (CANONICAL_LAW §6.2.26); None otherwise.
+    """MERGE_PENDING for a Quantum-L9/.github pull request that touches an owner-authorized
+    path with no recorded operator instruction covering it (CANONICAL_LAW §6.2.26); None otherwise.
 
     It never reads the merge-authority switch. The instruction store is the account's, never
     an environment override. ``admit_for_queue`` rechecks the live head after this, so the

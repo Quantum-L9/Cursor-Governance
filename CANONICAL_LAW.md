@@ -3498,8 +3498,8 @@ it down to a set that finishes in under a minute".
 
 SSOT: this section; `Repo.mk` `repo-test-fast`.
 
-<!-- DOTGITHUB_PROTECTED_PATHS_V1 -->
-## 6.2.26 Protected paths of `Quantum-L9/.github` merge only on the operator's recorded instruction (2026-12-30) — operator decision; narrows §6.2.16 and the 2026-12-30 queue rule (#2465) for those paths only
+<!-- DOTGITHUB_OWNER_AUTHORIZED_PATHS_V1 -->
+## 6.2.26 Owner-authorized paths of `Quantum-L9/.github` merge only on the operator's recorded instruction (2026-12-30) — operator decision; narrows §6.2.16 and the 2026-12-30 queue rule (#2465) for the listed paths only
 
 Append-only. The operator, 2026-12-30: "Changes to the authority model, admission
 authority contracts, or standing delegation require my explicit authorization."; "Only I
@@ -3507,46 +3507,61 @@ may revoke or amend my standing delegation."; "Qualify mechanical enforcement of
 protection. A policy that exists only on paper is insufficient."; "Do not reactivate broad
 merge-authorization requirements that unnecessarily obstruct ordinary engineering work.";
 "Preserve my emergency PR-only bypass."; "Reuse existing machinery. No new frameworks or
-campaigns."
+campaigns." The CI CTO chose the narrow list in item 3 under those words, the same day.
 
-1. **The rule.** A pull request into `Quantum-L9/.github` that changes a path protected by
-   L9-ORG-007 is enqueued or merged by an agent only when the operator's recorded
-   instruction covers that pull request (§6.2.13–§6.2.15). The merge tool returns
-   MERGE_PENDING with the code `PROTECTED_PATHS_NEED_OPERATOR_INSTRUCTION`, names the
-   matched paths and enqueues nothing. A set that holds such a pull request is not enqueued.
-2. **It narrows, it does not repeal.** A green `Quantum-L9/.github` pull request that
-   touches no protected path is still enqueued with no instruction naming it (#2465). The
-   merge queue is still its only route.
-3. **It does not follow the switch.** The rule holds whatever `ops/config/merge-authority.json`
-   says. The switch stays `disabled` (§6.2.16), and no other repository, path or merge
-   gains a requirement here.
-4. **The protected list is never the pull request's own.** It is `protected_paths` of
-   L9-ORG-007 in the organization policy at the default-branch head of
-   `Quantum-L9/.github`, read through `ops/scripts/org_dotgithub.py`. The floor in
-   `ops/config/dotgithub-protected-paths-floor.json` is added to it, for the admission paths
-   the organization policy does not name yet. The organization list is the authority; the
-   floor removes nothing from it and is not a second list to maintain once the policy names
-   those paths.
-5. **Doubt is protected.** A renamed file counts under both names. When the list, the floor
-   or the complete set of changed files cannot be read, including at GitHub's 3000-file
-   limit, the pull request needs the instruction.
-6. **What counts as the instruction.** Only the operator's own prompt, recorded by the host
+1. **The rule.** A pull request into `Quantum-L9/.github` that changes a path listed in
+   item 3 is enqueued or merged by an agent only when the operator's recorded instruction
+   covers that pull request (§6.2.13–§6.2.15). The merge tool returns MERGE_PENDING with the
+   code `PROTECTED_PATHS_NEED_OPERATOR_INSTRUCTION`, names the matched paths and enqueues
+   nothing. A set that holds such a pull request is not enqueued.
+2. **It narrows, it does not repeal.** Every other green `Quantum-L9/.github` pull request,
+   ordinary workflow and policy changes included, is still enqueued with no instruction
+   naming it (#2465). The merge queue is still the only route. The rule holds whatever
+   `ops/config/merge-authority.json` says; that switch stays `disabled` (§6.2.16), and no
+   other repository gains a requirement here.
+3. **The list.** It is `ops/config/dotgithub-owner-authorized-paths.json` and nothing else.
+   The list is exactly:
+   - `.claude/skills/l9-projection-admission/scripts/**`
+   - `ops/registry-admission.py`
+   - `ops/admission_suite_scope.py`
+   - `ops/register-birth.py`
+   - `ops/register-org-repository.py`
+   - `Repo.mk`
+   - `policies/admission-delegation.yaml`
+   - `semantics/authority_model*.yaml`
+4. **Recorded gap: what the list leaves out, on purpose.**
+   - `protected_paths` of L9-ORG-007 is wider. It stays organization policy, kept by
+     discipline and not by this guard, which never reads it. So `.github/workflows/**` and
+     `policies/**` other than the delegation are not guarded here, and neither is `Makefile`.
+   - `scripts/validate-semantics.py` is not guarded. 44 of the 71 semantic releases merged by
+     `.github@5b43e354` changed it, so guarding it would need the operator for most releases.
+     A validator change is its own pull request without an admission packet, and the
+     Foundation lane reads it before it is queued.
+5. **Who guards the list.** This rule judges `Quantum-L9/.github` merges only, so it does not
+   guard its own list. The list is changed only by a Cursor-Governance pull request that
+   changes item 3 with it. A test pins both to the same eight patterns, so a silent edit
+   fails CI. A pull request into `Quantum-L9/.github` cannot change the list.
+6. **Doubt needs the instruction.** A renamed file counts under both names. When the list or
+   the complete set of changed files cannot be read, including at GitHub's 3000-file limit,
+   the pull request needs the instruction.
+7. **What counts as the instruction.** Only the operator's own prompt, recorded by the host
    prompt hook, live, not cancelled and corroborated by the host transcript. A grant file, a
    GitHub approval or a GitHub authorization line does not count here: while the switch is
    `disabled` nothing stops an agent from writing one with the operator's own credential.
    As in §6.2.13 the instruction names a pull request and survives its remediation. The tool
    still binds the exact live head it enqueues.
-7. **Every transport.** `merge_gate.py` applies the same rule to the merge transports that
+8. **Every transport.** `merge_gate.py` applies the same rule to the merge transports that
    do not pass through the tool: the REST merge endpoint (`gh api`, `curl`, an inline
    program), the GraphQL merge and auto-merge mutations, and MCP merge tools. The session
    breakglass `L9_MERGE_AUTHORIZED` does not waive it. The CLI merge, the raw auto-merge
    PUT, GraphQL `enqueuePullRequest` and merge-async stay refused for this repository
    whatever they touch (§6.2.17). A target a command assembles only at run time is beyond
    this static reader. GitHub's own merge-queue rule still refuses a direct merge there.
-8. **The owner's emergency bypass is not touched.** It is a GitHub ruleset setting the owner
+9. **The owner's emergency bypass is not touched.** It is a GitHub ruleset setting the owner
    uses on GitHub. Nothing here reads it, changes it or depends on it, and an agent never
    uses it.
 
-SSOT: this section; `ops/autonomy/dotgithub_protected_paths.py`;
-`ops/autonomy/stack_safe_merge.py` (`protected_path_refusal`); `ops/autonomy/merge_gate.py`
-(`_protected_path_reason`); `tests/ops/autonomy/test_dotgithub_protected_paths.py`.
+SSOT: this section; `ops/config/dotgithub-owner-authorized-paths.json`;
+`ops/autonomy/dotgithub_protected_paths.py`; `ops/autonomy/stack_safe_merge.py`
+(`protected_path_refusal`); `ops/autonomy/merge_gate.py` (`_protected_path_reason`);
+`tests/ops/autonomy/test_dotgithub_protected_paths.py`.

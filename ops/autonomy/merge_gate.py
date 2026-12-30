@@ -2514,7 +2514,7 @@ def _enqueue_route_reason(
     return None
 
 
-# --- Protected paths of Quantum-L9/.github on the direct transports (CANONICAL_LAW §6.2.26) ---
+# --- Owner-authorized paths of Quantum-L9/.github, direct transports (CANONICAL_LAW §6.2.26) ---
 #
 # ``stack_safe_merge.py --queue`` judges its own enqueue. The CLI merge, the raw auto-merge PUT,
 # GraphQL ``enqueuePullRequest`` and merge-async are refused above whatever they touch. What is
@@ -2640,8 +2640,9 @@ def _direct_merge_targets(
 def _protected_path_reason(
     tool_name: str, tool_input: dict[str, Any], event: dict[str, Any] | None
 ) -> str | None:
-    """Deny a direct merge of a Quantum-L9/.github pull request that touches a protected path
-    without the operator's recorded instruction, in every mode of the merge-authority switch.
+    """Deny a direct merge of a Quantum-L9/.github pull request that touches an
+    owner-authorized path without the operator's recorded instruction, in every mode of the
+    merge-authority switch.
 
     The host stops a hook that outlives its timeout, and the call may then go through, so a
     verdict that GitHub is too slow to give is a denial.
@@ -2671,7 +2672,7 @@ def _protected_path_reason(
         return verdict[0]
     return (
         f"MERGE_PENDING: {dotgithub_protected_paths.CODE}: GitHub did not answer within "
-        f"{_PROTECTED_PATH_SECONDS:g}s whether this merge touches a protected path of "
+        f"{_PROTECTED_PATH_SECONDS:g}s whether this merge touches an owner-authorized path of "
         f"{dotgithub_protected_paths.REPOSITORY} (CANONICAL_LAW §6.2.26); try again"
     )
 
@@ -3305,8 +3306,8 @@ def evaluate(
 
     Order, in both switch modes: a registered swarm child is denied as before; an enqueue
     route outside the merge tool is denied next (MQ-c), naming the sanctioned route, whatever
-    the breakglass says; so is a direct merge of a Quantum-L9/.github pull request that touches a
-    protected path without the operator's instruction (§6.2.26); merge authority
+    the breakglass says; so is a direct merge of a Quantum-L9/.github pull request that touches an
+    owner-authorized path without the operator's instruction (§6.2.26); merge authority
     (``_evaluate_authority``) then decides with its denials unchanged. A call merge
     authority leaves undecided is then checked by
     :func:`instruction_record_tripwire`, which no switch mode turns off.

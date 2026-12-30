@@ -14,7 +14,7 @@ instruction naming the pull request.
 
 The later gates (every check green, the exact live head, the board) are proven here through
 ``main --queue`` on Quantum-L9/.github, with the queue suite's own fake. The pull request
-they queue touches no path L9-ORG-007 protects; test_dotgithub_protected_paths.py proves
+they queue touches no owner-authorized path; test_dotgithub_protected_paths.py proves
 the ones that do (CANONICAL_LAW §6.2.26).
 """
 

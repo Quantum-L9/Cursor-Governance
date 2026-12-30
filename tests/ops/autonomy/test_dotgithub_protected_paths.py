@@ -1,14 +1,15 @@
-"""CANONICAL_LAW §6.2.26: a Quantum-L9/.github pull request that touches a path L9-ORG-007
-protects merges only on the operator's recorded instruction, whatever the switch says.
+"""CANONICAL_LAW §6.2.26: a Quantum-L9/.github pull request that touches an owner-authorized
+path merges only on the operator's recorded instruction, whatever the switch says.
 
 The merge tool is driven through ``main --queue`` with the queue suite's fake GitHub; the rule
-itself reads a ``gh`` process that serves the policy and the changed files
+itself reads a ``gh`` process that serves the changed files
 (``dotgithub_fake_gh``). The gate half drives ``merge_gate.evaluate`` on the direct transports.
 """
 
 from __future__ import annotations
 
 import json
+import re
 import sys
 import threading
 from pathlib import Path
@@ -25,15 +26,19 @@ import merge_authority_switch  # noqa: E402
 import merge_gate  # noqa: E402
 import operator_merge_instruction as omi  # noqa: E402
 import stack_safe_merge  # noqa: E402
-from dotgithub_fake_gh import ORG_PATHS, REPO, FakeGh, policy_text  # noqa: E402
+from dotgithub_fake_gh import REPO, FakeGh  # noqa: E402
 from test_dotgithub_queue import GREEN, HEAD, MOVED, _record  # noqa: E402
 from test_stack_safe_merge_queue import FakeGitHub  # noqa: E402
 
-FLOOR = (
+LISTED = (
     ".claude/skills/l9-projection-admission/scripts/**",
     "ops/registry-admission.py",
+    "ops/admission_suite_scope.py",
+    "ops/register-birth.py",
+    "ops/register-org-repository.py",
     "Repo.mk",
     "policies/admission-delegation.yaml",
+    "semantics/authority_model*.yaml",
 )
 OTHER = "Quantum-L9/Cursor-Governance"
 EVENT = {"session_id": "not-a-swarm-child"}
@@ -90,7 +95,22 @@ def _refused(result: tuple[int, dict[int, dict], FakeGitHub], *paths: str) -> di
 
 
 def test_an_unprotected_pr_queues_with_no_instruction(gh, monkeypatch, tmp_path, capsys) -> None:
-    gh.set_pull(7, ["docs/README.md", "semantics/vocabulary.yaml", "ops/Repo.mk"])
+    gh.set_pull(
+        7,
+        [
+            "docs/README.md",
+            "semantics/vocabulary.yaml",
+            "semantics/nested/authority_model.yaml",
+            "ops/Repo.mk",
+            "ops/test-register-birth.py",
+            # Left out on purpose (CANONICAL_LAW §6.2.26 item 4).
+            "scripts/validate-semantics.py",
+            ".github/workflows/governance.yml",
+            ".github/CODEOWNERS",
+            "policies/ORG_INVARIANTS.yaml",
+            "Makefile",
+        ],
+    )
     code, outcomes, fake = _queue(monkeypatch, tmp_path, capsys)
     assert code == 0 and outcomes[7]["status"] == "MERGED"
     assert fake.calls == [("enqueue", "7")]
@@ -99,15 +119,16 @@ def test_an_unprotected_pr_queues_with_no_instruction(gh, monkeypatch, tmp_path,
 @pytest.mark.parametrize(
     "path",
     [
-        "policies/ORG_INVARIANTS.yaml",
-        ".github/workflows/governance.yml",
-        ".github/workflows/nested/deep.yml",
-        ".github/CODEOWNERS",
-        ".claude/skills/l9-projection-admission/scripts/admit.py",
-        ".claude/skills/l9-projection-admission/scripts/lib/graph.py",
+        ".claude/skills/l9-projection-admission/scripts/packet_gate.py",
+        ".claude/skills/l9-projection-admission/scripts/legacy/reader.py",
         "ops/registry-admission.py",
+        "ops/admission_suite_scope.py",
+        "ops/register-birth.py",
+        "ops/register-org-repository.py",
         "Repo.mk",
         "policies/admission-delegation.yaml",
+        "semantics/authority_model.yaml",
+        "semantics/authority_model_v2.yaml",
     ],
 )
 def test_a_protected_path_without_an_instruction_is_refused(
@@ -122,7 +143,7 @@ def test_a_protected_path_without_an_instruction_is_refused(
 def test_the_operators_recorded_instruction_lets_a_protected_pr_queue(
     gh, monkeypatch, tmp_path, capsys
 ) -> None:
-    gh.set_pull(7, ["policies/ORG_INVARIANTS.yaml"])
+    gh.set_pull(7, ["semantics/authority_model.yaml"])
     _record(omi.account_store_path(), tmp_path, f"merge {REPO}#7")
     code, outcomes, fake = _queue(monkeypatch, tmp_path, capsys)
     assert code == 0 and outcomes[7]["status"] == "MERGED"
@@ -132,7 +153,7 @@ def test_the_operators_recorded_instruction_lets_a_protected_pr_queue(
 def test_an_instruction_with_a_moved_head_enqueues_nothing(
     gh, monkeypatch, tmp_path, capsys
 ) -> None:
-    gh.set_pull(7, ["policies/ORG_INVARIANTS.yaml"])
+    gh.set_pull(7, ["semantics/authority_model.yaml"])
     _record(omi.account_store_path(), tmp_path, f"merge {REPO}#7")
     code, outcomes, fake = _queue(monkeypatch, tmp_path, capsys, live=MOVED)
     assert code == stack_safe_merge.MERGE_PENDING_EXIT
@@ -206,11 +227,11 @@ def test_admission_itself_refuses_when_the_files_change_after_the_first_look(
     [
         {
             "filename": "docs/old-policy.yaml",
-            "previous_filename": "policies/ORG_INVARIANTS.yaml",
+            "previous_filename": "policies/admission-delegation.yaml",
             "status": "renamed",
         },
         {
-            "filename": "policies/ORG_INVARIANTS.yaml",
+            "filename": "policies/admission-delegation.yaml",
             "previous_filename": "docs/new-policy.yaml",
             "status": "renamed",
         },
@@ -221,7 +242,7 @@ def test_a_rename_out_of_or_into_a_protected_path_is_refused(
     gh, monkeypatch, tmp_path, capsys, row
 ) -> None:
     gh.set_pull(7, [row])
-    _refused(_queue(monkeypatch, tmp_path, capsys), "policies/ORG_INVARIANTS.yaml")
+    _refused(_queue(monkeypatch, tmp_path, capsys), "policies/admission-delegation.yaml")
 
 
 # --- doubt is protected ---------------------------------------------------------------------------
@@ -282,73 +303,45 @@ def test_every_page_is_read(gh, monkeypatch, tmp_path, capsys) -> None:
     _refused(_queue(monkeypatch, tmp_path, capsys), "Repo.mk")
 
 
-def test_an_unreadable_org_list_still_applies_the_floor(gh, monkeypatch, tmp_path, capsys) -> None:
-    gh.set_policy(None)
-    gh.set_pull(7, ["Repo.mk"])
-    outcome = _refused(_queue(monkeypatch, tmp_path, capsys), "Repo.mk")
-    assert len(outcome["unreadable"]) == 1
-
-
-@pytest.mark.parametrize(
-    "policy",
-    [
-        None,
-        "invariants: [",
-        "invariants: []\n",
-        policy_text([]),
-        "invariants:\n  - id: L9-ORG-007\n    protected_paths: Repo.mk\n",
-        policy_text(ORG_PATHS) + policy_text(["x"]).partition("\n")[2],
-    ],
-    ids=["unreachable", "not-yaml", "no-invariant", "empty-list", "not-a-list", "twice"],
-)
-def test_without_the_org_list_no_pr_is_known_to_be_unprotected(
-    gh, monkeypatch, tmp_path, capsys, policy
-) -> None:
-    """The floor alone does not know the workflows are protected, so it clears nothing."""
-    gh.set_policy(policy)
+@pytest.mark.parametrize("text", [None, "{", "[]", '{"paths": []}', '{"paths": [7]}'])
+def test_an_unreadable_list_is_doubt_too(gh, monkeypatch, tmp_path, capsys, text) -> None:
+    declared = tmp_path / "paths.json"
+    if text is not None:
+        declared.write_text(text, encoding="utf-8")
+    monkeypatch.setattr(protected, "PATHS_FILE", declared)
     gh.set_pull(7, ["docs/README.md"])
     outcome = _refused(_queue(monkeypatch, tmp_path, capsys))
-    assert "policies/ORG_INVARIANTS.yaml" in " ".join(outcome["unreadable"])
-
-
-def test_an_unreadable_floor_is_doubt_too(gh, monkeypatch, tmp_path, capsys) -> None:
-    monkeypatch.setattr(protected, "FLOOR_FILE", tmp_path / "missing.json")
-    gh.set_pull(7, ["docs/README.md"])
-    _refused(_queue(monkeypatch, tmp_path, capsys))
+    assert "paths.json" in outcome["reason"]
 
 
 def test_doubt_yields_to_the_operators_instruction(gh, monkeypatch, tmp_path, capsys) -> None:
-    gh.set_policy(None)
+    _unreadable(gh, "no-pull")
     _record(omi.account_store_path(), tmp_path, f"merge {REPO}#7")
     code, _, fake = _queue(monkeypatch, tmp_path, capsys)
     assert code == 0 and fake.calls == [("enqueue", "7")]
 
 
-# --- where the protected list comes from ----------------------------------------------------------
+# --- the list -------------------------------------------------------------------------------------
 
 
-def test_a_pr_that_unprotects_a_path_is_judged_by_the_base_list(
+def test_the_list_is_exactly_these_eight_patterns() -> None:
+    """A silent edit fails here. CANONICAL_LAW §6.2.26 names the same list."""
+    assert tuple(protected.owner_authorized_paths()) == LISTED
+    law = (ROOT / "CANONICAL_LAW.md").read_text(encoding="utf-8")
+    section = law.partition("\n## 6.2.26 ")[2].partition("\n## ")[0]
+    named = section.partition("The list is exactly:\n")[2].partition("\n4. ")[0]
+    assert tuple(re.findall(r"^   - `([^`]+)`$", named, re.M)) == LISTED
+
+
+def test_the_list_is_never_read_from_the_repository_it_guards(
     gh, monkeypatch, tmp_path, capsys
 ) -> None:
-    """The pull request's own policy drops ORG_INVARIANTS.yaml; only the base's list is read."""
-    proposed = f"repos/{REPO}/contents/policies/ORG_INVARIANTS.yaml?ref={HEAD}"
-    gh.answers[proposed] = {"type": "file", "encoding": "base64", "content": ""}
-    gh.set_pull(7, ["policies/ORG_INVARIANTS.yaml"])
-    _refused(_queue(monkeypatch, tmp_path, capsys), "policies/ORG_INVARIANTS.yaml")
-    policy_reads = [c[1] for c in gh.calls() if "/contents/" in c[1]]
-    assert policy_reads and all(
-        c.endswith(f"?ref={dotgithub_fake_gh.POLICY_SHA}") for c in policy_reads
-    )
-
-
-def test_the_org_list_is_the_authority_beyond_the_floor(gh, monkeypatch, tmp_path, capsys) -> None:
-    gh.set_policy(policy_text([*ORG_PATHS, "semantics/authority_model.yaml"]))
-    gh.set_pull(7, ["semantics/authority_model.yaml"])
-    _refused(_queue(monkeypatch, tmp_path, capsys), "semantics/authority_model.yaml")
-
-
-def test_the_shipped_floor_is_exactly_the_admission_paths() -> None:
-    assert tuple(protected.floor_paths()) == FLOOR
+    gh.set_pull(7, ["Repo.mk"])
+    _refused(_queue(monkeypatch, tmp_path, capsys), "Repo.mk")
+    assert {call[1].partition("?")[0] for call in gh.calls()} == {
+        f"repos/{REPO}/pulls/7",
+        f"repos/{REPO}/pulls/7/files",
+    }
 
 
 # --- nothing else changes -------------------------------------------------------------------------
