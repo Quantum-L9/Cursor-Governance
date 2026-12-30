@@ -277,3 +277,25 @@ resolved for this profile.
 A hand-edited disposition fails. The bundle attests to what this run and this auditor
 observed and judged (L9-EVIDENCE-001). It projects no merge readiness, convergence or merge
 permission (`grants_permission: false`).
+
+## Getting the bundle to a commit
+
+`audit_verdict.py` reads a cited bundle from a GitHub commit, and an auditor pushes nothing. So a
+carrier commits the bytes and the auditor states their digest. Tool: `ops/autonomy/audit_evidence.py`.
+
+1. **Auditor**, after `conclude`: run
+   `audit_evidence.py export --bundle <judged bundle> --clone <clone with the audited commits>`
+   and print nothing else in that call. The line starts `L9-AUDIT-EVIDENCE/1 1/<parts>`; with more
+   than one part, repeat with `--part 2` and so on, one call each. Report each event uuid and the
+   bundle's digest.
+2. **Carrier**, a session that wrote no commit of the audited pull request: read each event with
+   `get_event`, then run
+   `audit_evidence.py receive --auditor-session <id> --event-uuid <uuid> --lane-pr <owner>/<name>#<n>`
+   (repeat `--event-uuid` in part order) in a fresh worktree. It rebuilds the bundle, verifies it
+   and writes `reports/audit-evidence/pr-<n>/<head>/`. Commit exactly that directory, publish it as
+   its own pull request, and close that pull request without merging: GitHub keeps the commit.
+3. **Auditor**: check that the committed digest is its own, then post the verdict with the
+   `Audit evidence:` line naming that commit and digest.
+
+The verdict check is unchanged: one changed byte is `AUDIT_EVIDENCE_UNVERIFIED`. The auditor must
+be registered in a committed `cto-grants.json`, as for a test patch.
