@@ -6,7 +6,7 @@ STRATEGIC-PLANNER-ACTIVATION-01 steps 4 and 5. The Plan's only store is L9 Memor
 capabilities Topology observed, so the Planner can ask what only the joined graph answers:
 which nodes unblock the most, which repositories they rest on provide observed capabilities,
 and which nodes share a repository. The pack (Cognitive.Engine.Graphs
-``tests/fixtures/design_packs/l9-ops/spec.yaml``, 0.6.0) owns the labels, edges and the
+``tests/fixtures/design_packs/l9-ops/spec.yaml``, 0.7.0) owns the labels, edges and the
 ``strategic_frontier`` direction; this module sends rows to it and adds no graph semantics.
 
 **Only an admitted head is projected.** The revision comes from
@@ -16,13 +16,15 @@ read bundle. A candidate, a bare graph file, a revision under a newer head and a
 
 **Not a second store.** Nothing is read back from CEG into the Plan. The rows are a pure
 function of the verified revision (``projection_digest``), so the projection can be rebuilt from
-Memory at any time and a replay creates nothing. Node ids are ``<revision_ref>#<node_ref>``: a
+Memory at any time and a replay creates nothing. Node ids are ``<revision_ref>#<node_key>``: a
 later revision is a new set of nodes and the earlier one stays addressable.
 
 **The Plan's words are not sent.** CEG's ``match`` returns every property of a node to any caller
-that may query the tenant, so a node carries ``statement_digest`` and never its statement. The
-digest shows drift. It hides the text from a reader, but someone who already has a statement word
-for word can confirm it.
+that may query the tenant, and the Plan's own refs are descriptive names. So a node carries
+``node_key`` and ``statement_digest``, digests of its ref and its statement, and every relation row
+names itself by digest too. The Planner maps the keys back from the verified Plan it holds; its own
+output still shows refs. A digest shows drift and hides the text, but someone who already has a ref
+or a statement word for word can confirm it.
 
 **Epistemic classes stay apart.** A hypothesis is ``hypothesis``, every other node is
 ``strategic_intent``, and every relation is ``reported``: it says what the Plan states, never
@@ -228,14 +230,21 @@ def _text(value: str) -> str:
 # --------------------------------------------------------------------------- rows
 
 
+def node_key(node_ref: str) -> str:
+    """The opaque name a node has in CEG: its ref says what the Plan says, so it is not sent."""
+    return semantic_digest(node_ref)
+
+
 def node_id(revision_ref: str, node_ref: str) -> str:
-    return f"{revision_ref}#{node_ref}"
+    return f"{revision_ref}#{node_key(node_ref)}"
 
 
-def _bounded_ref(prefix: str, ref: str, limit: int) -> str:
-    """``prefix + ref``, or its digest form when that is longer than CEG's row contract admits."""
-    whole = f"{prefix}{ref}"
-    return whole if len(whole) <= limit else f"{prefix}{semantic_digest(ref)}"
+def _keyed_ref(prefix: str, name: str, limit: int) -> str:
+    """``prefix`` and the digest of ``name``, which names Plan nodes; too long is refused."""
+    whole = f"{prefix}{semantic_digest(name)}"
+    if len(whole) > limit:
+        raise ValueError(f"a reference of {len(whole)} characters exceeds CEG's {limit}")
+    return whole
 
 
 def build_payloads(
@@ -256,8 +265,8 @@ def build_payloads(
         return {
             "from_id": from_id,
             "to_id": to_id,
-            "evidence_ref": _bounded_ref(f"{rev}/", name, MAX_EVIDENCE_REF),
-            "source_ref": _bounded_ref(f"{record}#", name, MAX_SOURCE_REF),
+            "evidence_ref": _keyed_ref(f"{rev}/", name, MAX_EVIDENCE_REF),
+            "source_ref": _keyed_ref(f"{record}#", name, MAX_SOURCE_REF),
             "confidence": 1.0,
             "assertion_status": "reported",
             "polarity": "positive",
@@ -318,7 +327,7 @@ def build_payloads(
 def _node_row(revision: Mapping[str, Any], node: Mapping[str, Any], record: str) -> dict[str, Any]:
     return {
         "strategic_node_id": node_id(revision["revision_ref"], node["ref"]),
-        "node_ref": node["ref"],
+        "node_key": node_key(node["ref"]),
         "node_kind": node["kind"],
         "epistemic_class": "hypothesis" if node["kind"] == HYPOTHESIS else "strategic_intent",
         "statement_digest": semantic_digest(node["statement"]),
@@ -526,7 +535,10 @@ def frontier(
     try:
         answer = open_port().call("match", request)
         rows = answer["candidates"]
-        returned = {str(row["candidate"]["node_ref"]): row for row in rows}
+        refs = {node_key(node["ref"]): node["ref"] for node in revision["nodes"]}
+        keys = [str(row["candidate"]["node_key"]) for row in rows]
+        # A key the verified Plan does not have stays a key and is reported as unexpected.
+        returned = {refs.get(key, key): row for key, row in zip(keys, rows, strict=True)}
         if len(returned) != len(rows):
             raise CegFailure("UNEXPECTED_ANSWER", "one node was returned more than once")
     except CegActionRefused:

@@ -31,7 +31,7 @@ import test_strategic_views as sv  # noqa: E402
 NAMESPACE = "quantum-l9"
 KNOWN, UNKNOWN_REPO = "repo:Quantum-L9/l9-state", "repo:Quantum-L9/not-published"
 #: The predecessor's node that r:52 of the fixture supersedes.
-PRIOR = "plan:l9@r1#x:prior-commitment"
+PRIOR = planner_ceg.node_id("plan:l9@r1", "x:prior-commitment")
 
 
 @pytest.fixture(autouse=True)
@@ -176,8 +176,9 @@ def test_every_row_says_where_it_came_from_and_what_kind_of_claim_it_is() -> Non
     ceg = FakeCeg(KNOWN, UNKNOWN_REPO, PRIOR)
     receipt = project(ceg)
     assert receipt["status"] == "OK"
-    classes = {row["node_ref"]: row["epistemic_class"] for row in ceg.nodes.values()}
-    assert classes["h:1"] == "hypothesis" and classes["t:01"] == "strategic_intent"
+    classes = {row["node_key"]: row["epistemic_class"] for row in ceg.nodes.values()}
+    key = planner_ceg.node_key
+    assert classes[key("h:1")] == "hypothesis" and classes[key("t:01")] == "strategic_intent"
     assert set(classes.values()) == {"hypothesis", "strategic_intent"}
     for _entity, row in ceg.edges.values():
         assert row["assertion_status"] == "reported", "a Plan relation is never an observation"
@@ -213,8 +214,10 @@ def test_a_later_revision_leaves_the_earlier_one_addressable() -> None:
     kept = copy.deepcopy(ceg.nodes)
     assert project(ceg)["status"] == "OK"
     assert {ref: ceg.nodes[ref] for ref in kept} == kept
-    crossing = [r for _e, r in ceg.edges.values() if r["to_id"].endswith("#x:prior-commitment")]
-    assert ("plan:l9@r2#c:1", PRIOR) in {(row["from_id"], row["to_id"]) for row in crossing}
+    crossing = [r for _e, r in ceg.edges.values() if r["to_id"] == PRIOR]
+    assert (planner_ceg.node_id("plan:l9@r2", "c:1"), PRIOR) in {
+        (row["from_id"], row["to_id"]) for row in crossing
+    }
     assert frontier(ceg)["status"] == "OK"
 
 
@@ -270,34 +273,36 @@ def test_the_frontier_is_current_only_against_the_verified_plan() -> None:
     assert frontier(ceg)["frontier_digest"] == out["frontier_digest"]
 
 
-def test_no_statement_of_the_plan_leaves_for_the_graph() -> None:
-    """match returns a node to every caller of the tenant, so its text is never sent."""
+def test_nothing_the_plan_says_leaves_for_the_graph() -> None:
+    """match returns nodes to every caller: no statement, ref or relation name is ever sent."""
     revision = plan()
-    ceg = FakeCeg(KNOWN)
-    receipt = project(ceg, revision)
-    frontier(ceg, revision)
-    sent = json.dumps([ceg.calls, receipt])
-    statements = [node["statement"] for node in revision["nodes"]]
-    assert statements
-    assert not [text for text in statements if text in sent]
-    digests = {row["statement_digest"] for row in ceg.nodes.values()}
-    assert digests == {planner_ceg.semantic_digest(text) for text in statements}
+    ceg = FakeCeg(KNOWN, UNKNOWN_REPO, PRIOR)
+    assert project(ceg, revision)["status"] == "OK"
+    out = frontier(ceg, revision)
+    sent = json.dumps(ceg.calls)
+    spoken = [node["statement"] for node in revision["nodes"]]
+    spoken += [node["ref"] for node in revision["nodes"]]
+    spoken += [rel["ref"] for rel in revision["relations"]]
+    assert spoken
+    assert not [text for text in spoken if text in sent]
+    # The Planner's own reading still names the nodes: it maps the keys back from the verified Plan.
+    assert {row["node_ref"] for row in out["nodes"]} == {n["ref"] for n in revision["nodes"]}
 
 
 def _drop(ceg: FakeCeg, ref: str) -> None:
-    del ceg.nodes[f"plan:l9@r2#{ref}"]
+    del ceg.nodes[planner_ceg.node_id("plan:l9@r2", ref)]
 
 
 def _reword(ceg: FakeCeg, ref: str) -> None:
-    ceg.nodes[f"plan:l9@r2#{ref}"]["statement_digest"] = "sha256:changed"
+    ceg.nodes[planner_ceg.node_id("plan:l9@r2", ref)]["statement_digest"] = "sha256:changed"
 
 
 def _unlink(ceg: FakeCeg, _ref: str) -> None:
-    del ceg.edges["plan:l9@r2/r:20"]
+    del ceg.edges[f"plan:l9@r2/{planner_ceg.semantic_digest('r:20')}"]
 
 
 def _add(ceg: FakeCeg, _ref: str) -> None:
-    ceg.nodes["extra"] = {"node_ref": "t:99", "plan_revision_ref": "plan:l9@r2"}
+    ceg.nodes["extra"] = {"node_key": "t:99", "plan_revision_ref": "plan:l9@r2"}
 
 
 @pytest.mark.parametrize(
