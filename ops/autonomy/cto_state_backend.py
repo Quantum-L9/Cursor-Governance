@@ -234,9 +234,23 @@ _CLIENT_ACTIONS: Mapping[str, tuple[str, str]] = {
 STATE_BINDING = _ROOT / "ops" / "config" / "state-binding.json"
 
 
+#: Which Gate a named caller speaks to: ``prod`` (the default) or ``staging``.
+GATE_ENVIRONMENT_ENV = "L9_GATE_ENVIRONMENT"
+
+
+def gate_environment(env: Mapping[str, str] | None = None) -> str:
+    """The Gate a named caller uses. Any other word stops: a typo must not reach production."""
+    source = os.environ if env is None else env
+    name = source.get(GATE_ENVIRONMENT_ENV, "").strip().lower() or "prod"
+    if name not in {"prod", "staging"}:
+        raise StateUnavailable(f"{GATE_ENVIRONMENT_ENV} must be prod or staging")
+    return name
+
+
 def gate_client_overrides(
     env: Mapping[str, str] | None = None,
     *,
+    caller: str | None = None,
     bind: Callable[[str], str | None] | None = None,
 ) -> dict[str, Any]:
     """The ``GateClientConfig`` overrides that make this agent surface a signed Gate caller.
@@ -247,6 +261,10 @@ def gate_client_overrides(
     key and Gate's verifying key are bound from Infisical in-process; nothing is written
     to the environment. A surface with no entry, or a key that does not bind, is
     :class:`StateUnavailable`: the command stops and names what is missing.
+
+    ``caller`` names a program that signs as itself, not as the surface it runs on: one
+    ``gate_identity.callers`` entry, whichever agent started it. Only a named caller can speak
+    to staging Gate (:func:`gate_environment`).
     """
     source = os.environ if env is None else env
     if source.get("GATE_URL", "").strip():
@@ -258,6 +276,13 @@ def gate_client_overrides(
     from ops.memory.agent_identity import CURSOR, resolve_agent_id  # noqa: PLC0415
 
     identity = json.loads(STATE_BINDING.read_text(encoding="utf-8"))["gate_identity"]
+    if caller is not None:
+        if gate_environment(source) == "staging":
+            identity = identity["staging"]
+        surface = identity["callers"].get(caller)
+        if surface is None:
+            raise StateUnavailable(f"no Gate identity for caller {caller!r}")
+        return _signed_overrides(identity, surface, bind)
     # Signing is least privilege, not attribution. resolve_agent_id lets a live Claude
     # runtime win over an inherited CURSOR_AGENT so memory names the real author; a key
     # must not follow that rule, or a Cursor-hosted process would sign as Claude Code.
@@ -266,6 +291,14 @@ def gate_client_overrides(
     surface = identity["surfaces"].get(actor)
     if surface is None:
         raise StateUnavailable(f"no Gate identity for surface {actor or 'unknown'!r}")
+    return _signed_overrides(identity, surface, bind)
+
+
+def _signed_overrides(
+    identity: Mapping[str, Any],
+    surface: Mapping[str, Any],
+    bind: Callable[[str], str | None] | None,
+) -> dict[str, Any]:
     if bind is None:
         secrets_dir = str(_ROOT / "ops" / "secrets")
         if secrets_dir not in sys.path:
