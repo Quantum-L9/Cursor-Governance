@@ -144,12 +144,26 @@ it back once it can reach State. Without State it says so and guesses nothing.
   `Campaign:` line. Recovery from State's own binding record alone is shown only with the local
   marker deleted (#2405).
 
-The hook says it retries "on the next tool call". The code waits 30 seconds between tries
-(`PENDING_RETRY_SECONDS`), so calls made sooner do nothing.
+The hook said it retries "on the next tool call". The code waited 30 seconds between tries
+(`PENDING_RETRY_SECONDS`), so calls made sooner did nothing.
 
-**Smallest missing test:** the same replacement with S5 closed; it passes if the first prompt is
-hydrated with no installer run. Owner: S5, which needs the client wheel readable by a session
-whose only source is Cursor-Governance (operator or l9-state).
+**Second case, with the S5 remedy in the launch prompt** (child
+`4f26ad0c-33fa-5640-8fbc-ad3ae59d1a78`, launched with the changed prompt, hooks still those of
+`main` `d6c38fa7`):
+
+| Step | Container | Observed |
+|---|---|---|
+| Fresh launch | `container_01VeeaQ25zKRtx1qrEU3fPmH` | client present; `HYDRATED`, `READY`; the remedy was not run |
+| Replaced, told only to continue its lane | `container_019ghNpbtqPkn2b2o6VMXiN7` | client missing; the child took read access and ran the installer by itself; client installed |
+| The calls right after | same | still `PENDING`: the 30-second wait above |
+
+The change that removes that wait after an install is in the hook, and a hosted session runs the
+hooks of `main`. It is covered by a regression test and **not yet proven in a hosted session**.
+
+**Smallest missing test:** after the hook change is on `main`, replace that child's container once
+more; it passes if the first tool call after its own install says `HYDRATED`. Owner: this lane.
+Removing the installer step altogether still needs the client wheel readable by a session whose
+only source is Cursor-Governance (operator or l9-state).
 
 ## 7. A fresh child: proven once
 
@@ -166,7 +180,8 @@ that holds the test campaign, then `create_session`. Its brief had no `Campaign:
 
 This is the launch path `/lcto` uses, run by this lane's session and not by a session in `/lcto`
 mode. The client is not reliably there: two of four children lacked it on 2026-12-26, and this same
-child lacked it after its container was replaced (point 6). That is three of six container starts.
+child lacked it after its container was replaced (point 6). A second child had it at launch and lacked it after
+its container was replaced. That is four of eight container starts.
 
 **Smallest missing test:** the same start-up check on the next few children a `/lcto` CTO
 launches for real work. Owner: that CTO.
