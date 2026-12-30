@@ -71,8 +71,19 @@ def created_session_id(response: Any) -> str | None:
 
 
 def _parsed(text: str) -> Any:
+    """The JSON a host result's text holds, or None.
+
+    The host puts another session's record inside its untrusted envelope. The one strict
+    parser for that envelope is ``session_role.unwrap_untrusted``: a malformed or repeated one
+    is None, and what it holds is judged by shape alone, as an unwrapped result is.
+    """
+    import session_role  # noqa: PLC0415 - sibling on the autonomy path
+
+    unwrapped = session_role.unwrap_untrusted(text)
+    if unwrapped is None:
+        return None
     try:
-        return json.loads(text)
+        return json.loads(unwrapped)
     except (json.JSONDecodeError, ValueError):
         return None
 
