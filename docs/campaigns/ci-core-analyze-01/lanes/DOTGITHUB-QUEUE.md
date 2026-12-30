@@ -80,3 +80,11 @@ repository is still recorded nothing while disabled, and no merge note is emitte
 runs `stack_safe_merge.py --queue` itself, in the session where the operator typed the
 instruction, because receipts live in that session's container.
 Tests: `tests/ops/autonomy/test_dotgithub_queue.py` (`test_disabled_switch_*`).
+
+## Superseded in part, 2026-12-30
+
+Operator decision 2026-12-30: "Confirm .github merges autonomously through its queue without
+personal approval." `--queue` into Quantum-L9/.github no longer needs an operator instruction
+naming the pull request, and `operator_instruction_for` is removed. The rest stands: the
+queue is the only route, and `--run` and `--train` stay refused. The recorder still records
+`.github` instructions so that a recorded "do not merge #n" keeps stopping an enqueue.

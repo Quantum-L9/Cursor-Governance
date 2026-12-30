@@ -223,18 +223,16 @@ MERGE_PENDING_EXIT = 3
 #: Exit status for "the merge call returned success but GitHub does not show it merged".
 MERGE_UNVERIFIED_EXIT = 4
 
-#: Repositories no agent merges into on its own (operator directive 2026-12-08, lane
-#: MERGE-PERM). Compared case-insensitively. This tool enforces it; no permission rule
-#: is relied on.
+#: Repositories an agent reaches only through the merge queue. Compared case-insensitively.
+#: This tool enforces it; no permission rule is relied on.
 #:
-#: Operator clarification 2026-12-08 (lane DOTGITHUB-QUEUE), verbatim: "i said no agent
-#: can merge into https://github.com/Quantum-L9/.github without explicit instructions
-#: which im' giving don't tell me to merge them myself!" and "PRs to move into the merge
-#: queue now - merge que enabled for https://github.com/Quantum-L9/.github for faster
-#: merging - use the que do not merge these manually". So an agent enqueues a pull
-#: request here ONLY on the operator's explicit, host-recorded instruction naming this
-#: repository and that pull request, ONLY through ``--queue`` (the merge queue), and
-#: never merges one directly (``--run``) or through ``--train``.
+#: Operator 2026-12-08 (lane DOTGITHUB-QUEUE), verbatim: "use the que do not merge these
+#: manually". So ``--run``, ``--train`` and ``--batch`` stay refused here.
+#:
+#: Operator 2026-12-30 (Ruleset Optimization Mandate), verbatim: "Green PRs merge
+#: autonomously." and "Confirm .github merges autonomously through its queue without personal
+#: approval." This supersedes the 2026-12-08 requirement of an explicit operator instruction
+#: naming the pull request: ``--queue`` needs none. Every gate after this one still runs.
 EXCLUDED_MERGE_REPOSITORIES = frozenset({"quantum-l9/.github"})
 #: Exit code of a refusal under EXCLUDED_MERGE_REPOSITORIES: never waiting on a grant.
 EXCLUDED_REPOSITORY_EXIT = 6
@@ -266,39 +264,17 @@ def _normalized_repository(repo: str) -> str:
     return normalized
 
 
-def operator_instruction_for(repo: str, pr: str) -> tuple[bool, str]:
-    """Whether a live, corroborated operator instruction names ``repo#pr``.
-
-    The instruction is the one the host prompt hook recorded (CANONICAL_LAW
-    §6.2.13-§6.2.14, ``operator_merge_instruction.py``), read only from the
-    account's store, never through an environment override. It must still be in
-    force and unrevoked (``find_instruction``) and a human turn of its host
-    transcript must carry it (``receipt_verdict``). A relayed or agent-written
-    record is not one.
-    """
-    store = _instruction_store_path()
-    entry = omi.find_instruction(repo, pr, path=store)
-    if entry is None:
-        return False, f"no live operator instruction recorded for {repo}#{pr}"
-    verdict = omi.receipt_verdict(entry)
-    if not verdict.get("ok"):
-        return (
-            False,
-            f"the instruction for {repo}#{pr} is not corroborated: {verdict.get('reason')}",
-        )
-    return True, f"operator instruction {entry.get('id')} names {repo}#{pr}"
-
-
 def excluded_repository_refusal(
     repo: str, *, mode: str = MODE_RUN, prs: list[str] | None = None
 ) -> dict[str, str] | None:
     """The refusal for a merge or enqueue into an excluded repository, or None.
 
     Decided before any GitHub call, so a refused run issues no request at all. In
-    an excluded repository ``--run`` and ``--train`` are always refused; ``--queue``
-    passes only when every queued pull request carries the operator's recorded
-    instruction (:func:`operator_instruction_for`). Every other gate (the
-    queue-tip probe, the exact head, the required checks) still runs after this.
+    an excluded repository the merge queue is the only route: ``--run``, ``--train``
+    and ``--batch`` are always refused. ``--queue`` needs no operator instruction
+    (operator 2026-12-30); it is refused only for a pull request whose merge the
+    operator cancelled ("do not merge #n", :func:`_revocation`). Every other gate
+    (the queue-tip probe, the exact head, the checks) still runs after this.
     """
     if _normalized_repository(repo) not in EXCLUDED_MERGE_REPOSITORIES:
         return None
@@ -307,25 +283,20 @@ def excluded_repository_refusal(
         return {
             **base,
             "reason": (
-                "Quantum-L9/.github is never merged directly by an agent: on the operator's "
-                "explicit "
-                "recorded instruction naming the pull request, enqueue it with --queue "
+                "Quantum-L9/.github is never merged directly by an agent: the merge queue is "
+                "the only route, so enqueue the pull request with --queue <pr>@<head sha> "
                 "(operator directive 2026-12-08: use the queue, do not merge manually)."
             ),
         }
-    missing = []
-    for pr in prs or []:
-        ok, why = operator_instruction_for(repo, pr)
-        if not ok:
-            missing.append(why)
-    if not prs or missing:
+    cancelled = [
+        f"#{pr} {omi.revocation_reason(entry)}"
+        for pr in prs or []
+        if (entry := _revocation(repo, pr)) is not None
+    ]
+    if cancelled:
         return {
             **base,
-            "reason": (
-                "Quantum-L9/.github is enqueued only on the operator's explicit instruction naming "
-                "this repository and each pull request (operator directive 2026-12-08): "
-                + ("; ".join(missing) if missing else "no pull request named")
-            ),
+            "reason": "Quantum-L9/.github set not enqueued: " + "; ".join(cancelled),
         }
     return None
 

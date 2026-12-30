@@ -138,6 +138,30 @@ CTO-PEC prompts (`docs/campaigns/ci-core-analyze-01/lanes/PROTO-PERSIST.md`).
   `/lcto-pec` session; a second live auditor is still refused (G13). A refused auditor
   launch is a CTO-BLOCKER to the master.
 
+## Protocol changes persisted (2026-12-30)
+
+Operator decision 2026-12-30 ("Quantum-L9 — Ruleset Optimization Mandate"), quoted as
+given. Append only: the rule below names each earlier line it supersedes; those lines stay
+as written.
+
+- **QUANTUM-L9/.GITHUB QUEUE WITHOUT A NAMED INSTRUCTION**, "Maximum agent autonomy, minimum
+  operational friction, mandatory automated verification, and owner-controlled emergency
+  bypass."; "Preserve the existing merge queue."; "Eliminate the owner’s mandatory approval
+  or personal-comment requirement, including at its workflow enforcement point if
+  applicable."; "Preserve automated admission and conformance checks."; "Green PRs merge
+  autonomously."; "Human approval is not a routine prerequisite."; "Confirm .github merges
+  autonomously through its queue without personal approval.": a green Quantum-L9/.github
+  pull request is enqueued with `stack_safe_merge.py --queue <pr>@<head sha>` like any other
+  ready pull request, with no operator instruction naming it. This supersedes "ONLY on an
+  explicit operator instruction naming the pull request" (QUANTUM-L9/.GITHUB MERGES,
+  2026-12-08) and "never a Quantum-L9/.github merge unless the operator named the PR"
+  (BOUNDED OPERATOR DELEGATION, 2026-12-08).
+  Unchanged: the merge queue is the only route (never `--run`, never `--train`, never a
+  manual merge); every check at the live head is green; who may merge at all; and how a
+  semantic admission is decided and recorded. An operator's "do not merge" still stops the
+  pull request it names. "Emergency CI bypass remains an explicit owner decision." and
+  "Agents must not exercise emergency bypass without explicit owner authorization."
+
 ## Execution
 
 **Master CTO** (in `/lcto` mode) launches the sub-CTO:
