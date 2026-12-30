@@ -61,7 +61,6 @@ EVENT_TOOL = "mcp__claude-code-remote__get_event"
 STATE_DIR = Path(".l9") / "audit-patch"
 LEDGER = "ledger.json"
 
-_FRAME = re.compile(rf"(?m)^{re.escape(FRAME_TAG)} (?P<b64>[A-Za-z0-9+/=]+)\s*$")
 _SHA = re.compile(r"[0-9a-f]{40}")
 _LANE_PR = re.compile(r"(?P<repo>[\w.-]+/[\w.-]+)#(?P<pr>\d+)")
 _FINDING = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
@@ -280,7 +279,7 @@ def recorded_reads(transcript: Path, session: str, event_uuid: str) -> list[Any]
     return list(found.values())
 
 
-def frame_from_event(response: Any, event_uuid: str) -> str:
+def frame_from_event(response: Any, event_uuid: str, *, tag: str = FRAME_TAG) -> str:
     """The base64 of the one frame a get_event result carries inside one of the session's
     own tool results. A typed or relayed message, several frames, or several events refuse."""
     document = session_role._as_json(response)
@@ -310,10 +309,15 @@ def frame_from_event(response: Any, event_uuid: str) -> str:
             parts = [b.get("text") for b in text if isinstance(b, dict) and b.get("type") == "text"]
             text = "\n".join(p for p in parts if isinstance(p, str))
         if isinstance(text, str):
-            frames.extend(match.group("b64") for match in _FRAME.finditer(text))
+            frames.extend(_frames(tag, text))
     if len(frames) != 1:
-        raise TransferRefused(f"the event carries {len(frames)} {FRAME_TAG} frames, not one")
+        raise TransferRefused(f"the event carries {len(frames)} {tag} frames, not one")
     return frames[0]
+
+
+def _frames(tag: str, text: str) -> list[str]:
+    """The base64 of every ``tag`` frame that stands on a line of its own."""
+    return re.findall(rf"(?m)^{re.escape(tag)} ([A-Za-z0-9+/=]+)\s*$", text)
 
 
 def live_pr_head(repo: str, pr: int) -> str | None:

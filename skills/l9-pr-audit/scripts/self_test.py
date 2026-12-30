@@ -115,8 +115,8 @@ def evidence(
     properties: list[str],
     findings: list[str] | None = None,
     **extra: object,
-) -> dict[str, object]:
-    item: dict[str, object] = {
+) -> dict[str, Any]:
+    item: dict[str, Any] = {
         "evidence_id": eid,
         "evidence_type": etype,
         "epistemic_state": "CONFIRMED",
@@ -133,7 +133,7 @@ def evidence(
     return item
 
 
-def synthetic_change_ledger() -> dict[str, object]:
+def synthetic_change_ledger() -> dict[str, Any]:
     snapshot = {
         "repository": "Quantum-L9/example",
         "pr_number": 1,
@@ -167,7 +167,7 @@ def synthetic_change_ledger() -> dict[str, object]:
     return bcl.build(snapshot)
 
 
-def sync_red_team(audit: dict[str, object]) -> None:
+def sync_red_team(audit: dict[str, Any]) -> None:
     claims = {item["claim_id"]: item for item in audit["claim_validation_matrix"]}
     objective_status = {
         item["objective_id"]: item for item in audit["change_discipline"]["objective_closure"]
@@ -232,8 +232,8 @@ def sync_red_team(audit: dict[str, object]) -> None:
         probe["finding_ids"] = list(claim["finding_ids"]) if probe["result"] == "FALSIFIED" else []
 
 
-def populate_v18_closures(audit: dict[str, object], ledger: dict[str, object]) -> None:
-    rows: list[dict[str, object]] = []
+def populate_v18_closures(audit: dict[str, Any], ledger: dict[str, Any]) -> None:
+    rows: list[dict[str, Any]] = []
     for seed in ledger.get("closure_seeds", []):
         kind = seed["closure_kind"]
         payload = seed["payload"]
@@ -297,7 +297,7 @@ def populate_v18_closures(audit: dict[str, object], ledger: dict[str, object]) -
     }
 
 
-def base_audit() -> dict[str, object]:
+def base_audit() -> dict[str, Any]:
     ledger = synthetic_change_ledger()
     machine_claim_ids = [item["claim_id"] for item in ledger["claim_seeds"]]
     red_properties = (
@@ -3098,7 +3098,7 @@ def main() -> int:
 
         def run_probe(
             command: str, *, timeout: int = 10, output: Path | None = None
-        ) -> tuple[subprocess.CompletedProcess[str], dict[str, object]]:
+        ) -> tuple[subprocess.CompletedProcess[str], dict[str, Any]]:
             argv = [
                 sys.executable,
                 str(executor),
