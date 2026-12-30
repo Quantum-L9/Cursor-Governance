@@ -14,7 +14,7 @@
       "ref": "l9.compiler/generic@1"
     },
     "compiler_manifest": {
-      "digest": "sha256:c05aba7e6d49760cd8211aac5c2eb2223d690e6bb37ffcbbdafeb59fcc4a51de",
+      "digest": "sha256:ca58cce347023e38d9d5f6de31bcc36f1ccfbab2761a22cf22999e55d0182ac6",
       "path": "semantics/generic_compiler_manifest.yaml",
       "ref": "l9.generic-compiler/global@1"
     },
@@ -24,7 +24,7 @@
       "ref": "l9.compiler/projection-engine@1"
     },
     "profile_catalog": {
-      "digest": "sha256:7c12ad8ec381fb30dd609bf548df1ba733e3a49a07de4784935055df99452122",
+      "digest": "sha256:8dc727bd607fd2678e637dc5041ed490016be963e9057360b343c9e9702edb64",
       "path": "semantics/projection_profiles.yaml",
       "ref": "l9.projection-profile-catalog/global@1"
     },
@@ -34,7 +34,7 @@
       "ref": "l9.schema/compiler-receipt@1"
     },
     "repository": "Quantum-L9/.github",
-    "revision": "6f4ab2cfd6956353335612ba3ede6789233ff58d",
+    "revision": "933c2f6cf70fc935e7a6a6d01a2782c4739485a5",
     "selector_model": {
       "digest": "sha256:2c2e221c3e5455f3359723d0e1b4da2cdbd02542782b7cd4bb22bfb7cd5aad56",
       "path": "semantics/selector_model.yaml",
@@ -51,7 +51,7 @@
       "digest": "sha256:57bb49405e9b888ad5bcfbc3d580755fb7c330e45983bb99821113bf930132bc",
       "path": "semantics/node_archetypes.yaml",
       "ref": "l9.source/node-archetypes@1",
-      "revision": "6f4ab2cfd6956353335612ba3ede6789233ff58d"
+      "revision": "933c2f6cf70fc935e7a6a6d01a2782c4739485a5"
     }
   ],
   "operation": "projection",
@@ -67,8 +67,8 @@
     "digest": "sha256:f4dfd0599742efb66de16d545a2c903a32fd3318d307c419ef51e89933fafec4",
     "ref": "l9.projection/architecture-intelligence@1"
   },
-  "receipt_digest": "sha256:9518c141b3721cde47516c276b2e8a34702ab26dd15128c1afe31d8bfd6d6ba9",
-  "receipt_identity": "l9.receipt-instance/bb411a5943ee44764140aba7daadcdf6be5938127143469c35d97187b4d6f56f",
+  "receipt_digest": "sha256:392ad30126fa14141301445b9ef59dcec24b07e92ae27b1bac71af0b9c101683",
+  "receipt_identity": "l9.receipt-instance/465d4ce21fe23a75231b33a1dadc9368dd5db0d34c9b552eb72f6de629c232c6",
   "receipt_type": "l9.receipt/compilation@1",
   "result": "pass",
   "schema": "l9.compiler-receipt/v1",
@@ -127,7 +127,7 @@
       },
       "source_currentness": {
         "digest": "sha256:57bb49405e9b888ad5bcfbc3d580755fb7c330e45983bb99821113bf930132bc",
-        "revision": "6f4ab2cfd6956353335612ba3ede6789233ff58d",
+        "revision": "933c2f6cf70fc935e7a6a6d01a2782c4739485a5",
         "status": "pass"
       },
       "source_identity": {
