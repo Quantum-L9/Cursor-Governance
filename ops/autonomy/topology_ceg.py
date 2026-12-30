@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Send lowered Topology evidence to CEG's ``l9-ops`` domain and check that it arrived.
+"""Send lowered Topology evidence to CEG's ``l9-ops`` domain, check that it arrived, and ask it.
 
 L9-DOMAIN-OPERATIONALIZATION-01. Two owners already exist and stay the owners:
 ``ops/scripts/topology_query.py`` finds and digest-checks the published packets, and
@@ -16,6 +16,16 @@ the one Gate client for that tenant. It adds no client, store, mapping or graph 
     topology_ceg.py verify --run DIR
         Ask CEG which repositories provide each capability kind, and compare with DIR.
 
+    topology_ceg.py dependents OWNER/NAME
+        Ask CEG what depends on that repository: each dependent with the kind (a package it takes,
+        a workflow or action it runs, a checkout), the file and line, the revision and the time.
+
+**What ``dependents`` claims.** What Topology observed, never that a list is complete. An empty
+answer is ``NOT_OBSERVED``, or ``UNKNOWN_REPOSITORY`` when no published packet is of that
+repository. A dependency the dependent's newest packet no longer states is listed apart.
+``possibly_cut_off`` is true when CEG returned as many rows as were asked for. Until CEG serves the
+domain the answer is an error, and ``topology_query.py find`` is the way.
+
 **Only what the lowering recorded.** Every batch must match its digest in the manifest, and the
 manifest must name this tenant. A mismatch is refused before a client exists.
 
@@ -28,7 +38,8 @@ stopped run is simply sent again.
 that this run does not name is listed, not failed: a packet states no retirement, so an earlier
 run's fact may still be stored. It does not read back properties or dependency edges.
 
-Exit codes: 0 OK or dry run, 1 refused or forbidden, 2 CEG or a packet unavailable, 3 incomplete.
+Exit codes: 0 OK, dry run or nothing observed, 1 refused or forbidden, 2 CEG or a packet
+unavailable, 3 incomplete or an unknown repository.
 """
 
 from __future__ import annotations
@@ -52,10 +63,24 @@ import topology_query  # noqa: E402
 
 SEND_SCHEMA = "l9.topology-ceg-send/v1"
 VERIFY_SCHEMA = "l9.topology-ceg-verify/v1"
+DEPENDENTS_SCHEMA = "l9.topology-ceg-dependents/v1"
 RUN_SCHEMA = "l9-ops.topology-lower/v1"
 DIRECTION = "capability_providers"
+DEPENDENTS_DIRECTION = "repository_dependents"
+#: Asked for by name: CEG's default is 10, and an answer cut there looks complete.
+MAX_DEPENDENCIES = 200
+NOT_OBSERVED = "NOT_OBSERVED"
+UNKNOWN_REPOSITORY = "UNKNOWN_REPOSITORY"
 #: The entity types the lowering emits. Anything else is not Topology evidence.
-ENTITIES = ("repositories", "capabilities", "provides", "depends-on")
+ENTITIES = (
+    "repositories",
+    "capabilities",
+    "dependencies",
+    "provides",
+    "depends-on",
+    "dependency-declared-in",
+    "dependency-on",
+)
 
 
 class RunRefused(ValueError):
@@ -210,6 +235,86 @@ def _repositories(answer: Mapping[str, Any]) -> set[str]:
     return set(returned)
 
 
+def dependents(
+    repository: str,
+    open_port: Callable[[], planner_ceg.CegPort] = planner_ceg.GateCegPort,
+    published: Callable[[], Mapping[str, Any]] = topology_query.resolve,
+) -> dict[str, Any]:
+    """What CEG holds as depending on ``repository`` (``OWNER/NAME``), grouped by dependent."""
+    document: dict[str, Any] = {
+        "schema": DEPENDENTS_SCHEMA,
+        "tenant": planner_ceg.TENANT,
+        "repository": repository,
+        "authority_effect": "none",
+    }
+    query = {
+        "query": {"repository_id": planner_ceg.REPOSITORY_PREFIX + repository},
+        "match_direction": DEPENDENTS_DIRECTION,
+        "top_n": MAX_DEPENDENCIES,
+    }
+    try:
+        answer = open_port().call("match", query)
+        stated, ended = _dependencies(answer)
+    except planner_ceg.CegActionRefused:
+        raise
+    except Exception as exc:  # noqa: BLE001 - every failure is classified and reported
+        outcome, detail = planner_ceg.classify(exc)
+        return {**document, "status": outcome, "detail": detail}
+    rows = len(answer["candidates"])
+    document |= {
+        "dependents": stated,
+        "no_longer_stated": ended,
+        "possibly_cut_off": rows >= MAX_DEPENDENCIES,
+    }
+    if rows:
+        return {**document, "status": planner_ceg.OK}
+    # CEG answers the same for a repository nothing depends on and one it does not hold.
+    try:
+        units = {str(unit) for unit in published()}
+    except topology_query.TopologyQueryError as exc:
+        detail = f"nothing observed; whether the repository is published is unknown: {exc}"
+        return {**document, "status": NOT_OBSERVED, "detail": detail}
+    if repository in units:
+        return {**document, "status": NOT_OBSERVED, "detail": "nothing observed; not proof of none"}
+    near = sorted(unit for unit in units if unit.casefold() == repository.casefold())
+    detail = "no published packet is of this repository" + (f"; try {near[0]}" if near else "")
+    return {**document, "status": UNKNOWN_REPOSITORY, "detail": detail}
+
+
+def _dependencies(
+    answer: Mapping[str, Any],
+) -> tuple[dict[str, list[dict[str, Any]]], dict[str, list[dict[str, Any]]]]:
+    """``(stated, no longer stated)``: dependent to its dependencies, by file and line."""
+    stated: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    ended: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    try:
+        for row in answer["candidates"]:
+            record, current = row["candidate"], row["dimension_scores"]["current_statement"]
+            line = record.get("source_line")
+            place = record["source_path"] + ("" if line is None else f":{line}")
+            dependent = str(record["dependent_repository_id"]).removeprefix(
+                planner_ceg.REPOSITORY_PREFIX
+            )
+            (stated if current else ended)[dependent].append(
+                {
+                    "kind": record["dependency_kind"],
+                    "at": place,
+                    "revision": record["revision"],
+                    "observed_at": record["observed_at"],
+                }
+            )
+    except (KeyError, TypeError) as exc:
+        raise planner_ceg.CegFailure("UNEXPECTED_ANSWER", f"malformed answer: {exc!r}") from exc
+    return _by_place(stated), _by_place(ended)
+
+
+def _by_place(groups: Mapping[str, list[dict[str, Any]]]) -> dict[str, list[dict[str, Any]]]:
+    return {
+        name: sorted(rows, key=lambda row: (row["at"], row["kind"]))
+        for name, rows in sorted(groups.items())
+    }
+
+
 def write_index(out: Path) -> dict[str, Any]:
     """Fetch the newest packet of every unit and write the lowering tool's index."""
     root = topology_query.cache_root() / "packets"
@@ -239,6 +344,8 @@ def write_index(out: Path) -> dict[str, Any]:
 
 _EXIT = {
     planner_ceg.OK: 0,
+    NOT_OBSERVED: 0,
+    UNKNOWN_REPOSITORY: 3,
     planner_ceg.DRY_RUN: 0,
     planner_ceg.REFUSED: 1,
     planner_ceg.FORBIDDEN: 1,
@@ -260,12 +367,16 @@ def main(argv: list[str] | None = None) -> int:
         command.add_argument("--run", type=Path, required=True, help="the lowering's --out")
         if name == "send":
             command.add_argument("--live", action="store_true", help="send; default: dry run")
+    ask = sub.add_parser("dependents", help="what depends on a repository, as CEG holds it")
+    ask.add_argument("repository", metavar="OWNER/NAME")
     args = parser.parse_args(argv)
     try:
         if args.command == "index":
             result = write_index(args.out)
         elif args.command == "send":
             result = send(args.run, live=args.live)
+        elif args.command == "dependents":
+            result = dependents(args.repository)
         else:
             result = verify(args.run)
     except RunRefused as exc:

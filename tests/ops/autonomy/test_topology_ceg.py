@@ -119,7 +119,7 @@ def test_a_live_send_arrives_verifies_and_replays_to_nothing(tmp_path: Path) -> 
     run, ceg = write_run(tmp_path), FakeCeg()
     first = topology_ceg.send(run, lambda: ceg, live=True)
     assert first["status"] == "OK"
-    assert [a["entity_type"] for a in first["accepted"]] == list(topology_ceg.ENTITIES)
+    assert [a["entity_type"] for a in first["accepted"]] == [p["entity_type"] for p in batches()]
     assert sum(a.get("created_count", 0) for a in first["accepted"]) == 4
     checked = topology_ceg.verify(run, lambda: ceg)
     assert checked["status"] == "OK"
@@ -241,3 +241,106 @@ def test_index_names_each_units_newest_verified_packet(
         },
         "unit": published.unit,
     }
+
+
+# --------------------------------------------------------------------------- dependents
+
+
+def dependency(name: str, kind: str = "package", line: int | None = 3, current: float = 1.0) -> Any:
+    record = {
+        "dependent_repository_id": f"repo:Quantum-L9/{name}",
+        "repository_id": A,
+        "dependency_kind": kind,
+        "source_path": "ci.yml",
+        "revision": "git:1",
+        "observed_at": "2026-12-30T00:00:00Z",
+    } | ({} if line is None else {"source_line": line})
+    return {"candidate": record, "dimension_scores": {"current_statement": current}}
+
+
+class Answer:
+    def __init__(self, *rows: Any) -> None:
+        self.rows, self.calls = list(rows), []
+
+    def call(self, action: str, payload: dict[str, Any]) -> dict[str, Any]:
+        self.calls.append((action, payload))
+        return {"candidates": self.rows}
+
+
+def units() -> dict[str, Any]:
+    return {"Quantum-L9/alpha": None, "Quantum-L9/beta": None}
+
+
+def test_dependents_are_grouped_and_an_ended_one_is_apart() -> None:
+    ceg = Answer(
+        dependency("beta", "checkout", 9),
+        dependency("beta", "package", 3),
+        dependency("gone", current=0.0),
+        dependency("beta", "action", None),
+    )
+    out = topology_ceg.dependents("Quantum-L9/alpha", lambda: ceg, units)
+    assert out["status"] == "OK"
+    assert [(d["at"], d["kind"]) for d in out["dependents"]["Quantum-L9/beta"]] == [
+        ("ci.yml", "action"),
+        ("ci.yml:3", "package"),
+        ("ci.yml:9", "checkout"),
+    ]
+    assert out["dependents"]["Quantum-L9/beta"][0]["revision"] == "git:1"
+    assert list(out["dependents"]) == ["Quantum-L9/beta"]
+    assert list(out["no_longer_stated"]) == ["Quantum-L9/gone"]
+    assert out["possibly_cut_off"] is False
+    ((action, payload),) = ceg.calls
+    assert action == "match"
+    assert payload == {
+        "query": {"repository_id": A},
+        "match_direction": "repository_dependents",
+        "top_n": topology_ceg.MAX_DEPENDENCIES,
+    }
+
+
+def test_a_full_answer_says_it_may_be_cut_off() -> None:
+    rows = [dependency(f"r{n}") for n in range(topology_ceg.MAX_DEPENDENCIES)]
+    out = topology_ceg.dependents("Quantum-L9/alpha", lambda: Answer(*rows), units)
+    assert out["possibly_cut_off"] is True
+
+
+@pytest.mark.parametrize(
+    ("repository", "status", "says"),
+    [
+        ("Quantum-L9/alpha", "NOT_OBSERVED", "not proof of none"),
+        ("Quantum-L9/nope", "UNKNOWN_REPOSITORY", "no published packet"),
+        ("quantum-l9/Alpha", "UNKNOWN_REPOSITORY", "try Quantum-L9/alpha"),
+    ],
+)
+def test_an_empty_answer_is_never_no_dependents(repository: str, status: str, says: str) -> None:
+    out = topology_ceg.dependents(repository, Answer, units)
+    assert (out["status"], out["dependents"]) == (status, {})
+    assert says in out["detail"]
+
+
+def test_an_unreadable_unit_list_leaves_the_repository_undecided() -> None:
+    def unreadable() -> Any:
+        raise topology_ceg.topology_query.TopologyQueryError("offline")
+
+    out = topology_ceg.dependents("Quantum-L9/alpha", Answer, unreadable)
+    assert out["status"] == "NOT_OBSERVED"
+    assert "unknown" in out["detail"]
+
+
+def test_a_failed_or_malformed_answer_lists_nobody() -> None:
+    def closed() -> Any:
+        raise backend.StateUnavailable("no Gate identity")
+
+    malformed = Answer({"candidate": {"repository_id": A}})
+    for port in (closed, lambda: malformed):
+        out = topology_ceg.dependents("Quantum-L9/alpha", port, units)
+        assert out["status"] == "CEG_UNAVAILABLE"
+        assert "dependents" not in out
+
+
+def test_a_run_with_dependency_records_is_sent_in_the_lowerings_order(tmp_path: Path) -> None:
+    payloads = [{"entity_type": e, "batch": [{"n": 1}]} for e in topology_ceg.ENTITIES]
+    assert topology_ceg.send(write_run(tmp_path, payloads))["status"] == "DRY_RUN"
+    payloads[2], payloads[3] = payloads[3], payloads[2]
+    with pytest.raises(topology_ceg.RunRefused, match="in that order"):
+        topology_ceg.send(write_run(tmp_path, payloads))
