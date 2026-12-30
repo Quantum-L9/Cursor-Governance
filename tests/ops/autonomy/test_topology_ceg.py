@@ -194,6 +194,7 @@ def test_ask_returns_the_providers_and_reports_what_is_no_answer(tmp_path: Path)
     out = topology_ceg.ask("command", lambda: ceg)
     assert out["status"] == "OK"
     assert {row["repository_id"] for row in out["providers"]} == {A, B}
+    assert "stopped providing" in out["limits"]
     assert topology_ceg.ask("no-such-kind", lambda: ceg)["providers"] == []
 
     class Odd:
@@ -343,6 +344,8 @@ def test_a_bare_checkout_and_an_ended_reference_are_apart_from_dependents() -> N
     }
     assert [d["at"] for d in out["no_longer_stated"]["Quantum-L9/gone"]] == ["ci.yml:2", "ci.yml:3"]
     assert out["possibly_cut_off"] is False
+    assert out["covers"]["repositories"] == ["Quantum-L9/alpha", "Quantum-L9/beta"]
+    assert "not in this list may refer to it too" in out["covers"]["detail"]
     ((action, payload),) = ceg.calls
     assert action == "match"
     assert payload == {
@@ -379,6 +382,11 @@ def test_an_unreadable_unit_list_leaves_the_repository_undecided() -> None:
     out = topology_ceg.dependents("Quantum-L9/alpha", Answer, unreadable)
     assert out["status"] == "NOT_OBSERVED"
     assert "unknown" in out["detail"]
+    named = topology_ceg.dependents(
+        "Quantum-L9/alpha", lambda: Answer(dependency("beta")), unreadable
+    )
+    assert (named["status"], list(named["dependents"])) == ("OK", ["Quantum-L9/beta"])
+    assert named["covers"]["repositories"] is None
 
 
 def test_a_failed_or_malformed_answer_lists_nobody() -> None:
