@@ -160,8 +160,9 @@ The hook said it retries "on the next tool call". The code waited 30 seconds bet
 The change that removes that wait after an install is in the hook, and a hosted session runs the
 hooks of `main`. It is covered by a regression test and **not yet proven in a hosted session**.
 
-**Smallest missing test:** after the hook change is on `main`, replace that child's container once
-more; it passes if the first tool call after its own install says `HYDRATED`. Owner: this lane.
+**Smallest missing test:** after the hook change is on `main`, launch a new child, replace its
+container, and tell it to continue; it passes if the first tool call after its own install says
+`HYDRATED`. A new child, because both earlier ones now keep their l9-state access. Owner: this lane.
 Removing the installer step altogether still needs the client wheel readable by a session whose
 only source is Cursor-Governance (operator or l9-state).
 
