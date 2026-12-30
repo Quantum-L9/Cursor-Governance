@@ -14,7 +14,7 @@
       "ref": "l9.compiler/generic@1"
     },
     "compiler_manifest": {
-      "digest": "sha256:c05aba7e6d49760cd8211aac5c2eb2223d690e6bb37ffcbbdafeb59fcc4a51de",
+      "digest": "sha256:ca58cce347023e38d9d5f6de31bcc36f1ccfbab2761a22cf22999e55d0182ac6",
       "path": "semantics/generic_compiler_manifest.yaml",
       "ref": "l9.generic-compiler/global@1"
     },
@@ -24,7 +24,7 @@
       "ref": "l9.compiler/composition-engine@1"
     },
     "profile_catalog": {
-      "digest": "sha256:ec826b999c5c478f966cfc764013a1d3bc269a931eb0bcccaccde0971e6b8b03",
+      "digest": "sha256:1e7c6e864fc540c90dad3807c9c8dfd127bc715f8996055778e05ad27a160c9c",
       "path": "semantics/composition_profiles.yaml",
       "ref": "l9.composition-profiles/global@1"
     },
@@ -34,7 +34,7 @@
       "ref": "l9.schema/compiler-receipt@1"
     },
     "repository": "Quantum-L9/.github",
-    "revision": "6f4ab2cfd6956353335612ba3ede6789233ff58d",
+    "revision": "933c2f6cf70fc935e7a6a6d01a2782c4739485a5",
     "source_registry": {
       "digest": "sha256:61f1cd5f375a350cb983398efe990fc8455d7f4cf0a413cf39b2da39aace6072",
       "path": "semantics/canonical_sources.yaml",
@@ -111,11 +111,11 @@
       "ref": "l9.projection/architecture-intelligence@1#l9.source/technology-capabilities@1"
     },
     {
-      "digest": "sha256:8536aff9584b2562a5364ffab46b7242ef783555eaac186494bc2a64818adf36",
+      "digest": "sha256:ec3a0515ff131d2970c642e0969f3c53b0659876b259baa847db1caa9697b600",
       "ref": "l9.projection/architecture-intelligence@1#l9.source/binding-catalog@1"
     },
     {
-      "digest": "sha256:08792a0f07b953e444fc78f60cf605680ee07abcb2b1bc251e42ecdff52ccb26",
+      "digest": "sha256:d2fab2958dea8dd32160d57837f2b808b13bd66a26bcce87f0d24c5a9cd44b41",
       "ref": "l9.projection/architecture-intelligence@1#l9.source/repository-registry@1"
     },
     {
@@ -141,7 +141,7 @@
   ],
   "operation": "composition",
   "output": {
-    "digest": "sha256:e2356c16d70e24ad99650f57a232b3513f7684e6f462c411656dd717d3140c19",
+    "digest": "sha256:3086bf6cbbb50f5ab3cb7b741f70db2840a382f79c8a87a247e24aa29504ecc8",
     "ref": "l9.compose/architecture-intelligence@1#l9.projection/architecture-intelligence@1"
   },
   "producer_identity": {
@@ -152,8 +152,8 @@
     "digest": "sha256:7b40fe358e3f1496a19389742874de622040fe124cb5139b8343680108df09c1",
     "ref": "l9.compose/architecture-intelligence@1"
   },
-  "receipt_digest": "sha256:2e7d0fc70dbdf1b7d18ecf4ee78699fab4a9320c36a93f5e8cfb711319c0f4da",
-  "receipt_identity": "l9.receipt-instance/9a775183ac71a2bd4cf9e05f158915364327c012cc24b35c65c0efe4c796a418",
+  "receipt_digest": "sha256:a983ab31ba56a1da6b3323d96f08e3eebbd127c371190f51f87ea030642a0f46",
+  "receipt_identity": "l9.receipt-instance/b5b5e297ec2c17564bd9b5032afa9652e961fefe06eec6316a8a6c172cfc12d9",
   "receipt_type": "l9.receipt/compilation@1",
   "result": "pass",
   "schema": "l9.compiler-receipt/v1",
@@ -208,7 +208,7 @@
           },
           "source_currentness": {
             "digest": "sha256:c4adbeff6e953404aaafe275a13a387e9fdd0d9bd8dbe3adfa46af88cfe2a323",
-            "revision": "6f4ab2cfd6956353335612ba3ede6789233ff58d",
+            "revision": "933c2f6cf70fc935e7a6a6d01a2782c4739485a5",
             "status": "pass"
           },
           "source_identity": {
@@ -280,7 +280,7 @@
           },
           "source_currentness": {
             "digest": "sha256:a3304c7bedcab6ffe49230ef72cf2213a49ff2a46c34e8a7ca93ca8d09fa1cd0",
-            "revision": "6f4ab2cfd6956353335612ba3ede6789233ff58d",
+            "revision": "933c2f6cf70fc935e7a6a6d01a2782c4739485a5",
             "status": "pass"
           },
           "source_identity": {
@@ -352,7 +352,7 @@
           },
           "source_currentness": {
             "digest": "sha256:01a0bfaf27aac04bb13ad72e8b55e97a2aaac6e1d005884bbb383cf84f460b50",
-            "revision": "6f4ab2cfd6956353335612ba3ede6789233ff58d",
+            "revision": "933c2f6cf70fc935e7a6a6d01a2782c4739485a5",
             "status": "pass"
           },
           "source_identity": {
@@ -424,7 +424,7 @@
           },
           "source_currentness": {
             "digest": "sha256:d57a8de84700e7b318a0090157efc07bb6523ca92f86db12c2713230845eb70b",
-            "revision": "6f4ab2cfd6956353335612ba3ede6789233ff58d",
+            "revision": "933c2f6cf70fc935e7a6a6d01a2782c4739485a5",
             "status": "pass"
           },
           "source_identity": {
@@ -487,7 +487,7 @@
             "status": "pass"
           },
           "projection_digest": {
-            "digest": "sha256:8536aff9584b2562a5364ffab46b7242ef783555eaac186494bc2a64818adf36",
+            "digest": "sha256:ec3a0515ff131d2970c642e0969f3c53b0659876b259baa847db1caa9697b600",
             "status": "pass"
           },
           "selection_equivalence": {
@@ -495,8 +495,8 @@
             "status": "pass"
           },
           "source_currentness": {
-            "digest": "sha256:7b67ee06aca916f4cb508e20d1932e5b851ae05e0f8cb036164b4fe742a46334",
-            "revision": "6f4ab2cfd6956353335612ba3ede6789233ff58d",
+            "digest": "sha256:c4d29208e8e5584826d2117a4246535c5421af6d4891f4ad80f2cf9143aaeb8d",
+            "revision": "933c2f6cf70fc935e7a6a6d01a2782c4739485a5",
             "status": "pass"
           },
           "source_identity": {
@@ -516,7 +516,7 @@
         },
         "projection_profile_digest": "sha256:f4dfd0599742efb66de16d545a2c903a32fd3318d307c419ef51e89933fafec4",
         "projection_profile_ref": "l9.projection/architecture-intelligence@1",
-        "source_digest": "sha256:7b67ee06aca916f4cb508e20d1932e5b851ae05e0f8cb036164b4fe742a46334",
+        "source_digest": "sha256:c4d29208e8e5584826d2117a4246535c5421af6d4891f4ad80f2cf9143aaeb8d",
         "source_ref": "l9.source/binding-catalog@1"
       },
       "l9.projection/architecture-intelligence@1#l9.source/capabilities@1": {
@@ -568,7 +568,7 @@
           },
           "source_currentness": {
             "digest": "sha256:cec5a58f73ed07c26fe94367f37d7f7289e078b6bc4337742091c929b9d80588",
-            "revision": "6f4ab2cfd6956353335612ba3ede6789233ff58d",
+            "revision": "933c2f6cf70fc935e7a6a6d01a2782c4739485a5",
             "status": "pass"
           },
           "source_identity": {
@@ -640,7 +640,7 @@
           },
           "source_currentness": {
             "digest": "sha256:bece0a5ccb3fc08565c3f864d34e7f9428cf3c14ed19f9a5e83a5d43d9443cb9",
-            "revision": "6f4ab2cfd6956353335612ba3ede6789233ff58d",
+            "revision": "933c2f6cf70fc935e7a6a6d01a2782c4739485a5",
             "status": "pass"
           },
           "source_identity": {
@@ -712,7 +712,7 @@
           },
           "source_currentness": {
             "digest": "sha256:a5d28e962a4e9b931bda0c77cd78cebffed37b4591847aa58445bd0a6646c37f",
-            "revision": "6f4ab2cfd6956353335612ba3ede6789233ff58d",
+            "revision": "933c2f6cf70fc935e7a6a6d01a2782c4739485a5",
             "status": "pass"
           },
           "source_identity": {
@@ -784,7 +784,7 @@
           },
           "source_currentness": {
             "digest": "sha256:31d846c51c4f83c87c3ce697e720e73921d108a1946ed81e121f7bfa61e0a8d7",
-            "revision": "6f4ab2cfd6956353335612ba3ede6789233ff58d",
+            "revision": "933c2f6cf70fc935e7a6a6d01a2782c4739485a5",
             "status": "pass"
           },
           "source_identity": {
@@ -856,7 +856,7 @@
           },
           "source_currentness": {
             "digest": "sha256:b9245eca99501a38976e909e1d151942c1253b2eee2bd6bab9c6382687db4288",
-            "revision": "6f4ab2cfd6956353335612ba3ede6789233ff58d",
+            "revision": "933c2f6cf70fc935e7a6a6d01a2782c4739485a5",
             "status": "pass"
           },
           "source_identity": {
@@ -928,7 +928,7 @@
           },
           "source_currentness": {
             "digest": "sha256:a2d454c13e0eada529490f2c1584f79e4d90da4a30155b2ee35cc28e388274e4",
-            "revision": "6f4ab2cfd6956353335612ba3ede6789233ff58d",
+            "revision": "933c2f6cf70fc935e7a6a6d01a2782c4739485a5",
             "status": "pass"
           },
           "source_identity": {
@@ -1000,7 +1000,7 @@
           },
           "source_currentness": {
             "digest": "sha256:15fd37658973e4f074a5824e761a906b862b12fabe5c76309941e39ebecd4952",
-            "revision": "6f4ab2cfd6956353335612ba3ede6789233ff58d",
+            "revision": "933c2f6cf70fc935e7a6a6d01a2782c4739485a5",
             "status": "pass"
           },
           "source_identity": {
@@ -1072,7 +1072,7 @@
           },
           "source_currentness": {
             "digest": "sha256:57bb49405e9b888ad5bcfbc3d580755fb7c330e45983bb99821113bf930132bc",
-            "revision": "6f4ab2cfd6956353335612ba3ede6789233ff58d",
+            "revision": "933c2f6cf70fc935e7a6a6d01a2782c4739485a5",
             "status": "pass"
           },
           "source_identity": {
@@ -1144,7 +1144,7 @@
           },
           "source_currentness": {
             "digest": "sha256:f53354d355b2d1f5a2e69fb80a30eccb4e73fa8bacaea43071f12a0270a07098",
-            "revision": "6f4ab2cfd6956353335612ba3ede6789233ff58d",
+            "revision": "933c2f6cf70fc935e7a6a6d01a2782c4739485a5",
             "status": "pass"
           },
           "source_identity": {
@@ -1216,7 +1216,7 @@
           },
           "source_currentness": {
             "digest": "sha256:d4ff8bd06935210519a0e5bc1afd451f801efc3f92a30a952b20b94b6c87510a",
-            "revision": "6f4ab2cfd6956353335612ba3ede6789233ff58d",
+            "revision": "933c2f6cf70fc935e7a6a6d01a2782c4739485a5",
             "status": "pass"
           },
           "source_identity": {
@@ -1288,7 +1288,7 @@
           },
           "source_currentness": {
             "digest": "sha256:f2e29e7b16b1259b39c14cf5116aa49027879a940425858cee71442e7deecddc",
-            "revision": "6f4ab2cfd6956353335612ba3ede6789233ff58d",
+            "revision": "933c2f6cf70fc935e7a6a6d01a2782c4739485a5",
             "status": "pass"
           },
           "source_identity": {
@@ -1360,7 +1360,7 @@
           },
           "source_currentness": {
             "digest": "sha256:c48d1f4220a13eeb2cb0c76ee95111bbb43709a83cd8a4442d1ac84d9fb0bc9a",
-            "revision": "6f4ab2cfd6956353335612ba3ede6789233ff58d",
+            "revision": "933c2f6cf70fc935e7a6a6d01a2782c4739485a5",
             "status": "pass"
           },
           "source_identity": {
@@ -1423,7 +1423,7 @@
             "status": "pass"
           },
           "projection_digest": {
-            "digest": "sha256:08792a0f07b953e444fc78f60cf605680ee07abcb2b1bc251e42ecdff52ccb26",
+            "digest": "sha256:d2fab2958dea8dd32160d57837f2b808b13bd66a26bcce87f0d24c5a9cd44b41",
             "status": "pass"
           },
           "selection_equivalence": {
@@ -1431,8 +1431,8 @@
             "status": "pass"
           },
           "source_currentness": {
-            "digest": "sha256:03940d0a5a8ee23d1e4e0351f7bcf11a52528c39ff8b46aba9357f5e3d873eaa",
-            "revision": "6f4ab2cfd6956353335612ba3ede6789233ff58d",
+            "digest": "sha256:27276678b247d470d3380c31ae03389760be693225b926fc15aef9ee49ae0f97",
+            "revision": "933c2f6cf70fc935e7a6a6d01a2782c4739485a5",
             "status": "pass"
           },
           "source_identity": {
@@ -1452,7 +1452,7 @@
         },
         "projection_profile_digest": "sha256:f4dfd0599742efb66de16d545a2c903a32fd3318d307c419ef51e89933fafec4",
         "projection_profile_ref": "l9.projection/architecture-intelligence@1",
-        "source_digest": "sha256:03940d0a5a8ee23d1e4e0351f7bcf11a52528c39ff8b46aba9357f5e3d873eaa",
+        "source_digest": "sha256:27276678b247d470d3380c31ae03389760be693225b926fc15aef9ee49ae0f97",
         "source_ref": "l9.source/repository-registry@1"
       },
       "l9.projection/architecture-intelligence@1#l9.source/requirement-model@1": {
@@ -1504,7 +1504,7 @@
           },
           "source_currentness": {
             "digest": "sha256:7865723e78b7f02817db9d5f54aedb1350cb08b45d42759c8bdafeba1320c7c2",
-            "revision": "6f4ab2cfd6956353335612ba3ede6789233ff58d",
+            "revision": "933c2f6cf70fc935e7a6a6d01a2782c4739485a5",
             "status": "pass"
           },
           "source_identity": {
@@ -1576,7 +1576,7 @@
           },
           "source_currentness": {
             "digest": "sha256:3c0636b0eaca00789d6ced5425fb1c3a314319dd00525dd5f811f38f81c365fc",
-            "revision": "6f4ab2cfd6956353335612ba3ede6789233ff58d",
+            "revision": "933c2f6cf70fc935e7a6a6d01a2782c4739485a5",
             "status": "pass"
           },
           "source_identity": {
@@ -1648,7 +1648,7 @@
           },
           "source_currentness": {
             "digest": "sha256:22f2d414542088cd2f8f012ad7bc19c928a6af5ac87431159bb3c62d4c0f34bc",
-            "revision": "6f4ab2cfd6956353335612ba3ede6789233ff58d",
+            "revision": "933c2f6cf70fc935e7a6a6d01a2782c4739485a5",
             "status": "pass"
           },
           "source_identity": {
@@ -1720,7 +1720,7 @@
           },
           "source_currentness": {
             "digest": "sha256:9678dd2535d13e6fe641e01af1880b0cdea6248f47e01c3597337dee8bc4f0fb",
-            "revision": "6f4ab2cfd6956353335612ba3ede6789233ff58d",
+            "revision": "933c2f6cf70fc935e7a6a6d01a2782c4739485a5",
             "status": "pass"
           },
           "source_identity": {
@@ -1792,7 +1792,7 @@
           },
           "source_currentness": {
             "digest": "sha256:423a6da9cbf80f89d40fb3d524a5ee6c9ae7acff360fc89e25bb997014546246",
-            "revision": "6f4ab2cfd6956353335612ba3ede6789233ff58d",
+            "revision": "933c2f6cf70fc935e7a6a6d01a2782c4739485a5",
             "status": "pass"
           },
           "source_identity": {
@@ -1864,7 +1864,7 @@
           },
           "source_currentness": {
             "digest": "sha256:4df9e5aac2fc9d2119e6d3f0a73730eb63461fbddf984224233fa1c3d1a34f1c",
-            "revision": "6f4ab2cfd6956353335612ba3ede6789233ff58d",
+            "revision": "933c2f6cf70fc935e7a6a6d01a2782c4739485a5",
             "status": "pass"
           },
           "source_identity": {
@@ -1891,7 +1891,7 @@
     "coverage": "complete",
     "criteria": {
       "component_freshness": {
-        "revision": "6f4ab2cfd6956353335612ba3ede6789233ff58d",
+        "revision": "933c2f6cf70fc935e7a6a6d01a2782c4739485a5",
         "status": "pass"
       },
       "component_provenance": {
@@ -1924,7 +1924,7 @@
         "status": "pass"
       },
       "composition_digest": {
-        "digest": "sha256:e2356c16d70e24ad99650f57a232b3513f7684e6f462c411656dd717d3140c19",
+        "digest": "sha256:3086bf6cbbb50f5ab3cb7b741f70db2840a382f79c8a87a247e24aa29504ecc8",
         "status": "pass"
       },
       "composition_equivalence": {
@@ -1936,7 +1936,7 @@
         "status": "pass"
       },
       "delivered_bytes": {
-        "content_digest": "sha256:21905a6fc4b71f3f0265a352222b9517d930cdba28a9e790c4f46120256b7eda",
+        "content_digest": "sha256:4fd8d36a76ef26d9603016e9473d2a030cc464b332c317b031bc79ff776f74bb",
         "path": "composed/l9.compose_architecture-intelligence_1_l9.projection_architecture-intelligence_1.composed.json",
         "status": "pass"
       },

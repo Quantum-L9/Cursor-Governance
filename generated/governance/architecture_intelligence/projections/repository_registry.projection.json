@@ -729,6 +729,38 @@
         },
         "id": "l9-command-center",
         "lifecycle": "current"
+      },
+      {
+        "class_ref": "l9.repository-class/l9@1",
+        "coordinate": {
+          "organization": "Quantum-L9",
+          "provider": "github",
+          "repository": "scrap-management-inc"
+        },
+        "id": "scrap-management-inc",
+        "lifecycle": "current",
+        "organization_admission": {
+          "basis": "organization_completeness",
+          "decision_record": "ADR-040",
+          "github_repository_id": 1514360201,
+          "observed_at": "2026-12-30T17:46:12Z"
+        }
+      },
+      {
+        "class_ref": "l9.repository-class/l9@1",
+        "coordinate": {
+          "organization": "Quantum-L9",
+          "provider": "github",
+          "repository": "supplement-pros"
+        },
+        "id": "supplement-pros",
+        "lifecycle": "current",
+        "organization_admission": {
+          "basis": "organization_completeness",
+          "decision_record": "ADR-040",
+          "github_repository_id": 1514376224,
+          "observed_at": "2026-12-30T18:25:03Z"
+        }
       }
     ],
     "repository_lifecycle": {
@@ -737,10 +769,10 @@
       "superseded": "Repository identity replaced by another canonical coordinate while retained for historical resolution.\n"
     }
   },
-  "projection_digest": "sha256:08792a0f07b953e444fc78f60cf605680ee07abcb2b1bc251e42ecdff52ccb26",
+  "projection_digest": "sha256:d2fab2958dea8dd32160d57837f2b808b13bd66a26bcce87f0d24c5a9cd44b41",
   "projection_profile_digest": "sha256:f4dfd0599742efb66de16d545a2c903a32fd3318d307c419ef51e89933fafec4",
   "projection_profile_ref": "l9.projection/architecture-intelligence@1",
   "schema": "l9.projection-artifact/v1",
-  "source_digest": "sha256:03940d0a5a8ee23d1e4e0351f7bcf11a52528c39ff8b46aba9357f5e3d873eaa",
+  "source_digest": "sha256:27276678b247d470d3380c31ae03389760be693225b926fc15aef9ee49ae0f97",
   "source_ref": "l9.source/repository-registry@1"
 }

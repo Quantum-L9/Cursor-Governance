@@ -120,17 +120,17 @@
       "source_ref": "l9.source/technology-capabilities@1"
     },
     {
-      "projection_digest": "sha256:8536aff9584b2562a5364ffab46b7242ef783555eaac186494bc2a64818adf36",
+      "projection_digest": "sha256:ec3a0515ff131d2970c642e0969f3c53b0659876b259baa847db1caa9697b600",
       "projection_ref": "l9.projection/architecture-intelligence@1#l9.source/binding-catalog@1",
       "source_class": "binding_catalog",
-      "source_digest": "sha256:7b67ee06aca916f4cb508e20d1932e5b851ae05e0f8cb036164b4fe742a46334",
+      "source_digest": "sha256:c4d29208e8e5584826d2117a4246535c5421af6d4891f4ad80f2cf9143aaeb8d",
       "source_ref": "l9.source/binding-catalog@1"
     },
     {
-      "projection_digest": "sha256:08792a0f07b953e444fc78f60cf605680ee07abcb2b1bc251e42ecdff52ccb26",
+      "projection_digest": "sha256:d2fab2958dea8dd32160d57837f2b808b13bd66a26bcce87f0d24c5a9cd44b41",
       "projection_ref": "l9.projection/architecture-intelligence@1#l9.source/repository-registry@1",
       "source_class": "repository_registry",
-      "source_digest": "sha256:03940d0a5a8ee23d1e4e0351f7bcf11a52528c39ff8b46aba9357f5e3d873eaa",
+      "source_digest": "sha256:27276678b247d470d3380c31ae03389760be693225b926fc15aef9ee49ae0f97",
       "source_ref": "l9.source/repository-registry@1"
     },
     {
@@ -169,7 +169,7 @@
       "source_ref": "l9.source/semantic-dependency-model@1"
     }
   ],
-  "composition_digest": "sha256:e2356c16d70e24ad99650f57a232b3513f7684e6f462c411656dd717d3140c19",
+  "composition_digest": "sha256:3086bf6cbbb50f5ab3cb7b741f70db2840a382f79c8a87a247e24aa29504ecc8",
   "composition_profile": {
     "digest": "sha256:7b40fe358e3f1496a19389742874de622040fe124cb5139b8343680108df09c1",
     "ref": "l9.compose/architecture-intelligence@1"
@@ -6858,6 +6858,38 @@
           },
           "id": "l9-command-center",
           "lifecycle": "current"
+        },
+        {
+          "class_ref": "l9.repository-class/l9@1",
+          "coordinate": {
+            "organization": "Quantum-L9",
+            "provider": "github",
+            "repository": "scrap-management-inc"
+          },
+          "id": "scrap-management-inc",
+          "lifecycle": "current",
+          "organization_admission": {
+            "basis": "organization_completeness",
+            "decision_record": "ADR-040",
+            "github_repository_id": 1514360201,
+            "observed_at": "2026-12-30T17:46:12Z"
+          }
+        },
+        {
+          "class_ref": "l9.repository-class/l9@1",
+          "coordinate": {
+            "organization": "Quantum-L9",
+            "provider": "github",
+            "repository": "supplement-pros"
+          },
+          "id": "supplement-pros",
+          "lifecycle": "current",
+          "organization_admission": {
+            "basis": "organization_completeness",
+            "decision_record": "ADR-040",
+            "github_repository_id": 1514376224,
+            "observed_at": "2026-12-30T18:25:03Z"
+          }
         }
       ],
       "repository_lifecycle": {
