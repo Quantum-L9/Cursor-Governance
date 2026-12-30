@@ -30,8 +30,13 @@ import test_strategic_views as sv  # noqa: E402
 
 NAMESPACE = "quantum-l9"
 KNOWN, UNKNOWN_REPO = "repo:Quantum-L9/l9-state", "repo:Quantum-L9/not-published"
-#: The predecessor's node that r:52 of the fixture supersedes.
-PRIOR = planner_ceg.node_id("plan:l9@r1", "x:prior-commitment")
+
+
+def key(ref: str, revision: Any = None) -> str:
+    """The key the fixture's node ``ref`` has in CEG."""
+    doc = revision or plan()
+    (node,) = [n for n in doc["nodes"] if n["ref"] == ref]
+    return planner_ceg.node_key(doc["revision_ref"], node)
 
 
 @pytest.fixture(autouse=True)
@@ -160,7 +165,7 @@ def test_the_cli_refuses_a_bundle_with_no_admitted_plan(
 
 
 def test_a_projection_replays_to_nothing_and_names_the_repository_ceg_does_not_hold() -> None:
-    ceg = FakeCeg(KNOWN, PRIOR)
+    ceg = FakeCeg(KNOWN)
     first = project(ceg)
     assert first["status"] == "PARTIAL"
     assert [row["ref"] for row in first["unresolved_refs"]] == [UNKNOWN_REPO]
@@ -173,11 +178,10 @@ def test_a_projection_replays_to_nothing_and_names_the_repository_ceg_does_not_h
 
 
 def test_every_row_says_where_it_came_from_and_what_kind_of_claim_it_is() -> None:
-    ceg = FakeCeg(KNOWN, UNKNOWN_REPO, PRIOR)
+    ceg = FakeCeg(KNOWN, UNKNOWN_REPO)
     receipt = project(ceg)
     assert receipt["status"] == "OK"
     classes = {row["node_key"]: row["epistemic_class"] for row in ceg.nodes.values()}
-    key = planner_ceg.node_key
     assert classes[key("h:1")] == "hypothesis" and classes[key("t:01")] == "strategic_intent"
     assert set(classes.values()) == {"hypothesis", "strategic_intent"}
     for _entity, row in ceg.edges.values():
@@ -186,7 +190,7 @@ def test_every_row_says_where_it_came_from_and_what_kind_of_claim_it_is() -> Non
         assert row["evidence_ref"].startswith("plan:l9@r2/")
     assert receipt["source"]["graph_digest"] == plan()["graph_digest"]
     # An external object the pack has no edge for is listed, never dropped.
-    assert {row["ref"] for row in receipt["not_projected"]} == {"r:22"}
+    assert {row["ref"] for row in receipt["not_projected"]} == {"r:22", "r:52"}
 
 
 def test_a_long_relation_ref_is_bounded_without_a_collision() -> None:
@@ -194,7 +198,7 @@ def test_a_long_relation_ref_is_bounded_without_a_collision() -> None:
     revision["relations"] += [
         sv.rel("r:" + "x" * 300 + tail, "depends_on", "t:04", "t:01") for tail in "ab"
     ]
-    ceg = FakeCeg(KNOWN, UNKNOWN_REPO, PRIOR)
+    ceg = FakeCeg(KNOWN, UNKNOWN_REPO)
     assert project(ceg, sv.bind(revision))["status"] == "OK"
     assert max(map(len, ceg.edges)) <= planner_ceg.MAX_EVIDENCE_REF
     assert len(ceg.edges) == sum(
@@ -214,10 +218,12 @@ def test_a_later_revision_leaves_the_earlier_one_addressable() -> None:
     kept = copy.deepcopy(ceg.nodes)
     assert project(ceg)["status"] == "OK"
     assert {ref: ceg.nodes[ref] for ref in kept} == kept
-    crossing = [r for _e, r in ceg.edges.values() if r["to_id"] == PRIOR]
-    assert (planner_ceg.node_id("plan:l9@r2", "c:1"), PRIOR) in {
-        (row["from_id"], row["to_id"]) for row in crossing
-    }
+    # r:52 supersedes a node of r1. Its key needs r1's statement, so it is listed and not sent.
+    assert not [
+        r
+        for _e, r in ceg.edges.values()
+        if r["to_id"].startswith("plan:l9@r1#") and r["from_id"].startswith("plan:l9@r2#")
+    ]
     assert frontier(ceg)["status"] == "OK"
 
 
@@ -276,7 +282,7 @@ def test_the_frontier_is_current_only_against_the_verified_plan() -> None:
 def test_nothing_the_plan_says_leaves_for_the_graph() -> None:
     """match returns nodes to every caller: no statement, ref or relation name is ever sent."""
     revision = plan()
-    ceg = FakeCeg(KNOWN, UNKNOWN_REPO, PRIOR)
+    ceg = FakeCeg(KNOWN, UNKNOWN_REPO)
     assert project(ceg, revision)["status"] == "OK"
     out = frontier(ceg, revision)
     sent = json.dumps(ceg.calls)
@@ -289,16 +295,37 @@ def test_nothing_the_plan_says_leaves_for_the_graph() -> None:
     assert {row["node_ref"] for row in out["nodes"]} == {n["ref"] for n in revision["nodes"]}
 
 
+def test_a_guessed_name_confirms_nothing_without_the_exact_statement() -> None:
+    ceg = FakeCeg(KNOWN, UNKNOWN_REPO)
+    project(ceg)
+    sent = json.dumps(ceg.calls)
+    for node in plan()["nodes"]:
+        for guess in (node["ref"], node["statement"], [plan()["revision_ref"], node["ref"]]):
+            assert planner_ceg.semantic_digest(guess) not in sent
+        reworded = {**node, "statement": node["statement"] + "."}
+        assert planner_ceg.node_key("plan:l9@r2", reworded) not in sent
+    for rel in plan()["relations"]:
+        assert planner_ceg.semantic_digest(rel["ref"]) not in sent
+
+
 def _drop(ceg: FakeCeg, ref: str) -> None:
-    del ceg.nodes[planner_ceg.node_id("plan:l9@r2", ref)]
+    del ceg.nodes[f"plan:l9@r2#{key(ref)}"]
 
 
 def _reword(ceg: FakeCeg, ref: str) -> None:
-    ceg.nodes[planner_ceg.node_id("plan:l9@r2", ref)]["statement_digest"] = "sha256:changed"
+    ceg.nodes[f"plan:l9@r2#{key(ref)}"]["node_kind"] = "changed in the graph"
 
 
 def _unlink(ceg: FakeCeg, _ref: str) -> None:
-    del ceg.edges[f"plan:l9@r2/{planner_ceg.semantic_digest('r:20')}"]
+    doc = plan()
+    (rel,) = [r for r in doc["relations"] if r["ref"] == "r:20"]
+    ends = [f"plan:l9@r2#{key(rel[end])}" for end in ("source_ref", "target_ref")]
+    (gone,) = [
+        ref
+        for ref, (entity, row) in ceg.edges.items()
+        if entity == "plan-depends-on" and [row["from_id"], row["to_id"]] == ends
+    ]
+    del ceg.edges[gone]
 
 
 def _add(ceg: FakeCeg, _ref: str) -> None:

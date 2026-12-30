@@ -20,11 +20,11 @@ Memory at any time and a replay creates nothing. Node ids are ``<revision_ref>#<
 later revision is a new set of nodes and the earlier one stays addressable.
 
 **The Plan's words are not sent.** CEG's ``match`` returns every property of a node to any caller
-that may query the tenant, and the Plan's own refs are descriptive names. So a node carries
-``node_key`` and ``statement_digest``, digests of its ref and its statement, and every relation row
-names itself by digest too. The Planner maps the keys back from the verified Plan it holds; its own
-output still shows refs. A digest shows drift and hides the text, but someone who already has a ref
-or a statement word for word can confirm it.
+that may query the tenant, and the Plan's own refs are descriptive names. So a node is known there
+only by ``node_key``, a digest over its revision, ref, kind and full statement: confirming a guessed
+name takes the exact statement too. Relation rows name themselves by a digest over the relation and
+its source node's content, for the same reason. The Planner maps the keys back from the verified
+Plan it holds; its own output still shows refs, and a changed node is a new key, so drift shows.
 
 **Epistemic classes stay apart.** A hypothesis is ``hypothesis``, every other node is
 ``strategic_intent``, and every relation is ``reported``: it says what the Plan states, never
@@ -230,21 +230,25 @@ def _text(value: str) -> str:
 # --------------------------------------------------------------------------- rows
 
 
-def node_key(node_ref: str) -> str:
-    """The opaque name a node has in CEG: its ref says what the Plan says, so it is not sent."""
-    return semantic_digest(node_ref)
+def node_key(revision_ref: str, node: Mapping[str, Any]) -> str:
+    """The opaque name a node has in CEG. It needs the statement: a guessed ref confirms nothing."""
+    parts = ("ref", "kind", "statement")
+    return semantic_digest([revision_ref, *(str(node[part]) for part in parts)])
 
 
-def node_id(revision_ref: str, node_ref: str) -> str:
-    return f"{revision_ref}#{node_key(node_ref)}"
+def node_id(revision_ref: str, node: Mapping[str, Any]) -> str:
+    return f"{revision_ref}#{node_key(revision_ref, node)}"
 
 
-def _keyed_ref(prefix: str, name: str, limit: int) -> str:
-    """``prefix`` and the digest of ``name``, which names Plan nodes; too long is refused."""
-    whole = f"{prefix}{semantic_digest(name)}"
-    if len(whole) > limit:
-        raise ValueError(f"a reference of {len(whole)} characters exceeds CEG's {limit}")
-    return whole
+def _relation_key(revision_ref: str, name: str, source: Mapping[str, Any]) -> str:
+    """A relation's opaque name. Its ref spells out both ends, so the source's content is in it."""
+    return semantic_digest([name, node_key(revision_ref, source), str(source["statement"])])
+
+
+def _within(value: str, limit: int) -> str:
+    if len(value) > limit:
+        raise ValueError(f"a reference of {len(value)} characters exceeds CEG's {limit}")
+    return value
 
 
 def build_payloads(
@@ -253,20 +257,21 @@ def build_payloads(
     """``(core, outward, not_projected)``: ``{entity_type, batch}`` payloads in send order.
 
     ``core`` is the revision, its nodes and the relations between them, all of which must land.
-    ``outward`` rows end outside this revision (a repository, or the node of the predecessor
-    that a node supersedes) and are batched per outside endpoint, which the graph may not hold.
+    ``outward`` rows end at a repository and are batched per repository, which the graph may not
+    hold. A node of an earlier revision cannot be named: its key needs content this one lacks.
     Pure and deterministic: the same revision and record give the same payloads.
     """
     rev = str(revision["revision_ref"])
     record = f"memory:{namespace}/{manifest_record_id}"
     nodes = {node["ref"]: node for node in revision["nodes"]}
 
-    def edge(name: str, from_id: str, to_id: str) -> dict[str, Any]:
+    def edge(name: str, source: str, to_id: str) -> dict[str, Any]:
+        key = _relation_key(rev, name, nodes[source])
         return {
-            "from_id": from_id,
+            "from_id": node_id(rev, nodes[source]),
             "to_id": to_id,
-            "evidence_ref": _keyed_ref(f"{rev}/", name, MAX_EVIDENCE_REF),
-            "source_ref": _keyed_ref(f"{record}#", name, MAX_SOURCE_REF),
+            "evidence_ref": _within(f"{rev}/{key}", MAX_EVIDENCE_REF),
+            "source_ref": _within(f"{record}#{key}", MAX_SOURCE_REF),
             "confidence": 1.0,
             "assertion_status": "reported",
             "polarity": "positive",
@@ -284,9 +289,7 @@ def build_payloads(
     rows: dict[str, list[dict[str, Any]]] = {
         "strategic-plan-revisions": [head],
         "strategic-nodes": [_node_row(revision, node, record) for _, node in sorted(nodes.items())],
-        "in-revision": [
-            edge(f"in-revision:{ref}", node_id(rev, ref), rev) for ref in sorted(nodes)
-        ],
+        "in-revision": [edge(f"in-revision:{ref}", ref, rev) for ref in sorted(nodes)],
     }
     outward: dict[tuple[str, str], list[dict[str, Any]]] = {}
     not_projected: list[dict[str, str]] = []
@@ -297,21 +300,20 @@ def build_payloads(
             reason = "the source is external and the pack holds no such node"
             not_projected.append({"ref": ref, "external_ref": source, "reason": reason})
             continue
-        at = node_id(rev, source)
         if target in nodes:
             rows.setdefault(RELATION_ENTITY[relation], []).append(
-                edge(ref, at, node_id(rev, target))
+                edge(ref, source, node_id(rev, nodes[target]))
             )
             hypothesis = rel.get("hypothesis_ref")
             if relation == "enables" and hypothesis in nodes:
                 rows.setdefault("enables-under", []).append(
-                    edge(f"{ref}|under", at, node_id(rev, hypothesis))
+                    edge(f"{ref}|under", source, node_id(rev, nodes[hypothesis]))
                 )
         elif relation == "depends_on" and target.startswith(REPOSITORY_PREFIX):
-            outward.setdefault(("relies-on", target), []).append(edge(ref, at, target))
+            outward.setdefault(("relies-on", target), []).append(edge(ref, source, target))
         elif relation == "supersedes" and head.get("predecessor_revision_ref"):
-            prior = node_id(str(head["predecessor_revision_ref"]), target)
-            outward.setdefault(("supersedes", prior), []).append(edge(ref, at, prior))
+            reason = "the target is a node of an earlier revision, whose key needs its statement"
+            not_projected.append({"ref": ref, "external_ref": target, "reason": reason})
         else:
             reason = f"the pack carries no {relation} edge to an external object"
             not_projected.append({"ref": ref, "external_ref": target, "reason": reason})
@@ -326,11 +328,10 @@ def build_payloads(
 
 def _node_row(revision: Mapping[str, Any], node: Mapping[str, Any], record: str) -> dict[str, Any]:
     return {
-        "strategic_node_id": node_id(revision["revision_ref"], node["ref"]),
-        "node_key": node_key(node["ref"]),
+        "strategic_node_id": node_id(revision["revision_ref"], node),
+        "node_key": node_key(revision["revision_ref"], node),
         "node_kind": node["kind"],
         "epistemic_class": "hypothesis" if node["kind"] == HYPOTHESIS else "strategic_intent",
-        "statement_digest": semantic_digest(node["statement"]),
         "plan_revision_ref": revision["revision_ref"],
         "record_ref": record,
         "source_class": "curated",
@@ -535,7 +536,8 @@ def frontier(
     try:
         answer = open_port().call("match", request)
         rows = answer["candidates"]
-        refs = {node_key(node["ref"]): node["ref"] for node in revision["nodes"]}
+        rev = revision["revision_ref"]
+        refs = {node_key(rev, node): node["ref"] for node in revision["nodes"]}
         keys = [str(row["candidate"]["node_key"]) for row in rows]
         # A key the verified Plan does not have stays a key and is reported as unexpected.
         returned = {refs.get(key, key): row for key, row in zip(keys, rows, strict=True)}
