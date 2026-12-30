@@ -3497,3 +3497,97 @@ it down to a set that finishes in under a minute".
    `REPO_TEST_FAST_PATHS` keeps its entries.
 
 SSOT: this section; `Repo.mk` `repo-test-fast`.
+
+<!-- DOTGITHUB_OWNER_AUTHORIZED_PATHS_V1 -->
+## 6.2.26 Owner-authorized paths of `Quantum-L9/.github` merge only on the operator's recorded instruction (2026-12-30) — operator decision; narrows §6.2.16 and the 2026-12-30 queue rule (#2465) for the listed paths only
+
+Append-only. The operator, 2026-12-30: "Changes to the authority model, admission
+authority contracts, or standing delegation require my explicit authorization."; "Only I
+may revoke or amend my standing delegation."; "Qualify mechanical enforcement of that
+protection. A policy that exists only on paper is insufficient."; "Do not reactivate broad
+merge-authorization requirements that unnecessarily obstruct ordinary engineering work.";
+"Preserve my emergency PR-only bypass."; "Reuse existing machinery. No new frameworks or
+campaigns." The CI CTO chose the narrow list in item 3 under those words, the same day.
+
+1. **The rule.** A pull request into `Quantum-L9/.github` that changes a path listed in
+   item 3 is enqueued or merged by an agent only when the operator's recorded instruction
+   covers that pull request (§6.2.13–§6.2.15). The merge tool returns MERGE_PENDING with the
+   code `PROTECTED_PATHS_NEED_OPERATOR_INSTRUCTION`, names the matched paths and enqueues
+   nothing. A set that holds such a pull request is not enqueued.
+2. **It narrows, it does not repeal.** Every other green `Quantum-L9/.github` pull request,
+   ordinary workflow and policy changes included, is still enqueued with no instruction
+   naming it (#2465). The merge queue is still the only route. The rule holds whatever
+   `ops/config/merge-authority.json` says; that switch stays `disabled` (§6.2.16), and no
+   other repository gains a requirement here.
+3. **The list.** It is `ops/config/dotgithub-owner-authorized-paths.json` and nothing else.
+   The list is exactly:
+   - `.claude/skills/l9-projection-admission/scripts/**`
+   - `ops/registry-admission.py`
+   - `ops/admission_suite_scope.py`
+   - `ops/register-birth.py`
+   - `ops/register-org-repository.py`
+   - `Repo.mk`
+   - `policies/admission-delegation.yaml`
+   - `semantics/authority_model*.yaml`
+4. **Recorded gap: what the list leaves out, on purpose.**
+   - `protected_paths` of L9-ORG-007 is wider. It stays organization policy, kept by
+     discipline and not by this guard, which never reads it. So `.github/workflows/**` and
+     `policies/**` other than the delegation are not guarded here, and neither is `Makefile`.
+   - `scripts/validate-semantics.py` is not guarded. 44 of the 71 semantic releases merged by
+     `.github@5b43e354` changed it, so guarding it would need the operator for most releases.
+     A validator change is its own pull request without an admission packet, and the
+     Foundation lane reads it before it is queued.
+5. **Who guards the list.** This rule judges `Quantum-L9/.github` merges only, so it does not
+   guard its own list. The list is changed only by a Cursor-Governance pull request that
+   changes item 3 with it. A test pins both to the same eight patterns, so a silent edit
+   fails CI. A pull request into `Quantum-L9/.github` cannot change the list.
+6. **Doubt needs the instruction.** A renamed file counts under both names. When the list or
+   the complete set of changed files cannot be read, including at GitHub's 3000-file limit,
+   the pull request needs the instruction.
+7. **What counts as the instruction.** Only the operator's own prompt, recorded by the host
+   prompt hook, live, not cancelled and corroborated by the host transcript. A grant file, a
+   GitHub approval or a GitHub authorization line does not count here: while the switch is
+   `disabled` nothing stops an agent from writing one with the operator's own credential.
+   As in §6.2.13 the instruction names a pull request and survives its remediation. The tool
+   still binds the exact live head it enqueues.
+8. **Every transport.** `merge_gate.py` applies the same rule to the merge transports that
+   do not pass through the tool: the REST merge endpoint (`gh api`, `curl`, an inline
+   program), the GraphQL merge and auto-merge mutations, and MCP merge tools. The session
+   breakglass `L9_MERGE_AUTHORIZED` does not waive it. The CLI merge, the raw auto-merge
+   PUT, GraphQL `enqueuePullRequest` and merge-async stay refused for this repository
+   whatever they touch (§6.2.17). A target a command assembles only at run time is beyond
+   this static reader. GitHub's own merge-queue rule still refuses a direct merge there.
+9. **The owner's emergency bypass is not touched.** It is a GitHub ruleset setting the owner
+   uses on GitHub. Nothing here reads it, changes it or depends on it, and an agent never
+   uses it.
+
+SSOT: this section; `ops/config/dotgithub-owner-authorized-paths.json`;
+`ops/autonomy/dotgithub_protected_paths.py`; `ops/autonomy/stack_safe_merge.py`
+(`protected_path_refusal`); `ops/autonomy/merge_gate.py` (`_protected_path_reason`);
+`tests/ops/autonomy/test_dotgithub_protected_paths.py`.
+
+**Addendum (2026-12-30): the list is fourteen patterns.** The admission domain owner found
+that a pull request without an admission packet could switch the admission gate off and touch
+none of the eight paths in item 3. The list gains these six, and is item 3 plus these:
+   - `GNUmakefile`
+   - `makefile`
+   - `Makefile`
+   - `.venv/**`
+   - `.l9/repo-workflow.json`
+   - `ops/fetch-composer.sh`
+
+Why each group is there:
+
+- `GNUmakefile`, `makefile` and `Makefile`: CI runs plain `make check`, and make takes the
+  first of the three it finds. A pull request that adds one with an empty `check` target never
+  runs the gate.
+- `.venv/**`: `Repo.mk` prefers `.venv/bin/python3`, so a committed one replaces the
+  interpreter the gate runs in.
+- `.l9/repo-workflow.json`: the execution contract that has CI run those targets.
+- `ops/fetch-composer.sh`: `make setup` runs it before the gate.
+
+A pattern that ends in `/**` also covers the directory's own name, because a symlink committed
+there replaces everything under it. This supersedes "neither is `Makefile`" in item 4 and "the
+same eight patterns" in item 5: `Makefile` is guarded, and the test pins the file and this law
+to the same fourteen. `scripts/validate-semantics.py` and `.github/workflows/**` stay out as
+item 4 records.

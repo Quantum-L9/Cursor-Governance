@@ -266,4 +266,6 @@ no new PRs, close every thread):
 - Converge is done when every open PR is green, conflict-free and thread-clean.
   Merge authority is unchanged.
 
+Exception (2026-12-30): CANONICAL_LAW §6.2.26.
+
 <!-- generated-from: rules/48-make-pr-remediation.mdc; do-not-edit -->

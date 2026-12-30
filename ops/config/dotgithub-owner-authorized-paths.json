@@ -1,0 +1,21 @@
+{
+  "schema": "l9.dotgithub-owner-authorized-paths.v1",
+  "repository": "Quantum-L9/.github",
+  "comment": "A Quantum-L9/.github pull request that changes one of these paths merges only on the operator's recorded instruction (CANONICAL_LAW §6.2.26, which names the same list and what it leaves out). Read by ops/autonomy/dotgithub_protected_paths.py. Changed only by a Cursor-Governance pull request. Why each group is here: the first eight are the admission gate, registration, the admission delegation and the authority model. GNUmakefile, makefile and Makefile are make's lookup order, so any one of them can replace the `make check` that runs the gate. Repo.mk prefers .venv/bin/python3, so a committed .venv replaces the interpreter the gate runs in. .l9/repo-workflow.json is the execution contract that has CI run those targets. ops/fetch-composer.sh is run by `make setup` before the gate. Left out as decided: scripts/validate-semantics.py and .github/workflows/**.",
+  "paths": [
+    ".claude/skills/l9-projection-admission/scripts/**",
+    "ops/registry-admission.py",
+    "ops/admission_suite_scope.py",
+    "ops/register-birth.py",
+    "ops/register-org-repository.py",
+    "Repo.mk",
+    "policies/admission-delegation.yaml",
+    "semantics/authority_model*.yaml",
+    "GNUmakefile",
+    "makefile",
+    "Makefile",
+    ".venv/**",
+    ".l9/repo-workflow.json",
+    "ops/fetch-composer.sh"
+  ]
+}

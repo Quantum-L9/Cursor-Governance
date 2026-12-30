@@ -137,12 +137,15 @@ def match_classes(
     return found
 
 
-def changed_files(repo: str, pr: int | str) -> list[str]:
+def changed_files(repo: str, pr: int | str, *, expected: int | None = None) -> list[str]:
     """Every file the PR changes (renames by both names), over REST.
 
-    Raises when the list cannot be read in full, so the caller fails closed.
+    Raises when the list cannot be read in full, so the caller fails closed. ``expected``
+    is the pull request's own ``changed_files`` count: a list of any other length is not
+    the whole list (a page that comes back short looks like the last one).
     """
     files: list[str] = []
+    rows = 0
     page = 1
     while True:
         done = subprocess.run(
@@ -157,6 +160,7 @@ def changed_files(repo: str, pr: int | str) -> list[str]:
         batch = json.loads(done.stdout or "[]")
         if not isinstance(batch, list):
             raise RuntimeError(f"{repo}#{pr} files: unexpected payload")
+        rows += len(batch)
         for row in batch:
             files.append(str(row["filename"]))
             if row.get("previous_filename"):
@@ -166,6 +170,8 @@ def changed_files(repo: str, pr: int | str) -> list[str]:
         if len(batch) < _PAGE:
             break
         page += 1
+    if expected is not None and rows != expected:
+        raise RuntimeError(f"{repo}#{pr} lists {rows} files, but it changes {expected}")
     return files
 
 

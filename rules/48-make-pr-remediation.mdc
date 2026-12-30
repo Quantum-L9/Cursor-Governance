@@ -1,6 +1,6 @@
 ---
 id: l9.rule.48.make.pr.remediation
-version: 1.13.0
+version: 1.14.0
 description: After make pr opens a PR, campaign path ends green + merge-ready; /l9-pr-remediation remediates and merges each PR only under human authorization — the operator's typed /l9-pr-remediation (CANONICAL_LAW §6.2.15), their recorded chat instruction, or a GitHub record — else MERGE_PENDING; all remediations publish as stacked PRs via make pr without bare git push
 scope: global
 domain: general
@@ -272,3 +272,5 @@ no new PRs, close every thread):
   every thread (`reply_threads.py --converge`).
 - Converge is done when every open PR is green, conflict-free and thread-clean.
   Merge authority is unchanged.
+
+Exception (2026-12-30): CANONICAL_LAW §6.2.26.

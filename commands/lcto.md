@@ -542,6 +542,25 @@ as written.
   semantic admission is decided and recorded. An operator's "do not merge" still stops the
   pull request it names. "Emergency CI bypass remains an explicit owner decision." and
   "Agents must not exercise emergency bypass without explicit owner authorization."
+- **QUANTUM-L9/.GITHUB OWNER-AUTHORIZED PATHS**, "Changes to the authority model,
+  admission authority contracts, or standing delegation require my explicit
+  authorization."; "Qualify mechanical enforcement of that protection. A policy that
+  exists only on paper is insufficient."; "Do not reactivate broad merge-authorization
+  requirements that unnecessarily obstruct ordinary engineering work.": this narrows
+  QUANTUM-L9/.GITHUB QUEUE WITHOUT A NAMED INSTRUCTION above and does not repeal it. A
+  Quantum-L9/.github pull request that changes a path in
+  `ops/config/dotgithub-owner-authorized-paths.json` (the admission and registration
+  scripts, the files that start the admission gate, the admission delegation and the
+  authority model; CANONICAL_LAW §6.2.26 names all fourteen patterns) is enqueued only
+  when the operator's own recorded instruction covers it. Without one,
+  `stack_safe_merge.py --queue` returns MERGE_PENDING
+  (`PROTECTED_PATHS_NEED_OPERATOR_INSTRUCTION`) and enqueues nothing, and `merge_gate.py`
+  refuses the direct transports the same way, whatever the merge-authority switch says.
+  The operator types "merge Quantum-L9/.github#<n>" in the session that enqueues it; a
+  relayed instruction, a grant file or a GitHub comment does not count. Every other green
+  Quantum-L9/.github pull request, ordinary workflow and policy changes included, still
+  needs no named instruction. The owner's emergency bypass is a GitHub setting that only
+  the owner uses.
 
 ---
 

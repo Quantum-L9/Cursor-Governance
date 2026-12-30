@@ -1,8 +1,8 @@
 $schema: l9.cursor-rules-manifest/v2
-generated_utc: '2026-12-29T19:29:50Z'
+generated_utc: '2026-12-30T17:01:08Z'
 generator: ops/scripts/generate_rules_manifest.py
 rules_directory: rules
-source_tree_digest: sha256:564e7dfd04f42af703004ddc39fc00c808667b29fb40c08c043e32f82908cc68
+source_tree_digest: sha256:a727972e69e275452d7829b88597e639f5f33b04ebf054220fe9a58816f1447f
 summary:
   total_mdc_files: 68
   always_apply_true: 36
@@ -543,7 +543,7 @@ rules:
 - file: 48-make-pr-remediation.mdc
   id: l9.rule.48.make.pr.remediation
   id_source: explicit
-  version: 1.13.0
+  version: 1.14.0
   description: After make pr opens a PR, campaign path ends green + merge-ready; /l9-pr-remediation remediates and merges each PR only under human authorization — the operator's typed /l9-pr-remediation (CANONICAL_LAW §6.2.15), their recorded chat instruction, or a GitHub record — else MERGE_PENDING; all remediations publish as stacked PRs via make pr without bare git push
   scope: global
   domain: general
@@ -553,8 +553,8 @@ rules:
   globs: null
   first_heading: make pr → green merge-ready; /l9-pr-remediation → merge under human authorization, else MERGE_PENDING
   has_yaml_frontmatter: true
-  line_count: 274
-  content_digest: sha256:b62345edc544619e36b0c5b7e08137b05a6230158f92f5705e00a23a9ba2ee11
+  line_count: 276
+  content_digest: sha256:3d7acd5b8fc5f36544d8a4b7900f40bbc5c270f0a4fc19afec570473fd1833b7
   authority: canonical_global
   context_cost: moderate
   deprecated: false
