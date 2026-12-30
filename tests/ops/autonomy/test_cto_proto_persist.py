@@ -65,6 +65,15 @@ RULES: dict[str, tuple[str, ...]] = {
         "use the que do not merge these manually",
         "ONLY through the merge queue",
     ),
+    # Operator decision 2026-12-30: supersedes the named-instruction half of rule f.
+    "f2": (
+        "QUANTUM-L9/.GITHUB QUEUE WITHOUT A NAMED INSTRUCTION",
+        "Green PRs merge autonomously.",
+        "Confirm .github merges autonomously through its queue without personal approval.",
+        "the merge queue is the only route",
+        "Agents must not exercise emergency bypass without explicit owner authorization.",
+        "how a semantic admission is decided and recorded",
+    ),
     "i": ("Continue all independent lanes. Escalate only genuinely material decisions.",),
     "j": (
         "REUSE BEFORE LAUNCH",
@@ -128,6 +137,24 @@ SUPERSEDED: tuple[tuple[str, str, str, str], ...] = (
         "master",
         "agents never merge into Quantum-L9/.github",
         'supersedes "agents never merge into Quantum-L9/.github"',
+    ),
+    *(
+        (
+            "f2",
+            surface,
+            "ONLY on an explicit operator instruction naming the pull request",
+            'supersedes "ONLY on an explicit operator instruction naming the pull request"',
+        )
+        for surface in ("master", "reporting", "pec", "lcto_md", "lcto_pec_md")
+    ),
+    *(
+        (
+            "f2",
+            surface,
+            "never a Quantum-L9/.github merge unless the operator named the PR",
+            'and "never a Quantum-L9/.github merge unless the operator named the PR"',
+        )
+        for surface in ("master", "reporting", "pec", "lcto_md", "lcto_pec_md")
     ),
     (
         "k",

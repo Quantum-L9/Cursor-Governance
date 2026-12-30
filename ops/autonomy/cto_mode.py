@@ -799,6 +799,7 @@ LCTO_PEC_PROMPT_REQUIRED = (
     "IDLE STAND-DOWN, THEN FRESH RELAUNCH",
     "CL16 (operator decision 2026-12-08)",
     "QUANTUM-L9/.GITHUB MERGES",
+    "QUANTUM-L9/.GITHUB QUEUE WITHOUT A NAMED INSTRUCTION",
     "Continue all independent lanes. Escalate only genuinely material decisions.",
     "REUSE BEFORE LAUNCH",
     "BOUNDED OPERATOR DELEGATION",

@@ -11,7 +11,9 @@ existing gates).
   merge``, the REST merge endpoint, curl, MCP merge tools, ``stack_safe_merge.py
   --print``, another interpreter path).
 * ``stack_safe_merge.py`` itself refuses ``--repo Quantum-L9/.github`` (any case)
-  for --run, --queue and --train before any GitHub call.
+  for --run, --train and --batch before any GitHub call. ``--queue``, the only route
+  into it, needs no operator instruction since the operator decision of 2026-12-30 and
+  still ends MERGE_PENDING when a later gate cannot read GitHub.
 * ``merge_gate.py`` still recognises the allowed invocation as a merge transport
   and still applies its checks to it.
 """
@@ -209,8 +211,8 @@ def _stub_env(tmp_path: Path) -> tuple[dict[str, str], Path]:
     "mode",
     [
         ["--pr", "7", "--head-sha", SHA, "--run"],
-        ["--queue", f"7@{SHA}"],
         ["--train", "7"],
+        ["--batch", f"7@{SHA}"],
     ],
 )
 def test_dotgithub_is_refused_before_any_network_call(
@@ -231,6 +233,28 @@ def test_dotgithub_is_refused_before_any_network_call(
     assert payload["status"] == "REFUSED"
     assert payload["code"] == "MERGE_REPOSITORY_EXCLUDED"
     assert "Quantum-L9/.github" in proc.stderr
+
+
+def test_dotgithub_queue_reaches_the_later_gates_and_enqueues_nothing_unproven(
+    tmp_path: Path,
+) -> None:
+    """--queue is not excluded: it reads GitHub, and an unreadable head is MERGE_PENDING."""
+    env, marker = _stub_env(tmp_path)
+    proc = subprocess.run(
+        [sys.executable, str(HELPER), "--repo", "Quantum-L9/.github", "--queue", f"7@{SHA}"],
+        capture_output=True,
+        text=True,
+        env=env,
+        check=False,
+        timeout=60,
+    )
+    assert proc.returncode == stack_safe_merge.MERGE_PENDING_EXIT, proc.stderr
+    assert "MERGE_REPOSITORY_EXCLUDED" not in proc.stdout
+    [record] = json.loads(proc.stdout[: proc.stdout.rindex("}") + 1])["queue"]
+    assert record["status"] == "MERGE_PENDING"
+    calls = marker.read_text(encoding="utf-8")
+    assert f"commits/{SHA}/" in calls, "the checks at the named head were read"
+    assert "merge-async" not in calls and "enqueuePullRequest" not in calls
 
 
 def test_other_repositories_are_not_excluded() -> None:

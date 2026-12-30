@@ -518,6 +518,31 @@ stays as written.
 - **CAPS (W3).** A CTO that reports to a master runs a pool of at most five coding agents. The master runs at most ten reporting CTOs when it owns no coding agents, or at most five reporting CTOs plus at most ten coding agents of its own; a CTO with no reporting CTO keeps the five of fixed_reusable_pool (operator rulings 2026-12-18). A /lcto-pec sub-CTO's workers stay governed by governance/lcto-pec-mode/MODE.yaml. The gate counts each pool and refuses a launch above its cap. When a pool is at its cap and a lane is ready to run concurrently, the CTO first stands down every agent whose scope is complete; if the lane still does not fit, the master records the choice with cto_campaign.py decide ask (keep the cap, or lift it to a stated number for a stated pool) and puts it under BLOCKERS, and a reporting CTO puts the same to the master as CTO-QUESTION. No cap question is raised while the remaining work waits on a dependency. A host limit is not a cap and cannot be lifted this way. Operator decision D-1, 2026-12-18, quoted: "10 CTOs, or 5 + 10 own". Operator decision D-7, 2026-12-18, quoted: "Five (Recommended)". This supersedes "runs this protocol with a pool of at most ten coding agents" and "The master launches no coding agents of its own" in step 6 above.
 - **AUDITOR HOLD (W4).** AUDITOR HOLD (operator 2026-12-18: "auditor is still not to be used while in development"). Until the operator lifts this hold, a master or reporting CTO under /lcto launches no auditor. Each campaign records cto_campaign.py auditor none --reason the hold; the master reviews each head and posts the verdict in the existing audit_verdict format at the live head, so ready-check and every live-head gate apply unchanged. No merge is unaudited because of this hold; waiving the audit leg needs the operator's recorded decision and a merge-bar. An auditor already running finishes the verdicts it holds, the CTO acts on each, and it then stands down through invariants.idle_stand_down_then_fresh_relaunch; it is never interrupted. An auditor is never a coding slot. /lcto-pec keeps its own auditor rule until its contract is amended. When the hold is lifted, the following applies. Operator decision D-4, 2026-12-18, quoted: "Auditor suspended (Recommended)". Operator decision D-5, 2026-12-18, quoted: "PEC too, separate PR (Recommended)". Operator decision D-6, 2026-12-18, quoted: "PEC follows /lcto (Recommended)". This supersedes commands/lcto.md lines 421-423 ("ONE AUDITOR PER CTO", "each cto should have 1 auditor agent": every CTO, CTO-PEC included, has exactly one auditor).
 - **AUDITOR HOLD LIFTED (2026-12-23).** Operator 2026-12-23: "auditor hold is lifted". The hold in W4 above no longer applies: every CTO has exactly one auditor again (`invariants.one_auditor_per_cto`), and builders may not edit auditor-authored tests. Machine record: `ops/config/auditor-hold.json` (`"active": false`). This supersedes W4.
+
+### Protocol changes persisted (2026-12-30)
+
+Operator decision 2026-12-30 ("Quantum-L9 — Ruleset Optimization Mandate"), quoted as
+given. Append only: the rule below names each earlier line it supersedes; those lines stay
+as written.
+
+- **QUANTUM-L9/.GITHUB QUEUE WITHOUT A NAMED INSTRUCTION**, "Maximum agent autonomy, minimum
+  operational friction, mandatory automated verification, and owner-controlled emergency
+  bypass."; "Preserve the existing merge queue."; "Eliminate the owner’s mandatory approval
+  or personal-comment requirement, including at its workflow enforcement point if
+  applicable."; "Preserve automated admission and conformance checks."; "Green PRs merge
+  autonomously."; "Human approval is not a routine prerequisite."; "Confirm .github merges
+  autonomously through its queue without personal approval.": a green Quantum-L9/.github
+  pull request is enqueued with `stack_safe_merge.py --queue <pr>@<head sha>` like any other
+  ready pull request, with no operator instruction naming it. This supersedes "ONLY on an
+  explicit operator instruction naming the pull request" (QUANTUM-L9/.GITHUB MERGES,
+  2026-12-08) and "never a Quantum-L9/.github merge unless the operator named the PR"
+  (BOUNDED OPERATOR DELEGATION, 2026-12-08).
+  Unchanged: the merge queue is the only route (never `--run`, never `--train`, never a
+  manual merge); every check at the live head is green; who may merge at all; and how a
+  semantic admission is decided and recorded. An operator's "do not merge" still stops the
+  pull request it names. "Emergency CI bypass remains an explicit owner decision." and
+  "Agents must not exercise emergency bypass without explicit owner authorization."
+
 ---
 
 ## EXECUTION
