@@ -124,7 +124,8 @@ work around it.
 2. Once per admitted revision, `planner_ceg.py project`. Then read `planner_ceg.py frontier`.
 3. Read what campaigns did with `planner_state.py snapshot`.
 4. Join them with `strategic_reconcile.py evidence --state … --ceg … --trigger … --live`, and
-   derive the `closure`.
+   derive the `closure`. For a Plan node that changes a repository others use, add what refers to it:
+   `skills/l9-code-analysis/references/dependency-analysis.md`, "Evidence Rules". No answer is unknown, not unaffected.
 5. Assemble one `episode` that cites the evidence it used. It retains the Plan, or proposes at
    most one candidate. After an admission, go back to step 2.
 

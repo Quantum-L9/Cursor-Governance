@@ -559,6 +559,10 @@ DECISION:
 
 ### 2. ANALYSIS
 
+If an option changes something another repository uses, first list what refers to that repository. The
+command, and what to use until it answers, are in `skills/l9-code-analysis/references/dependency-analysis.md` ("Evidence Rules").
+Name the references and their revisions in the analysis. A repository without an answer is unknown, not unaffected.
+
 | Option | Pros | Cons | Risk |
 |--------|------|------|------|
 | A | ... | ... | 🟢/🟡/🔴 |
