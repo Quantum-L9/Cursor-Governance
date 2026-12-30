@@ -12,8 +12,8 @@ digests, codes and receipt ids only. Every test write went to `work.L27-*` and
 | 3 | Stale writer refused by State itself | **proven** |
 | 4 | Retry after an unknown outcome writes once | **proven**, with an injected lost answer |
 | 5 | Retention and scope | **split**: policy binding, retained revisions and scope separation proven. Expiry and erasure **not proven**: nothing runs them |
-| 6 | Recovery after the agent's own container was replaced | **split**: the work comes back from State, proven. Coming back unaided: **false in the one case tried**, the new container had no State client |
-| 7 | State client in a fresh child, and a launch that carries the campaign line | **proven for one child**; the client is not reliably present (point 6) |
+| 6 | Recovery after the agent's own container was replaced | **proven, with a self-install**: the work comes back from State, and since #2455 the session installs a missing State client itself. Recovery without that step: **not proven** |
+| 7 | State client in a fresh child, and a launch that carries the campaign line | **proven for three launches**; the client is not reliably present after a replacement (point 6) |
 
 ## The running tuple
 
@@ -115,7 +115,7 @@ call. Another consumer that reuses an id would be told its changed write had com
 **Smallest missing test:** none until someone decides a retention period (owner: operator, then
 l9-state). Until then records are kept.
 
-## 6. The agent's own container replaced: split
+## 6. The agent's own container replaced: proven, with a self-install
 
 One hosted session, `f853f949-7c45-5e5a-be53-ac9ecd0c25c7`, 2026-12-30. It wrote an open item and
 a next step, was archived, and was unarchived after #2449 let the pool guard prove whose child it
@@ -139,10 +139,8 @@ it back once it can reach State. Without State it says so and guesses nothing.
 **What it does not prove.**
 
 - Recovery without help. The missing client is seam S5. This session had been told not to repair
-  it, so whether an agent left alone would follow the hook's instruction was not tested.
-- Which source named the campaign. The resumed transcript still holds the launch prompt's
-  `Campaign:` line. Recovery from State's own binding record alone is shown only with the local
-  marker deleted (#2405).
+  it; the third case below was not.
+- Which source named the campaign. The third case answers it.
 
 The hook said it retries "on the next tool call". The code waited 30 seconds between tries
 (`PENDING_RETRY_SECONDS`), so calls made sooner did nothing.
@@ -158,15 +156,26 @@ The hook said it retries "on the next tool call". The code waited 30 seconds bet
 | The calls right after | same | still `PENDING`: the 30-second wait above |
 
 The change that removes that wait after an install is in the hook, and a hosted session runs the
-hooks of `main`. It is covered by a regression test and **not yet proven in a hosted session**.
+hooks of `main`, so it needed a third case.
 
-**Smallest missing test:** after the hook change is on `main`, launch a new child, replace its
-container, and tell it to continue; it passes if the first tool call after its own install says
-`HYDRATED`. A new child, because both earlier ones now keep their l9-state access. Owner: this lane.
-Removing the installer step altogether still needs the client wheel readable by a session whose
-only source is Cursor-Governance (operator or l9-state).
+**Third case, with #2455 on `main`** (new child `852b6e17-fec4-5dec-b3e7-b13f75c6f2ab`, hooks of
+`main` `36451be0`, 2026-12-30):
 
-## 7. A fresh child: proven once
+| Step | Container | Observed |
+|---|---|---|
+| Fresh launch | `container_014E5vZ7N54fjY5siuqvhSE3` | client present; `READY`; the remedy was not run |
+| Replaced, told only to continue its lane | `container_01NYsSVcnFBRJ16JTmCsa5JX` | client missing; the child took read access and ran the installer by itself |
+| That same installer call | same | `HYDRATED`, binding "recovered from State", its own open item and next step returned; then `READY`; no `bind` |
+
+`work.WITNESS-6` stayed at rev 1,
+`0254b754de7d47036702aaaf10ca76c2e54d773a79ecfacf93d7ea543119b8ff`, and the session's own record
+went on to rev 5, `fa2bc578eb7ef1610afd58b517d2b44e89dbb059b57c68428433c13e55429a93`.
+
+**Still open:** each replaced container so far, three of three, started without the client, so each
+costs one read attach and one install. Why a fresh launch usually has it is not established. One
+session has shown the full recovery.
+
+## 7. A fresh child: proven for three launches
 
 Child `f853f949-…` was launched 2026-12-30 with `cto_mode.py launch-spec` from the workspace
 that holds the test campaign, then `create_session`. Its brief had no `Campaign:` line;
@@ -181,8 +190,9 @@ that holds the test campaign, then `create_session`. Its brief had no `Campaign:
 
 This is the launch path `/lcto` uses, run by this lane's session and not by a session in `/lcto`
 mode. The client is not reliably there: two of four children lacked it on 2026-12-26, and this same
-child lacked it after its container was replaced (point 6). A second child had it at launch and lacked it after
-its container was replaced. That is four of eight container starts.
+child lacked it after its container was replaced (point 6). Two more children, launched the same way that day, had it at
+launch and lacked it after their containers were replaced. That is five of ten container starts,
+all three replaced containers among them.
 
 **Smallest missing test:** the same start-up check on the next few children a `/lcto` CTO
 launches for real work. Owner: that CTO.
