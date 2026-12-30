@@ -417,3 +417,36 @@ def test_the_hook_hands_the_knowledge_to_the_agent_as_one_document() -> None:
 def test_the_participant_part_ends_before_the_hook_does() -> None:
     assert st.DEADLINE_SECONDS < wrap.TIMEOUT_S
     assert st.BINDING_WAIT_SECONDS + st.STATE_SECONDS < st.DEADLINE_SECONDS
+
+
+@pytest.mark.parametrize(
+    "objective",
+    [
+        "CONF-COMPOSED-PRODUCT-01 | Role: Claude Code coding agent",
+        "- Quantum-L9/l9-semantic-compiler-engine | - Quantum-L9/l9-wip | - Quantum-L9/.github",
+        "SOME-CAMPAIGN-01 | Fix it",
+        "",
+    ],
+)
+def test_a_record_that_states_no_objective_asks_memory_about_the_next_step(objective: str) -> None:
+    """2026-12-30: four live campaigns asked Memory for "Role: Claude Code coding agent"."""
+    work = {"objective": objective, "next_action": "Publish the wheel, then re-run the receipts"}
+    request = st.participant_request({"campaign": {}, "work": {"payload": work}})
+    assert request is not None
+    assert request["reads"][0]["task"] == "Publish the wheel, then re-run the receipts"
+
+
+def test_a_real_recorded_objective_is_still_the_question() -> None:
+    said = "Commission L9 itself as the second real operational pilot domain"
+    work = {"objective": f"PILOT-01 | Mission | {said}", "next_action": "Wait for the planner"}
+    request = st.participant_request({"campaign": {}, "work": {"payload": work}})
+    assert request is not None
+    assert said in request["reads"][0]["task"]
+    assert "Wait for the planner" not in request["reads"][0]["task"]
+
+
+def test_a_short_objective_is_kept_when_there_is_no_next_step() -> None:
+    work = {"objective": "SOME-CAMPAIGN-01 | Fix the parser"}
+    request = st.participant_request({"campaign": {}, "work": {"payload": work}})
+    assert request is not None
+    assert request["reads"][0]["task"] == "Fix the parser"
