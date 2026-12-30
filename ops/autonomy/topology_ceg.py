@@ -17,12 +17,13 @@ the one Gate client for that tenant. It adds no client, store, mapping or graph 
         Ask CEG which repositories provide each capability kind, and compare with DIR.
 
     topology_ceg.py dependents OWNER/NAME
-        Ask CEG what depends on that repository: each dependent with the kind (a package it takes,
-        a workflow or action it runs, a checkout), the file and line, the revision and the time.
+        Ask CEG what refers to that repository, with the kind, the file and line, the revision and
+        the time. ``dependents``: a package it takes, a workflow or action it runs, a checkout whose
+        code it runs. ``checked_out``: a checkout whose use Topology does not state; read the line.
 
 **What ``dependents`` claims.** What Topology observed, never that a list is complete. An empty
 answer is ``NOT_OBSERVED``, or ``UNKNOWN_REPOSITORY`` when no published packet is of that
-repository. A dependency the dependent's newest packet no longer states is listed apart.
+repository. A reference the newest packet no longer states is listed apart.
 ``possibly_cut_off`` is true when CEG returned as many rows as were asked for. Until CEG serves the
 domain the answer is an error, and ``topology_query.py find`` is the way.
 
@@ -66,20 +67,22 @@ VERIFY_SCHEMA = "l9.topology-ceg-verify/v1"
 DEPENDENTS_SCHEMA = "l9.topology-ceg-dependents/v1"
 RUN_SCHEMA = "l9-ops.topology-lower/v1"
 DIRECTION = "capability_providers"
-DEPENDENTS_DIRECTION = "repository_dependents"
+DEPENDENTS_DIRECTION = "repository_references"
+#: The kind that shows presence, not use (Topology's owner, 2026-12-30).
+CHECKOUT_ONLY = "checkout_only"
 #: Asked for by name: CEG's default is 10, and an answer cut there looks complete.
-MAX_DEPENDENCIES = 200
+MAX_REFERENCES = 200
 NOT_OBSERVED = "NOT_OBSERVED"
 UNKNOWN_REPOSITORY = "UNKNOWN_REPOSITORY"
 #: The entity types the lowering emits. Anything else is not Topology evidence.
 ENTITIES = (
     "repositories",
     "capabilities",
-    "dependencies",
+    "references",
     "provides",
     "depends-on",
-    "dependency-declared-in",
-    "dependency-on",
+    "reference-declared-in",
+    "reference-to",
 )
 
 
@@ -240,7 +243,7 @@ def dependents(
     open_port: Callable[[], planner_ceg.CegPort] = planner_ceg.GateCegPort,
     published: Callable[[], Mapping[str, Any]] = topology_query.resolve,
 ) -> dict[str, Any]:
-    """What CEG holds as depending on ``repository`` (``OWNER/NAME``), grouped by dependent."""
+    """What CEG holds as referring to ``repository`` (``OWNER/NAME``), by declaring repository."""
     document: dict[str, Any] = {
         "schema": DEPENDENTS_SCHEMA,
         "tenant": planner_ceg.TENANT,
@@ -250,11 +253,11 @@ def dependents(
     query = {
         "query": {"repository_id": planner_ceg.REPOSITORY_PREFIX + repository},
         "match_direction": DEPENDENTS_DIRECTION,
-        "top_n": MAX_DEPENDENCIES,
+        "top_n": MAX_REFERENCES,
     }
     try:
         answer = open_port().call("match", query)
-        stated, ended = _dependencies(answer)
+        groups = _references(answer)
     except planner_ceg.CegActionRefused:
         raise
     except Exception as exc:  # noqa: BLE001 - every failure is classified and reported
@@ -262,9 +265,8 @@ def dependents(
         return {**document, "status": outcome, "detail": detail}
     rows = len(answer["candidates"])
     document |= {
-        "dependents": stated,
-        "no_longer_stated": ended,
-        "possibly_cut_off": rows >= MAX_DEPENDENCIES,
+        **groups,
+        "possibly_cut_off": rows >= MAX_REFERENCES,
     }
     if rows:
         return {**document, "status": planner_ceg.OK}
@@ -281,31 +283,30 @@ def dependents(
     return {**document, "status": UNKNOWN_REPOSITORY, "detail": detail}
 
 
-def _dependencies(
-    answer: Mapping[str, Any],
-) -> tuple[dict[str, list[dict[str, Any]]], dict[str, list[dict[str, Any]]]]:
-    """``(stated, no longer stated)``: dependent to its dependencies, by file and line."""
-    stated: dict[str, list[dict[str, Any]]] = defaultdict(list)
-    ended: dict[str, list[dict[str, Any]]] = defaultdict(list)
+def _references(answer: Mapping[str, Any]) -> dict[str, dict[str, list[dict[str, Any]]]]:
+    """References by what they show, then by declaring repository, in file and line order."""
+    groups: dict[str, dict[str, list[dict[str, Any]]]] = {
+        name: defaultdict(list) for name in ("dependents", "checked_out", "no_longer_stated")
+    }
     try:
         for row in answer["candidates"]:
-            record, current = row["candidate"], row["dimension_scores"]["current_statement"]
-            line = record.get("source_line")
-            place = record["source_path"] + ("" if line is None else f":{line}")
-            dependent = str(record["dependent_repository_id"]).removeprefix(
-                planner_ceg.REPOSITORY_PREFIX
-            )
-            (stated if current else ended)[dependent].append(
+            record = row["candidate"]
+            kind, line = record["reference_kind"], record.get("source_line")
+            group = "checked_out" if kind == CHECKOUT_ONLY else "dependents"
+            if not row["dimension_scores"]["current_statement"]:
+                group = "no_longer_stated"
+            declaring = str(record["declaring_repository_id"])
+            groups[group][declaring.removeprefix(planner_ceg.REPOSITORY_PREFIX)].append(
                 {
-                    "kind": record["dependency_kind"],
-                    "at": place,
+                    "kind": kind,
+                    "at": record["source_path"] + ("" if line is None else f":{line}"),
                     "revision": record["revision"],
                     "observed_at": record["observed_at"],
                 }
             )
     except (KeyError, TypeError) as exc:
         raise planner_ceg.CegFailure("UNEXPECTED_ANSWER", f"malformed answer: {exc!r}") from exc
-    return _by_place(stated), _by_place(ended)
+    return {name: _by_place(rows) for name, rows in groups.items()}
 
 
 def _by_place(groups: Mapping[str, list[dict[str, Any]]]) -> dict[str, list[dict[str, Any]]]:
@@ -367,7 +368,7 @@ def main(argv: list[str] | None = None) -> int:
         command.add_argument("--run", type=Path, required=True, help="the lowering's --out")
         if name == "send":
             command.add_argument("--live", action="store_true", help="send; default: dry run")
-    ask = sub.add_parser("dependents", help="what depends on a repository, as CEG holds it")
+    ask = sub.add_parser("dependents", help="what refers to a repository, as CEG holds it")
     ask.add_argument("repository", metavar="OWNER/NAME")
     args = parser.parse_args(argv)
     try:

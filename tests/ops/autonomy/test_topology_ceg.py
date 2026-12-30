@@ -248,9 +248,9 @@ def test_index_names_each_units_newest_verified_packet(
 
 def dependency(name: str, kind: str = "package", line: int | None = 3, current: float = 1.0) -> Any:
     record = {
-        "dependent_repository_id": f"repo:Quantum-L9/{name}",
+        "declaring_repository_id": f"repo:Quantum-L9/{name}",
         "repository_id": A,
-        "dependency_kind": kind,
+        "reference_kind": kind,
         "source_path": "ci.yml",
         "revision": "git:1",
         "observed_at": "2026-12-30T00:00:00Z",
@@ -271,35 +271,42 @@ def units() -> dict[str, Any]:
     return {"Quantum-L9/alpha": None, "Quantum-L9/beta": None}
 
 
-def test_dependents_are_grouped_and_an_ended_one_is_apart() -> None:
+def test_a_bare_checkout_and_an_ended_reference_are_apart_from_dependents() -> None:
     ceg = Answer(
-        dependency("beta", "checkout", 9),
+        dependency("beta", "executed_checkout", 9),
         dependency("beta", "package", 3),
         dependency("gone", current=0.0),
         dependency("beta", "action", None),
+        dependency("beta", "checkout_only", 7),
+        dependency("site", "checkout_only", 1),
+        dependency("gone", "checkout_only", 2, current=0.0),
     )
     out = topology_ceg.dependents("Quantum-L9/alpha", lambda: ceg, units)
     assert out["status"] == "OK"
     assert [(d["at"], d["kind"]) for d in out["dependents"]["Quantum-L9/beta"]] == [
         ("ci.yml", "action"),
         ("ci.yml:3", "package"),
-        ("ci.yml:9", "checkout"),
+        ("ci.yml:9", "executed_checkout"),
     ]
     assert out["dependents"]["Quantum-L9/beta"][0]["revision"] == "git:1"
     assert list(out["dependents"]) == ["Quantum-L9/beta"]
-    assert list(out["no_longer_stated"]) == ["Quantum-L9/gone"]
+    assert {name: [d["at"] for d in rows] for name, rows in out["checked_out"].items()} == {
+        "Quantum-L9/beta": ["ci.yml:7"],
+        "Quantum-L9/site": ["ci.yml:1"],
+    }
+    assert [d["at"] for d in out["no_longer_stated"]["Quantum-L9/gone"]] == ["ci.yml:2", "ci.yml:3"]
     assert out["possibly_cut_off"] is False
     ((action, payload),) = ceg.calls
     assert action == "match"
     assert payload == {
         "query": {"repository_id": A},
-        "match_direction": "repository_dependents",
-        "top_n": topology_ceg.MAX_DEPENDENCIES,
+        "match_direction": "repository_references",
+        "top_n": topology_ceg.MAX_REFERENCES,
     }
 
 
 def test_a_full_answer_says_it_may_be_cut_off() -> None:
-    rows = [dependency(f"r{n}") for n in range(topology_ceg.MAX_DEPENDENCIES)]
+    rows = [dependency(f"r{n}") for n in range(topology_ceg.MAX_REFERENCES)]
     out = topology_ceg.dependents("Quantum-L9/alpha", lambda: Answer(*rows), units)
     assert out["possibly_cut_off"] is True
 

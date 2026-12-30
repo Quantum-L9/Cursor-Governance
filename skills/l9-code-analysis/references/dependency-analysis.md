@@ -59,7 +59,8 @@ Load when mapping module wiring, import graphs, blast radius, or architecture be
 ### Graph Summary
 - What depends on a repository of the organization, before you change it:
   `$HOME/.cursor-governance/.venv/bin/python "$HOME/.cursor-governance/ops/autonomy/topology_ceg.py" dependents OWNER/NAME`
-  asks CEG and names each dependent, the kind, the file and line, and the revision. `NOT_OBSERVED` is not "none".
+  asks CEG and names each dependent, the kind, the file and line, and the revision. `checked_out` lists checkouts
+  whose use is not established: read those lines. `NOT_OBSERVED` is not "none".
   Until CEG serves the `l9-ops` domain it exits 1 or 2; then use `topology_query.py find`.
 - Nodes: N · Edges: N · Cycles: N
 
