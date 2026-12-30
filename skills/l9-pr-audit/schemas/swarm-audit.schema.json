@@ -34,7 +34,7 @@
       "if": {
         "properties": {
           "schema": {
-            "const": "l9.pr-audit.swarm-audit/v3"
+            "enum": ["l9.pr-audit.swarm-audit/v3", "l9.pr-audit.swarm-audit/v4"]
           }
         }
       },
@@ -48,12 +48,47 @@
           }
         }
       }
+    },
+    {
+      "if": {
+        "properties": {
+          "schema": {
+            "const": "l9.pr-audit.swarm-audit/v4"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "inputs": {
+            "required": ["canonical_binding"]
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "bind": {
+            "properties": {
+              "canonical_authority": {
+                "properties": {
+                  "status": {
+                    "const": "PENDING"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
     }
   ],
   "properties": {
     "schema": {
-      "description": "v3 adds law_conformance. v2 bundles predate it and still verify, because a published verdict may cite one (ops/autonomy/audit_verdict.py).",
-      "enum": ["l9.pr-audit.swarm-audit/v2", "l9.pr-audit.swarm-audit/v3"]
+      "description": "v3 adds law_conformance and v4 the canonical binding report. Older bundles still verify, because a published verdict may cite one (ops/autonomy/audit_verdict.py).",
+      "enum": [
+        "l9.pr-audit.swarm-audit/v2",
+        "l9.pr-audit.swarm-audit/v3",
+        "l9.pr-audit.swarm-audit/v4"
+      ]
     },
     "profile": {
       "const": "swarm-auditor"
@@ -134,6 +169,17 @@
         },
         "judgment": {
           "description": "The auditor's judgment ($defs/judgment_input), bound by swarm_audit.py conclude; null before conclude.",
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/file"
+            }
+          ]
+        },
+        "canonical_binding": {
+          "description": "The report verify_canonical_authority.py printed when run was given --authority-root; null when it was not (v4 only).",
           "oneOf": [
             {
               "type": "null"
@@ -337,24 +383,80 @@
       "type": "object",
       "additionalProperties": false,
       "required": ["canonical_authority", "commission"],
-      "description": "The lifecycle's Bind step (AUD:187-189). The PR Audit domain-consumer binding does not exist upstream (F-AUD-DCB), so canonical authority is PENDING and no binding is assumed; the commission is the session role record's to establish, not this script's.",
+      "description": "The lifecycle's Bind step (AUD:187-189). Canonical authority is BOUND only from an ADMITTED_AND_CURRENT verifier report kept in the bundle, and PENDING with a reason otherwise; the commission is the session role record's to establish, not this script's.",
       "properties": {
         "canonical_authority": {
-          "type": "object",
-          "additionalProperties": false,
-          "required": ["status", "coordinate", "reason"],
-          "properties": {
-            "status": {
-              "const": "PENDING"
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["status", "coordinate", "reason"],
+              "properties": {
+                "status": {
+                  "const": "PENDING"
+                },
+                "coordinate": {
+                  "const": "F-AUD-DCB"
+                },
+                "reason": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
             },
-            "coordinate": {
-              "const": "F-AUD-DCB"
-            },
-            "reason": {
-              "type": "string",
-              "minLength": 1
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["status", "consumer_binding", "authority_revision", "domains"],
+              "properties": {
+                "status": {
+                  "const": "BOUND"
+                },
+                "consumer_binding": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["ref", "digest", "revision"],
+                  "properties": {
+                    "ref": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "digest": {
+                      "type": "string",
+                      "pattern": "^sha256:[0-9a-f]{64}$"
+                    },
+                    "revision": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{40}$"
+                    }
+                  }
+                },
+                "authority_revision": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{40}$"
+                },
+                "domains": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["projection_profile", "composition_digest"],
+                    "properties": {
+                      "projection_profile": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "composition_digest": {
+                        "type": "string",
+                        "pattern": "^sha256:[0-9a-f]{64}$"
+                      }
+                    }
+                  }
+                }
+              }
             }
-          }
+          ]
         },
         "commission": {
           "type": "object",

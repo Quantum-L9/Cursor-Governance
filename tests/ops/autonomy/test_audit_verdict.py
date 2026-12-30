@@ -16,9 +16,11 @@ import jsonschema
 import pytest
 
 REPO = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(REPO / "ops" / "autonomy"))
 
 import audit_verdict as av  # noqa: E402
+import skill_evidence  # noqa: E402
 
 GH = "acme/widgets"
 PR = 7
@@ -98,57 +100,14 @@ class FakeClient:
 
 
 # --- verified skill evidence for accepted PASS fixtures (CTO REMEDIATE 1920) -------------------
-# Operator ruling: a PASS is accepted only with verified l9-pr-audit skill evidence. A genuine
-# bundle cannot conclude NO_FINDINGS until the Bind coordinate F-AUD-DCB is admitted (#1911), so a
-# PASS fixture whose subject is not evidence appends ACCEPT, which cites a marked synthetic
-# NO_FINDINGS document. Only that marked document skips the skill's re-derivation; presence,
-# digest, subject and outcome are still checked, and the skill-evidence tests at the end of this
-# file use real bundles and the real swarm_audit.verify. Removal trigger: F-AUD-DCB admitted.
-SYNTHETIC_MARK = "l9-test-synthetic-no-findings"
-SYNTHETIC_COMMIT = "9" * 40
-SYNTHETIC_DIGEST = "8" * 64
-SYNTHETIC_PATH = f"evidence/pr-{PR}/{HEAD}/swarm-audit.json"
-ACCEPT = f"Audit evidence: {GH}:{SYNTHETIC_PATH}@{SYNTHETIC_COMMIT} sha256:{SYNTHETIC_DIGEST}\n"
-_SYNTHETIC_DOC = json.dumps(
-    {
-        "fixture": SYNTHETIC_MARK,
-        "repository": GH,
-        "pr_number": PR,
-        "head_sha": HEAD,
-        "evidence_binding": {"files": {}, "digest": SYNTHETIC_DIGEST},
-        "conclusion": {"outcome": "NO_FINDINGS", "findings": [], "blockers": []},
-    }
-).encode()
-
-
-class _SyntheticOrigin:
-    def __init__(self, fallback: Any) -> None:
-        self.fallback = fallback
-
-    def file_bytes(self, repo: str, sha: str, path: str) -> bytes | None:
-        if sha == SYNTHETIC_COMMIT and path == SYNTHETIC_PATH:
-            return _SYNTHETIC_DOC
-        return None if self.fallback is None else self.fallback.file_bytes(repo, sha, path)
+# A cited bundle is accepted only when the skill re-derives it, so an accepted PASS here cites a
+# genuine NO_FINDINGS bundle the skill wrote, checked by the real verifier (skill_evidence.py).
+ACCEPT = f"{skill_evidence.line(GH, PR, HEAD)}\n"
 
 
 @pytest.fixture(autouse=True)
-def _synthetic_skill_evidence(monkeypatch: pytest.MonkeyPatch) -> None:
-    real_skill = av._swarm_audit()
-
-    class Skill:
-        @staticmethod
-        def verify(root: Path) -> list[str]:
-            doc = json.loads((root / "swarm-audit.json").read_text())
-            return [] if doc.get("fixture") == SYNTHETIC_MARK else real_skill.verify(root)
-
-    def reader_for(client: Any, reader: Any) -> Any:
-        fallback = reader if reader is not None else client
-        return _SyntheticOrigin(
-            fallback if callable(getattr(fallback, "file_bytes", None)) else None
-        )
-
-    monkeypatch.setattr(av, "_reader_for", reader_for)
-    monkeypatch.setattr(av, "_swarm_audit", lambda: Skill)
+def _genuine_skill_evidence(monkeypatch: pytest.MonkeyPatch) -> None:
+    skill_evidence.install(monkeypatch, av)
 
 
 def _refused(result: object, reason: str) -> None:
@@ -536,8 +495,8 @@ def test_a_lower_case_audit_prefix_carrying_the_head_is_never_dropped() -> None:
 # A docs-only snapshot leaves two owed items: probe:merged_tree (no frozen PR set) and
 # probe:law_conformance (no --law-file; a docs change can still break written law). The judgment
 # of merged_tree makes the outcome FINDINGS on demand, law_conformance is always judged PASS, and
-# an unjudged bundle is UNRESOLVED. The Bind step is pending
-# F-AUD-DCB, so no genuine bundle is NO_FINDINGS.
+# an unjudged bundle is UNRESOLVED. The Bind step stays pending here (no authority checkout),
+# which is reported and does not block.
 
 SWARM = REPO / "skills" / "l9-pr-audit" / "scripts" / "swarm_audit.py"
 EVIDENCE_SHA = "e" * 40
@@ -844,21 +803,13 @@ def test_a_bundle_for_another_head_is_a_subject_mismatch(tmp_path: Path) -> None
     _refused(result, "AUDIT_EVIDENCE_SUBJECT_MISMATCH")
 
 
-def test_a_fail_over_no_findings_is_contradicted(tmp_path: Path, monkeypatch) -> None:
-    """NO_FINDINGS needs the Bind (F-AUD-DCB), so the skill verifier is stubbed to accept a
-    bundle concluding it; the verdict-side rule is what is under test."""
+def test_a_fail_over_no_findings_is_contradicted(tmp_path: Path) -> None:
+    """A genuine bundle that concludes NO_FINDINGS, re-derived by the real verifier: it
+    contradicts a FAIL and carries a PASS."""
     bundle = _bundle(tmp_path, judgment="PASS")
     reader = FakeEvidence(bundle)
     doc = json.loads(reader.files[EVIDENCE_PATH])
-    doc["conclusion"] = {"outcome": "NO_FINDINGS", "findings": [], "blockers": []}
-    reader.files[EVIDENCE_PATH] = json.dumps(doc).encode()
-
-    class Accepting:
-        @staticmethod
-        def verify(_root: Path) -> list[str]:
-            return []
-
-    monkeypatch.setattr(av, "_swarm_audit", lambda: Accepting)
+    assert doc["conclusion"] == {"outcome": "NO_FINDINGS", "findings": [], "blockers": []}
     result = _verify_with(
         bundle,
         _verdict("FAIL", extra=_evidence_lines(_digest(bundle))),

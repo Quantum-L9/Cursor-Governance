@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""AUDITOR-WORKS-PROOF (a): judge both auditor projection bundles against admitted authority.
+"""AUDITOR-WORKS-PROOF (a): judge the auditor's projection bundles against admitted authority.
 
 Reports CURRENT, STALE or UNKNOWN for each of
 
-* ``l9.projection/auditor-execution@1`` (``generated/governance/auditor_execution/``), and
-* ``l9.projection/pr-audit@1`` (``generated/governance/pr_audit/``),
+* ``l9.projection/auditor-execution@2`` (``generated/governance/auditor_execution/``), and
+* the six domains of ``l9.domain-consumer-binding/pr-audit@2``, judged as one set,
 
 with the evidence that decided it. Currency is judged at the latest ADMITTED Semantic
 Foundation release's admission commit, resolved from the authority checkout's own release
@@ -79,7 +79,7 @@ def judge_auditor_execution(
 def judge_pr_audit(
     root: Path, run: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run
 ) -> dict[str, Any]:
-    """Run the pr-audit bundle's own admitted-mode verifier and read its verdict."""
+    """Run the PR audit's own admitted-mode verifier over its domains and read its verdict."""
     done = run(
         [
             sys.executable,
@@ -145,10 +145,10 @@ def report(root: Path) -> dict[str, Any]:
         consumer=upstream["profile_consumer"],
     )
     bundle = REPO / doc["bundle"]["path"]
-    out["bundles"]["l9.projection/auditor-execution@1"] = judge_auditor_execution(
+    out["bundles"]["l9.projection/auditor-execution@2"] = judge_auditor_execution(
         core, root, spec, bundle, main_tip, admitted["commit"]
     )
-    out["bundles"]["l9.projection/pr-audit@1"] = judge_pr_audit(root)
+    out["bundles"]["l9.domain-consumer-binding/pr-audit@2"] = judge_pr_audit(root)
     verdicts = {item["verdict"] for item in out["bundles"].values()}
     out["verdict"] = CURRENT if verdicts == {CURRENT} else (STALE if STALE in verdicts else UNKNOWN)
     return out

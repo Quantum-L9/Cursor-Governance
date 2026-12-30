@@ -5,7 +5,7 @@ Binds l9.projection/auditor-execution@2 (Quantum-L9/.github v3.55.0, ADR-046, su
 ADR-043 @1: the invariants, contracts and authority model that govern an independent audit,
 including L9-AUDIT-001 and l9.contract/independent-audit@1) through
 governance/authority-bindings/auditor-execution.yaml,
-and l9.projection/pr-audit@1 through its existing binding
+and the six domains of l9.domain-consumer-binding/pr-audit@2 through their bindings
 skills/l9-pr-audit/integrations/CANONICAL_AUTHORITY_BINDING.yaml. Each is judged by the
 verifier its binding declares. It invokes no skill and grants no permission.
 

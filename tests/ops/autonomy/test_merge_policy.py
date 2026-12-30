@@ -9,7 +9,6 @@ read goes through the injectable clients (``audit_verdict.VerdictClient`` and
 from __future__ import annotations
 
 import json
-import re
 import sys
 from collections.abc import Mapping, Sequence
 from pathlib import Path
@@ -19,6 +18,7 @@ import jsonschema
 import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(REPO_ROOT / "ops" / "scripts"))
 sys.path.insert(0, str(REPO_ROOT / "ops" / "autonomy"))
 
@@ -26,70 +26,17 @@ import audit_verdict as av  # noqa: E402
 import campaign_pack  # noqa: E402
 import core_contract  # noqa: E402
 import merge_policy  # noqa: E402
+import skill_evidence  # noqa: E402
 import stack_safe_merge as ssm  # noqa: E402
 
 # --- verified skill evidence for accepted PASS fixtures (CTO REMEDIATE 1920) -------------------
-# Operator ruling: a PASS is accepted only with verified l9-pr-audit skill evidence. A genuine
-# bundle cannot conclude NO_FINDINGS until the Bind coordinate F-AUD-DCB is admitted (#1911), so a
-# fixture PASS whose subject is not evidence rests on a marked synthetic NO_FINDINGS document. Only
-# that marked document skips the skill's re-derivation. Presence, digest, subject and outcome are
-# still checked by audit_verdict, and every real bundle still goes through the real
-# swarm_audit.verify (the AUD-SUCC-VERDICT tests below). Removal trigger: F-AUD-DCB admitted and
-# bound, after which fixtures cite genuine NO_FINDINGS bundles.
-SYNTHETIC_MARK = "l9-test-synthetic-no-findings"
-EVIDENCE_COMMIT = "9" * 40
-EVIDENCE_DIGEST = "8" * 64
-_SYNTHETIC_PATH = re.compile(r"evidence/pr-(?P<pr>[0-9]+)/(?P<head>[0-9a-f]{40})/swarm-audit\.json")
-
-
-def evidence_line(repo: str, pr: int, head: str) -> str:
-    return (
-        f"Audit evidence: {repo}:evidence/pr-{pr}/{head}/swarm-audit.json@{EVIDENCE_COMMIT} "
-        f"sha256:{EVIDENCE_DIGEST}"
-    )
-
-
-class _SyntheticOrigin:
-    """Serves the synthetic document for its own paths; every other read goes to ``fallback``."""
-
-    def __init__(self, fallback: Any) -> None:
-        self.fallback = fallback
-
-    def file_bytes(self, repo: str, sha: str, path: str) -> bytes | None:
-        match = _SYNTHETIC_PATH.fullmatch(path)
-        if sha == EVIDENCE_COMMIT and match:
-            return json.dumps(
-                {
-                    "fixture": SYNTHETIC_MARK,
-                    "repository": repo,
-                    "pr_number": int(match["pr"]),
-                    "head_sha": match["head"],
-                    "evidence_binding": {"files": {}, "digest": EVIDENCE_DIGEST},
-                    "conclusion": {"outcome": "NO_FINDINGS", "findings": [], "blockers": []},
-                }
-            ).encode()
-        return None if self.fallback is None else self.fallback.file_bytes(repo, sha, path)
+# A cited bundle is accepted only when the skill re-derives it, so an accepted PASS here cites a
+# genuine NO_FINDINGS bundle the skill wrote, checked by the real verifier (skill_evidence.py).
 
 
 @pytest.fixture(autouse=True)
-def _synthetic_skill_evidence(monkeypatch: pytest.MonkeyPatch) -> None:
-    real_reader_for, real_skill = av._reader_for, av._swarm_audit()
-
-    class Skill:
-        @staticmethod
-        def verify(root: Path) -> list[str]:
-            doc = json.loads((root / "swarm-audit.json").read_text())
-            return [] if doc.get("fixture") == SYNTHETIC_MARK else real_skill.verify(root)
-
-    def reader_for(client: Any, reader: Any) -> Any:
-        fallback = reader if reader is not None else client
-        if not callable(getattr(fallback, "file_bytes", None)):
-            fallback = None
-        return _SyntheticOrigin(fallback)
-
-    assert real_reader_for is not None
-    monkeypatch.setattr(av, "_reader_for", reader_for)
-    monkeypatch.setattr(av, "_swarm_audit", lambda: Skill)
+def _genuine_skill_evidence(monkeypatch: pytest.MonkeyPatch) -> None:
+    skill_evidence.install(monkeypatch, av)
 
 
 # The org-required Core check, read from Core's contract (never a literal here).
@@ -135,7 +82,7 @@ def _verdict(
     # The default fixture cites (synthetic) skill evidence; ``evidence=False`` is a bare PASS,
     # accepted on the auditor's judgment since CIR-L10.
     if evidence and verdict == "PASS":
-        lines.append(evidence_line(REPO, PR, head))
+        lines.append(skill_evidence.line(REPO, PR, head))
     return {
         "id": comment_id,
         "created_at": f"2026-12-02T12:{comment_id:02d}:00Z",
@@ -397,7 +344,7 @@ def test_enforce_accepts_a_bare_pass_and_refuses_an_unverified_bundle(
     _wire(monkeypatch, FakeVerdicts([_verdict(LIVE, evidence=False)]), FakeChecks())
     assert ssm.merge_precondition(REPO, str(PR), LIVE) is None
     bad = _verdict(LIVE)
-    bad["body"] = bad["body"].replace(EVIDENCE_DIGEST, "7" * 64)
+    bad["body"] = bad["body"].replace(skill_evidence.digest(REPO, PR, LIVE), "7" * 64)
     _wire(monkeypatch, FakeVerdicts([bad]), FakeChecks())
     record = ssm.merge_precondition(REPO, str(PR), LIVE)
     assert record is not None and record["status"] == "MERGE_PENDING"
@@ -799,7 +746,7 @@ def test_the_single_merge_reason_is_unchanged_when_one_merge_suffices() -> None:
 # --- verified skill evidence (lane AUD-SUCC-VERDICT, AUD:390-406) -----------------------------
 # Bundles come from the l9-pr-audit skill itself (#1911). A docs-only snapshot leaves two owed
 # items (probe:merged_tree, and probe:law_conformance since no --law-file is named); judging both
-# PASS still concludes UNRESOLVED, because the Bind step is pending F-AUD-DCB.
+# PASS concludes NO_FINDINGS. The Bind step stays pending (no authority checkout) and is reported.
 
 SWARM = REPO_ROOT / "skills" / "l9-pr-audit" / "scripts" / "swarm_audit.py"
 EVIDENCE_SHA = "e" * 40

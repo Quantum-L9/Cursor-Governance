@@ -101,7 +101,7 @@ import subprocess
 import sys
 import tempfile
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -471,6 +471,9 @@ class VerdictRecord:
     grant: Grant | None = None
     verification_pr: VerificationPr | None = None
     audit_evidence: AuditEvidence | None = None
+    #: The Bind coordinates the cited bundle leaves pending, set by ``verify`` once the bundle
+    #: re-verified. None when no bundle was read. Not part of the published record.
+    bundle_pending: tuple[str, ...] | None = None
 
     @property
     def passed(self) -> bool:
@@ -1154,9 +1157,12 @@ def _safe_relative(path: str) -> bool:
     )
 
 
-def verify_skill_evidence(record: VerdictRecord, reader: EvidenceReader) -> Refusal | None:
-    """Why ``record``'s cited swarm-auditor bundle does not support it; None when it does.
+def verify_skill_evidence(
+    record: VerdictRecord, reader: EvidenceReader
+) -> Refusal | tuple[str, ...] | None:
+    """Why ``record``'s cited swarm-auditor bundle does not support it.
 
+    Otherwise the Bind coordinates that bundle leaves pending, or None when no bundle is cited.
     Reads ``swarm-audit.json`` and every file its ``evidence_binding`` names, at the cited commit,
     into a scratch directory, and re-verifies them with the skill's own ``swarm_audit.verify``
     (#1911): census, probes, judgment, conclusion and the binding are re-derived there. Then the
@@ -1258,7 +1264,7 @@ def verify_skill_evidence(record: VerdictRecord, reader: EvidenceReader) -> Refu
             AUDIT_EVIDENCE_CONTRADICTED,
             f"a FAIL rests on {where}, which concludes NO_FINDINGS",
         )
-    return None
+    return tuple(_swarm_module().pending_bindings(document.get("bind")))
 
 
 def evidence_class(record: VerdictRecord) -> str:
@@ -1273,12 +1279,16 @@ def evidence_class(record: VerdictRecord) -> str:
     return EVIDENCE_CLASS_BUNDLE
 
 
-def pending_bindings() -> list[str]:
-    """The swarm-auditor Bind coordinates still pending (``bind:F-AUD-DCB`` today).
+def pending_bindings(record: VerdictRecord | None = None) -> list[str]:
+    """The swarm-auditor Bind coordinates a verdict leaves pending (``bind:F-AUD-DCB``).
 
-    Reported by name beside a verdict, never a blocker by itself (operator CIR-D1 A); read from
-    the skill's own Bind record, so this module declares no second one.
+    For a record ``verify`` returned with a re-verified bundle, that bundle's own Bind. Without
+    one nothing shows that canonical authority was bound, so it is pending. Reported by name
+    beside a verdict, never a blocker by itself (operator CIR-D1 A); read from the skill's own
+    Bind record, so this module declares no second one.
     """
+    if record is not None and record.bundle_pending is not None:
+        return list(record.bundle_pending)
     return list(_swarm_module().pending_bindings())
 
 
@@ -1391,9 +1401,10 @@ def verify(
                 REQUIRED_CI_NOT_GREEN,
                 f"the PASS at {head_sha} states required CI {ci.passed}/{ci.total} success",
             )
-    unverified = verify_skill_evidence(latest, _reader_for(client, evidence_reader))
-    if unverified is not None:
-        return unverified
+    pending = verify_skill_evidence(latest, _reader_for(client, evidence_reader))
+    if isinstance(pending, Refusal):
+        return pending
+    latest = replace(latest, bundle_pending=pending)
     # Re-read the head after the comments: a push while they were read must not let an old
     # verdict through as if its sha were still live.
     try:

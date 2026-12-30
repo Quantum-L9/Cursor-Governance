@@ -1,7 +1,8 @@
 """l9-pr-audit's canonical-authority consumer path: verify, record provenance, refuse closed.
 
-Cloned from the GAR architecture-intelligence suite: the same shared verifier core, the
-same bundle shape, the pr-audit identities."""
+Cloned from the GAR architecture-intelligence suite: the same shared verifier core and the
+same bundle shape. The audit reads six domains (test_consumer_domain_binding.py holds the
+set); every case here runs on one of them, through the verification each domain gets."""
 
 from __future__ import annotations
 
@@ -24,10 +25,11 @@ from dotgithub_read_secret import assert_only_dotgithub_read_secret  # noqa: E40
 REPO = Path(__file__).resolve().parents[3]
 PACK = REPO / "skills/l9-pr-audit"
 VERIFIER = PACK / "scripts/verify_canonical_authority.py"
-BINDING = PACK / "integrations/CANONICAL_AUTHORITY_BINDING.yaml"
-BUNDLE = REPO / "generated/governance/pr_audit"
+AUDIT_BINDING = PACK / "integrations/CANONICAL_AUTHORITY_BINDING.yaml"
+BINDING = REPO / "governance/projection-bindings/identity-attribution.yaml"
+BUNDLE = REPO / "generated/governance/domain_identity_attribution"
 PRODUCER = REPO / "tools/authority/produce_projection_bundle.py"
-PROFILE_ARGS = ["--profile", "l9.projection/pr-audit@1"]
+PROFILE_ARGS = ["--profile", "l9.projection/identity-attribution@1"]
 ENV = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}
 
 
@@ -38,7 +40,10 @@ def _digest(value: object) -> str:
 
 def _verify(*args: str) -> tuple[int, dict]:
     completed = subprocess.run(
-        [sys.executable, str(VERIFIER), *args], capture_output=True, text=True, env=ENV
+        [sys.executable, str(VERIFIER), "--binding", str(BINDING), *args],
+        capture_output=True,
+        text=True,
+        env=ENV,
     )
     return completed.returncode, json.loads(completed.stdout)
 
@@ -112,7 +117,7 @@ def test_committed_bundle_verifies_as_a_non_authoritative_candidate() -> None:
     state = report["canonical_authority_binding"]
     assert state["authoritative"] is False and state["load_status"] == "LOADED_AS_CANDIDATE"
     assert state["production_attested_by_verifier"] is False
-    limitation = state["assurance_limitations"][0]
+    limitation = yaml.safe_load(AUDIT_BINDING.read_text())["assurance_limitations"][0]
     assert limitation["forbidden_category"] == "obligation_not_admitted_in_a_selected_source"
     assert limitation["independent_restrictive_power"] is False
     pins = yaml.safe_load(BINDING.read_text())["input"]["authority"]
@@ -158,7 +163,7 @@ def test_wrong_payload_schema_is_rejected(bundle: Bundle) -> None:
     bundle.write(rel, receipt)
     report = _refused(bundle.verify(), "REJECTED", "RECEIPT_PAYLOAD_SCHEMA_MISMATCH")
     assert report["detail"]["source_class"] == "composed"
-    assert report["detail"]["expected"] == "l9.composed-projection.pr-audit/v1"
+    assert report["detail"]["expected"] == "l9.composed-projection.domain.identity-attribution/v1"
 
 
 def test_missing_component_is_rejected(bundle: Bundle) -> None:
@@ -410,7 +415,7 @@ def _fixture_authority(tmp_path: Path) -> tuple[Path, str]:
     # the committed lock, so the regenerated pin and class order are checked by the driver.
     lock = json.loads((BUNDLE / "bundle.lock.json").read_text())
     (authority / "semantics/composition_profiles.yaml").write_text(
-        yaml.safe_dump({"profiles": [{"id": "l9.compose/pr-audit@1"}]})
+        yaml.safe_dump({"profiles": [{"id": "l9.compose/identity-attribution@1"}]})
     )
     (authority / "semantics/projection_profiles.yaml").write_text(
         yaml.safe_dump(
@@ -508,9 +513,9 @@ def test_coherent_forgery_passes_hash_checks_but_fails_producer_replay(
 
 def _drift(completed: subprocess.CompletedProcess[str]) -> set[str]:
     lines = completed.stderr.splitlines()
-    assert lines and lines[0] == ("stale projection bundle l9.projection/pr-audit@1:"), (
-        completed.stderr
-    )
+    assert lines and lines[0] == (
+        "stale projection bundle l9.projection/identity-attribution@1:"
+    ), completed.stderr
     return {line.strip() for line in lines[1:] if line.strip()}
 
 
@@ -589,8 +594,8 @@ def install_selector_evaluator(root: Path) -> None:
 class Authority:
     """A real git authority with canonical_sources, one source per class, and both profiles."""
 
-    PROFILE = "l9.projection/pr-audit@1"
-    COMPOSITION = "l9.compose/pr-audit@1"
+    PROFILE = "l9.projection/identity-attribution@1"
+    COMPOSITION = "l9.compose/identity-attribution@1"
 
     def __init__(self, root: Path, classes: tuple[str, ...] = ("alpha", "beta")) -> None:
         self.root = root
@@ -965,7 +970,7 @@ def test_generation_holds_no_repository_publication_authority() -> None:
             assert forbidden not in text, forbidden
     # The binding names the SSOT publication owner; restating one of its routes as the only
     # route would contradict the governed open-PR remediation path that owner also defines.
-    publication = yaml.safe_load(BINDING.read_text())["input"]["producer"]["publication"]
+    publication = yaml.safe_load(AUDIT_BINDING.read_text())["input"]["producer"]["publication"]
     assert "CANONICAL_LAW.md §6.2" in publication
     assert "ops/autonomy/surface_profile.yaml" in publication
     assert "## 6.2 " in (REPO / "CANONICAL_LAW.md").read_text()

@@ -19,7 +19,7 @@ When the operator explicitly invokes remediation, `PR_REMEDIATION_CONTRACT.md` i
 
 ## Canonical authority currency
 
-The handoff carries `canonical_authority_binding` (status, `authority_revision`, profile and composition digests). Before mutation, compare that `authority_revision` with the revision the coding-agent binding (`skills/l9-coding-agent/scripts/verify_canonical_binding.py`) resolves for its own bundle. A different revision is stale-law Unknown: the executor records it, does not reinterpret the audit's `CANONICAL_LAW` citations, and does not proceed on them until the audit is rebound. A handoff whose binding status is not `ADMITTED_AND_CURRENT` carries no authoritative global-law citation.
+The handoff carries `canonical_authority_binding` (status, `authority_revision`, the consumer binding, and each domain's profile and composition digest). Before mutation, compare that `authority_revision` with the revision the coding-agent binding (`skills/l9-coding-agent/scripts/verify_canonical_binding.py`) resolves for its own bundle. A different revision is stale-law Unknown: the executor records it, does not reinterpret the audit's `CANONICAL_LAW` citations, and does not proceed on them until the audit is rebound. A handoff whose binding status is not `ADMITTED_AND_CURRENT` carries no authoritative global-law citation.
 
 ## Primary mission and mandatory addenda
 

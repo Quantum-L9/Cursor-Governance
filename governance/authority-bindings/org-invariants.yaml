@@ -69,8 +69,12 @@ roles:
     when: auditor mode on
     applies: >-
       Apply the pinned organization policy to an independent audit, beside the projections
-      governance/auditor-mode/MODE.yaml selects (l9.projection/auditor-execution and
-      l9.projection/pr-audit@1): as a constraint on what an audit may cite and on protected paths.
+      governance/auditor-mode/MODE.yaml selects (l9.projection/auditor-execution, and the six
+      l9.domain-consumer-binding/pr-audit@2 requires: l9.projection/architecture,
+      l9.projection/contracts-conformance, l9.projection/governance,
+      l9.projection/evidence-provenance, l9.projection/capabilities-dependencies and
+      l9.projection/identity-attribution): as a constraint on what an audit may cite and on
+      protected paths.
     must_not:
       - author organization policy
       - treat this file as the audit's execution projection

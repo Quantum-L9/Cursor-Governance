@@ -99,6 +99,29 @@ BUNDLES: dict[str, dict[str, Any]] = {
         "composition_profile": "l9.compose/strategic-value@1",
         "output": Path("generated/governance/domain_strategic_value"),
     },
+    # Domain successors bound by the PR audit (l9.domain-consumer-binding/pr-audit@2,
+    # Quantum-L9/.github ADR-060 and ADR-063) and auditor mode. The versions above stay: the
+    # architect, planner, meta-planner, CTO and Cursor-host selections still name them.
+    "l9.projection/architecture@2": {
+        "composition_profile": "l9.compose/architecture@2",
+        "output": Path("generated/governance/domain_architecture_v2"),
+    },
+    "l9.projection/governance@2": {
+        "composition_profile": "l9.compose/governance@2",
+        "output": Path("generated/governance/domain_governance_v2"),
+    },
+    "l9.projection/evidence-provenance@2": {
+        "composition_profile": "l9.compose/evidence-provenance@2",
+        "output": Path("generated/governance/domain_evidence_provenance_v2"),
+    },
+    "l9.projection/contracts-conformance@3": {
+        "composition_profile": "l9.compose/contracts-conformance@3",
+        "output": Path("generated/governance/domain_contracts_conformance_v3"),
+    },
+    "l9.projection/capabilities-dependencies@2": {
+        "composition_profile": "l9.compose/capabilities-dependencies@2",
+        "output": Path("generated/governance/domain_capabilities_dependencies_v2"),
+    },
     # Technical coordination role projection (Quantum-L9/.github v3.39.0, ADR-036; @3 admitted
     # in v3.59.0, ADR-051, with autonomy split out) bound by CTO mode
     # (governance/cto-mode/MODE.yaml).
