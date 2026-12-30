@@ -1,6 +1,6 @@
 """Seam S5: a launched session whose container has no State client gets one, and only then.
 
-Three of six hosted container starts (2026-12-26 and 2026-12-30) could not read the private
+Five of ten hosted container starts (2026-12-26 to 2026-12-30) could not read the private
 l9-state release, so no State call worked. Every launch prompt states the one remedy.
 """
 
