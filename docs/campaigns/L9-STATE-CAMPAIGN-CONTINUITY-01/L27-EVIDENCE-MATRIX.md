@@ -12,8 +12,8 @@ digests, codes and receipt ids only. Every test write went to `work.L27-*` and
 | 3 | Stale writer refused by State itself | **proven** |
 | 4 | Retry after an unknown outcome writes once | **proven**, with an injected lost answer |
 | 5 | Retention and scope | **split**: policy binding, retained revisions and scope separation proven. Expiry and erasure **not proven**: nothing runs them |
-| 6 | Recovery after the agent's own container was replaced | **not proven** |
-| 7 | State client in a fresh child, and a launch that carries the campaign line | **proven for one child**; not proven for every launch |
+| 6 | Recovery after the agent's own container was replaced | **split**: the work comes back from State, proven. Coming back unaided: **false in the one case tried**, the new container had no State client |
+| 7 | State client in a fresh child, and a launch that carries the campaign line | **proven for one child**; the client is not reliably present (point 6) |
 
 ## The running tuple
 
@@ -115,26 +115,41 @@ call. Another consumer that reuses an id would be told its changed write had com
 **Smallest missing test:** none until someone decides a retention period (owner: operator, then
 l9-state). Until then records are kept.
 
-## 6. The agent's own container replaced: not proven
+## 6. The agent's own container replaced: split
 
-| Evidence | What it shows |
-|---|---|
-| #2405 witness, local marker deleted | the binding is recovered from State; not a new container |
-| Hosted succession, 2026-12-27, `work.HOSTED-1` rev 1 `118f09ff3f4ee77162ffdba905fd7e02ff864430735adc5528cf9def0d792c82` to rev 3 `453ee750bc93c150c54b9194fcc84b44657e2d9b9b07cefcd64bc0e14f735ed5` | a *different* session in another container continues the lane |
-| This lane's own session, resumed and compacted since 2026-12-26 | hydrated from State each time, but its container id and files are the original ones: resumed, not replaced |
-| `ADOPT-12-27`'s own session: durable binding rev 0 `15d1bcf7a9625a794559ab77c9d377ef15ad496cc12fc193756f5acd981e0347`, session rev 329 | long continuity; the records do not say which container wrote them |
+One hosted session, `f853f949-7c45-5e5a-be53-ac9ecd0c25c7`, 2026-12-30. It wrote an open item and
+a next step, was archived, and was unarchived after #2449 let the pool guard prove whose child it
+is. The host gave it a new container. Its local marker directory was new, so nothing came from
+the old disk.
 
-Tried here: child `f853f949-7c45-5e5a-be53-ac9ecd0c25c7` (container
-`container_01KQkNfRytw2uJCYSQ2JEp5e`) wrote an open item and was archived, which releases its
-container. Unarchiving it was refused. The pool guard asks for `get_session` or `list_sessions`
-to prove parentage, but `swarm_pool_posttool.py` reads those answers as bare JSON and the host
-now wraps them in a tag, so the proof is never recorded. The guard was not worked around.
+| Step | Container | Observed |
+|---|---|---|
+| Before | `container_01KQkNfRytw2uJCYSQ2JEp5e` | `work.WITNESS-4` rev 1 written; `READY` |
+| Resumed, 03:09Z | `container_01CjS2AhsQMuipUMULAZfRWi` | **no State client** (`release … has no readable asset`); hooks said `UNAVAILABLE`; `ready` = `PENDING`, exit 1; nothing written, nothing invented |
+| Remedy the hook names, 03:11Z | same | read access to l9-state, then `install_state_client.py`: client 0.1.3 installed; still `PENDING` on the calls right after |
+| Next prompt, 03:13Z | same | `HYDRATED` with the prompt: its own open item and next step returned; `READY`; no `bind` was run |
 
-**Smallest missing test:** unarchive "L-27 witness W4", send it one line, and compare. Its
-durable binding (rev 0 `cd3c5f2eff20c800488838cc08a03d324e71d777641bcbbe82a0c02ab77d5028`) and
-`work.WITNESS-4` rev 1 `aea4dad21e8e0f9cc3b2b12a05fc9aa0d2d5e4f0fd47fa0174b512167250541c` are
-waiting. It passes if a new container id is reported with the lane hydrated and `ready` = `READY`.
-Owner: the operator, in the Claude app; or this lane, once the hook reads the wrapped answer.
+`work.WITNESS-4` is still rev 1, `aea4dad21e8e0f9cc3b2b12a05fc9aa0d2d5e4f0fd47fa0174b512167250541c`:
+the replacement read what the first container committed. The session's own record went on from
+rev 3 to rev 6, `20f813376837ceb7a5d201e4d7e94cde08db1751295724ea267f7d6547f24c3c`.
+
+**What this proves.** State keeps the work through a container replacement, and the session gets
+it back once it can reach State. Without State it says so and guesses nothing.
+
+**What it does not prove.**
+
+- Recovery without help. The missing client is seam S5. This session had been told not to repair
+  it, so whether an agent left alone would follow the hook's instruction was not tested.
+- Which source named the campaign. The resumed transcript still holds the launch prompt's
+  `Campaign:` line. Recovery from State's own binding record alone is shown only with the local
+  marker deleted (#2405).
+
+The hook says it retries "on the next tool call". The code waits 30 seconds between tries
+(`PENDING_RETRY_SECONDS`), so calls made sooner do nothing.
+
+**Smallest missing test:** the same replacement with S5 closed; it passes if the first prompt is
+hydrated with no installer run. Owner: S5, which needs the client wheel readable by a session
+whose only source is Cursor-Governance (operator or l9-state).
 
 ## 7. A fresh child: proven once
 
@@ -150,7 +165,8 @@ that holds the test campaign, then `create_session`. Its brief had no `Campaign:
 | Checkpoint | `work.WITNESS-4` rev 1 committed |
 
 This is the launch path `/lcto` uses, run by this lane's session and not by a session in `/lcto`
-mode. On 2026-12-26 two of four children had no client, so one success does not close seam S5.
+mode. The client is not reliably there: two of four children lacked it on 2026-12-26, and this same
+child lacked it after its container was replaced (point 6). That is three of six container starts.
 
 **Smallest missing test:** the same start-up check on the next few children a `/lcto` CTO
 launches for real work. Owner: that CTO.
