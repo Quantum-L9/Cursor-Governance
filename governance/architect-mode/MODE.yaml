@@ -5,8 +5,8 @@
 #   layer: governance
 #   owner: governance-control-plane
 #   status: active
-#   version: 1.6.0
-#   updated: 2026-12-29
+#   version: 1.7.0
+#   updated: 2026-12-30
 # Consumer-local contract for the opt-in architect mode. It selects meaning; it is not
 # authority to admit a profile and it grants no permission.
 schema: l9.cursor-governance.architect-mode/v1
@@ -84,39 +84,41 @@ hosted_execution:
       repositories: true
 # The selection is the union of the required domain sets of the two canonical consumer
 # bindings in Quantum-L9/.github semantics/domain_consumer_bindings.yaml:
-# l9.domain-consumer-binding/gar@2 (the global architect) and
-# l9.domain-consumer-binding/strategic-planner@2 (strategic planning), both admitted in v3.60.0
-# (ADR-052). The selection did not change with them: gar@2 names contracts-conformance@2, which
-# was already bound here. Every profile is an admitted domain projection. identity-attribution@1 is conditional in both
-# bindings and is not selected. Legacy consumer profiles (architecture-intelligence@1,
+# l9.domain-consumer-binding/gar@3 (the global architect, v3.65.0, ADR-060) and
+# l9.domain-consumer-binding/strategic-planner@2 (strategic planning, v3.60.0, ADR-052). Each
+# domain is bound once. Where both name one, gar@3's version is bound: strategic-planner@2 names
+# @1 of architecture, governance, evidence-provenance and capabilities-dependencies, and each @2
+# successor carries everything its @1 carries (tests/ops/autonomy/test_architect_mode.py checks
+# it). Planner mode keeps @1. Every profile is an admitted domain projection.
+# identity-attribution@1 is conditional in both bindings and is not selected. Legacy consumer profiles (architecture-intelligence@1,
 # gar-architecture-observer@1, strategic-planner-*) and the operating plane are not selected.
 selection:
   owner: repository owner
   status: complete
   basis:
-    - l9.domain-consumer-binding/gar@2
+    - l9.domain-consumer-binding/gar@3
     - l9.domain-consumer-binding/strategic-planner@2
   projections:
-    - ref: l9.projection/architecture@1
-      binding: governance/projection-bindings/architecture.yaml
+    - ref: l9.projection/architecture@2
+      binding: governance/projection-bindings/architecture-v2.yaml
       required: true
-      basis: l9.domain-consumer-binding/gar@2 requires
-    - ref: l9.projection/governance@1
-      binding: governance/projection-bindings/governance.yaml
+      basis: l9.domain-consumer-binding/gar@3 requires
+    - ref: l9.projection/governance@2
+      binding: governance/projection-bindings/governance-v2.yaml
       required: true
-      basis: l9.domain-consumer-binding/gar@2 requires
-    - ref: l9.projection/evidence-provenance@1
-      binding: governance/projection-bindings/evidence-provenance.yaml
+      basis: l9.domain-consumer-binding/gar@3 requires
+    - ref: l9.projection/evidence-provenance@2
+      binding: governance/projection-bindings/evidence-provenance-v2.yaml
       required: true
-      basis: l9.domain-consumer-binding/gar@2 requires
+      basis: l9.domain-consumer-binding/gar@3 requires
     - ref: l9.projection/contracts-conformance@2
       binding: governance/projection-bindings/contracts-conformance.yaml
       required: true
-      basis: l9.domain-consumer-binding/gar@2 requires
-    - ref: l9.projection/capabilities-dependencies@1
-      binding: governance/projection-bindings/capabilities-dependencies.yaml
+      basis: l9.domain-consumer-binding/gar@3 requires
+    - ref: l9.projection/capabilities-dependencies@2
+      binding: governance/projection-bindings/capabilities-dependencies-v2.yaml
       required: true
-      basis: l9.domain-consumer-binding/gar@2 requires
+      basis: l9.domain-consumer-binding/gar@3 requires
     - ref: l9.projection/strategic-value@1
       binding: governance/projection-bindings/strategic-value.yaml
       required: true
@@ -161,7 +163,7 @@ constraints:
 # Pattern-first consumption (campaign scu-2026-12, lane A1). Architect mode consumes
 # established meaning before it adds any: obligations, then admitted patterns, then the residual
 # demand nothing admitted covers. It reads the architecture_synthesis contract already carried
-# by the bound l9.projection/architecture@1 bundle (source class architecture_patterns) and
+# by the bound l9.projection/architecture@2 bundle (source class architecture_patterns) and
 # emits the delta in exactly that contract's output fields. It defines no output format of its
 # own: the authority is Quantum-L9/.github semantics/architecture_patterns.yaml
 # (architecture_synthesis), at revision a960d98ac2719fc912f959c1495d33dce068b140, admitted in
@@ -169,7 +171,7 @@ constraints:
 # alternatives is not part of this procedure; alternative_evaluation below orders it.
 pattern_first_consumption:
   grants_permission: false
-  projection: l9.projection/architecture@1
+  projection: l9.projection/architecture@2
   source_class: architecture_patterns
   synthesis_contract: architecture_synthesis
   authority:

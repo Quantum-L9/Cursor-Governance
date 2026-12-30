@@ -1,4 +1,4 @@
-"""GAR consumes gar@2 through one selection, one procedure and one validator, from both entries."""
+"""GAR consumes gar@3 through one selection, one procedure and one validator, from both entries."""
 
 from __future__ import annotations
 
@@ -46,7 +46,7 @@ def _anchor(ref: str, base: Path) -> Any:
 
 def _admitted_plan() -> dict[str, Any]:
     spec = importlib.util.spec_from_file_location(
-        "produce_projection_bundle_gar2", REPO / "tools/authority/produce_projection_bundle.py"
+        "produce_projection_bundle_gar3", REPO / "tools/authority/produce_projection_bundle.py"
     )
     assert spec is not None and spec.loader is not None
     driver = importlib.util.module_from_spec(spec)

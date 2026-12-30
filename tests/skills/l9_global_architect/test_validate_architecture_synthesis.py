@@ -24,7 +24,7 @@ REPO = Path(__file__).resolve().parents[3]
 PACK = REPO / "skills/l9-global-architect"
 SCRIPT = PACK / "scripts/validate_architecture_synthesis.py"
 RECORDS = PACK / "fixtures/architecture-synthesis"
-VIEW = REPO / "generated/governance/domain_architecture/composed.json"
+VIEW = REPO / "generated/governance/domain_architecture_v2/composed.json"
 
 
 def _load() -> Any:

@@ -1,6 +1,6 @@
 ---
 name: architect
-version: "1.2.0"
+version: "1.3.0"
 description: "Architect mode — opt-in binding of the architecture and strategic-planning projections"
 ---
 
@@ -16,16 +16,17 @@ operating plane. Contract: `governance/architect-mode/MODE.yaml`.
 
 | Projection | Why |
 |---|---|
-| `l9.projection/architecture@1` | patterns, rules, topology, node and dependency archetypes |
-| `l9.projection/governance@1` | authority, ownership, admission and lifecycle law |
-| `l9.projection/evidence-provenance@1` | evidence, assurance and provenance |
+| `l9.projection/architecture@2` | patterns, rules, topology, node and dependency archetypes |
+| `l9.projection/governance@2` | authority, ownership, admission and lifecycle law |
+| `l9.projection/evidence-provenance@2` | evidence, assurance and provenance |
 | `l9.projection/contracts-conformance@2` | global contracts and conformance |
-| `l9.projection/capabilities-dependencies@1` | capabilities, resolution and dependencies |
+| `l9.projection/capabilities-dependencies@2` | capabilities, resolution and dependencies |
 | `l9.projection/strategic-value@1` | qualitative strategic value (strategic planning) |
 | `l9.projection/signals@1` | signal propagation and consumption (strategic planning) |
 
 The set is the union of the required domains of the canonical bindings
-`l9.domain-consumer-binding/gar@2` and `l9.domain-consumer-binding/strategic-planner@2`.
+`l9.domain-consumer-binding/gar@3` and `l9.domain-consumer-binding/strategic-planner@2`. Where
+both name a domain, the newer version `gar@3` names is bound. It carries everything the older one does.
 
 ## Execution
 
