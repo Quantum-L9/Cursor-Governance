@@ -270,12 +270,26 @@ def test_the_frontier_is_current_only_against_the_verified_plan() -> None:
     assert frontier(ceg)["frontier_digest"] == out["frontier_digest"]
 
 
+def test_no_statement_of_the_plan_leaves_for_the_graph() -> None:
+    """match returns a node to every caller of the tenant, so its text is never sent."""
+    revision = plan()
+    ceg = FakeCeg(KNOWN)
+    receipt = project(ceg, revision)
+    frontier(ceg, revision)
+    sent = json.dumps([ceg.calls, receipt])
+    statements = [node["statement"] for node in revision["nodes"]]
+    assert statements
+    assert not [text for text in statements if text in sent]
+    digests = {row["statement_digest"] for row in ceg.nodes.values()}
+    assert digests == {planner_ceg.semantic_digest(text) for text in statements}
+
+
 def _drop(ceg: FakeCeg, ref: str) -> None:
     del ceg.nodes[f"plan:l9@r2#{ref}"]
 
 
 def _reword(ceg: FakeCeg, ref: str) -> None:
-    ceg.nodes[f"plan:l9@r2#{ref}"]["statement"] = "changed in the graph"
+    ceg.nodes[f"plan:l9@r2#{ref}"]["statement_digest"] = "sha256:changed"
 
 
 def _unlink(ceg: FakeCeg, _ref: str) -> None:

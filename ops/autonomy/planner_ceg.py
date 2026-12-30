@@ -6,7 +6,7 @@ STRATEGIC-PLANNER-ACTIVATION-01 steps 4 and 5. The Plan's only store is L9 Memor
 capabilities Topology observed, so the Planner can ask what only the joined graph answers:
 which nodes unblock the most, which repositories they rest on provide observed capabilities,
 and which nodes share a repository. The pack (Cognitive.Engine.Graphs
-``tests/fixtures/design_packs/l9-ops/spec.yaml``, 0.4.0) owns the labels, edges and the
+``tests/fixtures/design_packs/l9-ops/spec.yaml``, 0.6.0) owns the labels, edges and the
 ``strategic_frontier`` direction; this module sends rows to it and adds no graph semantics.
 
 **Only an admitted head is projected.** The revision comes from
@@ -18,6 +18,11 @@ read bundle. A candidate, a bare graph file, a revision under a newer head and a
 function of the verified revision (``projection_digest``), so the projection can be rebuilt from
 Memory at any time and a replay creates nothing. Node ids are ``<revision_ref>#<node_ref>``: a
 later revision is a new set of nodes and the earlier one stays addressable.
+
+**The Plan's words are not sent.** CEG's ``match`` returns every property of a node to any caller
+that may query the tenant, so a node carries ``statement_digest`` and never its statement. The
+digest shows drift. It hides the text from a reader, but someone who already has a statement word
+for word can confirm it.
 
 **Epistemic classes stay apart.** A hypothesis is ``hypothesis``, every other node is
 ``strategic_intent``, and every relation is ``reported``: it says what the Plan states, never
@@ -91,7 +96,7 @@ PLAN_LEVERAGE = "plan_leverage"
 DIMENSIONS = (PLAN_LEVERAGE, "capability_support", "shared_reliance")
 
 #: engine/sync/generator.py bounds: rows per batch, evidence_ref and source_ref length. The
-#: batch bound here is lower than CEG's 500 so a batch of long statements stays inside the
+#: batch bound here is lower than CEG's 500 so a batch of long refs stays inside the
 #: SDK's 262144-byte packet.
 MAX_BATCH = 200
 MAX_EVIDENCE_REF = 256
@@ -316,7 +321,7 @@ def _node_row(revision: Mapping[str, Any], node: Mapping[str, Any], record: str)
         "node_ref": node["ref"],
         "node_kind": node["kind"],
         "epistemic_class": "hypothesis" if node["kind"] == HYPOTHESIS else "strategic_intent",
-        "statement": node["statement"],
+        "statement_digest": semantic_digest(node["statement"]),
         "plan_revision_ref": revision["revision_ref"],
         "record_ref": record,
         "source_class": "curated",
