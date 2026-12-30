@@ -1,8 +1,8 @@
 $schema: l9.cursor-rules-manifest/v2
-generated_utc: '2026-12-30T17:01:08Z'
+generated_utc: '2026-12-30T17:33:29Z'
 generator: ops/scripts/generate_rules_manifest.py
 rules_directory: rules
-source_tree_digest: sha256:a727972e69e275452d7829b88597e639f5f33b04ebf054220fe9a58816f1447f
+source_tree_digest: sha256:89d241cfc94b08f668640ee0d18ff8c76ccc1cb5cceca46ee84ff670f47b963c
 summary:
   total_mdc_files: 68
   always_apply_true: 36
@@ -1453,7 +1453,7 @@ rules:
   first_heading: C1 Server Protection Rules
   has_yaml_frontmatter: true
   line_count: 119
-  content_digest: sha256:9b47fc8a2aff12942216ed75c8fa65dd607beb653b0b668c71da87eeeb00f862
+  content_digest: sha256:a895804f5529314101062313f8c937e10958c79a597e72a2f2c82aef321fcdef
   authority: canonical_global
   context_cost: moderate
   deprecated: false

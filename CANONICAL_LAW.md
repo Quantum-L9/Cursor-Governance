@@ -3591,3 +3591,26 @@ there replaces everything under it. This supersedes "neither is `Makefile`" in i
 same eight patterns" in item 5: `Makefile` is guarded, and the test pins the file and this law
 to the same fourteen. `scripts/validate-semantics.py` and `.github/workflows/**` stay out as
 item 4 records.
+
+## 6.2.27 A public pull request does not carry the operator's approval words (2026-12-30) — operator decision; amends §6.2.25 item 2 for public repositories
+
+Append-only. Operator decision, 2026-12-30: private State information and client identities
+are not published in public repositories without explicit authorization. An operator's chat
+message and the session it was given in are such information.
+
+1. **In a public repository** the version's pull request says only: "approved by the operator
+   on <date>, record kept privately". It names no session and no event, and quotes nothing.
+2. **The private record** holds what §6.2.25 item 2 asks for: the operator's words, the date,
+   the session and, where there is one, the event. It names the repository and the version. It
+   stands in the private repository `Quantum-L9/l9-wip` as
+   `release-approvals/<repository>-<version>.md`, on GitHub before the release starts. The
+   agent shows it to the operator on request.
+3. **No private record, no release.** When it cannot be written, the agent stops and says so.
+   It never falls back to the public pull request.
+4. **In a private repository** §6.2.25 item 2 stands as it is. When the agent cannot tell
+   whether a repository is public, it treats it as public.
+5. **Unchanged.** Everything else in §6.2.25: one instruction is the approval, and it covers
+   and excludes what it did. In item 6 "the record of item 2" is the private record for a
+   public repository. Pull requests merged before this date are not part of this section.
+
+SSOT: this section; `skills/l9-release-publication/SKILL.md` step 4.
