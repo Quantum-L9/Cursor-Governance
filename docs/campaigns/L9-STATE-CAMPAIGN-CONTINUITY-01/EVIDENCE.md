@@ -79,7 +79,7 @@ read) and re-ran `install_state_client.py`, which then installed the client.
 | Child 1 hook, launch prompt | session record rev 0 created; `HYDRATED campaign ... lane WITNESS-2`; refs `campaign rev 0`, `work.WITNESS-2 not held`; participation `work.WITNESS-2` rev 0 |
 | Child 1 `note` (one unfinished item, a next step) | session rev 1; `work.WITNESS-2` rev 1 committed |
 | Child 1 `show` | binding `campaign`, lane `WITNESS-2`, source "the launch prompt"; hydration receipt `delivered: UserPromptSubmit`, campaign rev 0, state digest `899c1023f790225f` |
-| Child 1 interrupted | no further turn; no SessionEnd checkpoint |
+| Child 1 interrupted | no further turn before child 2 ran; it wrote again later (see the defect below) |
 | Child 2 hook, launch prompt (another container, another session) | `HYDRATED`; refs `work.WITNESS-2 rev 1`; "last written 2026-12-26T02:13:58Z by session 01eb6654-..."; child 1's unfinished item and next step; participation rev 2 |
 | Child 2, told to act on that output only | named child 1 as last writer, the unfinished item and the next step, then `note --done` that item: session rev 3, `work.WITNESS-2` rev 3 committed |
 | Child 2 `show` | hydration receipt cites `work.WITNESS-2` revision 1, state digest `302c457a57f4b351` |
@@ -105,6 +105,21 @@ hooks. Hook session ids: child 1 `ea5a4c5d-2055-505c-bc07-c729c2e2665e`, child 2
 
 Across W2 and W3, two of four spawned children started without a State client.
 
+## Defect found after these runs: a replaced agent overwrote its successor
+
+Both interrupted children wrote again after their replacements had checkpointed. The write was
+current by revision, because the client re-reads before it writes, so State accepted it.
+
+| Record | Replacement's revision | Then written by the replaced child |
+|---|---|---|
+| `work.WITNESS-2` | rev 3, 02:18:33Z, `24ebd0d4538133426c759b14cd6d0175de999e5c3def37c6910059a8a51cde18` | rev 4, 04:41:58Z, `48f260d49b231214ecf8eec3c9960399906e86d73e545d0dd2fdcf8425dab996` |
+| `work.WITNESS-3` | rev 3, 02:51:49Z, `ed40a2304561be6509e1c6360fd59ff8ff1e64e982a8f4a161e005372859819b` | rev 4, 03:26:52Z, `c98314b58e202a8cb00f33c5295a5a68b4ac31645695a93253a5e734f46cada4` |
+
+**Fixed by #2405:** a session that already joined a lane is refused (`SUPERSEDED`) once another
+session has written the record. That check is this client's, not State's. Its live proof is in
+[`CG-CAMPAIGN-BINDING-CLOSURE-01`](../CG-CAMPAIGN-BINDING-CLOSURE-01/EVIDENCE.md), "Hosted
+succession". Both revisions remain readable in State.
+
 ## What is and is not proven
 
 | Claim | Status |
@@ -116,4 +131,7 @@ Across W2 and W3, two of four spawned children started without a State client.
 | The host itself delivers the hydration at a spawned session's first prompt | proven live (W3 child 2), when the container has the State client |
 | A spawned session whose container has no State client hydrates before it works | **not proven, and false today** (W3 child 1): it hydrates only after the client is installed. Seam S5. Since the follow-up change the `UNAVAILABLE` line tells the agent the two steps that install it. |
 | Delivery on the next tool call after a cold start | proven live (W3 child 1, `delivered: PostToolUse`) |
-| A CTO's `launch-spec` or `assign-spec` puts the `Campaign:` line in every brief | not built (seam S1); both witness briefs carried it because their author wrote it |
+| A CTO's `launch-spec` or `assign-spec` puts the `Campaign:` line in the child's prompt | built (S1, #2378); proven live for `launch-spec` on 2026-12-30 |
+| A replaced agent cannot overwrite its successor | **false when these runs were made**; fixed by #2405 |
+
+The point-by-point proof for the deployed State is [`L27-EVIDENCE-MATRIX.md`](L27-EVIDENCE-MATRIX.md).
