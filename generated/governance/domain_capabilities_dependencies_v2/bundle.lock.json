@@ -1,0 +1,85 @@
+{
+  "authority": {
+    "repository": "Quantum-L9/.github",
+    "revision": "88661a0046a74e68e851e304c8ec22bc647507db"
+  },
+  "components": [
+    {
+      "path": "projections/capabilities.projection.json",
+      "projection_digest": "sha256:a43436c6243ed7189593bae0cd6230466dba067e63651d098ff1540f0bf24bf5",
+      "receipt": "receipts/capabilities.receipt.json",
+      "sha256": "sha256:c0030e7d3ac128ca76e0214f21937cd7febccc21e39c4eaf39fdebe755cb5436",
+      "source_class": "capabilities",
+      "source_digest": "sha256:cec5a58f73ed07c26fe94367f37d7f7289e078b6bc4337742091c929b9d80588",
+      "source_ref": "l9.source/capabilities@1"
+    },
+    {
+      "path": "projections/capability_resolution.projection.json",
+      "projection_digest": "sha256:45ba1a1e10e8d37b9a6d86f7ea489932d67317919f047a5e68c9bd5d38d67c2c",
+      "receipt": "receipts/capability_resolution.receipt.json",
+      "sha256": "sha256:47c551a3ae592b70fda8cd9155b47e6a2da6492b85623bac9eaa82a3eacf2946",
+      "source_class": "capability_resolution",
+      "source_digest": "sha256:bece0a5ccb3fc08565c3f864d34e7f9428cf3c14ed19f9a5e83a5d43d9443cb9",
+      "source_ref": "l9.source/capability-resolution@1"
+    },
+    {
+      "path": "projections/semantic_dependency_model.projection.json",
+      "projection_digest": "sha256:138ef5e27850731e327b573e7545f1defb32d3091fe7e3965ec0048408ef9f14",
+      "receipt": "receipts/semantic_dependency_model.receipt.json",
+      "sha256": "sha256:b51afa926d871bb68f144f21ae1ab7bc987978025c9bbd1b9720fbc3278f2199",
+      "source_class": "semantic_dependency_model",
+      "source_digest": "sha256:22f2d414542088cd2f8f012ad7bc19c928a6af5ac87431159bb3c62d4c0f34bc",
+      "source_ref": "l9.source/semantic-dependency-model@1"
+    },
+    {
+      "path": "projections/dependency_archetypes.projection.json",
+      "projection_digest": "sha256:1d7e5ab80f9ac96fb921c1f71eafbacfc51ef657da16b8d704f70a0ebb2d32e3",
+      "receipt": "receipts/dependency_archetypes.receipt.json",
+      "sha256": "sha256:68568fbdf0b2cc60f73902336e973c4c714640eb9a2dfb45112b06d7b8d9583e",
+      "source_class": "dependency_archetypes",
+      "source_digest": "sha256:31d846c51c4f83c87c3ce697e720e73921d108a1946ed81e121f7bfa61e0a8d7",
+      "source_ref": "l9.source/dependency-archetypes@1"
+    },
+    {
+      "path": "projections/invariants.projection.json",
+      "projection_digest": "sha256:ebe1cafce386afe295d4421d6a919c472dd034ef03b0781e9282e6486d98845e",
+      "receipt": "receipts/invariants.receipt.json",
+      "sha256": "sha256:8f4387071fbd4dac830044048d4f5811881f172a6a443dfbbdc929f5de899198",
+      "source_class": "invariants",
+      "source_digest": "sha256:a2d454c13e0eada529490f2c1584f79e4d90da4a30155b2ee35cc28e388274e4",
+      "source_ref": "l9.source/invariants@1"
+    },
+    {
+      "path": "projections/contracts.projection.json",
+      "projection_digest": "sha256:8de84e925e13b72d4cf0818c3c8d5e0a35906244c6ec0a15802a6cc8281fe378",
+      "receipt": "receipts/contracts.receipt.json",
+      "sha256": "sha256:e29f061a7984832916919b1f07a196018115ac8ee0bc07a7091eb96628f3263c",
+      "source_class": "contracts",
+      "source_digest": "sha256:a5d28e962a4e9b931bda0c77cd78cebffed37b4591847aa58445bd0a6646c37f",
+      "source_ref": "l9.source/contracts@1"
+    }
+  ],
+  "composed": {
+    "composition_digest": "sha256:0e411a2da43d95a7a6448a571a7304e52b77d68dc10567f740ffebb592c5b81a",
+    "path": "composed.json",
+    "receipt": "receipts/composed.receipt.json",
+    "sha256": "sha256:76e4322f0b98e639440a5b3c4e3c168e895a3e000310a34826d82b5a0e2dccb2"
+  },
+  "composition_profile": {
+    "digest": "sha256:3ff65dc591582bf037f33c3232f471c463be59cda71b8de5946f1470221a702c",
+    "ref": "l9.compose/capabilities-dependencies@2"
+  },
+  "generated_by": "tools/authority/produce_projection_bundle.py",
+  "producer": {
+    "compiler": "l9-semantic-compiler",
+    "repository": "Quantum-L9/l9-semantic-compiler-engine",
+    "revision": "5226b027546ae3b4693d594421e7fb53ed506583",
+    "revision_basis": "caller_asserted",
+    "version": "0.20.0"
+  },
+  "projection_profile": {
+    "digest": "sha256:9fa0e570562d9d7b83a9eedc8baeb0a33b71669ca1b7d66420dab0f5d29ebca2",
+    "ref": "l9.projection/capabilities-dependencies@2"
+  },
+  "schema": "l9.projection-bundle/v1"
+}

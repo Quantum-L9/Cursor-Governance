@@ -60,9 +60,23 @@ admission:
   decision_record:
     required_by: Quantum-L9/.github semantics/authority_model.yaml#admission_rules.global_requirements.explicit_decision_record
   effect_when_absent: ADMISSION_UNRESOLVED (ADMISSION_DECISION_RECORD_ABSENT); integration is never admission.
-  # Recorded only after the repository owner admits each exact candidate. Empty means
-  # ADMISSION_UNRESOLVED: nothing is loaded.
-  decisions: []
+  # This consumer authors no decision (L9-ADMISSION-001); the records below transcribe the
+  # owner's v3.68.0 admission.
+  decisions:
+    - candidate_ref: l9.projection/contracts-conformance@3
+      candidate_digest: sha256:9671dd6e7d196171aacc262d410b40df5856c069a31cddf0374067ab65c5534f
+      decision: admit
+      admitted_revision: 88661a0046a74e68e851e304c8ec22bc647507db
+      decided_at: "2026-12-30"
+      authority_ref: >-
+        Quantum-L9/.github ADR-063, Semantic Foundation v3.68.0, admitted by the repository owner (ADMIT-SUBJECT v3.68.0 0dfc185c7d070f8ce370b11a00b236ca47a8f223 sha256:77bea9b7040a55a41096ab0b877dcd4d43e9bb4869a25bf7c4d1dd9ef656a8c7 verify=PASS, Quantum-L9/.github issue comment 8207366954 on #489); admission packet docs/semantic-foundation/v3.68.0/admission-decision.json (candidate 99e5c953), in force at .github main 88661a0046a74e68e851e304c8ec22bc647507db (#489).
+    - candidate_ref: l9.compose/contracts-conformance@3
+      candidate_digest: sha256:cc90b04a70441d1076c8312366d620b39255582efb3b1b2db80ad29551317a9b
+      decision: admit
+      admitted_revision: 88661a0046a74e68e851e304c8ec22bc647507db
+      decided_at: "2026-12-30"
+      authority_ref: >-
+        Quantum-L9/.github ADR-063, Semantic Foundation v3.68.0, admitted by the repository owner (ADMIT-SUBJECT v3.68.0 0dfc185c7d070f8ce370b11a00b236ca47a8f223 sha256:77bea9b7040a55a41096ab0b877dcd4d43e9bb4869a25bf7c4d1dd9ef656a8c7 verify=PASS, Quantum-L9/.github issue comment 8207366954 on #489); admission packet docs/semantic-foundation/v3.68.0/admission-decision.json (candidate 99e5c953), in force at .github main 88661a0046a74e68e851e304c8ec22bc647507db (#489).
 load_condition:
   when:
     - pr_audit_binds_canonical_authority

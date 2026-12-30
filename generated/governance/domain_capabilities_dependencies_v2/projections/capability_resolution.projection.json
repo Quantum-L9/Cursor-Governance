@@ -1,0 +1,42 @@
+{
+  "generated_by": {
+    "compiler": "l9-semantic-compiler",
+    "version": "0.20.0"
+  },
+  "payload": {
+    "inputs": [
+      "desired_capability_refs",
+      "capability_catalog_projection",
+      "applicable_contract_projection",
+      "authority_projection",
+      "requirement_closure"
+    ],
+    "outputs": {
+      "capability_closure_ir": "Exact desired and transitive semantic capability closure with provenance.",
+      "unresolved_capability_refs": "Capabilities whose meaning, owner, dependency, or governing contract cannot be resolved."
+    },
+    "resolution_order": [
+      "resolve_semantic_identity",
+      "resolve_semantic_owner",
+      "resolve_required_capabilities",
+      "resolve_applicable_contracts",
+      "resolve_authorization_requirements",
+      "emit_capability_closure"
+    ],
+    "rules": [
+      "capability_identity_is_provider_independent",
+      "dependency_closure_does_not_imply_availability_or_authorization",
+      "unregistered_component_local_capability_may_be_resolved_only_from_its_semantic_owner_source",
+      "a_capability_identity_is_registered_when_the_global_catalog_registers_it_or_its_semantic_owner_declares_it_in_its_canonical_source",
+      "an_owner_declared_capability_identity_is_not_globally_registered_and_gains_no_global_scope",
+      "missing_capability_semantics_remain_unresolved",
+      "closure_preserves_all_source_coordinates"
+    ]
+  },
+  "projection_digest": "sha256:45ba1a1e10e8d37b9a6d86f7ea489932d67317919f047a5e68c9bd5d38d67c2c",
+  "projection_profile_digest": "sha256:9fa0e570562d9d7b83a9eedc8baeb0a33b71669ca1b7d66420dab0f5d29ebca2",
+  "projection_profile_ref": "l9.projection/capabilities-dependencies@2",
+  "schema": "l9.projection-artifact/v1",
+  "source_digest": "sha256:bece0a5ccb3fc08565c3f864d34e7f9428cf3c14ed19f9a5e83a5d43d9443cb9",
+  "source_ref": "l9.source/capability-resolution@1"
+}

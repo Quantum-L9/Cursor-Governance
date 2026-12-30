@@ -1,0 +1,39 @@
+{
+  "generated_by": {
+    "compiler": "l9-semantic-compiler",
+    "version": "0.20.0"
+  },
+  "payload": {
+    "global_rules": {
+      "port_compatibility_must_be_declared": true,
+      "port_identity_is_semantic_not_provider_specific": true,
+      "ports_require_contract_refs": true,
+      "ports_require_explicit_owner": true,
+      "provider_native_api_is_not_canonical_port_contract": true
+    },
+    "port_entry_contract": {
+      "optional": [
+        "input_semantics",
+        "output_semantics",
+        "failure_semantics",
+        "compatibility_refs",
+        "conformance_requirement_refs"
+      ],
+      "required": [
+        "id",
+        "semantic_owner",
+        "purpose",
+        "contract_refs",
+        "required_capabilities",
+        "effect_class"
+      ]
+    },
+    "ports": []
+  },
+  "projection_digest": "sha256:c400f21e9fd61318876667bb66b2c67598f4eb3f1cab05fee9f7fff4f4397e42",
+  "projection_profile_digest": "sha256:216673a230842018f242e91ee0575ffd541d5f0805ef45de33940857c1bed412",
+  "projection_profile_ref": "l9.projection/architecture@2",
+  "schema": "l9.projection-artifact/v1",
+  "source_digest": "sha256:f53354d355b2d1f5a2e69fb80a30eccb4e73fa8bacaea43071f12a0270a07098",
+  "source_ref": "l9.source/port-catalog@1"
+}
