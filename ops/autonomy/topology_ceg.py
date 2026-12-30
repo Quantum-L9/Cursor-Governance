@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Send lowered Topology evidence to CEG's ``l9-ops`` domain and check that it arrived.
+"""Send lowered Topology evidence to CEG's ``l9-ops`` domain, check that it arrived, and ask it.
 
 L9-DOMAIN-OPERATIONALIZATION-01. Two owners already exist and stay the owners:
 ``ops/scripts/topology_query.py`` finds and digest-checks the published packets, and
@@ -18,6 +18,22 @@ the one Gate client for that tenant. It adds no client, store, mapping or graph 
     topology_ceg.py ask KIND
         Ask CEG which repositories provide KIND (``command``, ``http-route``, ``library-export``),
         best first. An empty answer means the graph holds none, not that none exists.
+    topology_ceg.py dependents OWNER/NAME
+        Ask CEG what refers to that repository, with the kind, the file and line, the revision and
+        the time. ``dependents``: a package it takes, a workflow or action it runs, a checkout whose
+        code it runs. ``checked_out``: a checkout whose use Topology does not state; read the line.
+
+    topology_ceg.py feed --ceg CHECKOUT --work DIR [--live]
+        One whole refresh for a scheduled job: index, lower with that checkout of
+        Cognitive.Engine.Graphs, send, verify. It prints counts, digests, times and a status, and
+        no repository, file or message. ``STALE`` means that the newest publication is older than
+        ``MAX_AGE_HOURS``; the rows are sent all the same.
+
+**What ``dependents`` claims.** What Topology observed, never that a list is complete. An empty
+answer is ``NOT_OBSERVED``, or ``UNKNOWN_REPOSITORY`` when no published packet is of that
+repository. A reference the newest packet no longer states is listed apart.
+``possibly_cut_off`` is true when CEG returned as many rows as were asked for. Until CEG serves the
+domain the answer is an error, and ``topology_query.py find`` is the way.
 
 **Only what the lowering recorded.** Every batch must match its digest in the manifest, and the
 manifest must name this tenant. A mismatch is refused before a client exists.
@@ -31,13 +47,15 @@ stopped run is simply sent again.
 that this run does not name is listed, not failed: a packet states no retirement, so an earlier
 run's fact may still be stored. It does not read back properties or dependency edges.
 
-**Who signs.** ``send`` signs as the feed, whose key only the sending workflow holds. ``verify`` and
-``ask`` only read, and sign as ``l9-ops-session``, which Gate allows ``match`` and nothing else.
+**Who signs.** ``send`` signs as the feed, whose key only the sending workflow holds. ``verify``,
+``ask`` and ``dependents`` only read, and sign as ``l9-ops-session``, which Gate allows ``match``
+and nothing else.
 
 **Which Gate.** Production, unless ``L9_GATE_ENVIRONMENT=staging``. The receipt names it;
 ``GATE_URL`` there means that the process brought its own Gate settings.
 
-Exit codes: 0 OK or dry run, 1 refused or forbidden, 2 CEG or a packet unavailable, 3 incomplete.
+Exit codes: 0 OK, dry run or nothing observed, 1 refused or forbidden, 2 CEG or a packet
+unavailable, 3 incomplete, stale or an unknown repository.
 """
 
 from __future__ import annotations
@@ -46,9 +64,11 @@ import argparse
 import hashlib
 import json
 import os
+import subprocess
 import sys
 from collections import defaultdict
 from collections.abc import Callable, Mapping
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -63,10 +83,30 @@ import topology_query  # noqa: E402
 SEND_SCHEMA = "l9.topology-ceg-send/v1"
 VERIFY_SCHEMA = "l9.topology-ceg-verify/v1"
 ASK_SCHEMA = "l9.topology-ceg-ask/v1"
+DEPENDENTS_SCHEMA = "l9.topology-ceg-dependents/v1"
+FEED_SCHEMA = "l9.topology-ceg-feed/v1"
 RUN_SCHEMA = "l9-ops.topology-lower/v1"
 DIRECTION = "capability_providers"
+DEPENDENTS_DIRECTION = "repository_references"
+#: The kind that shows presence, not use (Topology's owner, 2026-12-30).
+CHECKOUT_ONLY = "checkout_only"
+#: Asked for by name: CEG's default is 10, and an answer cut there looks complete.
+MAX_REFERENCES = 200
+NOT_OBSERVED = "NOT_OBSERVED"
+UNKNOWN_REPOSITORY = "UNKNOWN_REPOSITORY"
+STALE = "STALE"
+#: Topology publishes several times a day; two days without a publication is a stopped feed.
+MAX_AGE_HOURS = 48
 #: The entity types the lowering emits. Anything else is not Topology evidence.
-ENTITIES = ("repositories", "capabilities", "provides", "depends-on")
+ENTITIES = (
+    "repositories",
+    "capabilities",
+    "references",
+    "provides",
+    "depends-on",
+    "reference-declared-in",
+    "reference-to",
+)
 
 
 def feed_port() -> planner_ceg.CegPort:
@@ -269,6 +309,84 @@ def _repositories(answer: Mapping[str, Any]) -> set[str]:
     return set(returned)
 
 
+def dependents(
+    repository: str,
+    open_port: Callable[[], planner_ceg.CegPort] = session_port,
+    published: Callable[[], Mapping[str, Any]] = topology_query.resolve,
+) -> dict[str, Any]:
+    """What CEG holds as referring to ``repository`` (``OWNER/NAME``), by declaring repository."""
+    document: dict[str, Any] = {
+        "schema": DEPENDENTS_SCHEMA,
+        "tenant": planner_ceg.TENANT,
+        "repository": repository,
+        "authority_effect": "none",
+    }
+    query = {
+        "query": {"repository_id": planner_ceg.REPOSITORY_PREFIX + repository},
+        "match_direction": DEPENDENTS_DIRECTION,
+        "top_n": MAX_REFERENCES,
+    }
+    try:
+        answer = open_port().call("match", query)
+        groups = _references(answer)
+    except planner_ceg.CegActionRefused:
+        raise
+    except Exception as exc:  # noqa: BLE001 - every failure is classified and reported
+        outcome, detail = planner_ceg.classify(exc)
+        return {**document, "status": outcome, "detail": detail}
+    rows = len(answer["candidates"])
+    document |= {
+        **groups,
+        "possibly_cut_off": rows >= MAX_REFERENCES,
+    }
+    if rows:
+        return {**document, "status": planner_ceg.OK}
+    # CEG answers the same for a repository nothing depends on and one it does not hold.
+    try:
+        units = {str(unit) for unit in published()}
+    except topology_query.TopologyQueryError as exc:
+        detail = f"nothing observed; whether the repository is published is unknown: {exc}"
+        return {**document, "status": NOT_OBSERVED, "detail": detail}
+    if repository in units:
+        return {**document, "status": NOT_OBSERVED, "detail": "nothing observed; not proof of none"}
+    near = sorted(unit for unit in units if unit.casefold() == repository.casefold())
+    detail = "no published packet is of this repository" + (f"; try {near[0]}" if near else "")
+    return {**document, "status": UNKNOWN_REPOSITORY, "detail": detail}
+
+
+def _references(answer: Mapping[str, Any]) -> dict[str, dict[str, list[dict[str, Any]]]]:
+    """References by what they show, then by declaring repository, in file and line order."""
+    groups: dict[str, dict[str, list[dict[str, Any]]]] = {
+        name: defaultdict(list) for name in ("dependents", "checked_out", "no_longer_stated")
+    }
+    try:
+        for row in answer["candidates"]:
+            record = row["candidate"]
+            kind, line = record["reference_kind"], record.get("source_line")
+            group = "checked_out" if kind == CHECKOUT_ONLY else "dependents"
+            if not row["dimension_scores"]["current_statement"]:
+                group = "no_longer_stated"
+            declaring = str(record["declaring_repository_id"])
+            groups[group][declaring.removeprefix(planner_ceg.REPOSITORY_PREFIX)].append(
+                {
+                    "kind": kind,
+                    "at": record["source_path"] + ("" if line is None else f":{line}"),
+                    "revision": record["revision"],
+                    "observed_at": record["observed_at"],
+                }
+            )
+    except (KeyError, TypeError) as exc:
+        raise planner_ceg.CegFailure("UNEXPECTED_ANSWER", f"malformed answer: {exc!r}") from exc
+    return {name: _by_place(rows) for name, rows in groups.items()}
+
+
+def _by_place(groups: Mapping[str, list[dict[str, Any]]]) -> dict[str, list[dict[str, Any]]]:
+    return {
+        name: sorted(rows, key=lambda row: (row["at"], row["kind"]))
+        for name, rows in sorted(groups.items())
+    }
+
+
 def write_index(out: Path) -> dict[str, Any]:
     """Fetch the newest packet of every unit and write the lowering tool's index."""
     root = topology_query.cache_root() / "packets"
@@ -296,8 +414,78 @@ def write_index(out: Path) -> dict[str, Any]:
     }
 
 
+def lower(ceg: Path, work: Path, bundle_root: str) -> Path:
+    """Run the owner's lowering tool from ``ceg`` over ``work``'s index; its output directory."""
+    out = work / "run"
+    command = [sys.executable, str(ceg / "tools" / "lower_topology_packets.py")]
+    command += ["--root", str(work), "--index", str(work / "index.jsonl")]
+    command += ["--bundle-root", bundle_root, "--out", str(out), "--evidence-tag", "feed"]
+    done = subprocess.run(command, cwd=ceg, capture_output=True, text=True, check=False)
+    if done.returncode:
+        raise RunRefused("the lowering refused the packets")
+    return out
+
+
+def feed(
+    ceg: Path,
+    work: Path,
+    *,
+    live: bool = False,
+    now: Callable[[], datetime] = lambda: datetime.now(tz=UTC),
+) -> dict[str, Any]:
+    """One refresh. The document names no repository, file or error text: a job log may be read
+    by more people than the packets are."""
+    document: dict[str, Any] = {
+        "schema": FEED_SCHEMA,
+        "tenant": planner_ceg.TENANT,
+        "authority_effect": "none",
+    }
+    work = work.resolve()
+    work.mkdir(parents=True, exist_ok=True)
+    step = "index"
+    try:
+        index = write_index(work / "index.jsonl")
+        step = "lower"
+        run = lower(ceg.resolve(), work, index["bundle_root"])
+        identity, _ = load_run(run)
+        times = [entry.split(" ", 1)[1] for entry in identity["publications"]]
+        moments = sorted(datetime.fromisoformat(value) for value in times)
+        oldest, newest = moments[0], moments[-1]
+        age = round((now() - newest).total_seconds() / 3600, 1)
+        document |= {
+            "units": index["units"],
+            "content_sha256": identity["content_sha256"],
+            "newest_publication": newest.isoformat(),
+            "oldest_publication": oldest.isoformat(),
+            "age_hours": age,
+        }
+        step = "send"
+        sent = send(run, live=live)
+        document["rows"] = sent["rows"]
+        document["created"] = sum(part.get("created_count", 0) for part in sent["accepted"])
+        document["accepted_rows"] = sum(part["rows"] for part in sent["accepted"])
+        status = sent["status"]
+        if live and status == planner_ceg.OK:
+            step = "verify"
+            checked = verify(run)
+            kinds = checked["kinds"].values()
+            document["verified"] = sum(kind["present"] for kind in kinds)
+            document["missing"] = sum(len(kind["missing"]) for kind in kinds)
+            status = checked["status"]
+    except (RunRefused, planner_ceg.CegActionRefused, planner_ceg.backend.StateUnavailable):
+        return {**document, "status": planner_ceg.REFUSED, "stopped_at": step}
+    except (topology_query.TopologyQueryError, OSError):
+        return {**document, "status": planner_ceg.CEG_UNAVAILABLE, "stopped_at": step}
+    if status not in (planner_ceg.OK, planner_ceg.DRY_RUN):
+        return {**document, "status": status, "stopped_at": step}
+    return {**document, "status": STALE if age > MAX_AGE_HOURS else status}
+
+
 _EXIT = {
+    STALE: 3,
     planner_ceg.OK: 0,
+    NOT_OBSERVED: 0,
+    UNKNOWN_REPOSITORY: 3,
     planner_ceg.DRY_RUN: 0,
     planner_ceg.REFUSED: 1,
     planner_ceg.FORBIDDEN: 1,
@@ -321,6 +509,12 @@ def main(argv: list[str] | None = None) -> int:
             command.add_argument("--live", action="store_true", help="send; default: dry run")
     question = sub.add_parser("ask", help="ask CEG which repositories provide a capability kind")
     question.add_argument("kind")
+    asked = sub.add_parser("dependents", help="what refers to a repository, as CEG holds it")
+    asked.add_argument("repository", metavar="OWNER/NAME")
+    refresh = sub.add_parser("feed", help="one whole refresh for a scheduled job")
+    refresh.add_argument("--ceg", type=Path, required=True, help="a CEG checkout")
+    refresh.add_argument("--work", type=Path, required=True, help="a private working directory")
+    refresh.add_argument("--live", action="store_true", help="send; default: dry run")
     args = parser.parse_args(argv)
     try:
         # Read first: a word that names no Gate stops before anything is sent.
@@ -329,8 +523,12 @@ def main(argv: list[str] | None = None) -> int:
             result = write_index(args.out)
         elif args.command == "send":
             result = send(args.run, live=args.live)
+        elif args.command == "feed":
+            result = feed(args.ceg, args.work, live=args.live)
         elif args.command == "ask":
             result = ask(args.kind)
+        elif args.command == "dependents":
+            result = dependents(args.repository)
         else:
             result = verify(args.run)
         if args.command != "index":

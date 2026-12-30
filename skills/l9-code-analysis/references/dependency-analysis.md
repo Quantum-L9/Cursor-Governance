@@ -50,6 +50,11 @@ Load when mapping module wiring, import graphs, blast radius, or architecture be
   the packet with `bundle <owner/name>` and run `cli impact` or `cli change-impact` on it. Cite the commit each
   answer names, confirm the hit in the source, and treat `UNDETERMINED` or unresolved as unknown.
   No hit means none in the repositories it lists as searched, never that the thing does not exist.
+- What refers to a repository of the organization, before you change it: `find <repository name>`, as above. Once CEG
+  serves the `l9-ops` domain, use
+  `$HOME/.cursor-governance/.venv/bin/python "$HOME/.cursor-governance/ops/autonomy/topology_ceg.py" dependents OWNER/NAME`.
+  It names each dependent, the kind, the file and line, and the revision. `checked_out` lists checkouts whose use is
+  not established: read those lines. `NOT_OBSERVED` is not "none".
 
 ## Output Skeleton
 
