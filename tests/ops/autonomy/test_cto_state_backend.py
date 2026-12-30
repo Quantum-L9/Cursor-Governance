@@ -1162,28 +1162,29 @@ def test_the_gate_identity_names_gate_and_no_state_host() -> None:
 
 
 @pytest.mark.parametrize("surface", [_CLAUDE_ENV, {"CURSOR_AGENT": "1"}, {}])
-@pytest.mark.parametrize("name", ["topology", "planner"])
 @pytest.mark.parametrize(("gate", "tail"), [("prod", ""), ("staging", "-staging")])
 def test_a_named_caller_signs_with_its_own_key_on_any_surface(
-    surface: dict[str, str], name: str, gate: str, tail: str
+    surface: dict[str, str], gate: str, tail: str
 ) -> None:
-    vault = f"L9_OPS_{name.upper()}_SIGNING_PRIVATE_KEY{tail.upper().replace('-', '_')}"
+    vault = f"L9_OPS_PLANNER_SIGNING_PRIVATE_KEY{tail.upper().replace('-', '_')}"
     bound = {vault: "own-private", f"L9_GATE_{gate.upper()}_VERIFYING_KEY": "gate-public"}
     env = {**surface, backend.GATE_ENVIRONMENT_ENV: gate}
-    overrides = backend.gate_client_overrides(env, caller=f"l9-ops-{name}", bind=bound.get)
+    overrides = backend.gate_client_overrides(env, caller="l9-ops-planner", bind=bound.get)
     assert overrides["gate_url"] == f"https://gate{tail}.quantumaipartners.com"
-    assert overrides["local_node"] == f"l9-ops-{name}"
-    assert overrides["signing_key_id"] == f"l9-ops-{name}{tail}-v1"
+    assert overrides["local_node"] == "l9-ops-planner"
+    assert overrides["signing_key_id"] == f"l9-ops-planner{tail}-v1"
     assert overrides["signing_key"] == "own-private"
     assert overrides["verifying_keys"] == {f"gate-{gate}": "gate-public"}
     assert overrides["require_signature"] and overrides["verify_response_signatures"]
 
 
 def test_a_named_caller_never_borrows_the_surface_key() -> None:
-    with pytest.raises(backend.StateUnavailable, match="L9_OPS_TOPOLOGY_SIGNING_PRIVATE_KEY"):
-        backend.gate_client_overrides(_CLAUDE_ENV, caller="l9-ops-topology", bind=_BOUND.get)
-    with pytest.raises(backend.StateUnavailable, match="no Gate identity for caller"):
-        backend.gate_client_overrides(_CLAUDE_ENV, caller="claude-code", bind=_BOUND.get)
+    with pytest.raises(backend.StateUnavailable, match="L9_OPS_PLANNER_SIGNING_PRIVATE_KEY"):
+        backend.gate_client_overrides(_CLAUDE_ENV, caller="l9-ops-planner", bind=_BOUND.get)
+    # The feed's key is held by its workflow alone, so an agent session has no identity for it.
+    for caller in ("l9-ops-topology", "claude-code"):
+        with pytest.raises(backend.StateUnavailable, match="no Gate identity for caller"):
+            backend.gate_client_overrides(_CLAUDE_ENV, caller=caller, bind=_BOUND.get)
 
 
 def test_a_misspelled_gate_stops_and_state_keeps_production() -> None:

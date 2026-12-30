@@ -31,6 +31,9 @@ stopped run is simply sent again.
 that this run does not name is listed, not failed: a packet states no retirement, so an earlier
 run's fact may still be stored. It does not read back properties or dependency edges.
 
+**Who signs.** ``send`` signs as the feed, whose key only the sending workflow holds. ``verify`` and
+``ask`` read, so an agent session uses its own ``l9-ops-planner`` key.
+
 **Which Gate.** Production, unless ``L9_GATE_ENVIRONMENT=staging``. The receipt names it;
 ``GATE_URL`` there means that the process brought its own Gate settings.
 
@@ -66,8 +69,9 @@ DIRECTION = "capability_providers"
 ENTITIES = ("repositories", "capabilities", "provides", "depends-on")
 
 
-def topology_port() -> planner_ceg.CegPort:
-    """The same bounded client, under the feed's own key."""
+def feed_port() -> planner_ceg.CegPort:
+    """The same bounded client, as the feed. Its key is held only by the workflow that sends,
+    which brings its own Gate settings; anywhere else this stops for want of an identity."""
     return planner_ceg.GateCegPort("l9-ops-topology")
 
 
@@ -118,7 +122,7 @@ def load_run(directory: Path) -> tuple[dict[str, Any], list[dict[str, Any]]]:
 
 def send(
     directory: Path,
-    open_port: Callable[[], planner_ceg.CegPort] = topology_port,
+    open_port: Callable[[], planner_ceg.CegPort] = feed_port,
     *,
     live: bool = False,
 ) -> dict[str, Any]:
@@ -175,7 +179,7 @@ def expected_providers(payloads: list[dict[str, Any]]) -> dict[str, set[str]]:
 
 
 def verify(
-    directory: Path, open_port: Callable[[], planner_ceg.CegPort] = topology_port
+    directory: Path, open_port: Callable[[], planner_ceg.CegPort] = planner_ceg.GateCegPort
 ) -> dict[str, Any]:
     """Compare CEG's answer per capability kind with the providers this run names."""
     identity, payloads = load_run(directory)
@@ -213,7 +217,9 @@ def verify(
     return {**document, "status": planner_ceg.OK if complete else planner_ceg.INCOMPLETE}
 
 
-def ask(kind: str, open_port: Callable[[], planner_ceg.CegPort] = topology_port) -> dict[str, Any]:
+def ask(
+    kind: str, open_port: Callable[[], planner_ceg.CegPort] = planner_ceg.GateCegPort
+) -> dict[str, Any]:
     """The repositories CEG says provide ``kind``, in its own order, with what each rests on."""
     document: dict[str, Any] = {
         "schema": ASK_SCHEMA,

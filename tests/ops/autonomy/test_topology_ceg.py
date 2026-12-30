@@ -228,18 +228,22 @@ def test_the_command_refuses_a_bad_run_with_exit_1(
     assert json.loads(capsys.readouterr().out)["status"] == "REFUSED"
 
 
-def test_each_feed_opens_the_client_under_its_own_name(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_only_send_signs_as_the_feed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     asked: list[str | None] = []
 
     def overrides(env: Any = None, *, caller: str | None = None, bind: Any = None) -> Any:
         asked.append(caller)
-        raise topology_ceg.planner_ceg.backend.StateUnavailable("stop here")
+        raise backend.StateUnavailable("stop here")
 
-    monkeypatch.setattr(topology_ceg.planner_ceg.backend, "gate_client_overrides", overrides)
-    for open_port in (topology_ceg.topology_port, topology_ceg.planner_ceg.GateCegPort):
-        with pytest.raises(topology_ceg.planner_ceg.backend.StateUnavailable):
-            open_port()
-    assert asked == ["l9-ops-topology", "l9-ops-planner"]
+    monkeypatch.setattr(planner_ceg.backend, "gate_client_overrides", overrides)
+    run = write_run(tmp_path)
+    for out in (
+        topology_ceg.send(run, live=True),
+        topology_ceg.verify(run),
+        topology_ceg.ask("command"),
+    ):
+        assert out["status"] == "CEG_UNAVAILABLE"
+    assert asked == ["l9-ops-topology", "l9-ops-planner", "l9-ops-planner"]
 
 
 def test_a_misspelled_gate_is_refused_before_anything_is_sent(
