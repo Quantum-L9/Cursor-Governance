@@ -61,7 +61,7 @@ frontmatter and routing tier, hook registration, the settings template.
 
 ## Successor binding `l9.domain-consumer-binding/coding-agent@2`
 
-Disposition: **one blocker holds, `cross_domain_composition`; not migrated.** Observed at `.github`
+Disposition: **not migrated; one blocker holds, `cross_domain_composition`.** Observed at `.github`
 `origin/main@ee0d82746ee4`, 2026-12-27. The first assessment of 2026-12-26, at
 `1a98aa83a5c7`, was of `coding-agent@1` and found it blocked by `added_selection_review`.
 
@@ -93,9 +93,39 @@ compiler `5226b027`; nothing from it is committed:
   and unchanged, and its four `authority_model` sections are identical.
 - Each required domain, judged alone by its own binding: `ADMITTED_AND_CURRENT`.
 
-The migration stops here. The pin still names `@1`, no bundle is committed, and no consumer
-is switched. The admitted predecessor `l9.projection/coding-agent-execution@1` stays the
-active binding.
+### Reading cost, measured
+
+The planner and auditor modes bind their domains as separate views, which does not wait for
+composition. For coding-agent mode that was measured before anything was built. A builder must
+read every file in `load[].views`; these are the committed files `projection_mode.binding_views`
+returns.
+
+| What a builder must read | Bytes |
+|---|---|
+| Today: the three views of `coding-agent-execution@1` | 28,436 |
+| With `@2`: the six composed domain views | 339,457 (11.9 times) |
+| of which `contracts-conformance@2` | 108,253 |
+| `architecture@1` | 104,328 |
+| `evidence-provenance@1` | 43,955 |
+| `capabilities-dependencies@1` | 29,547 |
+| `governance@1` | 28,645 |
+| `identity-attribution@1` | 24,729 |
+
+`contracts-conformance@2` is the only single domain that carries all 29 predecessor records,
+and it alone is 3.8 times today's reading.
+
+### Decision: stay on `coding-agent@1`
+
+Decided by the coordinating CTO on 2026-12-30; the repository owner may revise it. The 29
+predecessor records are in `@2` unchanged, so builders lose nothing by staying. Separate views
+cost 11.9 times the reading. Binding the six domains without requiring them to be read adds
+six verifications per activation and no shown effect.
+
+**Take it up again when** `Quantum-L9/l9-semantic-compiler-engine` composes the domain set of
+`coding-agent@2` into one view of at most 1.5 times today's reading (42,654 bytes).
+
+Until then the pin names `@1`, no bundle is committed, no consumer is switched, and the
+admitted predecessor `l9.projection/coding-agent-execution@1` stays the active binding.
 
 ## Qualification
 
