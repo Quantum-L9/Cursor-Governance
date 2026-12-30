@@ -21,8 +21,8 @@ import cto_mode  # noqa: E402
 import projection_mode  # noqa: E402
 
 SID = "session-a"
-# The union of the required domains of l9.domain-consumer-binding/gar@2 and
-# l9.domain-consumer-binding/strategic-planner@2 (Quantum-L9/.github v3.60.0, ADR-052).
+# The union of the required domains of l9.domain-consumer-binding/gar@3 (Quantum-L9/.github
+# v3.65.0, ADR-060) and l9.domain-consumer-binding/strategic-planner@2 (v3.60.0, ADR-052).
 GAR_REQUIRED = [
     "architecture",
     "governance",
@@ -31,10 +31,12 @@ GAR_REQUIRED = [
     "capabilities-dependencies",
 ]
 PLANNER_ADDED = ["strategic-value", "signals"]
-# Profile versions where a domain moved to an admitted successor: contracts-conformance's @1 is
-# non-producible after .github v3.46.0 (ADR-043 D12); consumers re-bind to @2 at admission.
-VERSION = {"contracts-conformance": 2}
-SELECTED = [f"l9.projection/{n}@{VERSION.get(n, 1)}" for n in GAR_REQUIRED + PLANNER_ADDED]
+# gar@3 names @2 of every domain it requires; strategic-planner@2 adds two @1 domains.
+SELECTED = [f"l9.projection/{n}@2" for n in GAR_REQUIRED] + [
+    f"l9.projection/{n}@1" for n in PLANNER_ADDED
+]
+# strategic-planner@2 names @1 of these, and architect mode binds the @2 gar@3 names.
+SUCCEEDED = [n for n in GAR_REQUIRED if n != "contracts-conformance"]
 
 
 @pytest.fixture(autouse=True)
@@ -99,10 +101,46 @@ def test_bundles_are_registered_with_the_producer() -> None:
 
     for ref in SELECTED:
         name, version = ref.split("/")[1].split("@")
+        directory = f"domain_{name.replace('-', '_')}" + ("_v2" if name in SUCCEEDED else "")
         assert producer.BUNDLES[ref] == {
             "composition_profile": f"l9.compose/{name}@{version}",
-            "output": Path(f"generated/governance/domain_{name.replace('-', '_')}"),
+            "output": Path(f"generated/governance/{directory}"),
         }
+
+
+def _not_carried(old: object, new: object, at: str) -> list[str]:
+    """Where *new* does not carry *old*: mappings by key, id-keyed lists by id, the rest exactly."""
+    if isinstance(old, dict) and isinstance(new, dict):
+        return [
+            gap
+            for key, value in old.items()
+            for gap in (
+                _not_carried(value, new[key], f"{at}.{key}") if key in new else [f"{at}.{key}"]
+            )
+        ]
+    if isinstance(old, list) and isinstance(new, list) and old != new:
+        if all(isinstance(item, dict) and "id" in item for item in old + new):
+            return _not_carried({i["id"]: i for i in old}, {i["id"]: i for i in new}, at)
+    return [] if old == new else [at]
+
+
+@pytest.mark.parametrize("name", SUCCEEDED)
+def test_the_bound_successor_carries_everything_strategic_planner_2_names(name: str) -> None:
+    root = REPO / "generated/governance"
+    directory = f"domain_{name.replace('-', '_')}"
+    old, new = (
+        json.loads((root / d / "composed.json").read_text())["payload"]
+        for d in (directory, f"{directory}_v2")
+    )
+    assert old and _not_carried(old, new, "$") == []
+    assert _not_carried(new, old, "$"), "the successor adds nothing"
+
+
+def test_a_successor_that_drops_or_changes_a_row_is_seen() -> None:
+    old = {"rules": [{"id": "a", "v": 1}, {"id": "b", "v": 1}]}
+    assert _not_carried(old, {"rules": [{"id": "a", "v": 1}]}, "$") == ["$.rules.b"]
+    changed = {"rules": [{"id": "b", "v": 1}, {"id": "a", "v": 2}]}
+    assert _not_carried(old, changed, "$") == ["$.rules.a.v"]
 
 
 def test_off_by_default(tmp_path: Path) -> None:
@@ -242,7 +280,7 @@ def test_run_verifier_passes_the_detached_main(
 # --- Pattern-first consumption (campaign scu-2026-12, lane A1) -------------------------------
 # The output fields of the architecture_synthesis contract, as admitted in Quantum-L9/.github
 # semantics/architecture_patterns.yaml@a960d98ac2719fc912f959c1495d33dce068b140 and carried by
-# the bound l9.projection/architecture@1 bundle (source class architecture_patterns).
+# the bound l9.projection/architecture@2 bundle (source class architecture_patterns).
 SYNTHESIS_OUTPUT = [
     "architecture_ir",
     "selected_pattern_refs",
@@ -258,7 +296,7 @@ PROCEDURE = [
     "find_residual_demand",
     "express_delta",
 ]
-ARCHITECTURE = "l9.projection/architecture@1"
+ARCHITECTURE = "l9.projection/architecture@2"
 
 
 def _section() -> dict:
@@ -351,7 +389,7 @@ def test_blocked_mode_still_names_the_procedure_without_an_effective_view(
     architect_mode.request(tmp_path, session_id=SID)
 
     def verify(binding: Path, root: Path | None) -> dict:
-        status = "STALE" if binding.name == "architecture.yaml" else architect_mode.ADMITTED
+        status = "STALE" if binding.name == "architecture-v2.yaml" else architect_mode.ADMITTED
         return {"status": status, "reason": status}
 
     report = architect_mode.evaluate(tmp_path, verify=verify, session_id=SID)

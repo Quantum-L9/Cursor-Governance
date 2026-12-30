@@ -2,6 +2,14 @@
 
 This file is historical and non-authoritative. Machine-readable semantic owners declared by `runtime/MANIFEST.yaml` govern runtime behavior.
 
+## Unreleased - 2026-12-30
+
+### GAR consumes gar@3
+
+- `integrations/DOMAIN_SEMANTICS_BINDING.yaml` 0.1.0 -> 0.2.0 names `l9.domain-consumer-binding/gar@3` (`.github` v3.65.0, ADR-060). Architecture, governance, evidence-provenance and capabilities-dependencies move to `@2`; contracts-conformance stays `@2`. The shared selection in `governance/architect-mode/MODE.yaml` moves with it.
+- Each `@2` view holds everything its `@1` held and adds admitted sections. A record judged against the earlier architecture view is `SEMANTICS_STALE` and needs a new check.
+- The predecessor input stays: gar@3 leaves five predecessor selections undisposed and still blocks `consumer_migration`. Pack version stays 0.8.4, the version gar@3 binds.
+
 ## Unreleased - 2026-12-29
 
 ### The First-Order decision comes before the design, and the run shows it (GAR-EVAL-066)

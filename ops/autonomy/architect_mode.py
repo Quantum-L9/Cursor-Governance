@@ -3,7 +3,7 @@
 domain projections.
 
 Binds seven admitted Quantum-L9/.github domain projections: the required
-set of l9.domain-consumer-binding/gar@2 (architecture, governance, evidence-provenance,
+set of l9.domain-consumer-binding/gar@3 (architecture, governance, evidence-provenance,
 contracts-conformance, capabilities-dependencies) plus what
 l9.domain-consumer-binding/strategic-planner@2 adds (strategic-value, signals). It is not the
 default operating plane. It is an entry point into the l9-global-architect (GAR) runtime, which
@@ -17,7 +17,7 @@ Pattern-first consumption (`pattern_first_consumption` in the contract): the mod
 obligations, then admitted patterns (preconditions, guarantees, forbidden uses), composes them,
 names the residual demand, and expresses the architecture as a delta in exactly the output
 fields of the `architecture_synthesis` contract carried by the bound
-l9.projection/architecture@1 bundle. When ACTIVE it reads that contract from the composed view
+l9.projection/architecture@2 bundle. When ACTIVE it reads that contract from the composed view
 and blocks on drift, so the mode never emits a format of its own.
 
 Alternative evaluation (`alternative_evaluation`, lane A2): hard constraints (obligations,

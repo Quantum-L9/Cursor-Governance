@@ -79,6 +79,7 @@ load_condition:
   when:
     - pr_audit_binds_canonical_authority
     - auditor_mode_active
+    - architect_mode_active
   requires_all:
     - verifier.status == ADMITTED_AND_CURRENT (mode admitted)
   repository_presence_alone_loads: false

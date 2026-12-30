@@ -100,8 +100,8 @@ BUNDLES: dict[str, dict[str, Any]] = {
         "output": Path("generated/governance/domain_strategic_value"),
     },
     # Domain successors bound by the PR audit (l9.domain-consumer-binding/pr-audit@2,
-    # Quantum-L9/.github ADR-060 and ADR-063) and auditor mode. The versions above stay: the
-    # architect, planner, meta-planner, CTO and Cursor-host selections still name them.
+    # Quantum-L9/.github ADR-060 and ADR-063), auditor mode and architect mode (gar@3). The
+    # versions above stay: the planner, meta-planner, CTO and Cursor-host selections name them.
     "l9.projection/architecture@2": {
         "composition_profile": "l9.compose/architecture@2",
         "output": Path("generated/governance/domain_architecture_v2"),
