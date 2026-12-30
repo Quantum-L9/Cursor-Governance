@@ -74,15 +74,24 @@ class FakeGitHub:
         self.blobs[artifact_id] = blob
         self.artifacts[run_id].append({"id": artifact_id, "name": name, "expired": expired})
 
-    def publish(self, run_id: int, commit: str, *, attempt: int = 1, expired: bool = False) -> None:
+    def publish(
+        self,
+        run_id: int,
+        commit: str,
+        *,
+        attempt: int = 1,
+        expired: bool = False,
+        unit: str = UNIT,
+    ) -> None:
+        slug = unit.replace("/", "--", 1)
         self.artifact(
             run_id,
-            f"topology-publication-{run_id}-{attempt}-{SLUG}",
-            zipped({"topology-publication.json": json.dumps(record(commit)).encode()}),
+            f"topology-publication-{run_id}-{attempt}-{slug}",
+            zipped({"topology-publication.json": json.dumps(record(commit, unit)).encode()}),
         )
         self.artifact(
             run_id,
-            f"accepted-topology-packet-{run_id}-{attempt}-accept-{SLUG}",
+            f"accepted-topology-packet-{run_id}-{attempt}-accept-{slug}",
             zipped({"manifest.json": MANIFEST}),
             expired,
         )
@@ -126,6 +135,54 @@ class TopologyQueryTests(unittest.TestCase):
         self.github.publish(1, "a" * 40)
         self.github.run(2, conclusion="failure")
         self.assertEqual(tq.resolve()[UNIT].run_id, 1)
+
+    def test_a_unit_two_newer_runs_did_not_publish_is_kept_and_marked_stale(self) -> None:
+        # Cursor-Governance, 2026-12-30: published by an older run, then absent from the
+        # two newest publishing runs, which did publish other units. The resolver used to
+        # stop at the first run whose units were all settled and lose it without a word.
+        other = "Quantum-L9/other"
+        self.github.run(1)
+        self.github.publish(1, "a" * 40)
+        self.github.publish(1, "1" * 40, unit=other)
+        for run_id, commit in ((2, "2" * 40), (3, "3" * 40)):
+            self.github.run(run_id)
+            self.github.publish(run_id, commit, unit=other)
+        units = tq.resolve()
+        self.assertEqual(units[UNIT].run_id, 1)
+        self.assertEqual(units[other].run_id, 3)
+        self.assertEqual(tq.stale(units), [UNIT])
+
+    def test_status_marks_a_stale_unit(self) -> None:
+        other = "Quantum-L9/other"
+        self.github.run(1)
+        self.github.publish(1, "a" * 40)
+        self.github.run(2)
+        self.github.publish(2, "2" * 40, unit=other)
+        output = io.StringIO()
+        with unittest.mock.patch.object(tq, "_behind", return_value="0"), redirect_stdout(output):
+            self.assertEqual(tq.main(["status"]), 0)
+        rows = {line.split("\t")[0]: line for line in output.getvalue().splitlines()}
+        self.assertIn("STALE", rows[UNIT])
+        self.assertTrue(rows[other].endswith("\tcurrent"))
+
+    def test_find_names_a_stale_unit_even_with_no_hits(self) -> None:
+        other = "Quantum-L9/other"
+        self.github.run(1)
+        self.github.publish(1, "a" * 40)
+        self.github.run(2)
+        self.github.publish(2, "2" * 40, unit=other)
+        output = io.StringIO()
+        with (
+            unittest.mock.patch.object(tq, "ensure_topology", return_value=Path("/nowhere")),
+            unittest.mock.patch.object(tq, "fetch", return_value=Path("/nowhere")),
+            unittest.mock.patch.object(tq, "claims_file", return_value=Path("/nowhere")),
+            unittest.mock.patch.object(tq, "search", return_value=[]),
+            redirect_stdout(output),
+        ):
+            self.assertEqual(tq.main(["find", "nothing-matches"]), 0)
+        self.assertIn(f"searched: {UNIT}, {other}", output.getvalue())
+        self.assertIn(f"STALE: {UNIT} is searched at {'a' * 12} from run 1", output.getvalue())
+        self.assertNotIn(f"STALE: {other}", output.getvalue())
 
     def test_only_the_publishers_own_production_runs_count(self) -> None:
         self.github.run(1)

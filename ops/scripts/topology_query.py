@@ -9,11 +9,14 @@ It finds the newest publication record of each unit, fetches that packet once, c
 it against the record, and asks Topology's own released code (``l9-topology``).
 
     topology_query.py status [--unit OWNER/NAME]
-        Every unit with a published packet, the commit it describes, and how far
-        that commit is behind the repository's default branch now.
+        Every unit with a published packet, the commit it describes, how far that
+        commit is behind the repository's default branch now, and STALE when the
+        unit's newest packet is older than the newest publication of any unit.
     topology_query.py find TEXT [--kind KIND] [--repo OWNER/NAME] [--limit N]
         Where TEXT is declared or used in any covered repository, with its file and
         line. Ask it before building something that may already exist elsewhere.
+        Every answer names the units searched, each STALE one, and every unit it
+        could not read, also when nothing matches.
     topology_query.py bundle OWNER/NAME
         The local path of a unit's packet, for the next command.
     topology_query.py cli ARGS...
@@ -202,30 +205,40 @@ def _newest(artifacts: Iterable[dict[str, Any]], name: re.Pattern[str]) -> dict[
 def resolve() -> dict[str, Published]:
     """The newest published packet of every unit.
 
-    Runs are read newest first and a unit is settled by the first record that names
-    it, so an older publication never replaces a newer one. Reading stops at the
-    first run whose units are all settled already.
+    Every run in the window is read: the artifact listings in parallel, then only the
+    newest record of each unit. A unit is settled by the newest run that names it, so
+    an older publication never replaces a newer one, and a unit that the newest runs
+    did not publish keeps its last packet instead of disappearing. ``stale`` says which
+    of them are older than the newest publication.
     """
-    found: dict[str, Published] = {}
-    for run in _publishing_runs():
-        artifacts = _artifacts(int(run["id"]))
-        records = _newest(artifacts, RECORD_ARTIFACT)
+    runs = _publishing_runs()
+    with ThreadPoolExecutor(8) as pool:
+        listings = list(pool.map(lambda run: _artifacts(int(run["id"])), runs))
+    newest: dict[str, tuple[dict[str, Any], int, int | None]] = {}
+    for run, artifacts in zip(runs, listings, strict=True):
         packets = _newest(artifacts, PACKET_ARTIFACT)
-        wanted = sorted(slug for slug in records if slug.replace("--", "/", 1) not in found)
-        with ThreadPoolExecutor(8) as pool:
-            for slug, record in zip(
-                wanted, pool.map(_read_record, [records[slug] for slug in wanted]), strict=True
-            ):
-                published = _published(record, run, packets.get(slug))
-                found.setdefault(published.unit, published)
-        if records and not wanted:
-            break
+        for slug, artifact_id in _newest(artifacts, RECORD_ARTIFACT).items():
+            newest.setdefault(slug, (run, artifact_id, packets.get(slug)))
+    wanted = sorted(newest)
+    with ThreadPoolExecutor(8) as pool:
+        records = list(pool.map(_read_record, [newest[slug][1] for slug in wanted]))
+    found: dict[str, Published] = {}
+    for slug, record in zip(wanted, records, strict=True):
+        run, _, packet = newest[slug]
+        published = _published(record, run, packet)
+        found.setdefault(published.unit, published)
     if not found:
         raise TopologyQueryError(
             f"no live publication record in the last {RUNS_READ} runs of "
             f"{PUBLISHER} {PUBLISHING_WORKFLOW}"
         )
     return found
+
+
+def stale(units: dict[str, Published]) -> list[str]:
+    """Units whose newest packet is older than the newest publication of any unit."""
+    newest = max(item.run_id for item in units.values())
+    return sorted(name for name, item in units.items() if item.run_id < newest)
 
 
 def _bundle_dir(published: Published) -> Path:
@@ -427,17 +440,22 @@ def _selected(units: dict[str, Published], only: str | None) -> list[Published]:
 
 
 def cmd_status(args: argparse.Namespace) -> int:
-    selected = _selected(resolve(), args.unit)
+    units = resolve()
+    old = set(stale(units))
+    selected = _selected(units, args.unit)
     with ThreadPoolExecutor(8) as pool:
         behind = list(pool.map(_behind, selected))
-    print("unit\tcommit\tcommits behind\tpublished\tpacket")
+    print("unit\tcommit\tcommits behind\tpublished\tpacket\tstate")
     for item, count in zip(selected, behind, strict=True):
-        print(f"{item.unit}\t{item.revision[:12]}\t{count}\t{item.run_at}\t{item.oci_ref}")
+        state = "STALE: older than the newest publication" if item.unit in old else "current"
+        print(f"{item.unit}\t{item.revision[:12]}\t{count}\t{item.run_at}\t{item.oci_ref}\t{state}")
     return 0
 
 
 def cmd_find(args: argparse.Namespace) -> int:
-    selected = _selected(resolve(), args.repo)
+    units = resolve()
+    selected = _selected(units, args.repo)
+    old = [name for name in stale(units) if name in {item.unit for item in selected}]
     binaries = ensure_topology()
 
     def ask(item: Published) -> tuple[Published, list[tuple[str, str, str, str]] | str]:
@@ -462,8 +480,14 @@ def cmd_find(args: argparse.Namespace) -> int:
             print(f"  ... {len(answer) - args.limit} more; narrow with --repo, --kind or --limit")
     read = [item.unit for item, answer in answers if not isinstance(answer, str)]
     print(f"searched: {', '.join(read) or 'nothing'}")
-    for _, problem in unread:
-        print(f"NOT searched: {problem}", file=sys.stderr)
+    for name in old:
+        published = units[name]
+        print(
+            f"STALE: {name} is searched at {published.revision[:12]} from run "
+            f"{published.run_id} ({published.run_at}), older than the newest publication"
+        )
+    for item, problem in unread:
+        print(f"NOT searched: {item.unit}: {problem}", file=sys.stderr)
     return 1 if unread else 0
 
 
