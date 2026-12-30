@@ -186,6 +186,12 @@ def _unpack(packed: dict[str, Any], head: str, fetch: Fetch) -> dict[str, bytes]
     """The bundle's files. Every byte is checked against the bundle's own binding afterwards."""
 
     def held(*ref: str) -> bytes:
+        # The reference comes from the frame, so its shape is checked before git or GitHub sees it.
+        kind, first, second = ref
+        named = first if kind == "patch" else second
+        full = kind == "patch" or audit_patch._SHA.fullmatch(first) is not None
+        if kind not in ("blob", "patch") or not full or not _safe(named):
+            raise TransferRefused(f"the frame names an unusable reference {str(ref)[:80]}")
         data = fetch(*ref)
         if data is None:
             raise TransferRefused(f"GitHub does not hold {ref[0]} {ref[1]} {ref[2]}".rstrip())

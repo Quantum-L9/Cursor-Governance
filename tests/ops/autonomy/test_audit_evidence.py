@@ -387,6 +387,29 @@ def test_a_rewritten_frame_is_refused(audit: Audit, change: Any, match: str) -> 
     audit.refused(match)
 
 
+@pytest.mark.parametrize(
+    "ref",
+    [
+        ["blob", "HEAD", GUIDE],
+        ["blob", "--batch", GUIDE],
+        ["blob", "a" * 40, "../secret"],
+        ["blob", "a" * 40, "/etc/passwd"],
+        ["patch", "../secret", ""],
+        ["tree", "a" * 40, GUIDE],
+    ],
+)
+def test_a_reference_is_checked_before_git_sees_it(audit: Audit, ref: list[str]) -> None:
+    def change(frame: dict[str, Any]) -> None:
+        frame["files"][ev.SNAPSHOT]["snapshot"]["slots"][0] = ref
+
+    def fetch(kind: str, first: str, second: str) -> bytes | None:
+        assert [kind, first, second] != ref, "an unchecked reference reached the fetch"
+        return audit.fetch(kind, first, second)
+
+    audit.host_read(_reframed(audit, change))
+    audit.refused("unusable reference", fetch=fetch)
+
+
 def test_a_judgment_rewritten_with_its_digests_still_fails_the_verdict(audit: Audit) -> None:
     """Whoever recomputes every digest gets another digest than the auditor stated."""
     [target] = [p for p in audit.bundle.rglob("*judgment*.json") if p.is_file()]
