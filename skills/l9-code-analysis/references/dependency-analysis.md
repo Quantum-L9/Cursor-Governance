@@ -54,7 +54,9 @@ Load when mapping module wiring, import graphs, blast radius, or architecture be
   serves the `l9-ops` domain, use
   `$HOME/.cursor-governance/.venv/bin/python "$HOME/.cursor-governance/ops/autonomy/topology_ceg.py" dependents OWNER/NAME`.
   It names each dependent, the kind, the file and line, and the revision. `checked_out` lists checkouts whose use is
-  not established: read those lines. `NOT_OBSERVED` is not "none".
+  not established: read those lines. `NOT_OBSERVED` is not "none". The list is complete for no repository outside
+  `covers`, and it holds no shell clone, template or organization ruleset: search GitHub for those before a breaking
+  change.
 
 ## Output Skeleton
 

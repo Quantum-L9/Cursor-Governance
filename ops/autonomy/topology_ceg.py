@@ -262,6 +262,12 @@ def verify(
     return {**document, "status": planner_ceg.OK if complete else planner_ceg.INCOMPLETE}
 
 
+PROVIDERS_LIMIT = (
+    "a repository that has stopped providing this kind may still be named:"
+    " confirm it at the revision you use"
+)
+
+
 def ask(kind: str, open_port: Callable[[], planner_ceg.CegPort] = session_port) -> dict[str, Any]:
     """The repositories CEG says provide ``kind``, in its own order, with what each rests on."""
     document: dict[str, Any] = {
@@ -296,7 +302,7 @@ def ask(kind: str, open_port: Callable[[], planner_ceg.CegPort] = session_port) 
         }
         for row in answer["candidates"]
     ]
-    return {**document, "status": planner_ceg.OK}
+    return {**document, "status": planner_ceg.OK, "limits": PROVIDERS_LIMIT}
 
 
 def _repositories(answer: Mapping[str, Any]) -> set[str]:
@@ -307,6 +313,12 @@ def _repositories(answer: Mapping[str, Any]) -> set[str]:
     if len(returned) != len(set(returned)):
         raise planner_ceg.CegFailure("UNEXPECTED_ANSWER", "one repository was returned twice")
     return set(returned)
+
+
+COVERS = (
+    "the published repositories; a repository that is not in this list may refer to it too,"
+    " and so may a shell command, a template or an organization ruleset: search for those"
+)
 
 
 def dependents(
@@ -339,14 +351,20 @@ def dependents(
         **groups,
         "possibly_cut_off": rows >= MAX_REFERENCES,
     }
-    if rows:
-        return {**document, "status": planner_ceg.OK}
-    # CEG answers the same for a repository nothing depends on and one it does not hold.
+    # A list of dependents reads as complete, so each answer names the repositories it covers.
     try:
         units = {str(unit) for unit in published()}
     except topology_query.TopologyQueryError as exc:
-        detail = f"nothing observed; whether the repository is published is unknown: {exc}"
+        unread = f"which repositories are published is unknown: {exc}"
+        document["covers"] = {"repositories": None, "detail": unread}
+        if rows:
+            return {**document, "status": planner_ceg.OK}
+        detail = f"nothing observed; {unread}"
         return {**document, "status": NOT_OBSERVED, "detail": detail}
+    document["covers"] = {"repositories": sorted(units), "detail": COVERS}
+    if rows:
+        return {**document, "status": planner_ceg.OK}
+    # CEG answers the same for a repository nothing depends on and one it does not hold.
     if repository in units:
         return {**document, "status": NOT_OBSERVED, "detail": "nothing observed; not proof of none"}
     near = sorted(unit for unit in units if unit.casefold() == repository.casefold())
