@@ -101,3 +101,14 @@ Kept: the patch transfer (`audit_patch.py`), auditor-authored test protection, a
 the auditor's own stacked pull request (`HOST_ATTESTATION_UNAVAILABLE`).
 
 Acceptance: held for one live audit of this pull request by a commissioned auditor.
+
+### Live audit of `4df39399` (2026-12-30): FAIL, one low finding
+
+Auditor session `session_0144YsS49sxBn5fFuxWznw9d`; no verdict comment was posted.
+
+| Item | Disposition |
+|---|---|
+| AUD-SUCC-RETIRE-F1: the audit's binding still named the replay status `pr_audit`, which this pull request stops publishing | repaired: it names the six domain statuses, each in the workflow's status matrix |
+| Observation: the producer-branch refusal in `first_publication_gate.py` sent an auditor to its own stacked pull request, which is refused too | repaired: it names `audit_patch.py export` |
+| The auditor's test `test_trusted_replay_status_matrix_audit.py` (sha256 `5d52f1ba993ff518b84cedb7adb15b8d6783118f62e0ec2479f78cf727f0b768`) | not in this tree. Only a builder registered to the auditor's CTO may receive it, and the auditor is in no `cto-grants.json` |
+| Verified evidence: `audit_verdict.py` reads a cited bundle from a GitHub commit, and an auditor has no admitted way to put one there | open; no audit can read `skill-bundle (verified)` until a route exists |

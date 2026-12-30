@@ -60,11 +60,17 @@ input:
       (CANONICAL_LAW.md §6.2 with its dated amendments, projected by
       ops/autonomy/surface_profile.yaml).
     production_attestation: >-
-      The trusted replay workflow reproduces the bundle byte for byte with the compiler
-      revision named in bundle.lock.json, only when that revision is on the compiler's
-      protected main, and publishes a PASS/FAIL attestation as the commit status
-      l9/projection-bundle-trusted-replay/pr_audit. It fails closed. The verifier's digests
-      are recomputable: they prove integrity and currentness, not production.
+      The trusted replay workflow reproduces each domain's bundle byte for byte with the
+      compiler revision named in its bundle.lock.json, only when that revision is on the
+      compiler's protected main, and publishes one PASS/FAIL attestation per bundle as the
+      commit statuses
+      l9/projection-bundle-trusted-replay/domain_architecture_v2,
+      l9/projection-bundle-trusted-replay/domain_contracts_conformance_v3,
+      l9/projection-bundle-trusted-replay/domain_governance_v2,
+      l9/projection-bundle-trusted-replay/domain_evidence_provenance_v2,
+      l9/projection-bundle-trusted-replay/domain_capabilities_dependencies_v2 and
+      l9/projection-bundle-trusted-replay/domain_identity_attribution. It fails closed. The
+      verifier's digests are recomputable: they prove integrity and currentness, not production.
   verifier: scripts/verify_canonical_authority.py
   # The audit's verifier is a thin adapter: every component, authority and admission check
   # runs in the one consumer verifier Coding Agent and GAR use, parameterized by this binding.

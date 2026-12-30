@@ -2362,8 +2362,8 @@ def contribution_admission(root: Path, branch: str, remote: str = "origin") -> d
     if branch == producer:
         reasons.append(
             f"auditor mutation of the producer's branch {producer!r} is denied "
-            "(AUD-SUCC-RETIRE): publish the criteria as your own stacked PR on it with "
-            "`PR_STACK=auto PR_REMEDIATE=0 make pr`"
+            "(AUD-SUCC-RETIRE): hand the criterion to the lane's builder with "
+            "ops/autonomy/audit_patch.py export"
         )
         return result
     lane_tip = _remote_branch_rev(root, remote, producer)
