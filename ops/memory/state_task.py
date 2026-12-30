@@ -212,7 +212,11 @@ def run(
 
 _OBJECTIVE_LINE = re.compile(r"^(?:#+\s*|\*\*)?OBJECTIVE(?:\*\*)?\s*(?::\s*(?P<rest>.*))?$")
 _HEADING_LINE = re.compile(r"^(?:#+\s+\S.*|(?:\*\*)?[A-Z][A-Z0-9 /&_-]{2,60}(?:\*\*)?:?)$")
-_LABEL_LINE = re.compile(r"^(?:[A-Z][A-Za-z -]{1,24}:\s*\S*|(?:Lane|CTO ASSIGN)\s+\S+)$")
+#: A line that names a role, a lane, a repository or another label states no objective.
+_LABEL_LINE = re.compile(
+    r"^(?:[A-Z][A-Za-z -]{1,24}:\s*\S*|Role:\s.*|(?:Lane|CTO ASSIGN)\s+\S+"
+    r"|(?:[-*]\s+)?`?[\w.-]+/[\w.-]+`?)$"
+)
 
 
 def stated_objective(prompt: str, *, joining: bool) -> str:
@@ -242,10 +246,13 @@ def stated_objective(prompt: str, *, joining: bool) -> str:
 
 
 def _recorded_objective(work: Mapping[str, Any]) -> str:
-    """The work record's objective without the label parts its one-line form can start with."""
+    """What the work record says the work is: its objective without label parts, or, when too
+    little of that is left to be one, its next step."""
     parts = [part.strip() for part in str(work.get("objective") or "").split(" | ")]
     text = " ".join(p for p in parts if not _LABEL_LINE.match(p) and not _HEADING_LINE.match(p))
-    return text or str(work.get("next_action") or "").strip()
+    if len(text.split()) >= OBJECTIVE_MIN_WORDS:
+        return text
+    return str(work.get("next_action") or "").strip() or text
 
 
 def _payload(found: object) -> Mapping[str, Any]:
