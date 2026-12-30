@@ -594,7 +594,8 @@ ADR_033_REF = (
     f"{BINDING_SESSION}."
 )
 #: The live records exempted at 0bcad36; the two of pr-audit@1 were removed with its bundle.
-#: Shrink-only: an entry may be removed, never added or changed (candidate_ref, candidate_digest, binding file).
+#: Shrink-only: an entry may be removed, never added or changed (candidate_ref,
+#: candidate_digest, binding file).
 FROZEN_GRANDFATHERED = {
     (
         "l9.projection/coding-agent-execution@1",
