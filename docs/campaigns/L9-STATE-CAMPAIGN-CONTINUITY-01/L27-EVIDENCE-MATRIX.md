@@ -20,7 +20,7 @@ digests, codes and receipt ids only. Every test write went to `work.L27-*` and
 | Part | Evidence |
 |---|---|
 | State v0.1.3 | l9-deploy run `51704286195`, receipt `sha256:834a9b76494168675d8b09bca65d180ece602735d0028875ac41dcbf1f6eda25`, status PASS, commit `884c0750abdf09f0cc01e886ca66ac94c28e41fd`, image `ghcr.io/quantum-l9/l9-state@sha256:3df3731327417e9115c9847d6d2906f025513baf4f60439ad5c8f3bdab22ae75` |
-| Gate 1.5.0 | its own `/v1/health` on 2026-12-30: `healthy`, `prod`, `1.5.0` |
+| Gate 1.5.0 | l9-deploy run `52071885224`; its own `/v1/health` on 2026-12-30: `healthy`, `prod`, `1.5.0` |
 | Cursor-Governance `main` | `724829ef550a4d68debb7bb8d15bc09594f68cfa`, in this session and in the child |
 | Client | `l9-state` 0.1.3, `constellation-node-sdk` 1.4.0 |
 
@@ -28,8 +28,9 @@ Conformance run `52469732300` is not the deployed commit. It ran on
 `d555829451a16b833dd17c6f462c7401cf60dee5`, whose `src/`, `contracts/` and `schemas/` equal
 v0.1.3 and whose node SDK is 1.4.0 instead of 1.3.4. The run on the deployed commit itself is
 `51703336012`: 78 of 78 cases in memory, 78 of 78 on MongoDB 9.0, and 38 passed with 2 skipped
-in the MongoDB evidence files. "Conformance" below means that run. The receipt says what was
-deployed; State does not report its own version through Gate.
+in the MongoDB evidence files. "Conformance" below means that run. State does not report its
+own version through Gate; its version rests on the receipt and on l9-deploy listing no later
+State deploy as of 2026-12-30.
 
 "Live" means [`l27-live-probe.py`](l27-live-probe.py) against the deployed State through Gate,
 run `20261230T023636Z`. It calls the port below `CtoStateStore`, so a refusal is State's or
