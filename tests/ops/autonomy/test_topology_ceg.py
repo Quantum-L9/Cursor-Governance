@@ -306,7 +306,8 @@ def dependency(name: str, kind: str = "package", line: int | None = 3, current: 
 
 class Answer:
     def __init__(self, *rows: Any) -> None:
-        self.rows, self.calls = list(rows), []
+        self.rows = list(rows)
+        self.calls: list[tuple[str, dict[str, Any]]] = []
 
     def call(self, action: str, payload: dict[str, Any]) -> dict[str, Any]:
         self.calls.append((action, payload))
