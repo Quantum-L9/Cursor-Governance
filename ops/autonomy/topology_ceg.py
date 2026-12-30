@@ -32,7 +32,7 @@ that this run does not name is listed, not failed: a packet states no retirement
 run's fact may still be stored. It does not read back properties or dependency edges.
 
 **Who signs.** ``send`` signs as the feed, whose key only the sending workflow holds. ``verify`` and
-``ask`` read, so an agent session uses its own ``l9-ops-planner`` key.
+``ask`` only read, and sign as ``l9-ops-session``, which Gate allows ``match`` and nothing else.
 
 **Which Gate.** Production, unless ``L9_GATE_ENVIRONMENT=staging``. The receipt names it;
 ``GATE_URL`` there means that the process brought its own Gate settings.
@@ -73,6 +73,11 @@ def feed_port() -> planner_ceg.CegPort:
     """The same bounded client, as the feed. Its key is held only by the workflow that sends,
     which brings its own Gate settings; anywhere else this stops for want of an identity."""
     return planner_ceg.GateCegPort("l9-ops-topology")
+
+
+def session_port() -> planner_ceg.CegPort:
+    """The same bounded client for a session that asks. Gate lets this key ``match`` only."""
+    return planner_ceg.GateCegPort("l9-ops-session")
 
 
 class RunRefused(ValueError):
@@ -179,7 +184,7 @@ def expected_providers(payloads: list[dict[str, Any]]) -> dict[str, set[str]]:
 
 
 def verify(
-    directory: Path, open_port: Callable[[], planner_ceg.CegPort] = planner_ceg.GateCegPort
+    directory: Path, open_port: Callable[[], planner_ceg.CegPort] = session_port
 ) -> dict[str, Any]:
     """Compare CEG's answer per capability kind with the providers this run names."""
     identity, payloads = load_run(directory)
@@ -217,9 +222,7 @@ def verify(
     return {**document, "status": planner_ceg.OK if complete else planner_ceg.INCOMPLETE}
 
 
-def ask(
-    kind: str, open_port: Callable[[], planner_ceg.CegPort] = planner_ceg.GateCegPort
-) -> dict[str, Any]:
+def ask(kind: str, open_port: Callable[[], planner_ceg.CegPort] = session_port) -> dict[str, Any]:
     """The repositories CEG says provide ``kind``, in its own order, with what each rests on."""
     document: dict[str, Any] = {
         "schema": ASK_SCHEMA,

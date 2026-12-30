@@ -42,10 +42,15 @@
         "key_id": "l9-ops-planner-v1",
         "node": "l9-ops-planner",
         "private_key_vault_name": "L9_OPS_PLANNER_SIGNING_PRIVATE_KEY"
+      },
+      "l9-ops-session": {
+        "key_id": "l9-ops-session-v1",
+        "node": "l9-ops-session",
+        "private_key_vault_name": "L9_OPS_SESSION_SIGNING_PRIVATE_KEY"
       }
     },
     "staging": {
-      "description": "The same caller at staging Gate, used only when L9_GATE_ENVIRONMENT is staging. Keys are issued by Constellation.Gate scripts/issue_l9_ops_keys.py. No agent surface is listed: State has no staging copy.",
+      "description": "The same callers at staging Gate, used only when L9_GATE_ENVIRONMENT is staging. Keys are issued by Constellation.Gate scripts/issue_l9_ops_keys.py. No agent surface is listed: State has no staging copy.",
       "gate_url": "https://gate-staging.quantumaipartners.com",
       "signing_algorithm": "ed25519",
       "gate_verifying_key_id": "gate-staging",
@@ -55,6 +60,11 @@
           "key_id": "l9-ops-planner-staging-v1",
           "node": "l9-ops-planner",
           "private_key_vault_name": "L9_OPS_PLANNER_SIGNING_PRIVATE_KEY_STAGING"
+        },
+        "l9-ops-session": {
+          "key_id": "l9-ops-session-staging-v1",
+          "node": "l9-ops-session",
+          "private_key_vault_name": "L9_OPS_SESSION_SIGNING_PRIVATE_KEY_STAGING"
         }
       }
     }

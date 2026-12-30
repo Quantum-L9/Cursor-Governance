@@ -243,7 +243,7 @@ def test_only_send_signs_as_the_feed(tmp_path: Path, monkeypatch: pytest.MonkeyP
         topology_ceg.ask("command"),
     ):
         assert out["status"] == "CEG_UNAVAILABLE"
-    assert asked == ["l9-ops-topology", "l9-ops-planner", "l9-ops-planner"]
+    assert asked == ["l9-ops-topology", "l9-ops-session", "l9-ops-session"]
 
 
 def test_a_misspelled_gate_is_refused_before_anything_is_sent(
