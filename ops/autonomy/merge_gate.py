@@ -94,7 +94,9 @@ import shlex
 import shutil
 import subprocess
 import sys
+import threading
 import time
+import urllib.parse
 from pathlib import Path
 from typing import Any
 
@@ -103,6 +105,7 @@ if str(_HERE) not in sys.path:
     sys.path.insert(0, str(_HERE))
 
 import account_home  # noqa: E402
+import dotgithub_protected_paths  # noqa: E402
 import merge_authority_switch  # noqa: E402
 import session_role  # noqa: E402
 from command_parse import (  # noqa: E402
@@ -2152,20 +2155,15 @@ def _segment_puts_auto_merge(words: list[str]) -> bool:
     )
 
 
-def _segment_enqueues_over_graphql(words: list[str]) -> bool:
-    """A GraphQL call whose inline or file payload names the ``enqueuePullRequest`` mutation.
-
-    An unreadable payload file on a GraphQL call counts as naming it (fail closed).
-    """
+def _graphql_payload(words: list[str]) -> tuple[str, bool] | None:
+    """(argv and payload-file text, some file unreadable) of a GraphQL call, else None."""
     graphql = (len(words) >= 3 and words[:3] == ["gh", "api", "graphql"]) or any(
         word.strip("'\"").split("?", 1)[0].rstrip("/").endswith("/graphql") for word in words
     )
     if not graphql:
-        return False
-    if any(GRAPHQL_ENQUEUE.search(word) for word in words):
-        return True
+        return None
     payload, unreadable = _referenced_payloads(words)
-    chunks = [payload]
+    chunks = [*words, payload]
     for word in words:
         # gh api fields name a file as key=@path (``-F query=@mutation.graphql``).
         key, sep, value = word.strip("'\"").partition("=@")
@@ -2175,7 +2173,16 @@ def _segment_enqueues_over_graphql(words: list[str]) -> bool:
                 unreadable = True
             else:
                 chunks.append(body)
-    return unreadable or any(GRAPHQL_ENQUEUE.search(chunk) for chunk in chunks)
+    return "\n".join(chunks), unreadable
+
+
+def _segment_enqueues_over_graphql(words: list[str]) -> bool:
+    """A GraphQL call whose inline or file payload names the ``enqueuePullRequest`` mutation.
+
+    An unreadable payload file on a GraphQL call counts as naming it (fail closed).
+    """
+    payload = _graphql_payload(words)
+    return payload is not None and (payload[1] or bool(GRAPHQL_ENQUEUE.search(payload[0])))
 
 
 _PR_URL = re.compile(r"^https?://github\.com/([\w.-]+)/([\w.-]+)/pull/(\d+)", re.I)
@@ -2505,6 +2512,168 @@ def _enqueue_route_reason(
         if _listed(queues, repo, pr):
             return ENQUEUE_ROUTE_DENY_REASON.format(route=route)
     return None
+
+
+# --- Protected paths of Quantum-L9/.github on the direct transports (CANONICAL_LAW §6.2.26) ---
+#
+# ``stack_safe_merge.py --queue`` judges its own enqueue. The CLI merge, the raw auto-merge PUT,
+# GraphQL ``enqueuePullRequest`` and merge-async are refused above whatever they touch. What is
+# left can merge around that check while the switch is off: the REST merge endpoint (gh api,
+# curl, an inline program), the GraphQL merge and auto-merge mutations, and an MCP merge tool.
+
+#: The REST merge route in one argv word, whatever spells its repository and number.
+_MERGE_ROUTE = re.compile(
+    r"(?:^|/)repos/(?P<repo>[^\s?#]+?)/pulls/(?P<pr>[^/\s?#]+)/merge/?(?:[?#]|$)", re.I
+)
+#: The same route inside an inline interpreter program.
+_INLINE_MERGE_ROUTE = re.compile(
+    r"\brepos/(?P<repo>[^\s'\"?#]+?)/pulls/(?P<pr>[^/\s'\"?#]+)/merge(?![\w-])", re.I
+)
+#: A word that makes gh api or curl send PUT (``PUT``, ``--method=PUT``, ``-XPUT``, ``-sXPUT``),
+#: an upload flag (curl sends it as PUT), or a method only the shell knows.
+_PUT_WORD = re.compile(
+    r"^(?:PUT|--(?:method|request)=['\"]?(?:PUT|\$.*)|-[a-z]*X=?['\"]?(?:PUT|\$.*)"
+    r"|(?-i:-T.*)|--upload-file.*)['\"]?$",
+    re.I,
+)
+_GRAPHQL_MERGE = re.compile(r"\b(?:mergePullRequest|enablePullRequestAutoMerge)\b", re.I)
+_PR_NODE_ID = re.compile(r"\bPR_[A-Za-z0-9_-]+")
+#: Under the 15 s the settings template gives this hook (launcher and interpreter included).
+_PROTECTED_PATH_SECONDS = 10.0
+_NAMES_DOTGITHUB = re.compile(r"(?<![\w.-])quantum-l9/\.github(?![\w-])", re.I)
+
+
+def _mentions_dotgithub(text: str, event: dict[str, Any] | None) -> bool:
+    """The text names Quantum-L9/.github, or the command runs in a checkout of it."""
+    return bool(_NAMES_DOTGITHUB.search(text)) or dotgithub_protected_paths.applies(
+        _origin_repo(event)
+    )
+
+
+def _route_repo(spelled: str, context: str, text: str, event: dict[str, Any] | None) -> str:
+    """The repository a merge route names; '' when it cannot be told and nothing says .github.
+
+    ``context`` is ``GH_REPO``, which fills gh's ``{owner}``/``{repo}`` before the origin does.
+    A name only the shell or the program knows reads as .github when the command mentions it.
+    """
+    name = urllib.parse.unquote(spelled.strip("'\""))
+    if "{owner}" in name or "{repo}" in name:
+        owner, _, repo = (context or _origin_repo(event)).partition("/")
+        if owner and repo:
+            name = name.replace("{owner}", owner).replace("{repo}", repo)
+    if _QUEUE_REPO.match(name):
+        return name
+    return dotgithub_protected_paths.REPOSITORY if _mentions_dotgithub(text, event) else ""
+
+
+def _graphql_merge_targets(text: str) -> list[tuple[str, str]]:
+    """(repo, pr) of every pull request node id beside a GraphQL merge mutation in ``text``.
+
+    A node id names no repository, so GitHub is asked. When it cannot answer, the mutation
+    could not have run either, and the target counts as an unnamed .github pull request.
+    """
+    query = (
+        "query=query($id:ID!){node(id:$id){... on PullRequest{number repository{nameWithOwner}}}}"
+    )
+    targets: list[tuple[str, str]] = []
+    for node in sorted(set(_PR_NODE_ID.findall(text))):
+        try:
+            found = _gh_json(["api", "graphql", "-f", query, "-f", f"id={node}"])["data"]["node"]
+            targets.append((str(found["repository"]["nameWithOwner"]), str(found["number"])))
+        except (RuntimeError, KeyError, TypeError):
+            targets.append((dotgithub_protected_paths.REPOSITORY, ""))
+    return targets
+
+
+def _direct_merge_targets(
+    tool_name: str, tool_input: dict[str, Any], event: dict[str, Any] | None
+) -> list[tuple[str, str]]:
+    """(repo, pr) of every merge the call makes over a transport no other rule refuses.
+
+    A number the text does not spell out is '' (unknown). A route or a node id assembled
+    entirely at run time is beyond a static reader, as it is for ``_inline_program_writes``.
+    """
+    if _is_merge_tool(tool_name) or _is_auto_merge_tool(tool_name):
+        repo, pr = _target_from_input(tool_name, tool_input)
+        text = " ".join(str(value) for value in tool_input.values())
+        if "/" not in repo and _NAMES_DOTGITHUB.search(text):
+            repo = dotgithub_protected_paths.REPOSITORY
+        return [(repo, pr)]
+    if tool_name not in SHELL_TOOL_NAMES:
+        return []
+    command = str(tool_input.get("command") or tool_input.get("cmd") or "")
+    targets: list[tuple[str, str]] = []
+    exported = ""
+    for raw in _raw_executed_segments(command):
+        words = _argv_skip_env(raw)
+        assigned = [value for word in raw if (value := _gh_repo_assignment(_bare_word(word)))]
+        if words[:1] == ["export"]:
+            exported = assigned[-1] if assigned else exported
+            continue
+        payload = _graphql_payload(words)
+        if payload is not None and _GRAPHQL_MERGE.search(payload[0]):
+            found = _graphql_merge_targets(payload[0])
+            if not found and _mentions_dotgithub(command, event):
+                found = [(dotgithub_protected_paths.REPOSITORY, "")]
+            targets.extend(found)
+            continue
+        bare = [_bare_word(word).strip("'\"") for word in raw]
+        by_name = _rest_method(words).startswith("$")
+        if not by_name and not any(_PUT_WORD.match(word) for word in bare):
+            continue
+        for word in raw:
+            # Not _bare_word: a trailing ``}`` may close ``${N}`` inside the route itself.
+            match = _MERGE_ROUTE.search(word.strip("'\")`;"))
+            if match:
+                context = assigned[-1] if assigned else exported
+                repo = _route_repo(match["repo"], context, command, event)
+                targets.append((repo, match["pr"] if match["pr"].isdigit() else ""))
+    if _inline_program_writes(command, _INLINE_MERGE_ROUTE):
+        for match in _INLINE_MERGE_ROUTE.finditer(command):
+            repo = _route_repo(match["repo"], "", command, event)
+            targets.append((repo, match["pr"] if match["pr"].isdigit() else ""))
+    if _INLINE_INTERPRETER.search(command) and _GRAPHQL_MERGE.search(command):
+        targets.extend(_graphql_merge_targets(command))
+    return targets
+
+
+def _protected_path_reason(
+    tool_name: str, tool_input: dict[str, Any], event: dict[str, Any] | None
+) -> str | None:
+    """Deny a direct merge of a Quantum-L9/.github pull request that touches a protected path
+    without the operator's recorded instruction, in every mode of the merge-authority switch.
+
+    The host stops a hook that outlives its timeout, and the call may then go through, so a
+    verdict that GitHub is too slow to give is a denial.
+    """
+    verdict: list[str | None] = []
+    failure: list[Exception] = []
+
+    def judge() -> None:
+        try:
+            for repo, pr in dict.fromkeys(_direct_merge_targets(tool_name, tool_input, event)):
+                refused = dotgithub_protected_paths.refusal(
+                    repo, pr, store=_instruction_file_path()
+                )
+                if refused is not None:
+                    verdict.append(f"MERGE_PENDING: {refused['code']}: {refused['reason']}")
+                    return
+            verdict.append(None)
+        except Exception as exc:  # noqa: BLE001 - raised again below, in the hook's own thread
+            failure.append(exc)
+
+    worker = threading.Thread(target=judge, daemon=True)
+    worker.start()
+    worker.join(_PROTECTED_PATH_SECONDS)
+    if failure:
+        raise failure[0]
+    if verdict:
+        return verdict[0]
+    return (
+        f"MERGE_PENDING: {dotgithub_protected_paths.CODE}: GitHub did not answer within "
+        f"{_PROTECTED_PATH_SECONDS:g}s whether this merge touches a protected path of "
+        f"{dotgithub_protected_paths.REPOSITORY} (CANONICAL_LAW §6.2.26); try again"
+    )
 
 
 # --- Lane G-FF (#1505): a push is forced when it is not a fast-forward ---------------
@@ -3136,8 +3305,10 @@ def evaluate(
 
     Order, in both switch modes: a registered swarm child is denied as before; an enqueue
     route outside the merge tool is denied next (MQ-c), naming the sanctioned route, whatever
-    the breakglass says; merge authority (``_evaluate_authority``) then decides with its
-    denials unchanged. A call merge authority leaves undecided is then checked by
+    the breakglass says; so is a direct merge of a Quantum-L9/.github pull request that touches a
+    protected path without the operator's instruction (§6.2.26); merge authority
+    (``_evaluate_authority``) then decides with its denials unchanged. A call merge
+    authority leaves undecided is then checked by
     :func:`instruction_record_tripwire`, which no switch mode turns off.
     """
     session_id = str((event or {}).get("session_id") or "") or None
@@ -3149,6 +3320,9 @@ def evaluate(
     enqueue = _enqueue_route_reason(tool_name, tool_input, event)
     if enqueue:
         return enqueue
+    protected = _protected_path_reason(tool_name, tool_input, event)
+    if protected:
+        return protected
     authority = _evaluate_authority(tool_name, tool_input, root=root, event=event)
     if authority:
         return authority

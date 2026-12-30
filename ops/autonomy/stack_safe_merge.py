@@ -183,6 +183,7 @@ if str(_HERE) not in sys.path:
 
 import account_home  # noqa: E402
 import audit_verdict  # noqa: E402
+import dotgithub_protected_paths  # noqa: E402
 import fix_first_checks  # noqa: E402
 import merge_authority_switch  # noqa: E402
 import merge_policy  # noqa: E402
@@ -233,6 +234,8 @@ MERGE_UNVERIFIED_EXIT = 4
 #: autonomously." and "Confirm .github merges autonomously through its queue without personal
 #: approval." This supersedes the 2026-12-08 requirement of an explicit operator instruction
 #: naming the pull request: ``--queue`` needs none. Every gate after this one still runs.
+#: One of them is narrower: a pull request that touches a path L9-ORG-007 protects needs the
+#: operator's recorded instruction (:func:`protected_path_refusal`, CANONICAL_LAW §6.2.26).
 EXCLUDED_MERGE_REPOSITORIES = frozenset({"quantum-l9/.github"})
 #: Exit code of a refusal under EXCLUDED_MERGE_REPOSITORIES: never waiting on a grant.
 EXCLUDED_REPOSITORY_EXIT = 6
@@ -2394,6 +2397,21 @@ def _pending(repo: str, pr: str, head: str, reason: str, **extra: Any) -> dict[s
     }
 
 
+def protected_path_refusal(repo: str, pr: str, head: str) -> dict[str, Any] | None:
+    """MERGE_PENDING for a Quantum-L9/.github pull request that touches a protected path with
+    no recorded operator instruction covering it (CANONICAL_LAW §6.2.26); None otherwise.
+
+    It never reads the merge-authority switch. The instruction store is the account's, never
+    an environment override. ``admit_for_queue`` rechecks the live head after this, so the
+    files judged are the files of the head it enqueues.
+    """
+    refused = dotgithub_protected_paths.refusal(repo, pr, store=_instruction_store_path())
+    if refused is None:
+        return None
+    detail = {key: value for key, value in refused.items() if key != "reason"}
+    return _pending(repo, pr, head, f"{refused['reason']}; not enqueued", **detail)
+
+
 def _queue_method_refusal(
     repo: str, pr: str, head: str, rule: dict[str, Any], *, preserve_ancestry: bool = False
 ) -> dict[str, Any] | None:
@@ -2510,6 +2528,9 @@ def admit_for_queue(
     board = board_verdict(repo, pr)
     if board.get("board") != "merge":
         return _pending(repo, pr, head, f"board is {board.get('board')}: {board.get('reason')}")
+    protected = protected_path_refusal(repo, pr, head)
+    if protected is not None:
+        return protected
     try:
         live = live_head_sha(repo, pr)
     except RuntimeError as exc:
@@ -3407,7 +3428,9 @@ def main(argv: list[str] | None = None) -> int:
         refused = [
             refusal
             for refusal in (
-                fix_first_refusal(args.repo, pr, head) or merge_precondition(args.repo, pr, head)
+                fix_first_refusal(args.repo, pr, head)
+                or merge_precondition(args.repo, pr, head)
+                or protected_path_refusal(args.repo, pr, head)
                 for pr, head in items
             )
             if refusal is not None

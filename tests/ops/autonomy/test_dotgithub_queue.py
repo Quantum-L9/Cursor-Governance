@@ -13,7 +13,9 @@ instruction naming the pull request.
 * leaves every other repository as it was.
 
 The later gates (every check green, the exact live head, the board) are proven here through
-``main --queue`` on Quantum-L9/.github, with the queue suite's own fake.
+``main --queue`` on Quantum-L9/.github, with the queue suite's own fake. The pull request
+they queue touches no path L9-ORG-007 protects; test_dotgithub_protected_paths.py proves
+the ones that do (CANONICAL_LAW §6.2.26).
 """
 
 from __future__ import annotations
@@ -28,6 +30,7 @@ REPO = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO / "ops" / "autonomy"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import dotgithub_fake_gh  # noqa: E402
 import operator_merge_instruction as omi  # noqa: E402
 import stack_safe_merge  # noqa: E402
 from test_stack_safe_merge_queue import FakeGitHub  # noqa: E402
@@ -151,6 +154,7 @@ def _main(
 ) -> tuple[int, dict, FakeGitHub]:
     """``main`` on .github with no instruction recorded; authorization runs for real."""
     monkeypatch.setenv("L9_MERGE_AUTHORITY_MODE", "disabled")
+    dotgithub_fake_gh.install(monkeypatch, tmp_path).set_pull(7, ["docs/README.md"])
     authorization = stack_safe_merge.authorization_status
     fake = FakeGitHub({"7": {"head": live, "board": board, "script": [{"merged": True}]}})
     fake.install(monkeypatch, tmp_path)
