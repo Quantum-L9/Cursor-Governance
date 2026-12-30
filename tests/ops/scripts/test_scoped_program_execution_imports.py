@@ -20,7 +20,6 @@ import os
 import re
 import subprocess
 import sys
-import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import pytest
@@ -99,7 +98,8 @@ def test_test_fast_runs_the_files_core_selected_alone(tmp_path: Path) -> None:
             f"REPO_TEST_QUICK_PATHS={quick}",
         ],
         cwd=ROOT,
-        env=_env(PYTEST_ADDOPTS=f"@{argsfile}", PYTEST_XDIST_AUTO_NUM_WORKERS="2"),
+        # -rA: pytest names every test and its outcome in the short summary.
+        env=_env(PYTEST_ADDOPTS=f"@{argsfile} -rA", PYTEST_XDIST_AUTO_NUM_WORKERS="2"),
         capture_output=True,
         text=True,
         check=False,
@@ -107,17 +107,16 @@ def test_test_fast_runs_the_files_core_selected_alone(tmp_path: Path) -> None:
     )
     assert done.returncode == 0, (done.stdout + done.stderr)[-3000:]
 
-    cases = list(ET.parse(report).getroot().iter("testcase"))
+    outcomes = re.findall(r"(?m)^([A-Z]+) (\S+?\.py)::(\S+)", done.stdout)
     for path in SELECTED:
-        module = path.removesuffix(".py").replace("/", ".")
-        ran = {
-            c.get("name", "").split("[", 1)[0]
-            for c in cases
-            if f"{c.get('classname')}.".startswith(f"{module}.")
+        passed = {
+            name.rsplit("::", 1)[-1].split("[", 1)[0]
+            for outcome, module, name in outcomes
+            if outcome == "PASSED" and module == path
         }
-        assert len(ran) >= 3
-        assert ran == _declared(path), path
-    assert not [c.get("name") for c in cases if len(c)], "failed, errored or skipped"
+        assert len(passed) >= 3
+        assert passed == _declared(path), path
+    assert not [o for o in outcomes if o[0] != "PASSED"], "failed, errored or skipped"
 
 
 @pytest.mark.parametrize(
