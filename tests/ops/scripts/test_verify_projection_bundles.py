@@ -30,7 +30,6 @@ import verify_projection_bundles as legs  # noqa: E402
 MATRIX_BEFORE = [
     "architecture_intelligence",
     "coding_agent_execution",
-    "pr_audit",
     "operating_plane_v2",
     "domain_architecture",
     "domain_architecture_v2",
@@ -75,12 +74,6 @@ STEPS_BEFORE: dict[str, tuple[str, tuple[str, ...], bool]] = {
         (),
         True,
     ),
-    # Names its binding since the audit's own binding moved to six domains.
-    "Verify the pr-audit bundle at the revision it names (candidate mode)": (
-        "b12250e80094448adef5d4450fd297f2253429d893954c6d1e535fd466bf9314",
-        ("REVISION",),
-        True,
-    ),
     "Resolve pr-audit admission against authority main (admitted mode)": (
         "03e643af36ec750b839594a9e1a3c142caf225398da57130658911771d30b708",
         (),
@@ -119,10 +112,6 @@ CODING = (
     "Verify the coding-agent-execution bundle at the revision it names",
     "Report the coding projection status against authority main",
 )
-PR_AUDIT = (
-    "Verify the pr-audit bundle at the revision it names (candidate mode)",
-    "Resolve pr-audit admission against authority main (admitted mode)",
-)
 OPERATING_PLANE = (
     "Verify operating-plane v2 against the exact bundle revision (candidate only)",
     "Verify operating-plane v2 admission and currency independently",
@@ -134,7 +123,11 @@ BINDING_ADAPTER = (
 SPECIAL = {
     "architecture_intelligence": ARCHITECTURE,
     "coding_agent_execution": CODING,
-    "pr_audit": PR_AUDIT,
+    # Also judges the PR audit's six domains and its admitted consumer binding, as one set.
+    "domain_contracts_conformance_v3": (
+        *BINDING_ADAPTER,
+        "Resolve pr-audit admission against authority main (admitted mode)",
+    ),
     "operating_plane_v2": OPERATING_PLANE,
 }
 
@@ -148,7 +141,7 @@ def _workflow() -> dict:
 
 def test_every_leg_the_matrix_ran_is_still_a_leg_in_the_same_order() -> None:
     assert list(legs.BUNDLES) == MATRIX_BEFORE
-    assert len(set(legs.BUNDLES)) == 22
+    assert len(set(legs.BUNDLES)) == 21
 
 
 @pytest.mark.parametrize("bundle", MATRIX_BEFORE)
@@ -157,7 +150,8 @@ def test_each_leg_runs_the_steps_the_matrix_ran_for_it(bundle: str) -> None:
     steps = legs.plan(bundle)
     assert tuple(step.name for step in steps) == expected
     # Only the coding-agent leg had no independent checkout of authority main.
-    assert [step.needs_main for step in steps] == [False, bundle != "coding_agent_execution"]
+    later = [bundle != "coding_agent_execution"] * (len(expected) - 1)
+    assert [step.needs_main for step in steps] == [False, *later]
 
 
 def test_each_step_keeps_its_shell_text_and_environment_byte_for_byte() -> None:
@@ -300,25 +294,30 @@ def test_a_failed_leg_fails_the_job_after_every_other_leg_ran(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     governance, source, first, second = workspace
-    _lock(governance, "pr_audit", first)
+    _lock(governance, "architecture_intelligence", first)
     _lock(governance, "autonomy", second)
     # operating_plane_v2 has no lock: nothing to verify, as in the matrix.
     _fake_plan(
         monkeypatch,
         {
-            "pr_audit": ("echo before; false", "echo never > reached.txt"),
+            "architecture_intelligence": ("echo before; false", "echo never > reached.txt"),
             "operating_plane_v2": ("exit 9",),
             "autonomy": ("echo ok", 'echo "status: fine" | tee -a "$GITHUB_STEP_SUMMARY"'),
         },
     )
     code, summary = _run(
-        governance, source, monkeypatch, "pr_audit", "operating_plane_v2", "autonomy"
+        governance,
+        source,
+        monkeypatch,
+        "architecture_intelligence",
+        "operating_plane_v2",
+        "autonomy",
     )
     out = capsys.readouterr().out
     assert code == 1
     # The leg stopped at its first failing step, and the later legs still ran.
     assert not (governance / "reached.txt").exists()
-    for bundle in ("pr_audit", "operating_plane_v2", "autonomy"):
+    for bundle in ("architecture_intelligence", "operating_plane_v2", "autonomy"):
         assert f"::group::{bundle}\n" in out
         assert f"### `{bundle}`" in summary
     assert out.count("::endgroup::") == 3
@@ -326,14 +325,14 @@ def test_a_failed_leg_fails_the_job_after_every_other_leg_ran(
     # One annotation per failed leg, naming the leg and the step, outside any group.
     errors = [line for line in out.splitlines() if line.startswith("::error")]
     assert errors == [
-        "::error title=Bundle Verify: pr_audit::leg pr_audit failed at step: "
-        "pr_audit step 0 (exit 1)"
+        "::error title=Bundle Verify: architecture_intelligence::leg architecture_intelligence failed at step: "
+        "architecture_intelligence step 0 (exit 1)"
     ]
     assert out.rindex("::endgroup::") < out.index("::error")
-    assert "| `pr_audit` | FAILED |" in summary
+    assert "| `architecture_intelligence` | FAILED |" in summary
     assert "| `operating_plane_v2` | absent |" in summary
     assert "| `autonomy` | verified |" in summary
-    assert "3 legs, 1 failed: pr_audit." in summary
+    assert "3 legs, 1 failed: architecture_intelligence." in summary
     assert "| Leg | Result | Seconds | Detail |" in summary
     # A step's own summary line lands under its leg's heading.
     assert summary.index("### `autonomy`") < summary.index("status: fine")
@@ -354,7 +353,7 @@ def test_each_leg_gets_its_own_checkouts_and_leaves_nothing_behind(
     workspace: tuple[Path, Path, str, str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     governance, source, first, second = workspace
-    _lock(governance, "pr_audit", first)
+    _lock(governance, "architecture_intelligence", first)
     _lock(governance, "autonomy", second)
     record = governance.parent / "record.txt"
     # Each leg records what it sees, then dirties both checkouts and the workspace.
@@ -369,15 +368,17 @@ def test_each_leg_gets_its_own_checkouts_and_leaves_nothing_behind(
     echo "$BUNDLE main $(git -C ../org-main rev-parse HEAD)" >> {record}
     touch ../org-authority/dirt ../org-main/dirt admission.json
     """
-    _fake_plan(monkeypatch, {"pr_audit": (script, dirty), "autonomy": (script, dirty)})
-    code, _ = _run(governance, source, monkeypatch, "pr_audit", "autonomy")
+    _fake_plan(
+        monkeypatch, {"architecture_intelligence": (script, dirty), "autonomy": (script, dirty)}
+    )
+    code, _ = _run(governance, source, monkeypatch, "architecture_intelligence", "autonomy")
     assert code == 0
     lines = record.read_text(encoding="utf-8").splitlines()
     assert lines == [
-        f"pr_audit authority {first}",
-        f"pr_audit law one expects {first}",
-        "pr_audit dirt 0",
-        f"pr_audit main {second}",
+        f"architecture_intelligence authority {first}",
+        f"architecture_intelligence law one expects {first}",
+        "architecture_intelligence dirt 0",
+        f"architecture_intelligence main {second}",
         f"autonomy authority {second}",
         f"autonomy law two expects {second}",
         "autonomy dirt 0",

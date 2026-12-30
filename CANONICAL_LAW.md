@@ -3497,3 +3497,22 @@ it down to a set that finishes in under a minute".
    `REPO_TEST_FAST_PATHS` keeps its entries.
 
 SSOT: this section; `Repo.mk` `repo-test-fast`.
+
+<!-- PLACEHOLDER_FIRST_RETIRED_V1 -->
+## Placeholder-first is retired (2026-12-30) — supersedes the "until that realization is merged, placeholder-first remains the operating path" sentence of §6.2.22 item 9
+
+Append-only. Operator instruction, 2026-12-28: move the auditor fully across, then retire the
+old instructions. Campaign L9-AUDITOR-SUCCESSOR-CONVERGENCE-01.
+
+1. **Retired.** An auditor does not fill a placeholder on the lane's branch. The publication
+   gate (`ops/autonomy/first_publication_gate.py` `contribution_admission`) refuses every
+   auditor push onto the producer's branch, whatever it changes.
+2. **The working route.** The auditor exports its test commit and the lane's builder applies it
+   unchanged (`ops/autonomy/audit_patch.py`; procedure
+   `docs/campaigns/cg-drain-12-16/AUDITOR_PATCH_TRANSFER.md`). Authorship stays the auditor's
+   and the lane keeps one pull request.
+3. **Still refused.** §6.2.22 items 2 and 8 have no effect yet: an auditor's own stacked
+   verification pull request is refused with `HOST_ATTESTATION_UNAVAILABLE`, because the host
+   offers no evidence a session could not write itself.
+4. **Unchanged.** §6.2.22 items 1 and 3 to 7, criterion preservation, the protection of
+   auditor-authored tests, and every gate. This section grants no authority.

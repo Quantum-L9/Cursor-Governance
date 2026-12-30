@@ -3447,3 +3447,16 @@ Append-only. Audit rank 5 of the 2026-12-29 CI cost list. No ruleset or required
   no longer runs. An alert it reported stays open there after a fix until that
   configuration is removed from `main` (Security, Code scanning, an alert, Affected
   branches) or `codeql.yml` is dispatched again.
+
+<!-- PLACEHOLDER_FIRST_RETIRED_V1 -->
+## Auditor tests reach a lane through its builder (2026-12-30) — supersedes "Auditor tests reach a lane PR placeholder-first (2026-12-03, pec-hardening-2026-12 Q14)" and item 7 of "Authorized independent verification contributions (2026-12-08)"
+
+Append-only. Law: `CANONICAL_LAW.md` `PLACEHOLDER_FIRST_RETIRED_V1`.
+
+- A builder commits no empty audit placeholder, and an auditor pushes nothing to the lane's
+  branch. The publication gate refuses that push whatever it changes.
+- The auditor runs `ops/autonomy/audit_patch.py export`; the builder runs `receive` and applies
+  the commit unchanged (`docs/campaigns/cg-drain-12-16/AUDITOR_PATCH_TRANSFER.md`).
+- Kept from the older sections: every verdict records the test file's sha256 at the audited
+  head, fixtures are never secret-shaped (`FAKE-NOT-A-SECRET-<n>`), and the builder never edits,
+  removes or disables an auditor's test.

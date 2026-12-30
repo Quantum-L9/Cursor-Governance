@@ -85,5 +85,19 @@ in-footprint update is unchanged (control).
 
 ## PR 2 — retire the superseded behaviour
 
-Stacked on PR 1 if PR 1 has not merged. Census, dispositions and acceptance are recorded
-here when PR 2 lands.
+Delivered 2026-12-30 by L9-AUDITOR-SUCCESSOR-CONVERGENCE-01, after Cursor-Governance #2458 moved
+the auditor to `l9.domain-consumer-binding/pr-audit@2`.
+
+| Superseded item | Reader found | Disposition |
+|---|---|---|
+| Placeholder-first (`AGENTS.md`, 2026-12-03; `CANONICAL_LAW.md` 6.2.22 item 9) | instruction text only; the gate has refused it since PR 1 | superseded by `PLACEHOLDER_FIRST_RETIRED_V1` in both files; the old text stays (append-only) |
+| `session_role.host_attestation` reason text | shown in every refusal | names the builder-applied transfer |
+| `test_w1_commissioning.py` header | text only | says the path is refused; no assertion changed |
+| `generated/governance/pr_audit/` and `governance/projection-bindings/pr-audit.yaml` | producer row, one CI leg, two workflow path filters, one replay row, two parity tests | deleted with those entries |
+| the CI leg's check of the whole audit binding | `verify_projection_bundles.py` | kept, now a third step of the `domain_contracts_conformance_v3` leg |
+| the two parity tests | read the deleted bundle | kept, against its 198 records frozen in `tests/skills/l9_pr_audit/fixtures/pr_audit_v1_records.json` |
+
+Kept: the patch transfer (`audit_patch.py`), auditor-authored test protection, and the refusal of
+the auditor's own stacked pull request (`HOST_ATTESTATION_UNAVAILABLE`).
+
+Acceptance: held for one live audit of this pull request by a commissioned auditor.

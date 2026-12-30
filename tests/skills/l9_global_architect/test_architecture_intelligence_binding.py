@@ -593,7 +593,7 @@ ADR_033_REF = (
     "for architect mode by the owner's instruction of 2026-11-12 in governed session "
     f"{BINDING_SESSION}."
 )
-#: The eight live records exempted at 0bcad36. Shrink-only: an entry may be removed, never added
+#: The live records exempted at 0bcad36; the two of pr-audit@1 were removed with its bundle. Shrink-only: an entry may be removed, never added
 #: or changed (candidate_ref, candidate_digest, binding file).
 FROZEN_GRANDFATHERED = {
     (
@@ -615,16 +615,6 @@ FROZEN_GRANDFATHERED = {
         "l9.compose/architecture-intelligence@1",
         "sha256:7b40fe358e3f1496a19389742874de622040fe124cb5139b8343680108df09c1",
         "skills/l9-global-architect/integrations/ARCHITECTURE_INTELLIGENCE_BINDING.yaml",
-    ),
-    (
-        "l9.projection/pr-audit@1",
-        "sha256:f38e47275f08cfe0d14af80d470a7e90af645d9e4612860062c16cbc57812941",
-        "skills/l9-pr-audit/integrations/CANONICAL_AUTHORITY_BINDING.yaml",
-    ),
-    (
-        "l9.compose/pr-audit@1",
-        "sha256:b5807ebc8cc2d4ddd918a42f527738fe16aff4eda9cfb1d46998a2a50297bb90",
-        "skills/l9-pr-audit/integrations/CANONICAL_AUTHORITY_BINDING.yaml",
     ),
     (
         "l9.projection/strategic-planning-context@2",

@@ -261,12 +261,13 @@ def test_every_bundle_is_produced_none_excluded() -> None:
     STRATEGIC-PLANNER-ACTIVATION-01 (2026-12-24) added strategic-planner-value@2 (ADR-046), the
     Strategic Planner's numerical Strategic Value role projection (lane PLANNER-SUCC-PRESTAGE,
     CTO answer Q5), making eighteen. The PR audit's move to l9.domain-consumer-binding/pr-audit@2
-    (2026-12-29) added five domain successors beside the versions other modes still bind.
+    (2026-12-29) added five domain successors beside the versions other modes still bind; its
+    predecessor bundle pr-audit@1 was then retired, leaving twenty-two.
     """
     driver = _driver()
     assert not getattr(driver, "EXCLUDED", None), "no bundle may stay STALE by exclusion"
     produced = _produced()
-    assert len(produced) == 23, sorted(produced)
+    assert len(produced) == 22, sorted(produced)
     assert "l9.projection/strategic-metacognition@2" in produced
     assert "l9.projection/strategic-planner-value@2" in produced
     assert "l9.projection/strategic-planner-value@1" not in produced
@@ -403,10 +404,6 @@ REPINNED = {
     "l9.projection/identity-attribution@1": (
         "7ed3ac561c24443b4d687511beab8be940ef527f",
         "governance/projection-bindings/identity-attribution.yaml",
-    ),
-    "l9.projection/pr-audit@1": (
-        "218057b03a76f7af51cf51f5cc647831b1de772e",
-        "governance/projection-bindings/pr-audit.yaml",
     ),
     "l9.projection/signals@1": (
         "f45e1d3407ef0a21f407f4eb82ccff349b70a17a",

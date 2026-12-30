@@ -305,13 +305,19 @@ def _views() -> list[dict]:
     return [json.loads((GENERATED / n / "composed.json").read_text())["payload"] for n in names]
 
 
+#: Every record the retired l9.projection/pr-audit@1 bundle composed, to depth two (what its
+#: selectors named: a section, term or record), read from that bundle before it was deleted.
+PREDECESSOR = json.loads(
+    (Path(__file__).parent / "fixtures/pr_audit_v1_records.json").read_text(encoding="utf-8")
+)["records"]
+
+
 def test_every_record_of_the_predecessor_is_in_a_bound_domain() -> None:
-    old = json.loads((GENERATED / "pr_audit/composed.json").read_text())["payload"]
     views = _views()
-    for source_class, payload in old.items():
+    assert sum(len(records) for records in PREDECESSOR.values()) == 198
+    for source_class, records in PREDECESSOR.items():
         have = set().union(*(_records(v.get(source_class)) for v in views))
-        # Depth two is what the predecessor's selectors name: a section, term or record.
-        owed = {r for r in _records(payload) if len(r) <= 2}
+        owed = {tuple(r) for r in records}
         assert owed <= have, (source_class, sorted(owed - have))
 
 
@@ -321,5 +327,5 @@ def test_the_owed_invariants_are_the_union_each_once() -> None:
     owed = builder.canonical_invariant_ids(views)
     union = {x["id"] for v in _views() for x in v["invariants"]["invariants"]}
     assert set(owed) == union and len(owed) == len(union)
-    old = json.loads((GENERATED / "pr_audit/composed.json").read_text())["payload"]
-    assert {x["id"] for x in old["invariants"]["invariants"]} <= union
+    owed_before = {r[1] for r in PREDECESSOR["invariants"] if len(r) == 2}
+    assert owed_before and owed_before <= union

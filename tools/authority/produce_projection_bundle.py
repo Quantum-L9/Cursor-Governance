@@ -62,10 +62,6 @@ BUNDLES: dict[str, dict[str, Any]] = {
         "composition_profile": None,
         "output": Path("generated/governance/operating_plane_v2"),
     },
-    "l9.projection/pr-audit@1": {
-        "composition_profile": "l9.compose/pr-audit@1",
-        "output": Path("generated/governance/pr_audit"),
-    },
     # Auditor execution successor (Quantum-L9/.github v3.55.0, ADR-046, successor_of @1),
     # runtime class with no composition profile, bound by auditor mode
     # (governance/auditor-mode/MODE.yaml). Same output directory as @1.

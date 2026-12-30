@@ -1263,13 +1263,13 @@ def host_attestation(receipt: dict[str, Any], session_id: str) -> str | None:
     write, and ``observe_assignment`` is callable in-process with a fabricated payload (A3b
     audit, CA-Q7). Only evidence the model cannot produce closes that, and no such
     capability exists yet, so this always refuses: the contribution decision fails closed
-    and placeholder-first stays operative. Tests that exercise the future admit path patch
-    this function in-process and say so.
+    and the auditor's test reaches the lane through the builder (``audit_patch.py``). Tests that
+    exercise the future admit path patch this function in-process and say so.
     """
     del receipt, session_id
     return (
         f"{HOST_ATTESTATION_UNAVAILABLE}: no host attestation capability exists "
-        "(CA-Q7, #1623); placeholder-first stays operative"
+        "(CA-Q7, #1623); hand the test to the lane's builder with ops/autonomy/audit_patch.py"
     )
 
 

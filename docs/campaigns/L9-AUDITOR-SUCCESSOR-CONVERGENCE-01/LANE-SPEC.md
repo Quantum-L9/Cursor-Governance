@@ -236,3 +236,12 @@ retirement pull request.
 
 `run_audit.py` refuses a merged pull request, so the trial used an open one. A commissioned
 auditor in a live session is still NOT RUN: it is the retirement pull request's audit.
+
+## Part 3, 2026-12-30: retirement
+
+#2458 merged as `b3c1ae30`; `/auditor` on that `main` is ACTIVE with seven projections. This part
+deletes the unread `pr-audit@1` bundle and retires the placeholder-first instructions. Census and
+dispositions: [`AUD-SUCC-RETIRE.md`](../convergence-12-10/lanes/AUD-SUCC-RETIRE.md), PR 2.
+
+The pull request is held for the live audit: a commissioned auditor, ACTIVE on the six domains,
+whose bundle is `BOUND` and whose verdict reads `skill-bundle (verified)` at the exact head.

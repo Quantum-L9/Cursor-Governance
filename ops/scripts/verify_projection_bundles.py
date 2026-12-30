@@ -51,7 +51,6 @@ from pathlib import Path
 BUNDLES: tuple[str, ...] = (
     "architecture_intelligence",
     "coding_agent_execution",
-    "pr_audit",
     "operating_plane_v2",
     "domain_architecture",
     "domain_architecture_v2",
@@ -155,25 +154,6 @@ code=$?
 [[ $code -eq 5 ]] || exit 1
 """,
     env=("REVISION", "BUNDLE"),
-)
-
-# The committed pr_audit bundle is the predecessor of the audit's domains. Nothing loads it, so
-# only its integrity is checked, until it is retired. The admitted step below judges what the
-# audit does load: the six domains and the admitted consumer binding, as one set.
-PR_AUDIT_CANDIDATE = Step(
-    "Verify the pr-audit bundle at the revision it names (candidate mode)",
-    """\
-set +e
-python skills/l9-pr-audit/scripts/verify_canonical_authority.py \\
-  --binding governance/projection-bindings/pr-audit.yaml \\
-  --mode candidate \\
-  --authority-root ../org-authority \\
-  --expect-revision "$REVISION"
-code=$?
-# 5 = BUNDLE_VERIFIED: coherent and current at its revision. Anything else fails.
-[[ $code -eq 5 ]] || exit 1
-""",
-    env=("REVISION",),
 )
 
 CODING_VERIFY = Step(
@@ -313,8 +293,10 @@ def plan(bundle: str) -> tuple[Step, ...]:
     """The steps the matrix ran for *bundle*, in its order."""
     if bundle == "architecture_intelligence":
         return (ARCHITECTURE_CANDIDATE, ARCHITECTURE_ADMITTED)
-    if bundle == "pr_audit":
-        return (PR_AUDIT_CANDIDATE, PR_AUDIT_ADMITTED)
+    if bundle == "domain_contracts_conformance_v3":
+        # The version l9.domain-consumer-binding/pr-audit@2 introduced. The third step judges
+        # what the PR audit loads: its six domains and that admitted binding, as one set.
+        return (BINDING_CANDIDATE, BINDING_ADMITTED, PR_AUDIT_ADMITTED)
     if bundle == "coding_agent_execution":
         return (CODING_VERIFY, CODING_STATUS)
     if bundle == "operating_plane_v2":

@@ -7,10 +7,11 @@ reads (the open PR's number and file list) are stubbed. Everything else is real:
 remote, the host observer, the A3b decision, the raw-push verdict, the publisher CLI, the A4
 parser and ``verify``, the A5 composition evaluator, and the GitHub merge-authorization rule.
 
-1. Placeholder-first is the operating path. The A3/A3b admission path is INERT (CA-Q7 option A):
+1. An auditor writes to no lane branch. The A3/A3b admission path is INERT (CA-Q7 option A):
    with the real host-attestation capability it refuses an assigned auditor's contribution with
-   HOST_ATTESTATION_UNAVAILABLE, while the auditor's fill of the builder's placeholder lands. The
-   admission path is UNKNOWN (not live) until #1623; nothing here makes it admit.
+   HOST_ATTESTATION_UNAVAILABLE, and the auditor's fill of a builder's placeholder is refused as a
+   change to the producer's branch. The admission path is UNKNOWN (not live) until #1623; nothing
+   here makes it admit. The working route is the builder-applied transfer (audit_patch.py).
 2. The A4 verdict (l9.audit-verdict/v1) carries the 10-point closure record; a PASS missing
    required evidence is refused, and a supersede of a red criterion fails closed.
 3. Upstream-first §10 negative witnesses, each a failing input that is REJECTED:
@@ -67,7 +68,7 @@ def _swarm_module() -> Any:
 swarm = _swarm_module()
 
 # --------------------------------------------------------------------------------------------
-# 1. Placeholder-first, end to end, with the admission path INERT
+# 1. The retired placeholder-first path, refused end to end, with the admission path INERT
 # --------------------------------------------------------------------------------------------
 
 HOST = "w1-host-session"
@@ -100,7 +101,7 @@ def _show(repo: Path, rev: str, path: str) -> bytes:
 @pytest.fixture
 def lane(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """The builder's lane PR on a bare remote: an implementation change plus an EMPTY
-    placeholder at the auditor test path, in the PR's first push (AGENTS.md placeholder-first).
+    placeholder at the auditor test path, in the first push (the retired placeholder-first shape).
 
     The host-attestation capability is NOT patched: ``session_role.host_attestation`` is the
     real, merged one (CA-Q7 = INERT).
