@@ -490,10 +490,35 @@ def test_a_container_without_the_state_client_is_told_how_to_get_one(
     out = str(_run(port, env, "UserPromptSubmit", prompt=_brief()))
     assert "The State client is not installed in this container" in out
     assert "Quantum-L9/l9-state (add_repo, access read" in out
-    assert "install_state_client.py" in out and "retried on the next tool call" in out
+    assert (
+        "install_state_client.py" in out and "retried on the next tool call after the client" in out
+    )
     monkeypatch.setattr(session_state, "CLIENT_MODULE", "json")
     out = str(_run(port, env, "UserPromptSubmit", prompt=_brief(), session="has-client"))
     assert "UNAVAILABLE" in out and "not installed" not in out
+
+
+def test_an_installed_client_is_used_on_the_very_next_tool_call(
+    port: FakePort, env: dict[str, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Observed 2026-12-30 in a replaced container: the client was installed seconds after the
+    prompt, and the calls that followed were still inside the wait meant for a silent State."""
+    tool = {"tool_input": {"command": "ls"}, "tool_response": {"exit_code": 0}}
+    port.down.add("l9.")
+    monkeypatch.setattr(session_state, "CLIENT_MODULE", "l9_state_absent_for_this_test")
+    _run(port, env, "UserPromptSubmit", prompt=_brief())
+    asked = len(port.calls)
+    assert _run(port, env, "PostToolUse", **tool) is None, "still no client: the wait applies"
+    assert len(port.calls) == asked
+    monkeypatch.setattr(session_state, "CLIENT_MODULE", "json")
+    assert "UNAVAILABLE" in str(_run(port, env, "PostToolUse", **tool)), "asked at once"
+    asked = len(port.calls)
+    assert _run(port, env, "PostToolUse", **tool) is None, "a silent State is waited for again"
+    assert len(port.calls) == asked
+    port.down.clear()
+    monkeypatch.setattr(session_state, "PENDING_RETRY_SECONDS", 0.0)
+    out = str(_run(port, env, "PostToolUse", **tool))
+    assert f"HYDRATED campaign {A} lane {LANE}" in out
 
 
 def test_the_hook_hands_a_tool_call_hydration_to_the_agent_as_context(tmp_path: Path) -> None:
