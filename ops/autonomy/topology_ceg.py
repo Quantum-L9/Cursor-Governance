@@ -449,12 +449,14 @@ def feed(
         run = lower(ceg.resolve(), work, index["bundle_root"])
         identity, _ = load_run(run)
         times = [entry.split(" ", 1)[1] for entry in identity["publications"]]
-        newest = max(datetime.fromisoformat(value) for value in times)
+        moments = sorted(datetime.fromisoformat(value) for value in times)
+        oldest, newest = moments[0], moments[-1]
         age = round((now() - newest).total_seconds() / 3600, 1)
         document |= {
             "units": index["units"],
             "content_sha256": identity["content_sha256"],
             "newest_publication": newest.isoformat(),
+            "oldest_publication": oldest.isoformat(),
             "age_hours": age,
         }
         step = "send"

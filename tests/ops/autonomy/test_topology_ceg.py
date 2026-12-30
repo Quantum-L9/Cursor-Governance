@@ -437,6 +437,20 @@ def test_a_refresh_reports_counts_and_a_repeat_creates_nothing(refresh: Any) -> 
     assert (again["status"], again["created"]) == ("OK", 0)
 
 
+def test_a_refresh_names_the_oldest_publication_too(
+    refresh: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """One busy repository must not hide a silent one behind the newest time."""
+    times = ["9 2026-12-30T03:00:00Z", "10 2026-12-01T00:00:00Z"]
+    whole = topology_ceg.load_run
+    monkeypatch.setattr(
+        topology_ceg, "load_run", lambda run: ({**whole(run)[0], "publications": times}, [])
+    )
+    out = refresh(live=False)
+    assert out["oldest_publication"] == "2026-12-01T00:00:00+00:00"
+    assert out["newest_publication"] == "2026-12-30T03:00:00+00:00"
+
+
 def test_a_dry_refresh_sends_nothing(refresh: Any) -> None:
     out = refresh(live=False)
     assert (out["status"], out["accepted_rows"], refresh.ceg.calls) == ("DRY_RUN", 0, [])
