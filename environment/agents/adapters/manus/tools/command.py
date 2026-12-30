@@ -42,6 +42,9 @@ MAX_DOCUMENT_CHARS = 400_000
 SESSION_DAYS = 14
 _SESSION = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/-]{7,199}")
 FOURSOME = "integrations/REASONING_FOURSOME_BINDING.yaml"
+# Every call reads every mode contract; the C parser builds the same documents several
+# times faster (test_the_fast_loader_reads_every_mode_contract_as_the_safe_one_does).
+FAST_LOADER = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
 
 
 def _sha256(data: bytes) -> str:
@@ -55,7 +58,7 @@ def _contracts(context: RuntimeContext) -> dict[str, tuple[Path, dict[str, Any]]
     """Every mode contract by the command file that enters it."""
     found = {}
     for path in sorted((context.governance_root / "governance").glob("*-mode/MODE.yaml")):
-        contract = yaml.safe_load(path.read_text(encoding="utf-8"))
+        contract = yaml.load(path.read_text(encoding="utf-8"), Loader=FAST_LOADER)
         entrypoint = (contract.get("activation") or {}).get("entrypoint")
         if isinstance(entrypoint, str):
             found[entrypoint] = (path, contract)
