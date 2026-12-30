@@ -325,8 +325,8 @@ def test_a_failed_leg_fails_the_job_after_every_other_leg_ran(
     # One annotation per failed leg, naming the leg and the step, outside any group.
     errors = [line for line in out.splitlines() if line.startswith("::error")]
     assert errors == [
-        "::error title=Bundle Verify: architecture_intelligence::leg architecture_intelligence failed at step: "
-        "architecture_intelligence step 0 (exit 1)"
+        "::error title=Bundle Verify: architecture_intelligence::leg architecture_intelligence "
+        "failed at step: architecture_intelligence step 0 (exit 1)"
     ]
     assert out.rindex("::endgroup::") < out.index("::error")
     assert "| `architecture_intelligence` | FAILED |" in summary
