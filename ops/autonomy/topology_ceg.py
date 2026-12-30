@@ -15,6 +15,9 @@ the one Gate client for that tenant. It adds no client, store, mapping or graph 
         sent: the receipt says what would be.
     topology_ceg.py verify --run DIR
         Ask CEG which repositories provide each capability kind, and compare with DIR.
+    topology_ceg.py ask KIND
+        Ask CEG which repositories provide KIND (``command``, ``http-route``, ``library-export``),
+        best first. An empty answer means the graph holds none, not that none exists.
 
 **Only what the lowering recorded.** Every batch must match its digest in the manifest, and the
 manifest must name this tenant. A mismatch is refused before a client exists.
@@ -56,6 +59,7 @@ import topology_query  # noqa: E402
 
 SEND_SCHEMA = "l9.topology-ceg-send/v1"
 VERIFY_SCHEMA = "l9.topology-ceg-verify/v1"
+ASK_SCHEMA = "l9.topology-ceg-ask/v1"
 RUN_SCHEMA = "l9-ops.topology-lower/v1"
 DIRECTION = "capability_providers"
 #: The entity types the lowering emits. Anything else is not Topology evidence.
@@ -209,6 +213,43 @@ def verify(
     return {**document, "status": planner_ceg.OK if complete else planner_ceg.INCOMPLETE}
 
 
+def ask(kind: str, open_port: Callable[[], planner_ceg.CegPort] = topology_port) -> dict[str, Any]:
+    """The repositories CEG says provide ``kind``, in its own order, with what each rests on."""
+    document: dict[str, Any] = {
+        "schema": ASK_SCHEMA,
+        "tenant": planner_ceg.TENANT,
+        "capability_kind": kind,
+        "providers": [],
+        "authority_effect": "none",
+    }
+    try:
+        answer = open_port().call(
+            "match",
+            {
+                "query": {"capability_kind": kind},
+                "match_direction": DIRECTION,
+                "top_n": planner_ceg.MAX_NODES,
+            },
+        )
+        _repositories(answer)
+    except planner_ceg.CegActionRefused:
+        raise
+    except Exception as exc:  # noqa: BLE001 - every failure is classified and reported
+        outcome, detail = planner_ceg.classify(exc)
+        return {**document, "status": outcome, "detail": detail}
+    document["providers"] = [
+        {
+            "repository_id": row["candidate"]["repository_id"],
+            "score": row.get("score"),
+            "dimension_scores": row.get("dimension_scores"),
+            "revision": row["candidate"].get("revision"),
+            "observed_at": row["candidate"].get("observed_at"),
+        }
+        for row in answer["candidates"]
+    ]
+    return {**document, "status": planner_ceg.OK}
+
+
 def _repositories(answer: Mapping[str, Any]) -> set[str]:
     try:
         returned = [str(row["candidate"]["repository_id"]) for row in answer["candidates"]]
@@ -269,6 +310,8 @@ def main(argv: list[str] | None = None) -> int:
         command.add_argument("--run", type=Path, required=True, help="the lowering's --out")
         if name == "send":
             command.add_argument("--live", action="store_true", help="send; default: dry run")
+    question = sub.add_parser("ask", help="ask CEG which repositories provide a capability kind")
+    question.add_argument("kind")
     args = parser.parse_args(argv)
     try:
         # Read first: a word that names no Gate stops before anything is sent.
@@ -277,6 +320,8 @@ def main(argv: list[str] | None = None) -> int:
             result = write_index(args.out)
         elif args.command == "send":
             result = send(args.run, live=args.live)
+        elif args.command == "ask":
+            result = ask(args.kind)
         else:
             result = verify(args.run)
         if args.command != "index":

@@ -187,6 +187,22 @@ def test_verify_names_what_is_missing_and_only_lists_what_is_extra(tmp_path: Pat
     assert (out["status"], out["kinds"]["command"]["missing"]) == ("INCOMPLETE", [A])
 
 
+def test_ask_returns_the_providers_and_reports_what_is_no_answer(tmp_path: Path) -> None:
+    ceg = FakeCeg()
+    topology_ceg.send(write_run(tmp_path), lambda: ceg, live=True)
+    out = topology_ceg.ask("command", lambda: ceg)
+    assert out["status"] == "OK"
+    assert {row["repository_id"] for row in out["providers"]} == {A, B}
+    assert topology_ceg.ask("no-such-kind", lambda: ceg)["providers"] == []
+
+    class Odd:
+        def call(self, action: str, payload: dict[str, Any]) -> dict[str, Any]:
+            return {"candidates": [{"candidate": {"node_key": "k1"}}]}
+
+    odd = topology_ceg.ask("command", Odd)
+    assert (odd["status"], odd["providers"]) == ("CEG_UNAVAILABLE", [])
+
+
 def test_a_run_that_is_not_what_its_manifest_records_is_refused(tmp_path: Path) -> None:
     run = write_run(tmp_path)
     changed = (run / "batches.jsonl").read_text("utf-8").replace("alpha", "gamma")
