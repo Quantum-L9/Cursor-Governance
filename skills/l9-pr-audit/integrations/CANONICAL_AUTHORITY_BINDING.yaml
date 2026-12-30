@@ -1,6 +1,6 @@
 integration:
   integration_id: L9.PR_AUDIT.CANONICAL_AUTHORITY_BINDING.001
-  version: 0.1.0
+  version: 0.2.0
   artifact_class: runtime_integration_binding
   status: active
   semantic_owner: integrations/CANONICAL_AUTHORITY_BINDING.yaml
@@ -23,33 +23,30 @@ input:
     conflict recorded in authority_resolution.conflicts, never resolved silently.
   authority:
     repository: Quantum-L9/.github
-    projection_profile_ref: l9.projection/pr-audit@1
-    projection_profile_digest: sha256:f38e47275f08cfe0d14af80d470a7e90af645d9e4612860062c16cbc57812941
-    # Identity coordinates the shared verifier checks against the pinned profile entry.
-    projection_profile_class: consumer
-    projection_profile_consumer: l9-pr-audit
-    composition_profile_ref: l9.compose/pr-audit@1
-    composition_profile_digest: sha256:b5807ebc8cc2d4ddd918a42f527738fe16aff4eda9cfb1d46998a2a50297bb90
-    projection_payload_schema: l9.projection.pr-audit/v1
-    composed_payload_schema: l9.composed-projection.pr-audit/v1
-    expected_source_classes:
-      - vocabulary
-      - invariants
-      - contracts
-      - authority_model
-      - artifact_model
-      - architecture_rules
-      - architecture_patterns
-      - capabilities
-      - conformance_model
-      - receipt_catalog
-      - lifecycle
-      - semantic_dependency_model
-      - error_taxonomy
-  bundle:
-    path: generated/governance/pr_audit
-    lock: bundle.lock.json
-    composed_view: composed.json
+    # The admitted record that says which domains this audit reads. It is read from the
+    # authority at the admitted release, never copied here.
+    consumer_binding_ref: l9.domain-consumer-binding/pr-audit@2
+    consumer_binding_catalog: semantics/domain_consumer_bindings.yaml
+    consumer_identity: l9-pr-audit
+  # Exactly the domains consumer_binding_ref requires, in its order. Each file pins its own
+  # profile, composition, bundle and owner decisions. A conditional domain is never loaded here.
+  domains:
+    - profile: l9.projection/architecture@2
+      binding: governance/projection-bindings/architecture-v2.yaml
+    - profile: l9.projection/contracts-conformance@3
+      binding: governance/projection-bindings/contracts-conformance-v3.yaml
+    - profile: l9.projection/governance@2
+      binding: governance/projection-bindings/governance-v2.yaml
+    - profile: l9.projection/evidence-provenance@2
+      binding: governance/projection-bindings/evidence-provenance-v2.yaml
+    - profile: l9.projection/capabilities-dependencies@2
+      binding: governance/projection-bindings/capabilities-dependencies-v2.yaml
+    - profile: l9.projection/identity-attribution@1
+      binding: governance/projection-bindings/identity-attribution.yaml
+  composition: >-
+    None. The domains stay six separate views, each with its own composition digest. The
+    compiler exposes no composition of a binding's domain set, and the audit never merges
+    them. A citation names its view by that digest.
   producer:
     compiler: l9-semantic-compiler
     driver: tools/authority/produce_projection_bundle.py
@@ -96,29 +93,13 @@ admission:
       resolves to that digest. One record per candidate; a changed candidate digest needs a new
       decision (authority_model.yaml#human_authority, approval_binds_exact_candidate_digest).
     effect_when_absent: ADMISSION_UNRESOLVED (ADMISSION_DECISION_RECORD_ABSENT); integration is never admission.
-  decisions:
-    - candidate_ref: l9.projection/pr-audit@1
-      candidate_digest: sha256:f38e47275f08cfe0d14af80d470a7e90af645d9e4612860062c16cbc57812941
-      decision: admit
-      admitted_revision: bd3a0ccdfbf472e5b03c6a75c4175f1c726106eb
-      decided_at: "2026-10-21"
-      authority_ref: >-
-        Repository owner's explicit instruction, 2026-10-21, recorded verbatim: "Decision is
-        Admit!" (given for l9.projection/pr-audit@1 and l9.compose/pr-audit@1 after
-        "Yes and yes. Proceed with mutation exactly as described"), followed by the owner's
-        typed /l9-pr-remediation that merged Quantum-L9/.github#194 (ADR-021, v3.24.0) and
-        #195 (ADR-022, v3.25.0) into main at bd3a0cc.
-    - candidate_ref: l9.compose/pr-audit@1
-      candidate_digest: sha256:b5807ebc8cc2d4ddd918a42f527738fe16aff4eda9cfb1d46998a2a50297bb90
-      decision: admit
-      admitted_revision: bd3a0ccdfbf472e5b03c6a75c4175f1c726106eb
-      decided_at: "2026-10-21"
-      authority_ref: >-
-        Repository owner's explicit instruction, 2026-10-21, recorded verbatim: "Decision is
-        Admit!" (given for l9.projection/pr-audit@1 and l9.compose/pr-audit@1 after
-        "Yes and yes. Proceed with mutation exactly as described"), followed by the owner's
-        typed /l9-pr-remediation that merged Quantum-L9/.github#194 (ADR-021, v3.24.0) and
-        #195 (ADR-022, v3.25.0) into main at bd3a0cc.
+  decisions_ref: >-
+    Each domain's own binding file records the owner's decision for its profile and its
+    composition. This file records none, and holds no digest.
+  consumer_binding: >-
+    input.authority.consumer_binding_ref is read at the admitted release. A record that is
+    absent there, unresolved, for another consumer, or that requires other domains refuses
+    the whole input.
 assurance_limitations:
   - forbidden_category: obligation_not_admitted_in_a_selected_source
     criterion: source_authority
@@ -142,7 +123,9 @@ load_condition:
       INFERENCE, never CONFIRMED) and is never treated as admitted global law, an admitted
       contract, or a resolved Unknown.
   repository_presence_alone_loads: false
-  loads: the composed view only; each namespace is one source projection exactly as produced
+  loads: >-
+    all six composed views or none; each namespace is one source projection exactly as
+    produced
 failure_behavior:
   BUNDLE_VERIFIED:
     meaning: >-
@@ -179,13 +162,10 @@ provenance:
     - binding_ref
     - status
     - load_status
-    - bundle_ref
     - authority_repository
     - authority_revision
-    - projection_profile
-    - composition_profile
-    - composition_digest
-    - component_digests
+    - consumer_binding
+    - domains
     - producer
     - verifier
     - currentness

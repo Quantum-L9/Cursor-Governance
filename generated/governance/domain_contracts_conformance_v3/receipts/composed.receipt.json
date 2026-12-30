@@ -1,0 +1,703 @@
+{
+  "claim": "declared semantic compilation executed against exact inputs and profile",
+  "diagnostics": [],
+  "exact_subject_ref": "l9.compose/contracts-conformance@3#l9.projection/contracts-conformance@3",
+  "governing_coordinates": {
+    "artifact_schema": {
+      "digest": "sha256:b5cf608fb33626dd6d8450040957e884c8ea3de49804895c98f2de03059c83f8",
+      "path": "semantics/composed_projection.schema.yaml",
+      "ref": "l9.schema/composed-projection@1"
+    },
+    "compiler_contract": {
+      "digest": "sha256:97df74c5c7093515525c0269ab0d67acd9f13529a6dbc591dbab78c9270e0933",
+      "path": "semantics/compiler_contract.yaml",
+      "ref": "l9.compiler/generic@1"
+    },
+    "compiler_manifest": {
+      "digest": "sha256:ca58cce347023e38d9d5f6de31bcc36f1ccfbab2761a22cf22999e55d0182ac6",
+      "path": "semantics/generic_compiler_manifest.yaml",
+      "ref": "l9.generic-compiler/global@1"
+    },
+    "engine_contract": {
+      "digest": "sha256:dd1e859497d33f186ccbc2cacd8c179cd791c19d9541e1dbe130cc343846bf7d",
+      "path": "semantics/composition_engine_contract.yaml",
+      "ref": "l9.compiler/composition-engine@1"
+    },
+    "profile_catalog": {
+      "digest": "sha256:1e7c6e864fc540c90dad3807c9c8dfd127bc715f8996055778e05ad27a160c9c",
+      "path": "semantics/composition_profiles.yaml",
+      "ref": "l9.composition-profiles/global@1"
+    },
+    "receipt_schema": {
+      "digest": "sha256:4343838434514717a9bbfbfa5a9f933444cc1d801cc579165aabc3afb7633626",
+      "path": "semantics/compiler_receipt.schema.yaml",
+      "ref": "l9.schema/compiler-receipt@1"
+    },
+    "repository": "Quantum-L9/.github",
+    "revision": "88661a0046a74e68e851e304c8ec22bc647507db",
+    "source_registry": {
+      "digest": "sha256:61f1cd5f375a350cb983398efe990fc8455d7f4cf0a413cf39b2da39aace6072",
+      "path": "semantics/canonical_sources.yaml",
+      "ref": "l9.canonical-sources/global@1"
+    }
+  },
+  "inputs": [
+    {
+      "digest": "sha256:7346901b5de6d7c3e04074d65a8d2103885eb3549e3c1b94df933a826be92d9f",
+      "ref": "l9.projection/contracts-conformance@3#l9.source/conformance-model@1"
+    },
+    {
+      "digest": "sha256:b2b822475afecb6950081e053b87563f6c13d9593c83907d63a8bebea5d065e3",
+      "ref": "l9.projection/contracts-conformance@3#l9.source/requirement-model@1"
+    },
+    {
+      "digest": "sha256:a09e05b71f0282e5e1b08a74513f1f871c3effd3fbf0b751a42dee788a9c2a19",
+      "ref": "l9.projection/contracts-conformance@3#l9.source/resolution-model@1"
+    },
+    {
+      "digest": "sha256:a0b58fee4e6abbbba9e0e07e7690a98d29067c39a65cbd551b6fc578b6cc6289",
+      "ref": "l9.projection/contracts-conformance@3#l9.source/invariants@1"
+    },
+    {
+      "digest": "sha256:99afcfbd6e2af48470a83f290eef997932efea7f9a5aafbe5955a95ebce631cb",
+      "ref": "l9.projection/contracts-conformance@3#l9.source/contracts@1"
+    },
+    {
+      "digest": "sha256:a659be61831cb81ef49ea3268b252ef6f81c8c5c5e8aec62eff290087a6af859",
+      "ref": "l9.projection/contracts-conformance@3#l9.source/vocabulary@1"
+    },
+    {
+      "digest": "sha256:4855b7d5e9696af0d9f15064e9d1583b95ebfb8b29d7547281d77e90fc113aee",
+      "ref": "l9.projection/contracts-conformance@3#l9.source/error-taxonomy@1"
+    }
+  ],
+  "operation": "composition",
+  "output": {
+    "digest": "sha256:1079dde85e3482821214d2b55a4a003839f7712d636130539e8ac0f657780b80",
+    "ref": "l9.compose/contracts-conformance@3#l9.projection/contracts-conformance@3"
+  },
+  "producer_identity": {
+    "compiler": "l9-semantic-compiler",
+    "version": "0.20.0"
+  },
+  "profile": {
+    "digest": "sha256:cc90b04a70441d1076c8312366d620b39255582efb3b1b2db80ad29551317a9b",
+    "ref": "l9.compose/contracts-conformance@3"
+  },
+  "receipt_digest": "sha256:8e4fdfb68726e466043aee5f849fd88c5dcdc3b90d13631b8fa375bb10640f49",
+  "receipt_identity": "l9.receipt-instance/8277f3465b346f3c4acc6231712be4bdb43ab939cd5734928ba52daee52a67bd",
+  "receipt_type": "l9.receipt/compilation@1",
+  "result": "pass",
+  "schema": "l9.compiler-receipt/v1",
+  "verification_basis": {
+    "components": {
+      "l9.projection/contracts-conformance@3#l9.source/conformance-model@1": {
+        "criteria": {
+          "declared_constraint:forbidden:execution_publication_or_merge_authority_grant": {
+            "applicable_selections": 0,
+            "criterion": "payload_excludes",
+            "status": "pass"
+          },
+          "declared_constraint:forbidden:obligation_not_admitted_in_a_selected_source": {
+            "criterion": "source_authority",
+            "owner": "Quantum-L9/.github",
+            "status": "pass"
+          },
+          "declared_constraint:forbidden:repository_local_policy_as_global_law": {
+            "applicable_selections": 0,
+            "criterion": "payload_excludes",
+            "status": "pass"
+          },
+          "envelope_schema": {
+            "schema": {
+              "digest": "sha256:92661e10377a296dc301e993cb1dd2abd14b3d5f4d2c58c801de6063b9ced25e",
+              "path": "semantics/projection_artifact.schema.yaml",
+              "ref": "l9.schema/projection-artifact@1"
+            },
+            "status": "pass"
+          },
+          "payload_schema": {
+            "dispatch_basis": "verified_profile_output_schema_and_verified_source_class",
+            "protocol": "l9.payload-validation/source-class-dispatch@1",
+            "schema": "l9.projection.domain.contracts-conformance/v3",
+            "schema_artifact": {
+              "digest": "sha256:a4dd8c795fc0414d4369439844089efee10f8e677c4c10f413e009f63384158f",
+              "path": "semantics/domain_contracts_conformance_projection_v3.schema.yaml",
+              "ref": "l9.schema/domain-contracts-conformance-projection@3",
+              "schema_id": "l9.projection.domain.contracts-conformance/v3"
+            },
+            "source_class": "conformance_model",
+            "source_ref": "l9.source/conformance-model@1",
+            "status": "pass"
+          },
+          "profile_currentness": {
+            "digest": "sha256:9671dd6e7d196171aacc262d410b40df5856c069a31cddf0374067ab65c5534f",
+            "ref": "l9.projection/contracts-conformance@3",
+            "status": "pass"
+          },
+          "projection_digest": {
+            "digest": "sha256:7346901b5de6d7c3e04074d65a8d2103885eb3549e3c1b94df933a826be92d9f",
+            "status": "pass"
+          },
+          "selection_equivalence": {
+            "selectors": 5,
+            "status": "pass"
+          },
+          "source_currentness": {
+            "digest": "sha256:e777a3cb7b8d94e044934d4778045d697bcdd85ecb2ebe241e95fe60bd7141c5",
+            "revision": "88661a0046a74e68e851e304c8ec22bc647507db",
+            "status": "pass"
+          },
+          "source_identity": {
+            "path": "semantics/conformance_model.yaml",
+            "ref": "l9.source/conformance-model@1",
+            "source_class": "conformance_model",
+            "status": "pass"
+          },
+          "successor_of": {
+            "breaking_major": false,
+            "predecessor": "l9.projection/contracts-conformance@2",
+            "predecessor_digest": "sha256:9d403d41c7dfabf9c29eb8e53a20c6056a565f54a8846c6aeef2c91b36ab38df",
+            "removed_selections": [],
+            "rule": "PROJECTION-014",
+            "status": "pass"
+          }
+        },
+        "projection_profile_digest": "sha256:9671dd6e7d196171aacc262d410b40df5856c069a31cddf0374067ab65c5534f",
+        "projection_profile_ref": "l9.projection/contracts-conformance@3",
+        "source_digest": "sha256:e777a3cb7b8d94e044934d4778045d697bcdd85ecb2ebe241e95fe60bd7141c5",
+        "source_ref": "l9.source/conformance-model@1"
+      },
+      "l9.projection/contracts-conformance@3#l9.source/contracts@1": {
+        "criteria": {
+          "declared_constraint:forbidden:execution_publication_or_merge_authority_grant": {
+            "applicable_selections": 0,
+            "criterion": "payload_excludes",
+            "status": "pass"
+          },
+          "declared_constraint:forbidden:obligation_not_admitted_in_a_selected_source": {
+            "criterion": "source_authority",
+            "owner": "Quantum-L9/.github",
+            "status": "pass"
+          },
+          "declared_constraint:forbidden:repository_local_policy_as_global_law": {
+            "applicable_selections": 0,
+            "criterion": "payload_excludes",
+            "status": "pass"
+          },
+          "envelope_schema": {
+            "schema": {
+              "digest": "sha256:92661e10377a296dc301e993cb1dd2abd14b3d5f4d2c58c801de6063b9ced25e",
+              "path": "semantics/projection_artifact.schema.yaml",
+              "ref": "l9.schema/projection-artifact@1"
+            },
+            "status": "pass"
+          },
+          "payload_schema": {
+            "dispatch_basis": "verified_profile_output_schema_and_verified_source_class",
+            "protocol": "l9.payload-validation/source-class-dispatch@1",
+            "schema": "l9.projection.domain.contracts-conformance/v3",
+            "schema_artifact": {
+              "digest": "sha256:a4dd8c795fc0414d4369439844089efee10f8e677c4c10f413e009f63384158f",
+              "path": "semantics/domain_contracts_conformance_projection_v3.schema.yaml",
+              "ref": "l9.schema/domain-contracts-conformance-projection@3",
+              "schema_id": "l9.projection.domain.contracts-conformance/v3"
+            },
+            "source_class": "contracts",
+            "source_ref": "l9.source/contracts@1",
+            "status": "pass"
+          },
+          "profile_currentness": {
+            "digest": "sha256:9671dd6e7d196171aacc262d410b40df5856c069a31cddf0374067ab65c5534f",
+            "ref": "l9.projection/contracts-conformance@3",
+            "status": "pass"
+          },
+          "projection_digest": {
+            "digest": "sha256:99afcfbd6e2af48470a83f290eef997932efea7f9a5aafbe5955a95ebce631cb",
+            "status": "pass"
+          },
+          "selection_equivalence": {
+            "selectors": 1,
+            "status": "pass"
+          },
+          "source_currentness": {
+            "digest": "sha256:a5d28e962a4e9b931bda0c77cd78cebffed37b4591847aa58445bd0a6646c37f",
+            "revision": "88661a0046a74e68e851e304c8ec22bc647507db",
+            "status": "pass"
+          },
+          "source_identity": {
+            "path": "semantics/contracts.yaml",
+            "ref": "l9.source/contracts@1",
+            "source_class": "contracts",
+            "status": "pass"
+          },
+          "successor_of": {
+            "breaking_major": false,
+            "predecessor": "l9.projection/contracts-conformance@2",
+            "predecessor_digest": "sha256:9d403d41c7dfabf9c29eb8e53a20c6056a565f54a8846c6aeef2c91b36ab38df",
+            "removed_selections": [],
+            "rule": "PROJECTION-014",
+            "status": "pass"
+          }
+        },
+        "projection_profile_digest": "sha256:9671dd6e7d196171aacc262d410b40df5856c069a31cddf0374067ab65c5534f",
+        "projection_profile_ref": "l9.projection/contracts-conformance@3",
+        "source_digest": "sha256:a5d28e962a4e9b931bda0c77cd78cebffed37b4591847aa58445bd0a6646c37f",
+        "source_ref": "l9.source/contracts@1"
+      },
+      "l9.projection/contracts-conformance@3#l9.source/error-taxonomy@1": {
+        "criteria": {
+          "declared_constraint:forbidden:execution_publication_or_merge_authority_grant": {
+            "applicable_selections": 0,
+            "criterion": "payload_excludes",
+            "status": "pass"
+          },
+          "declared_constraint:forbidden:obligation_not_admitted_in_a_selected_source": {
+            "criterion": "source_authority",
+            "owner": "Quantum-L9/.github",
+            "status": "pass"
+          },
+          "declared_constraint:forbidden:repository_local_policy_as_global_law": {
+            "applicable_selections": 0,
+            "criterion": "payload_excludes",
+            "status": "pass"
+          },
+          "envelope_schema": {
+            "schema": {
+              "digest": "sha256:92661e10377a296dc301e993cb1dd2abd14b3d5f4d2c58c801de6063b9ced25e",
+              "path": "semantics/projection_artifact.schema.yaml",
+              "ref": "l9.schema/projection-artifact@1"
+            },
+            "status": "pass"
+          },
+          "payload_schema": {
+            "dispatch_basis": "verified_profile_output_schema_and_verified_source_class",
+            "protocol": "l9.payload-validation/source-class-dispatch@1",
+            "schema": "l9.projection.domain.contracts-conformance/v3",
+            "schema_artifact": {
+              "digest": "sha256:a4dd8c795fc0414d4369439844089efee10f8e677c4c10f413e009f63384158f",
+              "path": "semantics/domain_contracts_conformance_projection_v3.schema.yaml",
+              "ref": "l9.schema/domain-contracts-conformance-projection@3",
+              "schema_id": "l9.projection.domain.contracts-conformance/v3"
+            },
+            "source_class": "error_taxonomy",
+            "source_ref": "l9.source/error-taxonomy@1",
+            "status": "pass"
+          },
+          "profile_currentness": {
+            "digest": "sha256:9671dd6e7d196171aacc262d410b40df5856c069a31cddf0374067ab65c5534f",
+            "ref": "l9.projection/contracts-conformance@3",
+            "status": "pass"
+          },
+          "projection_digest": {
+            "digest": "sha256:4855b7d5e9696af0d9f15064e9d1583b95ebfb8b29d7547281d77e90fc113aee",
+            "status": "pass"
+          },
+          "selection_equivalence": {
+            "selectors": 1,
+            "status": "pass"
+          },
+          "source_currentness": {
+            "digest": "sha256:6a8439c6560685661f0fb0ea93c9befd867b5d3d09168df90560d6e046598c97",
+            "revision": "88661a0046a74e68e851e304c8ec22bc647507db",
+            "status": "pass"
+          },
+          "source_identity": {
+            "path": "semantics/error_taxonomy.yaml",
+            "ref": "l9.source/error-taxonomy@1",
+            "source_class": "error_taxonomy",
+            "status": "pass"
+          },
+          "successor_of": {
+            "breaking_major": false,
+            "predecessor": "l9.projection/contracts-conformance@2",
+            "predecessor_digest": "sha256:9d403d41c7dfabf9c29eb8e53a20c6056a565f54a8846c6aeef2c91b36ab38df",
+            "removed_selections": [],
+            "rule": "PROJECTION-014",
+            "status": "pass"
+          }
+        },
+        "projection_profile_digest": "sha256:9671dd6e7d196171aacc262d410b40df5856c069a31cddf0374067ab65c5534f",
+        "projection_profile_ref": "l9.projection/contracts-conformance@3",
+        "source_digest": "sha256:6a8439c6560685661f0fb0ea93c9befd867b5d3d09168df90560d6e046598c97",
+        "source_ref": "l9.source/error-taxonomy@1"
+      },
+      "l9.projection/contracts-conformance@3#l9.source/invariants@1": {
+        "criteria": {
+          "declared_constraint:forbidden:execution_publication_or_merge_authority_grant": {
+            "applicable_selections": 0,
+            "criterion": "payload_excludes",
+            "status": "pass"
+          },
+          "declared_constraint:forbidden:obligation_not_admitted_in_a_selected_source": {
+            "criterion": "source_authority",
+            "owner": "Quantum-L9/.github",
+            "status": "pass"
+          },
+          "declared_constraint:forbidden:repository_local_policy_as_global_law": {
+            "applicable_selections": 1,
+            "criterion": "payload_excludes",
+            "status": "pass"
+          },
+          "envelope_schema": {
+            "schema": {
+              "digest": "sha256:92661e10377a296dc301e993cb1dd2abd14b3d5f4d2c58c801de6063b9ced25e",
+              "path": "semantics/projection_artifact.schema.yaml",
+              "ref": "l9.schema/projection-artifact@1"
+            },
+            "status": "pass"
+          },
+          "payload_schema": {
+            "dispatch_basis": "verified_profile_output_schema_and_verified_source_class",
+            "protocol": "l9.payload-validation/source-class-dispatch@1",
+            "schema": "l9.projection.domain.contracts-conformance/v3",
+            "schema_artifact": {
+              "digest": "sha256:a4dd8c795fc0414d4369439844089efee10f8e677c4c10f413e009f63384158f",
+              "path": "semantics/domain_contracts_conformance_projection_v3.schema.yaml",
+              "ref": "l9.schema/domain-contracts-conformance-projection@3",
+              "schema_id": "l9.projection.domain.contracts-conformance/v3"
+            },
+            "source_class": "invariants",
+            "source_ref": "l9.source/invariants@1",
+            "status": "pass"
+          },
+          "profile_currentness": {
+            "digest": "sha256:9671dd6e7d196171aacc262d410b40df5856c069a31cddf0374067ab65c5534f",
+            "ref": "l9.projection/contracts-conformance@3",
+            "status": "pass"
+          },
+          "projection_digest": {
+            "digest": "sha256:a0b58fee4e6abbbba9e0e07e7690a98d29067c39a65cbd551b6fc578b6cc6289",
+            "status": "pass"
+          },
+          "selection_equivalence": {
+            "selectors": 34,
+            "status": "pass"
+          },
+          "source_currentness": {
+            "digest": "sha256:a2d454c13e0eada529490f2c1584f79e4d90da4a30155b2ee35cc28e388274e4",
+            "revision": "88661a0046a74e68e851e304c8ec22bc647507db",
+            "status": "pass"
+          },
+          "source_identity": {
+            "path": "semantics/invariants.yaml",
+            "ref": "l9.source/invariants@1",
+            "source_class": "invariants",
+            "status": "pass"
+          },
+          "successor_of": {
+            "breaking_major": false,
+            "predecessor": "l9.projection/contracts-conformance@2",
+            "predecessor_digest": "sha256:9d403d41c7dfabf9c29eb8e53a20c6056a565f54a8846c6aeef2c91b36ab38df",
+            "removed_selections": [],
+            "rule": "PROJECTION-014",
+            "status": "pass"
+          }
+        },
+        "projection_profile_digest": "sha256:9671dd6e7d196171aacc262d410b40df5856c069a31cddf0374067ab65c5534f",
+        "projection_profile_ref": "l9.projection/contracts-conformance@3",
+        "source_digest": "sha256:a2d454c13e0eada529490f2c1584f79e4d90da4a30155b2ee35cc28e388274e4",
+        "source_ref": "l9.source/invariants@1"
+      },
+      "l9.projection/contracts-conformance@3#l9.source/requirement-model@1": {
+        "criteria": {
+          "declared_constraint:forbidden:execution_publication_or_merge_authority_grant": {
+            "applicable_selections": 0,
+            "criterion": "payload_excludes",
+            "status": "pass"
+          },
+          "declared_constraint:forbidden:obligation_not_admitted_in_a_selected_source": {
+            "criterion": "source_authority",
+            "owner": "Quantum-L9/.github",
+            "status": "pass"
+          },
+          "declared_constraint:forbidden:repository_local_policy_as_global_law": {
+            "applicable_selections": 0,
+            "criterion": "payload_excludes",
+            "status": "pass"
+          },
+          "envelope_schema": {
+            "schema": {
+              "digest": "sha256:92661e10377a296dc301e993cb1dd2abd14b3d5f4d2c58c801de6063b9ced25e",
+              "path": "semantics/projection_artifact.schema.yaml",
+              "ref": "l9.schema/projection-artifact@1"
+            },
+            "status": "pass"
+          },
+          "payload_schema": {
+            "dispatch_basis": "verified_profile_output_schema_and_verified_source_class",
+            "protocol": "l9.payload-validation/source-class-dispatch@1",
+            "schema": "l9.projection.domain.contracts-conformance/v3",
+            "schema_artifact": {
+              "digest": "sha256:a4dd8c795fc0414d4369439844089efee10f8e677c4c10f413e009f63384158f",
+              "path": "semantics/domain_contracts_conformance_projection_v3.schema.yaml",
+              "ref": "l9.schema/domain-contracts-conformance-projection@3",
+              "schema_id": "l9.projection.domain.contracts-conformance/v3"
+            },
+            "source_class": "requirement_model",
+            "source_ref": "l9.source/requirement-model@1",
+            "status": "pass"
+          },
+          "profile_currentness": {
+            "digest": "sha256:9671dd6e7d196171aacc262d410b40df5856c069a31cddf0374067ab65c5534f",
+            "ref": "l9.projection/contracts-conformance@3",
+            "status": "pass"
+          },
+          "projection_digest": {
+            "digest": "sha256:b2b822475afecb6950081e053b87563f6c13d9593c83907d63a8bebea5d065e3",
+            "status": "pass"
+          },
+          "selection_equivalence": {
+            "selectors": 4,
+            "status": "pass"
+          },
+          "source_currentness": {
+            "digest": "sha256:7865723e78b7f02817db9d5f54aedb1350cb08b45d42759c8bdafeba1320c7c2",
+            "revision": "88661a0046a74e68e851e304c8ec22bc647507db",
+            "status": "pass"
+          },
+          "source_identity": {
+            "path": "semantics/requirement_model.yaml",
+            "ref": "l9.source/requirement-model@1",
+            "source_class": "requirement_model",
+            "status": "pass"
+          },
+          "successor_of": {
+            "breaking_major": false,
+            "predecessor": "l9.projection/contracts-conformance@2",
+            "predecessor_digest": "sha256:9d403d41c7dfabf9c29eb8e53a20c6056a565f54a8846c6aeef2c91b36ab38df",
+            "removed_selections": [],
+            "rule": "PROJECTION-014",
+            "status": "pass"
+          }
+        },
+        "projection_profile_digest": "sha256:9671dd6e7d196171aacc262d410b40df5856c069a31cddf0374067ab65c5534f",
+        "projection_profile_ref": "l9.projection/contracts-conformance@3",
+        "source_digest": "sha256:7865723e78b7f02817db9d5f54aedb1350cb08b45d42759c8bdafeba1320c7c2",
+        "source_ref": "l9.source/requirement-model@1"
+      },
+      "l9.projection/contracts-conformance@3#l9.source/resolution-model@1": {
+        "criteria": {
+          "declared_constraint:forbidden:execution_publication_or_merge_authority_grant": {
+            "applicable_selections": 0,
+            "criterion": "payload_excludes",
+            "status": "pass"
+          },
+          "declared_constraint:forbidden:obligation_not_admitted_in_a_selected_source": {
+            "criterion": "source_authority",
+            "owner": "Quantum-L9/.github",
+            "status": "pass"
+          },
+          "declared_constraint:forbidden:repository_local_policy_as_global_law": {
+            "applicable_selections": 0,
+            "criterion": "payload_excludes",
+            "status": "pass"
+          },
+          "envelope_schema": {
+            "schema": {
+              "digest": "sha256:92661e10377a296dc301e993cb1dd2abd14b3d5f4d2c58c801de6063b9ced25e",
+              "path": "semantics/projection_artifact.schema.yaml",
+              "ref": "l9.schema/projection-artifact@1"
+            },
+            "status": "pass"
+          },
+          "payload_schema": {
+            "dispatch_basis": "verified_profile_output_schema_and_verified_source_class",
+            "protocol": "l9.payload-validation/source-class-dispatch@1",
+            "schema": "l9.projection.domain.contracts-conformance/v3",
+            "schema_artifact": {
+              "digest": "sha256:a4dd8c795fc0414d4369439844089efee10f8e677c4c10f413e009f63384158f",
+              "path": "semantics/domain_contracts_conformance_projection_v3.schema.yaml",
+              "ref": "l9.schema/domain-contracts-conformance-projection@3",
+              "schema_id": "l9.projection.domain.contracts-conformance/v3"
+            },
+            "source_class": "resolution_model",
+            "source_ref": "l9.source/resolution-model@1",
+            "status": "pass"
+          },
+          "profile_currentness": {
+            "digest": "sha256:9671dd6e7d196171aacc262d410b40df5856c069a31cddf0374067ab65c5534f",
+            "ref": "l9.projection/contracts-conformance@3",
+            "status": "pass"
+          },
+          "projection_digest": {
+            "digest": "sha256:a09e05b71f0282e5e1b08a74513f1f871c3effd3fbf0b751a42dee788a9c2a19",
+            "status": "pass"
+          },
+          "selection_equivalence": {
+            "selectors": 4,
+            "status": "pass"
+          },
+          "source_currentness": {
+            "digest": "sha256:3c0636b0eaca00789d6ced5425fb1c3a314319dd00525dd5f811f38f81c365fc",
+            "revision": "88661a0046a74e68e851e304c8ec22bc647507db",
+            "status": "pass"
+          },
+          "source_identity": {
+            "path": "semantics/resolution_model.yaml",
+            "ref": "l9.source/resolution-model@1",
+            "source_class": "resolution_model",
+            "status": "pass"
+          },
+          "successor_of": {
+            "breaking_major": false,
+            "predecessor": "l9.projection/contracts-conformance@2",
+            "predecessor_digest": "sha256:9d403d41c7dfabf9c29eb8e53a20c6056a565f54a8846c6aeef2c91b36ab38df",
+            "removed_selections": [],
+            "rule": "PROJECTION-014",
+            "status": "pass"
+          }
+        },
+        "projection_profile_digest": "sha256:9671dd6e7d196171aacc262d410b40df5856c069a31cddf0374067ab65c5534f",
+        "projection_profile_ref": "l9.projection/contracts-conformance@3",
+        "source_digest": "sha256:3c0636b0eaca00789d6ced5425fb1c3a314319dd00525dd5f811f38f81c365fc",
+        "source_ref": "l9.source/resolution-model@1"
+      },
+      "l9.projection/contracts-conformance@3#l9.source/vocabulary@1": {
+        "criteria": {
+          "declared_constraint:forbidden:execution_publication_or_merge_authority_grant": {
+            "applicable_selections": 0,
+            "criterion": "payload_excludes",
+            "status": "pass"
+          },
+          "declared_constraint:forbidden:obligation_not_admitted_in_a_selected_source": {
+            "criterion": "source_authority",
+            "owner": "Quantum-L9/.github",
+            "status": "pass"
+          },
+          "declared_constraint:forbidden:repository_local_policy_as_global_law": {
+            "applicable_selections": 0,
+            "criterion": "payload_excludes",
+            "status": "pass"
+          },
+          "envelope_schema": {
+            "schema": {
+              "digest": "sha256:92661e10377a296dc301e993cb1dd2abd14b3d5f4d2c58c801de6063b9ced25e",
+              "path": "semantics/projection_artifact.schema.yaml",
+              "ref": "l9.schema/projection-artifact@1"
+            },
+            "status": "pass"
+          },
+          "payload_schema": {
+            "dispatch_basis": "verified_profile_output_schema_and_verified_source_class",
+            "protocol": "l9.payload-validation/source-class-dispatch@1",
+            "schema": "l9.projection.domain.contracts-conformance/v3",
+            "schema_artifact": {
+              "digest": "sha256:a4dd8c795fc0414d4369439844089efee10f8e677c4c10f413e009f63384158f",
+              "path": "semantics/domain_contracts_conformance_projection_v3.schema.yaml",
+              "ref": "l9.schema/domain-contracts-conformance-projection@3",
+              "schema_id": "l9.projection.domain.contracts-conformance/v3"
+            },
+            "source_class": "vocabulary",
+            "source_ref": "l9.source/vocabulary@1",
+            "status": "pass"
+          },
+          "profile_currentness": {
+            "digest": "sha256:9671dd6e7d196171aacc262d410b40df5856c069a31cddf0374067ab65c5534f",
+            "ref": "l9.projection/contracts-conformance@3",
+            "status": "pass"
+          },
+          "projection_digest": {
+            "digest": "sha256:a659be61831cb81ef49ea3268b252ef6f81c8c5c5e8aec62eff290087a6af859",
+            "status": "pass"
+          },
+          "selection_equivalence": {
+            "selectors": 27,
+            "status": "pass"
+          },
+          "source_currentness": {
+            "digest": "sha256:4df9e5aac2fc9d2119e6d3f0a73730eb63461fbddf984224233fa1c3d1a34f1c",
+            "revision": "88661a0046a74e68e851e304c8ec22bc647507db",
+            "status": "pass"
+          },
+          "source_identity": {
+            "path": "semantics/vocabulary.yaml",
+            "ref": "l9.source/vocabulary@1",
+            "source_class": "vocabulary",
+            "status": "pass"
+          },
+          "successor_of": {
+            "breaking_major": false,
+            "predecessor": "l9.projection/contracts-conformance@2",
+            "predecessor_digest": "sha256:9d403d41c7dfabf9c29eb8e53a20c6056a565f54a8846c6aeef2c91b36ab38df",
+            "removed_selections": [],
+            "rule": "PROJECTION-014",
+            "status": "pass"
+          }
+        },
+        "projection_profile_digest": "sha256:9671dd6e7d196171aacc262d410b40df5856c069a31cddf0374067ab65c5534f",
+        "projection_profile_ref": "l9.projection/contracts-conformance@3",
+        "source_digest": "sha256:4df9e5aac2fc9d2119e6d3f0a73730eb63461fbddf984224233fa1c3d1a34f1c",
+        "source_ref": "l9.source/vocabulary@1"
+      }
+    },
+    "coverage": "complete",
+    "criteria": {
+      "component_freshness": {
+        "revision": "88661a0046a74e68e851e304c8ec22bc647507db",
+        "status": "pass"
+      },
+      "component_provenance": {
+        "components": [
+          "l9.projection/contracts-conformance@3#l9.source/conformance-model@1",
+          "l9.projection/contracts-conformance@3#l9.source/contracts@1",
+          "l9.projection/contracts-conformance@3#l9.source/error-taxonomy@1",
+          "l9.projection/contracts-conformance@3#l9.source/invariants@1",
+          "l9.projection/contracts-conformance@3#l9.source/requirement-model@1",
+          "l9.projection/contracts-conformance@3#l9.source/resolution-model@1",
+          "l9.projection/contracts-conformance@3#l9.source/vocabulary@1"
+        ],
+        "status": "pass"
+      },
+      "composition_digest": {
+        "digest": "sha256:1079dde85e3482821214d2b55a4a003839f7712d636130539e8ac0f657780b80",
+        "status": "pass"
+      },
+      "composition_equivalence": {
+        "status": "pass"
+      },
+      "composition_profile_currentness": {
+        "digest": "sha256:cc90b04a70441d1076c8312366d620b39255582efb3b1b2db80ad29551317a9b",
+        "ref": "l9.compose/contracts-conformance@3",
+        "status": "pass"
+      },
+      "delivered_bytes": {
+        "content_digest": "sha256:6874c2ae2fdd90d9970fa849fe47fff6b3945839563a944d769f4dce6d026e47",
+        "path": "composed/l9.compose_contracts-conformance_3_l9.projection_contracts-conformance_3.composed.json",
+        "status": "pass"
+      },
+      "envelope_schema": {
+        "schema": {
+          "digest": "sha256:b5cf608fb33626dd6d8450040957e884c8ea3de49804895c98f2de03059c83f8",
+          "path": "semantics/composed_projection.schema.yaml",
+          "ref": "l9.schema/composed-projection@1"
+        },
+        "status": "pass"
+      },
+      "payload_schema": {
+        "dispatch_basis": "verified_profile_output_schema_and_verified_source_class",
+        "namespaces": [
+          "conformance_model",
+          "requirement_model",
+          "resolution_model",
+          "invariants",
+          "contracts",
+          "vocabulary",
+          "error_taxonomy"
+        ],
+        "protocol": "l9.payload-validation/source-class-dispatch@1",
+        "schema": "l9.composed-projection.domain.contracts-conformance/v3",
+        "schema_artifact": {
+          "digest": "sha256:7e221aa38962bed5b15d63395cdd6dfe709eb0f513804601f1c1e0128035d7e6",
+          "path": "semantics/domain_contracts_conformance_composition_v3.schema.yaml",
+          "ref": "l9.schema/domain-contracts-conformance-composition@3",
+          "schema_id": "l9.composed-projection.domain.contracts-conformance/v3"
+        },
+        "status": "pass"
+      }
+    },
+    "independent_check": "verify-projection",
+    "unresolved_criteria": [],
+    "verification_mode": "producer_reresolution_from_governing_authority"
+  }
+}

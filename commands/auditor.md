@@ -1,7 +1,7 @@
 ---
 name: auditor
-version: "1.2.0"
-description: "Auditor mode — opt-in binding of the auditor execution and PR-audit projections"
+version: "1.3.0"
+description: "Auditor mode — opt-in binding of the auditor execution projection and the PR-audit domains"
 ---
 
 # /auditor — Auditor Mode
@@ -17,10 +17,18 @@ that in every session. Contract: `governance/auditor-mode/MODE.yaml`.
 | Projection | Why |
 |---|---|
 | `l9.projection/auditor-execution@2` | invariants, contracts and authority model of an independent audit, including `L9-AUDIT-001` and `l9.contract/independent-audit@1` (ADR-046, successor of the ADR-043 `@1`) |
-| `l9.projection/pr-audit@1` | the admitted global law a pull-request audit cites |
+| `l9.projection/architecture@2` | what structures and composition rules a change must respect |
+| `l9.projection/contracts-conformance@3` | the contract catalog, its invariants, the terms they use and the results a check may report |
+| `l9.projection/governance@2` | who holds authority over a decision and which admission process applies |
+| `l9.projection/evidence-provenance@2` | what supports a claim and whether it is still current |
+| `l9.projection/capabilities-dependencies@2` | which capability states exist, so file presence never proves reachability |
+| `l9.projection/identity-attribution@1` | who acted, and what attribution the evidence supports |
 
 `auditor-execution@2` is bound through `governance/authority-bindings/auditor-execution.yaml`;
-`pr-audit@1` through its existing binding `skills/l9-pr-audit/integrations/CANONICAL_AUTHORITY_BINDING.yaml`.
+the six domains through `governance/projection-bindings/`. They are the domains
+`l9.domain-consumer-binding/pr-audit@2` requires, the global law a pull-request audit cites; the
+audit binds the same six in `skills/l9-pr-audit/integrations/CANONICAL_AUTHORITY_BINDING.yaml`.
+They stay separate views: name the domain and the source class of every claim.
 
 ## Execution
 

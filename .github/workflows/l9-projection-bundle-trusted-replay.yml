@@ -109,14 +109,24 @@ jobs:
             profile: l9.projection/auditor-execution@2
           - bundle: domain_architecture
             profile: l9.projection/architecture@1
+          - bundle: domain_architecture_v2
+            profile: l9.projection/architecture@2
           - bundle: domain_governance
             profile: l9.projection/governance@1
+          - bundle: domain_governance_v2
+            profile: l9.projection/governance@2
           - bundle: domain_evidence_provenance
             profile: l9.projection/evidence-provenance@1
+          - bundle: domain_evidence_provenance_v2
+            profile: l9.projection/evidence-provenance@2
           - bundle: domain_contracts_conformance
             profile: l9.projection/contracts-conformance@2
+          - bundle: domain_contracts_conformance_v3
+            profile: l9.projection/contracts-conformance@3
           - bundle: domain_capabilities_dependencies
             profile: l9.projection/capabilities-dependencies@1
+          - bundle: domain_capabilities_dependencies_v2
+            profile: l9.projection/capabilities-dependencies@2
           - bundle: domain_strategic_value
             profile: l9.projection/strategic-value@1
           - bundle: domain_signals
@@ -381,6 +391,8 @@ jobs:
                  auditor_execution,
                  domain_architecture, domain_governance, domain_evidence_provenance, domain_contracts_conformance, domain_capabilities_dependencies, domain_strategic_value, domain_signals,
                  domain_identity_attribution,
+                 domain_architecture_v2, domain_governance_v2, domain_evidence_provenance_v2,
+                 domain_contracts_conformance_v3, domain_capabilities_dependencies_v2,
                  technical_coordination, autonomy, strategic_planning_context,
                  strategic_metacognition, strategic_planner_value]
     steps:

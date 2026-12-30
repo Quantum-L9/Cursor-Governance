@@ -561,6 +561,25 @@
         },
         "verifier": {
           "const": "scripts/verify_canonical_authority.py"
+        },
+        "consumer_binding": {
+          "type": ["object", "null"]
+        },
+        "domains": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["projection_profile", "composition_digest"],
+            "properties": {
+              "projection_profile": {
+                "type": "object"
+              },
+              "composition_digest": {
+                "type": "string"
+              }
+            }
+          }
         }
       }
     }

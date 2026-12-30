@@ -2311,25 +2311,6 @@ _GRANDFATHERED_ADMISSIONS: tuple[dict[str, str], ...] = (
         "reason": "same as its projection profile",
     },
     {
-        "candidate_ref": "l9.projection/pr-audit@1",
-        "candidate_digest": (
-            "sha256:f38e47275f08cfe0d14af80d470a7e90af645d9e4612860062c16cbc57812941"
-        ),
-        "binding": "skills/l9-pr-audit/integrations/CANONICAL_AUTHORITY_BINDING.yaml",
-        "reason": (
-            "R1: owner's chat instruction naming two ADRs (021, 022); R3: both Candidate at "
-            "bd3a0ccd"
-        ),
-    },
-    {
-        "candidate_ref": "l9.compose/pr-audit@1",
-        "candidate_digest": (
-            "sha256:b5807ebc8cc2d4ddd918a42f527738fe16aff4eda9cfb1d46998a2a50297bb90"
-        ),
-        "binding": "skills/l9-pr-audit/integrations/CANONICAL_AUTHORITY_BINDING.yaml",
-        "reason": "same as its projection profile",
-    },
-    {
         "candidate_ref": "l9.projection/strategic-planning-context@2",
         "candidate_digest": (
             "sha256:2940f0e2ae41676d262365c594b901f4e1de27be5249affbae9480f48633e173"

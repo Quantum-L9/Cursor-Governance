@@ -1,0 +1,55 @@
+{
+  "generated_by": {
+    "compiler": "l9-semantic-compiler",
+    "version": "0.20.0"
+  },
+  "payload": {
+    "conformance_requirement_shape": {
+      "optional": [
+        "profile_hint",
+        "binding_constraints",
+        "evidence_requirements"
+      ],
+      "required": [
+        "id",
+        "subject_class",
+        "governing_refs",
+        "observable_semantics",
+        "verification_class"
+      ]
+    },
+    "global_rules": {
+      "conformance_evidence_does_not_grant_authority": true,
+      "every_conformance_requirement_traces_to_governing_semantics": true,
+      "fixture_or_test_must_not_invent_law": true,
+      "proof_obligations_preexist_candidate_implementation": true,
+      "system_under_test_must_not_define_expected_result": true,
+      "unresolved_semantics_do_not_compile_to_false_conformance": true
+    },
+    "output": "conformance_requirement_ir",
+    "ownership_boundary": {
+      "l9_conformance_owns": [
+        "fixture_identity",
+        "fixture_admission",
+        "profile_resolution",
+        "executable_conformance",
+        "conformance_receipts"
+      ],
+      "this_file_owns": "global_semantics_for_deriving_conformance_requirements"
+    },
+    "requirement_derivation_inputs": [
+      "invariants",
+      "contracts",
+      "capabilities",
+      "architecture_patterns",
+      "ports",
+      "provider_bindings"
+    ]
+  },
+  "projection_digest": "sha256:7346901b5de6d7c3e04074d65a8d2103885eb3549e3c1b94df933a826be92d9f",
+  "projection_profile_digest": "sha256:9671dd6e7d196171aacc262d410b40df5856c069a31cddf0374067ab65c5534f",
+  "projection_profile_ref": "l9.projection/contracts-conformance@3",
+  "schema": "l9.projection-artifact/v1",
+  "source_digest": "sha256:e777a3cb7b8d94e044934d4778045d697bcdd85ecb2ebe241e95fe60bd7141c5",
+  "source_ref": "l9.source/conformance-model@1"
+}

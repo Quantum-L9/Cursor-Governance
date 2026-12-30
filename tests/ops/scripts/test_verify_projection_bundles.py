@@ -25,17 +25,23 @@ WORKFLOW = ROOT / ".github" / "workflows" / "l9-projection-bundle-verify.yml"
 sys.path.insert(0, str(SCRIPT.parent))
 import verify_projection_bundles as legs  # noqa: E402
 
-#: ``strategy.matrix.bundle`` of the job before it became one job.
+#: ``strategy.matrix.bundle`` of the job before it became one job, and the domain successors the
+#: PR audit binds (l9.domain-consumer-binding/pr-audit@2), each beside its predecessor.
 MATRIX_BEFORE = [
     "architecture_intelligence",
     "coding_agent_execution",
     "pr_audit",
     "operating_plane_v2",
     "domain_architecture",
+    "domain_architecture_v2",
     "domain_governance",
+    "domain_governance_v2",
     "domain_evidence_provenance",
+    "domain_evidence_provenance_v2",
     "domain_contracts_conformance",
+    "domain_contracts_conformance_v3",
     "domain_capabilities_dependencies",
+    "domain_capabilities_dependencies_v2",
     "domain_strategic_value",
     "domain_signals",
     "domain_identity_attribution",
@@ -69,8 +75,9 @@ STEPS_BEFORE: dict[str, tuple[str, tuple[str, ...], bool]] = {
         (),
         True,
     ),
+    # Names its binding since the audit's own binding moved to six domains.
     "Verify the pr-audit bundle at the revision it names (candidate mode)": (
-        "42ce81e13db671f440e6b0d714998cb78b6a7ffbbde76c9304f7722d4f260242",
+        "b12250e80094448adef5d4450fd297f2253429d893954c6d1e535fd466bf9314",
         ("REVISION",),
         True,
     ),
@@ -141,7 +148,7 @@ def _workflow() -> dict:
 
 def test_every_leg_the_matrix_ran_is_still_a_leg_in_the_same_order() -> None:
     assert list(legs.BUNDLES) == MATRIX_BEFORE
-    assert len(set(legs.BUNDLES)) == 17
+    assert len(set(legs.BUNDLES)) == 22
 
 
 @pytest.mark.parametrize("bundle", MATRIX_BEFORE)

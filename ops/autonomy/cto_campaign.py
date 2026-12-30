@@ -2472,6 +2472,8 @@ def ready_check(
             f"MERGEABLE_STATE_{str(mergeable).upper()}: GitHub reports mergeable_state "
             f"{mergeable!r} at {pull['head'][:12]}; merge the base or repair it first"
         )
+    # The accepted record's own Bind; an evaluation that names none leaves the skill's pending.
+    binds = getattr(result, "pending_bindings", None)
     verdict = {
         "repo": repo,
         "pr": pr,
@@ -2480,7 +2482,7 @@ def ready_check(
         "findings": findings + fix_first,
         "verdict_comment": result.verdict_comment,
         "audit_evidence": audit_evidence_class(result),
-        "pending_bindings": audit_verdict.pending_bindings(),
+        "pending_bindings": list(audit_verdict.pending_bindings() if binds is None else binds),
         "grants_permission": False,
     }
     gate = READY_GATE.get()

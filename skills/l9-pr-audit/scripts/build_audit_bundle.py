@@ -32,45 +32,24 @@ except ImportError as exc:  # pragma: no cover - fail closed in unsupported runt
         "do not bypass schema validation"
     ) from exc
 
-SCHEMA_VERSION = "l9.pr-audit.v2.0"
+SCHEMA_VERSION = "l9.pr-audit.v2.1"
 HANDOFF_VERSION = "l9.pr-audit.remediation-handoff.v2.0"
 # A canonical global id (Quantum-L9/.github invariants and contracts) may only enter an audit
 # as a CANONICAL_LAW authority source bound through canonical_authority_binding.
 CANONICAL_AUTHORITY_ID = re.compile(r"^(L9-[A-Z]+-\d{3}|l9\.contract/[a-z0-9-]+@\d+)$")
-# The bound bundle lives in the governance checkout this script belongs to
-# (scripts/ -> l9-pr-audit/ -> skills/ -> repository root). A CANONICAL_LAW
-# authority source resolves against that bundle's composed view: the record it
-# names must exist in the named namespace, so an id that merely matches the
-# canonical shape cannot pass as bound law. CANONICAL_BUNDLE_ROOT overrides the
-# bundle directory (CLI --canonical-bundle; the self-test points it at a fixture).
-# Either way the view is read only through the pack's canonical-authority verifier,
-# which authenticates the composed bytes; a digest field inside them proves nothing.
+# The bound bundles live in the governance checkout this script belongs to
+# (scripts/ -> l9-pr-audit/ -> skills/ -> repository root), one per domain the audit's
+# binding names. A CANONICAL_LAW authority source names its view by composition digest and
+# resolves there only: the record must exist in the named namespace of that one view, so an
+# id that merely matches the canonical shape cannot pass as bound law. The views are never
+# merged. CANONICAL_BUNDLE_ROOT overrides the directory that holds the bundles (CLI
+# --canonical-bundle; the self-test points it at a fixture). Either way a view is read only
+# through the pack's canonical-authority verifier, which authenticates the composed bytes; a
+# digest field inside them proves nothing.
 REPO_ROOT = Path(__file__).resolve().parents[3]
 COMPOSED_VIEW_NAME = "composed.json"
 CANONICAL_BUNDLE_ROOT: Path | None = None
 CANONICAL_VERIFIER_PATH = Path(__file__).resolve().with_name("verify_canonical_authority.py")
-# The bundle identity a canonical_authority_binding records; the verified bundle must
-# reproduce each field exactly before its composed view is used.
-CANONICAL_BUNDLE_IDENTITY_FIELDS = (
-    "bundle_ref",
-    "authority_repository",
-    "authority_revision",
-    "projection_profile",
-    "composition_profile",
-    "composition_digest",
-    "component_digests",
-    "component_sources",
-)
-
-
-def canonical_bundle_root(audit: dict[str, Any]) -> Path | None:
-    if CANONICAL_BUNDLE_ROOT is not None:
-        return CANONICAL_BUNDLE_ROOT
-    binding = audit.get("canonical_authority_binding")
-    bundle_ref = binding.get("bundle_ref") if isinstance(binding, dict) else None
-    if not isinstance(bundle_ref, str) or not bundle_ref:
-        return None
-    return REPO_ROOT / bundle_ref
 
 
 def canonical_verifier() -> ModuleType | None:
@@ -94,49 +73,56 @@ def canonical_verifier() -> ModuleType | None:
     return module
 
 
-def load_canonical_view(audit: dict[str, Any]) -> dict[str, Any] | None:
-    """The authenticated composed view of the bundle the audit's binding names, or None.
+CanonicalViews = dict[str, dict[str, Any]]
 
-    The bytes are authenticated by ``verify_canonical_authority.verify_bundle`` (lock sha256,
-    recomputed composition digest, components, namespaces, composition receipt), and the
-    verified bundle must reproduce every identity field the binding records. The returned
-    view is the verifier's own parse of the bytes it checked. Absent, unverifiable, or
-    mismatched bundles return None: fail closed. Admission is the binding status's
+
+def load_canonical_views(audit: dict[str, Any]) -> CanonicalViews | None:
+    """The authenticated composed views the audit's binding names, by composition digest, or None.
+
+    Each view's bytes are authenticated by ``verify_canonical_authority.verify_bundle`` (lock
+    sha256, recomputed composition digest, components, namespaces, composition receipt), and
+    the verified bundle must reproduce every identity field the binding records for it. The
+    recorded domains must be exactly the ones the audit's binding names, in order. The returned
+    views are the verifier's own parse of the bytes it checked. One absent, unverifiable, or
+    mismatched domain returns None for all: fail closed. Admission is the binding status's
     separate question; bundle integrity never implies it."""
-    root = canonical_bundle_root(audit)
     binding = audit.get("canonical_authority_binding")
     verifier = canonical_verifier()
-    if root is None or not isinstance(binding, dict) or verifier is None:
+    if not isinstance(binding, dict) or verifier is None:
         return None
+    views: CanonicalViews = {}
     try:
-        pins = verifier.load_binding(verifier.DEFAULT_BINDING)
-        result = verifier.verify_bundle(root, pins)
-        recorded = verifier.state_record(
-            result, pins, mode="admitted", status="BUNDLE_VERIFIED", admission={}
-        )
+        domains = verifier.domain_bindings(verifier.load_binding(verifier.DEFAULT_BINDING))
+        recorded = binding["domains"]
+        if len(recorded) != len(domains):
+            return None
+        for row, (_, domain) in zip(recorded, domains, strict=True):
+            path = Path(domain["input"]["bundle"]["path"])
+            root = CANONICAL_BUNDLE_ROOT / path.name if CANONICAL_BUNDLE_ROOT else REPO_ROOT / path
+            result = verifier.verify_bundle(root, domain)
+            if verifier.domain_row(result, domain) != row:
+                return None
+            views[result["composition_digest"]] = result["composed"]
     except (verifier.Outcome, KeyError, TypeError, ValueError, OSError):
         return None
-    if any(recorded[field] != binding.get(field) for field in CANONICAL_BUNDLE_IDENTITY_FIELDS):
-        return None
-    composed = result["composed"]
-    return composed if isinstance(composed, dict) else None
+    return views if len(views) == len(domains) else None
 
 
-def authenticated_canonical_view(
-    audit: dict[str, Any], supplied: dict[str, Any] | None = None
-) -> dict[str, Any] | None:
-    """The authenticated view; a caller-supplied view counts only when it is that view."""
-    view = load_canonical_view(audit)
-    if supplied is not None and supplied != view:
+def authenticated_canonical_views(
+    audit: dict[str, Any], supplied: CanonicalViews | None = None
+) -> CanonicalViews | None:
+    """The authenticated views; caller-supplied views count only when they are those views."""
+    views = load_canonical_views(audit)
+    if supplied is not None and supplied != views:
         return None
-    return view
+    return views
 
 
 def load_canonical_binding(path: Path) -> dict[str, Any]:
     """Read a canonical_authority_binding object from the verifier report, an audit, or itself."""
     data = load_json(path)
     slot = data.get("canonical_authority_binding", data)
-    if not isinstance(slot, dict) or "status" not in slot or "bundle_ref" not in slot:
+    if not isinstance(slot, dict) or "status" not in slot or "domains" not in slot:
         raise ValueError(f"{path} does not carry a canonical_authority_binding object")
     return slot
 
@@ -168,18 +154,17 @@ def canonical_record_exists(view: dict[str, Any], source_class: str, record_id: 
 CANONICAL_INVARIANT_EVIDENCE_ID = "E-CANON"
 
 
-def canonical_invariant_ids(view: dict[str, Any]) -> list[str]:
-    """The bound invariant ids of a composed view, in bundle order."""
-    payload = view.get("payload")
-    namespace = payload.get("invariants") if isinstance(payload, dict) else None
-    records = namespace.get("invariants") if isinstance(namespace, dict) else None
-    if not isinstance(records, list):
-        return []
-    return [
-        record["id"]
-        for record in records
-        if isinstance(record, dict) and isinstance(record.get("id"), str) and record["id"]
-    ]
+def canonical_invariant_ids(views: CanonicalViews) -> list[str]:
+    """The bound invariant ids across the views, each once, in domain then bundle order."""
+    found: dict[str, None] = {}
+    for view in views.values():
+        payload = view.get("payload")
+        namespace = payload.get("invariants") if isinstance(payload, dict) else None
+        records = namespace.get("invariants") if isinstance(namespace, dict) else None
+        for record in records if isinstance(records, list) else []:
+            if isinstance(record, dict) and isinstance(record.get("id"), str) and record["id"]:
+                found[record["id"]] = None
+    return list(found)
 
 
 def canonical_invariant_obligation_id(pr_number: int, invariant_id: str) -> str:
@@ -614,7 +599,7 @@ def materialize_machine_rows(
     change_ledgers: dict[int, dict[str, Any]],
     authority_id: str,
     canonical_binding: dict[str, Any] | None = None,
-    canonical_view: dict[str, Any] | None = None,
+    canonical_views: CanonicalViews | None = None,
 ) -> dict[str, Any]:
     """Project the bound census into the machine-owned audit rows, unadjudicated.
 
@@ -629,7 +614,7 @@ def materialize_machine_rows(
     obligation per PR, grounded by one ``E-CANON`` evidence record that attests the
     bound invariant set (never a PR's compliance with it). Any other binding status
     seeds nothing: the global layer is then a typed Unknown, not recalled law. The
-    seeded invariants are read from the authenticated bundle, and ``canonical_view``
+    seeded invariants are read from the authenticated bundle, and ``canonical_views``
     must be exactly that view, or nothing is seeded and this raises.
     """
     out: dict[str, Any] = {
@@ -815,18 +800,17 @@ def materialize_machine_rows(
     if (
         canonical_binding is not None
         and canonical_binding.get("status") == "ADMITTED_AND_CURRENT"
-        and canonical_view is not None
+        and canonical_views is not None
     ):
-        verified_view = authenticated_canonical_view(
-            {"canonical_authority_binding": canonical_binding}, canonical_view
+        verified_views = authenticated_canonical_views(
+            {"canonical_authority_binding": canonical_binding}, canonical_views
         )
-        if verified_view is None:
+        if verified_views is None:
             raise ValueError(
-                "canonical composed view does not authenticate against the bound bundle "
-                f"({canonical_binding.get('bundle_ref')}/{COMPOSED_VIEW_NAME}) recorded by the "
-                "canonical_authority_binding; refusing to seed canonical invariants"
+                "canonical composed views do not authenticate against the bound bundles recorded "
+                "by the canonical_authority_binding; refusing to seed canonical invariants"
             )
-        invariant_ids = canonical_invariant_ids(verified_view)
+        invariant_ids = canonical_invariant_ids(verified_views)
         out["shared_evidence_index"].append(
             {
                 "evidence_id": CANONICAL_INVARIANT_EVIDENCE_ID,
@@ -834,10 +818,12 @@ def materialize_machine_rows(
                 "epistemic_state": "CONFIRMED",
                 "repository": canonical_binding["authority_repository"],
                 "revision": canonical_binding["authority_revision"],
-                "path_or_check": f"{canonical_binding['bundle_ref']}/{COMPOSED_VIEW_NAME}",
-                "locator": f"composition_digest {canonical_binding['composition_digest']}",
+                "path_or_check": f"{canonical_binding['binding_ref']}: {COMPOSED_VIEW_NAME} of "
+                + ", ".join(row["bundle_ref"] for row in canonical_binding["domains"]),
+                "locator": "composition_digest "
+                + ", ".join(row["composition_digest"] for row in canonical_binding["domains"]),
                 "fact_proven": (
-                    f"The admitted canonical bundle ({canonical_binding['projection_profile']['ref']}) "
+                    f"The admitted canonical binding ({canonical_binding['consumer_binding']['ref']}) "
                     f"at authority revision {canonical_binding['authority_revision']} binds "
                     f"{len(invariant_ids)} global invariants; this record attests the bound set, "
                     "never any PR's compliance with it."
@@ -2060,12 +2046,12 @@ def deterministic_closure_errors(
 def validate_semantics(
     audit: dict[str, Any],
     change_ledgers: dict[int, dict[str, Any]] | None = None,
-    canonical_view: dict[str, Any] | None = None,
+    canonical_views: CanonicalViews | None = None,
 ) -> list[str]:
     """Validate cross-field invariants that JSON Schema cannot express cleanly.
 
     The composed view of the bound canonical bundle is always the authenticated one
-    loaded from the bundle the audit's binding names; a supplied ``canonical_view``
+    loaded from the bundle the audit's binding names; a supplied ``canonical_views``
     counts only when it is exactly that view, else the view is unavailable. Every
     CANONICAL_LAW authority source must resolve to a record in that view."""
     errors: list[str] = []
@@ -2078,7 +2064,7 @@ def validate_semantics(
     baseline = repo["audited_default_branch_sha"].lower()
     binding = audit["canonical_authority_binding"]
     admitted = binding["status"] == "ADMITTED_AND_CURRENT"
-    canonical_view = authenticated_canonical_view(audit, canonical_view)
+    canonical_views = authenticated_canonical_views(audit, canonical_views)
 
     # Identity uniqueness.
     pnums = [p["pr_number"] for p in audit["pr_bindings"]]
@@ -2409,19 +2395,14 @@ def validate_semantics(
                 "CANONICAL_INVARIANT obligations require canonical_authority_binding "
                 f"ADMITTED_AND_CURRENT, not {binding['status']}; the global layer is a typed Unknown"
             )
-    elif canonical_view is None:
+    elif canonical_views is None:
         errors.append(
-            "CANONICAL_INVARIANT obligations cannot be checked: the bound bundle composed view "
-            f"({binding['bundle_ref']}/{COMPOSED_VIEW_NAME}) is unavailable or does not "
-            "authenticate against canonical_authority_binding"
-        )
-    elif canonical_view.get("composition_digest") != binding["composition_digest"]:
-        errors.append(
-            "the bound bundle composed view composition_digest does not match "
-            "canonical_authority_binding.composition_digest"
+            "CANONICAL_INVARIANT obligations cannot be checked: a bound domain's composed view "
+            f"({COMPOSED_VIEW_NAME}) is unavailable or does not authenticate against "
+            "canonical_authority_binding"
         )
     else:
-        bound_invariants = set(canonical_invariant_ids(canonical_view))
+        bound_invariants = set(canonical_invariant_ids(canonical_views))
         for num in pr_by_num:
             subjects = {item["subject"] for item in obs_by_kind_pr[("CANONICAL_INVARIANT", num)]}
             if subjects != bound_invariants:
@@ -2657,6 +2638,10 @@ def validate_semantics(
         errors.append(
             "canonical_authority_binding ADMITTED_AND_CURRENT requires authoritative=true and load_status LOADED"
         )
+    if admitted and binding["consumer_binding"] is None:
+        errors.append(
+            "canonical_authority_binding ADMITTED_AND_CURRENT requires the admitted consumer_binding"
+        )
     if not admitted and binding["authoritative"]:
         errors.append(
             "canonical_authority_binding cannot be authoritative unless ADMITTED_AND_CURRENT"
@@ -2679,12 +2664,23 @@ def validate_semantics(
             if ref is None:
                 errors.append(f"authority {aid} kind CANONICAL_LAW requires canonical_ref")
             else:
-                digests = binding["component_digests"]
-                if ref["composition_digest"] != binding["composition_digest"]:
+                row = next(
+                    (
+                        domain
+                        for domain in binding["domains"]
+                        if domain["composition_digest"] == ref["composition_digest"]
+                    ),
+                    None,
+                )
+                # The digest names one view. Everything below is judged in that view alone, so
+                # a class or record another domain carries is not borrowed.
+                digests = row["component_digests"] if row else {}
+                if row is None:
                     errors.append(
-                        f"authority {aid} canonical_ref composition_digest does not match the bound bundle"
+                        f"authority {aid} canonical_ref composition_digest does not match any "
+                        "bound domain"
                     )
-                if ref["source_class"] not in digests:
+                elif ref["source_class"] not in digests:
                     errors.append(
                         f"authority {aid} canonical_ref source_class {ref['source_class']} is not a bound source class"
                     )
@@ -2693,7 +2689,7 @@ def validate_semantics(
                         f"authority {aid} canonical_ref projection_digest does not match the bound "
                         f"{ref['source_class']} component"
                     )
-                provenance = binding["component_sources"].get(ref["source_class"]) or {}
+                provenance = row["component_sources"].get(ref["source_class"]) or {} if row else {}
                 if provenance and (
                     provenance.get("source_ref") != ref["source_ref"]
                     or provenance.get("source_digest") != ref["source_digest"]
@@ -2709,18 +2705,15 @@ def validate_semantics(
                         f"authority {aid} canonical_ref record_id {ref['record_id']} must equal "
                         "the authority_id"
                     )
-                elif canonical_view is None:
+                elif canonical_views is None:
                     errors.append(
-                        f"authority {aid} cannot be resolved: the bound bundle composed view "
-                        f"({binding['bundle_ref']}/{COMPOSED_VIEW_NAME}) is unavailable or does "
-                        "not authenticate against canonical_authority_binding"
+                        f"authority {aid} cannot be resolved: a bound domain's composed view "
+                        f"({COMPOSED_VIEW_NAME}) is unavailable or does not authenticate against "
+                        "canonical_authority_binding"
                     )
-                elif canonical_view.get("composition_digest") != ref["composition_digest"]:
-                    errors.append(
-                        f"authority {aid} canonical_ref composition_digest does not match the "
-                        "composed view of the bound bundle"
-                    )
-                elif not canonical_record_exists(canonical_view, ref["source_class"], aid):
+                elif row is not None and not canonical_record_exists(
+                    canonical_views[ref["composition_digest"]], ref["source_class"], aid
+                ):
                     errors.append(
                         f"authority {aid} does not exist in bound namespace {ref['source_class']} "
                         "of the composed view"
@@ -3817,17 +3810,28 @@ def make_handoff(audit: dict[str, Any], autoremediate: int = 0) -> dict[str, Any
         "audit_coverage": audit["audit_coverage"],
         "authority_resolution_status": audit["authority_resolution"]["status"],
         "canonical_authority_binding": {
-            key: audit["canonical_authority_binding"][key]
-            for key in (
-                "status",
-                "load_status",
-                "authoritative",
-                "authority_repository",
-                "authority_revision",
-                "projection_profile",
-                "composition_digest",
-                "verifier",
-            )
+            **{
+                key: audit["canonical_authority_binding"][key]
+                for key in (
+                    "status",
+                    "load_status",
+                    "authoritative",
+                    "authority_repository",
+                    "authority_revision",
+                    "consumer_binding",
+                    "verifier",
+                )
+            },
+            # The v2.0 fields of the single-view binding; an audit now binds domains.
+            "projection_profile": None,
+            "composition_digest": None,
+            "domains": [
+                {
+                    "projection_profile": row["projection_profile"],
+                    "composition_digest": row["composition_digest"],
+                }
+                for row in audit["canonical_authority_binding"]["domains"]
+            ],
         },
         "architecture_policy_adapters": audit["architecture_policy_adapters"],
         "boundary_map": audit["boundary_map"],
@@ -4711,8 +4715,8 @@ def main() -> int:
         "--canonical-bundle",
         type=Path,
         help=(
-            "Directory holding the bound canonical bundle's composed.json; defaults to the "
-            "bundle_ref named by canonical_authority_binding, relative to the governance checkout"
+            "Directory holding the bound domain bundles, one directory each; defaults to the "
+            "bundle paths the audit's binding names, relative to the governance checkout"
         ),
     )
     parser.add_argument("--autoremediate", type=int, choices=(0, 1), default=0)
@@ -4755,13 +4759,13 @@ def main() -> int:
             if not args.authority_id:
                 parser.error("--materialize-machine-rows requires --authority-id")
             canonical_binding = None
-            canonical_view = None
+            canonical_views = None
             if args.canonical_binding is not None:
                 canonical_binding = load_canonical_binding(args.canonical_binding)
-                canonical_view = load_canonical_view(
+                canonical_views = load_canonical_views(
                     {"canonical_authority_binding": canonical_binding}
                 )
-                if canonical_view is None:
+                if canonical_views is None:
                     parser.error(
                         "--canonical-binding names a bundle whose composed view is unavailable "
                         "or does not authenticate against that binding; pass --canonical-bundle "
@@ -4771,7 +4775,7 @@ def main() -> int:
                 load_change_ledger_paths(args.change_ledger),
                 args.authority_id,
                 canonical_binding=canonical_binding,
-                canonical_view=canonical_view,
+                canonical_views=canonical_views,
             )
             args.materialize_machine_rows.write_text(json.dumps(rows, indent=2) + "\n")
             print(args.materialize_machine_rows)

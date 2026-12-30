@@ -29,12 +29,16 @@ Evidence binding and judgment (Workstreams B and D, AUD:229, AUD:353-370, AUD:48
              owed items to a verified bundle, in a new output directory. It refuses a
              judgment for another subject, a disposition of an item that is not owed (the
              deterministic dispositions are not overridden), and PASS on adverse evidence
-  conclusion FINDINGS, UNRESOLVED or NO_FINDINGS. The Bind step's canonical authority is
-             pending F-AUD-DCB (no PR Audit domain-consumer binding exists upstream). The
-             bundle reports it, named, in ``bind.canonical_authority`` (status PENDING) and
-             ``pending_bindings()``, never as a blocker (operator CIR-D1 A, lane CIR-L10):
-             Unknown or undispositioned items still block, and a bundle concluded before
-             CIR-L10 (with ``bind:F-AUD-DCB`` among its blockers) still verifies
+  bind       ``run --authority-root`` runs verify_canonical_authority.py and keeps its report in
+             the bundle. ``bind.canonical_authority`` is BOUND, with the consumer binding and
+             the digest of every domain view, only when that report is ADMITTED_AND_CURRENT;
+             otherwise it is PENDING with the reason. ``verify`` re-derives it from the kept
+             report. It shows what the verifier said when the audit ran, not what is current now
+  conclusion FINDINGS, UNRESOLVED or NO_FINDINGS. A PENDING Bind is reported, named, in
+             ``bind.canonical_authority`` and ``pending_bindings()``, never as a blocker
+             (operator CIR-D1 A, lane CIR-L10): Unknown or undispositioned items still block,
+             and a bundle concluded before CIR-L10 (with ``bind:F-AUD-DCB`` among its blockers)
+             still verifies
   binding    ``evidence_binding`` names the audited subject and the sha256 of every bundle
              file, so a verdict cites one digest; ``verify`` rejects any added, removed or
              altered file
@@ -44,6 +48,7 @@ Usage:
       [--combined-proof receipt.json] [--base-tree DIR] [--head-tree DIR]
       [--test-command CMD [--allow-shell]] [--timeout S] [--max-mutations N]
       [--law-file PATH ...]   (repository paths read from --head-tree)
+      [--authority-root DIR]  (Quantum-L9/.github checkout; binds the canonical authority)
   swarm_audit.py conclude --bundle DIR --judgment JUDGMENT.json --out DIR2
   swarm_audit.py verify --bundle DIR
 
@@ -72,10 +77,12 @@ sys.path.insert(0, str(SCRIPTS))
 import build_change_ledger as bcl  # noqa: E402
 import law_seeds  # noqa: E402
 
-SCHEMA = "l9.pr-audit.swarm-audit/v3"
+SCHEMA = "l9.pr-audit.swarm-audit/v4"
 #: Bundles a published verdict may already cite (ops/autonomy/audit_verdict.py re-verifies
-#: them at their commit). They predate law_conformance and keep verifying with five probes.
+#: them at their commit). A v2 bundle predates law_conformance and keeps verifying with five
+#: probes; v2 and v3 predate the canonical binding and carry the pending Bind record unchanged.
 LEGACY_SCHEMAS = frozenset({"l9.pr-audit.swarm-audit/v2"})
+UNBOUND_SCHEMAS = LEGACY_SCHEMAS | {"l9.pr-audit.swarm-audit/v3"}
 JUDGMENT_SCHEMA = "l9.pr-audit.swarm-judgment/v1"
 DOC_NAME = "swarm-audit.json"
 #: Where ``conclude`` stores the auditor's judgment. It sits under ``evidence/`` so the
@@ -84,10 +91,9 @@ JUDGMENT_REL = "evidence/auditor-judgment.json"
 #: Probe outcomes that are deterministic evidence against the change.
 ADVERSE_OUTCOMES = {"FAIL", "PASSES_ON_BASE"}
 DISPOSITIONS = ("PASS", "FINDING", "UNKNOWN")
-#: The Bind step (AUD:187-189). The PR Audit domain-consumer binding is absent upstream
-#: (successor-prep README §2, F-AUD-DCB), so no canonical authority is bound and none is
-#: assumed: the legacy pr-audit@1 binding is not a fallback (AUD:148).
-BIND = {
+#: The Bind record of every v2 and v3 bundle, kept byte for byte so they still verify. It was
+#: written while the PR Audit domain-consumer binding was absent upstream (F-AUD-DCB).
+LEGACY_BIND = {
     "canonical_authority": {
         "status": "PENDING",
         "coordinate": "F-AUD-DCB",
@@ -100,7 +106,11 @@ BIND = {
         "(ops/autonomy/session_role.py); this script holds no authority to check it",
     },
 }
-BIND_BLOCKER = "bind:F-AUD-DCB"
+BIND_COORDINATE = "F-AUD-DCB"
+BIND_BLOCKER = f"bind:{BIND_COORDINATE}"
+BIND_REPORT_REL = "evidence/canonical-binding.json"
+CANONICAL_VERIFIER = SCRIPTS / "verify_canonical_authority.py"
+NOT_BOUND = "no --authority-root was given, so the canonical authority was not verified"
 PROFILE = "swarm-auditor"
 TOPOLOGY = "single-auditor"
 PROBES = (
@@ -750,14 +760,77 @@ def judge(owed: dict[str, bool], judgment: Any, subject: dict[str, Any]) -> dict
     }
 
 
+def canonical_report(authority_root: Path) -> dict[str, Any]:
+    """The admitted-mode report of the skill's own canonical-authority verifier."""
+    done = subprocess.run(
+        [
+            sys.executable,
+            str(CANONICAL_VERIFIER),
+            "--mode",
+            "admitted",
+            "--authority-root",
+            str(authority_root),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    try:
+        report = json.loads(done.stdout)
+    except ValueError as exc:
+        raise InputError(f"the canonical-authority verifier printed no report: {exc}") from exc
+    if not isinstance(report, dict):
+        raise InputError("the canonical-authority verifier printed no report object")
+    return report
+
+
+def derive_bind(report: dict[str, Any] | None) -> dict[str, Any]:
+    """The Bind record a verifier report supports: BOUND only on ADMITTED_AND_CURRENT.
+
+    A missing or refusing report stays PENDING under the known coordinate, with its reason;
+    it is never assumed bound (L9-UNKNOWN-001)."""
+    commission = LEGACY_BIND["commission"]
+    record = (report or {}).get("canonical_authority_binding") or {}
+    consumer, domains = record.get("consumer_binding"), record.get("domains") or []
+    bound = (
+        report is not None
+        and report.get("status") == record.get("status") == "ADMITTED_AND_CURRENT"
+        and record.get("load_status") == "LOADED"
+        and isinstance(consumer, dict)
+        and bool(domains)
+    )
+    if not bound:
+        reason = (
+            NOT_BOUND
+            if report is None
+            else f"the canonical-authority verifier reported {report.get('status')}: "
+            f"{report.get('reason')}"
+        )
+        authority = {"status": "PENDING", "coordinate": BIND_COORDINATE, "reason": reason}
+    else:
+        authority = {
+            "status": "BOUND",
+            "consumer_binding": consumer,
+            "authority_revision": record["authority_revision"],
+            "domains": [
+                {
+                    "projection_profile": row["projection_profile"]["ref"],
+                    "composition_digest": row["composition_digest"],
+                }
+                for row in domains
+            ],
+        }
+    return {"canonical_authority": authority, "commission": commission}
+
+
 def pending_bindings(bind: dict[str, Any] | None = None) -> list[str]:
     """The Bind coordinates still pending: reported by name, never a blocker (CIR-L10).
 
-    The operator ruled (CIR-D1 A, 2026-12-12) that an unadmitted F-AUD-DCB binding must not by
-    itself force UNRESOLVED. It stays visible here and in ``bind``; it is never reported as
-    bound or verified (L9-UNKNOWN-001).
+    The operator ruled (CIR-D1 A, 2026-12-12) that a pending binding must not by itself force
+    UNRESOLVED. It stays visible here and in ``bind``; it is never reported as bound or
+    verified (L9-UNKNOWN-001). Without a bundle's own ``bind`` nothing is known to be bound.
     """
-    authority = (bind or BIND).get("canonical_authority") or {}
+    authority = (bind or LEGACY_BIND).get("canonical_authority") or {}
     if authority.get("status") == "PENDING":
         return [f"bind:{authority.get('coordinate')}"]
     return []
@@ -801,6 +874,15 @@ def bind_evidence(bundle: Path, doc: dict[str, Any]) -> dict[str, Any]:
     return {"subject": subject, "files": files, "document": document, "digest": digest}
 
 
+def expected_bind(bundle: Path, doc: dict[str, Any]) -> dict[str, Any]:
+    """The Bind record ``doc`` must carry: re-derived from the verifier report it holds."""
+    if doc["schema"] in UNBOUND_SCHEMAS:
+        return LEGACY_BIND
+    entry = doc["inputs"]["canonical_binding"]
+    report = load_json(bundle / entry["path"], "canonical binding") if entry else None
+    return derive_bind(report)
+
+
 def _finish(out: Path, doc: dict[str, Any], judgment: Any) -> dict[str, Any]:
     """Judge, conclude and bind ``doc`` against the files already in ``out``, then write it."""
     owed = owed_items(
@@ -809,7 +891,7 @@ def _finish(out: Path, doc: dict[str, Any], judgment: Any) -> dict[str, Any]:
         doc["mutation_probes"],
         doc["mutation_candidates_unexecuted"],
     )
-    doc["bind"] = BIND
+    doc["bind"] = expected_bind(out, doc)
     doc["judgment"] = judge(owed, judgment, doc)
     doc["conclusion"] = conclusion(doc["judgment"])
     doc["evidence_binding"] = bind_evidence(out, doc)
@@ -931,6 +1013,8 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
         raise InputError("--law-file is read from --head-tree; supply the head checkout")
     for source in args.law_file:
         _law_source(source)
+    if args.authority_root is not None and not args.authority_root.is_dir():
+        raise InputError(f"--authority-root {args.authority_root} is not a directory")
 
     out.mkdir(parents=True, exist_ok=True)
     scratch = out / "scratch"
@@ -945,7 +1029,14 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
             ],
             "judgment": None,
             "law": None,
+            "canonical_binding": None,
         }
+        if args.authority_root is not None:
+            report = canonical_report(args.authority_root)
+            path = out / BIND_REPORT_REL
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(dump(report), encoding="utf-8")
+            inputs["canonical_binding"] = {"path": BIND_REPORT_REL, "sha256": sha256_file(path)}
         law = None
         if args.law_file:
             inputs["law"], law = read_law(args.head_tree, args.law_file, out)
@@ -1094,6 +1185,8 @@ def verify(bundle: Path) -> list[str]:
                 )
             ):
                 errors.append(f"input {key} is missing or does not match its hash")
+    if doc["schema"] in UNBOUND_SCHEMAS and doc["inputs"].get("canonical_binding") is not None:
+        errors.append(f"a {doc['schema']} bundle predates the canonical binding report")
     if errors:
         return errors
 
@@ -1147,8 +1240,8 @@ def verify(bundle: Path) -> list[str]:
     expected = sorted(n for n, p in doc["probes"].items() if p["status"] in ("NOT_DONE", "UNKNOWN"))
     if doc["auditor_judgment_required"] != expected:
         errors.append("auditor_judgment_required does not list every NOT_DONE/UNKNOWN probe")
-    if doc["bind"] != BIND:
-        errors.append("bind is not the pending F-AUD-DCB binding; no canonical binding is assumed")
+    if doc["bind"] != expected_bind(bundle, doc):
+        errors.append("bind does not re-derive from the bundled verifier report; none is assumed")
     owed = owed_items(
         doc["probes"],
         doc["composition"],
@@ -1201,6 +1294,11 @@ def main(argv: list[str] | None = None) -> int:
         "--head-tree; its normative rules that name the diff are owed as law:<seed> items",
     )
     r.add_argument(
+        "--authority-root",
+        type=Path,
+        help="Quantum-L9/.github checkout; the Bind step verifies the canonical authority there",
+    )
+    r.add_argument(
         "--admitted-subjects",
         action="store_true",
         help="declare that this repository has admitted subjects (composition obligations apply)",
@@ -1239,6 +1337,7 @@ def main(argv: list[str] | None = None) -> int:
                         "owed": doc["judgment"]["owed"],
                         "outcome": doc["conclusion"]["outcome"],
                         "blockers": doc["conclusion"]["blockers"],
+                        "canonical_authority": doc["bind"]["canonical_authority"],
                         "evidence_digest": doc["evidence_binding"]["digest"],
                         "document_sha256": sha256_file(args.out.resolve() / DOC_NAME),
                     },

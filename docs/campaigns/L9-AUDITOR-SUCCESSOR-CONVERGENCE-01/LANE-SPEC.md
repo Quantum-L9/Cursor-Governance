@@ -191,3 +191,48 @@ Correction: "is green" above was wrong when written. Four `L9 Projection Bundle 
 #2377 were red at that time, so this lane did not merge it. #2377 later merged from its own lane
 with those checks green, and the test passes on `main` @ `2dd2b813`. This branch merged that
 `main`; only the two generated `skill-registry.json` files conflicted, and they were regenerated.
+
+## Part 2, 2026-12-30: the auditor binds `l9.domain-consumer-binding/pr-audit@2`
+
+Supersedes the sections "Semantic migration" and open decision 2 above. The operator chose to add
+the unresolved selections to Foundation first and then move the auditor fully across
+(2026-12-28).
+
+**Foundation.** `Quantum-L9/.github` #489 registered `contracts-conformance@3` and `pr-audit@2`
+(ADR-063, Semantic Foundation v3.68.0). The owner admitted it (comment 8207366954) and merged it
+as `88661a00`. All 96 selections of `l9.projection/pr-audit@1` are carried by the six required
+domains; none is unresolved.
+
+**What moved.** Deep Audit, Swarm Auditor and auditor mode bind the same six domains, in the same
+order: `architecture@2`, `contracts-conformance@3`, `governance@2`, `evidence-provenance@2`,
+`capabilities-dependencies@2`, `identity-attribution@1`. They load all or none and stay separate
+views. A citation names its one view by `composition_digest`. Modes that bind version 1 of a
+domain are unchanged.
+
+| Surface | Change |
+|---|---|
+| `governance/projection-bindings/*-v2.yaml`, `contracts-conformance-v3.yaml` | new; each transcribes the owner's admission (v3.65.0 or v3.68.0) |
+| `generated/governance/domain_*_v2`, `domain_contracts_conformance_v3` | produced at `88661a00` by the pinned compiler `5226b027`, twice, byte-identical |
+| `swarm_audit.py` (v4) | Bind runs `verify_canonical_authority.py` through `--authority-root`; `BOUND` only from an admitted report the bundle keeps. v2 and v3 bundles still verify |
+| `audit_verdict.py`, `merge_policy.py`, `cto_campaign.py` | a verdict reports the pending Bind of the bundle it cites |
+| `verify_canonical_binding.py` | the two `pr-audit@1` admission exemptions are removed |
+| ten test files | cite genuine NO_FINDINGS bundles through `tests/ops/autonomy/skill_evidence.py`; the verifier is no longer stubbed there |
+
+**Not changed.** `tests/ops/autonomy/test_supersede_verify.py` and
+`test_merge_policy_audit_tests.py` hold auditor commits, so only an auditor may edit them. They
+still cite a marked synthetic document; replacing it is owed by an auditor. The old bundle
+`generated/governance/pr_audit` and `governance/projection-bindings/pr-audit.yaml` stay until the
+retirement pull request.
+
+**Measured on this branch.**
+
+| Check | Result |
+|---|---|
+| `verify_canonical_authority.py`, admitted mode, `.github` main `f7ee382e` | `ADMITTED_AND_CURRENT`, six domains |
+| `auditor_mode.py on`, real authority | ACTIVE, seven projections; one changed digest gives BLOCKED and names `architecture@2` |
+| Deep Audit of open #2454, nothing posted | bound, 35 canonical invariants seeded once each, bundle built and verified; one finding, already on main |
+| Citation on that audit | governance's `L9-AUTH-002` accepted; the same record under architecture's digest refused |
+| Swarm Auditor on the same snapshot | `BOUND`, six domains, `UNRESOLVED` until judged |
+
+`run_audit.py` refuses a merged pull request, so the trial used an open one. A commissioned
+auditor in a live session is still NOT RUN: it is the retirement pull request's audit.
