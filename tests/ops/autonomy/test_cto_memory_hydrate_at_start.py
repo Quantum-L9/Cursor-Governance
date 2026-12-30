@@ -62,7 +62,7 @@ def test_the_rendered_prompt_makes_hydrate_the_mandatory_first_step(role: str) -
     assert '"campaign packs must become obsolete"' in rule
     assert 'this supersedes "FIRST ACTION" in FIRST ACTION, ROLE REGISTRATION above' in rule
     assert "your mandatory first step" in rule
-    assert "Use the account's L9 memory connector in five mandatory steps" in rule
+    assert "Use the account's L9 memory connector in four mandatory steps" in rule
     assert "call memory_hydrate with namespaces" in rule
     assert "plus cursor-governance" in rule
     assert "task = the campaign resume task" in rule
@@ -71,8 +71,8 @@ def test_the_rendered_prompt_makes_hydrate_the_mandatory_first_step(role: str) -
     assert "cite the record ids" in rule
 
 
-#: CTO DIRECTIVE (master M-DIR-ALL-28): the five memory steps every role's rule carries.
-FIVE_STEPS = (
+#: CTO DIRECTIVE (master M-DIR-ALL-28): the four memory steps every role's rule carries.
+FOUR_STEPS = (
     "(1) START: your mandatory first step",
     "(2) BEFORE EVERY DECISION, DESIGN OR FIX",
     "call memory_search across",
@@ -84,7 +84,6 @@ FIVE_STEPS = (
     "memory_class insight, constraint or decision",
     "tags agent:<id>, campaign:<id> and one topic tag",
     "searching first",
-    "(5) LANE CLOSE: call memory_synthesize_procedures over the lane's insight records",
     '"memory: hydrate <receipt>, reuse <n>, writes <n>"',
 )
 SNAPSHOT = (
@@ -94,19 +93,20 @@ SNAPSHOT = (
 )
 
 
-@pytest.mark.parametrize("step", FIVE_STEPS)
+@pytest.mark.parametrize("step", FOUR_STEPS)
 @pytest.mark.parametrize("role", sorted(ROLES))
-def test_the_rule_carries_all_five_memory_steps(role: str, step: str) -> None:
+def test_the_rule_carries_all_four_memory_steps(role: str, step: str) -> None:
     rule = _rule(ROLES[role]())
     assert "you didn't instruct agents to enable memory components and use them at all" in rule
     assert step in rule
 
 
 @pytest.mark.parametrize("role", sorted(ROLES))
-def test_the_five_steps_are_in_order(role: str) -> None:
+def test_the_four_steps_are_in_order(role: str) -> None:
     rule = _rule(ROLES[role]())
-    marks = [rule.index(f"({n}) ") for n in range(1, 6)]
+    marks = [rule.index(f"({n}) ") for n in range(1, 5)]
     assert marks == sorted(marks)
+    assert "(5) " not in rule
 
 
 @pytest.mark.parametrize("token", SNAPSHOT)
@@ -183,7 +183,6 @@ def test_the_contract_invariant_records_the_directive() -> None:
         "memory_search",
         "memory_record_reuse",
         "memory_write_agent",
-        "memory_synthesize_procedures",
     ):
         assert tool in rule
     assert "CANONICAL_LAW §8.9 (SessionStart is health-only) is unchanged" in rule

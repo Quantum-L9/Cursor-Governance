@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -100,6 +101,37 @@ def test_generic_and_admin_memory_writes_are_not_ambient_capabilities() -> None:
     forbidden = _each(FORBIDDEN_MEMORY_TOOLS)
     assert forbidden <= deny
     assert allow.isdisjoint(forbidden)
+
+
+def _told_to_agents() -> dict[str, str]:
+    """Every mode contract, slash command and rendered launch prompt an agent is given."""
+    sys.path.insert(0, str(ROOT / "ops" / "autonomy"))
+    import cto_mode  # noqa: PLC0415
+    import projection_mode  # noqa: PLC0415
+
+    paths = [*ROOT.glob("governance/*/MODE.yaml"), *ROOT.glob("commands/*.md")]
+    texts = {str(path.relative_to(ROOT)): path.read_text(encoding="utf-8") for path in paths}
+    contract = cto_mode.load_contract()
+    pec = cto_mode.load_lcto_pec_contract()
+    texts["reporting CTO prompt"] = projection_mode.render_reporting_cto_prompt(contract, "m")
+    texts["coding agent prompt"] = projection_mode.render_child_prompt(contract, "m")
+    texts["auditor prompt"] = cto_mode.auditor_launch_prompt(contract, "m")
+    texts["lcto-pec sub-CTO prompt"] = cto_mode.render_lcto_pec_prompt(pec, "m")
+    return texts
+
+
+def test_no_mode_text_or_launch_prompt_names_a_forbidden_memory_tool() -> None:
+    """Regression: until 2026-12-30 the memory step told every launched agent to call
+    memory_synthesize_procedures at lane close, a tool the settings deny."""
+    texts = _told_to_agents()
+    assert "governance/cto-mode/MODE.yaml" in texts
+    named = {
+        (where, tool)
+        for where, text in texts.items()
+        for tool in FORBIDDEN_MEMORY_TOOLS
+        if tool in text.replace("memory.", "memory_")
+    }
+    assert named == set()
 
 
 def test_legacy_aliases_cannot_become_a_second_agent_vocabulary() -> None:
