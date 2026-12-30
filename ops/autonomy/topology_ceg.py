@@ -15,6 +15,9 @@ the one Gate client for that tenant. It adds no client, store, mapping or graph 
         sent: the receipt says what would be.
     topology_ceg.py verify --run DIR
         Ask CEG which repositories provide each capability kind, and compare with DIR.
+    topology_ceg.py ask KIND
+        Ask CEG which repositories provide KIND (``command``, ``http-route``, ``library-export``),
+        best first. An empty answer means the graph holds none, not that none exists.
 
 **Only what the lowering recorded.** Every batch must match its digest in the manifest, and the
 manifest must name this tenant. A mismatch is refused before a client exists.
@@ -28,6 +31,12 @@ stopped run is simply sent again.
 that this run does not name is listed, not failed: a packet states no retirement, so an earlier
 run's fact may still be stored. It does not read back properties or dependency edges.
 
+**Who signs.** ``send`` signs as the feed, whose key only the sending workflow holds. ``verify`` and
+``ask`` only read, and sign as ``l9-ops-session``, which Gate allows ``match`` and nothing else.
+
+**Which Gate.** Production, unless ``L9_GATE_ENVIRONMENT=staging``. The receipt names it;
+``GATE_URL`` there means that the process brought its own Gate settings.
+
 Exit codes: 0 OK or dry run, 1 refused or forbidden, 2 CEG or a packet unavailable, 3 incomplete.
 """
 
@@ -36,6 +45,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import sys
 from collections import defaultdict
 from collections.abc import Callable, Mapping
@@ -52,10 +62,22 @@ import topology_query  # noqa: E402
 
 SEND_SCHEMA = "l9.topology-ceg-send/v1"
 VERIFY_SCHEMA = "l9.topology-ceg-verify/v1"
+ASK_SCHEMA = "l9.topology-ceg-ask/v1"
 RUN_SCHEMA = "l9-ops.topology-lower/v1"
 DIRECTION = "capability_providers"
 #: The entity types the lowering emits. Anything else is not Topology evidence.
 ENTITIES = ("repositories", "capabilities", "provides", "depends-on")
+
+
+def feed_port() -> planner_ceg.CegPort:
+    """The same bounded client, as the feed. Its key is held only by the workflow that sends,
+    which brings its own Gate settings; anywhere else this stops for want of an identity."""
+    return planner_ceg.GateCegPort("l9-ops-topology")
+
+
+def session_port() -> planner_ceg.CegPort:
+    """The same bounded client for a session that asks. Gate lets this key ``match`` only."""
+    return planner_ceg.GateCegPort("l9-ops-session")
 
 
 class RunRefused(ValueError):
@@ -105,7 +127,7 @@ def load_run(directory: Path) -> tuple[dict[str, Any], list[dict[str, Any]]]:
 
 def send(
     directory: Path,
-    open_port: Callable[[], planner_ceg.CegPort] = planner_ceg.GateCegPort,
+    open_port: Callable[[], planner_ceg.CegPort] = feed_port,
     *,
     live: bool = False,
 ) -> dict[str, Any]:
@@ -162,7 +184,7 @@ def expected_providers(payloads: list[dict[str, Any]]) -> dict[str, set[str]]:
 
 
 def verify(
-    directory: Path, open_port: Callable[[], planner_ceg.CegPort] = planner_ceg.GateCegPort
+    directory: Path, open_port: Callable[[], planner_ceg.CegPort] = session_port
 ) -> dict[str, Any]:
     """Compare CEG's answer per capability kind with the providers this run names."""
     identity, payloads = load_run(directory)
@@ -198,6 +220,43 @@ def verify(
         outcome, detail = planner_ceg.classify(exc)
         return {**document, "status": outcome, "detail": detail}
     return {**document, "status": planner_ceg.OK if complete else planner_ceg.INCOMPLETE}
+
+
+def ask(kind: str, open_port: Callable[[], planner_ceg.CegPort] = session_port) -> dict[str, Any]:
+    """The repositories CEG says provide ``kind``, in its own order, with what each rests on."""
+    document: dict[str, Any] = {
+        "schema": ASK_SCHEMA,
+        "tenant": planner_ceg.TENANT,
+        "capability_kind": kind,
+        "providers": [],
+        "authority_effect": "none",
+    }
+    try:
+        answer = open_port().call(
+            "match",
+            {
+                "query": {"capability_kind": kind},
+                "match_direction": DIRECTION,
+                "top_n": planner_ceg.MAX_NODES,
+            },
+        )
+        _repositories(answer)
+    except planner_ceg.CegActionRefused:
+        raise
+    except Exception as exc:  # noqa: BLE001 - every failure is classified and reported
+        outcome, detail = planner_ceg.classify(exc)
+        return {**document, "status": outcome, "detail": detail}
+    document["providers"] = [
+        {
+            "repository_id": row["candidate"]["repository_id"],
+            "score": row.get("score"),
+            "dimension_scores": row.get("dimension_scores"),
+            "revision": row["candidate"].get("revision"),
+            "observed_at": row["candidate"].get("observed_at"),
+        }
+        for row in answer["candidates"]
+    ]
+    return {**document, "status": planner_ceg.OK}
 
 
 def _repositories(answer: Mapping[str, Any]) -> set[str]:
@@ -260,15 +319,23 @@ def main(argv: list[str] | None = None) -> int:
         command.add_argument("--run", type=Path, required=True, help="the lowering's --out")
         if name == "send":
             command.add_argument("--live", action="store_true", help="send; default: dry run")
+    question = sub.add_parser("ask", help="ask CEG which repositories provide a capability kind")
+    question.add_argument("kind")
     args = parser.parse_args(argv)
     try:
+        # Read first: a word that names no Gate stops before anything is sent.
+        gate = "GATE_URL" if os.environ.get("GATE_URL") else planner_ceg.backend.gate_environment()
         if args.command == "index":
             result = write_index(args.out)
         elif args.command == "send":
             result = send(args.run, live=args.live)
+        elif args.command == "ask":
+            result = ask(args.kind)
         else:
             result = verify(args.run)
-    except RunRefused as exc:
+        if args.command != "index":
+            result["gate"] = gate
+    except (RunRefused, planner_ceg.backend.StateUnavailable) as exc:
         result = {"status": planner_ceg.REFUSED, "detail": str(exc)}
     except topology_query.TopologyQueryError as exc:
         result = {"status": planner_ceg.CEG_UNAVAILABLE, "detail": f"packets: {exc}"}

@@ -187,6 +187,22 @@ def test_verify_names_what_is_missing_and_only_lists_what_is_extra(tmp_path: Pat
     assert (out["status"], out["kinds"]["command"]["missing"]) == ("INCOMPLETE", [A])
 
 
+def test_ask_returns_the_providers_and_reports_what_is_no_answer(tmp_path: Path) -> None:
+    ceg = FakeCeg()
+    topology_ceg.send(write_run(tmp_path), lambda: ceg, live=True)
+    out = topology_ceg.ask("command", lambda: ceg)
+    assert out["status"] == "OK"
+    assert {row["repository_id"] for row in out["providers"]} == {A, B}
+    assert topology_ceg.ask("no-such-kind", lambda: ceg)["providers"] == []
+
+    class Odd:
+        def call(self, action: str, payload: dict[str, Any]) -> dict[str, Any]:
+            return {"candidates": [{"candidate": {"node_key": "k1"}}]}
+
+    odd = topology_ceg.ask("command", Odd)
+    assert (odd["status"], odd["providers"]) == ("CEG_UNAVAILABLE", [])
+
+
 def test_a_run_that_is_not_what_its_manifest_records_is_refused(tmp_path: Path) -> None:
     run = write_run(tmp_path)
     changed = (run / "batches.jsonl").read_text("utf-8").replace("alpha", "gamma")
@@ -209,6 +225,34 @@ def test_the_command_refuses_a_bad_run_with_exit_1(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     assert topology_ceg.main(["send", "--run", str(tmp_path)]) == 1
+    assert json.loads(capsys.readouterr().out)["status"] == "REFUSED"
+
+
+def test_only_send_signs_as_the_feed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    asked: list[str | None] = []
+
+    def overrides(env: Any = None, *, caller: str | None = None, bind: Any = None) -> Any:
+        asked.append(caller)
+        raise backend.StateUnavailable("stop here")
+
+    monkeypatch.setattr(planner_ceg.backend, "gate_client_overrides", overrides)
+    run = write_run(tmp_path)
+    for out in (
+        topology_ceg.send(run, live=True),
+        topology_ceg.verify(run),
+        topology_ceg.ask("command"),
+    ):
+        assert out["status"] == "CEG_UNAVAILABLE"
+    assert asked == ["l9-ops-topology", "l9-ops-session", "l9-ops-session"]
+
+
+def test_a_misspelled_gate_is_refused_before_anything_is_sent(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.delenv("GATE_URL", raising=False)
+    monkeypatch.setenv("L9_GATE_ENVIRONMENT", "stagin")
+    monkeypatch.setattr(topology_ceg, "send", lambda *a, **k: pytest.fail("it was sent"))
+    assert topology_ceg.main(["send", "--run", str(tmp_path), "--live"]) == 1
     assert json.loads(capsys.readouterr().out)["status"] == "REFUSED"
 
 

@@ -34,7 +34,7 @@ target is ``repo:<owner>/<name>``, one batch per repository, because CEG creates
 endpoint: a refused batch names a repository the graph does not hold and blocks nothing else.
 A relation to any other external object is listed in ``not_projected``, never dropped.
 
-**Bounded egress.** Everything goes through Gate as the signed identity State calls already use
+**Bounded egress.** Everything goes through Gate under the Planner's own key, ``l9-ops-planner``
 (``cto_state_backend.gate_client_overrides``). :class:`GateCegPort` admits ``match`` and
 ``sync``, for tenant ``l9-ops`` only, and raises :class:`CegActionRefused` on anything else. No
 idempotency key is sent: Gate would answer a repeat from its cache, and CEG already refuses to
@@ -163,9 +163,9 @@ class CegPort(Protocol):
 
 
 class GateCegPort:
-    """The live port: the Gate SDK, under the surface's own signed identity."""
+    """The live port: the Gate SDK, signing as ``caller``, a key of tenant ``l9-ops`` only."""
 
-    def __init__(self) -> None:
+    def __init__(self, caller: str = "l9-ops-planner") -> None:
         try:
             from constellation_node_sdk import GateClient  # noqa: PLC0415
             from constellation_node_sdk.gate.config import (  # noqa: PLC0415
@@ -173,7 +173,7 @@ class GateCegPort:
             )
         except ImportError as exc:
             raise backend.StateUnavailable(f"Gate SDK not installed ({exc.name})") from exc
-        overrides = backend.gate_client_overrides()
+        overrides = backend.gate_client_overrides(caller=caller)
         try:
             config = get_gate_client_config_from_env(**overrides)
             self._client = GateClient(config)
