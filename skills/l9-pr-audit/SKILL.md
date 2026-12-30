@@ -335,7 +335,7 @@ Load only what the current stage needs:
 - Derived handoff schema: [schemas/remediation-handoff.schema.json](schemas/remediation-handoff.schema.json)
 - Bundle manifest schema: [schemas/bundle-manifest.schema.json](schemas/bundle-manifest.schema.json)
 - Pipeline entry point: [scripts/run_audit.py](scripts/run_audit.py) (`prepare` / `verify` / `finalize`)
-- Swarm-auditor profile, the canonical CTO Auditor execution profile (single auditor, one process): [references/swarm-auditor-profile.md](references/swarm-auditor-profile.md) + [scripts/swarm_audit.py](scripts/swarm_audit.py) (`run` / `conclude` / `verify`) + [schemas/swarm-audit.schema.json](schemas/swarm-audit.schema.json) (`l9.pr-audit.swarm-audit/v2`, judgment input `$defs/judgment_input`)
+- Swarm-auditor profile, the canonical CTO Auditor execution profile (single auditor, one process): [references/swarm-auditor-profile.md](references/swarm-auditor-profile.md) + [scripts/swarm_audit.py](scripts/swarm_audit.py) (`run` / `conclude` / `verify`) + [schemas/swarm-audit.schema.json](schemas/swarm-audit.schema.json) (`l9.pr-audit.swarm-audit/v4`, judgment input `$defs/judgment_input`)
 - Read-only PR collector: [scripts/collect_snapshot.py](scripts/collect_snapshot.py)
 - Semantic lane contract: [references/semantic-lane.md](references/semantic-lane.md) + [schemas/lane-findings.schema.json](schemas/lane-findings.schema.json)
 - Independent verification of merge-blocking findings: [schemas/finding-verification.schema.json](schemas/finding-verification.schema.json)
@@ -344,7 +344,7 @@ Load only what the current stage needs:
 - Deterministic change census: [scripts/build_change_ledger.py](scripts/build_change_ledger.py)
 - Deterministic adversarial red-team contract: [references/adversarial-red-team.md](references/adversarial-red-team.md)
 - Deterministic closure contract: [references/deterministic-closure.md](references/deterministic-closure.md)
-- Canonical authority binding: [integrations/CANONICAL_AUTHORITY_BINDING.yaml](integrations/CANONICAL_AUTHORITY_BINDING.yaml) + [scripts/verify_canonical_authority.py](scripts/verify_canonical_authority.py) (shared core: `skills/l9-coding-agent/scripts/verify_canonical_binding.py`; bundle: `generated/governance/pr_audit`)
+- Canonical authority binding: [integrations/CANONICAL_AUTHORITY_BINDING.yaml](integrations/CANONICAL_AUTHORITY_BINDING.yaml) + [scripts/verify_canonical_authority.py](scripts/verify_canonical_authority.py) (shared core: `skills/l9-coding-agent/scripts/verify_canonical_binding.py`; bundles: the six domains' directories the binding names under `generated/governance/`)
 - Harvest provenance: [references/harvested-invariants.md](references/harvested-invariants.md), maintenance only
 
 `jsonschema>=4` is required by the deterministic builder and `pyyaml>=6` by the canonical-authority verifier. Missing schema validation is a blocker, never a reason to fall back to prose-only validation.
@@ -458,7 +458,7 @@ The audit is handoff-complete only when:
 - material authority sources and conflicts are resolved or explicitly Unknown;
 - every selected PR is bound to its exact audited source head and exact changed-file inventory;
 - every changed artifact plus every authoritative/implementation/coupled surface supporting a material conclusion is recorded in the exact-revision inspection inventory;
-- `canonical_authority_binding` is recorded from the verifier and every `CANONICAL_LAW` authority source resolves to the bound bundle through `canonical_ref`;
+- `canonical_authority_binding` is recorded from the verifier and every `CANONICAL_LAW` authority source resolves to one bound domain bundle through `canonical_ref`;
 - intent provenance is explicit, including original PR prompt availability and use when available;
 - every active objective has objective-closure disposition;
 - every changed surface has scope-fidelity disposition;
