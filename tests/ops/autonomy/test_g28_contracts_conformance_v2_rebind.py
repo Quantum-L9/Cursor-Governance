@@ -332,6 +332,9 @@ def test_every_bundle_is_produced_none_excluded() -> None:
 # Added 2026-12-30: the five domain successors l9.domain-consumer-binding/pr-audit@2 requires,
 # produced at .github v3.68.0's admission (#489, merge 88661a00). Four were admitted by v3.65.0
 # (#488) and contracts-conformance@3 by v3.68.0; each binding holds its own admission record.
+# Amended 2026-12-30: .github v3.68.1 (#510) and v3.68.2 (#512, merge 933c2f6c) each registered one
+# organization repository, and architecture-intelligence@1 selects the repository registry, so it
+# was re-produced with unchanged profile and compose digests.
 # Any other bundle still pins the admitted head exactly.
 REPINNED = {
     "l9.projection/architecture@2": (
@@ -385,7 +388,7 @@ REPINNED = {
         "governance/projection-bindings/evidence-provenance.yaml",
     ),
     "l9.projection/architecture-intelligence@1": (
-        "6f4ab2cfd6956353335612ba3ede6789233ff58d",
+        "933c2f6cf70fc935e7a6a6d01a2782c4739485a5",
         "skills/l9-global-architect/integrations/ARCHITECTURE_INTELLIGENCE_BINDING.yaml",
     ),
     "l9.projection/technical-coordination@3": (
