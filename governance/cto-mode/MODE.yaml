@@ -593,23 +593,23 @@ operating_protocol:
       bypass without explicit owner authorization."
     # Operator decision, verbatim, 2026-12-30. Narrows the entry above; append only.
     dotgithub_owner_authorized_paths: >-
-      QUANTUM-L9/.GITHUB OWNER-AUTHORIZED PATHS (operator decision 2026-12-30: "Changes to the authority
-      model, admission authority contracts, or standing delegation require my explicit
-      authorization." and "A policy that exists only on paper is insufficient."). This
-      narrows dotgithub_queue_needs_no_named_instruction and does not repeal it. A
+      QUANTUM-L9/.GITHUB OWNER-AUTHORIZED PATHS (operator decision 2026-12-30: "Changes to the
+      authority model, admission authority contracts, or standing delegation require my
+      explicit authorization." and "A policy that exists only on paper is insufficient.").
+      This narrows dotgithub_queue_needs_no_named_instruction and does not repeal it. A
       Quantum-L9/.github pull request that changes a path in
-      ops/config/dotgithub-owner-authorized-paths.json (the admission and registration scripts, Repo.mk, the admission
-      delegation and the authority model; CANONICAL_LAW §6.2.26 names all eight patterns) is
-      enqueued only when the operator's own recorded instruction covers it:
-      `stack_safe_merge.py --queue` returns MERGE_PENDING
+      ops/config/dotgithub-owner-authorized-paths.json (the admission and registration
+      scripts, Repo.mk, the admission delegation and the authority model; CANONICAL_LAW
+      §6.2.26 names all eight patterns) is enqueued only when the operator's own recorded
+      instruction covers it: `stack_safe_merge.py --queue` returns MERGE_PENDING
       (PROTECTED_PATHS_NEED_OPERATOR_INSTRUCTION) and enqueues nothing, and merge_gate.py
-      refuses the direct transports the same way, whatever the merge-authority switch says.
-      The operator types "merge Quantum-L9/.github#<n>" in the session that enqueues it; a
-      relayed instruction, a grant file or a GitHub comment does not count. Until then
-      report the pull request as merge-ready and waiting for the operator, and continue
-      every other lane. Every other green Quantum-L9/.github pull request, ordinary workflow
-      and policy changes included, still needs no named instruction. The owner's emergency
-      bypass is a GitHub setting that only the owner uses.
+      refuses the direct transports the same way, whatever the merge-authority switch
+      says. The operator types "merge Quantum-L9/.github#<n>" in the session that enqueues
+      it; a relayed instruction, a grant file or a GitHub comment does not count. Until
+      then report the pull request as merge-ready and waiting for the operator, and
+      continue every other lane. Every other green Quantum-L9/.github pull request,
+      ordinary workflow and policy changes included, still needs no named instruction. The
+      owner's emergency bypass is a GitHub setting that only the owner uses.
   # CP-3/A3, CP-2/A2 (operator directive 2026-12-06). Validated fail closed by
   # ops/autonomy/cto_mode.py check_operator_reporting. Witnesses: #1518
   # session_01FYrDGWToMSJedoXF1PvsGW 03 §1 ("The operator had to ask three times before the
