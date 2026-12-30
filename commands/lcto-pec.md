@@ -169,9 +169,10 @@ as written.
   QUANTUM-L9/.GITHUB QUEUE WITHOUT A NAMED INSTRUCTION above and does not repeal it. A
   Quantum-L9/.github pull request that changes a path in
   `ops/config/dotgithub-owner-authorized-paths.json` (the admission and registration
-  scripts, Repo.mk, the admission delegation and the authority model; CANONICAL_LAW
-  §6.2.26 names all eight patterns) is enqueued only when the operator's own recorded
-  instruction covers it. Without one, `stack_safe_merge.py --queue` returns MERGE_PENDING
+  scripts, the files that start the admission gate, the admission delegation and the
+  authority model; CANONICAL_LAW §6.2.26 names all fourteen patterns) is enqueued only
+  when the operator's own recorded instruction covers it. Without one,
+  `stack_safe_merge.py --queue` returns MERGE_PENDING
   (`PROTECTED_PATHS_NEED_OPERATOR_INSTRUCTION`) and enqueues nothing, and `merge_gate.py`
   refuses the direct transports the same way, whatever the merge-authority switch says.
   The operator types "merge Quantum-L9/.github#<n>" in the session that enqueues it; a

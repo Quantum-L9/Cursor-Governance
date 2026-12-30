@@ -100,6 +100,13 @@ def changed_paths(repo: str, pr: str) -> list[str]:
         raise Unreadable(f"changed files of {repo}#{pr}: {exc}") from exc
 
 
+def _covers(pattern: str, name: str) -> bool:
+    """``dir/**`` also covers ``dir`` itself: a symlink committed there replaces all under it."""
+    return merge_authority_switch.glob_match(name, pattern) or (
+        pattern.endswith("/**") and name == pattern.removesuffix("/**")
+    )
+
+
 def classify(repo: str, pr: str) -> tuple[list[str], list[str]]:
     """``(matched, doubts)``: the listed paths the pull request touches, and every list that
     could not be read. Only an empty pair means the pull request needs no instruction."""
@@ -115,11 +122,7 @@ def classify(repo: str, pr: str) -> tuple[list[str], list[str]]:
         files = changed_paths(repo, str(pr))
     except Unreadable as exc:
         return [], [*doubts, str(exc)]
-    matched = {
-        name
-        for name in files
-        if any(merge_authority_switch.glob_match(name, pattern) for pattern in patterns)
-    }
+    matched = {name for name in files if any(_covers(pattern, name) for pattern in patterns)}
     return sorted(matched), doubts
 
 

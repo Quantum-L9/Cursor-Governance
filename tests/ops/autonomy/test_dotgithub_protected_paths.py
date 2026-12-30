@@ -39,6 +39,12 @@ LISTED = (
     "Repo.mk",
     "policies/admission-delegation.yaml",
     "semantics/authority_model*.yaml",
+    "GNUmakefile",
+    "makefile",
+    "Makefile",
+    ".venv/**",
+    ".l9/repo-workflow.json",
+    "ops/fetch-composer.sh",
 )
 OTHER = "Quantum-L9/Cursor-Governance"
 EVENT = {"session_id": "not-a-swarm-child"}
@@ -108,7 +114,8 @@ def test_an_unprotected_pr_queues_with_no_instruction(gh, monkeypatch, tmp_path,
             ".github/workflows/governance.yml",
             ".github/CODEOWNERS",
             "policies/ORG_INVARIANTS.yaml",
-            "Makefile",
+            "docs/Makefile",
+            ".venvrc",
         ],
     )
     code, outcomes, fake = _queue(monkeypatch, tmp_path, capsys)
@@ -129,6 +136,8 @@ def test_an_unprotected_pr_queues_with_no_instruction(gh, monkeypatch, tmp_path,
         "policies/admission-delegation.yaml",
         "semantics/authority_model.yaml",
         "semantics/authority_model_v2.yaml",
+        "makefile",
+        "Makefile",
     ],
 )
 def test_a_protected_path_without_an_instruction_is_refused(
@@ -138,6 +147,25 @@ def test_a_protected_path_without_an_instruction_is_refused(
     outcome = _refused(_queue(monkeypatch, tmp_path, capsys), path)
     assert "docs/README.md" not in outcome["reason"]
     assert f'"merge {REPO}#7"' in outcome["reason"], "the refusal names what the operator types"
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "GNUmakefile",
+        ".venv/bin/python3",
+        ".venv",
+        ".l9/repo-workflow.json",
+        "ops/fetch-composer.sh",
+    ],
+)
+def test_a_pr_that_only_adds_what_switches_the_admission_gate_off_is_refused(
+    gh, monkeypatch, tmp_path, capsys, path
+) -> None:
+    """CI runs plain ``make check``: a GNUmakefile with an empty check target skips the gate and
+    touches none of its files. ``.venv`` itself is a committed symlink."""
+    gh.set_pull(7, [{"filename": path, "status": "added"}])
+    _refused(_queue(monkeypatch, tmp_path, capsys), path)
 
 
 def test_the_operators_recorded_instruction_lets_a_protected_pr_queue(
@@ -324,13 +352,16 @@ def test_doubt_yields_to_the_operators_instruction(gh, monkeypatch, tmp_path, ca
 # --- the list -------------------------------------------------------------------------------------
 
 
-def test_the_list_is_exactly_these_eight_patterns() -> None:
-    """A silent edit fails here. CANONICAL_LAW §6.2.26 names the same list."""
+def test_the_list_is_exactly_these_fourteen_patterns() -> None:
+    """A silent edit fails here. CANONICAL_LAW §6.2.26 and its addendum name the same list."""
     assert tuple(protected.owner_authorized_paths()) == LISTED
     law = (ROOT / "CANONICAL_LAW.md").read_text(encoding="utf-8")
     section = law.partition("\n## 6.2.26 ")[2].partition("\n## ")[0]
-    named = section.partition("The list is exactly:\n")[2].partition("\n4. ")[0]
-    assert tuple(re.findall(r"^   - `([^`]+)`$", named, re.M)) == LISTED
+    first = section.partition("The list is exactly:\n")[2].partition("\n4. ")[0]
+    added = section.partition("and is item 3 plus these:\n")[2].partition("\n\n")[0]
+    named = [re.findall(r"^   - `([^`]+)`$", part, re.M) for part in (first, added)]
+    assert [len(part) for part in named] == [8, 6]
+    assert (*named[0], *named[1]) == LISTED
 
 
 def test_the_list_is_never_read_from_the_repository_it_guards(

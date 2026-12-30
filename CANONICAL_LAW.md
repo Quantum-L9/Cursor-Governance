@@ -3565,3 +3565,29 @@ SSOT: this section; `ops/config/dotgithub-owner-authorized-paths.json`;
 `ops/autonomy/dotgithub_protected_paths.py`; `ops/autonomy/stack_safe_merge.py`
 (`protected_path_refusal`); `ops/autonomy/merge_gate.py` (`_protected_path_reason`);
 `tests/ops/autonomy/test_dotgithub_protected_paths.py`.
+
+**Addendum (2026-12-30): the list is fourteen patterns.** The admission domain owner found
+that a pull request without an admission packet could switch the admission gate off and touch
+none of the eight paths in item 3. The list gains these six, and is item 3 plus these:
+   - `GNUmakefile`
+   - `makefile`
+   - `Makefile`
+   - `.venv/**`
+   - `.l9/repo-workflow.json`
+   - `ops/fetch-composer.sh`
+
+Why each group is there:
+
+- `GNUmakefile`, `makefile` and `Makefile`: CI runs plain `make check`, and make takes the
+  first of the three it finds. A pull request that adds one with an empty `check` target never
+  runs the gate.
+- `.venv/**`: `Repo.mk` prefers `.venv/bin/python3`, so a committed one replaces the
+  interpreter the gate runs in.
+- `.l9/repo-workflow.json`: the execution contract that has CI run those targets.
+- `ops/fetch-composer.sh`: `make setup` runs it before the gate.
+
+A pattern that ends in `/**` also covers the directory's own name, because a symlink committed
+there replaces everything under it. This supersedes "neither is `Makefile`" in item 4 and "the
+same eight patterns" in item 5: `Makefile` is guarded, and the test pins the file and this law
+to the same fourteen. `scripts/validate-semantics.py` and `.github/workflows/**` stay out as
+item 4 records.
