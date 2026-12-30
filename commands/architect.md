@@ -48,6 +48,10 @@ The set is the union of the required domains of the canonical bindings
    `/architect` is the operator's explicit request for that runtime. If an agent turned the mode on
    by itself, it reads the views only: GAR stays explicit-only. Reading the views for context
    needs no GAR run.
+   If the architecture changes something another repository uses, first list what refers to that
+   repository, as `$HOME/.cursor-governance/skills/l9-code-analysis/references/dependency-analysis.md`
+   ("Evidence Rules") says, and cite the references and their revisions as evidence. No answer is
+   unknown, not unaffected.
    Record the First-Order decision before any design: `--owed` in that skill's
    `scripts/validate_architecture_synthesis.py` refuses without it and prints the event that
    shows the order.
