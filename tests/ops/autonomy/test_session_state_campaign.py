@@ -465,7 +465,7 @@ def test_a_cold_start_that_could_not_ask_state_hydrates_on_the_next_tool_call(
     assert out is not None and "L9 campaign continuity: UNAVAILABLE" in out
     assert f"session_state.py bind --campaign {A} --lane {LANE}" in out
     assert session_state.bound("sess-1", env) is None
-    tool = {"tool_input": {"command": "ls"}, "tool_response": {"exit_code": 0}}
+    tool: dict[str, Any] = {"tool_input": {"command": "ls"}, "tool_response": {"exit_code": 0}}
     asked = len(port.calls)
     assert _run(port, env, "PostToolUse", **tool) is None, "not retried on every tool call"
     assert len(port.calls) == asked
@@ -503,7 +503,7 @@ def test_an_installed_client_is_used_on_the_very_next_tool_call(
 ) -> None:
     """Observed 2026-12-30 in a replaced container: the client was installed seconds after the
     prompt, and the calls that followed were still inside the wait meant for a silent State."""
-    tool = {"tool_input": {"command": "ls"}, "tool_response": {"exit_code": 0}}
+    tool: dict[str, Any] = {"tool_input": {"command": "ls"}, "tool_response": {"exit_code": 0}}
     port.down.add("l9.")
     monkeypatch.setattr(session_state, "CLIENT_MODULE", "l9_state_absent_for_this_test")
     _run(port, env, "UserPromptSubmit", prompt=_brief())
