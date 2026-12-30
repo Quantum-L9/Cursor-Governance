@@ -1469,6 +1469,14 @@ def _receipt(binding: Mapping[str, str], view: Mapping[str, Any], delivered: str
 CLIENT_MODULE = "l9_state"
 
 
+def _client_missing() -> bool:
+    """Whether this container has no State client to import."""
+    try:
+        return importlib.util.find_spec(CLIENT_MODULE) is None
+    except (ImportError, ValueError):
+        return True
+
+
 def _client_remedy() -> str:
     """How a session whose container has no State client gets one, or ``""`` when it has.
 
@@ -1476,11 +1484,8 @@ def _client_remedy() -> str:
     their only repository, they could not read the private l9-state release, so SessionStart
     installed no client and every State call failed. Read access and one installer run fix it.
     """
-    try:
-        if importlib.util.find_spec(CLIENT_MODULE) is not None:
-            return ""
-    except (ImportError, ValueError):
-        pass
+    if not _client_missing():
+        return ""
     venv = '"$HOME/.cursor-governance/.venv/bin/python"'
     return (
         ". The State client is not installed in this container: take read-only access to "
@@ -1603,11 +1608,17 @@ def _continuity(
         if named:
             # Remembered as stated, not as verified; the next tool call asks State again.
             pending = {"campaign": named["campaign"], "lane": named.get("lane") or ""}
-            asked = {**pending, "tried": time.time(), "status": "unavailable"}
+            missing = _client_missing()
+            asked = {**pending, "tried": time.time(), "status": "unavailable", "no_client": missing}
+            when = (
+                "the next tool call after the client is installed"
+                if missing
+                else f"a tool call {PENDING_RETRY_SECONDS:.0f} seconds or more from now"
+            )
             write_marker(session_id, env, **{PENDING_KEY: asked})
             again = (
-                f". The prompt names campaign {pending['campaign']}: it is retried on the next "
-                "tool call, and `session_state.py bind --campaign "
+                f". The prompt names campaign {pending['campaign']}: it is retried on "
+                f"{when}, and `session_state.py bind --campaign "
                 f"{pending['campaign']}"
                 + (f" --lane {pending['lane']}" if pending["lane"] else "")
                 + "` hydrates it on demand"
@@ -1633,13 +1644,17 @@ def _pending(session_id: str, env: Mapping[str, str]) -> dict[str, Any] | None:
 def _due(pending: Mapping[str, Any], event: Mapping[str, Any]) -> bool:
     """Whether this tool call is a reason to ask State about the pending campaign again.
 
-    State that did not answer may answer later. State that holds no such campaign changes its
-    answer when one is registered, so only that command is worth a call.
+    State that did not answer may answer later, so it is asked again after a wait. A container
+    that had no client and has one now was never asked, so it does not wait. State that holds
+    no such campaign changes its answer when one is registered, so only that command is worth
+    a call.
     """
     if pending.get("status") == "unregistered":
         tool_input = event.get("tool_input")
         command = str(tool_input.get("command") or "") if isinstance(tool_input, Mapping) else ""
         return "cto_campaign.py" in command and str(pending["campaign"]) in command
+    if pending.get("no_client") and not _client_missing():
+        return True
     return time.time() - float(pending.get("tried") or 0) >= PENDING_RETRY_SECONDS
 
 
