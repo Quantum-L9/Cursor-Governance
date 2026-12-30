@@ -93,7 +93,7 @@ This section is authentication only. It does not authorize Docker, deploy, git, 
 ## Deploys through l9-deploy (2026-12-23) — CANONICAL_LAW §6.2.25
 
 The operator's chat instruction to release and deploy a named product to a named host,
-once you have recorded it in the version's pull request (item 2), approves the deploy by
+once you have recorded it (item 2, §6.2.27), approves the deploy by
 `Quantum-L9/l9-deploy`, on C1 and C2, safe repeats included unless the operator set a
 limit. Do not ask again. It approves nothing else in this rule: Docker and environment
 files, git on a server, and any command you run on a server yourself still need the

@@ -555,9 +555,9 @@
       "alias": null,
       "class": "always",
       "output": "93-c1-server-protection.md",
-      "output_sha256": "0e89c1e9820fcbea395fd11cc481c24886cc8c001c162321d287d8df9c0b4bba",
+      "output_sha256": "a20cb219b4ceb9253f608589e7b0b282ac21b12398b9154663ee0b5ff5c46ea6",
       "source": "rules/93-c1-server-protection.mdc",
-      "source_sha256": "9b47fc8a2aff12942216ed75c8fa65dd607beb653b0b668c71da87eeeb00f862",
+      "source_sha256": "a895804f5529314101062313f8c937e10958c79a597e72a2f2c82aef321fcdef",
       "stem": "93-c1-server-protection"
     },
     {
@@ -632,5 +632,5 @@
     "skipped_agent_requested": 14,
     "source_mdc": 68
   },
-  "tree_sha256": "f3296bb435ddf4f978688c7f8c60d18d86bda13e5465f776a44d41e18edb0b03"
+  "tree_sha256": "ba1edaaa9c7e6d2a1be08de83fbb73d1e4a83748222c6d3013d9fe99256a7a73"
 }

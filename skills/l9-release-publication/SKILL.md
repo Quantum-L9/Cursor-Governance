@@ -9,8 +9,8 @@ metadata:
   tags: [l9, release, tag, publication, github, versioning, release-runner]
   owner: igor_beylin
   status: active
-  version: "3.0.0"
-  updated: "2026-12-23"
+  version: "3.0.1"
+  updated: "2026-12-30"
   license: Proprietary
 ---
 
@@ -248,9 +248,14 @@ If `docker_sandbox.py ensure` fails, or Docker is unavailable on the surface, re
      at. A trial that announces the recorded fallback did not qualify this release.
    - No `DISPATCH=1`, and no merge of a version bump, without a passing trial of that
      version: the merge may start the release (step 5).
-   - Record the operator's words, their date and this session in the version's pull
-     request, in its description or a comment, before that merge or `DISPATCH=1`
-     (CANONICAL_LAW §6.2.25 item 2).
+   - Record the operator's words, their date and this session before that merge or
+     `DISPATCH=1` (CANONICAL_LAW §6.2.25 item 2, §6.2.27). Read the repository's visibility
+     first: `gh api repos/<owner>/<name> --jq .visibility`.
+     - `private`: in the version's pull request, in its description or a comment.
+     - Anything else: in the private `Quantum-L9/l9-wip`, as
+       `release-approvals/<repository>-<version>.md`. The pull request then says only
+       "approved by the operator on <date>, record kept privately". When the private record
+       cannot be written, stop.
    - Try a bump at its pull request's head, with `main` merged in when the trial starts.
      Try a bump that is already on `main` at `main`'s tip. Any later commit to the pull
      request needs a new trial.
