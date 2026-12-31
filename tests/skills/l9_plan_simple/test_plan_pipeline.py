@@ -7,6 +7,12 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
+# One test sets this checkout's own plan pipeline latch, which a refused stamp in
+# tests/skills/test_l9_plan_campaign_source.py restores: both files share one xdist worker.
+pytestmark = pytest.mark.xdist_group("plan_pipeline_latch")
+
 REPO = Path(__file__).resolve().parents[3]
 PY = sys.executable
 PIPELINE = REPO / "skills" / "l9-plan-simple" / "scripts" / "run_plan_pipeline.py"
