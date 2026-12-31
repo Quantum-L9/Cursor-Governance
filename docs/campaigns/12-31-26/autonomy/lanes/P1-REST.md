@@ -71,3 +71,22 @@ The run: a temporary copy holding `ops/autonomy`, `ops/config`, `governance`, th
 | `L9_PE_WORKER=1` | exit 0, "PE worker isolate: SessionStart bootstrap skipped", nothing written | True |
 | `L9_PROGRAM_TASK_ID=TASK-001` | the same | True |
 | neither | not run: that is the full bootstrap | False |
+
+## The `/lcto-pec` references (item 4)
+
+All 105 move from `required` to `optional-registered`. Root needs Program Execution for none of them: the mode's Program Execution paths are compared with its contract as text and never opened, and the restriction a receipt carries is root's own.
+
+| Group | References | Evidence with Program Execution absent |
+|---|---|---|
+| `governance/cto-mode/MODE.yaml` | 9 | `test_without_the_runner_lcto_and_its_launches_are_unchanged`, `test_without_program_execution_root_works_and_says_what_is_missing` |
+| `governance/lcto-pec-mode/MODE.yaml` | 55 | `test_without_the_runner_each_starting_command_refuses_and_writes_nothing` |
+| `ops/autonomy/cto_mode.py` | 24 | the same, `test_without_the_runner_a_receipt_holder_keeps_every_restriction`, `test_without_the_runner_off_and_status_still_work` |
+| `ops/autonomy/swarm_role_gate.py` | 8 | `test_without_the_runner_the_role_gate_decides_the_same` |
+| `ops/autonomy/session_debt.py` | 8 | `test_lcto_pec_session_gets_the_cto_protocol_brief`, run in a copy (below) |
+| `ops/autonomy/session_role.py` | 1 | the same test, whose mode comes from `session_role.cto_session_mode` |
+
+The copy: the tracked tree of this branch with main at `7086109d` merged, without the Program Execution folder and its manifest entry. `test_session_debt.py` and `test_session_role.py` pass there, 75 tests.
+
+## What stays `required` (item 5)
+
+Fourteen references, and the ceiling is 14: twelve in `ops/scripts/run_pr_gate.sh`, two in `ops/autonomy/operator_merge_instruction.py`. P1-PROOF records both as BLOCKED.
