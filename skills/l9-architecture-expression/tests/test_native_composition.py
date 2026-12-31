@@ -325,6 +325,21 @@ class TestPackThatConsumesNothing(CompositionCase):
         codes = {f["code"] for f in self.qualify(made.write())["findings"]}
         self.assertNotIn("CONSUMED_PACKAGE_MISSING", codes)
 
+    def test_a_product_it_provides_to_is_no_missing_package(self) -> None:
+        """Audit F2512-3. The Foundation's provide_to names a consumer of this product."""
+
+        def offers(topology: dict[str, Any]) -> None:
+            topology["capabilities"]["requires"] = [
+                {"capability_ref": "l9.capability/semantic-compilation"}
+            ]
+            topology["relationships"]["products"] = [
+                {"product_ref": product("reader"), "relation": "provide_to"}
+            ]
+
+        made = self.pack_of(self.base / "offers", "top", topology=offers).write()
+        self.assertTrue(self.direct(made)["accepted"])
+        self.assert_sound(self.qualify(made), "QUALIFIED_FOR_COMPILATION")
+
 
 if __name__ == "__main__":
     unittest.main()
