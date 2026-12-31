@@ -303,6 +303,20 @@ class TestPackageThatDoesNotFit(CompositionCase):
         names = product("bottom"), "generated artifact does not match its recorded digest"
         self.assert_package(made, (changed,), "CONSUMED_PACKAGE_REFUSED", *names)
 
+    def test_requirements_say_that_a_package_was_refused(self) -> None:
+        """Audit F2512-4. "Nothing offers it" is no answer about a package that was not read."""
+        changed = self.base / "changed"
+        shutil.copytree(self.bottom, changed)
+        module = next(changed.rglob("*.py"))
+        module.write_text(module.read_text() + "\n# edited\n")
+        command = [sys.executable, "-B", str(N.QUALIFIER), "requirements", "--kind", "dependency"]
+        command += ["--consumed-package", str(changed)]
+        command += ["--needs", f"{capability('bottom')}={contract('bottom')}"]
+        done = subprocess.run(command, capture_output=True, text=True)
+        self.assertIn(
+            "generated artifact does not match its recorded digest", done.stdout + done.stderr
+        )
+
     def test_two_builds_of_one_product(self) -> None:
         made = self.pack_of(self.base / "twice", "top", needs=("bottom",))
         names = product("bottom"), "package_is_given_twice"
