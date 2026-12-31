@@ -86,6 +86,7 @@ artifacts:
     invocation: unrestricted # CL16: any agent instructed to use it
     provides: # root extension point -> module; ops/autonomy/consumer_registry.py loads it on request
       container-fill: environment/program-execution/container/pec_fill.py
+      container-runner: environment/program-execution/container/pec_container.py # checked, never loaded: cto_mode.py
       publication-refusal: environment/program-execution/scripts/run_campaign.py # read, never loaded: validate_git_denial_residue.py
     generates: # derived files this consumer owns; read by l4_local.py and regen_refresh.py through consumer_registry.py
       name: program-execution-manifests

@@ -32,8 +32,11 @@ _SURFACE_MARKERS = (
 def _cursor_surface(monkeypatch):
     """These tests model the Cursor lane; the identity is derived from host
     markers (ops/memory/agent_identity.py), so the surface is stated, never
-    inherited from whichever machine runs the suite."""
+    inherited from whichever machine runs the suite. A Claude Code session also
+    carries both State switches on, and with them a close belongs to live State."""
     _surface(monkeypatch, CURSOR_AGENT="1")
+    for name in ("L9_CTO_STATE_BACKEND", "L9_SESSION_STATE"):
+        monkeypatch.delenv(name, raising=False)
 
 
 def _surface(monkeypatch, **markers: str) -> None:
