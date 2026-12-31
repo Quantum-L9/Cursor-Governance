@@ -48,3 +48,30 @@ Run the targeted tests, commit your own paths, then in two separate calls: `pyth
 
 ## REPORT
 Report the mode JSON if you re-bind it, then blockers, questions, publication and completion only.
+
+---
+
+# Changes to the brief above, recorded by this lane
+
+## The "no skip marker" rule: [AD-Q10], [AD-N2]
+
+The brief says "No skip marker is added to a single test" and asks for one rule in one place that names what it covers. The coordinator replaced both. A test of Program Execution now says so itself with `@pytest.mark.optional_consumer`, or by its folder's `conftest.py`. The rule that acts on the mark stays in one place, the root `conftest.py`.
+
+Why it changed: a central list of covered tests made root name more of Program Execution, which is the dependency this campaign removes.
+
+Why it is safe:
+
+- The mark skips nothing while the consumer is installed. The same test ids run.
+- "Uninstalled" needs two facts: the folder is gone and its entry in `environment/contracts/autonomy/MANIFEST.yaml` is gone. With only one of them gone, or with a file that cannot be read, the tests run and fail.
+- The run states how many tests were skipped, and for which folder and entry.
+- The mark is only for a test of the consumer itself. A root test that reached the consumer by accident is repaired. A root test that fails because root needs the consumer is a finding.
+- `tests/ops/scripts/test_optional_consumer_collection.py` tests this rule.
+
+The mark can still be put on a test of root by mistake. The audit of #2503 found two root guards that were tested only by marked tests (F2503-1, F2503-2). The auditor's `tests/ops/autonomy/test_root_guards_without_consumer_audit.py` now tests both without the consumer:
+
+- `test_f2503_1_directed_work_waits_for_a_qualified_dependency`
+- `test_f2503_2_a_worker_flag_alone_never_waives_the_session_debt_gate`
+
+## `tests/ops/autonomy/test_lcto_pec_multi_sub_cto.py`: [AD-R12]
+
+This file changed on main after the lane's first measurement. Without the consumer it gave 10 errors and 2 failures. The 10 test root: their helpers now work when the manifest entry is already gone, and they carry no mark. The 2 start the `/lcto-pec` mode, which needs the consumer's runner, so they carry the mark.
