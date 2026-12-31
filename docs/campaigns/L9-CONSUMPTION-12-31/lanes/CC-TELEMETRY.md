@@ -38,7 +38,7 @@ the services in this lane all answered 404 for `/metrics`.
 
 | Repository | Change |
 |---|---|
-| Cursor-Governance | `/metrics` in `environment/agents/adapters/manus/mcp_server.py`; test `tests/test_mcp_metrics.py` beside it |
+| Cursor-Governance | `/metrics` in `environment/agents/adapters/manus/mcp_server.py`; tests in `tests/test_mcp_transport.py` beside it |
 | l9-command-center | `/metrics`; one log line per tool call with tool, view and time; three scrape targets; its own repository in the board's scope |
 | l9-feedback-gateway | `/metrics` by the same pattern |
 
