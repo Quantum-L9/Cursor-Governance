@@ -221,7 +221,7 @@ work_conserving:
   # The cap is policy, read from its one owner, never restated as a grant here.
   cap_source: environment/program-execution/registry/EXECUTION_CONCURRENCY_POLICY.yaml campaign_host.max_concurrent_containers
   cap_enforcement: environment/program-execution/container/pec_container.py (PEC_CONTAINER_CAP_REACHED, HOST_RESOURCE_FLOOR)
-  queue: <workspace>/.l9/pec-fill/queue.json (l9.pec-lane-queue/v1, ops/autonomy/pec_fill.py)
+  queue: <workspace>/.l9/pec-fill/queue.json (l9.pec-lane-queue/v1, environment/program-execution/container/pec_fill.py)
   fill: $HOME/.cursor-governance/.venv/bin/python $HOME/.cursor-governance/ops/autonomy/cto_campaign.py pec-fill --queue <queue>
   check_in: $HOME/.cursor-governance/.venv/bin/python $HOME/.cursor-governance/ops/autonomy/cto_campaign.py tick --pec-queue <queue>
   check_in_finding: IDLE_CAPACITY

@@ -116,7 +116,11 @@ def _download(pin: Mapping[str, str], target: Path, run: Run, env: Mapping[str, 
     )
     asset_id = (listed.stdout or "").strip()
     if listed.returncode != 0 or not asset_id.isdigit():
-        raise InstallError(f"release {repo}@{tag} has no readable asset {asset}")
+        # A refused lookup is not a missing asset: a hosted session without the repository
+        # attached is answered "not enabled for this session", and the remedy differs.
+        said = " ".join(f"{listed.stderr or ''} {listed.stdout or ''}".split())[:200]
+        why = f": {said}" if listed.returncode != 0 and said else ""
+        raise InstallError(f"release {repo}@{tag} has no readable asset {asset}{why}")
     with target.open("wb") as out:
         fetched = run(
             [

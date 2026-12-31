@@ -62,3 +62,17 @@ and its reconciler, the skill router and registry, `capability_bind.py`,
 | S3 | `ops/autonomy/local_execution_gate.py` | A command whose first word is a quoted variable (`"$PY" script.py`) is refused as `GATE_WRAPPER_UNPARSEABLE`. A fresh agent and this lane both hit it running the vault check. |
 | S4 | `Quantum-L9/.github` | L9-SCU-001 is approved for admission and not admitted. Nothing here cites it. |
 | S5 | Claude Code host | No `agent_id`-scoped transcript is given to a hook, so a native subagent's own vault or Topology call is not visible to the parent session's evidence. Cost: one bounded denial. |
+
+## Seams, 2026-12-31
+
+| Seam | State |
+|---|---|
+| S1 | Not re-observed in this session: its secrets receipt read `ok`. Open with its owner. |
+| S2 | Open: `find` still calls GitHub first and has no offline mode. The graph is now a second reader (#2479), so the reuse check no longer depends on `find` alone. |
+| S3 | Not re-observed: commands here used a plain interpreter path. |
+| S4 | Unchanged: L9-SCU-001 approved, not admitted. Nothing here cites it. |
+| S5 | Unchanged. |
+| S6 | New. Owner: operator, by Constellation.Gate `docs/runbooks/l9-deploy-go-live.md`. The production caller key for `l9-ops-session` is not issued, so `topology_ceg.py ask|dependents` answers `CEG_UNAVAILABLE` in every production session. Staging answers. |
+| S7 | New. Owner: environment. An ordinary session started without `Quantum-L9/l9-state` cannot install the State client, so its State hooks skip. The remedy is `session_state.py` `_client_remedy`; the installer now prints the refusal. |
+| S8 | New. Owner: `Quantum-L9/l9-command-center`. The collector reads GitHub and State and no machine-local file. `capability_utilization_report.py --aggregate` prints the counts-only document (`l9.capability-utilization-aggregate/v1`); nothing publishes it where the collector can read it. Until then adoption across machines is UNKNOWN. |
+| S9 | New. Owner: skill routing (`ops/skill_routing/route_prompt.py`, `skills/l9-claude-code-deepseek`). The description fallback scores one phrase three ways: "Claude Code session" gave 5 + 3 + 3 + 6 = 17 and forced `l9-claude-code-deepseek` on a campaign prompt. Counting the phrase once still leaves 9 against a threshold of 8, and `test_description_fallback` pins that one trigram routes. Repro: `ops/skill_routing/resolve.py --prompt "... across ordinary Claude Code sessions"`. |

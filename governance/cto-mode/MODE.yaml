@@ -886,7 +886,7 @@ operating_protocol:
         source_repository: Quantum-L9/Cursor-Governance
         effort: medium
         permission_mode: auto
-      cto_launch: mcp__claude-code-remote__create_session with the fields `cto_mode.py launch-spec --role cto` prints (the same session source, effort and permission mode as a child, append_system_prompt = the rendered reporting_cto_system_prompt, tags cto:<master id> and role:cto); the launched CTO attaches its repositories with add_repo (push) and launches its own pool with the default launch-spec role
+      cto_launch: mcp__claude-code-remote__create_session with the fields `cto_mode.py launch-spec --role cto` prints (the same session source, effort and permission mode as a child, append_system_prompt = the rendered reporting_cto_system_prompt, prompt = the registration command of that prompt, after which the master appends the assignment and which it never replaces, tags cto:<master id> and role:cto); the launched CTO attaches its repositories with add_repo (push) and launches its own pool with the default launch-spec role
       cto_to_master: transcript lines read with mcp__claude-code-remote__get_session and list_events; when the CTO needs the master's attention (blocker, question, ready-to-merge) it also sends the same CTO-STATUS/CTO-QUESTION/CTO-BLOCKER line with mcp__claude-code-remote__send_message to the master; it never interrupts, archives, unarchives, retitles or retags the master; the master answers with mcp__claude-code-remote__send_message
       cto_launch_permission_precondition: >-
         A CTO that reports to a master calls create_session, send_message and send_later

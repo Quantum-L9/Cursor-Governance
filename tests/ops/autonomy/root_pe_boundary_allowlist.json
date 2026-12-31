@@ -252,17 +252,32 @@
       "kind": "config",
       "class": "optional-registered",
       "cut_set_item": 8,
-      "reason": "The optional consumer registration; root autonomy stays valid without the entry.",
+      "reason": "The optional consumer registration and the modules and generators it declares; root autonomy stays valid without the entry.",
       "refs": {
+        "environment/program-execution/MANIFEST.json": 1,
+        "environment/program-execution/container/pec_container.py": 1,
         "environment/program-execution/container/pec_fill.py": 1,
+        "environment/program-execution/core": 2,
+        "environment/program-execution/core/MANIFEST.yaml": 1,
+        "environment/program-execution/core/program-execution-blueprint-template": 2,
+        "environment/program-execution/core/program-execution-blueprint-template/MANIFEST.yaml": 1,
+        "environment/program-execution/core/program-execution-blueprint-template/scripts/validate_blueprint.py": 1,
+        "environment/program-execution/core/program-execution-controller-template": 2,
+        "environment/program-execution/core/program-execution-controller-template/MANIFEST.yaml": 1,
+        "environment/program-execution/core/program-execution-controller-template/scripts/validate_controller.py": 1,
+        "environment/program-execution/core/scripts/generate_manifest.py": 3,
+        "environment/program-execution/core/scripts/validate_pair.py": 1,
         "environment/program-execution/integrations/autonomy-control-plane": 1,
         "environment/program-execution/integrations/autonomy-control-plane/": 1,
         "environment/program-execution/integrations/autonomy-control-plane/PROVIDER.yaml": 1,
         "environment/program-execution/integrations/autonomy-control-plane/worker_effect_hook.py": 1,
         "environment/program-execution/scripts/campaign_authority.py": 2,
-        "environment/program-execution/scripts/run_campaign.py": 1,
+        "environment/program-execution/scripts/generate_manifest.py": 1,
+        "environment/program-execution/scripts/run_campaign.py": 2,
+        "environment/program-execution/scripts/validate_manifest.py": 1,
         "meta/program-execution-autonomy-consumer.meta.md": 1,
         "program-execution-autonomy-consumer": 2,
+        "program-execution-manifests": 1,
         "root_autonomy_depending_on_program_execution": 1
       }
     },
@@ -337,6 +352,7 @@
         "environment/program-execution/": 1,
         "environment/program-execution/container/pec-container.yaml": 2,
         "environment/program-execution/container/pec_container.py": 1,
+        "environment/program-execution/container/pec_fill.py": 1,
         "environment/program-execution/peer_execution/inference_route.py": 2,
         "environment/program-execution/registry/EXECUTION_CONCURRENCY_POLICY.yaml": 3,
         "environment/program-execution/registry/EXECUTION_PROFILE_REGISTRY.yaml": 2,
@@ -347,7 +363,6 @@
         "lcto-pec": 8,
         "lcto-pec.": 1,
         "lcto_pec_mode_consumer_contract": 1,
-        "ops/autonomy/pec_fill.py": 1,
         "ops/make/program-execution.mk": 3,
         "pec-container": 4,
         "pec-fill": 3
@@ -435,38 +450,6 @@
       }
     },
     {
-      "file": "ops/autonomy/l4_local.py",
-      "kind": "path-joined",
-      "class": "required",
-      "cut_set_item": 1,
-      "reason": "L4 hashes and runs Program Execution's manifest generators by path; skipped when they are absent.",
-      "refs": {
-        "/environment/program-execution/": 1,
-        "/environment/program-execution/core/scripts/generate_manifest.py": 1,
-        "/environment/program-execution/scripts/generate_manifest.py": 1,
-        "/ws/environment/program-execution": 1,
-        "/ws/environment/program-execution/": 1,
-        "/ws/environment/program-execution/core/scripts/generate_manifest.py": 1,
-        "/ws/environment/program-execution/scripts/generate_manifest.py": 1,
-        "environment/program-execution/": 1,
-        "environment/program-execution/MANIFEST.json": 1,
-        "environment/program-execution/core/scripts/generate_manifest.py": 1,
-        "environment/program-execution/scripts/generate_manifest.py": 1
-      }
-    },
-    {
-      "file": "ops/autonomy/l4_local.py",
-      "kind": "path-literal",
-      "class": "required",
-      "cut_set_item": 1,
-      "reason": "L4 hashes and runs Program Execution's manifest generators by path; skipped when they are absent.",
-      "refs": {
-        "core/program-execution-blueprint-template": 1,
-        "core/program-execution-controller-template": 1,
-        "environment/program-execution": 1
-      }
-    },
-    {
       "file": "ops/autonomy/operator_merge_instruction.py",
       "kind": "path-joined",
       "class": "required",
@@ -475,39 +458,6 @@
       "refs": {
         "/runtime/state.sqlite": 1,
         "runtime/state.sqlite": 1
-      }
-    },
-    {
-      "file": "ops/autonomy/regen_refresh.py",
-      "kind": "path-joined",
-      "class": "required",
-      "cut_set_item": 1,
-      "reason": "Regeneration runs Program Execution's generators and validators by path.",
-      "refs": {
-        "environment/program-execution/MANIFEST.json": 1,
-        "environment/program-execution/core": 2,
-        "environment/program-execution/core/MANIFEST.yaml": 1,
-        "environment/program-execution/core/program-execution-blueprint-template": 2,
-        "environment/program-execution/core/program-execution-blueprint-template/MANIFEST.yaml": 1,
-        "environment/program-execution/core/program-execution-blueprint-template/scripts/validate_blueprint.py": 1,
-        "environment/program-execution/core/program-execution-controller-template": 2,
-        "environment/program-execution/core/program-execution-controller-template/MANIFEST.yaml": 1,
-        "environment/program-execution/core/program-execution-controller-template/scripts/validate_controller.py": 1,
-        "environment/program-execution/core/scripts/generate_manifest.py": 3,
-        "environment/program-execution/core/scripts/validate_pair.py": 1,
-        "environment/program-execution/scripts/generate_manifest.py": 1,
-        "environment/program-execution/scripts/validate_manifest.py": 1
-      }
-    },
-    {
-      "file": "ops/autonomy/regen_refresh.py",
-      "kind": "path-literal",
-      "class": "required",
-      "cut_set_item": 1,
-      "reason": "Regeneration runs Program Execution's generators and validators by path.",
-      "refs": {
-        "environment/program-execution": 1,
-        "program-execution-manifests": 1
       }
     },
     {
@@ -614,19 +564,6 @@
       "reason": "Memory boundary scan path or exemption; matches nothing when Program Execution is absent.",
       "refs": {
         "environment/program-execution/integrations/graphiti/context_reader.py": 1
-      }
-    },
-    {
-      "file": "ops/config/precommit-hook-contract.json",
-      "kind": "config",
-      "class": "optional-registered",
-      "cut_set_item": 1,
-      "reason": "Output-prefix list for generated manifests; matches nothing when Program Execution is absent.",
-      "refs": {
-        "environment/program-execution/MANIFEST.json": 1,
-        "environment/program-execution/core/MANIFEST.yaml": 1,
-        "environment/program-execution/core/program-execution-blueprint-template/MANIFEST.yaml": 1,
-        "environment/program-execution/core/program-execution-controller-template/MANIFEST.yaml": 1
       }
     },
     {
@@ -837,11 +774,21 @@
     {
       "file": "ops/scripts/validate_git_denial_residue.py",
       "kind": "path-joined",
-      "class": "required",
+      "class": "optional-registered",
       "cut_set_item": 8,
-      "reason": "Validator reads run_campaign.py to decide whether an exemption holds.",
+      "reason": "Checks that the consumer's tree is gone before calling it absent; says so when it is.",
       "refs": {
-        "/environment/program-execution/scripts/run_campaign.py": 1
+        "/environment/program-execution": 1
+      }
+    },
+    {
+      "file": "ops/scripts/validate_git_denial_residue.py",
+      "kind": "path-literal",
+      "class": "optional-registered",
+      "cut_set_item": 8,
+      "reason": "The consumer's id in the registry; without the entry the runner sentence is reported not applicable.",
+      "refs": {
+        "program-execution-autonomy-consumer": 1
       }
     },
     {
@@ -1921,7 +1868,7 @@
       "class": "historical-or-test",
       "cut_set_item": "none",
       "reason": "Test or fixture that names Program Execution; not production behaviour.",
-      "max": 2
+      "max": 25
     },
     {
       "file": "tests/ops/autonomy/test_consumer_registry.py",
@@ -1929,7 +1876,7 @@
       "class": "historical-or-test",
       "cut_set_item": "none",
       "reason": "Test or fixture that names Program Execution; not production behaviour.",
-      "max": 10
+      "max": 15
     },
     {
       "file": "tests/ops/autonomy/test_cto_fix_first.py",
@@ -2025,7 +1972,7 @@
       "class": "historical-or-test",
       "cut_set_item": "none",
       "reason": "Test or fixture that names Program Execution; not production behaviour.",
-      "max": 18
+      "max": 19
     },
     {
       "file": "tests/ops/autonomy/test_l4_gate_writer_rebind.py",
@@ -2172,12 +2119,56 @@
       "max": 4
     },
     {
+      "file": "tests/ops/autonomy/test_swarm_launch_seed_and_budget.py",
+      "kind": "path-literal",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test that names the /lcto-pec mode to check its launch seed; not production behaviour.",
+      "refs": {
+        "lcto-pec": 2
+      }
+    },
+    {
       "file": "tests/ops/autonomy/test_surface_profile.py",
       "kind": "path-literal",
       "class": "historical-or-test",
       "cut_set_item": "none",
       "reason": "Test or fixture that names Program Execution; not production behaviour.",
       "max": 1
+    },
+    {
+      "file": "tests/ops/hooks/test_plan_kernel_gate_without_consumer.py",
+      "kind": "path-joined",
+      "class": "historical-or-test",
+      "cut_set_item": 6,
+      "reason": "Test builds a stub Program Execution folder in a temporary tree; it reads none here.",
+      "refs": {
+        "/environment/program-execution/scripts": 1,
+        "/environment/program-execution/scripts/": 1,
+        "/environment/program-execution/scripts/__pycache__": 1,
+        "environment/program-execution": 1
+      }
+    },
+    {
+      "file": "tests/ops/hooks/test_plan_kernel_gate_without_consumer.py",
+      "kind": "path-literal",
+      "class": "historical-or-test",
+      "cut_set_item": 6,
+      "reason": "Command text the hook must refuse, and the stub file's name; neither is run.",
+      "refs": {
+        "environment/program-execution/scripts/run_campaign.py": 1,
+        "run_campaign.py": 1
+      }
+    },
+    {
+      "file": "tests/ops/hooks/test_plan_kernel_gate_without_consumer.py",
+      "kind": "process",
+      "class": "historical-or-test",
+      "cut_set_item": 6,
+      "reason": "Command text the hook must refuse; it is never run.",
+      "refs": {
+        "make campaign": 2
+      }
     },
     {
       "file": "tests/ops/lib/test_safe_https.py",

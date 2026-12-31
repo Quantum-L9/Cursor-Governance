@@ -3447,3 +3447,34 @@ Append-only. Audit rank 5 of the 2026-12-29 CI cost list. No ruleset or required
   no longer runs. An alert it reported stays open there after a fix until that
   configuration is removed from `main` (Security, Code scanning, an alert, Affected
   branches) or `codeql.yml` is dispatched again.
+
+<!-- CAPABILITY_UTILIZATION_RELEVANT_REUSE_V1 -->
+## Reuse discovery belongs to the work, and every graph read is counted (2026-12-31) — amends "the first new source file of a session" in § A capability is checked before it is asked for or rebuilt
+
+Append-only. Lane L9-SCU-OPERATIONAL-CONSUMPTION-01 (resumed). Operating realization
+only: no new authority, no SCU invariant cited (L9-SCU-001 is approved, not admitted).
+
+- **The reuse check is asked once an area, not once a session.** The area is the new
+  source file's directory in its repository. It is settled by an organization discovery
+  read (`topology_query.py find`, `topology_ceg.py ask|dependents`, or the hosted
+  `graph_find_providers` / `graph_find_references` tools) that belongs to the work: made
+  since the operator's last prompt, or made earlier with a subject that names the file,
+  its directory or its repository. A read made for other work earlier in the session
+  does not settle it. Whatever the read answered settles it, `CEG_UNAVAILABLE` included.
+- **Bounds.** One denial an area and three a session; after that each area is released
+  and the release is recorded. Nothing runs on `Bash` or `Edit`.
+- **Before broad reconnaissance, ask who already provides it.** When work needs to know
+  which repositories provide a capability, what refers to a repository, or what a change
+  reaches, ask the graph or the packets first, keep what the answer says it covers,
+  verify what matters in the source, and report an unavailable answer as unavailable.
+  This is advice SessionStart prints for every mode. It is never a precondition: work
+  does not wait on CEG.
+- **Counted.** `planner_ceg.py frontier` and the hosted graph tools are recorded as
+  `graph` reads with their transport (`cli`, `mcp`). `frontier`, `status` and `bundle`
+  are consumption, not reuse discovery.
+- **Report.** `capability_utilization_report.py` prints a `funnel` per capability:
+  declared, recommended, invoked, consumed, effective. They are separate counts.
+  `--aggregate` prints counts with no session, workspace or subject. It covers this
+  machine's sessions only.
+
+Witnesses and limits: `docs/campaigns/L9-SCU-OPERATIONAL-CONSUMPTION-01/EVIDENCE.md`.

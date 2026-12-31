@@ -381,8 +381,10 @@ def receive(
         )
     registry = registered(repo, carrier) if auditors is None else auditors
     if auditor_session not in registry:
+        why = getattr(registry, "refused", {}).get(auditor_session)
         raise TransferRefused(
             f"{auditor_session} is not an auditor registered in a committed cto-grants.json"
+            + (f": {why}" if why else "")
         )
     wrote = lane_writers(name, number) if writers is None else writers
     if wrote is None:
