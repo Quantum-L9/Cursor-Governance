@@ -46,3 +46,7 @@ Run the targeted tests, commit your own paths, then in two separate calls: `pyth
 
 ## REPORT
 Report the mode JSON if you re-bind it, then blockers, questions, publication and completion only.
+
+## CTO AD-N3 (2026-12-31)
+- The boundary guard is on main (#2481, 1204421e). Merge main and run `tests/ops/autonomy/test_root_pe_boundary.py`.
+- WRITE PATHS gain `tests/ops/autonomy/root_pe_boundary_allowlist.json`, for this lane's own entries only.
