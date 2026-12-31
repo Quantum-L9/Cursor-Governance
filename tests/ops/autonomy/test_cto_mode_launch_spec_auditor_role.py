@@ -331,10 +331,11 @@ def test_gate_admits_the_launch_spec_auditor_output(
         session_role.register_cto("session_master", session_id=CTO)
     create = _auditor_spec(tmp_path)["create_session"]
     assert _gate(create) is None
-    # The pool observer records it as the CTO's auditor, so a second one is refused.
-    session_role.add_pool_member(
-        CTO, "session_aud1", swarm_pool_posttool.launched_role(create, session_role)
-    )
+    # The pool observer records each as the CTO's auditor: the second is admitted, a third is not.
+    role = swarm_pool_posttool.launched_role(create, session_role)
+    session_role.add_pool_member(CTO, "session_aud1", role)
+    assert _gate(create) is None
+    session_role.add_pool_member(CTO, "session_aud2", role)
     assert _gate(create) == swarm_role_gate.SECOND_AUDITOR_REASON
 
 

@@ -1,4 +1,4 @@
-"""G13 items 2, 4 and 6: auditor role, pool membership, one auditor per pool.
+"""G13 items 2, 4 and 6: auditor role, pool membership, at most two auditors per pool.
 
 The pool record (session_role.read_pool) is written by the PostToolUse observer
 swarm_pool_posttool.py; swarm_role_gate.py refuses steering outside it.
@@ -112,14 +112,44 @@ def test_reporting_cto_may_launch_an_auditor_but_not_a_cto(env: Path) -> None:
     assert denied == swarm_role_gate.CTO_TIER_REASON
 
 
-def test_second_auditor_in_a_pool_is_denied(env: Path) -> None:
+def test_third_auditor_in_a_pool_is_denied(env: Path) -> None:
+    """TWO AUDITORS PER CTO (operator 2026-12-31): none or one admits a launch, two refuse it."""
+    assert session_role.MAX_POOL_AUDITORS == 2
+    assert _call("create_session", append_system_prompt=AUDITOR_PROMPT) is None
+    session_role.add_pool_member("cto-1", "session_b1", session_role.ROLE_CHILD)
     session_role.add_pool_member("cto-1", "session_aud1", session_role.ROLE_AUDITOR)
+    assert _call("create_session", append_system_prompt=AUDITOR_PROMPT) is None
+    session_role.add_pool_member("cto-1", "session_aud2", session_role.ROLE_AUDITOR)
+    denied = _call("create_session", append_system_prompt=AUDITOR_PROMPT)
+    assert denied == swarm_role_gate.SECOND_AUDITOR_REASON
+    assert "at most two live auditors" in denied
+    assert "Archive one auditor first" in denied
+    assert session_role.remove_pool_member("cto-1", "session_aud1")
+    assert _call("create_session", append_system_prompt=AUDITOR_PROMPT) is None
+
+
+def test_a_reporting_cto_has_the_same_limit_of_two_auditors(env: Path) -> None:
+    session_role.register_cto("session_master", session_id="cto-1")
+    session_role.add_pool_member("cto-1", "session_aud1", session_role.ROLE_AUDITOR)
+    assert _call("create_session", append_system_prompt=AUDITOR_PROMPT) is None
+    session_role.add_pool_member("cto-1", "session_aud2", session_role.ROLE_AUDITOR)
     assert (
         _call("create_session", append_system_prompt=AUDITOR_PROMPT)
         == swarm_role_gate.SECOND_AUDITOR_REASON
     )
-    assert session_role.remove_pool_member("cto-1", "session_aud1")
-    assert _call("create_session", append_system_prompt=AUDITOR_PROMPT) is None
+
+
+def test_unreadable_pool_refuses_an_auditor_launch(env: Path) -> None:
+    path = session_role.pool_path("cto-1")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("garbage", encoding="utf-8")
+    denied = _call("create_session", append_system_prompt=AUDITOR_PROMPT)
+    assert denied and "pool record cannot be read" in denied
+
+
+def test_an_auditor_row_without_a_session_still_counts() -> None:
+    rows = [{"role": session_role.ROLE_AUDITOR}, {"role": session_role.ROLE_AUDITOR}]
+    assert len(session_role.pool_auditors({"members": rows})) == 2
 
 
 def test_steering_outside_the_pool_is_denied(env: Path) -> None:

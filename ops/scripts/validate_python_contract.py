@@ -352,9 +352,47 @@ def check_shards(suites: list[dict[str, Any]]) -> None:
             raise ContractError(msg)
 
 
-def check_owned_paths_exist(suites: list[dict[str, Any]], root: Path) -> None:
-    """Check 4: every registered owned path exists."""
+def optional_consumer_absent(suite: dict[str, Any], root: Path) -> bool:
+    """True when the suite's optional consumer is not installed: its root is absent.
+
+    A dangling symlink is not absence: something is there and it is broken.
+    """
+    consumer = suite.get("optional_consumer_root")
+    if not isinstance(consumer, str) or not consumer:
+        return False
+    path = root / consumer
+    return not path.exists() and not path.is_symlink()
+
+
+def check_optional_consumers(suites: list[dict[str, Any]], root: Path) -> None:
+    """Check 4a: ``optional_consumer_root`` names a folder the suite really lives in.
+
+    Without this a mistyped root would read as an absent consumer and drop the
+    suite, so at least one owned path must lie at or under it.
+    """
     for suite in suites:
+        if "optional_consumer_root" not in suite:
+            continue
+        consumer = suite["optional_consumer_root"]
+        if not isinstance(consumer, str) or not consumer:
+            msg = f"suite {suite['id']} optional_consumer_root must be a non-empty string"
+            raise ContractError(msg)
+        if _confined(root, consumer) == root.resolve():
+            msg = f"suite {suite['id']} optional_consumer_root must not be the repository root"
+            raise ContractError(msg)
+        prefix = consumer.rstrip("/")
+        if not any(
+            owned == prefix or owned.startswith(prefix + "/") for owned in suite["owned_paths"]
+        ):
+            msg = f"suite {suite['id']} owns no path under its optional_consumer_root {consumer!r}"
+            raise ContractError(msg)
+
+
+def check_owned_paths_exist(suites: list[dict[str, Any]], root: Path) -> None:
+    """Check 4: every registered owned path exists, unless its optional consumer is absent."""
+    for suite in suites:
+        if optional_consumer_absent(suite, root):
+            continue
         for owned in suite["owned_paths"]:
             if not (root / owned).exists():
                 msg = f"suite {suite['id']} owned_path does not exist: {owned}"
@@ -551,6 +589,7 @@ def run_all(root: Path) -> list[tuple[str, bool, str]]:
     results.append(("unique/ordered suite ids", True, ""))
     record("ignore -> single owner mapping", lambda: check_ignore_ownership(suites))
     record("shard suites partition one suite", lambda: check_shards(suites))
+    record("optional consumers own their suites", lambda: check_optional_consumers(suites, root))
     record("owned paths exist", lambda: check_owned_paths_exist(suites, root))
     record("non-test exclusions have reasons", lambda: check_non_test_exclusions(registry, root))
     record("wrapper delegates, no topology", lambda: check_wrapper(root))

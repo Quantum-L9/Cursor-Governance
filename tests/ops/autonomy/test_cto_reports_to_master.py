@@ -207,7 +207,8 @@ def test_the_contract_declares_one_cto_role_with_a_reporting_line() -> None:
     prompt = protocol["reporting_cto_system_prompt"]
     assert "at most five coding agents" in prompt
     assert "AUDITOR HOLD" not in prompt
-    assert "exactly one auditor" in prompt
+    assert "at most two live auditors" in prompt
+    assert "you have exactly one auditor" not in prompt
     assert "operator interacts with the master only" in line
     assert "never launches a CTO" in line
     assert set(protocol["roles"]) == {"cto", "swarm", "integration_agent"}

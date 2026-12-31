@@ -9,6 +9,10 @@ from pathlib import Path
 
 import yaml
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "autonomy"))
+
+import consumer_registry  # noqa: E402 - the reader whose `provides` key is validated here
+
 REQUIRED_ARTIFACT_IDS = frozenset(
     {
         "root-autonomy-control-plane",
@@ -86,6 +90,24 @@ def _program_execution_consumer_errors(root: Path, entry: dict) -> list[str]:
     return errors
 
 
+def _provides_errors(root: Path, entry: dict, providers: dict[str, str]) -> list[str]:
+    """Judge an entry's ``provides`` by the reader's own path check; one provider per point."""
+    aid = str(entry.get("artifact_id"))
+    provides = entry.get("provides", {})
+    if not isinstance(provides, dict):
+        return [f"{aid}: provides must map an extension point to a module path"]
+    errors: list[str] = []
+    for point, declared in provides.items():
+        try:
+            consumer_registry.module_path(root, declared)
+        except ValueError as exc:
+            errors.append(f"{aid}: provides {point!r} {exc}")
+        other = providers.setdefault(str(point), aid)
+        if other != aid:
+            errors.append(f"{aid}: provides {point!r}, which {other} already provides")
+    return errors
+
+
 def validate(root: Path) -> list[str]:
     errors: list[str] = []
     manifest_path = root / "environment/contracts/autonomy/MANIFEST.yaml"
@@ -105,6 +127,7 @@ def validate(root: Path) -> list[str]:
     if not isinstance(artifacts, list) or not artifacts:
         return errors + ["artifacts must be a non-empty list"]
     seen: set[str] = set()
+    providers: dict[str, str] = {}
     for entry in artifacts:
         if not isinstance(entry, dict):
             errors.append(f"invalid artifact entry: {entry!r}")
@@ -114,6 +137,7 @@ def validate(root: Path) -> list[str]:
             errors.append("artifact missing artifact_id")
             continue
         seen.add(aid)
+        errors.extend(_provides_errors(root, entry, providers))
         if entry.get("first_class_artifact") is not True:
             errors.append(f"{aid}: first_class_artifact must be true")
         canon = str(entry.get("canonical_path") or "")

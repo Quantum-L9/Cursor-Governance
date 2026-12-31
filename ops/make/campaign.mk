@@ -37,6 +37,12 @@ ifeq ($(words $(CAMPAIGN_PLAN_PATH)),1)
 $(CAMPAIGN_PLAN_PATH):
 	@:
 endif
+# Program Execution is an optional consumer of this repository: with its folder absent
+# both targets say so, exit non-zero and start nothing.
+ifeq (,$(wildcard environment/program-execution))
+campaign campaign-check-input:
+	@echo "Program Execution is not installed: environment/program-execution is absent; nothing was started" >&2; exit 2
+else
 campaign:
 	@if [ -z "$(CAMPAIGN_INTENT)" ]; then \
 		echo "usage: make campaign <plan.md>" >&2; \
@@ -57,3 +63,4 @@ campaign-check-input:
 	)
 	$(PYTHON) environment/program-execution/scripts/run_campaign.py \
 		--check-input "$(CAMPAIGN_INTENT)"
+endif

@@ -66,11 +66,11 @@ from typing import Any
 import yaml
 
 _HERE = Path(__file__).resolve().parent
-GOV_ROOT = _HERE.parent.parent
-PE_ROOT = GOV_ROOT / "environment" / "program-execution"
+PE_ROOT = _HERE.parent
+GOV_ROOT = PE_ROOT.parent.parent
 CONCURRENCY_POLICY = PE_ROOT / "registry" / "EXECUTION_CONCURRENCY_POLICY.yaml"
 CAMPAIGN_HOST_MODULE = PE_ROOT / "peer_execution" / "autonomy" / "campaign_host.py"
-PEC_CONTAINER_MODULE = PE_ROOT / "container" / "pec_container.py"
+PEC_CONTAINER_MODULE = _HERE / "pec_container.py"
 PEC_MAKEFILE = GOV_ROOT / "ops" / "make" / "program-execution.mk"
 
 QUEUE_SCHEMA = "l9.pec-lane-queue/v1"
