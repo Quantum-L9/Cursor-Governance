@@ -701,3 +701,38 @@ def test_a_refused_lowering_stops_before_anything_is_sent(
     out = refresh()
     assert (out["status"], out["stopped_at"], refresh.ceg.calls) == ("REFUSED", "lower", [])
     assert "alpha" not in json.dumps(out)
+
+
+# --------------------------------------------------------------------------- audit of #2502
+
+
+@pytest.mark.parametrize(
+    ("claimed", "facts"),
+    [
+        ("confirmed", [fact("retired", withdrawn=WITHDRAWN)]),
+        ("confirmed", [fact("unconfirmed")]),
+        ("unconfirmed", [fact("retired", withdrawn=WITHDRAWN)]),
+        ("retired", [fact("retired", withdrawn=WITHDRAWN), fact("confirmed", ROUTE)]),
+    ],
+)
+def test_a_status_that_its_own_whole_list_of_facts_contradicts_is_no_answer(
+    claimed: str, facts: list[dict[str, Any]]
+) -> None:
+    """F-2502-1. A row has its best fact's status. Where the list is whole and says otherwise, a
+    retired fact would be offered as confirmed, or a confirmed one be listed as retired."""
+    row = provider(A, {"status": claimed, "facts": facts, "truncated": False})
+    ceg = Stated(retired=[row]) if claimed == "retired" else Stated(row)
+    out = topology_ceg.ask("command", lambda: ceg)
+    assert (out["status"], out["providers"]) == ("CEG_UNAVAILABLE", [])
+    assert "malformed answer" in out["detail"]
+
+
+def test_every_status_that_a_row_or_one_of_its_facts_shows_is_explained() -> None:
+    """F-2502-2. A confirmed row may hold unconfirmed and retired facts; their words need the
+    explanation too, above all that ``unconfirmed`` does not show an end."""
+    old = fact("retired", "capability:command:3", withdrawn=WITHDRAWN)
+    row = provider(A, stated(fact("confirmed"), fact("unconfirmed", ROUTE), old))
+    out = topology_ceg.ask("command", lambda: Stated(row))
+    shown = {f["status"] for r in out["providers"] for f in r["facts"]}
+    assert shown == {"confirmed", "unconfirmed", "retired"}
+    assert shown <= set(out["status_means"])
