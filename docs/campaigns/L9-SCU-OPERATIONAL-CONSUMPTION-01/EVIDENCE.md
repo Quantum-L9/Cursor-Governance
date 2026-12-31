@@ -405,6 +405,12 @@ which read answers which question, with the measured limits above, is in the
 always-loaded rule `rules/97-graph-layer-boundary.mdc` ("Organization reads"). Every
 session and every mode loads that rule; SessionStart also prints both routes.
 
+The rule holds the short form: three reads and what every answer leaves out. The
+always-loaded rules are under a byte budget that is at its ceiling, so the section was
+paid for inside the same rule: two dated change notes whose content its table already
+states were removed, and the Organization row now points at the section. The budget was
+not raised. The per-question detail stays in this file.
+
 No skill carries the guide. `skills/l9-code-analysis/references/dependency-analysis.md`
 points at the rule as the authority. Its older paragraph on the graph reader is still
 there: open pull request #2502 is editing that paragraph, and removing it here would
