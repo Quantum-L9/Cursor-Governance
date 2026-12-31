@@ -68,7 +68,7 @@ and its reconciler, the skill router and registry, `capability_bind.py`,
 | Seam | State |
 |---|---|
 | S1 | Not re-observed in this session: its secrets receipt read `ok`. Open with its owner. |
-| S2 | Partly closed: `find` now records nothing still, but the graph is a second reader (#2479). An offline `find` is still missing. |
+| S2 | Open: `find` still calls GitHub first and has no offline mode. The graph is now a second reader (#2479), so the reuse check no longer depends on `find` alone. |
 | S3 | Not re-observed: commands here used a plain interpreter path. |
 | S4 | Unchanged: L9-SCU-001 approved, not admitted. Nothing here cites it. |
 | S5 | Unchanged. |

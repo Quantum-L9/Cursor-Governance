@@ -272,3 +272,51 @@ had those tools connected, so that path is qualified by test only.
 A second, unrelated task in a directory the session already settled is not asked
 again. Asking per prompt was rejected: it would deny after every short follow-up
 prompt. The measure to watch is `reuse_discovery:released` in the report.
+
+## The December census, reconciled
+
+The 120-row ledger of `docs/campaigns/CU-HARVEST-12-17/L3/` is the baseline and is not
+rewritten. Each row was read again on 2026-12-31 against merged changes, the REST
+gateway and the published packets. This is a read by one session, not a re-run of the
+census tools: the command-word execution join (CU-R8) and `tools.l9_bindings plan` were
+NOT RUN.
+
+| Census category | Rows | Still true | Superseded | Now observable | Still unknown |
+|---|---:|---:|---:|---:|---:|
+| operational_underutilized | 1 | 0 | 1 | 0 | 0 |
+| connected_unexecuted | 5 | 2 | 3 | 0 | 0 |
+| exposed_unconsumed | 62 | 44 | 7 | 9 | 2 |
+| implemented_unreachable | 16 | 9 | 1 | 0 | 6 |
+| UNKNOWN | 36 | 5 | 5 | 17 | 9 |
+| **Total** | **120** | **60** | **17** | **26** | **17** |
+
+- **Observability.** Of the 13 repositories the census could not observe, 8 now answer
+  over REST from this session and 5 do not. Topology searches 29 units and covers all
+  13. A packet states a declared reference at a commit, never a run: where REST is
+  still refused, consumption is still unobserved (Founder decision CU7 stands).
+- **Superseded, mainly by the binding engine.** The three drifted Core bindings and the
+  SDK pins moved to the qualified revisions; the packet feed rows are no longer parked;
+  this repository now binds the debt LSP, the defense pack reader and the State client.
+- **Row 001** (per-PR test completeness): Core now declares test roots for 28
+  repositories. The receipts were not re-measured, so the abstention figure is UNKNOWN
+  today.
+
+Remaining material consumption opportunities, ranked. Each has an existing owner and
+an existing adoption mechanism; none is built here.
+
+| # | Capability | Mechanism that already exists | Owner |
+|---:|---|---|---|
+| 1 | Post-birth activation of the meta and Topology steps for a born repository | The `activate` job of the birth workflow, skipped in every run since 12-17 | Meta-Topology loop |
+| 2 | Core's security, supply-chain, SARIF and governance workflows: 21 of 30 have no reference outside Core | A `uses:` pin kept current by the binding engine, or the organization ruleset | CI constellation |
+| 3 | Per-PR test completeness and shadow Assurance | `.l9/pr-classes.json` and Core's nightly sink | CI constellation |
+| 4 | Conformance for compiled products | The conformance CLI and its pinned Foundation releases | Conformance |
+| 5 | Debt LSP and defense pack outside this repository | A `.l9/bindings.yaml` binding | CI debt |
+| 6 | PR repair: no consumer | Its published entry point | PR repair |
+| 7 | Deploy beyond the repositories that declare `.l9/deployment.yaml` | That declaration | Deploy |
+| 8 | Memory client package where a vendored copy is used | The published package | Memory |
+| 9 | YAML governance workflow | A `uses:` pin | CI SDK |
+
+Items 2, 3, 5 and 9 share one mechanism, the binding engine and the ruleset, so they
+are one fix in its owner, not four. The per-row table with its evidence is kept with
+the session's handoff and is not committed here: it names files in private
+repositories.
