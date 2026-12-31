@@ -44,66 +44,54 @@ Run the targeted tests, commit your own paths, then in two separate calls: `pyth
 ## REPORT
 Report the mode JSON if you re-bind it, then blockers, questions, publication and completion only.
 
-# Results (builder, 2026-12-31, base a19cf6fc)
+# Results (builder, 2026-12-31, started from a19cf6fc)
 
-**Change to the write paths (CTO answer AD-Q44, 2026-12-31).** Added: `tests/test_coding_projection.py`,
+**Changes to the write paths, by the CTO.** AD-Q44 added `tests/test_coding_projection.py`,
 `tests/ops/autonomy/test_strategic_planner_binding_bundle.py` and a `conftest.py` in
-`skills/l9-coding-agent/tests`. Same fixture, one definition.
+`skills/l9-coding-agent/tests`. AD-Q46 moved the fixture to a new `tests/conftest.py`, which made
+every change to a test file under `tests/` unnecessary: none is left.
 
-The fixture is `close_admission_readers` in `tests/skills/conftest.py`. It finds loaded copies of the
-module by file, not by name, and calls `_close_batch()` on each. The files outside `tests/skills` take
-that same fixture by path.
+`close_admission_readers` in `tests/conftest.py` runs after each test under `tests/`. It finds loaded
+copies of the module by file, not by name, and calls `_close_batch()` on each.
+`skills/l9-coding-agent/tests/conftest.py` takes the same fixture by path.
 
-## `git cat-file` children alive at the end of one worker
-
-| Files | Before | After | Seconds before / after |
-|---|---|---|---|
-| all named files, one worker | 72 | 0 | 38.7 / 38.1 |
-| `l9_global_architect/test_architecture_intelligence_binding.py` | 43 | 0 | 20.0 / 18.4 |
-| `l9_coding_agent/test_admission_canonical_form.py` | 13 | 0 | 2.7 / 2.3 |
-| `l9_coding_agent/test_pinned_sibling_loader.py` | 12 | 0 | 1.9 / 1.9 |
-| `l9_coding_agent/test_packet_admission.py` | 9 | 0 | 2.7 / 2.5 |
-| `l9_coding_agent/test_admission_evidence_reuse.py` | 6 | 0 | 12.4 / 12.0 |
-| `test_cnv17_evidence_provenance_rebind.py` | 2 | 0 | 1.0 / 1.0 |
-| `l9_pr_audit/test_canonical_authority_binding.py` (not named; same `conftest.py`) | 14 | 0 | 8.0 / 7.0 |
-
-Counted from `/proc` by a last test in the same process.
-
-- The reproduction: 3 failed before; 69 passed after, in both orders.
-- Two copies under different names, each with an open reader: both closed after the test.
-- No assertion changed; no test skipped or moved.
-
-## The files added by AD-Q44
+## `git cat-file` children alive at the end, each file in its own process
 
 | Files | Before | After |
 |---|---|---|
+| `tests/skills/l9_global_architect/test_architecture_intelligence_binding.py` | 43 | 0 |
+| `tests/skills/l9_coding_agent` (four files) | 40 | 0 |
 | `tests/test_coding_projection.py` | 22 | 0 |
 | `skills/l9-coding-agent/tests` (three files) | 20 | 0 |
+| `tests/skills/l9_pr_audit/test_canonical_authority_binding.py` | 14 | 0 |
+| `tests/tools/authority/test_reconcile_projection_bundles.py` | 6 | 0 |
 | `tests/ops/autonomy/test_strategic_planner_binding_bundle.py` | 5 | 0 |
+| `tests/ops/autonomy/test_p4a_binding_passthrough.py` | 4 | 0 |
+| `tests/test_coding_projection_evaluator_unavailable_audit.py` (an auditor's; not edited) | 4 | 0 |
+| `tests/ops/autonomy/test_cnv17_evidence_provenance_rebind.py` | 2 | 0 |
 
-## The goal: the guard passes in a wide run
+56 test files name the module or a script that loads it. All 56 leave none.
 
-56 test files name the module or a script that loads it. Each combined run is one worker with all of them.
+## The guard in a wide run: one worker, all 56 files
 
-| Run | Guard file | All tests |
-|---|---|---|
-| Unfixed tree (92b9f636), guard last | 3 failed | 1994 passed, 3 failed |
-| This branch, guard last | passes | 1997 passed |
-| This branch, guard after the first 28 files | passes | 1997 passed |
-| This branch, the three files below, then the guard | passes | 28 passed |
+| Run | Guard file | All tests | Alive |
+|---|---|---|---|
+| Unfixed tree (92b9f636), guard last | 3 failed | 1994 passed, 3 failed | see below |
+| This branch, guard last | passes | 1997 passed | 0 right before the guard |
+| This branch, guard after the first 28 files | passes | 1997 passed | 0 at the end |
 
-**Do not count after the guard file.** Its own budget test kills every child process, so the count is 0
-after it even on the unfixed tree. The counts here are taken without it or before it.
+**Never count after the guard file.** Its own budget test kills every child process of the worker, so
+the count is 0 after it even on the unfixed tree. Count right before it, or in a run without it.
 
-## Still open: three files leave 14 readers together
+## Cost, and what is collected
 
-Counted one file at a time, 53 of the 56 leave none. These three do, and are outside the write paths:
-
-| File | Alive |
-|---|---|
-| `tests/tools/authority/test_reconcile_projection_bundles.py` | 6 |
-| `tests/ops/autonomy/test_p4a_binding_passthrough.py` | 4 |
-| `tests/test_coding_projection_evaluator_unavailable_audit.py` (written by an auditor) | 4 |
-
-14 is under the limit of 16, so the guard passes after them, with a margin of two. The end count of a
-wide run is therefore not 0: it was 10 with the guard in the middle.
+- A look through all loaded modules (about 3,000) after every test costs 0.31 s for 1,000 tests, so
+  about 6 s for the 19,417 tests under `tests/`. The fixture therefore looks only when the number of
+  loaded modules has changed, and checks the names it found every time. That check costs under
+  0.001 s for 1,000 tests.
+- Limit of that: a test that loads a copy under a new name and unloads another module in the same
+  step leaves the number unchanged, so its reader is closed only after a later test changes it.
+- Collected ids are identical before and after the move: 21,947 with Program Execution, its own
+  `conftest.py` files included, and 19,188 in a temporary copy without it. The collection errors of
+  these mixed-root commands are the same before and after too (1 and 26).
+- No assertion changed; no test skipped or moved.
