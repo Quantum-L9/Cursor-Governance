@@ -53,6 +53,9 @@ Decisions taken in this lane:
 - A fact is rebuilt from its named fields, and each must be a plain value: text, or a whole number for
   `withdrawn.version`. An answer with anything else is malformed. So is a reference, live or retired, whose own field or
   whose facts name another repository than the one asked. Both come from the audit of L9-Ops-MCP #69 (F-69-1, F-69-2).
+- A row and the answer are rebuilt from named fields too, and each value is checked: a number, a flag, or one word (an id,
+  a code or a time). Only `source_path` may hold a space. Any other field is dropped, and a row that CEG marks as not
+  eligible is malformed. This comes from the audit of L9-Ops-MCP #69 (F-69-3).
 - `fact_status_gaps` is shown as CEG sends it: what CEG could not read, the list of retired candidates or a candidate's
   id. It is an empty list when CEG sends none.
 - A measured `current_statement` of 0 makes a reference `unconfirmed` with or without `fact_status`. A 1 without

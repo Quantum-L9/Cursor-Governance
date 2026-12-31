@@ -74,6 +74,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
 from collections import defaultdict
@@ -274,6 +275,7 @@ def verify(
                     "top_n": planner_ceg.MAX_NODES,
                 },
             )
+            answer = _checked(answer)
             found = _repositories(answer)
             retired = {row["repository_id"] for row in _retired(answer, "repository_id") or ()}
             offered = {name: _status(row) for name, row in found.items() if _status(row) != RETIRED}
@@ -327,6 +329,7 @@ def ask(kind: str, open_port: Callable[[], planner_ceg.CegPort] = session_port) 
                 "top_n": planner_ceg.MAX_NODES,
             },
         )
+        answer = _checked(answer)
         providers = [
             {
                 "repository_id": name,
@@ -376,21 +379,91 @@ def _repositories(answer: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
     return returned
 
 
-def _plain(source: Mapping[str, Any], key: str, kind: type) -> Any:
-    """A named value of exactly this type. A nested one could carry anything through."""
-    value = source[key]
-    if type(value) is not kind:
-        raise TypeError(f"{key} is not a plain value")
+def _plain(kind: type) -> Callable[[Any], Any]:
+    """A check for exactly this type. A nested value could carry anything through."""
+
+    def check(value: Any) -> Any:
+        if type(value) is not kind:
+            raise TypeError("not a plain value")
+        return value
+
+    return check
+
+
+def _word(value: Any) -> str:
+    """An id, a code or a time: text without a space, so never a sentence."""
+    text = str(_plain(str)(value))
+    if text and not re.fullmatch(r"\S+", text):
+        raise ValueError("not an id, a code or a time")
+    return text
+
+
+def _number(value: Any) -> Any:
+    if value is not None and type(value) not in (int, float):
+        raise TypeError("not a number")
     return value
+
+
+#: Every field of a candidate that is read, with its check. No other field goes past `_checked`.
+#: Only a path may hold a space.
+_CANDIDATE: dict[str, Callable[[Any], Any]] = {
+    "repository_id": _word,
+    "reference_id": _word,
+    "declaring_repository_id": _word,
+    "reference_kind": _word,
+    "source_path": _plain(str),
+    "source_line": _plain(int),
+    "revision": _word,
+    "observed_at": _word,
+}
+_SCORES = {"dimension_scores": _number, "dimension_known": _plain(bool)}
+
+
+def _checked_row(row: Mapping[str, Any]) -> dict[str, Any]:
+    if row.get("eligible", True) is not True:
+        raise ValueError("a row that CEG marks as not eligible")
+    record = row["candidate"]
+    named: dict[str, Any] = {"fact_status": row.get("fact_status")}  # `_fact_status` checks it
+    named["candidate"] = {
+        key: None if record[key] is None else check(record[key])
+        for key, check in _CANDIDATE.items()
+        if key in record
+    }
+    if "score" in row:
+        named["score"] = _number(row["score"])
+    for key, check in _SCORES.items():
+        if row.get(key) is not None:
+            named[key] = {_word(name): check(value) for name, value in row[key].items()}
+    return named
+
+
+def _checked(answer: Mapping[str, Any]) -> dict[str, Any]:
+    """The answer rebuilt from named fields, each checked. Nothing else of it is kept (F-69-3)."""
+    listed = answer.get("retired_candidates")
+    try:
+        named = {
+            "candidates": [_checked_row(row) for row in answer["candidates"]],
+            "fact_status_gaps": answer.get("fact_status_gaps"),  # `_gaps` checks it
+        }
+        if listed is not None:
+            rows = [_checked_row(row) for row in listed["rows"]]
+            named["retired_candidates"] = {"rows": rows, "truncated": listed.get("truncated")}
+    except (AttributeError, KeyError, TypeError, ValueError) as exc:
+        raise _malformed(repr(exc)) from exc
+    return named
 
 
 def _fact(fact: Mapping[str, Any]) -> dict[str, Any]:
     """One fact, from its named fields and plain values only."""
-    named = {key: _plain(fact, key, str) for key in ("type", "status", "evidence_ref")}
-    named["object"] = {key: _plain(fact["object"], key, str) for key in ("label", "id")}
+    named: dict[str, Any] = {key: _word(fact[key]) for key in ("type", "status", "evidence_ref")}
+    named["object"] = {key: _word(fact["object"][key]) for key in ("label", "id")}
     if named["status"] == RETIRED:
-        expected = {"version": int, "reason": str, "at": str}
-        named["withdrawn"] = {k: _plain(fact["withdrawn"], k, kind) for k, kind in expected.items()}
+        withdrawn = fact["withdrawn"]
+        named["withdrawn"] = {
+            "version": _plain(int)(withdrawn["version"]),
+            "reason": _word(withdrawn["reason"]),
+            "at": _word(withdrawn["at"]),
+        }
     return named
 
 
@@ -404,7 +477,7 @@ def _fact_status(row: Mapping[str, Any]) -> dict[str, Any]:
         facts = [_fact(fact) for fact in given["facts"]]
         stated = {status, *(fact["status"] for fact in facts)}
         unnamed = [f for f in facts if f["status"] == RETIRED and not f["withdrawn"]["reason"]]
-    except (KeyError, TypeError) as exc:
+    except (KeyError, TypeError, ValueError) as exc:
         raise _malformed(repr(exc)) from exc
     if unnamed or (status == RETIRED and not facts):
         raise _malformed("a retirement that names no observation")
@@ -467,7 +540,9 @@ def _gaps(answer: Mapping[str, Any], prefix: str) -> list[str]:
     if gaps is None:
         return []
     if not isinstance(gaps, list) or not all(
-        isinstance(gap, str) and (gap == "retired_candidates" or gap.startswith(prefix))
+        isinstance(gap, str)
+        and re.fullmatch(r"\S+", gap)
+        and (gap == "retired_candidates" or gap.startswith(prefix))
         for gap in gaps
     ):
         raise _malformed("fact_status_gaps names something else")
@@ -513,7 +588,7 @@ def dependents(
         "top_n": MAX_REFERENCES,
     }
     try:
-        answer = open_port().call("match", query)
+        answer = _checked(open_port().call("match", query))
         asked = planner_ceg.REPOSITORY_PREFIX + repository
         groups = _references(answer, asked)
         retired = _retired_references(answer, asked)

@@ -576,6 +576,57 @@ def test_dependents_without_a_status_are_not_known_unless_the_score_says_unconfi
     assert out["retired"] is None
 
 
+SECRET = "somebody's own words"
+
+
+def test_a_row_hands_out_named_fields_only() -> None:
+    more = {"facts": [SECRET], "facts_truncated": SECRET, "explanation": SECRET}
+    row = provider(A, **more)
+    row["candidate"]["statement"] = SECRET
+    out = topology_ceg.ask("command", lambda: Answer(row))
+    assert (out["status"], SECRET in json.dumps(out)) == ("OK", False)
+    out = topology_ceg.dependents("Quantum-L9/alpha", lambda: Answer(dependency("b") | more), units)
+    assert (out["status"], SECRET in json.dumps(out)) == ("OK", False)
+
+
+@pytest.mark.parametrize("value", [SECRET, {"statement": SECRET}, [SECRET]])
+@pytest.mark.parametrize(
+    "field",
+    ["repository_id", "declaring_repository_id", "reference_kind", "source_line", "revision"]
+    + ["observed_at"],
+)
+def test_every_field_of_a_row_is_checked(field: str, value: Any) -> None:
+    row = dependency("beta")
+    row["candidate"][field] = value
+    outs = [topology_ceg.dependents("Quantum-L9/alpha", lambda: Answer(row), units)]
+    if field in ("repository_id", "revision", "observed_at"):
+        held = provider(A)
+        held["candidate"][field] = value
+        outs.append(topology_ceg.ask("command", lambda: Answer(held)))
+    assert {out["status"] for out in outs} == {"CEG_UNAVAILABLE"}
+    assert SECRET not in json.dumps(outs)
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {"score": SECRET},
+        {"dimension_scores": {"current_statement": SECRET}},
+        {"dimension_scores": {"current_statement": 1.0, SECRET: 1.0}},
+        {"dimension_known": {"current_statement": SECRET}},
+        {"eligible": False},
+        {"fact_status": stated(fact("confirmed", SECRET))},
+    ],
+)
+def test_every_score_and_fact_is_checked_and_an_excluded_row_is_refused(bad: Any) -> None:
+    outs = [
+        topology_ceg.dependents("Quantum-L9/alpha", lambda: Answer(dependency("b") | bad), units),
+        topology_ceg.ask("command", lambda: Answer(provider(A) | bad)),
+    ]
+    assert {out["status"] for out in outs} == {"CEG_UNAVAILABLE"}
+    assert SECRET not in json.dumps(outs)
+
+
 def _with_status(status: str, scores: Any) -> Any:
     facts = [fact(status, B, "DECLARED_IN")]
     row = dependency("beta") | {
