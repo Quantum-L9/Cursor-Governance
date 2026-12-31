@@ -13,7 +13,7 @@ What counts as a reference: text naming a PE path or package, a PE module or mak
 PE's runtime state or worker environment, or the ``/lcto-pec`` mode. Python is read through
 its syntax tree, with constant strings folded, so a path joined from parts is seen whole;
 comments and docstrings are not code. Other files are read by line, whole-line comments
-dropped and simple shell and make variables expanded.
+dropped, continued lines joined and simple shell and make variables expanded.
 
 Limits: a path assembled from values this file cannot fold (function arguments, another
 module's constants, file contents) is seen only where the constant is defined.
@@ -68,6 +68,9 @@ _MAKE = re.compile(
     r"\s+(?P<target>campaign(?:-[\w-]+)?|pe-smoke)(?![\w./-])"
     r"|\bmake_target:\s*(?P<listed>campaign)\b"
 )
+#: The Program Execution controller's own package, by its import name. Too short a word to look
+#: for in text, so it counts only where a module is named.
+_CONTROLLER = re.compile(r"pec(?:\.\w+)*\Z")
 #: Every reference contains one of these; a plain search for them is far cheaper than a regex.
 _STEMS = (
     "execution",
@@ -95,6 +98,7 @@ _SPLIT = [
     (_word("pec"), _word("(?:container|fill|publish|retry)")),
     (_word("runtime"), re.compile(r"state\.sqlite")),
     (re.compile(r"\.l9"), _word("programs")),
+    (_word("import(?:_module)?"), re.compile(r"(?<![\w.])pec(?![\w-])")),
 ]
 
 UNKNOWN = "\x00"
@@ -173,7 +177,7 @@ class _Python:
     def __init__(self, rel: str, source: str) -> None:
         self.rel = rel
         self.refs: list[Ref] = []
-        tree = ast.parse(source)
+        tree = ast.parse(source, filename=rel)
         self.names: dict[str, str] = {}
         self._bind(tree)
         self._visit(tree, None)
@@ -268,9 +272,15 @@ class _Python:
             return  # a docstring
         if isinstance(node, (ast.Import, ast.ImportFrom)):
             module = getattr(node, "module", None) or ""
-            for name in [module] if _matches(module) else [a.name for a in node.names]:
-                if _matches(name):
-                    self._add(node, "import", name)
+            # `from . import pec` names a sibling, not the controller.
+            absolute = not getattr(node, "level", 0)
+            if _matches(module) or (absolute and _CONTROLLER.match(module)):
+                self._add(node, "import", module)
+                return
+            controller = isinstance(node, ast.Import)
+            for alias in node.names:
+                if _matches(alias.name) or (controller and _CONTROLLER.match(alias.name)):
+                    self._add(node, "import", alias.name)
             return
         if isinstance(node, (ast.List, ast.Tuple)):
             words = [self._fold(part, []) for part in node.elts]
@@ -292,6 +302,9 @@ class _Python:
                 for part in unresolved:
                     self._visit(part, context)
                 return
+            if context == "module-load" and isinstance(node, ast.Constant):
+                if isinstance(node.value, str) and _CONTROLLER.match(node.value):
+                    self._add(node, context, node.value)
         if isinstance(node, ast.Call):
             context = _call_kind(node) or context
         for child in ast.iter_child_nodes(node):
@@ -312,7 +325,20 @@ _ASSIGN = re.compile(
 _VARIABLE = re.compile(r"\$(?:\{(\w+)\}|\((\w+)\)|(\w+))")
 
 
-def _expanded(lines: list[str]) -> list[str]:
+def _logical_lines(text: str) -> list[tuple[int, str]]:
+    """(first line number, line), a backslash continuation joined to the line it continues."""
+    out: list[tuple[int, str]] = []
+    joined = False
+    for number, line in enumerate(text.splitlines(), 1):
+        if joined:
+            out[-1] = (out[-1][0], out[-1][1][:-1] + line)
+        else:
+            out.append((number, line))
+        joined = line.endswith("\\") and not out[-1][1].lstrip().startswith("#")
+    return out
+
+
+def _expanded(lines: Iterable[str]) -> list[str]:
     """Lines with simple variables expanded and adjacent quoted parts joined."""
     values: dict[str, str] = {}
 
@@ -365,10 +391,11 @@ def scan(root: Path, files: Iterable[str]) -> Iterator[Ref]:
         if kind == "python":
             yield from _Python(rel, text).refs
             continue
-        lines = text.splitlines()
+        numbered = _logical_lines(text)
+        lines = [line for _, line in numbered]
         if kind in {"shell", "make", "ci"}:
             lines = _expanded(lines)
-        for number, line in enumerate(lines, 1):
+        for (number, _), line in zip(numbered, lines, strict=True):
             if path.suffix != ".json" and line.lstrip().startswith("#"):
                 continue
             for found, is_make in _matches(line):
@@ -485,6 +512,13 @@ def test_required_references_only_fall() -> None:
 
 PLANTED = {
     "import": ("ops/a.py", "from peer_execution.autonomy import campaign_host\n", "import"),
+    "controller import": ("ops/a.py", "from pec import controller\n", "import"),
+    "controller module import": ("ops/a.py", "import sys, pec.common\n", "import"),
+    "controller load": (
+        "ops/a.py",
+        'import importlib\nimportlib.import_module("pec.common")\n',
+        "module-load",
+    ),
     "path literal": (
         "ops/a.py",
         'RUNNER = "environment/program-execution/scripts/x.py"\n',
@@ -539,6 +573,21 @@ PLANTED = {
         "shell",
     ),
     "make call in shell": ("ops/a.sh", 'make -C "$GOV" campaign plan.md\n', "process"),
+    "make call continued in shell": (
+        "ops/a.sh",
+        'make -C "$GOV" \\\n  --no-print-directory \\\n  campaign plan.md\n',
+        "process",
+    ),
+    "make call continued in a workflow": (
+        ".github/workflows/a.yml",
+        '- run: |\n    make -C "$GOV" \\\n      campaign\n',
+        "process",
+    ),
+    "path split over a continued line": (
+        "ops/a.sh",
+        "python3 environment/program\\\n-execution/scripts/x.py\n",
+        "shell",
+    ),
     "make recipe": ("ops/make/a.mk", "P := peer\nx:\n\tpython3 $(P)_execution/x.py\n", "make"),
     "sub-make": ("Repo.mk", "x:\n\t$(MAKE) --no-print-directory campaign\n", "process"),
     "yaml config": ("ops/config/a.yaml", "paths:\n  - environment/program-execution/x\n", "config"),
@@ -580,6 +629,11 @@ def test_a_planted_reference_fails_and_is_named(tmp_path: Path, case: str) -> No
         ("ops/a.py", '"""See environment/program-execution/README.md."""\n# program-execution\n'),
         ("ops/a.sh", "# environment/program-execution is not used here\necho campaign\n"),
         ("ops/a.py", 'spec_container = "program"\nother = "execution"\n'),
+        (
+            "ops/a.py",
+            "from . import pec\nfrom .pec import x\nimport pecan\nfrom specs import pec\n",
+        ),
+        ("ops/a.sh", 'make -C "$GOV" \\\n  test PLAN="campaign"\n'),
         ("ops/a.md", "environment/program-execution/\n"),
         ("docs/a.py", 'P = "environment/program-execution"\n'),
         ("environment/program-execution/a.py", "import peer_execution\n"),

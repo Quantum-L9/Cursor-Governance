@@ -1570,6 +1570,14 @@
     },
     {
       "file": "tests/environment/program-execution/test_pec_generators_2_restore_audit.py",
+      "kind": "import",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 1
+    },
+    {
+      "file": "tests/environment/program-execution/test_pec_generators_2_restore_audit.py",
       "kind": "module-load",
       "class": "historical-or-test",
       "cut_set_item": "none",
@@ -1595,6 +1603,14 @@
     {
       "file": "tests/environment/program-execution/test_pec_host_publish_audit.py",
       "kind": "path-joined",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 2
+    },
+    {
+      "file": "tests/environment/program-execution/test_pec_invocation_unrestricted.py",
+      "kind": "import",
       "class": "historical-or-test",
       "cut_set_item": "none",
       "reason": "Test or fixture that names Program Execution; not production behaviour.",
@@ -1658,6 +1674,14 @@
     },
     {
       "file": "tests/environment/program-execution/test_pec_restored_mode.py",
+      "kind": "import",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 1
+    },
+    {
+      "file": "tests/environment/program-execution/test_pec_restored_mode.py",
       "kind": "module-load",
       "class": "historical-or-test",
       "cut_set_item": "none",
@@ -1718,7 +1742,7 @@
       "class": "historical-or-test",
       "cut_set_item": "none",
       "reason": "Test or fixture that names Program Execution; not production behaviour.",
-      "max": 1
+      "max": 2
     },
     {
       "file": "tests/environment/program-execution/test_pec_target_installable.py",
@@ -1798,7 +1822,7 @@
       "class": "historical-or-test",
       "cut_set_item": "none",
       "reason": "Test or fixture that names Program Execution; not production behaviour.",
-      "max": 2
+      "max": 3
     },
     {
       "file": "tests/environment/program-execution/test_pec_worker_environment.py",
@@ -2103,6 +2127,14 @@
       "cut_set_item": "none",
       "reason": "Test or fixture that names Program Execution; not production behaviour.",
       "max": 9
+    },
+    {
+      "file": "tests/ops/autonomy/test_operator_decision_acceptance.py",
+      "kind": "import",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 1
     },
     {
       "file": "tests/ops/autonomy/test_operator_decision_acceptance.py",
