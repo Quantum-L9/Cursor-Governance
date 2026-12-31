@@ -398,14 +398,15 @@ PreToolUse median 177 ms over 11 runs, max 377 ms.
 
 Nothing was built to fill these.
 
-## Distribution: what was and was not changed
+## Distribution: one guide, in the layer every session loads
 
-One shared reference now holds the table of which read answers which question, with
-the measured limits above: `skills/l9-code-analysis/references/dependency-analysis.md`.
-SessionStart already prints both routes to every session and mode.
+Operator ruling, 2026-12-31: the capability layer lives above the skills. The guide to
+which read answers which question, with the measured limits above, is in the
+always-loaded rule `rules/97-graph-layer-boundary.mdc` ("Organization reads"). Every
+session and every mode loads that rule; SessionStart also prints both routes.
 
-Not changed, on purpose: the bootloaders of `l9-global-architect`, `l9-coding-agent`
-and `l9-pr-remediation`, and the CTO child prompt. Each is a versioned pack with its
-own manifest, validators and, for the first two, an open convergence campaign; their
-`SKILL.md` files state that they do not restate law. A line there is a pack change for
-its owner, not a wording edit (seam S10).
+No skill carries a copy. `skills/l9-code-analysis/references/dependency-analysis.md`
+now points at the rule and holds nothing of its own on this. The bootloaders of
+`l9-global-architect`, `l9-coding-agent` and `l9-pr-remediation` and the CTO child
+prompt are unchanged and need no change: they inherit the rule (seam S10 closed, not
+needed).

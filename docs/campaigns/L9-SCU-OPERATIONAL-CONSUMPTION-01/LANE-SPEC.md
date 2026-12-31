@@ -81,7 +81,7 @@ and its reconciler, the skill router and registry, `capability_bind.py`,
 
 | Seam | Owner | What is missing |
 |---|---|---|
-| S10 | The owners of `l9-global-architect`, `l9-coding-agent`, `l9-pr-remediation` and `governance/cto-mode/MODE.yaml` | A pointer from each pack's reconnaissance step to `skills/l9-code-analysis/references/dependency-analysis.md`. Each is a pack release in its own lane. Until then those modes get the routes from SessionStart only |
+| S10 | Closed 2026-12-31, not needed | Operator ruling: the capability layer lives above the skills. The guide is in the always-loaded rule `rules/97-graph-layer-boundary.mdc`; skills inherit it and carry no pointer or copy |
 | S11 | Domain operationalization lane (`ops/autonomy/topology_ceg.py`) | `UNKNOWN_REPOSITORY` for a subject carried inside another publication unit (finding D3) |
 | S12 | Packet producer and lowering tool | Non-decorator HTTP and MCP surfaces, and config-file version pins, are not in the graph (D4, D5) |
 | S3, restated | `ops/autonomy/local_execution_gate.py` | A loop over a reader with a shell variable is refused, which pushes a session to a wrapper script that the evidence classifier cannot see (D2) |
@@ -94,7 +94,7 @@ production reads wait on them and on S6.
 | Factory stage | Consumer that exists in this repository | Reads today | Would read later |
 |---|---|---|---|
 | Strategic planning | Planner mode, `ops/autonomy/planner_ceg.py` | `frontier` over the admitted Plan | Ranked intervention opportunities |
-| Architecture, specification | `l9-global-architect`, `l9-architecture-expression` | Nothing from the graph (S10) | Provider and reuse candidates, missing primitives |
+| Architecture, specification | `l9-global-architect`, `l9-architecture-expression` | The organization reads, through the always-loaded rule | Provider and reuse candidates, missing primitives |
 | Foundation admission | `l9-projection-admission` | Nothing from the graph | Consumers of a changed semantic, once pins are lowered (S12) |
 | Compilation, birth | `skills/l9-architecture-expression/scripts/native_compiler_bridge.py`, the birth runner in its own repository | Pinned compiler only | Known blockers, realization readiness |
 | Coding | Coding Agent mode, `ops/autonomy/capability_evidence.py` | `dependents`, `ask`, `find`, measured | High-leverage interventions, existing repairs |

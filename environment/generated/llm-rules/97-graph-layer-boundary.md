@@ -44,4 +44,37 @@ Repository overlays may add domain-specific structural-graph procedures without 
 - Do not invent a second agent-memory stack when one adapter (CLI or MCP) is unhealthy — fix the binding (`make memory-binding`).
 - Do not route a model-authored fact through generic `memory.ingest` or the operator CLI `write` to avoid `memory.write_agent` / `memory.write_governed`.
 
+## Organization reads: which read answers which question (2026-12-31)
+
+This is the capability layer, above every skill and mode. A skill inherits it and carries no copy.
+
+Ask before you read widely across repositories. None of these is a precondition: when a read
+answers `CEG_UNAVAILABLE`, say so, use `topology_query.py find`, and go on.
+
+| You need to know | Ask | Then |
+|---|---|---|
+| Who already provides it | `topology_ceg.py ask KIND` (`command`, `http-route`, `library-export`) | Open the named candidates in their source. A repository that is missing was not observed |
+| What a change to a repository reaches | `topology_ceg.py dependents OWNER/NAME` | Read each cited line. It gives the place, not which workflow or version is used |
+| Why several repositories fail alike | `dependents` of the component they share | One fix in that component before one fix per repository |
+| Where a name occurs, cloned or not | `topology_query.py find <name>` (`--kind symbol\|import\|package\|workflow\|document`) | Cite the commit each hit names and confirm it in the source |
+| What a change inside one repository reaches | `topology_query.py bundle OWNER/NAME`, then `cli impact` or `cli change-impact` on that packet | Treat `UNDETERMINED` or unresolved as unknown |
+| Whether the Plan's relations are in the graph | `planner_ceg.py frontier --bundle MEMORY_READ.json` | Only a `CURRENT` answer informs an episode |
+
+Both readers are `$HOME/.cursor-governance/.venv/bin/python` on `ops/autonomy/topology_ceg.py`,
+`ops/autonomy/planner_ceg.py` and `ops/scripts/topology_query.py`.
+
+**Limits, measured 2026-12-31 on five questions.** Every one of 69 citations checked in source was
+right. Recall is the limit:
+
+- `NOT_OBSERVED` and `UNKNOWN_REPOSITORY` are not "none". `OK` with `possibly_cut_off: false` is not
+  a complete list. Nothing is complete outside `covers`.
+- Absent from every answer: version pins in config files, shell clones and fetches, workflow
+  templates, `.l9/bindings.yaml` pins, organization rulesets, generated artifacts, a file newer
+  than the last observation, and repositories outside the organization.
+- `ask http-route` names only decorator-style Python routes; other HTTP and MCP servers are missing.
+- `find` recalls more than `dependents` for pins and imports; its hits are mostly prose and need triage.
+
+So an answer narrows where to look and names consumers that are not cloned locally. It never clears
+an interface change or a deletion: search the source for the absent kinds first.
+
 <!-- generated-from: rules/97-graph-layer-boundary.mdc; do-not-edit -->

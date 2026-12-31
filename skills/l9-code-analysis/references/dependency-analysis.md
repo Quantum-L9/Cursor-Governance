@@ -45,32 +45,8 @@ Load when mapping module wiring, import graphs, blast radius, or architecture be
 - Cite `__manifest__.py` depends, import statements, or wiring scripts — do not invent edges.
 - For PlasticOS: run `python3 scripts/check_module_wiring.py` and `python3 ci/check_circular_deps.py` when available.
 - For cross-repo graphs: prefer `l9-code-graph-rag-mcp` importers/impact tools when indexed.
-- Across repositories, cloned or not: `python3 "$HOME/.cursor-governance/ops/scripts/topology_query.py" find <name>`
-  (`--kind symbol|import|package|workflow|document`) searches the published Topology Packets. For impact, get
-  the packet with `bundle <owner/name>` and run `cli impact` or `cli change-impact` on it. Cite the commit each
-  answer names, confirm the hit in the source, and treat `UNDETERMINED` or unresolved as unknown.
-  No hit means none in the repositories it lists as searched, never that the thing does not exist.
-- What refers to a repository of the organization, before you change it:
-  `$HOME/.cursor-governance/.venv/bin/python "$HOME/.cursor-governance/ops/autonomy/topology_ceg.py" dependents OWNER/NAME`.
-  CEG serves the `l9-ops` domain. Where it answers `CEG_UNAVAILABLE`, say so and use `find <repository name>`, as above.
-  It names each dependent, the kind, the file and line, and the revision. `checked_out` lists checkouts whose use is
-  not established: read those lines. `NOT_OBSERVED` is not "none". The list is complete for no repository outside
-  `covers`, and it holds no shell clone, template or organization ruleset: search GitHub for those before a breaking
-  change.
-- Ask before you read widely. Each question has one existing read; none is a precondition for the work.
-
-  | You need to know | Ask | Then |
-  |---|---|---|
-  | Who already provides it | `topology_ceg.py ask KIND` (`command`, `http-route`, `library-export`) | Open the named candidates in their source; a repository that is missing was not observed |
-  | What a change to a repository reaches | `topology_ceg.py dependents OWNER/NAME` | Read each cited line: it gives the place, not which workflow or version is used |
-  | Why several repositories fail alike | `dependents` of the component they share | One fix in that component before one fix per repository |
-  | Whether the Plan's relations are in the graph | `planner_ceg.py frontier --bundle MEMORY_READ.json` | Only a `CURRENT` answer informs an episode |
-
-  What the answers leave out, measured 2026-12-31 on the staging graph for `l9-ci-core`: every one of 19 citations
-  checked was right, and 20 further references were absent: shell clones and fetches, workflow templates,
-  `.l9/bindings.yaml` pins, a file added after the last observation, a repository outside the organization, and every
-  consumer that reaches Core only through the organization ruleset. So an answer narrows where to look. It never
-  clears an interface change or a deletion.
+- Across repositories, and before you change what another repository may use: the organization reads and their
+  limits are in the always-loaded rule `97-graph-layer-boundary` ("Organization reads"). This file keeps no copy.
 
 ## Output Skeleton
 
