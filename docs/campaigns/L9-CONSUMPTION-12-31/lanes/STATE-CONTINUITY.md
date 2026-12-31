@@ -72,15 +72,30 @@ code is to use the Infisical token instead of the placeholder, which reads a rep
 did not enable for that session. That is the operator's decision, so nothing here does it and it
 was not tried. The question is with the CTO.
 
-Two other routes do not cure it:
+### The ways compared
 
-- **The environment's Repositories list.** The campaign's [lane spec](../../L9-STATE-CAMPAIGN-CONTINUITY-01/LANE-SPEC.md)
-  (S5) records that it already names l9-state and that this does not widen a session launched with
-  one source.
-- **Publishing the wheel somewhere more widely readable.** Ruled out by the brief.
+| Way | Works? | What it opens |
+|---|---|---|
+| A published copy | no: none exists (table above), and publishing one is ruled out by the brief | - |
+| The environment's Repositories list | not for a session another session launches, as far as today's evidence goes (below) | sessions that start with l9-state could read all of it |
+| The Infisical token at SessionStart | not tried. It works while a checkpoint is built; the host may refuse it inside a session | each start without the client reads one pinned file from a repository the host did not enable for that session |
+| Today's remedy (#2455) | yes, each time it was used | read access to l9-state for that session, after an agent step |
 
-Until it is decided, the remedy of #2455 stands: the session attaches read access and runs the
-installer once.
+**The Repositories list.** On 2026-12-31 it has two entries: Cursor-Governance and one that the host
+does not name to a session. The name stayed hidden from a session with l9-state attached, so it is
+probably another repository. The campaign's [lane spec](../../L9-STATE-CAMPAIGN-CONTINUITY-01/LANE-SPEC.md)
+said on 2026-12-26 that the list names l9-state; that is not confirmed today. Both cases point the
+same way:
+
+- If the hidden entry is l9-state, the cold start above was refused although the list named it.
+- If it is another repository, that one is not among the repositories of this lane's session, which
+  was launched with one source. Being listed did not attach it.
+
+This lane's session cannot show a refusal of its own: it started with the client, so the installer
+never asked GitHub.
+
+Until the operator decides, the remedy of #2455 stands: the session attaches read access and runs
+the installer once.
 
 ## B. Scope inside a tenant
 
