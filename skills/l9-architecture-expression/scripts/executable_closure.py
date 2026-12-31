@@ -18,6 +18,7 @@ It keeps five states apart, and ``unknown`` where the compiler gives no fact:
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterator
 from typing import Any
 
@@ -55,6 +56,13 @@ CLASSIFY = (
     "or classify it under realization: gaps for what is still missing, "
     "non_executable_architecture for what nothing should execute"
 )
+
+
+def says_something(node: Any, *identity: str) -> bool:
+    """Whether a block or document holds any value, beside the keys that only name it."""
+    if isinstance(node, dict):
+        node = {key: value for key, value in node.items() if key not in identity}
+    return any(value not in (None, "", [], {}) for _, value in leaves(node))
 
 
 class Closure:
@@ -107,8 +115,15 @@ class Closure:
         declared = {str(s["coordinate"]): n for n, s in self.sources.items() if s["coordinate"]}
         return {**names, **declared}
 
-    def named(self, ref: str) -> Any:
-        return self.sources[self.names[ref]]["document"] if ref in self.names else None
+    def cited(self, value: Any) -> str | None:
+        """The declared coordinate a value cites, whole or by a part: ``<id>#/$defs/<name>``."""
+        if not isinstance(value, str):
+            return None
+        return next((ref for ref in (value, value.partition("#")[0]) if ref in self.names), None)
+
+    def named(self, value: str) -> Any:
+        ref = self.cited(value)
+        return self.sources[self.names[ref]]["document"] if ref else None
 
     def declared_operations(self) -> dict[str, dict[str, Any]]:
         """Interface entries by id, and the operations of each port's contract by port and name."""
@@ -154,7 +169,12 @@ class Closure:
         for entry in entries(table(self.pack.topology, "capabilities").get("provides")):
             for ref in entry.get("contract_refs") or []:
                 users.setdefault(str(ref), set()).update(self.offering(entry))
-        return {ref: users[ref] for ref in self.names.keys() & users.keys() if users[ref]}
+        executed: dict[str, set[str]] = {}
+        for value, names in users.items():
+            ref = self.cited(value)
+            if ref and names:
+                executed.setdefault(ref, set()).update(names)
+        return executed
 
     def offering(self, provided: dict[str, Any]) -> list[str]:
         """The interface entries that offer a provided capability."""
@@ -288,7 +308,9 @@ class Closure:
         said = " ".join([str(claim.get("statement")), *quotes]).casefold()
         absent = [o for o in operations if o not in self.operations and o not in self.contracts]
         problem = None
-        if not what or (what not in own if what.startswith("/") else what.casefold() not in said):
+        # Whole words only: a letter is in every text and says nothing.
+        words = re.search(rf"(?<!\w){re.escape(what.casefold())}(?!\w)", said)
+        if not what or (what not in own if what.startswith("/") else not words):
             problem = f"{what!r} is neither a place this claim expresses nor words it says"
         elif not operations:
             problem = f"{what!r} names no operation"
@@ -369,12 +391,15 @@ class Closure:
             self.source_states.append(record)
             behavior = table(source["document"]).get("schema") == BEHAVIOR
             lost = state == UNCONSUMED or (state == UNBOUND and behavior)
+            lost = lost and says_something(source["document"], "schema", *DECLARING_KEYS)
             self.judge(name, state, lost, f"{name}: {why}", self.pack.rel(name), None)
         blocks = table(admitted, "properties")
         for entry in entries(facts.get("unread")):
             if entry.get("root") != "topology":
                 continue
             block = str(entry.get("block"))
+            if not says_something(self.pack.topology.get(block)):
+                continue  # nothing was decided there, so nothing is lost
             state = UNSUPPORTED if block in blocks else UNCONSUMED
             self.blocks.append({"block": block, "state": state})
             detail = f"no pass of this compiler reads the block {block!r}"
@@ -457,7 +482,8 @@ class Closure:
                 continue
             done.add(name)
             for _, value in leaves(self.sources[name]["document"]):
-                other = self.names.get(value) if isinstance(value, str) else None
+                ref = self.cited(value)
+                other = self.names[ref] if ref else None
                 if other and other != name:
                     users.setdefault(other, set()).add(name)
                     waiting.append(other)

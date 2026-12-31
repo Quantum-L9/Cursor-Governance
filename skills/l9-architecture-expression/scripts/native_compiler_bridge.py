@@ -409,6 +409,12 @@ class Twin:
             command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=dict(os.environ)
         )
 
+    @staticmethod
+    def reached(checks: Checks) -> list[list[str]]:
+        """The compiler's checks in order, with their result: how far a run got."""
+        asked = ("behavior_contract", "behavior_contracts", "structural_contract")  # not by a twin
+        return [[r["check"], r["status"]] for r in checks.rows if r["check"] not in asked]
+
     def stop(self) -> None:
         if self.process is not None and self.process.poll() is None:
             self.process.kill()
@@ -422,7 +428,12 @@ class Twin:
         if not any(r["check"] == "product_build" and r["status"] == "passed" for r in checks.rows):
             missing = "the product build, which reads the declared sources, did not finish"
             return {"observed": False, "missing": missing}
-        opened = json.loads(output)["opened"] if self.process.returncode == 0 else {}
+        twin = json.loads(output) if self.process.returncode == 0 else {}
+        # A twin that stopped earlier never showed which later functions open every source.
+        if twin.get("reached") != self.reached(checks):
+            missing = "the comparison run did not end where this run ended"
+            return {"observed": False, "missing": missing}
+        opened = twin["opened"]
         alike = {tuple(c) for n, chains in opened.items() if n.endswith(DECOY) for c in chains}
         if not alike:
             missing = "the comparison run opened no decoy, so nothing could be compared"
@@ -798,7 +809,8 @@ def main() -> int:
         checks.reads = Reads(root, Path(str(compiler.__file__)).parents[1])
         if args.twin:
             product(root, checks, args)
-            json.dump({"opened": {n: sorted(c) for n, c in checks.reads.found.items()}}, sys.stdout)
+            opened = {name: sorted(chains) for name, chains in checks.reads.found.items()}
+            json.dump({"opened": opened, "reached": Twin.reached(checks)}, sys.stdout)
             return 0
         twin = Twin(args.copy)
         try:

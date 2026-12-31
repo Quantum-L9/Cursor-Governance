@@ -53,7 +53,7 @@ Each was reproduced on unmodified `main`.
 - **AC-6, as changed by SCEF-M52.** The operator wants no build of a real product today. The findings about capabilities
   and the verdicts on contracts build nothing. The last column needs the compiler's product build on a throwaway
   copy, so it holds only the counts taken before that directive was read (2026-12-31, 20:16 to 20:40 UTC). **Postponed by
-  the operator, NOT RUN:** the same counts on this head, and any count with compiler `a9287feb`. A later witness lane
+  the operator, NOT RUN:** the same counts on this head, and any count with a newer compiler. A later witness lane
   owns them.
 
 Counts with compiler `4828e6a3`, authority `d0078430`, same pack bytes before and after:
@@ -88,16 +88,29 @@ A changed copy of Communication, whose behavior contract ends in an undeclared o
 ## Two directives inside this lane
 
 - **SCEF-M57.** The fixture `tests/fixtures/node` said a projection is declared and named no output, which the compiler
-  refuses since its #278. It names none, so it now says `not_declared`. All 41 native tests pass on `a9287feb`.
-- **SCEF-M60.** The 26 new tests that run in pull-request CI take 2 seconds. The specimens now load their fixture once,
+  refuses since its #278. It names none, so it now says `not_declared`. All 41 native tests pass on `f5bd4e84`.
+- **SCEF-M60.** The 30 new tests that run in pull-request CI take about 2 seconds. The specimens now load their fixture once,
   so all tests of this skill without a compiler take 80 seconds here, against 82 on `main`.
+
+## Audit
+
+Head `7f64c840` failed on two rules that accused sound packs. Both are corrected, and the auditor's tests are
+`TestSoundDeclarationsAreNotAccused`.
+
+- **F2504-1.** A `$ref` to a part of a contract, `<id>#/$defs/<name>`, now counts as a use of that contract.
+- **F2504-2.** A block, or a declared source, that states nothing is no lost intent.
+
+Two notes of the audit are corrected as well: `what` must quote whole words of the claim, and the twin run counts
+only when it ended at the same check with the same result as the run it explains.
 
 ## Limits
 
+- A website has no interface entry, so its capability always gets `CAPABILITY_WITHOUT_OPERATION`; it needs a
+  classified gap. A relative `$ref` is not followed.
 - `realized_by` proves that an operation exists, not that it does what the claim says. A verb nobody lists stays
   invisible, so `for_review` shows each capability beside its operations.
 - A source counts as read when a function that is not indifferent opens it. Which values it uses is not visible.
-- The native tests pass on compiler main `a9287feb`. A revision without the behavior pass is covered by unit tests only.
+- The native tests pass on compiler main `f5bd4e84`. A revision without the behavior pass is covered by unit tests only.
 
 ## Left for later packages
 

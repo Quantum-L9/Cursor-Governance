@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import copy
 import importlib.util
+import json
 import sys
 from collections.abc import Callable
 from pathlib import Path
@@ -136,7 +137,8 @@ class TestCapabilityReachesAnOperation(ClosureCase):
                 self.assertEqual(codes, [] if carried else expected)
 
     def test_verb_must_be_one_the_claim_says(self) -> None:
-        for what, said in (("exactly as written", True), ("send e-mail", False), ("", False)):
+        said_or_not = {"exactly as written": True, "send e-mail": False, "": False, "e": False}
+        for what, said in {**said_or_not, "exactly as writ": False}.items():
             with self.subTest(what):
                 made = S.node(self.base / f"v{len(what)}", "0" * 40)
                 verb = {"what": what, "operations": ["tally.sum"]}
@@ -264,6 +266,15 @@ class TestDeclarationReachesACompilerPass(ClosureCase):
         self.assertEqual([f.code for f in findings], ["INTENT_WITHOUT_CONSUMER"])
         self.assertTrue(findings[0].artifact.endswith(SCHEDULE))
         self.assertEqual(self.states(found)[SCHEDULE], "unconsumed")
+
+    def test_source_that_only_names_itself_decided_nothing(self) -> None:
+        for stated, count in (({}, 0), ({"jobs": []}, 0), ({"jobs": ["drive"]}, 1)):
+            with self.subTest(stated):
+                made = S.node(self.base / str(stated), "0" * 40)
+                document = {"schema": "x/1", "id": SCHEDULE_REF, **stated}
+                found, findings = self.consumed(declare(made, SCHEDULE, SCHEDULE_REF, document))
+                self.assertEqual(len(findings), count)
+                self.assertEqual(self.states(found)[SCHEDULE], "unconsumed")
 
     def test_being_listed_is_not_being_used(self) -> None:
         made = with_schedule(self.specimen())
@@ -403,6 +414,31 @@ class TestSoundDeclarationsAreNotAccused(ClosureCase):
                 made.edit(TOPOLOGY, lambda d, b=block: d.update(configuration=b))
                 accused = [("product/product-topology.yaml", "/configuration")]
                 self.assertEqual(self.consumed(made, unread), [] if empty else accused)
+
+
+class TestTwinRunThatStoppedEarly(T.unittest.TestCase):
+    """The comparison counts only when the twin got exactly as far as the run it explains."""
+
+    def test_no_reader_is_named_without_a_complete_comparison(self) -> None:
+        rows = [["product_build", "passed"], ["conformance_closure", "passed"]]
+        decoy = {f"x/{T.B.DECOY}": [["index", "all"]]}
+        for reached, observed in ((rows, True), (rows[:1], False), ([rows[0], ["y", "z"]], False)):
+            with self.subTest(reached):
+                output = json.dumps({"opened": decoy, "reached": reached}).encode()
+                twin = T.B.Twin.__new__(T.B.Twin)
+                twin.declared = ["x/a.yaml"]
+                done = {"returncode": 0, "communicate": lambda text=output: (text, None)}
+                twin.process = SimpleNamespace(**done)
+                checks = T.B.Checks(ValueError)
+                for check, status in rows:
+                    checks.add(check, status)
+                checks.add("behavior_contract", "refused")  # asked beside the build, by one run
+                found = {"x/a.yaml": {("index", "all"), ("resolve", "passes.x")}}
+                facts = twin.compared(checks, found)
+                self.assertEqual(facts["observed"], observed)
+                self.assertEqual(
+                    facts.get("readers"), {"x/a.yaml": ["passes.x"]} if observed else None
+                )
 
 
 class TestCoverageIsNeverClaimedEarly(ClosureCase):

@@ -64,11 +64,11 @@ Prose in a typed field is not behavior. A contract that holds only its identity 
 
 A value can be traced, valid and read by nobody. Three questions are therefore asked of every product.
 
-**Which operation carries out each accepted capability?** Every `/boundary/owns/N` that a converged claim expresses needs a `realized_by` in that claim, and every entry of `capabilities.provides` needs an interface entry that offers it. What counts is an interface entry, an operation of a port's own contract, or a declared contract that one of those, a port or an adapter uses. The name of an owner, a file path, or a contract that is only listed under `contracts` does not count. List every verb of the claim, not only the noun the boundary uses: nobody can see a verb that is not listed. A claim that reaches only the purpose statement or a hard constraint reaches only text. What a product does not own needs no operation.
+**Which operation carries out each accepted capability?** Every `/boundary/owns/N` that a converged claim expresses needs a `realized_by` in that claim, and every entry of `capabilities.provides` needs an interface entry that offers it. What counts is an interface entry, an operation of a port's own contract, or a declared contract that one of those, a port or an adapter uses. The name of an owner, a file path, or a contract that is only listed under `contracts` does not count. A `$ref` to a part of a contract, `<id>#/$defs/<name>`, uses that contract. In `what`, quote whole words of the claim. List every verb of the claim, not only the noun the boundary uses: nobody can see a verb that is not listed. A claim that reaches only the purpose statement or a hard constraint reaches only text. What a product does not own needs no operation.
 
 **Does the compiler accept each behavior contract?** The compiler's own validator judges every declared one, bound or not, and its structural validator judges every structural contract. The finding quotes the rule, place and detail it returned. This skill holds no copy of those rules.
 
-**Does a pass read each declared source for its meaning?** The compiler has no report of this, so the run records which compiler function opens which file. A second run, over a copy that also declares sources which mean nothing, shows who opens every file alike, and those openings are removed.
+**Does a pass read each declared source for its meaning?** The compiler has no report of this, so the run records which compiler function opens which file. A second run, over a copy that also declares sources which mean nothing, shows who opens every file alike, and those openings are removed. When that second run does not end at the same check with the same result, nothing is compared and the state is `unknown`.
 
 `executable_closure` in the report gives a state to each operation, capability, declared source and unread topology block:
 
@@ -86,7 +86,7 @@ A value can be traced, valid and read by nobody. Three questions are therefore a
 | `OWNED_CAPABILITY_UNTRACED`, `CAPABILITY_WITHOUT_OPERATION`, `CLAIM_REACHES_ONLY_PROSE` | name the operations, or classify it |
 | `CAPABILITY_TRACE_INVALID` | the operation does not exist here, or the claim does not say what it is said to carry out |
 | `BEHAVIOR_CONTRACT_REFUSED`, `STRUCTURAL_CONTRACT_REFUSED` | correct the contract by the quoted rule. A contract that is only a candidate goes back to its owner |
-| `INTENT_WITHOUT_CONSUMER` | express it where an operation or a pass uses it, or classify it |
+| `INTENT_WITHOUT_CONSUMER` | express it where an operation or a pass uses it, or classify it. An empty block decided nothing and is never reported |
 | `GAP_MALFORMED`, `GAP_CONTRADICTED` | give the gap a real subject, state, owner and reason, or remove it |
 
 Classify, under `realization`, only what is true: `gaps` for something executable that is still missing, `non_executable_architecture` for something nothing should execute. An unbound port, a workflow section the lowering does not cover and an `unproven` operation are reported and are no findings, because the pack or the compiler already says so.
@@ -169,5 +169,7 @@ Stop as soon as a repair would need a decision the donor does not contain.
 - An unknown that both the capture and the roots omit is invisible here. Only the blind omission review can find it.
 - A dependency cannot expose a callable at the root of its package: the compiler generates that module, and no admitted contract says what it exports. Bind the callable in a named module below it, if the owner accepts that import path.
 - `realized_by` proves that an operation exists, not that it does what the claim says. A reader decides that.
+- A `website` offers its capability through its site contract and has no interface entry, so it always gets `CAPABILITY_WITHOUT_OPERATION`. Classify it as a gap.
+- A relative `$ref`, such as `Shared.yaml#/$defs/Whole`, is not followed. Use the contract's id.
 - A source counts as read when a compiler function that is not indifferent opens it. Which of its values that function uses is not visible.
 - Compiler revisions without workflow lowering cannot check workflow behavior. That is reported as the compiler's gap, and the pack is blocked rather than passed.
