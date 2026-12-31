@@ -49,9 +49,13 @@ def _run(root: Path, *argv: str, env: dict[str, str] | None = None) -> subproces
 
 
 def _provides(root: Path, value: object) -> None:
+    """Register ``value`` for the point, in the consumer's entry or, without one, in a new one."""
     path = root / MANIFEST_REL
     manifest = yaml.safe_load(path.read_text(encoding="utf-8"))
-    entry = next(x for x in manifest["artifacts"] if x["artifact_id"] == CONSUMER)
+    entry = next((x for x in manifest["artifacts"] if x["artifact_id"] == CONSUMER), None)
+    if entry is None:
+        entry = {"artifact_id": CONSUMER}
+        manifest["artifacts"].append(entry)
     entry["provides"] = {POINT: value}
     path.write_text(yaml.safe_dump(manifest), encoding="utf-8")
 
@@ -83,6 +87,7 @@ def _ask(root: Path, **env: str) -> str:
 # --- the reader ---------------------------------------------------------------------
 
 
+@pytest.mark.optional_consumer
 def test_the_tracked_manifest_provides_the_fill() -> None:
     assert _ask(REPO) == f"LOADED {REPO / PE_REL / 'container' / 'pec_fill.py'}"
 
@@ -126,6 +131,7 @@ def test_an_unprovided_point_and_an_unreadable_manifest_are_named(clone: Path) -
 
 
 def test_two_providers_of_one_point_are_refused(clone: Path) -> None:
+    _provides(clone, "ops/autonomy/lane_graph.py")
     path = clone / MANIFEST_REL
     manifest = yaml.safe_load(path.read_text(encoding="utf-8"))
     manifest["artifacts"][0]["provides"] = {POINT: "ops/autonomy/lane_graph.py"}
@@ -156,6 +162,7 @@ print(json.dumps({{"import": before, "tick": ticked, "code": code, "asked": len(
 """
 
 
+@pytest.mark.optional_consumer
 def test_importing_cto_campaign_and_an_ordinary_tick_load_no_program_execution(
     tmp_path: Path,
 ) -> None:
@@ -317,6 +324,7 @@ def _import(name: str):
         sys.path.pop(0)
 
 
+@pytest.mark.optional_consumer
 def test_the_readers_cover_exactly_what_they_named_before() -> None:
     declared = _import("consumer_registry").generation()
     assert [list(step.command) for step in declared.steps] == COMMANDS
@@ -382,10 +390,12 @@ def _drift(function: str, tmp_path: Path) -> list[str]:
     return out
 
 
+@pytest.mark.optional_consumer
 def test_the_declaration_and_the_frozen_gate_agree(tmp_path: Path) -> None:
     assert _drift(_gate_function(), tmp_path) == []
 
 
+@pytest.mark.optional_consumer
 @pytest.mark.parametrize(
     ("old", "new"),
     [
@@ -442,15 +452,21 @@ BROKEN = {
 
 
 @pytest.fixture
-def full_clone(contract_tree: Path) -> Path:
-    """``contract_tree`` plus root's scripts and the declared scripts, as a git repository."""
+def root_clone(contract_tree: Path) -> Path:
+    """``contract_tree`` plus root's scripts; nothing of the consumer's tree."""
     skip = shutil.ignore_patterns("__pycache__")
     shutil.copytree(REPO / "ops" / "scripts", contract_tree / "ops" / "scripts", ignore=skip)
     shutil.copy(REPO / ".pre-commit-config.yaml", contract_tree)
-    for rel in {argv[0] for argv in COMMANDS + VALIDATORS} | set(OUTPUTS):
-        (contract_tree / rel).parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy(REPO / rel, contract_tree / rel)
     return contract_tree
+
+
+@pytest.fixture
+def full_clone(root_clone: Path) -> Path:
+    """``root_clone`` plus the scripts the consumer declares."""
+    for rel in {argv[0] for argv in COMMANDS + VALIDATORS} | set(OUTPUTS):
+        (root_clone / rel).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(REPO / rel, root_clone / rel)
+    return root_clone
 
 
 def _commit(root: Path) -> None:
@@ -472,6 +488,7 @@ def _l4(root: Path, *argv: str) -> subprocess.CompletedProcess:
     return _run(root, "ops/autonomy/l4_local.py", "--workspace", str(root), *argv, env=env)
 
 
+@pytest.mark.optional_consumer
 @pytest.mark.parametrize("case", sorted(BROKEN))
 def test_a_broken_declaration_fails_closed_in_every_reader(full_clone: Path, case: str) -> None:
     change, reason = BROKEN[case]
@@ -496,6 +513,7 @@ def test_a_broken_declaration_fails_closed_in_every_reader(full_clone: Path, cas
     assert any(reason in line for line in _validate(full_clone))
 
 
+@pytest.mark.optional_consumer
 def test_a_missing_consumer_tree_with_its_entry_kept_is_broken_not_absent(clone: Path) -> None:
     done = _run(clone, "ops/autonomy/consumer_registry.py")
     assert done.returncode == 1 and "names a missing module file" in done.stderr
@@ -517,40 +535,41 @@ def _residue(root: Path) -> tuple[int, list[str], list[str]]:
     return done.returncode, [x for x in lines if x.startswith("  ")], skipped
 
 
-def test_without_the_consumer_root_releases_regenerates_and_validates(full_clone: Path) -> None:
-    shutil.rmtree(full_clone / PE_REL)
-    _remove_consumer(full_clone)
-    _add_authority_surfaces(full_clone)
-    _commit(full_clone)
+def test_without_the_consumer_root_releases_regenerates_and_validates(root_clone: Path) -> None:
+    assert not (root_clone / PE_REL).exists()
+    _remove_consumer(root_clone)
+    _add_authority_surfaces(root_clone)
+    _commit(root_clone)
 
-    assert _l4(full_clone, "begin").returncode == 0
-    done = _l4(full_clone, "authorize-release")
+    assert _l4(root_clone, "begin").returncode == 0
+    done = _l4(root_clone, "authorize-release")
     assert done.returncode == 0, done.stderr
     receipt = json.loads(done.stdout)
     assert receipt["pe_generator"] is None and receipt["generator"]["digest"]
-    assert _l4(full_clone, "check-remote").returncode == 0
+    assert _l4(root_clone, "check-remote").returncode == 0
 
     ask = (
         "import sys; sys.path.insert(0, 'ops/autonomy'); import regen_refresh as r\n"
         "assert r.DECLARATION_ERROR is None and not r.PE_MANIFESTS\n"
         "print([g.name for g in r.REGENERATORS], r._owner('docs/decisions/README.md').name)\n"
     )
-    names = _run(full_clone, "-c", ask)
+    names = _run(root_clone, "-c", ask)
     expected = "['sync-generated-artifacts', 'adr-identity'] adr-identity"
     assert names.stdout.strip() == expected, names.stderr
 
-    assert _validate(full_clone) == []
-    code, failing, skipped = _residue(full_clone)
+    assert _validate(root_clone) == []
+    code, failing, skipped = _residue(root_clone)
     assert code == 0 and failing == []
     assert len(skipped) == 1 and "CANONICAL_LAW.md:" in skipped[0]
 
     # A general denial still fails with the consumer absent.
-    with (full_clone / "AGENTS.md").open("a", encoding="utf-8") as handle:
+    with (root_clone / "AGENTS.md").open("a", encoding="utf-8") as handle:
         handle.write("\n\nA raw `git push` is denied.\n")
-    code, failing, _skipped = _residue(full_clone)
+    code, failing, _skipped = _residue(root_clone)
     assert code == 1 and len(failing) == 1 and failing[0].startswith("  AGENTS.md:")
 
 
+@pytest.mark.optional_consumer
 @pytest.mark.parametrize(
     "state", ["present", "runner-missing", "tree-gone", "entry-gone", "point-gone", "broken"]
 )

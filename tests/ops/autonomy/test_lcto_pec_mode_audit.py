@@ -15,7 +15,9 @@ import os
 import re
 import subprocess
 import sys
+from collections.abc import Callable, Iterable
 from pathlib import Path
+from unittest import mock
 
 import pytest
 
@@ -98,16 +100,51 @@ def _brief(tmp_path: Path) -> Path:
     return path
 
 
+#: Whether `on` can run here; it refuses without the optional consumer. Set for every test.
+_ON = {"runs": True}
+
+
+def _request(workspace: Path, env: dict[str, str]) -> None:
+    """The receipt `on` leaves, written by the function `on` itself calls."""
+    with mock.patch.dict(os.environ, env, clear=True):
+        cto_mode.request_lcto_pec(workspace)
+
+
+def _hold(workspace: Path, env: dict[str, str]) -> subprocess.CompletedProcess[str] | None:
+    """Make the session of ``env`` hold the receipt: by `on`, or without the consumer directly.
+
+    A session can hold a receipt from before the consumer was removed, and root keeps the
+    restriction. Both records must exist, so no test goes on without the receipt it is about.
+    """
+    result = None
+    if _ON["runs"]:
+        result = _run("on", "--mode", "lcto-pec", "--workspace", str(workspace), env=env)
+    else:
+        _request(workspace, env)
+    session = env["CLAUDE_CODE_SESSION_ID"]
+    for record in (
+        workspace / cto_mode.LCTO_PEC_STATE_REL,
+        cto_mode.lcto_pec_session_path(session),
+    ):
+        assert record.is_file(), (record, result)
+        assert json.loads(record.read_text(encoding="utf-8"))["session_id"] == session
+    return result
+
+
 def _on(workspace: Path, session: str) -> None:
-    result = _run(
-        "on",
-        "--mode",
-        "lcto-pec",
-        "--workspace",
-        str(workspace),
-        env=_env(CLAUDE_CODE_SESSION_ID=session),
-    )
-    assert (workspace / cto_mode.LCTO_PEC_STATE_REL).is_file(), result.stdout + result.stderr
+    _hold(workspace, _env(CLAUDE_CODE_SESSION_ID=session))
+
+
+@pytest.fixture(autouse=True)
+def _isolated_session_records(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    installed_only: Callable[[Iterable[str]], list[str]],
+) -> None:
+    """Session records go to this test's directory: one left in the real home by an earlier
+    run would hold the restriction these tests are about."""
+    monkeypatch.setenv(cto_mode.LCTO_PEC_SESSION_DIR_ENV, str(tmp_path / "pec-sessions"))
+    monkeypatch.setitem(_ON, "runs", bool(installed_only([cto_mode.LCTO_PEC_RUNNER_CONFIG])))
 
 
 # --- launch-spec ---------------------------------------------------------------------------
@@ -151,6 +188,7 @@ def test_lcto_pec_coding_agent_role_is_refused(tmp_path: Path) -> None:
         env=_env(),
     )
     assert result.returncode == REFUSED_EXIT, (result.stdout, result.stderr)
+    assert cto_mode.LCTO_PEC_RUNNER_UNAVAILABLE not in result.stdout, "refused for the role itself"
     assert "create_session" not in result.stdout
 
 

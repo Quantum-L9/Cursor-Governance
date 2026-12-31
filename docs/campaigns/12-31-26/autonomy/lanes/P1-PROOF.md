@@ -1,9 +1,8 @@
-Brief-SHA256: 02678d1b49163a20ce6a5c5f3f401fce09d64cab20c213992e58627da0e8c589
-
 Campaign: CG-AUTONOMY-DISENTANGLE-CONVERGE-01
 Lane: P1-PROOF
 Brief-Kind: builder
 Repository: Quantum-L9/Cursor-Governance
+Brief-SHA256: 02678d1b49163a20ce6a5c5f3f401fce09d64cab20c213992e58627da0e8c589
 
 # P1-PROOF: evidence that root governance works without Program Execution, and with it
 
