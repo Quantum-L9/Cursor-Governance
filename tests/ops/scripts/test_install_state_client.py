@@ -94,7 +94,7 @@ def test_an_unreadable_release_asset_is_reported_not_installed() -> None:
                 return subprocess.CompletedProcess(argv, 1, "", "HTTP 404")
             return super().__call__(argv, **kw)
 
-    with pytest.raises(isc.InstallError, match="no readable asset"):
+    with pytest.raises(isc.InstallError, match="no readable asset .*: HTTP 404"):
         isc.install("py", binding=_binding(), run=NoAsset())
 
 

@@ -212,3 +212,40 @@ def test_the_runner_exemption_lapses_without_the_runner_refusal(
     monkeypatch.setattr(validator, "RUNNER_GATE", tmp_path / "missing.py")
     line = "Raw `git push` stays refused at the runner's `run_cmd` choke point."
     assert _scan_line(tmp_path, line), "exemption survived the gate it vouches for"
+
+
+RUNNER_LINE = (
+    "Raw `git push` and `gh pr create` stay refused at the runner's `run_cmd` choke point."
+)
+
+
+def test_a_runner_only_sentence_does_not_apply_without_the_runner(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(validator, "RUNNER_GATE", None)
+    monkeypatch.setattr(validator, "_consumer_absent", lambda: True)
+    assert _scan_line(tmp_path, RUNNER_LINE) == []
+    monkeypatch.setattr(validator, "_consumer_absent", lambda: False)
+    assert _scan_line(tmp_path, RUNNER_LINE)
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "A raw `git push` is denied.",
+        # The runner's sentence beside a general one, in one paragraph.
+        f"A raw `git push` is denied on every surface. {RUNNER_LINE}",
+        f"{RUNNER_LINE} A raw `git push` is denied on every surface.",
+        # One sentence that says both.
+        "`git push` is denied on every surface, and `gh pr create` is refused at the "
+        "runner's `run_cmd` choke point.",
+        "`git push` is denied by the shell gate and at the runner's `run_cmd` choke point.",
+        "`git push` is refused at the runner's `run_cmd` choke point and on every surface.",
+    ],
+)
+def test_a_general_denial_still_fails_without_the_runner(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, line: str
+) -> None:
+    monkeypatch.setattr(validator, "RUNNER_GATE", None)
+    monkeypatch.setattr(validator, "_consumer_absent", lambda: True)
+    assert _scan_line(tmp_path, line), f"general denial passed: {line}"
