@@ -32,6 +32,9 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "ops" / "autonomy"))
+
+import consumer_registry  # noqa: E402 - names the optional runner the exemption below reads
 
 #: Surfaces an agent reads as standing instruction. Files, then directories.
 AUTHORITY_FILES = (
@@ -117,14 +120,26 @@ PUBLICATION_GATE = ROOT / "ops" / "autonomy" / "first_publication_gate.py"
 #: Program Execution, not the retired agent-side name gate, so it is truthful — but
 #: only while that refusal exists, and only when the unit names the choke point.
 RUNNER_SCOPE = re.compile(r"(?i)runner'?s?\s+[`*]*run_cmd[`*]*\s+choke\s+point")
-RUNNER_GATE = ROOT / "environment" / "program-execution" / "scripts" / "run_campaign.py"
 RUNNER_REFUSAL = "def refuse_publication("
 
 
+def _runner_gate() -> Path | None:
+    """The runner's file; None when no usable consumer names one, so nothing is vouched for."""
+    try:
+        return consumer_registry.provider_path("publication-refusal")
+    except consumer_registry.ProviderUnavailable:
+        return None
+
+
+RUNNER_GATE = _runner_gate()
+
+
 def _runner_gate_live() -> bool:
+    if RUNNER_GATE is None:
+        return False
     try:
         return RUNNER_REFUSAL in RUNNER_GATE.read_text(encoding="utf-8")
-    except OSError:
+    except (OSError, UnicodeDecodeError):
         return False
 
 

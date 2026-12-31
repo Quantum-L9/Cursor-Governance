@@ -281,3 +281,296 @@ def test_the_validator_refuses_a_missing_or_outside_provider(contract_tree: Path
     ):
         _provides(contract_tree, declared)
         assert any(f"provides {POINT!r} {reason}" in x for x in _validate(contract_tree))
+
+
+# --- P1-GEN: the consumer's generators are declared, not named by root ------------------
+
+CONTROLLER = f"{PE_REL}/core/program-execution-controller-template"
+BLUEPRINT = f"{PE_REL}/core/program-execution-blueprint-template"
+CORE_GENERATOR = f"{PE_REL}/core/scripts/generate_manifest.py"
+#: What l4_local.py and regen_refresh.py named themselves before the declaration.
+COMMANDS = [
+    [CORE_GENERATOR, CONTROLLER],
+    [CORE_GENERATOR, BLUEPRINT],
+    [CORE_GENERATOR, f"{PE_REL}/core"],
+    [f"{PE_REL}/scripts/generate_manifest.py"],
+]
+OUTPUTS = [
+    f"{CONTROLLER}/MANIFEST.yaml",
+    f"{BLUEPRINT}/MANIFEST.yaml",
+    f"{PE_REL}/core/MANIFEST.yaml",
+    f"{PE_REL}/MANIFEST.json",
+]
+VALIDATORS = [
+    [f"{PE_REL}/scripts/validate_manifest.py"],
+    [f"{CONTROLLER}/scripts/validate_controller.py", CONTROLLER],
+    [f"{BLUEPRINT}/scripts/validate_blueprint.py", BLUEPRINT],
+    [f"{PE_REL}/core/scripts/validate_pair.py", f"{PE_REL}/core", "--mode", "template"],
+]
+
+
+def _import(name: str):
+    sys.path.insert(0, str(REPO / "ops" / "autonomy"))
+    try:
+        return __import__(name)
+    finally:
+        sys.path.pop(0)
+
+
+def test_the_readers_cover_exactly_what_they_named_before() -> None:
+    declared = _import("consumer_registry").generation()
+    assert [list(step.command) for step in declared.steps] == COMMANDS
+    assert [step.output for step in declared.steps] == OUTPUTS
+
+    owner = _import("regen_refresh")._owner(OUTPUTS[0])
+    assert [list(argv) for argv in owner.commands] == COMMANDS
+    assert [list(argv) for argv in owner.validators] == VALIDATORS
+
+    identity = _import("l4_local").pe_generator_identity(REPO)
+    assert identity["commands"] == COMMANDS and identity["outputs"] == OUTPUTS
+    assert sorted(identity["files"]) == sorted({argv[0] for argv in COMMANDS})
+
+
+GATE = REPO / "ops" / "scripts" / "run_pr_gate.sh"
+
+
+def _gate_function() -> str:
+    text = GATE.read_text(encoding="utf-8")
+    start = text.index("_gate_run_pe_manifests() {")
+    return text[start : text.index("\n}\n", start) + 3]
+
+
+def _gate_commands(function: str, tmp_path: Path, present: list[str]) -> list[list[str]]:
+    """What the frozen gate's own function runs in a workspace holding ``present`` outputs."""
+    shutil.rmtree(tmp_path / "gate", ignore_errors=True)
+    ws, fakes = tmp_path / "gate" / "ws", tmp_path / "gate" / "bin"
+    fakes.mkdir(parents=True)
+    for rel in {argv[0] for argv in COMMANDS} | set(present):
+        (ws / rel).parent.mkdir(parents=True, exist_ok=True)
+        (ws / rel).write_text("", encoding="utf-8")
+    log, changed = tmp_path / "gate" / "log", tmp_path / "gate" / "changed"
+    changed.write_text(f"{PE_REL}/x\n", encoding="utf-8")
+    fake = fakes / "python3"
+    fake.write_text(f'#!/bin/sh\necho "$@" >> {log}\n', encoding="utf-8")
+    fake.chmod(0o755)
+    script = f'set -euo pipefail\nWS="{ws}"\nchanged_file="{changed}"\n{function}\n'
+    subprocess.run(
+        ["bash", "-c", script + "_gate_run_pe_manifests"],
+        env={**os.environ, "PATH": f"{fakes}{os.pathsep}{os.environ['PATH']}"},
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    lines = log.read_text(encoding="utf-8").splitlines()
+    return [line.replace(f"{ws}/", "").removeprefix("-B ").split() for line in lines]
+
+
+def _drift(function: str, tmp_path: Path) -> list[str]:
+    """Where the declaration and the gate disagree, with every output present and each absent."""
+    steps = _import("consumer_registry").generation().steps
+    out: list[str] = []
+    for absent in (None, *(step.output for step in steps)):
+        present = [step.output for step in steps if step.output != absent]
+        declared = [
+            list(step.command)
+            for step in steps
+            if step.output != absent or not step.only_if_output_exists
+        ]
+        ran = _gate_commands(function, tmp_path, present)
+        if ran != declared:
+            out.append(f"without {absent}: gate ran {ran}, declared {declared}")
+    return out
+
+
+def test_the_declaration_and_the_frozen_gate_agree(tmp_path: Path) -> None:
+    assert _drift(_gate_function(), tmp_path) == []
+
+
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        (
+            "core/program-execution-controller-template core/program-execution-blueprint-template",
+            "core/program-execution-blueprint-template core/program-execution-controller-template",
+        ),
+        (" core/program-execution-blueprint-template", ""),
+        ('if [[ -f "$pe/$target/MANIFEST.yaml" ]]; then', "if true; then"),
+        ('"$pe/scripts/generate_manifest.py")', '"$pe/core/scripts/generate_manifest.py")'),
+    ],
+    ids=["order", "target", "condition", "generator"],
+)
+def test_a_planted_difference_is_drift(tmp_path: Path, old: str, new: str) -> None:
+    function = _gate_function()
+    assert function.count(old) == 1
+    assert _drift(function.replace(old, new), tmp_path)
+
+
+def _generates(root: Path, change) -> None:
+    path = root / MANIFEST_REL
+    manifest = yaml.safe_load(path.read_text(encoding="utf-8"))
+    entry = next(x for x in manifest["artifacts"] if x["artifact_id"] == CONSUMER)
+    change(entry)
+    path.write_text(yaml.safe_dump(manifest), encoding="utf-8")
+
+
+BROKEN = {
+    "null": (lambda e: e.update(generates=None), "exactly the keys"),
+    "no-steps": (lambda e: e["generates"].update(steps=[]), "steps must be a non-empty list"),
+    "no-validators": (lambda e: e["generates"].pop("validators"), "exactly the keys"),
+    "extra-key": (lambda e: e["generates"].update(order=1), "exactly the keys"),
+    "missing-script": (
+        lambda e: e["generates"]["steps"][0].update(command=["ops/absent.py"]),
+        "names a missing module file: ops/absent.py",
+    ),
+    "outside-script": (
+        lambda e: e["generates"]["validators"].append(["../x.py"]),
+        "outside the governance clone",
+    ),
+    "outside-output": (
+        lambda e: e["generates"]["steps"][0].update(output="../MANIFEST.yaml"),
+        "not a repository path",
+    ),
+    "repeated-output": (
+        lambda e: e["generates"]["steps"][0].update(output=OUTPUTS[1]),
+        "one output twice",
+    ),
+    "flag": (
+        lambda e: e["generates"]["steps"][0].update(only_if_output_exists="no"),
+        "must be true or false",
+    ),
+}
+
+
+@pytest.fixture
+def full_clone(contract_tree: Path) -> Path:
+    """``contract_tree`` plus root's scripts and the declared scripts, as a git repository."""
+    skip = shutil.ignore_patterns("__pycache__")
+    shutil.copytree(REPO / "ops" / "scripts", contract_tree / "ops" / "scripts", ignore=skip)
+    shutil.copy(REPO / ".pre-commit-config.yaml", contract_tree)
+    for rel in {argv[0] for argv in COMMANDS + VALIDATORS} | set(OUTPUTS):
+        (contract_tree / rel).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(REPO / rel, contract_tree / rel)
+    return contract_tree
+
+
+def _commit(root: Path) -> None:
+    (root / ".gitignore").write_text(".l9/\n__pycache__/\n", encoding="utf-8")
+    for args in (
+        ["init", "-q", "-b", "main"],
+        ["config", "user.email", "t@example.com"],
+        ["config", "user.name", "t"],
+        ["config", "commit.gpgsign", "false"],
+        ["add", "."],
+        ["commit", "-q", "-m", "base"],
+        ["switch", "-q", "-c", "work"],
+    ):
+        subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True)
+
+
+def _l4(root: Path, *argv: str) -> subprocess.CompletedProcess:
+    env = {"L9_AUTONOMY_STATE_DIR": "", "PR_BASE": "main"}
+    return _run(root, "ops/autonomy/l4_local.py", "--workspace", str(root), *argv, env=env)
+
+
+@pytest.mark.parametrize("case", sorted(BROKEN))
+def test_a_broken_declaration_fails_closed_in_every_reader(full_clone: Path, case: str) -> None:
+    change, reason = BROKEN[case]
+    _generates(full_clone, change)
+    _commit(full_clone)
+
+    assert _l4(full_clone, "begin").returncode == 0
+    authorized = _l4(full_clone, "authorize-release")
+    assert authorized.returncode == 1
+    assert "generator declaration cannot be used" in authorized.stderr
+    assert reason in authorized.stderr
+    assert not list((full_clone / ".l9").rglob("l4-release-receipt.json"))
+
+    ask = (
+        "import sys; sys.path.insert(0, 'ops/autonomy'); import regen_refresh as r\n"
+        "from pathlib import Path\n"
+        "try: r.refresh('o/r', '1', clone=Path('.'))\n"
+        "except r.Refused as exc: print('REFUSED', exc)\n"
+    )
+    refused = _run(full_clone, "-c", ask)
+    assert refused.stdout.startswith("REFUSED") and reason in refused.stdout, refused.stderr
+    assert any(reason in line for line in _validate(full_clone))
+
+
+def test_a_missing_consumer_tree_with_its_entry_kept_is_broken_not_absent(clone: Path) -> None:
+    done = _run(clone, "ops/autonomy/consumer_registry.py")
+    assert done.returncode == 1 and "names a missing module file" in done.stderr
+
+
+#: Law text that describes the consumer's runner; it leaves with the consumer.
+LAW_SECTION = "PROGRAM_EXECUTION_MAKE_PR_FINISH_V1"
+
+
+def _without_law_section(text: str) -> str:
+    start = text.index(f"<!-- {LAW_SECTION} -->")
+    return text[:start] + text[text.index("<!-- ", start + 5) :]
+
+
+def test_without_the_consumer_root_releases_regenerates_and_validates(full_clone: Path) -> None:
+    shutil.rmtree(full_clone / PE_REL)
+    _remove_consumer(full_clone)
+    for rel in ("rules", "skills", "commands", "environment/generated"):
+        shutil.copytree(REPO / rel, full_clone / rel, ignore=shutil.ignore_patterns("__pycache__"))
+    for name in ("AGENTS.md", "CLAUDE.md"):
+        shutil.copy(REPO / name, full_clone)
+    law = (REPO / "CANONICAL_LAW.md").read_text(encoding="utf-8")
+    (full_clone / "CANONICAL_LAW.md").write_text(_without_law_section(law), encoding="utf-8")
+    _commit(full_clone)
+
+    assert _l4(full_clone, "begin").returncode == 0
+    done = _l4(full_clone, "authorize-release")
+    assert done.returncode == 0, done.stderr
+    receipt = json.loads(done.stdout)
+    assert receipt["pe_generator"] is None and receipt["generator"]["digest"]
+    assert _l4(full_clone, "check-remote").returncode == 0
+
+    ask = (
+        "import sys; sys.path.insert(0, 'ops/autonomy'); import regen_refresh as r\n"
+        "assert r.DECLARATION_ERROR is None and not r.PE_MANIFESTS\n"
+        "print([g.name for g in r.REGENERATORS], r._owner('docs/decisions/README.md').name)\n"
+    )
+    names = _run(full_clone, "-c", ask)
+    expected = "['sync-generated-artifacts', 'adr-identity'] adr-identity"
+    assert names.stdout.strip() == expected, names.stderr
+
+    assert _validate(full_clone) == []
+    residue = _run(full_clone, "ops/scripts/validate_git_denial_residue.py")
+    assert residue.returncode == 0, residue.stdout
+
+    # The sentence that rests on the consumer's runner is not vouched for without it.
+    (full_clone / "CANONICAL_LAW.md").write_text(law, encoding="utf-8")
+    kept = _run(full_clone, "ops/scripts/validate_git_denial_residue.py")
+    findings = [x for x in kept.stdout.splitlines() if x.startswith("  ")]
+    assert kept.returncode == 1 and len(findings) == 1, kept.stdout
+    assert findings[0].startswith("  CANONICAL_LAW.md:")
+
+
+def test_root_code_names_no_generator_output_or_validator() -> None:
+    """Constants in code, docstrings aside; the two readers name no path at all."""
+    import ast
+
+    named = {rel for argv in COMMANDS + VALIDATORS for rel in argv[:2]} | set(OUTPUTS)
+    tails = {rel.removeprefix(f"{PE_REL}/") for rel in named} - {"core", "MANIFEST.json"}
+    offenders = []
+    for path in sorted((REPO / "ops" / "autonomy").glob("*.py")):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        docs = {
+            id(node.body[0].value)
+            for node in ast.walk(tree)
+            if isinstance(node, (ast.Module, ast.FunctionDef, ast.ClassDef))
+            and isinstance(node.body[0], ast.Expr)
+        }
+        wanted = tails | ({PE_REL} if path.stem in {"l4_local", "regen_refresh"} else set())
+        offenders += [
+            f"{path.name}:{node.lineno}: {node.value[:80]}"
+            for node in ast.walk(tree)
+            if isinstance(node, ast.Constant)
+            and isinstance(node.value, str)
+            and id(node) not in docs
+            and any(tail in node.value for tail in wanted)
+        ]
+    assert offenders == []
