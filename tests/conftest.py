@@ -1,4 +1,4 @@
-"""Skill tests leave no git reader behind.
+"""No test leaves a git reader behind.
 
 ``skills/l9-coding-agent/scripts/admission_evidence.py`` keeps one ``git cat-file --batch``
 process open per authority folder and closes them when Python exits. That is right for a
@@ -16,16 +16,30 @@ import pytest
 
 ADMISSION_EVIDENCE = "/skills/l9-coding-agent/scripts/admission_evidence.py"
 
+#: The names the module is loaded under, and how many modules were loaded when they were looked
+#: up. A full look after every test would cost about 6 s over ``tests/``; comparing the count
+#: costs nothing.
+_LOADED: dict[str, object] = {"count": 0, "names": []}
+
 
 @pytest.fixture(autouse=True)
 def close_admission_readers() -> Iterator[None]:
     """After each test, close the readers of every loaded copy of the module.
 
     A test may load it from its path under another name, so copies are found by file, not by
-    module name. A test that never loaded it costs one scan of ``sys.modules``.
+    module name.
     """
     yield
-    for module in list(sys.modules.values()):
-        names = getattr(module, "__dict__", {})
-        if str(names.get("__file__") or "").endswith(ADMISSION_EVIDENCE):
-            names["_close_batch"]()
+    if len(sys.modules) != _LOADED["count"]:
+        _LOADED["names"] = [
+            name
+            for name, module in list(sys.modules.items())
+            if str(getattr(module, "__dict__", {}).get("__file__") or "").endswith(
+                ADMISSION_EVIDENCE
+            )
+        ]
+        _LOADED["count"] = len(sys.modules)
+    for name in _LOADED["names"]:
+        close = getattr(sys.modules.get(name), "_close_batch", None)
+        if close is not None:
+            close()

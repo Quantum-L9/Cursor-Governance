@@ -27,7 +27,6 @@ from __future__ import annotations
 import hashlib
 import importlib.util
 import json
-import runpy
 import subprocess
 import sys
 from pathlib import Path
@@ -52,12 +51,6 @@ EVALUATOR = (
     REPO
     / "skills/l9-coding-agent/tests/fixtures/selector_evaluator/check_admission_closure.py.fixture"
 )
-
-
-# The verifier keeps a git reader open per authority folder; this closes them after each test.
-close_admission_readers = runpy.run_path(str(REPO / "tests/skills/conftest.py"))[
-    "close_admission_readers"
-]
 
 
 def _lock() -> dict[str, Any]:

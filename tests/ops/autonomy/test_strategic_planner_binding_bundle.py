@@ -21,7 +21,6 @@ from __future__ import annotations
 import hashlib
 import importlib.util
 import json
-import runpy
 import subprocess
 import sys
 from pathlib import Path
@@ -37,11 +36,6 @@ sys.path.insert(0, str(REPO / "tools" / "authority"))
 import produce_projection_bundle  # noqa: E402
 import projection_mode  # noqa: E402
 from verify_coding_projection import pinned_checkout  # noqa: E402
-
-# The verifier keeps a git reader open per authority folder; this closes them after each test.
-close_admission_readers = runpy.run_path(str(REPO / "tests/skills/conftest.py"))[
-    "close_admission_readers"
-]
 
 BINDING_REF = "l9.domain-consumer-binding/strategic-planner@2"
 BUNDLE = REPO / "generated/governance/domain_bindings/strategic_planner"
