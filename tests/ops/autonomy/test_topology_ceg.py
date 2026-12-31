@@ -663,10 +663,34 @@ def test_of_a_status_and_a_score_the_weaker_is_shown(
     assert [r["fact_status"] for r in rows] == [shown]
 
 
-def test_without_a_status_the_score_is_required() -> None:
-    row = dependency("beta") | {"dimension_scores": {}}
-    out = topology_ceg.dependents("Quantum-L9/alpha", lambda: Answer(row), units)
-    assert out["status"] == "CEG_UNAVAILABLE"
+class Gapped(Answer):
+    gaps: tuple[str, ...] = ()
+
+    def call(self, action: str, payload: dict[str, Any]) -> dict[str, Any]:
+        return {**super().call(action, payload), "fact_status_gaps": list(self.gaps)}
+
+
+@pytest.mark.parametrize("scores", [{}, {"dimension_scores": {}}])
+def test_without_a_status_and_a_score_the_row_is_not_known(scores: Any) -> None:
+    """And the other rows stay. A row that CEG could not read says so itself."""
+    row = dependency("beta")
+    del row["dimension_scores"]
+    row |= scores
+    row["candidate"]["reference_id"] = REFERENCE
+    ceg = Gapped(row, dependency("gone", current=0.0))
+    ceg.gaps = (REFERENCE,)
+    out = topology_ceg.dependents("Quantum-L9/alpha", lambda: ceg, units)
+    (kept,), (left,) = out["dependents"]["Quantum-L9/beta"], out["unconfirmed"]["Quantum-L9/gone"]
+    assert (kept["fact_status"], left["fact_status"]) == ("not_known", "unconfirmed")
+    assert "ask again" in kept["status_gap"] and "status_gap" not in left
+
+
+def test_a_provider_that_ceg_could_not_read_says_so() -> None:
+    ceg = Gapped(provider(A), provider(B))
+    ceg.gaps = (B,)
+    read, unread = topology_ceg.ask("command", lambda: ceg)["providers"]
+    assert "status_gap" not in read
+    assert (unread["fact_status"], "ask again" in unread["status_gap"]) == ("not_known", True)
 
 
 @pytest.mark.parametrize(

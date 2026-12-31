@@ -36,7 +36,8 @@ earlier packet stated it, the newest one does not, and nothing qualified retired
 show that it ended. ``retired``: withdrawn by a qualified retirement, which the answer names; it is
 never offered. ``not_known``: CEG sent no status, as l9-ops 0.8.0 does; it is never taken for
 ``confirmed``. A row has its best fact's status. ``retired`` is null when CEG sent no such list.
-``fact_status_gaps`` names what CEG could not read: that list, or the id of a candidate.
+``fact_status_gaps`` names what CEG could not read: that list, or the id of a candidate, whose row
+then has ``status_gap``.
 
 **What ``dependents`` claims.** What Topology observed, never that a list is complete. An empty
 answer is ``NOT_OBSERVED``, or ``UNKNOWN_REPOSITORY`` when no published packet is of that
@@ -123,6 +124,8 @@ STATUS_MEANS = {
     " recorded it; do not use it",
     NOT_KNOWN: "status not known: the graph sent none; do not take it for confirmed",
 }
+#: Said of a row that CEG names in `fact_status_gaps`.
+STATUS_GAP = "the graph could not read the status of this row: ask again"
 #: Topology publishes several times a day; two days without a publication is a stopped feed.
 MAX_AGE_HOURS = 48
 #: The entity types the lowering emits. Anything else is not Topology evidence.
@@ -330,6 +333,7 @@ def ask(kind: str, open_port: Callable[[], planner_ceg.CegPort] = session_port) 
             },
         )
         answer = _checked(answer)
+        gaps = _gaps(answer, planner_ceg.REPOSITORY_PREFIX)
         providers = [
             {
                 "repository_id": name,
@@ -338,12 +342,12 @@ def ask(kind: str, open_port: Callable[[], planner_ceg.CegPort] = session_port) 
                 "revision": row["candidate"].get("revision"),
                 "observed_at": row["candidate"].get("observed_at"),
                 **_fact_status(row),
+                **_status_gap(row["candidate"]["repository_id"], gaps),
             }
             for name, row in _repositories(answer).items()
             if _status(row) != RETIRED
         ]
         retired, retired_cut_off = _retired(answer, "repository_id"), _retired_cut_off(answer)
-        gaps = _gaps(answer, planner_ceg.REPOSITORY_PREFIX)
     except planner_ceg.CegActionRefused:
         raise
     except Exception as exc:  # noqa: BLE001 - every failure is classified and reported
@@ -549,6 +553,11 @@ def _gaps(answer: Mapping[str, Any], prefix: str) -> list[str]:
     return gaps
 
 
+def _status_gap(name: str | None, gaps: Sequence[str]) -> dict[str, str]:
+    """What a row says of itself when CEG names it among what it could not read."""
+    return {"status_gap": STATUS_GAP} if name in gaps else {}
+
+
 def _means(rows: Sequence[Mapping[str, Any]]) -> dict[str, str]:
     """The meaning of every status that one of the rows or one of its facts shows."""
     shown = {row["fact_status"] for row in rows}
@@ -651,18 +660,15 @@ def _references(
     groups: dict[str, dict[str, list[dict[str, Any]]]] = {
         name: defaultdict(list) for name in ("dependents", "checked_out", UNCONFIRMED)
     }
+    gaps = _gaps(answer, REFERENCE_PREFIX)
     try:
         for row in answer["candidates"]:
             record, fact = row["candidate"], _refers_to_asked(row, asked)
             kind, line = record["reference_kind"], record.get("source_line")
-            scores = _known_scores(row) or {}
-            if fact["fact_status"] == NOT_KNOWN:  # then the score must be there
-                current = scores["current_statement"]
-            else:
-                current = scores.get("current_statement")
+            current = (_known_scores(row) or {}).get("current_statement")
             if fact["fact_status"] == RETIRED:
                 continue
-            # A measured 0 is a statement by itself; one that CEG does not know is null here.
+            # A measured 0 is a statement by itself; one not known or not sent is null here.
             if current is not None and not current:
                 fact["fact_status"] = UNCONFIRMED
             group = "checked_out" if kind == CHECKOUT_ONLY else "dependents"
@@ -672,6 +678,7 @@ def _references(
             groups[group][declaring.removeprefix(planner_ceg.REPOSITORY_PREFIX)].append(
                 {
                     **fact,
+                    **_status_gap(record.get("reference_id"), gaps),
                     "kind": kind,
                     "at": record["source_path"] + ("" if line is None else f":{line}"),
                     "revision": record["revision"],

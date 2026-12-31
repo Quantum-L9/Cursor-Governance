@@ -23,8 +23,9 @@ unconfirmed, or retired on evidence. A fact that an observation leaves out is ne
 
 ## The contract
 
-Currentness contract v1 is CEG's. Its text is in the lane spec of CEG lane CEG-PACK-CURRENTNESS, in
-Cognitive.Engine.Graphs. That spec is not published yet; its commit is added here when it is.
+The contract is CEG's: "Fact status contract v1" in Cognitive.Engine.Graphs, pinned at commit
+`b86f8b6dacb71304a0d737bfec92ed1bfb7e8580`,
+`docs/campaigns/l9-domain-operationalization-01-12-26-26/lanes/CEG-PACK-CURRENTNESS.md`.
 
 ## What changes
 
@@ -60,8 +61,9 @@ Decisions taken in this lane:
   id. It is an empty list when CEG sends none.
 - A measured `current_statement` of 0 makes a reference `unconfirmed` with or without `fact_status`. A 1 without
   `fact_status` is `not_known`, never `confirmed`.
-- `current_statement` may be absent when `fact_status` is there: the status is then read alone. Without a `fact_status`
-  (pack 0.8.0) it is required, and an answer without it is malformed.
+- `current_statement` is read only when it is there (pack 0.10.0 no longer sends it). A reference with neither it nor a
+  `fact_status` is `not_known`, never `confirmed`, and the other rows stay (audit finding F-2502-4).
+- A row that CEG names in `fact_status_gaps` also has `status_gap`, which says that its status could not be read.
 - When the score and the status disagree, the weaker of the two is shown. The answer is not refused for it.
 - `verify` compares repository names, as before. It does not compare single capabilities of a repository.
 
