@@ -286,6 +286,22 @@ class TestReceipt(LawCase):
                 chain = {law["law"]: law["state"] for law in laws.record({})["laws"]}
                 self.assertEqual(chain[LAW], expected)
 
+    def test_a_receipt_does_not_prove_more_than_it_and_the_witness_say(self) -> None:
+        """Audit F2512-2. An empty witness passes when it runs, and unresolved is no failure."""
+        sums, rejects = "tally.sums_whole_numbers", "tally.rejects_a_word"
+        with self.subTest("a law whose witnesses never use the product"):
+            laws = self.laws(self.specimen())
+            for witness in laws.witnesses.values():
+                witness.update(operations=[], uses_product=False)
+            laws.executed(law_chain.verdicts(self.receipt((sums, "pass"), (rejects, "pass"))))
+            states = {law["state"] for law in laws.record({})["laws"]}
+            self.assertNotIn("passed", states)
+        with self.subTest("a case the receipt calls unresolved"):
+            laws = self.laws(self.specimen())
+            laws.executed(law_chain.verdicts(self.receipt((sums, "unresolved"), (rejects, "pass"))))
+            chain = {law["law"]: law["state"] for law in laws.record({})["laws"]}
+            self.assertNotIn(chain[LAW], ("failed", "passed"))
+
     def test_receipt_nobody_can_check_proves_nothing(self) -> None:
         path = self.base / "receipt.json"
         path.write_text("{}")
