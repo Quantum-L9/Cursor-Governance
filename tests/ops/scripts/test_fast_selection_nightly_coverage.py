@@ -91,6 +91,7 @@ def test_live_repository_every_fast_file_has_a_nightly_suite() -> None:
     assert report.uncovered == ()
 
 
+@pytest.mark.optional_consumer
 def test_live_program_execution_roots_are_owned_by_the_named_nightly_suite() -> None:
     report = cov.evaluate(REPO)
     pe_files = {

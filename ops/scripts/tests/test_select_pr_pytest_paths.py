@@ -9,6 +9,8 @@ import unittest
 import uuid
 from pathlib import Path
 
+import pytest
+
 SCRIPT_DIR = Path(__file__).resolve().parents[1]
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
@@ -146,6 +148,7 @@ class UncollectableTargetTests(unittest.TestCase):
     def test_root_collect_ignores_names_the_peer_execution_tree(self) -> None:
         self.assertIn(self.PEER_CORE, root_collect_ignores())
 
+    @pytest.mark.optional_consumer
     def test_peer_core_impl_change_emits_no_repo_root_target(self) -> None:
         selected = select_pr_pytest_paths([f"{self.PEER_CORE}/base.py"])
         targets = [item for item in selected if item.startswith(self.PEER_CORE)]
@@ -165,6 +168,7 @@ class UncollectableTargetTests(unittest.TestCase):
         )
         self.assertIn(changed, select_pr_pytest_paths([changed]))
 
+    @pytest.mark.optional_consumer
     def test_autonomy_source_change_selects_its_twin_test(self) -> None:
         selected = select_pr_pytest_paths([f"{self.PEER_CORE}/autonomy/scheduler.py"])
         self.assertIn(f"{self.PEER_CORE}/autonomy/tests/test_scheduler.py", selected)
@@ -299,6 +303,7 @@ class FixtureAndCampaignScopeTests(unittest.TestCase):
         selected = select_pr_pytest_paths([self.COMPILER_SRC])
         self.assertNotIn(self.CAMPAIGN_TEST, selected)
 
+    @pytest.mark.optional_consumer
     def test_pe_source_selects_the_suite_collectable_tests_that_name_it(self) -> None:
         """A PE source with no test twin selects the tests naming it that a suite collects."""
         autonomy = "environment/program-execution/peer_execution/autonomy"

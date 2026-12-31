@@ -182,7 +182,9 @@ def test_the_seed_prompt_is_byte_for_byte_the_brief_file(tmp_path: Path, raw: by
 SEED_UUID = "5eed0000-0000-4000-8000-00000000c0de"
 MASTER = "session_cto_seed"  # the --cto-session _launch_spec passes
 CTO_LAUNCHES = pytest.mark.parametrize(
-    "mode", [(), ("--mode", "lcto-pec")], ids=["lcto", "lcto-pec"]
+    "mode",
+    [(), pytest.param(("--mode", "lcto-pec"), marks=pytest.mark.optional_consumer)],
+    ids=["lcto", "lcto-pec"],
 )
 
 

@@ -686,7 +686,9 @@ def test_no_unclassified_caller_constructs_the_client_or_spawns_the_operator_cli
         assert not _SPAWN_CALL.search(text), f"{rel} is a recognizer, it must not spawn"
 
 
+@pytest.mark.optional_consumer
 def test_agent_lane_readers_never_touch_the_hook_client() -> None:
+    """Every reader in the list is the optional consumer's own file."""
     for rel in AGENT_LANE:
         text = (ROOT / rel).read_text(encoding="utf-8")
         code = "\n".join(
