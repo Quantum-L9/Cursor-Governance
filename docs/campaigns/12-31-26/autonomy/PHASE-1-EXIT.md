@@ -4,27 +4,29 @@ Lane P1-PROOF of `CG-AUTONOMY-DISENTANGLE-CONVERGE-01`. PE means Program Executi
 
 ## Result
 
-Measured on main `0ac0f485fab78a54c514fe1bd0f50cae4fc25604`, unless a line names another commit.
+Measured on main `2bb87689881c99318b1e0d4e41d0e222ba183f4b`, unless a line names another commit.
 
 | Proof | Result | In one sentence |
 |---|---|---|
 | P1-01 boundary | **holds** | The guard passes. The 14 references that root still requires are both groups BLOCKED, with reasons. |
 | P1-02 root sessions | **holds in part** | Everything tested works in both states, but `make pr` without PE did not run to its end, and no SessionStart was seen on a host without PE. |
-| P1-03 `/lcto` and lanes | **holds in part** | Everything that ran passes in both states. The tests of directed and autonomous admission cannot load without PE; that waits for #2503. |
-| P1-04 PE installed | **holds in part** | All PE suites pass. Two package names exist on both sides, and no container was run. |
-| P1-05 PE entry points without PE | **holds** | Each refuses in one line, exits nonzero and starts nothing (measured with #2510). |
-| P1-06 root CI and manifests | **holds in part** | 18 validators and the publish gate's own tests pass in both states. The root tests that read the whole tree wait for #2503. |
-| P1-07 ledger | **OPEN** | Waits for #2503. |
+| P1-03 `/lcto` and lanes | **holds** | Every check passes in both states. Autonomous container fill is a PE feature; without PE it says so and launches nothing. |
+| P1-04 PE installed | **holds in part** | All PE suites pass. Missing: no container was run, "no second writer" was checked by reading only, and two package names exist on both sides. |
+| P1-05 PE entry points without PE | **holds** | Each refuses in one line, exits nonzero and starts nothing. |
+| P1-06 root CI and manifests | **holds in part** | Validators and root CI tests pass without PE. Missing: the widest run without PE had 3 failures, which also happen with PE, and root-file protection ran only on an incomplete copy. |
+| P1-07 ledger | **holds** | Every seam has a disposition, its proof and its revert point. No PE file was removed. |
 
-The full root suite without PE: **OPEN**, waits for #2503.
+**The full root suite without PE is not green.** Auditor 2's widest run had 19,106 passed, 180 skipped and 3 failed. The three failures are not a dependency on PE; see [the full suite](#full-root-suite-without-pe).
 
 ## How the two states were made
 
-**PE present:** the lane's worktree. It is main `0ac0f485` plus this lane's own files: these documents and one test.
+**PE present:** the lane's worktree at `eba9034b0`. It is main `2bb87689` plus this lane's own files: these documents and one test.
 
 **PE absent:** a copy of the same tree in a temporary folder, without `environment/program-execution/` and without the entry `program-execution-autonomy-consumer` in `environment/contracts/autonomy/MANIFEST.yaml`, with its own git repository and Python environment.
 
-**The copy is not complete.** Test files that an auditor wrote are not in it, because the coding-agent binding gate lets no builder copy them. Results without PE therefore cover the files named below, not the whole suite.
+**The copy is not complete.** Test files that an auditor wrote are not in it, because the coding-agent binding gate lets no builder copy them. This lane's results without PE therefore cover the files named below, not the whole suite.
+
+**Auditor 2's copy** has those tests. Where a line cites it, the source is the audit of #2503: the [verdict at `f6ed78f4`](https://github.com/Quantum-L9/Cursor-Governance/pull/2503#issuecomment-8267159463) and the [verdict at `ff3ff23b`](https://github.com/Quantum-L9/Cursor-Governance/pull/2503#issuecomment-8266762426). `f6ed78f4` has the same content as main `2bb87689`. This lane did not repeat those runs.
 
 In the commands, `PY` is `$HOME/.cursor-governance/.venv/bin/python` and `T` is `tests/ops/autonomy`. Each runs from the root of the tree it tests.
 
@@ -32,8 +34,8 @@ In the commands, `PY` is `$HOME/.cursor-governance/.venv/bin/python` and `T` is 
 
 | | Result | Kind |
 |---|---|---|
-| PE present | Guard and its audit tests pass, as part of the 667 tests in P1-03 | unit test |
-| PE absent | The guard's own functions find no new reference. A scratch script called them, because the guard's test file could not be copied | run in a copy |
+| PE present | Guard and its audit tests: 46 pass | unit test |
+| PE absent | Pass in auditor 2's run of the whole `tests/ops/autonomy` folder at `f6ed78f4`: 10,844 passed, 99 skipped, none failed. In this lane's copy a scratch script called the guard's functions and found no new reference | unit test; run in a copy |
 
 ```bash
 $PY -m pytest -q $T/test_root_pe_boundary.py $T/test_root_pe_boundary_audit.py
@@ -56,9 +58,9 @@ Open follow-ups from the audit of #2506. None is a failure:
 | Check | PE present | PE absent | Kind |
 |---|---|---|---|
 | Role registration, coding-agent mode, allowed and denied actions, L4, session debt | 180 pass | 180 pass | unit test |
-| SessionStart hook tests | pass | pass | unit test |
+| SessionStart hook tests | 69 pass | 69 pass | unit test |
 | `l4_local.py begin`, then `authorize-release` | exit 0, exit 0 | exit 0, exit 0 | run in a worktree; run in a copy |
-| Publish gate's own tests | pass | 256 pass | unit test |
+| Publish gate's own tests | 256 pass | 256 pass | unit test |
 | `OPEN_PR=0 make pr` | passes, publishes nothing | **did not finish**, see below | run in a worktree; run in a copy |
 | SessionStart on a real host | seen several times on 2026-12-31 in the coordinator's session | **none seen** | real host |
 
@@ -79,7 +81,7 @@ OPEN_PR=0 make pr
 
 ### `make pr` without PE is a partial result, not a pass
 
-With PE present the run is from the lane's commit `4a88c7ed6` (main `8da9b974`). Without PE it is from an earlier copy: `f63fa3276` plus the plan hook of #2493.
+With PE present the run is from the lane's commit `eba9034b0` (main `2bb87689`). Without PE it is from an earlier copy, `f63fa3276` plus the plan hook of #2493, and was not repeated.
 
 - **Ran without failure:** preflight, governance validators, pre-commit writers, ruff, generated files, local-activation heal. The PE manifest step ran and skipped, as it should.
 - **Stopped by:** the overlap check. It needs a GitHub origin and the copy had none. Its override is for a human and was not used.
@@ -94,21 +96,24 @@ Separate evidence, which does not replace the missing steps: the pytest groups o
 | Check | PE present | PE absent | Kind |
 |---|---|---|---|
 | Launch-spec for a coding agent, an auditor and a CTO | pass | pass: `test_without_the_runner_lcto_and_its_launches_are_unchanged` builds its own tree without PE and compares the output | unit test |
-| Commissioning, lane graph, qualification, State against test doubles | pass | 262 pass | unit test |
-| Session State and campaign commands against test doubles | pass | 163 pass | unit test |
-| Directed and autonomous admission, `test_cto_lane_admission.py` | pass | **OPEN**: the file loads a PE module at import; waits for #2503 | unit test |
+| Launch-spec tests written by auditors, `/lcto` mode | pass | pass in auditor 2's run at `f6ed78f4` | unit test |
+| Commissioning, lane graph, qualification, State and campaign commands against test doubles | 425 pass | 425 pass | unit test |
+| Directed admission | pass | pass: `test_f2503_1_directed_work_waits_for_a_qualified_dependency`, in auditor 2's run at `f6ed78f4` | unit test |
+| Autonomous admission | pass: `test_directed_and_autonomous_work_get_identical_admission` | does not apply: PE does the autonomous fill, so the test is skipped. `pec-fill` says it is unavailable and launches nothing (P1-05) | unit test; run in a copy |
 
-With PE present, these groups and the boundary guard are one run: 667 pass. Live State was not used.
+`test_cto_lane_admission.py` runs in both states since #2503; without PE its two tests that need the fill are skipped. Live State was not used.
 
 ```bash
 $PY -m pytest -q $T/test_cto_lane_ownership.py $T/test_cto_lane_qualification.py $T/test_lane_graph.py \
   $T/test_lane_graph_r13_sequencing.py $T/test_w1_commissioning.py $T/test_cto_state_backend.py \
   $T/test_cto_state_contract.py $T/test_cto_mode_bounded_replanning.py $T/test_cto_mode_campaign_binding.py \
   $T/test_cto_mode_launch_spec_acceptance.py $T/test_cto_mode_launch_spec_placeholders.py \
-  $T/test_cto_mode_publish_remediate_on.py
-$PY -m pytest -q $T/test_session_state.py $T/test_session_state_campaign.py $T/test_cto_campaign.py
-# PE present only:
-$PY -m pytest -q $T/test_cto_lane_admission.py $T/test_cto_mode.py $T/test_cto_mode_launch_spec_auditor_role.py
+  $T/test_cto_mode_publish_remediate_on.py $T/test_session_state.py $T/test_session_state_campaign.py \
+  $T/test_cto_campaign.py
+$PY -m pytest -q $T/test_cto_lane_admission.py
+# written by auditors, so not in this lane's copy; 193 pass with PE present:
+$PY -m pytest -q $T/test_cto_mode.py $T/test_cto_mode_launch_spec_auditor_role.py \
+  $T/test_root_guards_without_consumer_audit.py
 ```
 
 ## P1-04: PE installed
@@ -117,7 +122,8 @@ PE absent does not apply to this proof.
 
 | Check | Result | Kind |
 |---|---|---|
-| `/lcto-pec` on, launch-spec and refusals; container fill; consumer registry; release receipts | 206 pass | unit test |
+| `/lcto-pec` on, launch-spec and refusals | 79 pass | unit test |
+| Container fill, consumer registry, release receipts, lane admission | 226 pass, in the run listed under P1-06 | unit test |
 | PE container, campaign, conformance and hardening suites | 2311 pass, 15 expected failures already marked in those suites | unit test |
 | PE adapters, integrations, peer execution, mission, core | 449 pass | unit test |
 | PE compiler | 147 pass | unit test |
@@ -129,8 +135,7 @@ PE absent does not apply to this proof.
 
 ```bash
 E=environment/program-execution
-$PY -m pytest -q $T/test_lcto_pec_mode.py $T/test_lcto_pec_mode_audit.py $T/test_lcto_pec_multi_sub_cto.py \
-  $T/test_pec_fill.py $T/test_consumer_registry.py $T/test_l4_gate_writer_rebind.py
+$PY -m pytest -q $T/test_lcto_pec_mode.py $T/test_lcto_pec_mode_audit.py $T/test_lcto_pec_multi_sub_cto.py
 $PY -m pytest -q -n 2 tests/environment/program-execution tests/environment/program_execution \
   $E/conformance $E/scripts/tests $E/tests
 $PY -m pytest -q -n 2 --import-mode=importlib $E/adapters $E/campaigns/scripts $E/core/tests \
@@ -149,26 +154,26 @@ make campaign-check-input INTENT=$E/campaigns/bounded-replanning-v1/CAMPAIGN_SOU
 
 ## P1-05: PE entry points without PE
 
-Run in the copy without PE, with `ops/make/program-execution.mk` from main `a19cf6fcfb48` (#2510); the other files are the same at both commits. PE present does not apply: the entry points then work as in P1-04.
+Run in the copy without PE. PE present does not apply: the entry points then work as in P1-04.
 
 | Entry point | Line it prints | Exit |
 |---|---|---|
 | `make campaign <plan>`, `make campaign-check-input` | `Program Execution is not installed: environment/program-execution is absent; nothing was started` | 2 |
-| `make -f ops/make/program-execution.mk` with `pec-container`, `pec-publish` or `pec-retry` | `Program Execution is not installed: its container runner is absent; nothing was started` | 2 |
+| `make -f ops/make/program-execution.mk` with `pec-container`, `pec-publish`, `pec-retry`, `campaign-architecture` or `campaign-architecture-check` | `Program Execution is not installed: its container runner is absent; nothing was started` | 2 |
 | Campaign renderer | `REFUSED: Program Execution is not installed, so no campaign was rendered or admitted and the plan file was not changed` | 1 |
 | `cto_mode.py launch-spec` and `child-prompt` with `--mode lcto-pec` | `{"mode": "REFUSED", "reason": "LCTO_PEC_RUNNER_UNAVAILABLE: no registered consumer provides 'container-runner'"}` | 4 |
 | `cto_campaign.py pec-fill` | `cto_campaign: pec-fill unavailable, nothing launched: optional consumer program-execution-autonomy-consumer: no registered consumer provides 'container-fill'` | 1 |
 
-After these runs the workspace was empty and the copy had no new file. `make` adds its own `Error 2` line.
+After these runs the workspace was empty. `make` adds its own `Error 2` line.
 
-`campaign-architecture` and `campaign-architecture-check` in the same file refuse the same way (tested in #2510). PE's own maintenance targets there, for example `pe-smoke`, still fail with a raw error without PE. They start no campaign.
+PE's own maintenance targets in `program-execution.mk`, for example `pe-smoke`, still fail with a raw error without PE. They start no campaign.
 
 `/lcto-pec on` was not run by hand, because it would start a mode in the session that runs it. `test_without_the_runner_each_starting_command_refuses_and_writes_nothing` covers it: that test runs `on` without PE and checks that nothing is written.
 
 ```bash
 make campaign docs/x.plan.md
 make campaign-check-input INTENT=skills/l9-plan/fixtures/plan_campaign.json
-make -f ops/make/program-execution.mk pec-container CAMPAIGN=x WS=<empty folder>   # also pec-publish, pec-retry
+make -f ops/make/program-execution.mk pec-container CAMPAIGN=x WS=<empty folder>   # and the other four targets
 $PY skills/l9-plan/scripts/render_campaign_source.py skills/l9-plan/fixtures/plan_campaign.json --out <file>
 $PY ops/autonomy/cto_mode.py launch-spec --cto-session <this session> --lane-repo acme/lane --model m \
   --role cto --mode lcto-pec --workspace <empty folder>
@@ -185,10 +190,14 @@ $PY -m pytest -q $T/test_lcto_pec_multi_sub_cto.py tests/ops/scripts/test_makefi
 |---|---|---|---|
 | 18 validators, listed below | all exit 0 | all exit 0 | run in a worktree; run in a copy |
 | Surface profile, capability evidence, plan skill, hooks, commands, contracts, workflows, publish gate, SessionStart hooks | 842 pass | 842 pass | unit test |
-| Root tests that read the whole tree: suite registry, shards, fast selection, make graph | not run in this lane | **OPEN**: waits for #2503 | unit test |
-| Root-file protection | runs in `make pr` | NOT RUN: it compares with `origin/main`, which the copy does not have | |
+| The root tests #2503 changed for this, group A | 226 pass | 137 pass, 89 skipped | unit test |
+| The same, group B, with the plan skill's campaign tests | 192 pass | 150 pass, 38 skipped, 2 fail because the copy is incomplete | unit test |
+| Root tests that read the whole tree, group C: suite registry, shards, fast selection, make graph | 145 pass | 132 pass, 4 skipped, 9 fail because the copy is incomplete | unit test |
+| Root-file protection | exit 0 | exit 1 with one finding: `.mcp.json` is not in the copy. No finding names PE | run in a worktree; run in a copy |
 
-Without PE, five of the 842 failed at first: four looked for release tests that were not in the copy, and one needed the copy's Python environment. Both were supplied, and those files then passed.
+**The 11 failures in the copy** look for things it does not have: auditor-written tests such as `tests/ops/memory`, files under `reports/`, a GitHub origin, and at least 1,000 Python files. In auditor 2's complete copy the changed test files pass without PE (10,844 and 512 passed at `f6ed78f4`). The unchanged ones are in the widest run, which has no failure there.
+
+**Skipped tests** test PE itself. #2503 marks them `optional_consumer`, and they are skipped only when the PE folder and its manifest entry are both gone.
 
 ```bash
 for v in autonomy_contracts python_contract surface_profile_authority git_denial_residue \
@@ -202,6 +211,21 @@ $PY -m pytest -q ops/scripts/tests/test_run_skill_self_tests.py \
   ops/scripts/tests/test_validate_governance_contract_surface.py \
   ops/scripts/tests/test_validate_legacy_doctrine_residue.py ops/scripts/tests/test_merge_driver_generated.py
 # the publish gate and SessionStart hook commands are under P1-02
+S=tests/ops/scripts
+# group A
+$PY -m pytest -q $T/test_cto_lane_admission.py $T/test_consumer_registry.py $T/test_l4_gate_writer_rebind.py \
+  $T/test_autonomy_contracts_validate.py $T/test_publish_authority.py $T/test_regen_refresh.py $T/test_pec_fill.py
+# group B
+$PY -m pytest -q tests/skills/l9_plan_simple tests/skills/test_l9_plan_campaign_source.py \
+  tests/skills/test_l9_plan_simple_embedded.py $S/test_controller_fast_guard.py \
+  $S/test_gen_class_pe_template_manifests.py $S/test_optional_consumer_collection.py \
+  $S/test_pr_g_pe_manifests_generated.py $S/test_scoped_program_execution_imports.py \
+  $S/test_validate_git_denial_residue.py
+# group C
+$PY -m pytest -q $S/test_fast_selection_nightly_coverage.py $S/test_makefile_capability_graph.py \
+  $S/test_required_ci_collects_all_tests.py $S/test_scoped_dedicated_suites.py $S/test_repo_root_shards.py \
+  $S/test_every_test_runs_nightly.py $S/test_runner_root_suite_ignores.py $S/test_ci_changed_file_selector.py
+$PY ops/scripts/validate_root_file_protection.py   # in the copy: --base HEAD~1
 git diff --quiet bec7bf96 -- ops/scripts/run_pr_gate.sh ops/scripts/open_pr_after_gate.sh; echo $?   # 0
 ```
 
@@ -209,13 +233,25 @@ The two frozen publish files are unchanged since `bec7bf96`.
 
 ## P1-07: ledger
 
-**OPEN: waits for #2503.** The ledger already names, for every seam, its disposition, its tests, its merged pull requests and their revert points. The row for the test suites needs #2503.
+This is a check by reading. Every seam in the ledger has a disposition, its tests or the word documentation, its merged pull requests, and their revert points. CUT-04 and one part of CUT-01 are BLOCKED, with the reasons under P1-01.
 
-No PE file was removed from the repository between `bec7bf96` and `0ac0f485`:
+No PE file was removed from the repository between `bec7bf96` and `2bb87689`:
 
 ```bash
 git diff --diff-filter=D --name-only bec7bf96 -- environment/program-execution   # prints nothing
 ```
+
+## Full root suite without PE
+
+Auditor 2 ran it, not this lane. **It is not green.**
+
+| Commit | Scope | Passed | Skipped | Failed |
+|---|---|---|---|---|
+| `f6ed78f4`, the audited head of #2503 | all of `tests/ops/autonomy` and `autonomy/tests` | 10,844 | 99 | 0 |
+| `f6ed78f4` | the other changed test files, `tests/environment` and the make tests | 512 | 75 | 0 |
+| `ff3ff23b` plus auditor 2's patch | widest run | 19,106 | 180 | **3** |
+
+The three failures are in `ops/scripts/tests/test_fixture_wrapper_reentry_guard.py`. They also happen on main `a5736c9b` with PE present, so they are not a dependency on PE. The cause is known: `skills/l9-coding-agent/scripts/admission_evidence.py` keeps git processes open until Python exits, and many skill tests leave one behind. Lane TEST-PROC repairs it. The widest run was not repeated at `f6ed78f4`, which has the same content as main `2bb87689`.
 
 ## Merged in Phase 1
 
@@ -233,6 +269,6 @@ The revert point is the main commit before the merge.
 | #2499 `/lcto-pec` | `7086109d716e` | `c5dc9e883a0f` |
 | #2506 reference classes, `pec-container` | `b59afa3d4b1c` | `bed6e2acb6e1` |
 | #2510 `pec-publish` and its sister targets | `a19cf6fcfb48` | `a5736c9ba8ae` |
-| #2503 root suites without PE | **OPEN** | **OPEN** |
+| #2503 root suites without PE | `2bb87689881c` | `a19cf6fcfb48` |
 
 Merged in the same campaign, but not a PE seam: #2496 (`c5dc9e883a0f`, revert point `8da9b9743ab0`), #2507 (`b4fd55d9a6a6`, revert point `b59afa3d4b1c`) and #2500 (`0ac0f485fab7`, revert point `b4fd55d9a6a6`).
