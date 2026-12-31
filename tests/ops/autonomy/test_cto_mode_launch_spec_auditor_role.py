@@ -294,6 +294,15 @@ def test_coding_agent_and_cto_specs_are_byte_identical_to_origin_main(tmp_path: 
                 contract, CTO, lanes, model=MODEL, role=role, **kwargs
             )
             then = old.build_launch_spec(contract, CTO, lanes, model=MODEL, role=role, **kwargs)
+            if role == "cto":
+                # WIRE-LAUNCH: a CTO launch gains exactly these two values; the rest is pinned.
+                seed = projection_mode.reporting_cto_seed(
+                    projection_mode.render_reporting_cto_prompt(contract, CTO), CTO
+                )
+                assert now["create_session"].pop("prompt") == seed
+                assert now.pop("assignment") == projection_mode.REPORTING_CTO_ASSIGNMENT_NOTE
+                then["create_session"].pop("prompt", None)  # absent until the base has the lane
+                then.pop("assignment", None)
             assert json.dumps(now, sort_keys=True) == json.dumps(then, sort_keys=True), role
     assert projection_mode.render_child_prompt(contract, CTO) == old.render_child_prompt(
         contract, CTO
