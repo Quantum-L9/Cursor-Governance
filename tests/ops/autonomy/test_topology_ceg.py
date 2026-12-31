@@ -389,6 +389,120 @@ def test_an_unreadable_unit_list_leaves_the_repository_undecided() -> None:
     assert named["covers"]["repositories"] is None
 
 
+# The live publication record has this shape: one packet, filed under one unit, that describes two
+# repositories. The names are synthetic. EMPTY has the keys CEG's match handler writes.
+RECORD = {
+    "unit": "Quantum-L9/alpha",
+    "inputs": [
+        {"subject": "Quantum-L9/alpha", "source_revision": "git:" + "a" * 40},
+        {"subject": "Quantum-L9/inner", "source_revision": "git:" + "b" * 40},
+    ],
+    "topology_packet": {
+        "packet_id": "topology:packet:1",
+        "bundle_manifest_digest": "sha256:" + "1" * 64,
+        "oci_ref": "ghcr.io/x@sha256:" + "2" * 64,
+    },
+}
+EMPTY = {
+    "status": "success",
+    "candidates": [],
+    "query_id": "q_0123456789ab",
+    "match_direction": "repository_references",
+    "direction": "repository_references",
+    "total_candidates": 0,
+    "execution_time_ms": 4.2,
+    "scoring_meta": {
+        "weights_used": {},
+        "normalization_applied": False,
+        "raw_max": 0.0,
+        "raw_min": 0.0,
+    },
+}
+
+
+def recorded_units() -> dict[str, Any]:
+    run = {"id": 7, "created_at": "2026-12-31T00:00:00Z"}
+    return {"Quantum-L9/alpha": topology_ceg.topology_query._published(RECORD, run, 1)}
+
+
+class Graph:
+    """Nothing refers to the name; ``providers`` answers who provides a kind."""
+
+    def __init__(self, providers: Any = None, **references: Any) -> None:
+        self.providers, self.references = providers or {}, references
+        self.kinds: list[str] = []
+
+    def call(self, _: str, payload: dict[str, Any]) -> dict[str, Any]:
+        if payload["match_direction"] == "repository_references":
+            return {**EMPTY, **self.references}
+        self.kinds.append(payload["query"]["capability_kind"])
+        if isinstance(self.providers, Exception):
+            raise self.providers
+        return {**EMPTY, **self.providers}
+
+
+def test_a_repository_inside_another_ones_packet_is_not_unknown() -> None:
+    ceg = Graph()
+    out = topology_ceg.dependents("Quantum-L9/inner", lambda: ceg, recorded_units)
+    assert (out["status"], ceg.kinds) == ("NOT_OBSERVED", [])
+    assert "not proof of none" in out["detail"]
+    assert out["covers"]["repositories"] == ["Quantum-L9/alpha", "Quantum-L9/inner"]
+
+
+@pytest.mark.parametrize(
+    "providers",
+    [
+        {"candidates": [{"candidate": {"repository_id": "repo:Quantum-L9/old"}}]},
+        {"fact_status_gaps": ["repo:Quantum-L9/old"]},
+        "retired",
+    ],
+)
+def test_a_repository_that_only_the_graph_still_holds_is_not_unknown(providers: Any) -> None:
+    if providers == "retired":
+        rows = [retired_row("repo:Quantum-L9/old")]
+        providers = {"retired_candidates": {"rows": rows, "truncated": False}}
+    out = topology_ceg.dependents("Quantum-L9/old", lambda: Graph(providers), recorded_units)
+    assert (out["status"], out["dependents"]) == ("NOT_OBSERVED", {})
+    assert "names this repository as a provider" in out["detail"]
+
+
+def test_unknown_says_what_was_asked() -> None:
+    ceg = Graph({"candidates": [{"candidate": {"repository_id": B}}]})
+    out = topology_ceg.dependents("Quantum-L9/nope", lambda: ceg, recorded_units)
+    assert out["status"] == "UNKNOWN_REPOSITORY"
+    assert ceg.kinds == ["command", "http-route", "library-export"]
+    assert all(kind in out["detail"] for kind in ("what refers to it", *ceg.kinds))
+
+
+@pytest.mark.parametrize(
+    "providers",
+    [
+        {"retired_candidates": {"rows": [], "truncated": True}},
+        {"fact_status_gaps": ["retired_candidates"]},
+        {"candidates": [{"candidate": {"repository_id": f"repo:x/{n}"}} for n in range(999)]},
+    ],
+)
+def test_a_cut_list_of_providers_does_not_make_a_repository_unknown(providers: Any) -> None:
+    out = topology_ceg.dependents("Quantum-L9/nope", lambda: Graph(providers), recorded_units)
+    assert (out["status"], "is cut" in out["detail"]) == ("NOT_OBSERVED", True)
+
+
+@pytest.mark.parametrize("gap", ["reference:9", "retired_candidates"])
+def test_a_reference_that_ceg_could_not_read_does_not_make_a_repository_unknown(gap: str) -> None:
+    ceg = Graph(fact_status_gaps=[gap])
+    out = topology_ceg.dependents("Quantum-L9/nope", lambda: ceg, recorded_units)
+    assert (out["status"], "ask again" in out["detail"]) == ("NOT_OBSERVED", True)
+
+
+@pytest.mark.parametrize(
+    "failure", [backend.StateUnavailable("closed"), planner_ceg.CegFailure("ExecutionError", "x")]
+)
+def test_a_graph_that_stops_answering_never_makes_a_repository_unknown(failure: Any) -> None:
+    out = topology_ceg.dependents("Quantum-L9/nope", lambda: Graph(failure), recorded_units)
+    assert out["status"] == "CEG_UNAVAILABLE"
+    assert "was not answered" in out["detail"] and "dependents" not in out
+
+
 def test_a_failed_or_malformed_answer_lists_nobody() -> None:
     def closed() -> Any:
         raise backend.StateUnavailable("no Gate identity")
