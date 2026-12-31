@@ -45,6 +45,9 @@ claims:
     expression:
       - path: semantics/foundry.yaml
         pointer: /capabilities/0/meaning
+    realized_by:                  # software only: what carries out each thing this claim promises
+      - what: /boundary/owns/0    # a topology place this claim expresses, or words it says
+        operations: [tally.sum]   # interface id, <port_ref>::<operation>, or a contract one of them uses
     superseded_by: null
 artifacts:
   - path: semantics/foundry.yaml
@@ -74,7 +77,13 @@ realization:
     - {artifact: product-topology.yaml, pointer: /requirements/hard_constraints/2, claim_id: C011}
   deferred_unknowns:            # material unknown an accepted claim explicitly postpones
     - {claim_id: C014, deferred_by: C015}
+  gaps:                         # accepted and executable, and still missing something
+    - {subject: schedule.yaml, state: unsupported, owner: compiler, reason: "no pass reads schedules"}
+  non_executable_architecture:  # true and binding, and nothing should execute it
+    - {subject: /boundary/owns/3, reason: "names the owner of a term"}
 ```
+
+A `subject` is a claim id, a declared source path, or a place in the ProductTopology. `state` is `unproven`, `unbound`, `unsupported` or `unconsumed`; see [compiler-input-qualification.md](compiler-input-qualification.md#from-accepted-intent-to-what-executes-it). A gap removes no obligation: it stays in the report and forbids a claim of full coverage.
 
 In a file the compiler reads, a `non_semantic_pointers` reason must start with a checkable class: `canonical:`, `derived:`, `unknown:`, `baseline:` or `coordinate:`. See [compiler-input-qualification.md](compiler-input-qualification.md). Elsewhere, free-text reasons stay valid.
 

@@ -8,7 +8,7 @@ metadata:
   tags: [l9, architecture-expression, semantic-specification, traceability, compiler-input]
   owner: igor_beylin
   status: active
-  version: "1.4.0"
+  version: "1.5.0"
   updated: "2026-12-31"
 ---
 
@@ -54,6 +54,7 @@ This skill is an architecture **expression and fidelity** capability. It does no
    - `architecture`: stop and return the open question to GAR or the user. Never close it with a value.
    - `foundation`, `compiler`: report the gap to that owner with the exact revision. Never bend the pack to hide it.
    - `operator`: supply the named input and run again.
+   Give every accepted capability, verb by verb, the operations that carry it out (`realized_by`), or classify it as a gap or as architecture nothing executes. A name in a boundary, a valid file nobody reads and a contract the compiler refuses are not coverage.
    A failed native gate carries its `rule`, quoted from the compiler. Read `for_review` even when nothing failed: it lists what the tool cannot judge, such as coined public names, empty declarations, claims kept from the compiler and values their evidence does not state. `awaiting_realization` lists code that does not exist yet. It is not a defect and not a finding.
 10. **Blind reconstruction and shared-omission audit.** Commission a separate agent to read the independently bounded original donor and its authority coordinates **without either candidate pack**. Have it account for each message, extract architecture decisions and uncertainty, then deliver an independently created `l9.arch-expression.omission-review-local/v1` inventory outside the candidate pack. Reconcile with `validate ... --omission-review`; a blind reviewer cannot know this pack's key names, so follow the two-step vocabulary mapping in [references/capture-format.md](references/capture-format.md). Independently reconstruct a second full candidate pack, then run `compare <pack-A> <pack-B> --reference-donor <same-original> --omission-review <same-blind-inventory> --json`. The comparator now detects statement and expression-value changes even when semantic keys are identical. Manually adjudicate differences, multi-decision source messages, and omissions both agents missed against the original source. Never claim the comparator authenticated agent independence or semantic equivalence. If independent access/review is unavailable, report `INDEPENDENT_RECONSTRUCTION_NOT_PROVEN`.
 11. **Conclude at the actual proof level.** Report candidate, local structural validation, reference match, external omission-inventory reconciliation, semantic owner review and independent reconstruction **separately**. For software, also report the six qualification states exactly as the tool returned them: donor fidelity, canonical authority, semantic expression, compiler-input compatibility, independent architectural review, and downstream compilation and conformance. None implies another, and this skill can never set the last two. `MECHANICALLY_CHECKED` means cross-reference structural proof relative to an operator-supplied donor, **not** proof of the entire chat's original boundaries. `independent_reconstruction_proven` demands actual documented independent work and source-based adjudication, never a self-declared status or structural agreement. Preserve gaps/Unknowns and the minimum owner-resolving next move. Do not silently execute, publish or deploy.
@@ -68,6 +69,7 @@ This skill is an architecture **expression and fidelity** capability. It does no
 - No ProductTopology because a conversation contains the words "node", "agent", "repo" or "skill". First prove intended actual architectural participation. No forced singularity for competing candidates.
 - No raw hidden private reasoning extraction; capture externally observable decisions and their stated explanations only.
 - No self-declared admission, semantic compilation success, independent reconstruction or executed tests.
+- No accepted capability called covered because an owner, a file or a sentence names it. Only an operation, a port operation or a contract one of them uses carries it out; everything else is a classified gap or stated as not executable. `executable_closure.coverage.full` must be true before anybody writes "full coverage".
 - No claim that a pack is compiler-ready from `MECHANICALLY_CHECKED`, from parsed YAML or from a clean capture. Only an `outcome` of `QUALIFIED_FOR_COMPILATION` for the exact `pack_digest`, compiler revision and authority revision says so, and only about input.
 - No compiler requirement weakened, worked around or satisfied with an invented value. No repair that changes what was decided.
 
