@@ -2172,14 +2172,6 @@
       "max": 4
     },
     {
-      "file": "tests/ops/autonomy/test_surface_profile.py",
-      "kind": "path-literal",
-      "class": "historical-or-test",
-      "cut_set_item": "none",
-      "reason": "Test or fixture that names Program Execution; not production behaviour.",
-      "max": 1
-    },
-    {
       "file": "tests/ops/autonomy/test_swarm_launch_seed_and_budget.py",
       "kind": "path-literal",
       "class": "historical-or-test",
@@ -2188,6 +2180,14 @@
       "refs": {
         "lcto-pec": 2
       }
+    },
+    {
+      "file": "tests/ops/autonomy/test_surface_profile.py",
+      "kind": "path-literal",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 1
     },
     {
       "file": "tests/ops/lib/test_safe_https.py",
