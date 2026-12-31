@@ -192,9 +192,12 @@ as written.
 **Master CTO** (in `/lcto` mode) launches the sub-CTO:
 
 1. `"$HOME/.cursor-governance/.venv/bin/python" "$HOME/.cursor-governance/ops/autonomy/cto_mode.py" launch-spec --role cto --mode lcto-pec --cto-session <master session id> --lane-repo <owner/name> --model <model>`
-2. Call `create_session` with the printed `create_session` fields, then `add_repo` per the
-   printed list. Never hand-write the prompt: `--brief` is refused with this mode, and so is
-   `--role coding-agent` (`LCTO_PEC_NO_CLOUD_CODING_AGENTS`).
+2. Call `create_session` with the printed `create_session` fields. `create_session.prompt`
+   already holds the registration command, which the sub-CTO's auditor later reads to verify
+   who commissioned it: append the assignment after that line, and never replace or edit it.
+   Then `add_repo` per the printed list. Never hand-write the launch prompt: `--brief` is
+   refused with this mode, and so is `--role coding-agent`
+   (`LCTO_PEC_NO_CLOUD_CODING_AGENTS`).
 
 **Sub-CTO** (its launch prompt says this too):
 
