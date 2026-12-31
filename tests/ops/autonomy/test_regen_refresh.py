@@ -207,6 +207,7 @@ def test_a_failing_validator_pushes_nothing(origin, monkeypatch) -> None:
     assert origin.head("feature") == old
 
 
+@pytest.mark.optional_consumer
 def test_the_pe_table_names_all_three_attributed_manifests() -> None:
     attributed = [
         line.split()[0]

@@ -210,6 +210,7 @@ def test_the_runner_exemption_lapses_without_the_runner_refusal(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(validator, "RUNNER_GATE", tmp_path / "missing.py")
+    monkeypatch.setattr(validator, "_consumer_absent", lambda: False)
     line = "Raw `git push` stays refused at the runner's `run_cmd` choke point."
     assert _scan_line(tmp_path, line), "exemption survived the gate it vouches for"
 
