@@ -83,6 +83,7 @@ def _ask(root: Path, **env: str) -> str:
 # --- the reader ---------------------------------------------------------------------
 
 
+@pytest.mark.optional_consumer
 def test_the_tracked_manifest_provides_the_fill() -> None:
     assert _ask(REPO) == f"LOADED {REPO / PE_REL / 'container' / 'pec_fill.py'}"
 
@@ -156,6 +157,7 @@ print(json.dumps({{"import": before, "tick": ticked, "code": code, "asked": len(
 """
 
 
+@pytest.mark.optional_consumer
 def test_importing_cto_campaign_and_an_ordinary_tick_load_no_program_execution(
     tmp_path: Path,
 ) -> None:
