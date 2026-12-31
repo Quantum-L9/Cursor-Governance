@@ -2180,6 +2180,40 @@
       "max": 1
     },
     {
+      "file": "tests/ops/hooks/test_plan_kernel_gate_without_consumer.py",
+      "kind": "path-joined",
+      "class": "historical-or-test",
+      "cut_set_item": 6,
+      "reason": "Test builds a stub Program Execution folder in a temporary tree; it reads none here.",
+      "refs": {
+        "/environment/program-execution/scripts": 1,
+        "/environment/program-execution/scripts/": 1,
+        "/environment/program-execution/scripts/__pycache__": 1,
+        "environment/program-execution": 1
+      }
+    },
+    {
+      "file": "tests/ops/hooks/test_plan_kernel_gate_without_consumer.py",
+      "kind": "path-literal",
+      "class": "historical-or-test",
+      "cut_set_item": 6,
+      "reason": "Command text the hook must refuse, and the stub file's name; neither is run.",
+      "refs": {
+        "environment/program-execution/scripts/run_campaign.py": 1,
+        "run_campaign.py": 1
+      }
+    },
+    {
+      "file": "tests/ops/hooks/test_plan_kernel_gate_without_consumer.py",
+      "kind": "process",
+      "class": "historical-or-test",
+      "cut_set_item": 6,
+      "reason": "Command text the hook must refuse; it is never run.",
+      "refs": {
+        "make campaign": 2
+      }
+    },
+    {
       "file": "tests/ops/lib/test_safe_https.py",
       "kind": "path-joined",
       "class": "historical-or-test",
