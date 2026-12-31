@@ -502,6 +502,8 @@ class Review:
             "order_differs_from_the_evidence": [],
             "blocks_the_compiler_never_reads": [],
             "claims_kept_from_the_compiler": [],
+            "intent_nothing_executes": [],
+            "capabilities_and_their_operations": [],
             "empty_declarations": [],
             "values_absent_from_their_evidence": [],
             "open_questions": [],

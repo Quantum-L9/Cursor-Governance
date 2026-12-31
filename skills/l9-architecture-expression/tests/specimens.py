@@ -14,6 +14,7 @@ Name the revision the selected compiler pins; without one, the checkout's HEAD i
 from __future__ import annotations
 
 import copy
+import functools
 import hashlib
 import json
 import shutil
@@ -35,9 +36,14 @@ SOURCE = "product"
 Edit = Callable[[dict[str, Any]], None]
 
 
-def documents() -> dict[str, Any]:
+@functools.cache
+def fixture() -> dict[str, Any]:
     paths = sorted(p for p in NODE.rglob("*.yaml"))
     return {p.relative_to(NODE).as_posix(): load_yaml(p) for p in paths}
+
+
+def documents() -> dict[str, Any]:
+    return copy.deepcopy(fixture())
 
 
 def as_dependency(files: dict[str, Any]) -> dict[str, Any]:
@@ -174,6 +180,8 @@ class Specimen:
                         "superseded_by": None,
                     }
                 )
+                if name == "product-topology.yaml" and section == "boundary":
+                    claims[-1]["realized_by"] = self.realized_by(document)
                 coverage.append(
                     {
                         "message_id": f"m{number}",
@@ -218,6 +226,16 @@ class Specimen:
             "independent_reconstruction": {"status": "not_run", "comparison_ref": None},
             **self.capture_extra,
         }
+
+    def realized_by(self, topology: dict[str, Any]) -> list[dict[str, Any]]:
+        """Every owned capability of these products is carried by every operation they declare."""
+        offered = fidelity.public_operations(topology)
+        owned = (topology.get("boundary") or {}).get("owns") or []
+        return [
+            {"what": f"/boundary/owns/{index}", "operations": [o["id"] for o in offered]}
+            for index in range(len(owned))
+            if offered
+        ]
 
     def reason(self, name: str, pointer: str, value: Any) -> str | None:
         if (name, pointer) in self.untraced:
