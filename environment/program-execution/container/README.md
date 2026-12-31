@@ -163,8 +163,10 @@ que needlessly EVER".
   named blocker in the run's receipt.
 - A run launched from an /lcto-pec lane queue (`L9_PEC_QUEUE`, `L9_PEC_LANE`, set by
   `cto_campaign.py pec-fill`) refills the queue when its container exits
-  (`ops/autonomy/pec_fill.py`). A launch the cap or floor refused returns its lane
-  to the queue and refills nothing.
+  (`pec_fill.py`, in this directory). Root reaches that module only through the
+  `provides` key of `environment/contracts/autonomy/MANIFEST.yaml`, and only when
+  `pec-fill` or `tick --pec-queue` is used. A launch the cap or floor refused returns
+  its lane to the queue and refills nothing.
 
 Per-container limits in `pec-container.yaml` are unchanged.
 

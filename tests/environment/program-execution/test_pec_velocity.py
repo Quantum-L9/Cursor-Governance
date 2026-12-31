@@ -40,7 +40,7 @@ def _load(name: str, path: Path):
 
 
 pec = _load("pec_container_velocity_under_test", CONTAINER / "pec_container.py")
-pec_fill = _load("pec_fill_velocity_under_test", REPO / "ops" / "autonomy" / "pec_fill.py")
+pec_fill = _load("pec_fill_velocity_under_test", CONTAINER / "pec_fill.py")
 
 
 def _plan(name: str = "pec-lane-20261208T000000Z-abc123"):

@@ -84,6 +84,8 @@ artifacts:
     authority_reader: environment/program-execution/scripts/campaign_authority.py
     effect_hook: environment/program-execution/integrations/autonomy-control-plane/worker_effect_hook.py
     invocation: unrestricted # CL16: any agent instructed to use it
+    provides: # root extension point -> module; ops/autonomy/consumer_registry.py loads it on request
+      container-fill: environment/program-execution/container/pec_fill.py
     note: >
       Program Execution consumes root autonomy: it reads its standing authority
       from the surface profile, takes one subordinate root lease per task, and
