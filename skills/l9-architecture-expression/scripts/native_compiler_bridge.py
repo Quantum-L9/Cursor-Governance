@@ -397,10 +397,13 @@ class Packages:
 
     def resolve(self, authority: dict[str, Any]) -> None:
         name = "l9_semantic_compiler.product.consumed_packages"
-        composed = self.composed()
-        if not self.given and not composed:
+        composed = self.related("compose")
+        used = bool(self.given or composed)
+        if not used and not self.related("integrate"):
             return
         if importlib.util.find_spec(name) is None:
+            if not used:
+                return  # an open question alone is no reason to miss this pass
             self.row("unavailable", None, detail=f"{name} is not in this compiler")
             self.refused = bool(self.given)
             return
@@ -436,10 +439,10 @@ class Packages:
                 f"{', '.join(absent)}, and no package of it was given",
             )
 
-    def composed(self) -> list[str]:
-        """Products the topology says it composes: used inside this one, so from a package.
+    def related(self, relation: str) -> list[str]:
+        """Products the topology relates to this one so, where it requires a capability at all.
 
-        The Foundation defines that for the relation compose alone. invoke is a remote call,
+        compose is the Foundation's word for using one inside this product. invoke is a remote call,
         provide_to names a consumer, and for integrate it leaves open how the other one is used.
         """
         requires = (self.topology.get("capabilities") or {}).get("requires")
@@ -447,7 +450,7 @@ class Packages:
         found = [
             str(entry.get("product_ref"))
             for entry in (related if isinstance(related, list) else [])
-            if isinstance(entry, dict) and entry.get("relation") == "compose"
+            if isinstance(entry, dict) and entry.get("relation") == relation
         ]
         return sorted(set(found)) if requires else []
 
