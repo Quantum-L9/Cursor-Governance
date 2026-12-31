@@ -15,11 +15,13 @@ from __future__ import annotations
 
 import json
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
+import yaml
 
 REPO = Path(__file__).resolve().parents[3]
 AUTONOMY = REPO / "ops" / "autonomy"
@@ -28,7 +30,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import cto_mode  # noqa: E402
 import projection_mode  # noqa: E402
-from test_lcto_pec_mode import MASTER, MODEL, _env, _run  # noqa: E402
+from test_lcto_pec_mode import AUDITOR_BRIEF, BUILDER, MASTER, MODEL, _env, _run  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
@@ -203,3 +205,250 @@ def test_no_single_cto_pec_restriction_in_active_governance() -> None:
             line = text.count("\n", 0, match.start()) + 1
             hits.append(f"{path.relative_to(REPO)}:{line}: {match.group(0)!r}")
     assert hits == [], "single-CTO-PEC restriction still active:\n" + "\n".join(hits)
+
+
+# --- P1-MODE: the container runner is absent, in a temporary copy ---------------------------
+# Program Execution is optional. Without it a sub-CTO has no workers, so nothing that would
+# create one may succeed; /lcto and the restriction a receipt carries do not change.
+
+SUB_CTO = "sub-cto-1"
+PE_REL = "environment/program-execution"
+PEC_CONSUMER = "program-execution-autonomy-consumer"
+UNAVAILABLE = "LCTO_PEC_RUNNER_UNAVAILABLE"
+REGISTRY_REL = "environment/contracts/autonomy/MANIFEST.yaml"
+HOOKS = "environment/agents/adapters/claude-code/hooks"
+IGNORE = shutil.ignore_patterns("__pycache__", ".venv")
+START_COMMANDS = ("launch-spec", "child-prompt", "on")
+
+
+@pytest.fixture(scope="module")
+def absent(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """Root's own files without Program Execution: neither its tree nor its registry entry."""
+    root = tmp_path_factory.mktemp("absent") / "clone"
+    for rel in (
+        "ops",
+        "governance",
+        "generated",
+        "tools",
+        "skills",
+        "environment/contracts",
+        "environment/agents",
+    ):
+        shutil.copytree(REPO / rel, root / rel, ignore=IGNORE)
+    shutil.copy(REPO / "ORG_INVARIANTS.yaml", root)
+    doc = yaml.safe_load((root / REGISTRY_REL).read_text(encoding="utf-8"))
+    doc["artifacts"] = [x for x in doc["artifacts"] if x["artifact_id"] != PEC_CONSUMER]
+    (root / REGISTRY_REL).write_text(yaml.safe_dump(doc), encoding="utf-8")
+    assert not (root / PE_REL).exists()
+    return root
+
+
+@pytest.fixture
+def ws(tmp_path: Path) -> Path:
+    workspace = tmp_path / "ws"
+    workspace.mkdir()
+    subprocess.run(["git", "-C", str(workspace), "init", "-q"], check=True)
+    return workspace
+
+
+def _at(
+    root: Path, *argv: str, script: str = "cto_mode.py", stdin: str = ""
+) -> subprocess.CompletedProcess[str]:
+    """``root``'s own copy of a script, run as ``SUB_CTO``; nothing else is on its path."""
+    env = _env(CLAUDE_CODE_SESSION_ID=SUB_CTO)
+    env.pop("PYTHONPATH", None)
+    return subprocess.run(
+        [sys.executable, "-B", str(root / "ops" / "autonomy" / script), *argv],
+        capture_output=True,
+        text=True,
+        input=stdin,
+        env=env,
+        cwd=root,
+        timeout=120,
+    )
+
+
+def _launch_argv(ws: Path, *extra: str) -> list[str]:
+    head = ["launch-spec", "--cto-session", SUB_CTO, "--lane-repo", "acme/lane"]
+    return [*head, "--model", MODEL, "--workspace", str(ws), *extra]
+
+
+def _start_argv(ws: Path, command: str) -> list[str]:
+    if command == "launch-spec":
+        return _launch_argv(ws, "--role", "cto", "--mode", "lcto-pec")
+    session = ["--cto-session", SUB_CTO] if command == "child-prompt" else []
+    return [command, *session, "--workspace", str(ws), "--mode", "lcto-pec"]
+
+
+def _brief_file(tmp_path: Path, name: str, text: str) -> str:
+    (tmp_path / name).write_text(text, encoding="utf-8")
+    return str(tmp_path / name)
+
+
+def _written(ws: Path) -> list[str]:
+    """Every receipt or record a mode command can leave."""
+    places = (ws / ".l9", ws.parent / "pec-sessions")
+    return sorted(str(p) for place in places for p in place.rglob("*") if p.is_file())
+
+
+def _assert_refused(result: subprocess.CompletedProcess[str], *parts: str) -> None:
+    assert result.returncode == 4, (result.returncode, result.stdout, result.stderr)
+    verdict = json.loads(result.stdout)
+    assert set(verdict) == {"mode", "reason"} and verdict["mode"] == "REFUSED"
+    assert all(part in verdict["reason"] for part in parts), verdict
+
+
+@pytest.mark.parametrize("command", START_COMMANDS)
+def test_without_the_runner_a_starting_command_refuses_and_writes_nothing(
+    absent: Path, ws: Path, command: str
+) -> None:
+    result = _at(absent, *_start_argv(ws, command))
+    _assert_refused(result, f"{UNAVAILABLE}: no registered consumer provides 'container-runner'")
+    assert _written(ws) == []
+
+
+@pytest.mark.parametrize("command", START_COMMANDS)
+def test_a_registered_runner_missing_on_disk_is_refused_too(
+    absent: Path, ws: Path, command: str
+) -> None:
+    """The entry is kept and the container fill is there; only the runner itself is gone."""
+    root = ws.parent / "partial"
+    for rel in ("ops/autonomy", "ops/scripts", "governance", "environment/contracts"):
+        shutil.copytree(absent / rel, root / rel, ignore=IGNORE)
+    shutil.copy(REPO / REGISTRY_REL, root / REGISTRY_REL)
+    fill = f"{PE_REL}/container/pec_fill.py"
+    (root / fill).parent.mkdir(parents=True)
+    shutil.copy(REPO / fill, root / fill)
+    result = _at(root, *_start_argv(ws, command))
+    _assert_refused(result, f"{UNAVAILABLE}: ", "names a missing module file")
+    assert _written(ws) == []
+
+
+def test_without_the_runner_off_and_status_still_work(absent: Path, ws: Path) -> None:
+    for command in ("status", "off"):
+        argv = [command, "--mode", "lcto-pec", "--workspace", str(ws)]
+        here, there = _at(REPO, *argv), _at(absent, *argv)
+        assert there.returncode == here.returncode, there.stderr
+        assert there.stdout.replace(str(absent), str(REPO)) == here.stdout
+        assert json.loads(there.stdout)["lcto_pec"]["receipt"] is None
+
+
+def test_without_the_runner_a_receipt_holder_keeps_every_restriction(
+    absent: Path, ws: Path, tmp_path: Path
+) -> None:
+    _sub_cto_on(ws, SUB_CTO)
+    held = [path for path in _written(ws) if "/cto-mode/" not in path]  # `off` clears /lcto's
+    assert len(held) == 2, held
+    builder = _brief_file(tmp_path, "BUILDER.md", BUILDER)
+    refused = "LCTO_PEC_SUB_CTO_LAUNCHES_NO_SESSION"
+    _assert_refused(_at(absent, *_launch_argv(ws, "--brief", builder)), refused)
+    _assert_refused(_at(absent, *_launch_argv(ws, "--role", "cto")), refused)
+    _assert_refused(_at(absent, *_start_argv(ws, "launch-spec")), refused)
+    for command in ("off", "status"):  # neither lifts it
+        report = json.loads(
+            _at(absent, command, "--mode", "lcto-pec", "--workspace", str(ws)).stdout
+        )
+        assert report["lcto_pec"]["receipt"]["session_id"] == SUB_CTO
+    _assert_refused(_at(absent, *_start_argv(ws, "on")), UNAVAILABLE)
+    assert set(held) <= set(_written(ws))
+    # Its auditors stay the one launch it has.
+    brief = _brief_file(tmp_path, "AUDIT.md", AUDITOR_BRIEF)
+    auditor = _at(absent, *_launch_argv(ws, "--role", "auditor", "--brief", brief))
+    assert auditor.returncode == 0, (auditor.stdout, auditor.stderr)
+
+
+@pytest.mark.parametrize("held", [True, False])
+def test_without_the_runner_the_role_gate_decides_the_same(
+    absent: Path, ws: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, held: bool
+) -> None:
+    if held:
+        _sub_cto_on(ws, SUB_CTO)
+    (tmp_path / "home").mkdir()
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("L9_SESSION_ROLE_DIR", str(tmp_path / "roles"))
+    monkeypatch.delenv("L9_UNBRIEFED_LAUNCH_AUTHORIZED", raising=False)
+    prompt = projection_mode.render_child_prompt(cto_mode.load_contract(), SUB_CTO)
+    event = {
+        "tool_name": "mcp__claude-code-remote__create_session",
+        "session_id": SUB_CTO,
+        "cwd": str(ws),
+        "tool_input": {"append_system_prompt": prompt},
+    }
+    here, there = (
+        _at(root, script="swarm_role_gate.py", stdin=json.dumps(event)) for root in (REPO, absent)
+    )
+    assert (there.returncode, there.stdout) == (here.returncode, here.stdout), there.stderr
+    assert ("this session is a /lcto-pec sub-CTO" in there.stdout) is held, there.stdout
+
+
+def test_without_the_runner_lcto_and_its_launches_are_unchanged(
+    absent: Path, ws: Path, tmp_path: Path
+) -> None:
+    builder = _brief_file(tmp_path, "BUILDER.md", BUILDER)
+    audit = _brief_file(tmp_path, "AUDIT.md", AUDITOR_BRIEF)
+    for argv in (
+        _launch_argv(ws, "--brief", builder),
+        _launch_argv(ws, "--role", "auditor", "--brief", audit),
+        _launch_argv(ws, "--role", "cto"),
+        ["child-prompt", "--cto-session", SUB_CTO, "--workspace", str(ws)],
+        ["status", "--workspace", str(ws)],
+    ):
+        here, there = _at(REPO, *argv), _at(absent, *argv)
+        assert there.returncode == here.returncode == 0, (argv, there.stdout, there.stderr)
+        assert there.stdout.replace(str(absent), str(REPO)) == here.stdout, argv
+    # `on` depends on this host's authority checkout; both copies must reach one verdict.
+    here, there = (_at(root, "on", "--workspace", str(ws)) for root in (REPO, absent))
+    verdicts = [(x.returncode, json.loads(x.stdout)["mode"]) for x in (here, there)]
+    assert verdicts[0] == verdicts[1], (there.stdout[-600:], there.stderr)
+
+
+# --- the audited worker predicates keep their answers without Program Execution -------------
+
+
+def _probe(root: Path, body: str, **env: str) -> str:
+    done = subprocess.run(
+        [sys.executable, "-B", "-c", body],
+        capture_output=True,
+        text=True,
+        env={**_env(), **env},
+        cwd=root,
+        timeout=60,
+    )
+    assert done.returncode == 0, done.stderr
+    return done.stdout.strip()
+
+
+def test_without_the_runner_no_session_is_a_verified_worker(absent: Path) -> None:
+    """session_debt_wrap.py: its verifiers are gone, so the debt gate runs as for anyone."""
+    body = (
+        f"import sys; sys.path.insert(0, {HOOKS!r}); import session_debt_wrap as w\n"
+        "print(w.verified_pec_worker(['.']))"
+    )
+    assert _probe(absent, body, L9_PE_WORKER="1") == "None"
+
+
+def test_without_the_runner_capability_evidence_still_knows_a_worker(absent: Path) -> None:
+    body = (
+        "import sys; sys.path.insert(0, 'ops/autonomy'); import capability_evidence as c\n"
+        "print(c.is_pe_worker({}), c.is_pe_worker({'cwd': '/h/.l9/gov-worktrees/x'}))"
+    )
+    assert _probe(absent, body, L9_PE_WORKER="", L9_PROGRAM_TASK_ID="") == "False True"
+    assert _probe(absent, body, L9_PE_WORKER="1", L9_PROGRAM_TASK_ID="") == "True True"
+
+
+def test_without_the_runner_session_start_still_leaves_a_worker_alone(
+    absent: Path, ws: Path, tmp_path: Path
+) -> None:
+    (tmp_path / "home").mkdir()
+    env = {**_env(), "HOME": str(tmp_path / "home"), "CLAUDE_PROJECT_DIR": str(ws)}
+    done = subprocess.run(
+        ["bash", str(absent / HOOKS / "session_start_claude_governance.sh")],
+        input="{}",
+        capture_output=True,
+        text=True,
+        env={**env, "L9_PE_WORKER": "1"},
+        cwd=ws,
+        timeout=60,
+    )
+    assert done.returncode == 0, done.stderr
+    assert "PE worker isolate: SessionStart bootstrap skipped" in done.stdout
