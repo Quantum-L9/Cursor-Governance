@@ -16,7 +16,7 @@ from typing import Any
 
 BEHAVIOR = "l9.behavior-contract/v1"
 FIXTURES = "l9.fixture-ir/"
-# Where a state machine names one of its own states: the block, then the key inside it.
+# Where a state machine names one of its own states: the block, then the key of one entry in it.
 STATE_KEYS = {"transitions": {"from", "to", "state"}, "passes": {"from_state", "to_state"}}
 
 
@@ -38,6 +38,10 @@ def mappings(node: Any) -> Iterator[dict[str, Any]]:
     elif isinstance(node, list):
         for item in node:
             yield from mappings(item)
+
+
+# Below these keywords of a JSON Schema stands data, not a declaration.
+SCHEMA_DATA = {"const", "default", "examples"}
 
 
 def enumeration(values: Any) -> bool:
@@ -85,21 +89,40 @@ class Symbols:
         for part in parts[:-1]:
             above.append(member(above[-1], part))
         key, holder = parts[-1], above[-1]
-        if isinstance(holder, list):
-            named = parts[-2] if len(parts) > 1 else ""
-            if named in ("enum", "values") and enumeration(holder):
-                return True
-        elif key == "sym":
+        if key == "sym" and table(document).get("schema") == BEHAVIOR:
             return value in self.members(document, holder.get("sort"))
-        elif key == "class":
+        if key == "class" and self.owned(document):
             name = holder.get("outcome", holder.get("id", parts[-2] if len(parts) > 1 else None))
-            if (name, value) in self.outcomes and table(document).get("schema") != BEHAVIOR:
+            if isinstance(name, str) and (name, value) in self.outcomes:
                 return True  # a product's own contract restates what the behavior contract declares
         return (
-            self.admitted(document, parts, value)
+            self.choice(document, parts, above)
+            or self.admitted(document, parts, value)
             or self.state(document, parts, value)
             or self.tested(document, parts, value)
         )
+
+    def owned(self, document: Any) -> bool:
+        """A contract the product owns: it names itself, and no schema of the authority governs it."""
+        schema = str(table(document).get("schema"))
+        named = any(isinstance(table(document).get(key), str) for key in ("id", "$id"))
+        governed = schema in self.schemas or schema == BEHAVIOR or schema.startswith(FIXTURES)
+        return named and not governed
+
+    def choice(self, document: Any, parts: list[str], above: list[Any]) -> bool:
+        """The value is a member of a list that the kind of document makes an enumeration.
+
+        ``values`` and ``enum`` are ordinary words. They declare something in the ``enums`` of a
+        behavior contract, under a typed field of a product's own contract, and in a JSON Schema.
+        """
+        if len(parts) < 2 or not isinstance(above[-1], list) or not enumeration(above[-1]):
+            return False
+        if table(document).get("schema") == BEHAVIOR:
+            return len(parts) == 4 and (parts[0], parts[2]) == ("enums", "values")
+        if parts[-2] == "enum" and isinstance(table(document).get("$schema"), str):
+            return SCHEMA_DATA.isdisjoint(parts)
+        typed = any(isinstance(table(above[-2]).get(key), str) for key in ("type", "sort"))
+        return parts[-2] in ("enum", "values") and typed and self.owned(document)
 
     def admitted(self, document: Any, parts: list[str], value: str) -> bool:
         """The authority's schema for this document enumerates the value at this place."""
@@ -122,21 +145,26 @@ class Symbols:
     def state(document: Any, parts: list[str], value: str) -> bool:
         """The place names a state, and the document declares a state of exactly this name."""
         declared = table(document, "state_machine", "states") or table(document, "states")
-        names_one = parts[-1] == "initial_state" or "terminal_states" in parts
-        names_one = names_one or any(b in parts and parts[-1] in STATE_KEYS[b] for b in STATE_KEYS)
+        place = parts[1:] if parts[0] == "state_machine" else parts
+        names_one = place == ["initial_state"] or (
+            len(place) == 3
+            and (place[0] == "terminal_states" or place[2] in STATE_KEYS.get(place[0], ()))
+        )
         return names_one and len(declared) > 1 and value in declared
 
     def tested(self, document: Any, parts: list[str], value: str) -> bool:
         """A test sends or expects the value, and the operation's own contract enumerates it there."""
         if not str(table(document).get("schema")).startswith(FIXTURES):
             return False
-        if parts[0] != "fixture_cases":
+        if parts[0] != "fixture_cases" or not isinstance(document["fixture_cases"], list):
             return False
         case = document["fixture_cases"][int(parts[1])]
         given, when, expect = (table(case, part) for part in ("given", "when", "expect"))
         groups = (given.get("steps"), when.get("steps"), expect.get("observations"))
         steps = {str(step.get("id")): step for group in groups for step in entries(group)}
-        if parts[-1] == "operand" and parts[2:4] == ["expect", "assertions"]:
+        if parts[2:4] == ["expect", "assertions"]:
+            if parts[5:] != ["operand"] or not isinstance(expect["assertions"], list):
+                return False
             target = table(expect["assertions"][int(parts[4])], "target")
             step = steps.get(str(target.get("ref")), when)
             return self.answered(step.get("operation"), str(target.get("path")).split("."), value)

@@ -32,9 +32,9 @@ package E3, and stay reported: 30 in the Engagement-Bot service, 37 in the Adver
 The spelling must be the declared one, and one of these must declare it:
 
 1. the pinned authority's schema for the document has an `enum` with it at that place;
-2. it is a member of an enumeration with at least two members;
+2. it is a member of an enumeration with at least two members: the `enums` of a behavior contract, a list under a typed field of a product's own contract, or `enum` in a JSON Schema. A key called `values` or `enum` declares nothing by its name;
 3. it is the `sym` of a behavior contract's own enum;
-4. it names a state the same document declares, in a transition, a pass, or the initial or terminal states;
+4. it names a state the same document declares, directly in an entry of the transitions or passes, or as the initial or a terminal state;
 5. a product contract restates an outcome and class that a behavior contract of the pack declares;
 6. a fixture sends or expects it, and the operation's contract enumerates it at that path.
 
@@ -68,6 +68,14 @@ every value to one claim. They compare the checks and prove nothing about its me
 
 Three defects put into copies of the Engagement-Bot service are refused at their place: a changed
 behavior file, a removed one, and an owner set to `unknown`.
+
+## Audit
+
+F2482-1 (head `8a394802`): any two-member list called `values` or `enum` counted as an enumeration, and a
+fixture document with named cases or assertions ended the whole run. Both are corrected as rules 2 and 4
+now say, and rule 5 is limited to a product's own contract. The auditor's test is
+`TestUndeclaredUnknownIsStillRefused`; `tests/test_declared_symbols.py` asks each rule beside its look-alikes.
+The five packs were counted again: every finding is the same as before the correction, so the table stands.
 
 ## Left for later packages
 

@@ -72,7 +72,7 @@ Every value the compiler reads is traced to a `converged` claim, or excluded wit
 | `baseline:` | the existing product has the same value at the same pointer |
 | `coordinate:` | the value is one word that names something: an id, name, role, path, version, input or output, a reference to a name this pack declares, or the status `candidate` |
 
-The word `unknown` is a decided name where its place declares it: an enum of the authority's schema for that document, a member of an enumeration with a choice in it, a symbol of a behavior contract, a state of the document's own state machine, an outcome a behavior contract declares, or a test value whose operation enumerates it. The spelling must be the declared one. Everywhere else it is an open question, and `UNKNOWN_ERASED` until `unknowns` names its pointer.
+The word `unknown` is a decided name where its place declares it: an enum of the authority's schema for that document, a member of an enumeration with a choice in it (the enums of a behavior contract, a typed field of a product's own contract, or `enum` in a JSON Schema), a symbol of a behavior contract, a state of the document's own state machine, an outcome a behavior contract declares, or a test value whose operation enumerates it. The spelling must be the declared one. Everywhere else it is an open question, and `UNKNOWN_ERASED` until `unknowns` names its pointer.
 
 Empty text or `null` can be traced only where it is a literal: under `const`, as a member of `enum`, or in the `request`, `precondition` or `operand` of a fixture case. Anywhere else it is a missing value (`EXPRESSION_EMPTY`).
 
