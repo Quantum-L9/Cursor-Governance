@@ -190,7 +190,13 @@ program-execution-controller-tests:
 # ---------------------------------------------------------------------------
 # CAMPAIGN and WS count only when given on the command line: an exported WS
 # (make pr exports one) must never pick the checkout a container writes into.
+# Without Program Execution the target says so before it looks at any argument, exits
+# non-zero and starts nothing, as the two targets in ops/make/campaign.mk do.
+PEC_RUNNER := $(wildcard $(PE_ROOT)/container/pec_container.py)
 pec-container:
+ifeq (,$(PEC_RUNNER))
+	@echo "Program Execution is not installed: its container runner is absent; nothing was started" >&2; exit 2
+else
 	@test -n "$(if $(filter command line,$(origin CAMPAIGN)),$(CAMPAIGN))" || ( \
 		echo "CAMPAIGN= path to the campaign source is required on the command line" >&2; \
 		exit 2 \
@@ -199,12 +205,13 @@ pec-container:
 		echo "WS= path to the target repository checkout is required on the command line" >&2; \
 		exit 2 \
 	)
-	$(or $(PYTHON),.venv/bin/python) $(PE_ROOT)/container/pec_container.py run \
+	$(or $(PYTHON),.venv/bin/python) $(PEC_RUNNER) run \
 		--campaign "$(CAMPAIGN)" \
 		--workspace "$(WS)" \
 		$(if $(WORKERS),--workers "$(WORKERS)") \
 		$(if $(CONFIG),--config "$(CONFIG)") \
 		$(if $(filter 1,$(DRY_RUN)),--dry-run)
+endif
 # ---------------------------------------------------------------------------
 # Program Execution publish entrypoint (lane P2-C, ledger C3/H2/H3). Publishes a
 # campaign, or one task of it from its own campaign_sha, through the governance

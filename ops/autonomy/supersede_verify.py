@@ -25,6 +25,9 @@ from __future__ import annotations
 
 import contextvars
 import json
+import os
+import re
+import shlex
 import subprocess
 from collections.abc import Callable, Iterable, Mapping
 from datetime import datetime
@@ -44,6 +47,7 @@ ACTIVE: contextvars.ContextVar[Callable[..., Reason] | None] = contextvars.Conte
 _GRANTS_FILE = "cto-grants.json"
 _AUDITOR_TRAILER = "L9-Session-Role: auditor"
 _SESSION_TRAILER = "Claude-Session:"
+_COMMIT_ID = re.compile(r"[0-9a-f]{40,64}")
 
 
 def _git(root: Path, *args: str, timeout: float = 20.0) -> subprocess.CompletedProcess[bytes]:
@@ -87,32 +91,84 @@ def verified_main(root: Path, remote: str = "origin") -> str | None:
         return None
 
 
-def _self_registered(root: Path, sha: str, rel: str, session: str) -> bool:
-    """True when a commit at ``sha`` that added ``session`` to ``rel`` is the auditor's own,
-    or when that cannot be read (an auditor never registers itself)."""
-    done = _git(root, "log", "--format=%B%x00", f"-S{session}", sha, "--", rel)
+#: ``git log --format`` for :func:`adding_commit_messages`: each commit's id and message.
+ADDING_COMMITS_FORMAT = "%H%n%B%x00"
+
+
+def adding_commit_messages(
+    root: Path, log: bytes, run: Callable[[list[str]], subprocess.CompletedProcess[bytes]]
+) -> tuple[list[str], Reason]:
+    """(messages, None) of the commits in ``log``, or ([], why their authors are unknown).
+
+    ``log`` is ``git log --format=ADDING_COMMITS_FORMAT`` output; ``run`` runs git in
+    ``root``. The one rule for both readers of an auditor's registration: in a shallow clone
+    git shows the oldest commit it has as the one that added everything, so a commit at that
+    edge says nothing about who really added the auditor. Its message is never judged."""
+    ids: set[str] = set()
+    messages: list[str] = []
+    for record in log.decode("utf-8", "replace").split("\x00"):
+        if not record.strip():
+            continue
+        commit, _, message = record.strip().partition("\n")
+        if _COMMIT_ID.fullmatch(commit) is None:
+            return [], f"the history of {root} cannot be read"
+        ids.add(commit)
+        messages.append(message.strip())
+    named = run(["rev-parse", "--git-path", "shallow"])
+    name = os.fsdecode(named.stdout).rstrip("\n")
+    if named.returncode != 0 or not name:
+        return [], f"whether {root} is a shallow clone cannot be read"
+    try:
+        edges = set((root / name).read_text(encoding="ascii").split())
+    except FileNotFoundError:
+        edges = set()  # git keeps the file only while history is missing
+    except (OSError, UnicodeDecodeError) as exc:
+        return [], f"whether {root} is a shallow clone cannot be read ({exc})"
+    if ids & edges:
+        return [], (
+            f"{root} is a shallow clone without the commit that registered it, so who did "
+            "that is unknown; fetch the missing history, then retry: "
+            f"git -C {shlex.quote(str(root))} fetch --unshallow origin main"
+        )
+    return [message for message in messages if message], None
+
+
+class RegisteredSessions(set[str]):
+    """Registered auditor sessions; ``refused`` says why an entry was not counted."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.refused: dict[str, str] = {}
+
+
+def _self_registered(root: Path, sha: str, rel: str, session: str) -> Reason:
+    """Why ``session``'s entry in ``rel`` at ``sha`` does not count, or None when it does.
+
+    A commit that added it is the auditor's own (an auditor never registers itself), or
+    that cannot be read."""
+    done = _git(root, "log", f"--format={ADDING_COMMITS_FORMAT}", f"-S{session}", sha, "--", rel)
+    unread = f"the commit that registered it cannot be read in {root}"
     if done.returncode != 0:
-        return True
-    bodies = [b.strip() for b in done.stdout.decode("utf-8", "replace").split("\x00")]
-    bodies = [b for b in bodies if b]
-    if not bodies:
-        return True
+        return unread
+    bodies, unknown = adding_commit_messages(root, done.stdout, lambda args: _git(root, *args))
+    if unknown is not None or not bodies:
+        return unknown or unread
     for body in bodies:
         if _AUDITOR_TRAILER in body:
-            return True
+            return "an auditor's own commit registered it"
         for line in body.splitlines():
             if line.startswith(_SESSION_TRAILER):
                 named = line[len(_SESSION_TRAILER) :].strip().rstrip("/").rsplit("/", 1)[-1]
                 if named == session:
-                    return True
-    return False
+                    return "it registered itself"
+    return None
 
 
-def registered_auditor_sessions(root: Path, sha: str) -> set[str] | None:
+def registered_auditor_sessions(root: Path, sha: str) -> RegisteredSessions | None:
     """Auditor sessions registered in any campaign's ``cto-grants.json`` at ``sha``.
 
-    None when the tree cannot be listed. A malformed grant document or a self-registered
-    entry names no auditor."""
+    None when the tree cannot be listed. A malformed grant document names no auditor, nor
+    does a self-registered entry or one whose adding commit is unknown (``refused``)."""
     try:
         import coding_agent_binding_gate as gate  # noqa: PLC0415
     except ImportError:  # pragma: no cover - package import
@@ -120,7 +176,7 @@ def registered_auditor_sessions(root: Path, sha: str) -> set[str] | None:
     listing = _git(root, "ls-tree", "-r", "--name-only", sha, "--", "docs/campaigns")
     if listing.returncode != 0:
         return None
-    sessions: set[str] = set()
+    sessions = RegisteredSessions()
     for rel in listing.stdout.decode("utf-8", "replace").splitlines():
         parts = rel.split("/")
         if len(parts) != 4 or parts[3] != _GRANTS_FILE:
@@ -134,8 +190,11 @@ def registered_auditor_sessions(root: Path, sha: str) -> set[str] | None:
             continue
         for entry in document.get("auditors", []):
             session = entry["session"]
-            if not _self_registered(root, sha, rel, session):
+            reason = _self_registered(root, sha, rel, session)
+            if reason is None:
                 sessions.add(session)
+            else:
+                sessions.refused[session] = reason
     return sessions
 
 
@@ -201,9 +260,10 @@ class SupersedeVerifier:
                 "be read, so the auditor identity is undeterminable"
             )
         if superseding.auditor not in registry:
+            why = getattr(registry, "refused", {}).get(superseding.auditor)
             return (
                 f"{superseding.auditor!r} is not an auditor registered in any campaign's "
-                "cto-grants.json at the verified main"
+                "cto-grants.json at the verified main" + (f": {why}" if why else "")
             )
         # (c) posted after the FAIL
         posted, failed = _time(superseding.issued_at), _time(superseded.issued_at)

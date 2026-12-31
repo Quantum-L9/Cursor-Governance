@@ -166,6 +166,7 @@ Operator decision D-3, 2026-12-18, quoted: "a and also drop strategic value" (a 
      `parent_session_id`.
      `cto_claims.py check` before assigning a lane, then `register`; `label` each lane PR.
      An `ownership.yaml` mismatch is a question to that owner.
+     `cto_campaign.py repo remove --repo <owner/name> --reason …` takes a repository off.
    - **Decisions:** `cto_campaign.py decide ask` records each operator question and prints
      numbered options to send in chat (`--id` must start with a letter, then only letters,
      digits, `_`, `.` or `-` — `D15`, not `15` — and carry the campaign's `decision_prefix`); `decide answer` records the reply; `decide pending`

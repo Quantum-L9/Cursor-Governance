@@ -23,6 +23,8 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "ops" / "scripts"))
+sys.path.insert(0, str(ROOT / "ops" / "autonomy"))
+import cto_mode  # noqa: E402
 from make_database import make_database  # noqa: E402
 
 # The root Makefile is the generated l9-ci-core make-v2 facade (Repository
@@ -639,6 +641,48 @@ def test_campaign_targets_run_program_execution_when_it_is_installed(tmp_path: P
         assert done.returncode == 0, done.stderr
         assert f"{_PE_DIR}/scripts/run_campaign.py" in done.stdout
         assert _NOT_INSTALLED not in done.stdout
+
+
+def _container_target(*args: str) -> tuple[str, ...]:
+    return ("-f", cto_mode.LCTO_PEC_RUNNER_MAKEFILE, *args, cto_mode.LCTO_PEC_RUNNER_TARGET)
+
+
+def test_the_container_target_refuses_in_one_line_without_program_execution(
+    tmp_path: Path,
+) -> None:
+    # The interpreter given here leaves a file behind if the target starts anything.
+    started = tmp_path / "started"
+    interpreter = tmp_path / "interpreter"
+    interpreter.write_text(f"#!/bin/sh\ntouch '{started}'\n", encoding="utf-8")
+    interpreter.chmod(0o755)
+    given = (f"PYTHON={interpreter}", "CAMPAIGN=x.plan.md", f"WS={tmp_path}")
+    for args in ((), given, (*given, "DRY_RUN=1")):
+        done = _make_without_program_execution(tmp_path, *_container_target(*args))
+        assert done.returncode != 0, args
+        said = [ln for ln in done.stderr.splitlines() if not ln.startswith("make: ***")]
+        assert len(said) == 1 and _NOT_INSTALLED in said[0], (args, done.stderr)
+        assert done.stdout == "", args
+        assert not started.exists(), args
+
+
+def test_the_container_target_starts_the_runner_when_it_is_installed(tmp_path: Path) -> None:
+    text = (ROOT / cto_mode.LCTO_PEC_RUNNER_MAKEFILE).read_text(encoding="utf-8")
+    declared = re.search(r"^PEC_RUNNER := \$\(wildcard \$\(PE_ROOT\)/(\S+)\)$", text, re.MULTILINE)
+    assert declared is not None
+    # The mode contract names the runner's settings file, which sits beside the runner.
+    beside = tmp_path / cto_mode.LCTO_PEC_RUNNER_CONFIG
+    runner = beside.with_name(Path(declared[1]).name)
+    runner.parent.mkdir(parents=True)
+    runner.write_text("import sys\nprint(sys.argv[1:])\n", encoding="utf-8")
+    interpreter = f"PYTHON={sys.executable}"
+    done = _make_without_program_execution(
+        tmp_path, *_container_target(interpreter, "CAMPAIGN=x.plan.md", "WS=w", "DRY_RUN=1")
+    )
+    assert done.returncode == 0, done.stderr
+    ran = ["run", "--campaign", "x.plan.md", "--workspace", "w", "--dry-run"]
+    assert done.stdout.splitlines()[-1] == str(ran)
+    done = _make_without_program_execution(tmp_path, *_container_target(interpreter, "WS=w"))
+    assert done.returncode != 0 and done.stderr.startswith("CAMPAIGN= ")
 
 
 def test_the_fast_selection_drops_only_the_absent_consumers_paths(tmp_path: Path) -> None:

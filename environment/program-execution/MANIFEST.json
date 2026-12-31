@@ -507,7 +507,7 @@
     },
     {
       "path": "campaigns/README.md",
-      "sha256": "183037af2f7fb89538a817e80ede8396bf4c109ff9eb8b4065ecf59431ac1ccd"
+      "sha256": "dd41761cd5f3a15a62601aa60ea160d742f511f679b3e591636e0776d6515059"
     },
     {
       "path": "campaigns/adr-identity-integrity-v1/CAMPAIGN_SOURCE.yaml",
