@@ -63,9 +63,14 @@ bootstrap log was read, the disk was kept and the client with it.
 A session cannot list the organization's packages, so a package under a name nobody mentions in
 code would not have been found.
 
-### Why no code changes here
+### What the code change does, and what it does not
 
-Setup has no usable token. SessionStart has one that the host limits on purpose. The only cure in
+**A session without the client is now told what to do, whatever it works on.** Before, only a
+session bound to a campaign was told; an ordinary one saw `client not installed` and nothing more,
+which is the case of #2487. `session_state.py` now adds the existing remedy text to that line, once
+per hook output. Nothing changes when the client is present or State fails for another reason.
+
+**It does not give a session the client.** Setup has no usable token. SessionStart has one that the host limits on purpose. The only cure in
 code is to use the Infisical token instead of the placeholder, which reads a repository the host
 did not enable for that session. That is the operator's decision, so nothing here does it and it
 was not tried. The question is with the CTO.
@@ -75,24 +80,22 @@ was not tried. The question is with the CTO.
 | Way | Works? | What it opens |
 |---|---|---|
 | A published copy | no: none exists (table above), and publishing one is ruled out by the brief | - |
-| The environment's Repositories list | not for a session another session launches, as far as today's evidence goes (below) | sessions that start with l9-state could read all of it |
+| The environment's Repositories list | not tried with l9-state, which is not in the list (below) | sessions that start with l9-state could read all of it |
 | The Infisical token at SessionStart | not tried. It works while a checkpoint is built; the host may refuse it inside a session | each start without the client reads one pinned file from a repository the host did not enable for that session |
 | Today's remedy (#2455) | yes, each time it was used | read access to l9-state for that session, after an agent step |
 
-**The Repositories list.** On 2026-12-31 it has two entries: Cursor-Governance and one that the host
-does not name to a session. The name stayed hidden from a session with l9-state attached, so it is
-probably another repository. The campaign's [lane spec](../../L9-STATE-CAMPAIGN-CONTINUITY-01/LANE-SPEC.md)
-said on 2026-12-26 that the list names l9-state; that is not confirmed today. Both cases point the
-same way:
+**The Repositories list.** On 2026-12-31 it holds Cursor-Governance and Quantum-L9/.github (read by
+the master CTO). l9-state is not in it. The campaign's
+[lane spec](../../L9-STATE-CAMPAIGN-CONTINUITY-01/LANE-SPEC.md) said on 2026-12-26 that it was; that
+does not hold today.
 
-- If the hidden entry is l9-state, the cold start above was refused although the list named it.
-- If it is another repository, that one is not among the repositories of this lane's session, which
-  was launched with one source. Being listed did not attach it.
+Whether adding it helps is open. One sign against it: Quantum-L9/.github is listed, but it is not
+among the repositories of this lane's session, which another session launched with one source. The
+operator is asked to add l9-state. The CTO then starts one test session with only
+Cursor-Governance. The test counts only if that start is cold (`session_mode: new`), because a
+restored checkpoint already holds the client.
 
-This lane's session cannot show a refusal of its own: it started with the client, so the installer
-never asked GitHub.
-
-Until the operator decides, the remedy of #2455 stands: the session attaches read access and runs
+Until that is settled, the remedy of #2455 stands: the session attaches read access and runs
 the installer once.
 
 ## B. Scope inside a tenant
@@ -119,7 +122,9 @@ See [`GATE-1.6.0-RECHECK.md`](../../L9-STATE-CAMPAIGN-CONTINUITY-01/GATE-1.6.0-R
 - AC-1. The cause of the missing client is stated with log evidence for a fresh and a replaced
   container, and the unexplained part is named.
 - AC-2. Code does not cure it without the operator's decision, so no workaround is in the diff and
-  the exact smallest step is written out for the CTO.
+  the exact smallest step is written out for the CTO. A session without the client is told the
+  remedy once per hook output, in a campaign or not (`test_session_state_campaign.py`,
+  `test_the_skipped_line_names_the_remedy_once_when_the_client_is_missing`).
 - AC-3. With the l9-state policy selected, a test shows a principal refused outside its scope and
   accepted inside it, and an unknown principal refused.
 - AC-4. With no policy selected, the existing l9-state tests pass unchanged.
@@ -128,6 +133,8 @@ See [`GATE-1.6.0-RECHECK.md`](../../L9-STATE-CAMPAIGN-CONTINUITY-01/GATE-1.6.0-R
 
 ## Write paths used
 
+- `ops/autonomy/session_state.py`
+- `tests/ops/autonomy/test_session_state_campaign.py`
 - `docs/campaigns/L9-CONSUMPTION-12-31/lanes/STATE-CONTINUITY.md`
 - `docs/campaigns/L9-STATE-CAMPAIGN-CONTINUITY-01/GATE-1.6.0-RECHECK.md`
 - `docs/campaigns/L9-STATE-CAMPAIGN-CONTINUITY-01/L27-EVIDENCE-MATRIX.md`
