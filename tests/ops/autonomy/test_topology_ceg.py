@@ -917,3 +917,24 @@ def test_every_status_that_a_row_or_one_of_its_facts_shows_is_explained() -> Non
     shown = {f["status"] for r in out["providers"] for f in r["facts"]}
     assert shown == {"confirmed", "unconfirmed", "retired"}
     assert shown <= set(out["status_means"])
+
+
+@pytest.mark.parametrize("gaps", [["reference:9"], None])
+def test_a_reference_with_neither_status_nor_score_is_not_known(gaps: Any) -> None:
+    """F-2502-4. Pack 0.10.0 sends no score, and no status for a reference that ended while CEG read
+    it (named in ``fact_status_gaps``) or while CEG's setting is off. The rest is still answered."""
+    known, unread = dependency("beta", line=3), dependency("beta", line=9)
+    for row, name in ((known, "reference:3"), (unread, "reference:9")):
+        row["candidate"]["reference_id"] = name
+        row["dimension_scores"] = {"states_dependency": 1.0}
+    if gaps:
+        known["fact_status"] = stated(fact("confirmed", B, "DECLARED_IN"))
+
+    class Gaps(Answer):
+        def call(self, action: str, payload: dict[str, Any]) -> dict[str, Any]:
+            return {**super().call(action, payload), "fact_status_gaps": gaps}
+
+    out = topology_ceg.dependents("Quantum-L9/alpha", lambda: Gaps(known, unread), units)
+    assert out["status"] == "OK", out.get("detail")
+    shown = [r["fact_status"] for r in out["dependents"]["Quantum-L9/beta"]]
+    assert shown == (["confirmed", "not_known"] if gaps else ["not_known", "not_known"])
