@@ -61,6 +61,7 @@ import stat
 import subprocess
 import sys
 import time
+from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -1627,6 +1628,59 @@ def audit_state(repo: str, pr: int, head: str, client: Any = None) -> str:
     return "PRESENT"
 
 
+def verdict_auditors(comments: Sequence[Mapping[str, Any]], repo: str, pr: int) -> list[str]:
+    """Who audited ``repo#pr`` at any head, in the order of their first verdict.
+
+    A verdict line for this pull request with a readable ``Auditor:`` counts even when the
+    rest of its body is refused: that auditor has seen the pull request.
+    """
+    import audit_verdict  # noqa: PLC0415 - sibling module
+
+    found: list[str] = []
+    for comment in sorted(comments, key=audit_verdict._order):
+        body = str(comment.get("body") or "")
+        line = audit_verdict._VERDICT_LINE.match(audit_verdict._first_line(body))
+        if line is None or (line.group("repo").lower(), int(line.group("pr"))) != (
+            repo.lower(),
+            pr,
+        ):
+            continue
+        who = audit_verdict._AUDITOR_LINE.search(body)
+        auditor = who.group("value") if who else ""
+        if audit_verdict._AUDITOR_ID.match(auditor) and auditor not in found:
+            found.append(auditor)
+    return found
+
+
+def verdict_reader() -> tuple[
+    Callable[[str, int, str], str], Callable[[str, int], list[str] | None]
+]:
+    """``audit_state``, and who audited a pull request before, from one read of its comments.
+
+    The second answers only after the first has read that pull request; ``None`` means its
+    comments were not read, which is not the same as no verdict.
+    """
+    import audit_verdict  # noqa: PLC0415 - sibling module
+
+    seen: dict[tuple[str, int], list[Mapping[str, Any]]] = {}
+
+    class _Remembering(audit_verdict.GhRestClient):
+        def issue_comments(self, repo: str, pr: int) -> list[Mapping[str, Any]]:
+            seen[(repo, pr)] = super().issue_comments(repo, pr)
+            return seen[(repo, pr)]
+
+    client = _Remembering()
+
+    def state(repo: str, pr: int, head: str) -> str:
+        return audit_state(repo, pr, head, client)
+
+    def earlier(repo: str, pr: int) -> list[str] | None:
+        comments = seen.get((repo, pr))
+        return None if comments is None else verdict_auditors(comments, repo, pr)
+
+    return state, earlier
+
+
 def _age(since: datetime, now: datetime) -> str:
     minutes = max(0, int((now - since).total_seconds() // 60))
     hours, minutes = divmod(minutes, 60)
@@ -1691,12 +1745,13 @@ def relay_due_threshold_min(cadence_min: int, mode_path: Path | None = None) -> 
 
 
 def _auditor_states(dump: Any, auditors: Sequence[str]) -> dict[str, str]:
-    """{auditor session: idle|busy|failed|absent} from a saved list_sessions response.
+    """{auditor session: idle|busy|failed|archived|absent} from a saved list_sessions response.
 
     The auditors are the sessions named with ``--auditor``, else every row tagged
     ``role:auditor``. Idle means the session ended its turn (status ``idle`` or bucket
     ``completed``/``review_ready``) with a live worker; a failed or disconnected auditor is
-    not idle (``stalled_children`` reports it)."""
+    not idle (``stalled_children`` reports it), nor is an archived one. The host's spellings
+    (``session_status``, ``SESSION_STATUS_*``) and the bare words both read."""
     rows = {str(r.get("id") or r.get("session_id") or ""): r for r in _rows_of(dump)}
     named = list(auditors) or [
         session
@@ -1709,9 +1764,11 @@ def _auditor_states(dump: Any, auditors: Sequence[str]) -> dict[str, str]:
         if row is None:
             states[session] = "absent"
             continue
-        bucket = str(row.get("status_bucket") or "")
-        status = str(row.get("status") or "")
-        if bucket == "failed" or row.get("connection_status") == "disconnected":
+        bucket = _host_state(row.get("status_bucket"), "session_status_bucket_")
+        status = _host_state(row.get("status") or row.get("session_status"), "session_status_")
+        if status == "archived":
+            states[session] = "archived"
+        elif bucket == "failed" or row.get("connection_status") == "disconnected":
             states[session] = "failed"
         elif status == "idle" or bucket in {"completed", "review_ready"}:
             states[session] = "idle"
@@ -1720,14 +1777,46 @@ def _auditor_states(dump: Any, auditors: Sequence[str]) -> dict[str, str]:
     return states
 
 
+#: Why an auditor that audited a pull request before cannot audit its next head.
+_AUDITOR_GONE = {
+    "failed": "has failed",
+    "archived": "is archived",
+    "absent": "is not in the --children dump",
+}
+
+
+def _earlier_auditor(
+    known: Sequence[str], states: Mapping[str, str], children: Any
+) -> tuple[str, str] | None:
+    """(session, state) of the auditor that keeps a pull request, or None when it has none.
+
+    The first in verdict order that is live; when none is, the latest one. With one campaign
+    auditor there is nobody to choose between, so its own verdicts decide nothing.
+    """
+    found: list[tuple[str, str]] = []
+    for name in known:
+        session = next((s for s in states if same_session_id(s, name)), name)
+        state = states.get(session) or _auditor_states(children, [session])[session]
+        found.append((session, state))
+    if not found or (len(states) == 1 and all(session in states for session, _ in found)):
+        return None
+    return next((item for item in found if item[1] not in _AUDITOR_GONE), found[-1])
+
+
 def relay_due(
     pending: Sequence[dict[str, Any]] | None,
     children: Any,
     auditors: Sequence[str],
     threshold_min: int,
     now: datetime,
+    earlier: Mapping[str, Sequence[str] | None] | None = None,
 ) -> tuple[list[str], list[dict[str, Any]]]:
     """``RELAY-DUE`` for each head awaiting audit past ``threshold_min`` while an auditor is idle.
+
+    ``earlier`` maps ``repo#pr`` to who audited it before (``verdict_auditors``; ``None`` when
+    that could not be read). A pull request keeps its auditor: its next head is due to that
+    one, and a busy one is named as busy with nobody in its place. One that is gone is named
+    with the idle auditor that replaces it. The other heads are spread over the idle auditors.
 
     Detection only (CTO ASSIGN RELAY-DUE): the CTO re-sends ``CTO AUDIT <pr> <head>``; this
     sends nothing. A head under the threshold, or with no idle auditor, yields nothing. When
@@ -1748,6 +1837,15 @@ def relay_due(
         return lines, entries
     states = _auditor_states(children, auditors) if children is not None else {}
     idle = sorted(session for session, state in states.items() if state == "idle")
+    owners = {
+        str(entry["pr"]): _earlier_auditor(
+            (earlier or {}).get(str(entry["pr"])) or [], states, children
+        )
+        for entry, _since in overdue
+        if states
+    }
+    # Heads named to each auditor in this tick, the ones that return to it included.
+    load = Counter(owner[0] for owner in owners.values() if owner and owner[1] == "idle")
     for entry, since in overdue:
         key, head = str(entry["pr"]), str(entry["head"])
         age = _age(since, now)
@@ -1756,6 +1854,31 @@ def relay_due(
             lines.append(
                 f"RELAY-DUE-UNKNOWN {key} head {_short(head)} waited {age} "
                 f"(threshold {threshold_min}m): auditor state unreadable ({why})"
+            )
+            continue
+        owner = owners[key]
+        waited_text = f"waited {age} (threshold {threshold_min}m)"
+        if owner is not None and owner[1] != "idle" and (owner[1] == "busy" or not idle):
+            # Nobody to send this head to: its auditor is at work, or gone with none idle.
+            session, state = owner
+            why = (
+                "is busy; the head waits for it"
+                if state == "busy"
+                else f"{_AUDITOR_GONE[state]} and no other auditor is idle"
+            )
+            lines.append(
+                f"RELAY-DUE {key} head {_short(head)} auditor {session} {waited_text}: "
+                f"it audited this pull request before and {why}"
+            )
+            entries.append(
+                {
+                    "pr": key,
+                    "head": head,
+                    "auditor": session,
+                    "auditor_state": state,
+                    "since": entry.get("since"),
+                    "threshold_min": threshold_min,
+                }
             )
             continue
         if not idle:
@@ -1769,11 +1892,23 @@ def relay_due(
                     f"({', '.join(absent)} not in the --children dump)"
                 )
             continue
-        auditor = idle[0]
+        note = ""
+        if owner is not None and owner[1] == "idle":
+            auditor = owner[0]
+            note = " (it audited this pull request before)"
+        else:
+            auditor = min(idle, key=lambda session: (load[session], session))
+            load[auditor] += 1
+            if owner is not None:
+                note = (
+                    f" (replaces {owner[0]}, which audited it before and {_AUDITOR_GONE[owner[1]]})"
+                )
+            elif earlier is not None and earlier.get(key) is None and len(states) > 1:
+                note = " (who audited it before could not be read)"
         number = key.rpartition("#")[2]
         lines.append(
-            f"RELAY-DUE {key} head {_short(head)} auditor {auditor} waited {age} "
-            f"(threshold {threshold_min}m): re-send CTO AUDIT {number} {head}"
+            f"RELAY-DUE {key} head {_short(head)} auditor {auditor} {waited_text}: "
+            f"re-send CTO AUDIT {number} {head}{note}"
         )
         entries.append(
             {
@@ -2992,6 +3127,7 @@ def tick(
     audit: bool = False,
     audit_checker: Callable[[str, int, str], str] | None = None,
     audit_reader: Callable[[str, int, str], str] | None = None,
+    earlier_auditors: Callable[[str, int], Sequence[str] | None] | None = None,
     auditors: Sequence[str] = (),
     now: datetime | None = None,
     mode_path: Path | None = None,
@@ -3129,6 +3265,14 @@ def tick(
         auditors,
         relay_due_threshold_min(int(campaign["checkin"]["cadence_min"]), mode_path),
         now or datetime.now(UTC),
+        earlier=None
+        if earlier_auditors is None
+        else {
+            str(entry["pr"]): earlier_auditors(
+                str(entry["pr"]).rpartition("#")[0], int(str(entry["pr"]).rpartition("#")[2])
+            )
+            for entry in pending or []
+        },
     )
     # CTO-CAMPAIGN-LEDGER: a campaign that records no auditor (the master audits) has no one
     # for AWAITING_AUDIT or RELAY-DUE to page. Those lines are suppressed and one line says
@@ -8262,6 +8406,7 @@ def _run(args: argparse.Namespace) -> int:
             else:
                 print(text)
             return 0
+        read_verdict, earlier_auditors = verdict_reader()
         result = tick(
             workspace,
             all_open=args.all_open,
@@ -8270,7 +8415,8 @@ def _run(args: argparse.Namespace) -> int:
             usage_resets=args.usage_resets,
             events=_read_json(args.events) if args.events else None,
             audit=args.audit,
-            audit_reader=audit_state,
+            audit_reader=read_verdict,
+            earlier_auditors=earlier_auditors,
             auditors=args.auditors,
             pec_queue=args.pec_queue,
             tree=_read_json(args.tree) if args.tree else None,
