@@ -50,3 +50,7 @@ Report the mode JSON if you re-bind it, then blockers, questions, publication an
 ## CTO AD-N3 (2026-12-31)
 - The boundary guard is on main (#2481, 1204421e). Merge main and run `tests/ops/autonomy/test_root_pe_boundary.py`.
 - WRITE PATHS gain `tests/ops/autonomy/root_pe_boundary_allowlist.json`, for this lane's own entries only.
+
+## CTO AD-R7 and AD-R8 (2026-12-31)
+- Finding F2494-1 (second auditor): `session_state.objective_of` took the seed's registration line as the launched CTO's objective, so State never recorded its assignment.
+- The auditor's test `tests/ops/autonomy/test_cto_seed_objective_audit.py` is applied unedited. The repair stays in this lane's files and changes neither `session_state.py` nor `session_role.py`: the seed line is wrapped in a `<role_registration>` tag, which `objective_of` skips.

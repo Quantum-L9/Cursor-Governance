@@ -383,6 +383,8 @@ def reporting_cto_seed(prompt: str, cto_session: str) -> str:
     The command is read from ``prompt``, the rendered launch prompt, so the contract stays its
     one source. ``session_role.seed_commission_event_reason`` looks for it in the seed message,
     which the launch prompt is not part of. It ends in a blank line; the assignment follows it.
+    The tag makes the line host markup to ``session_state.objective_of``, so the session's
+    recorded objective is the assignment and not this command.
     """
     session = re.escape(cto_session.strip())
     commands = set(
@@ -393,7 +395,10 @@ def reporting_cto_seed(prompt: str, cto_session: str) -> str:
     )
     if len(commands) != 1:
         raise ContractError("REPORTING_CTO_REGISTRATION_COMMAND_UNRESOLVED")
-    return f"FIRST ACTION, ROLE REGISTRATION: run {commands.pop()}.\n\n"
+    return (
+        "<role_registration>FIRST ACTION, ROLE REGISTRATION: "
+        f"run {commands.pop()}.</role_registration>\n\n"
+    )
 
 
 # The canonical auditor launch prompt (lane A1, conformance-auditor-2026-12-08). The auditor

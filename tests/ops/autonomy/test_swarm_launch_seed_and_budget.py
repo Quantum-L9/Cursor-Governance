@@ -203,9 +203,12 @@ def test_a_cto_launch_is_seeded_with_its_registration_command(
     spec = _launch_spec(tmp_path, None, "--role", "cto", *mode)
     create = spec["create_session"]
     seed = create["prompt"]
-    head = "FIRST ACTION, ROLE REGISTRATION: run "
-    command = seed.removeprefix(head).removesuffix(".\n\n")
-    assert seed == f"{head}{command}.\n\n"
+    head = "<role_registration>FIRST ACTION, ROLE REGISTRATION: run "
+    tail = ".</role_registration>\n\n"
+    command = seed.removeprefix(head).removesuffix(tail)
+    assert seed == f"{head}{command}{tail}"
+    # With no assignment the seed names no objective, so State waits for a later prompt.
+    assert session_state.objective_of(seed) == ""
     assert command.endswith(f'/session_role.py" register-cto --reports-to {MASTER}')
     assert command in create["append_system_prompt"]  # the contract's own command, not a copy
     assert _commission_reason(seed, MASTER) is None
