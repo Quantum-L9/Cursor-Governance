@@ -544,6 +544,70 @@ class TestExpression(unittest.TestCase):
             f.write("schema: evil\n")
         self.assertEqual(V.audit(self.root)["status"], "INVALID")
 
+    def trace_to(self, name, text, pointer):
+        """Point the first claim at one value of an artifact written exactly as given."""
+        path = self.root / "semantics" / name
+        path.write_text(text, encoding="utf-8")
+        self.cap["artifacts"][0].update(path=f"semantics/{name}", sha256=sha(path.read_bytes()))
+        self.cap["claims"][0]["expression"] = [{"path": f"semantics/{name}", "pointer": pointer}]
+        self.cap["claims"][1]["expression"] = [{"path": f"semantics/{name}", "pointer": "/id"}]
+        self.write_capture()
+        report = V.audit(self.root, reference_donor=self.reference)
+        return [e["code"] for e in report["errors"] if e["code"] != "UNTRACED_OUTPUT"]
+
+    def test_empty_literal_of_a_rule_or_a_test_is_a_value(self):
+        # Regression (SX-3): the constant of "must not be empty" could not be traced at all.
+        rule = '{"id": "x", "steps": [{"op": "ne", "args": [{"var": "a"}, {"const": %s}]}]}'
+        test = (
+            '{"id": "x", "schema": "l9.fixture-ir/v1", "fixture_cases": [{"when": {"steps": '
+            '[{"id": "s", "request": {"tenant": {"ref": %s}}}]}, "expect": {"assertions": '
+            '[{"operand": %s}]}}]}'
+        )
+        schema = '{"id": "x", "properties": {"note": {"not": {"enum": ["", "none"]}}}}'
+        cases = [("a schema", schema, "/properties/note/not/enum/0")]
+        for empty in ('""', "null"):
+            step = "/fixture_cases/0/when/steps/0/request/tenant/ref"
+            cases += [
+                ("a rule", rule % empty, "/steps/0/args/1/const"),
+                ("a request", test % (empty, 1), step),
+                (
+                    "an expectation",
+                    test % (1, empty),
+                    "/fixture_cases/0/expect/assertions/0/operand",
+                ),
+            ]
+        for why, text, pointer in cases:
+            for name in ("case.yaml", "case.json"):  # the same text is both
+                with self.subTest(why, name=name, text=text):
+                    self.assertEqual(self.trace_to(name, text, pointer), [])
+
+    def test_empty_value_anywhere_else_is_still_missing(self):
+        case = '"fixture_cases": [{"id": %s, "when": {"request": {}}}]'
+        for why, text, pointer in (
+            ("a statement", '{"id": "x", "purpose": {"statement": %s}}', "/purpose/statement"),
+            ("a rule's operator", '{"id": "x", "steps": [{"op": %s}]}', "/steps/0/op"),
+            (
+                "a case id",
+                '{"id": "x", "schema": "l9.fixture-ir/v1", ' + case + "}",
+                "/fixture_cases/0/id",
+            ),
+            (
+                "a request outside a fixture document",
+                '{"id": "x", "fixture_cases": [{"request": {"a": %s}}]}',
+                "/fixture_cases/0/request/a",
+            ),
+        ):
+            for empty in ('""', "null"):
+                with self.subTest(why, empty=empty):
+                    found = self.trace_to("case.yaml", text % empty, pointer)
+                    self.assertEqual(found, ["EXPRESSION_EMPTY"])
+
+    def test_json_artifact_is_read_as_strictly_as_yaml(self):
+        self.assertEqual(self.trace_to("a.json", '{"id": "x", "rule": "y"}', "/rule"), [])
+        found = self.trace_to("a.json", '{"id": "x", "rule": "y", "rule": "z"}', "/rule")
+        self.assertEqual(found, ["ARTIFACT_READ"])
+        self.assertIn("EXPRESSION_POINTER", self.trace_to("a.json", '{"id": "x"}', "/rule"))
+
     def test_message_with_unicode_line_separators_is_one_line(self):
         for separator in ("\u2028", "\u2029", "\u0085"):
             with self.subTest(hex(ord(separator))):
