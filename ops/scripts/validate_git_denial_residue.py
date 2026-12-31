@@ -23,6 +23,10 @@ no open pull request, and `gh pr create`, as a first publication outside
 `make pr`. A claim scoped to that effect — it names the first publication, the
 missing open PR, or the gate itself — is truthful and is allowed; a bare "git
 push is denied" still is not, because a push that advances an open PR is not.
+
+A sentence only about Program Execution's own runner is judged against that runner. Where
+Program Execution is absent (no registry entry and no tree) the sentence has no subject, so
+it is printed as not applicable and does not fail. Partly present is not absent.
 """
 
 from __future__ import annotations
@@ -119,7 +123,8 @@ PUBLICATION_GATE = ROOT / "ops" / "autonomy" / "first_publication_gate.py"
 #: point (``refuse_publication``). A denial scoped to that runner is a live gate in
 #: Program Execution, not the retired agent-side name gate, so it is truthful — but
 #: only while that refusal exists, and only when the unit names the choke point.
-RUNNER_SCOPE = re.compile(r"(?i)runner'?s?\s+[`*]*run_cmd[`*]*\s+choke\s+point")
+_CHOKE_POINT = r"runner'?s?\s+[`*]*run_cmd[`*]*\s+choke\s+point"
+RUNNER_SCOPE = re.compile(rf"(?i){_CHOKE_POINT}")
 RUNNER_REFUSAL = "def refuse_publication("
 
 
@@ -132,6 +137,29 @@ def _runner_gate() -> Path | None:
 
 
 RUNNER_GATE = _runner_gate()
+
+
+#: One sentence whose only denial is the runner's own: a single denial verb, followed at
+#: once by the choke point, which ends the sentence. RUNNER_SCOPE alone also matches a
+#: paragraph or sentence that adds a general denial, which must keep failing.
+_DENIED = r"\b(?:denied|blocked|refused|rejected|prohibited)\b"
+DENIAL_VERB = re.compile(rf"(?i){_DENIED}")
+RUNNER_ONLY = re.compile(rf"(?i){_DENIED}\s+at\s+the\s+{_CHOKE_POINT}\W*\Z")
+
+CONSUMER = "program-execution-autonomy-consumer"
+CONSUMER_TREE = ROOT / "environment" / "program-execution"
+
+
+def _consumer_absent() -> bool:
+    """True only when the registry has no entry and the tree is gone; unreadable is not absent."""
+    try:
+        return not consumer_registry.registered(CONSUMER) and not CONSUMER_TREE.exists()
+    except consumer_registry.DeclarationError:
+        return False
+
+
+def _only_about_the_runner(claims: list[str]) -> bool:
+    return all(RUNNER_ONLY.search(c) and len(DENIAL_VERB.findall(c)) == 1 for c in claims)
 
 
 def _runner_gate_live() -> bool:
@@ -205,8 +233,10 @@ def _clauses(unit: str) -> list[str]:
     return [part for part in _CLAUSE_SPLIT.split(unit) if part.strip()]
 
 
-def scan(paths: list[Path]) -> list[str]:
+def scan(paths: list[Path], not_applicable: list[str] | None = None) -> list[str]:
+    """Untrue denial claims; those about an absent runner go to ``not_applicable`` instead."""
     findings = []
+    absent = _consumer_absent()
     for path in paths:
         try:
             text = path.read_text(encoding="utf-8")
@@ -214,11 +244,16 @@ def scan(paths: list[Path]) -> list[str]:
             continue
         rel = path.relative_to(ROOT).as_posix()
         for number, unit in _paragraphs(text):
-            if not any(DENIAL_CLAIM.search(clause) for clause in _clauses(unit)):
+            claims = [clause for clause in _clauses(unit) if DENIAL_CLAIM.search(clause)]
+            if not claims:
                 continue
             if ALLOW_LINE.search(unit):
                 continue
             if RUNNER_SCOPE.search(unit) and _runner_gate_live():
+                continue
+            if absent and _only_about_the_runner(claims):
+                if not_applicable is not None:
+                    not_applicable.append(f"{rel}:{number}: {claims[0].strip()[:160]}")
                 continue
             findings.append(f"{rel}:{number}: {unit.strip()[:160]}")
     return findings
@@ -235,7 +270,10 @@ def main(argv: list[str] | None = None) -> int:
             "first-publication denial (CANONICAL_LAW §6.2.8) names a gate that does not exist"
         )
         return 1
-    findings = scan(_candidates())
+    not_applicable: list[str] = []
+    findings = scan(_candidates(), not_applicable)
+    for hit in not_applicable:
+        print(f"NOT APPLICABLE (Program Execution is absent): {hit}")
     if findings:
         print("FAIL: active doctrine claims `git`/`gh` is denied by a gate")
         print(

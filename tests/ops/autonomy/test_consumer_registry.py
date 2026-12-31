@@ -501,24 +501,26 @@ def test_a_missing_consumer_tree_with_its_entry_kept_is_broken_not_absent(clone:
     assert done.returncode == 1 and "names a missing module file" in done.stderr
 
 
-#: Law text that describes the consumer's runner; it leaves with the consumer.
-LAW_SECTION = "PROGRAM_EXECUTION_MAKE_PR_FINISH_V1"
+def _add_authority_surfaces(root: Path) -> None:
+    """The files validate_git_denial_residue.py reads, unedited."""
+    for rel in ("rules", "skills", "commands", "environment/generated"):
+        shutil.copytree(REPO / rel, root / rel, ignore=shutil.ignore_patterns("__pycache__"))
+    for name in ("AGENTS.md", "CLAUDE.md", "CANONICAL_LAW.md"):
+        shutil.copy(REPO / name, root)
 
 
-def _without_law_section(text: str) -> str:
-    start = text.index(f"<!-- {LAW_SECTION} -->")
-    return text[:start] + text[text.index("<!-- ", start + 5) :]
+def _residue(root: Path) -> tuple[int, list[str], list[str]]:
+    """(exit code, failing locations, not-applicable lines) of the denial validator."""
+    done = _run(root, "ops/scripts/validate_git_denial_residue.py")
+    lines = done.stdout.splitlines()
+    skipped = [x for x in lines if x.startswith("NOT APPLICABLE (Program Execution is absent)")]
+    return done.returncode, [x for x in lines if x.startswith("  ")], skipped
 
 
 def test_without_the_consumer_root_releases_regenerates_and_validates(full_clone: Path) -> None:
     shutil.rmtree(full_clone / PE_REL)
     _remove_consumer(full_clone)
-    for rel in ("rules", "skills", "commands", "environment/generated"):
-        shutil.copytree(REPO / rel, full_clone / rel, ignore=shutil.ignore_patterns("__pycache__"))
-    for name in ("AGENTS.md", "CLAUDE.md"):
-        shutil.copy(REPO / name, full_clone)
-    law = (REPO / "CANONICAL_LAW.md").read_text(encoding="utf-8")
-    (full_clone / "CANONICAL_LAW.md").write_text(_without_law_section(law), encoding="utf-8")
+    _add_authority_surfaces(full_clone)
     _commit(full_clone)
 
     assert _l4(full_clone, "begin").returncode == 0
@@ -538,15 +540,43 @@ def test_without_the_consumer_root_releases_regenerates_and_validates(full_clone
     assert names.stdout.strip() == expected, names.stderr
 
     assert _validate(full_clone) == []
-    residue = _run(full_clone, "ops/scripts/validate_git_denial_residue.py")
-    assert residue.returncode == 0, residue.stdout
+    code, failing, skipped = _residue(full_clone)
+    assert code == 0 and failing == []
+    assert len(skipped) == 1 and "CANONICAL_LAW.md:" in skipped[0]
 
-    # The sentence that rests on the consumer's runner is not vouched for without it.
-    (full_clone / "CANONICAL_LAW.md").write_text(law, encoding="utf-8")
-    kept = _run(full_clone, "ops/scripts/validate_git_denial_residue.py")
-    findings = [x for x in kept.stdout.splitlines() if x.startswith("  ")]
-    assert kept.returncode == 1 and len(findings) == 1, kept.stdout
-    assert findings[0].startswith("  CANONICAL_LAW.md:")
+    # A general denial still fails with the consumer absent.
+    with (full_clone / "AGENTS.md").open("a", encoding="utf-8") as handle:
+        handle.write("\n\nA raw `git push` is denied.\n")
+    code, failing, _skipped = _residue(full_clone)
+    assert code == 1 and len(failing) == 1 and failing[0].startswith("  AGENTS.md:")
+
+
+@pytest.mark.parametrize(
+    "state", ["present", "runner-missing", "tree-gone", "entry-gone", "point-gone", "broken"]
+)
+def test_the_runner_sentence_fails_unless_present_whole_or_absent_whole(
+    full_clone: Path, state: str
+) -> None:
+    _add_authority_surfaces(full_clone)
+    runner = f"{PE_REL}/scripts/run_campaign.py"
+    shutil.copy(REPO / runner, full_clone / runner)
+    if state == "runner-missing":
+        (full_clone / runner).unlink()
+    elif state == "tree-gone":
+        shutil.rmtree(full_clone / PE_REL)
+    elif state == "entry-gone":
+        _remove_consumer(full_clone)
+    elif state == "point-gone":
+        _generates(full_clone, lambda e: e["provides"].pop("publication-refusal"))
+    elif state == "broken":
+        shutil.rmtree(full_clone / PE_REL)
+        (full_clone / MANIFEST_REL).write_text("artifacts: [", encoding="utf-8")
+    code, failing, skipped = _residue(full_clone)
+    assert skipped == []
+    if state == "present":
+        assert code == 0 and failing == []
+    else:
+        assert code == 1 and len(failing) == 1 and failing[0].startswith("  CANONICAL_LAW.md:")
 
 
 def test_root_code_names_no_generator_output_or_validator() -> None:

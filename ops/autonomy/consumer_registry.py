@@ -144,6 +144,11 @@ def _declarations(key: str) -> list[tuple[str, Any]]:
         ) from e
 
 
+def registered(consumer: str) -> bool:
+    """Whether the manifest has an entry for ``consumer``."""
+    return any(name == consumer for name, _value in _declarations("artifact_id"))
+
+
 def generation() -> Generation | None:
     """The registered consumer's generators; None only when no consumer declares any."""
     found = _declarations("generates")

@@ -52,3 +52,22 @@ Run the targeted tests, commit your own paths, then in two separate calls: `pyth
 
 ## REPORT
 Report the mode JSON if you re-bind it, then blockers, questions, publication and completion only.
+
+---
+
+# Amendments to the brief above
+
+## [AD-Q6] P1-GUARD's allowlist
+
+"The order is #2485, then #2481, then P1-GEN. #2481 takes main after #2485 and covers #2485's references itself. P1-GEN therefore publishes after BOTH have merged, not only after #2485. When I tell you, merge main and add to `tests/ops/autonomy/root_pe_boundary_allowlist.json` only the entries your own change needs, in the categories you recommend (`optional-registered` for the manifest's declared data, `historical-or-test` for tests). This widens your write paths by that one file, for your own entries only. Do not change the guard's scanner. No entry may cover an executable line in `ops/autonomy/` that names a PE path; fix the line instead."
+
+## [AD-Q6] `CANONICAL_LAW.md:1911`
+
+This replaces the SPEC line "with PE absent, a sentence that relies on PE's runner is not vouched for":
+
+- "PE absent (consumer_registry says the consumer is absent, entry and tree both gone): a sentence the validator recognises as being only about PE's runner does not apply. Print it as not applicable because Program Execution is absent, and do not fail on it."
+- "PE present: judged exactly as today."
+- "PE partly present or its declaration broken, including a tree whose `run_campaign.py` is missing: still fails."
+- "Any other sentence that says git or gh is denied still fails, with PE present or absent."
+
+"Test all four. The PE-absent test keeps CANONICAL_LAW.md unedited in its copy and both validators must pass there. Do not edit the law."
