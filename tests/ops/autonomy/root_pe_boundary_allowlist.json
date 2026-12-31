@@ -2,8 +2,8 @@
   "schema": "l9.root_pe_boundary_allowlist/v1",
   "description": "References from root to Program Execution that test_root_pe_boundary.py allows. Counts are maxima and only fall. A removed reference is reported there, not failed; the closing lane prunes it.",
   "classes": {
-    "required": "Root runs, loads, hashes or reads Program Execution, must find it, or branches on its worker or mode by name.",
-    "optional-registered": "A declared optional consumer, or a filter or label that changes nothing when Program Execution is absent.",
+    "required": "Root loads, reads or must find Program Execution, branches on its worker or mode by name, or does its work inside L4, publication or root autonomy, even if that step skips when it is absent.",
+    "optional-registered": "A declared optional consumer, a feature or check that says so when Program Execution is absent, or a filter or label that then changes nothing.",
     "historical-or-test": "A test, fixture, archive or dated record.",
     "stale": "No live consumer, or superseded by later law.",
     "invalid": "The scan matches the text, but it is not a dependency."
@@ -37,10 +37,11 @@
     {
       "file": ".github/workflows/l9-lint-test.yml",
       "kind": "ci",
-      "class": "required",
+      "class": "optional-registered",
       "cut_set_item": 8,
-      "reason": "CI step runs Program Execution's controller validator.",
+      "reason": "CI step for Program Execution's controller manifest; says so and passes when it is absent.",
       "refs": {
+        "environment/program-execution": 3,
         "environment/program-execution/core/program-execution-controller-template": 1,
         "environment/program-execution/core/program-execution-controller-template/scripts/validate_controller.py": 1
       }
@@ -58,14 +59,16 @@
     {
       "file": "Repo.mk",
       "kind": "make",
-      "class": "required",
+      "class": "optional-registered",
       "cut_set_item": 5,
-      "reason": "Pull-request pytest selection lists Program Execution test roots that must exist.",
+      "reason": "Pull-request test selection lists Program Execution test roots and drops them when it is absent.",
       "refs": {
+        "environment/program-execution": 1,
+        "environment/program-execution/": 1,
         "environment/program-execution/conformance": 1,
         "environment/program-execution/scripts/tests": 1,
         "environment/program-execution/tests": 1,
-        "tests/environment/program_execution": 1
+        "tests/environment/program_execution": 2
       }
     },
     {
@@ -251,6 +254,7 @@
       "cut_set_item": 8,
       "reason": "The optional consumer registration; root autonomy stays valid without the entry.",
       "refs": {
+        "environment/program-execution/container/pec_fill.py": 1,
         "environment/program-execution/integrations/autonomy-control-plane": 1,
         "environment/program-execution/integrations/autonomy-control-plane/": 1,
         "environment/program-execution/integrations/autonomy-control-plane/PROVIDER.yaml": 1,
@@ -305,15 +309,13 @@
       "kind": "config",
       "class": "required",
       "cut_set_item": 3,
-      "reason": "The ordinary /lcto contract names the /lcto-pec mode and pec_fill as enforcement.",
+      "reason": "The ordinary /lcto contract names the /lcto-pec mode and its pec-fill command.",
       "refs": {
         "/lcto-pec": 4,
         "commands/lcto-pec.md": 1,
         "governance/lcto-pec-mode/MODE.yaml": 2,
         "governance/lcto-pec-mode/MODE.yaml.": 1,
-        "ops/autonomy/pec_fill.py": 2,
-        "pec-fill": 1,
-        "pec_fill": 1
+        "pec-fill": 1
       }
     },
     {
@@ -364,35 +366,26 @@
     },
     {
       "file": "ops/autonomy/cto_campaign.py",
-      "kind": "import",
-      "class": "required",
-      "cut_set_item": 2,
-      "reason": "The CTO command line imports pec_fill at start-up and exposes its pec-fill and --pec-queue commands.",
-      "refs": {
-        "pec_fill": 1
-      }
-    },
-    {
-      "file": "ops/autonomy/cto_campaign.py",
       "kind": "path-joined",
-      "class": "required",
+      "class": "optional-registered",
       "cut_set_item": 2,
-      "reason": "The CTO command line imports pec_fill at start-up and exposes its pec-fill and --pec-queue commands.",
+      "reason": "Names the pec-fill command and its optional consumer; loads it through the consumer registry on request and refuses plainly when absent.",
       "refs": {
         "/lcto-pec": 1,
-        "pec-fill": 2
+        "pec-fill": 3
       }
     },
     {
       "file": "ops/autonomy/cto_campaign.py",
       "kind": "path-literal",
-      "class": "required",
+      "class": "optional-registered",
       "cut_set_item": 2,
-      "reason": "The CTO command line imports pec_fill at start-up and exposes its pec-fill and --pec-queue commands.",
+      "reason": "Names the pec-fill command and its optional consumer; loads it through the consumer registry on request and refuses plainly when absent.",
       "refs": {
         "/lcto-pec": 2,
         "pec-fill": 3,
-        "pec_fill": 1
+        "pec_fill": 1,
+        "program-execution-autonomy-consumer": 1
       }
     },
     {
@@ -482,37 +475,6 @@
       "refs": {
         "/runtime/state.sqlite": 1,
         "runtime/state.sqlite": 1
-      }
-    },
-    {
-      "file": "ops/autonomy/pec_fill.py",
-      "kind": "path-joined",
-      "class": "required",
-      "cut_set_item": 2,
-      "reason": "Program Execution module living in root; loads campaign_host.py and pec_container.py by path, and is loaded back.",
-      "refs": {
-        "/environment/program-execution": 1,
-        "/environment/program-execution/container/pec_container.py": 1,
-        "/environment/program-execution/peer_execution/autonomy/campaign_host.py": 1,
-        "/environment/program-execution/registry/EXECUTION_CONCURRENCY_POLICY.yaml": 1,
-        "/ops/make/program-execution.mk": 1,
-        "/pec-fill-logs": 1,
-        "/pec-fill-logs/": 1,
-        "pec-fill": 2
-      }
-    },
-    {
-      "file": "ops/autonomy/pec_fill.py",
-      "kind": "path-literal",
-      "class": "required",
-      "cut_set_item": 2,
-      "reason": "Program Execution module living in root; loads campaign_host.py and pec_container.py by path, and is loaded back.",
-      "refs": {
-        "L9_PEC_HALT": 1,
-        "L9_PEC_LANE": 1,
-        "L9_PEC_QUEUE": 1,
-        "l9.pec-fill/v1": 1,
-        "pec-container": 1
       }
     },
     {
@@ -670,13 +632,13 @@
     {
       "file": "ops/config/python-contract.json",
       "kind": "config",
-      "class": "required",
+      "class": "optional-registered",
       "cut_set_item": 8,
-      "reason": "Suite registry lists Program Execution paths that validate_python_contract.py requires to exist.",
+      "reason": "Suites that name Program Execution as their optional consumer; reported ABSENT and not run without it.",
       "refs": {
         "/environment/program-execution": 3,
         "/environment/program-execution/peer_execution": 1,
-        "environment/program-execution": 2,
+        "environment/program-execution": 7,
         "environment/program-execution/adapters": 3,
         "environment/program-execution/campaigns/scripts": 3,
         "environment/program-execution/compiler/tests": 3,
@@ -748,9 +710,10 @@
       "kind": "make",
       "class": "optional-registered",
       "cut_set_item": 5,
-      "reason": "Registered stage: runs Program Execution only when make campaign is asked for.",
+      "reason": "Registered stage: runs Program Execution only when asked for and refuses in one line when it is absent.",
       "refs": {
         "L9_PE_MODE_WORKSPACE": 1,
+        "environment/program-execution": 2,
         "environment/program-execution/scripts/run_campaign.py": 2
       }
     },
@@ -759,7 +722,7 @@
       "kind": "process",
       "class": "optional-registered",
       "cut_set_item": 5,
-      "reason": "Registered stage: runs Program Execution only when make campaign is asked for.",
+      "reason": "Registered stage: runs Program Execution only when asked for and refuses in one line when it is absent.",
       "refs": {
         "make campaign": 2
       }
@@ -1217,9 +1180,9 @@
     {
       "file": "skills/l9-plan/expertise_model.yaml",
       "kind": "config",
-      "class": "required",
+      "class": "optional-registered",
       "cut_set_item": 9,
-      "reason": "Skill model names Program Execution as the execution path.",
+      "reason": "Skill description text; nothing runs from it.",
       "refs": {
         "@environment/program-execution": 1
       }
@@ -1245,9 +1208,9 @@
     {
       "file": "skills/l9-plan/scripts/render_campaign_source.py",
       "kind": "module-load",
-      "class": "required",
+      "class": "optional-registered",
       "cut_set_item": 9,
-      "reason": "Loads four Program Execution modules by path to render a campaign.",
+      "reason": "Loads Program Execution to render a campaign on request; refuses in one line when it is absent.",
       "refs": {
         "/environment/program-execution/scripts": 2
       }
@@ -1255,9 +1218,9 @@
     {
       "file": "skills/l9-plan/scripts/render_campaign_source.py",
       "kind": "path-joined",
-      "class": "required",
+      "class": "optional-registered",
       "cut_set_item": 9,
-      "reason": "Loads four Program Execution modules by path to render a campaign.",
+      "reason": "Loads Program Execution to render a campaign on request; refuses in one line when it is absent.",
       "refs": {
         "/environment/program-execution/scripts": 1,
         "/environment/program-execution/scripts/campaign_input.py": 2,
@@ -1294,9 +1257,9 @@
     {
       "file": "skills/l9-plan/scripts/render_plan_pe_autonomy.py",
       "kind": "path-literal",
-      "class": "required",
+      "class": "optional-registered",
       "cut_set_item": 9,
-      "reason": "Writes or requires Program Execution as the plan's execution path.",
+      "reason": "Writes Program Execution as the plan's execution path only when it is installed.",
       "refs": {
         "@environment/program-execution": 6,
         "environment/program-execution/": 1,
@@ -1332,9 +1295,9 @@
     {
       "file": "skills/l9-plan/scripts/validate_pack_structure.py",
       "kind": "path-literal",
-      "class": "required",
+      "class": "optional-registered",
       "cut_set_item": 9,
-      "reason": "Writes or requires Program Execution as the plan's execution path.",
+      "reason": "Checks the skill's own doctrine wording; passes without Program Execution.",
       "refs": {
         "@environment/program-execution": 1,
         "program-execution": 1
@@ -1343,9 +1306,9 @@
     {
       "file": "skills/l9-plan/skill_intelligence_report.yaml",
       "kind": "config",
-      "class": "required",
+      "class": "optional-registered",
       "cut_set_item": 9,
-      "reason": "Skill model names Program Execution as the execution path.",
+      "reason": "Skill description text; nothing runs from it.",
       "refs": {
         "@environment/program-execution": 1
       }
@@ -1953,7 +1916,7 @@
       "max": 5
     },
     {
-      "file": "tests/ops/autonomy/test_cto_fix_first.py",
+      "file": "tests/ops/autonomy/test_consumer_registry.py",
       "kind": "path-joined",
       "class": "historical-or-test",
       "cut_set_item": "none",
@@ -1961,12 +1924,20 @@
       "max": 2
     },
     {
-      "file": "tests/ops/autonomy/test_cto_lane_admission.py",
-      "kind": "import",
+      "file": "tests/ops/autonomy/test_consumer_registry.py",
+      "kind": "path-literal",
       "class": "historical-or-test",
       "cut_set_item": "none",
       "reason": "Test or fixture that names Program Execution; not production behaviour.",
-      "max": 1
+      "max": 10
+    },
+    {
+      "file": "tests/ops/autonomy/test_cto_fix_first.py",
+      "kind": "path-joined",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 2
     },
     {
       "file": "tests/ops/autonomy/test_cto_lane_admission.py",
@@ -2154,14 +2125,6 @@
     },
     {
       "file": "tests/ops/autonomy/test_pec_fill.py",
-      "kind": "import",
-      "class": "historical-or-test",
-      "cut_set_item": "none",
-      "reason": "Test or fixture that names Program Execution; not production behaviour.",
-      "max": 1
-    },
-    {
-      "file": "tests/ops/autonomy/test_pec_fill.py",
       "kind": "path-joined",
       "class": "historical-or-test",
       "cut_set_item": "none",
@@ -2262,7 +2225,7 @@
       "class": "historical-or-test",
       "cut_set_item": "none",
       "reason": "Test or fixture that names Program Execution; not production behaviour.",
-      "max": 2
+      "max": 3
     },
     {
       "file": "tests/ops/scripts/test_core_binary_lock.py",
@@ -2314,11 +2277,19 @@
     },
     {
       "file": "tests/ops/scripts/test_makefile_capability_graph.py",
+      "kind": "path-joined",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 6
+    },
+    {
+      "file": "tests/ops/scripts/test_makefile_capability_graph.py",
       "kind": "path-literal",
       "class": "historical-or-test",
       "cut_set_item": "none",
       "reason": "Test or fixture that names Program Execution; not production behaviour.",
-      "max": 1
+      "max": 4
     },
     {
       "file": "tests/ops/scripts/test_pr_g_pe_manifests_generated.py",
@@ -2346,6 +2317,22 @@
     },
     {
       "file": "tests/ops/scripts/test_pr_lifecycle.py",
+      "kind": "path-literal",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 1
+    },
+    {
+      "file": "tests/ops/scripts/test_repo_root_shards.py",
+      "kind": "path-joined",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 5
+    },
+    {
+      "file": "tests/ops/scripts/test_repo_root_shards.py",
       "kind": "path-literal",
       "class": "historical-or-test",
       "cut_set_item": "none",

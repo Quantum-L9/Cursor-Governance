@@ -39,7 +39,7 @@ PE_TREE = "environment/program-execution/"
 CLASSES = {"required", "optional-registered", "historical-or-test", "stale", "invalid"}
 CUT_SET_ITEMS = {*range(1, 11), "none"}
 #: References classed ``required`` when the ratchet was set. Lower it as lanes cut; never raise it.
-REQUIRED_CEILING = 275
+REQUIRED_CEILING = 163
 
 #: This guard's own files name what they look for.
 SELF = {
