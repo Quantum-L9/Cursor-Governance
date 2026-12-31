@@ -2,6 +2,8 @@
 
 Campaign: SCE-FULL-PRODUCT-REALIZATION-01. Assigned by the CTO, session_01X2K62LCTAebYyqRsDWzGuw, on 2026-12-31.
 
+Brief-SHA256: 63f8dc5e6924f161502aef858a3bd58a1bb36ad6c55ab4e18d323a83a0665e46
+
 ## Objective
 
 1. Run the release dry run of Quantum-L9/l9-semantic-compiler-engine#276 (compiler 0.27.0) to its end and report the result. This part is evidence and not code: it adds nothing to this repository, and its result is one comment on that pull request.
