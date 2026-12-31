@@ -121,6 +121,11 @@ OWNERSHIP_PATH = _ROOT / "governance" / "cto-mode" / "ownership.yaml"
 CAMPAIGN_SCHEMA_PATH = _ROOT / "governance" / "cto-mode" / "schemas" / "campaign.schema.json"
 #: cto_campaign.py's local state file, relative to its workspace.
 CAMPAIGN_REL = Path(".l9") / "cto-mode" / "campaign.json"
+#: What ``cto_campaign.py repo remove|add`` did in this workspace, oldest first.
+REPO_CHANGES_REL = Path(".l9") / "cto-mode" / "repo-changes.json"
+REPO_CHANGES_SCHEMA = "l9.cto-repo-changes/v1"
+#: The commands below that write nothing to the repository they name.
+READING_COMMANDS = frozenset({"records", "check", "expire", "renew"})
 
 _FENCE = re.compile(r"```json\s*\n(.*?)\n```", re.DOTALL)
 
@@ -2185,6 +2190,54 @@ def set_hold(
     return _envelope("hold", repo, issue=issue, comment_id=comment_id, campaign=campaign, hold=hold)
 
 
+def load_repo_changes(workspace: Path) -> list[dict[str, Any]]:
+    """This workspace's repository changes; [] when there is no file, an error when broken."""
+    path = workspace / REPO_CHANGES_REL
+    try:
+        document = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return []
+    except (OSError, ValueError) as exc:
+        raise ClaimsError(f"unreadable repository changes {path}: {exc}") from exc
+    changes = document.get("changes") if isinstance(document, dict) else None
+    if (
+        not isinstance(document, dict)
+        or document.get("schema") != REPO_CHANGES_SCHEMA
+        or not isinstance(changes, list)
+        or not all(isinstance(change, dict) for change in changes)
+    ):
+        raise ClaimsError(f"{path} is not a {REPO_CHANGES_SCHEMA} document")
+    return changes
+
+
+def refuse_removed_repo(workspace: Path, *, repo: str, campaign: str) -> None:
+    """Refuse a write to a repository its CTO took off ``campaign`` (``repo remove``).
+
+    A repository campaign.json lists again is written to as before, however it got there. A
+    workspace in which nothing was removed is not looked at further.
+    """
+    last = None
+    for change in load_repo_changes(workspace):
+        if (
+            change.get("campaign") == campaign
+            and str(change.get("repo")).casefold() == repo.casefold()
+        ):
+            last = change
+    if last is None or last.get("action") != "remove":
+        return
+    if (workspace / CAMPAIGN_REL).exists():
+        record = load_campaign_record(workspace)
+        if record["campaign"] == campaign and any(
+            str(listed).casefold() == repo.casefold() for listed in record["repos"]
+        ):
+            return
+    raise ClaimsError(
+        f"REPO_REMOVED: {repo} was taken off campaign {campaign} at {last.get('at')} "
+        f"({last.get('reason')}); nothing was written. Its CTO adds it back with "
+        f"`cto_campaign.py repo add --repo {repo} --reason <why>`"
+    )
+
+
 def read_records(rest: Rest, *, repo: str, campaign: str) -> dict[str, Any]:
     """A campaign's notices, decisions, verdicts and hold, as the master reads them.
 
@@ -2429,6 +2482,12 @@ def main(argv: Sequence[str] | None = None, rest: Rest | None = None) -> int:
         if not cto_state_backend.switch_on():
             choice = None
     try:
+        if args.command not in READING_COMMANDS:
+            refuse_removed_repo(
+                (getattr(args, "workspace", None) or Path.cwd()).expanduser().resolve(),
+                repo=args.repo,
+                campaign=args.campaign,
+            )
         if choice is not None and choice.unavailable:
             # Switch on, State unreachable: no claim is taken, renewed or released anywhere
             # else. The registry comment is State's derived index, never a second authority.
