@@ -35,7 +35,7 @@ Python needs PyYAML and jsonschema, which the compiler itself requires. Without 
 
 Put the native roots together in one directory of the pack, under their native names: `product-topology.yaml`, `repository-spec.yaml`, `workflow-spec.yaml`. A product needs all three; the compiler refuses it otherwise, so a product with no elaborate process still states how one request moves through it. One pack holds one source root. Every other file the compiler should read is declared in the RepositorySpec under `source_surfaces.authoritative`, with a `coordinate` when something refers to it. List all of them in `capture.yaml`. Any other YAML or JSON file outside `sources/` that the capture does not list is a finding too, unless the baseline holds the same bytes at the same place. The tool finds compiler inputs on disk as well, so an unlisted one is a finding.
 
-Each input is plain YAML at a plain relative path. A symbolic link, a duplicate key, an absolute or `..` path, or another format is a finding, because the compiler could read a value there that nobody traced. A file of another format may stay only when it is byte for byte the baseline's. No symbolic link may appear anywhere else in the pack either. `pack_digest` covers every file in it.
+Each input is plain YAML or JSON at a plain relative path. JSON is read, listed and traced exactly like YAML, and an identifier it declares (`$id`, `id`) resolves the same way. A symbolic link, a duplicate key, an absolute or `..` path, or another format is a finding, because the compiler could read a value there that nobody traced. A JSON file nobody lists, or a file of another format, may stay only when it is byte for byte the baseline's; the identifiers of such a JSON file count. No symbolic link may appear anywhere else in the pack either. `pack_digest` covers every file in it.
 
 Not every concern is a product. A concept, a policy, a decision record or a standalone workflow needs no topology, and none may be added to satisfy a tool.
 
@@ -71,6 +71,10 @@ Every value the compiler reads is traced to a `converged` claim, or excluded wit
 | `unknown:` | the value sits under `/unknowns/` or `/unresolved/`, or is `Unknown` and an `unknowns.material` entry gives its pointer |
 | `baseline:` | the existing product has the same value at the same pointer |
 | `coordinate:` | the value is one word that names something: an id, name, role, path, version, input or output, a reference to a name this pack declares, or the status `candidate` |
+
+The word `unknown` is a decided name where its place declares it: an enum of the authority's schema for that document, a member of an enumeration with a choice in it (the enums of a behavior contract, a typed field of a product's own contract, or `enum` in a JSON Schema), a symbol of a behavior contract, a state of the document's own state machine, an outcome a behavior contract declares, or a test value whose operation enumerates it. The spelling must be the declared one. Everywhere else it is an open question, and `UNKNOWN_ERASED` until `unknowns` names its pointer.
+
+Empty text or `null` can be traced only where it is a literal: under `const`, as a member of `enum`, or in the `request`, `precondition` or `operand` of a fixture case. Anywhere else it is a missing value (`EXPRESSION_EMPTY`).
 
 A bare number, version or version bound must also appear in the words of its claim when those words state any number. If it follows from them, say so in the claim.
 
@@ -123,6 +127,8 @@ Stop as soon as a repair would need a decision the donor does not contain.
 ## Limits
 
 - The compiler does not resolve many references: `contracts.*`, `boundary` and `requirements` refs, pattern and law refs beyond the required set. This stage looks them up in the pinned ledgers and in the pack. Those findings carry `basis: authority`, not `native`.
+- A `{ref, digest}` that the authority resolves to one product file (`product_file_resolution`) is compared with that file's bytes: `REFERENCE_DIGEST_MISMATCH` when they differ, `UNRESOLVED_REFERENCE` when not exactly one authoritative source declares the ref or its file is absent. A digest anywhere an identifier belongs is an unresolved reference, even when a pack file has it.
+- What another product declares, its laws and contracts, is not looked up here and is reported as unresolved.
 - A namespace that no ledger registers, global capabilities today, cannot be looked up by anyone. Such refs are listed for review and do not fail the pack. A misspelled namespace looks the same, so read them.
 - Tracing proves that a claim points at a value, not that its words mean it. One broad claim could be linked to every value; `values_absent_from_their_evidence` shows where that may have happened.
 - An unknown that both the capture and the roots omit is invisible here. Only the blind omission review can find it.
