@@ -12,7 +12,7 @@ Measured on main `0ac0f485fab78a54c514fe1bd0f50cae4fc25604`, unless a line names
 | P1-02 root sessions | **holds in part** | Everything tested works in both states, but `make pr` without PE did not run to its end, and no SessionStart was seen on a host without PE. |
 | P1-03 `/lcto` and lanes | **holds in part** | Everything that ran passes in both states. The tests of directed and autonomous admission cannot load without PE; that waits for #2503. |
 | P1-04 PE installed | **holds in part** | All PE suites pass. Two package names exist on both sides, and no container was run. |
-| P1-05 PE entry points without PE | **OPEN** | Waits for #2503. |
+| P1-05 PE entry points without PE | **holds** | Each refuses in one line, exits nonzero and starts nothing (measured with #2510). |
 | P1-06 root CI and manifests | **holds in part** | 18 validators and the publish gate's own tests pass in both states. The root tests that read the whole tree wait for #2503. |
 | P1-07 ledger | **OPEN** | Waits for #2503. |
 
@@ -149,7 +149,35 @@ make campaign-check-input INTENT=$E/campaigns/bounded-replanning-v1/CAMPAIGN_SOU
 
 ## P1-05: PE entry points without PE
 
-**OPEN: waits for #2503.** To be filled in for `/lcto-pec`, `make campaign`, `make campaign-check-input` and the campaign renderer: the line each prints, its exit code, and that nothing was started.
+Run in the copy without PE, with `ops/make/program-execution.mk` from main `a19cf6fcfb48` (#2510); the other files are the same at both commits. PE present does not apply: the entry points then work as in P1-04.
+
+| Entry point | Line it prints | Exit |
+|---|---|---|
+| `make campaign <plan>`, `make campaign-check-input` | `Program Execution is not installed: environment/program-execution is absent; nothing was started` | 2 |
+| `make -f ops/make/program-execution.mk` with `pec-container`, `pec-publish` or `pec-retry` | `Program Execution is not installed: its container runner is absent; nothing was started` | 2 |
+| Campaign renderer | `REFUSED: Program Execution is not installed, so no campaign was rendered or admitted and the plan file was not changed` | 1 |
+| `cto_mode.py launch-spec` and `child-prompt` with `--mode lcto-pec` | `{"mode": "REFUSED", "reason": "LCTO_PEC_RUNNER_UNAVAILABLE: no registered consumer provides 'container-runner'"}` | 4 |
+| `cto_campaign.py pec-fill` | `cto_campaign: pec-fill unavailable, nothing launched: optional consumer program-execution-autonomy-consumer: no registered consumer provides 'container-fill'` | 1 |
+
+After these runs the workspace was empty and the copy had no new file. `make` adds its own `Error 2` line.
+
+`campaign-architecture` and `campaign-architecture-check` in the same file refuse the same way (tested in #2510). PE's own maintenance targets there, for example `pe-smoke`, still fail with a raw error without PE. They start no campaign.
+
+`/lcto-pec on` was not run by hand, because it would start a mode in the session that runs it. `test_without_the_runner_each_starting_command_refuses_and_writes_nothing` covers it: that test runs `on` without PE and checks that nothing is written.
+
+```bash
+make campaign docs/x.plan.md
+make campaign-check-input INTENT=skills/l9-plan/fixtures/plan_campaign.json
+make -f ops/make/program-execution.mk pec-container CAMPAIGN=x WS=<empty folder>   # also pec-publish, pec-retry
+$PY skills/l9-plan/scripts/render_campaign_source.py skills/l9-plan/fixtures/plan_campaign.json --out <file>
+$PY ops/autonomy/cto_mode.py launch-spec --cto-session <this session> --lane-repo acme/lane --model m \
+  --role cto --mode lcto-pec --workspace <empty folder>
+$PY ops/autonomy/cto_mode.py child-prompt --cto-session <this session> --mode lcto-pec --workspace <empty folder>
+$PY ops/autonomy/cto_campaign.py pec-fill --queue <file>
+# in an unchanged tree; these tests build their own trees without PE:
+$PY -m pytest -q $T/test_lcto_pec_multi_sub_cto.py tests/ops/scripts/test_makefile_capability_graph.py \
+  tests/skills/l9_plan/test_not_installed.py
+```
 
 ## P1-06: root CI, manifests and validators
 
@@ -204,6 +232,7 @@ The revert point is the main commit before the merge.
 | #2493 plan hook | `6b39991637c3` | `f63fa32761bf` |
 | #2499 `/lcto-pec` | `7086109d716e` | `c5dc9e883a0f` |
 | #2506 reference classes, `pec-container` | `b59afa3d4b1c` | `bed6e2acb6e1` |
+| #2510 `pec-publish` and its sister targets | `a19cf6fcfb48` | `a5736c9ba8ae` |
 | #2503 root suites without PE | **OPEN** | **OPEN** |
 
 Merged in the same campaign, but not a PE seam: #2496 (`c5dc9e883a0f`, revert point `8da9b9743ab0`), #2507 (`b4fd55d9a6a6`, revert point `b59afa3d4b1c`) and #2500 (`0ac0f485fab7`, revert point `b4fd55d9a6a6`).
