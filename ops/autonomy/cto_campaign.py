@@ -1785,22 +1785,42 @@ _AUDITOR_GONE = {
 }
 
 
+def _more_pages(dump: Any) -> bool:
+    """True when a saved list_sessions response says it is not the whole list."""
+    page = dump.get("ccr") if isinstance(dump, dict) and "data" not in dump else dump
+    return isinstance(page, dict) and bool(
+        page.get("has_more") or page.get("next_page") or page.get("cursor")
+    )
+
+
 def _earlier_auditor(
     known: Sequence[str], states: Mapping[str, str], children: Any
 ) -> tuple[str, str] | None:
     """(session, state) of the auditor that keeps a pull request, or None when it has none.
 
-    The first in verdict order that is live; when none is, the latest one. With one campaign
-    auditor there is nobody to choose between, so its own verdicts decide nothing.
+    The first in verdict order that is live; when none is, the latest one. One that a list
+    with more pages does not show is ``unknown``, never gone, and decides nothing after it.
+    A verdict is followed only to an auditor of this CTO: a listed session that is neither
+    named nor tagged as one is skipped. With one auditor that is not archived there is nobody
+    to choose between, so its own verdicts decide nothing.
     """
-    found: list[tuple[str, str]] = []
+    roster = {**_auditor_states(children, []), **states}
+    listed = [str(r.get("id") or r.get("session_id") or "") for r in _rows_of(children)]
+    several = sum(state != "archived" for state in states.values()) > 1
+    last: tuple[str, str] | None = None
     for name in known:
-        session = next((s for s in states if same_session_id(s, name)), name)
-        state = states.get(session) or _auditor_states(children, [session])[session]
-        found.append((session, state))
-    if not found or (len(states) == 1 and all(session in states for session, _ in found)):
-        return None
-    return next((item for item in found if item[1] not in _AUDITOR_GONE), found[-1])
+        session = next((s for s in roster if same_session_id(s, name)), None)
+        if session is None and any(same_session_id(s, name) for s in listed):
+            continue
+        state = roster[session] if session else "absent"
+        if session in states and state != "archived" and not several:
+            return None
+        if state == "absent" and _more_pages(children):
+            state = "unknown"
+        last = (session or name, state)
+        if state not in _AUDITOR_GONE:
+            break
+    return last
 
 
 def relay_due(
@@ -1817,6 +1837,8 @@ def relay_due(
     that could not be read). A pull request keeps its auditor: its next head is due to that
     one, and a busy one is named as busy with nobody in its place. One that is gone is named
     with the idle auditor that replaces it. The other heads are spread over the idle auditors.
+    When there is a choice of auditors and who audited it before, or whether that one is still
+    there, is not known, ``RELAY-DUE-UNKNOWN`` says why and nobody is named.
 
     Detection only (CTO ASSIGN RELAY-DUE): the CTO re-sends ``CTO AUDIT <pr> <head>``; this
     sends nothing. A head under the threshold, or with no idle auditor, yields nothing. When
@@ -1844,6 +1866,10 @@ def relay_due(
         for entry, _since in overdue
         if states
     }
+    # More than one auditor to choose between; a tag list with more pages may hide another one.
+    choice = sum(state != "archived" for state in states.values()) > 1 or (
+        not auditors and _more_pages(children)
+    )
     # Heads named to each auditor in this tick, the ones that return to it included.
     load = Counter(owner[0] for owner in owners.values() if owner and owner[1] == "idle")
     for entry, since in overdue:
@@ -1858,6 +1884,28 @@ def relay_due(
             continue
         owner = owners[key]
         waited_text = f"waited {age} (threshold {threshold_min}m)"
+        unknown = None
+        if owner is not None and owner[1] == "unknown":
+            unknown = (
+                "the auditor that audited it before is not in the --children dump, "
+                "and the dump is not the whole list"
+            )
+        elif earlier is not None and earlier.get(key) is None and choice:
+            unknown = "who audited it before could not be read"
+        if unknown:
+            lines.append(f"RELAY-DUE-UNKNOWN {key} head {_short(head)} {waited_text}: {unknown}")
+            entries.append(
+                {
+                    "pr": key,
+                    "head": head,
+                    "auditor": None,
+                    "auditor_state": "unknown",
+                    "reason": unknown,
+                    "since": entry.get("since"),
+                    "threshold_min": threshold_min,
+                }
+            )
+            continue
         if owner is not None and owner[1] != "idle" and (owner[1] == "busy" or not idle):
             # Nobody to send this head to: its auditor is at work, or gone with none idle.
             session, state = owner
@@ -1903,8 +1951,6 @@ def relay_due(
                 note = (
                     f" (replaces {owner[0]}, which audited it before and {_AUDITOR_GONE[owner[1]]})"
                 )
-            elif earlier is not None and earlier.get(key) is None and len(states) > 1:
-                note = " (who audited it before could not be read)"
         number = key.rpartition("#")[2]
         lines.append(
             f"RELAY-DUE {key} head {_short(head)} auditor {auditor} {waited_text}: "

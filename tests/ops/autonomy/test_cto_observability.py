@@ -332,9 +332,59 @@ def test_a_new_pull_request_goes_only_to_an_idle_auditor(ws: Path, gh: Any) -> N
     assert _due_to(result) == {7: SECOND, 8: SECOND}
 
 
+def _assert_unknown(result: dict[str, Any], why: str) -> None:
+    """The line and the entry give the reason and name no session."""
+    (line,), (entry,) = result["relay_due"], result["relay_due_entries"]
+    assert line.startswith("RELAY-DUE-UNKNOWN ") and why in line and why in entry["reason"]
+    assert entry["auditor"] is None and entry["auditor_state"] == "unknown"
+    assert "session_" not in line + json.dumps(entry) and "re-send" not in line
+
+
 def test_an_unread_history_is_said_not_taken_for_a_new_pull_request(ws: Path, gh: Any) -> None:
     result = _relay_tick(ws, gh, (7,), [_host_row(FIRST), _host_row(SECOND)], pr7=None)
-    assert "who audited it before could not be read" in result["relay_due"][0]
+    _assert_unknown(result, "who audited it before could not be read")
+
+
+@pytest.mark.parametrize("known", [[SECOND], [SECOND, FIRST], None], ids=["one", "then", "unread"])
+@pytest.mark.parametrize("more", [{"has_more": True}, {"next_page": "p2"}, {"cursor": "c"}])
+def test_a_list_with_more_pages_shows_nobody_gone(
+    ws: Path, gh: Any, known: list[str] | None, more: dict
+) -> None:
+    """The only auditor on this page is not taken for the only one there is."""
+    _relay._seed(ws, gh)
+    result = _relay._tick(
+        ws,
+        at=LATER,
+        children={"ccr": {"data": [_host_row(FIRST)], **more}},
+        auditors=[],
+        earlier_auditors=lambda repo, pr: known,
+    )
+    _assert_unknown(result, "could not be read" if known is None else "not the whole list")
+
+
+@pytest.mark.parametrize("known", [None, [FIRST]], ids=["unread", "its own"])
+@pytest.mark.parametrize("live", [{}, BUSY], ids=["idle", "busy"])
+def test_an_archived_auditor_in_the_list_is_not_a_second_one(
+    ws: Path, gh: Any, known: list[str] | None, live: dict
+) -> None:
+    rows = [_host_row(FIRST, **live), _host_row(SECOND, status="ARCHIVED")]
+    result = _relay_tick(ws, gh, (7,), rows, pr7=known)
+    assert _due_to(result) == ({} if live else {7: FIRST})
+    assert all(line.endswith(f"re-send CTO AUDIT 7 {HEAD}") for line in result["relay_due"])
+
+
+@pytest.mark.parametrize("live", [{}, BUSY], ids=["idle", "busy"])
+def test_a_verdict_that_names_another_kind_of_session_is_not_followed(
+    ws: Path, gh: Any, live: dict
+) -> None:
+    """An ``Auditor:`` line is text in a comment: a listed builder is never sent an audit."""
+    builder = {**_host_row("session_builder", **live), "tags": []}
+    rows = [_host_row(FIRST), _host_row(SECOND), builder]
+    result = _relay_tick(
+        ws, gh, (7, 8), rows, pr7=["session_builder"], pr8=["session_builder", FIRST]
+    )
+    assert _due_to(result) == {7: SECOND, 8: FIRST}
+    assert "session_builder" not in "".join(result["relay_due"])
 
 
 @pytest.mark.parametrize("known", [None, [], [AUDITOR]], ids=["unread", "none", "its own"])
