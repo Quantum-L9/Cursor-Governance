@@ -53,6 +53,20 @@ EVALUATOR = (
 )
 
 
+def _skill_tests_conftest() -> Any:
+    path = REPO / "tests/skills/conftest.py"
+    spec = importlib.util.spec_from_file_location("cnv17_skill_tests_conftest", path)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+# The verifier below opens a git reader per authority folder; the skill tests' autouse fixture
+# closes them after each test here too.
+close_admission_readers = _skill_tests_conftest().close_admission_readers
+
+
 def _lock() -> dict[str, Any]:
     return json.loads((BUNDLE / "bundle.lock.json").read_text(encoding="utf-8"))
 
