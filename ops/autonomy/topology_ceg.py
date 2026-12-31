@@ -40,8 +40,8 @@ never offered. ``not_known``: CEG sent no status, as l9-ops 0.8.0 does; it is ne
 then has ``status_gap``.
 
 **What ``dependents`` claims.** What Topology observed, never that a list is complete. An empty
-answer is ``NOT_OBSERVED``, or ``UNKNOWN_REPOSITORY`` when no published packet is of that
-repository.
+answer is ``NOT_OBSERVED``, or ``UNKNOWN_REPOSITORY`` when no published packet describes that
+repository and CEG, asked for it by name and for providers, does not name it either.
 ``possibly_cut_off`` is true when CEG returned as many rows as were asked for. Until CEG serves the
 domain the answer is an error, and ``topology_query.py find`` is the way.
 
@@ -109,6 +109,8 @@ REFERS_TO = "REFERS_TO"
 REFERENCE_PREFIX = "reference:"
 #: Asked for by name: CEG's default is 10, and an answer cut there looks complete.
 MAX_REFERENCES = 200
+#: The kinds asked for when no packet describes a repository: does CEG name it as a provider?
+PROVIDER_KINDS = ("command", "http-route", "library-export")
 NOT_OBSERVED = "NOT_OBSERVED"
 UNKNOWN_REPOSITORY = "UNKNOWN_REPOSITORY"
 STALE = "STALE"
@@ -591,13 +593,15 @@ def dependents(
         "repository": repository,
         "authority_effect": "none",
     }
+    asked_for = dict(document)
     query = {
         "query": {"repository_id": planner_ceg.REPOSITORY_PREFIX + repository},
         "match_direction": DEPENDENTS_DIRECTION,
         "top_n": MAX_REFERENCES,
     }
     try:
-        answer = _checked(open_port().call("match", query))
+        port = open_port()
+        answer = _checked(port.call("match", query))
         asked = planner_ceg.REPOSITORY_PREFIX + repository
         groups = _references(answer, asked)
         retired = _retired_references(answer, asked)
@@ -619,24 +623,73 @@ def dependents(
     }
     rows += len(retired or ())  # a retired reference was observed: the answer is not empty
     # A list of dependents reads as complete, so each answer names the repositories it covers.
+    units, unread = None, ""
     try:
-        units = {str(unit) for unit in published()}
+        units = _described(published())
+        document["covers"] = {"repositories": sorted(units), "detail": COVERS}
     except topology_query.TopologyQueryError as exc:
         unread = f"which repositories are published is unknown: {exc}"
         document["covers"] = {"repositories": None, "detail": unread}
-        if rows:
-            return {**document, "status": planner_ceg.OK}
-        detail = f"nothing observed; {unread}"
-        return {**document, "status": NOT_OBSERVED, "detail": detail}
-    document["covers"] = {"repositories": sorted(units), "detail": COVERS}
     if rows:
         return {**document, "status": planner_ceg.OK}
+    if gaps:
+        detail = (
+            "nothing observed, but CEG could not read all it holds about this repository: ask again"
+        )
+        return {**document, "status": NOT_OBSERVED, "detail": detail}
+    if units is None:
+        return {**document, "status": NOT_OBSERVED, "detail": f"nothing observed; {unread}"}
     # CEG answers the same for a repository nothing depends on and one it does not hold.
     if repository in units:
         return {**document, "status": NOT_OBSERVED, "detail": "nothing observed; not proof of none"}
+    try:
+        named = _named_as_provider(port, repository)
+    except planner_ceg.CegActionRefused:
+        raise
+    except Exception as exc:  # noqa: BLE001 - every failure is classified and reported
+        outcome, why = planner_ceg.classify(exc)
+        detail = (
+            f"nothing refers to it, but whether CEG holds this repository was not answered: {why}"
+        )
+        return {**asked_for, "status": outcome, "detail": detail}
+    if named is not False:
+        holds = (
+            "CEG names this repository as a provider" if named else "its list of providers is cut"
+        )
+        detail = (
+            f"nothing observed; not proof of none: no published packet describes it, but {holds}"
+        )
+        return {**document, "status": NOT_OBSERVED, "detail": detail}
     near = sorted(unit for unit in units if unit.casefold() == repository.casefold())
-    detail = "no published packet is of this repository" + (f"; try {near[0]}" if near else "")
+    detail = (
+        "no published packet is of this repository, and CEG does not name it: asked what refers to"
+        f" it and who provides {', '.join(PROVIDER_KINDS)}"
+    ) + (f"; try {near[0]}" if near else "")
     return {**document, "status": UNKNOWN_REPOSITORY, "detail": detail}
+
+
+def _described(units: Mapping[str, Any]) -> set[str]:
+    """Every repository the published packets describe. A packet is filed under one unit and may
+    describe several repositories, so the unit names alone are not that list."""
+    inputs = (name for one in units.values() for name in getattr(one, "sources", {}).values())
+    return {str(unit) for unit in units} | {n for n in inputs if topology_query.UNIT.fullmatch(n)}
+
+
+def _named_as_provider(port: planner_ceg.CegPort, repository: str) -> bool | None:
+    """Whether CEG names the repository as a provider, now or retired; None when an answer is cut.
+    CEG keeps what earlier publications stated, so it may hold one that no packet read describes."""
+    asked, whole = planner_ceg.REPOSITORY_PREFIX + repository, True
+    for kind in PROVIDER_KINDS:
+        query = {"query": {"capability_kind": kind}, "match_direction": DIRECTION}
+        answer = _checked(port.call("match", {**query, "top_n": planner_ceg.MAX_NODES}))
+        gaps = _gaps(answer, planner_ceg.REPOSITORY_PREFIX)
+        retired = {row["repository_id"] for row in _retired(answer, "repository_id") or ()}
+        offered = _repositories(answer)
+        if asked in retired | set(offered) | set(gaps):
+            return True
+        cut = len(offered) >= planner_ceg.MAX_NODES or _retired_cut_off(answer)
+        whole = whole and not cut and "retired_candidates" not in gaps
+    return False if whole else None
 
 
 def _refers_to_asked(row: Mapping[str, Any], asked: str) -> dict[str, Any]:
