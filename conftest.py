@@ -262,3 +262,196 @@ def _no_inherited_core_test_scope(monkeypatch: pytest.MonkeyPatch) -> None:
             monkeypatch.setenv("PYTEST_PLUGINS", ",".join(kept))
         else:
             monkeypatch.delenv("PYTEST_PLUGINS")
+
+
+# --- tests of an optional consumer that is not installed (2026-12-31, lane P1-TESTS) ----
+#
+# Program Execution consumes this repository's governance and is optional to it. A test of
+# its own code has nothing to test when it is not installed. This table is the one place
+# that says which tests those are. It acts only while the whole folder is absent: a folder
+# that is there but broken, a dangling link included, collects every test, and they fail.
+# A test of root governance never belongs here; one that cannot run without Program
+# Execution has found a real dependency.
+
+from collections.abc import Callable, Iterable  # noqa: E402 - this file is append-only
+
+_CONSUMER = "environment/program-execution"
+#: Path -> the tests in it that test Program Execution's own code; empty means all of them.
+_CONSUMER_TESTS: dict[str, tuple[str, ...]] = {
+    "tests/environment/program-execution": (),
+    "tests/environment/program_execution": (),
+    "tests/ops/scripts/test_gen_class_pe_template_manifests.py": (),
+    "tests/ops/scripts/test_scoped_program_execution_imports.py": (),
+    "ops/scripts/tests/test_select_pr_pytest_paths.py": (
+        # The selector picks tests that live in the Program Execution tree.
+        "FixtureAndCampaignScopeTests::test_pe_source_selects_the_suite_collectable_tests_that_name_it",
+        "UncollectableTargetTests::test_autonomy_source_change_selects_its_twin_test",
+        "UncollectableTargetTests::test_peer_core_impl_change_emits_no_repo_root_target",
+    ),
+    "tests/ops/autonomy/test_operator_decision_acceptance.py": (
+        "test_audit_controller_refuses_an_agent_named_receipt_store",  # imports `pec`
+    ),
+    "tests/ops/autonomy/test_publish_authority.py": (
+        # Reads the branch map in run_campaign.py.
+        "test_campaign_default_branch_map_agrees_with_registry",
+    ),
+    "tests/ops/memory/test_hook_envelope.py": (
+        # The only agent-lane reader is Program Execution's context_reader.py.
+        "test_agent_lane_readers_never_touch_the_hook_client",
+    ),
+    "tests/ops/scripts/test_controller_fast_guard.py": (
+        "test_consistent_template_passes_without_running_the_suite",
+        "test_digest_mismatch_fails_with_the_path",
+    ),
+    "tests/ops/scripts/test_fast_selection_nightly_coverage.py": (
+        "test_live_program_execution_roots_are_owned_by_the_named_nightly_suite",
+    ),
+    "tests/ops/scripts/test_pr_g_pe_manifests_generated.py": (
+        "test_the_named_generators_converge_in_the_named_order",
+    ),
+    "tests/ops/scripts/test_required_ci_collects_all_tests_audit.py": (
+        # The required selection names Program Execution's test folders.
+        "test_campaign_lane_test_roots_are_selected",
+        "test_every_new_root_is_a_literal_selected_directory",
+    ),
+    "tests/ops/scripts/test_scoped_dedicated_suites.py": (
+        # Program Execution's own suites, scoped to a test file in its tree.
+        "test_controller_command_sequence_stays_unchanged",
+        "test_scoped_fast_roots_runs_only_the_selected_file",
+        "test_six_file_change_selects_the_allowlist_test_not_the_full_catalog",
+    ),
+    "tests/ops/scripts/test_validate_git_denial_residue.py": (
+        # Reads the publication refusal in run_campaign.py.
+        "test_a_denial_scoped_to_the_program_execution_runner_is_truthful",
+    ),
+    "tests/skills/test_l9_plan_campaign_source.py": (
+        # Program Execution's verdict on a rendered campaign. What the renderer says
+        # without it is tests/skills/l9_plan/test_not_installed.py.
+        "test_a_declared_stack_predecessor_is_preserved",
+        "test_a_matching_baseline_is_the_pinned_revision",
+        "test_a_non_blocking_unknown_is_preserved_and_a_blocking_one_is_refused",
+        "test_a_plan_md_without_frontmatter_is_refused",
+        "test_a_python_write_receives_the_target_validation_defaults",
+        "test_a_refused_rerender_keeps_the_admitted_source",
+        "test_a_refused_stamp_restores_the_pipeline_latch",
+        "test_a_refused_stamp_restores_the_previously_admitted_artifact_set",
+        "test_a_stale_kernel_receipt_is_refused_and_the_plan_is_restored",
+        "test_a_verified_gar_decision_survives_into_the_campaign",
+        "test_a_verified_gar_plan_is_admitted_with_authority",
+        "test_an_admitting_run_without_plan_md_is_refused",
+        "test_an_inadmissible_validation_command_is_refused_by_program_execution",
+        "test_declared_rollback_preflight_and_write_bounds_survive",
+        "test_final_validations_already_bound_add_no_terminal_task",
+        "test_missing_or_unknown_decision_authority_is_refused",
+        "test_persisted_blueprint_keeps_each_validation_command",
+        "test_skill_self_test_stamp_contract_is_executed",
+        "test_the_fixture_plan_is_admitted_by_program_execution",
+        "test_the_handoff_names_the_stamped_plan_only_after_the_stamp",
+        "test_the_plans_own_ordering_scope_and_validation_survive",
+        "test_the_projected_repository_identity_is_accepted",
+        "test_the_stamp_records_the_blueprint_digest",
+        "test_the_terminal_final_validation_task_is_executable",
+    ),
+}
+#: Tests of root governance inside a folder the table names whole. They always run.
+_ROOT_TESTS_AMONG_THEM: dict[str, tuple[str, ...]] = {
+    "tests/environment/program-execution/test_campaign_mk_invocation.py": (
+        "test_the_fragment_never_assigns_or_exports_the_invocation",
+    ),
+    "tests/environment/program-execution/test_pec_container_entrypoint_audit.py": (
+        "test_pec_container_is_not_composed_into_the_root_graph",
+    ),
+    "tests/environment/program-execution/test_pec_worker_environment.py": (
+        "test_a_misclassed_gate_lets_an_in_scope_write_proceed",
+        "test_a_misclassed_gate_that_cannot_run_blocks_and_is_not_a_skip",
+        "test_a_misclassed_gate_that_denies_still_denies",
+    ),
+}
+_REPO = Path(__file__).resolve().parent
+
+
+def _consumer_absent() -> bool:
+    folder = _REPO / _CONSUMER
+    return not folder.exists() and not folder.is_symlink()
+
+
+def _consumer_entry(path: Path) -> tuple[str, ...] | None:
+    """The table's entry for the file ``path`` or a folder above it, else None."""
+    if not path.is_relative_to(_REPO):
+        return None
+    rel = path.relative_to(_REPO)
+    entries = (_CONSUMER_TESTS.get(part.as_posix()) for part in (rel, *rel.parents))
+    return next((names for names in entries if names is not None), None)
+
+
+def _root_tests(path: Path) -> tuple[str, ...]:
+    return _ROOT_TESTS_AMONG_THEM.get(path.relative_to(_REPO).as_posix(), ())
+
+
+def _whole_file_tests_the_consumer(path: Path) -> bool:
+    return _consumer_entry(path) == () and not _root_tests(path)
+
+
+def _item_tests_the_consumer(item: pytest.Item) -> bool:
+    names = _consumer_entry(item.path)
+    if names is None:
+        return False
+    name = item.nodeid.partition("[")[0].partition("::")[2]
+    return name in names if names else name not in _root_tests(item.path)
+
+
+class _NotInstalledModule(pytest.Module):
+    """A test file of an absent consumer: never imported, holds no test."""
+
+    def collect(self) -> list[pytest.Item | pytest.Collector]:
+        return []
+
+
+def pytest_pycollect_makemodule(
+    module_path: Path, parent: pytest.Collector
+) -> pytest.Module | None:
+    if _consumer_absent() and _whole_file_tests_the_consumer(module_path):
+        return _NotInstalledModule.from_parent(parent, path=module_path)
+    return None
+
+
+def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
+    if not _consumer_absent():
+        return
+    kept: list[pytest.Item] = []
+    dropped: list[pytest.Item] = []
+    for item in items:
+        (dropped if _item_tests_the_consumer(item) else kept).append(item)
+    if dropped:
+        items[:] = kept
+        config.hook.pytest_deselected(items=dropped)
+
+
+def pytest_terminal_summary(terminalreporter: pytest.TerminalReporter) -> None:
+    """Say which tests an absent consumer leaves uncollected, and why."""
+    if not _consumer_absent():
+        return
+    terminalreporter.section("Program Execution is not installed")
+    terminalreporter.line(f"{_CONSUMER} is absent, so the tests of its own code are not collected:")
+    for path, names in _CONSUMER_TESTS.items():
+        for name in names or ("every test",):
+            terminalreporter.line(f"  {path}: {name}")
+    for path, names in _ROOT_TESTS_AMONG_THEM.items():
+        for name in names:
+            terminalreporter.line(f"  still collected, tests root: {path}: {name}")
+
+
+@pytest.fixture
+def installed_only() -> Callable[[Iterable[str]], list[str]]:
+    """Drop the repository paths an absent consumer owns; keep every other path as given.
+
+    For a test of root governance that walks a list naming a file of Program Execution.
+    A path the consumer does not own stays in the list, and so does every path while the
+    consumer's folder is there, so a missing file still fails the test.
+    """
+
+    def keep(paths: Iterable[str]) -> list[str]:
+        absent = _consumer_absent()
+        return [p for p in paths if not (absent and f"{p}/".startswith(f"{_CONSUMER}/"))]
+
+    return keep
