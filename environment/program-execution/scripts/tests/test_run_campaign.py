@@ -1083,6 +1083,47 @@ class RunCampaignTests(unittest.TestCase):
             prow = next(item for item in policy["campaigns"] if item["id"] == "demo-activate-v1")
             self.assertEqual(prow["lifecycle"], "in_progress")
 
+    def _register_and_start(self, intent: str, **hooks: Any) -> None:
+        """Register and start a campaign over a copy of the committed profile and
+        policy; the profile keeps every byte and the policy records the campaign."""
+        profile_rel = "ops/autonomy/surface_profile.yaml"
+        policy_rel = "environment/program-execution/campaigns/CAMPAIGN_EXECUTION_POLICY.yaml"
+        with tempfile.TemporaryDirectory() as raw:
+            root = _host_repo(Path(raw))
+            for relative in (profile_rel, policy_rel):
+                (root / relative).write_bytes((PE_ROOT.parents[1] / relative).read_bytes())
+            (root / "arch.md").write_text(QUALIFYING_ARCHITECTURE_DOC, encoding="utf-8")
+            before = (root / profile_rel).read_bytes()
+            other_primary = Path(raw) / "other-primary"
+            other_primary.mkdir()
+            report = self.mod.run_campaign(
+                root / intent,
+                until="activate",
+                primary=other_primary,
+                repo_root=root,
+                l9_root=Path(raw) / "l9",
+                target_override="Quantum-L9/LLM-Router" if intent == "arch.md" else None,
+                hooks=self.mod.Hooks(
+                    context7_stack=_stack_ok,
+                    bind_projection=_projection_ok,
+                    write_task_output=_write_task_output,
+                    **hooks,
+                ),
+            )
+            self.assertEqual(report.stages_completed, ["activate"])
+            self.assertEqual((root / profile_rel).read_bytes(), before)
+            policy = yaml.safe_load((root / policy_rel).read_text(encoding="utf-8"))
+            row = next(x for x in policy["campaigns"] if x["id"] == report.campaign_id)
+            self.assertEqual(row["integration_branch"], f"campaign/{report.campaign_id}")
+            self.assertEqual(row["lifecycle"], "in_progress")
+
+    def test_activation_route_never_writes_the_surface_profile(self) -> None:
+        """No `compile_activation` hook: the runner's own default is under test."""
+        self._register_and_start("intent.yaml")
+
+    def test_direct_source_route_never_writes_the_surface_profile(self) -> None:
+        self._register_and_start("arch.md", compile_architecture=_architecture_hook)
+
     def test_architecture_intent_routes_to_the_direct_campaign_source_path(self) -> None:
         """Architecture prose enters via the rich route, not brief → activate.
 
@@ -3431,6 +3472,7 @@ class RunCampaignTests(unittest.TestCase):
                 "  - CANONICAL_LAW\n",
                 encoding="utf-8",
             )
+            profile_before = profile.read_bytes()
             self.mod.mark_host_campaign_active(
                 root,
                 "demo-activate-v1",
@@ -3438,13 +3480,13 @@ class RunCampaignTests(unittest.TestCase):
                 blueprint="/l9/blueprints/demo-activate-v1",
                 target_worktree="/l9/program-worktrees/demo-activate-v1",
             )
-            for path in (status, policy, profile):
+            self.assertEqual(profile.read_bytes(), profile_before)
+            for path in (status, policy):
                 body = path.read_text(encoding="utf-8")
                 self.assertIn("#", body, msg=f"{path.name} lost its comments")
                 yaml.safe_load(body)
             self.assertIn("Mutable live ledger", status.read_text(encoding="utf-8"))
             self.assertIn("Execution order is authority", policy.read_text(encoding="utf-8"))
-            self.assertIn("must not fork this prose", profile.read_text(encoding="utf-8"))
 
             status_doc = yaml.safe_load(status.read_text(encoding="utf-8"))
             entry = next(x for x in status_doc["campaigns"] if x["id"] == "demo-activate-v1")
@@ -3458,12 +3500,6 @@ class RunCampaignTests(unittest.TestCase):
             policy_entry = policy_doc["campaigns"][0]
             self.assertEqual(policy_entry["lifecycle"], "in_progress")
             self.assertEqual(policy_entry["execute_order"], 1)
-
-            profile_doc = yaml.safe_load(profile.read_text(encoding="utf-8"))
-            block = profile_doc["campaign_execution"]["campaigns"]["demo-activate-v1"]
-            self.assertEqual(block["lifecycle"], "in_progress")
-            self.assertEqual(block["integration_branch"], "campaign/demo-activate-v1")
-            self.assertEqual(profile_doc["authority_order"], ["CANONICAL_LAW"])
 
     def _activate_into(self, ledger: str) -> tuple[str, list[str]]:
         with tempfile.TemporaryDirectory() as raw:
