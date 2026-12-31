@@ -177,10 +177,12 @@ hooks of `main`, so it needed a third case.
 `0254b754de7d47036702aaaf10ca76c2e54d773a79ecfacf93d7ea543119b8ff`, and the session's own record
 went on to rev 5, `fa2bc578eb7ef1610afd58b517d2b44e89dbb059b57c68428433c13e55429a93`.
 
-**Still open:** each replaced container so far, three of three, started without the client, so each
-costs one read attach and one install. Why a fresh launch usually has it was not established here; it
-is now ([lane STATE-CONTINUITY](../L9-CONSUMPTION-12-31/lanes/STATE-CONTINUITY.md), part A). One
-session has shown the full recovery.
+**Still open:** each replaced container measured here, three of three, started without the client, so
+each cost one read attach and one install. A later one, on 2026-12-31, had it: l9-state had been
+attached and the client installed before the restart. Why a fresh launch usually has it was not
+established here; it is now. Both are in
+[lane STATE-CONTINUITY](../L9-CONSUMPTION-12-31/lanes/STATE-CONTINUITY.md), part A. One session has
+shown the full recovery.
 
 ## 7. A fresh child: proven for three launches
 

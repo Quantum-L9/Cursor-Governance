@@ -33,18 +33,37 @@ So `bound source=env` in #2487 was the placeholder, not a real token.
 |---|---|---|
 | Fresh, from a checkpoint | This lane's session, 2026-12-31T21:49Z. Host log: `Restored saved setup`, `checkpoint_built_at 16:12:15Z`. In the restored image Setup's last file is from 16:11:12Z, SessionStart began at 16:11:13Z, and the client was installed at 16:11:18Z and 16:11:45Z. The log of that SessionStart says `GITHUB_TOKEN=infisical`; this session's own says `GITHUB_TOKEN=env`. | present |
 | Fresh, cold | The CTO's session, same environment, 21:37Z. Host log: `session_mode: new`, no restore line. Setup ran in full and printed the `gh auth login` refusal. SessionStart then got the `not enabled for this session` refusal (the CTO's observation). After read access was attached, the same installer succeeded. | missing |
-| Replaced | Three later container starts of other sessions, 2026-12-25, 2026-12-27 and 2026-12-31. Host log: `session_mode: resume`, `Using existing repository clones`, no restore line. The [matrix](../../L9-STATE-CAMPAIGN-CONTINUITY-01/L27-EVIDENCE-MATRIX.md) (point 6) recorded the installer's refusal in three replaced containers. | missing |
+| Replaced | Three later container starts of other sessions, 2026-12-25, 2026-12-27 and 2026-12-31. Host log: `session_mode: resume`, `Using existing repository clones`, no restore line. The [matrix](../../L9-STATE-CAMPAIGN-CONTINUITY-01/L27-EVIDENCE-MATRIX.md) (point 6) recorded the installer's refusal in three replaced containers. | missing in the matrix's three; not checked in the other sessions |
+| Resumed after an install | The CTO's session again, booted anew at 22:01:21Z. The host log has the same lines as the row above. l9-state had been attached and the client installed before the restart, and SessionStart found the client and hydrated from State (the CTO's observation). | present |
 
-This explains the difference the matrix left open. A fresh launch has the client when the host
-restores a checkpoint and lacks it when the host starts cold. A replaced container was never seen
-to restore one.
+This explains the difference the matrix left open for fresh launches: they have the client when the
+host restores a checkpoint and lack it when the host starts cold. A resumed start can go either way,
+and the host log looks the same in both cases.
 
 ### What is still unknown
 
 - Why the host started the CTO's session cold while a checkpoint of the same environment existed.
-- What disk a replaced container starts from. The host log does not say.
-- The host logs of the matrix's own replaced sessions were not read; the three resumed starts above
-  are other sessions.
+- What disk a resumed container starts from. The host log does not say.
+- Why the CTO's resumed start had the client and the matrix's three did not. Either the installed
+  client was kept, or SessionStart installed it again, which would have worked because l9-state was
+  attached by then. Nobody checked which.
+- The host logs of the matrix's own replaced sessions were not read.
+
+### Is the client already published where a session can read it?
+
+**No.** Checked read-only on 2026-12-31, without credentials unless noted:
+
+| Place | Result |
+|---|---|
+| `ghcr.io/quantum-l9/cursor-governance`, public | all four published images (`c0caf649`, `861d6896`, `50df5e07`, `f1e0555a`), every layer listed: no `l9_state` package and no such wheel |
+| Cursor-Governance release v5.2.1, wheel and source archive | not in either |
+| Cursor-Governance's public client proof workflow | uploads no artifact |
+| `ghcr.io/quantum-l9/l9-state` | refused without a login (401) |
+| PyPI and npm, name `l9-state` | do not exist (404) |
+| Code search over the organization, with this session's access | no other repository names the wheel or imports the client |
+
+A session cannot list the organization's packages, so a package under a name nobody mentions in
+code would not have been found.
 
 ### Why no code changes here
 
