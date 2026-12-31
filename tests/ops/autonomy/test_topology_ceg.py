@@ -576,6 +576,48 @@ def test_dependents_without_a_status_are_not_known_unless_the_score_says_unconfi
     assert out["retired"] is None
 
 
+def _with_status(status: str, scores: Any) -> Any:
+    facts = [fact(status, B, "DECLARED_IN")]
+    row = dependency("beta") | {
+        "fact_status": {"status": status, "facts": facts, "truncated": False}
+    }
+    del row["dimension_scores"]
+    return row | scores
+
+
+@pytest.mark.parametrize("status", ["confirmed", "unconfirmed"])
+@pytest.mark.parametrize("scores", [{}, {"dimension_scores": {}}])
+def test_a_status_without_the_score_is_read_alone(status: str, scores: Any) -> None:
+    ceg = Answer(_with_status(status, scores))
+    out = topology_ceg.dependents("Quantum-L9/alpha", lambda: ceg, units)
+    group = "dependents" if status == "confirmed" else "unconfirmed"
+    assert [r["fact_status"] for r in out[group]["Quantum-L9/beta"]] == [status]
+
+
+@pytest.mark.parametrize(
+    ("status", "current", "shown"),
+    [
+        ("confirmed", 1.0, "confirmed"),
+        ("unconfirmed", 0.0, "unconfirmed"),
+        ("confirmed", 0.0, "unconfirmed"),
+        ("unconfirmed", 1.0, "unconfirmed"),
+    ],
+)
+def test_of_a_status_and_a_score_the_weaker_is_shown(
+    status: str, current: float, shown: str
+) -> None:
+    ceg = Answer(_with_status(status, {"dimension_scores": {"current_statement": current}}))
+    out = topology_ceg.dependents("Quantum-L9/alpha", lambda: ceg, units)
+    rows = [r for g in ("dependents", "unconfirmed") for found in out[g].values() for r in found]
+    assert [r["fact_status"] for r in rows] == [shown]
+
+
+def test_without_a_status_the_score_is_required() -> None:
+    row = dependency("beta") | {"dimension_scores": {}}
+    out = topology_ceg.dependents("Quantum-L9/alpha", lambda: Answer(row), units)
+    assert out["status"] == "CEG_UNAVAILABLE"
+
+
 @pytest.mark.parametrize(
     ("status", "declared", "refers", "answered"),
     [
@@ -597,6 +639,64 @@ def test_where_a_reference_is_declared_decides_its_status(
     row["fact_status"] = {"status": status, "facts": facts, "truncated": False}
     out = topology_ceg.dependents("Quantum-L9/alpha", lambda: Answer(row), units)
     assert out["status"] == answered
+
+
+@pytest.mark.parametrize("cut", [False, True])
+def test_a_reference_to_another_repository_is_no_answer(cut: bool) -> None:
+    ended = [fact("retired", t, k, withdrawn=WITHDRAWN) for t, k in ((B, "DECLARED_IN"),)]
+    row = {"candidate": {"reference_id": REFERENCE}, "fact_status": stated(*ended, truncated=cut)}
+    other = {**row, "candidate": {"reference_id": REFERENCE, "repository_id": B}}
+    live = dependency("beta")
+    named = [fact("confirmed", B, "DECLARED_IN"), fact("confirmed", B, "REFERS_TO")]
+    declared = [fact("confirmed", A, "DECLARED_IN"), fact("confirmed", A, "REFERS_TO")]
+    for answer, status in (
+        (Stated(retired=[row]), "OK"),
+        (Stated(retired=[other]), "CEG_UNAVAILABLE"),
+        (Stated({**live, "fact_status": stated(*named)}), "CEG_UNAVAILABLE"),
+        (Stated({**live, "fact_status": stated(*declared)}), "CEG_UNAVAILABLE"),
+    ):
+        out = topology_ceg.dependents("Quantum-L9/alpha", lambda answer=answer: answer, units)
+        assert out["status"] == status
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("evidence_ref", {"note": "x"}),
+        ("evidence_ref", None),
+        ("version", {"note": "x"}),
+        ("version", True),
+        ("reason", ["x"]),
+        ("at", 1),
+    ],
+)
+def test_a_fact_carries_plain_values_only(field: str, value: Any) -> None:
+    ended = fact("retired", withdrawn=dict(WITHDRAWN))
+    (ended if field == "evidence_ref" else ended["withdrawn"])[field] = value
+    out = topology_ceg.ask(
+        "command", lambda: Stated(retired=[retired_row(B, "repository_id", ended)])
+    )
+    assert (out["status"], out["providers"]) == ("CEG_UNAVAILABLE", [])
+    named = topology_ceg.ask(
+        "command", lambda: Stated(provider(A, stated(fact("confirmed", note=1))))
+    )
+    assert "note" not in named["providers"][0]["facts"][0]
+
+
+def test_what_ceg_could_not_read_is_named() -> None:
+    class Gaps(Answer):
+        def call(self, action: str, payload: dict[str, Any]) -> dict[str, Any]:
+            return {"candidates": [], "fact_status_gaps": self.rows}
+
+    gaps = ["retired_candidates", B]
+    assert topology_ceg.ask("command", lambda: Gaps(*gaps))["fact_status_gaps"] == gaps
+    assert topology_ceg.ask("command", Answer)["fact_status_gaps"] == []
+    gaps = ["retired_candidates", REFERENCE]
+    out = topology_ceg.dependents("Quantum-L9/alpha", lambda: Gaps(*gaps), units)
+    assert out["fact_status_gaps"] == gaps
+    for other in ("words", {"note": 1}):
+        out = topology_ceg.ask("command", lambda other=other: Gaps(other))
+        assert out["status"] == "CEG_UNAVAILABLE"
 
 
 def test_a_cut_list_of_facts_is_not_judged() -> None:

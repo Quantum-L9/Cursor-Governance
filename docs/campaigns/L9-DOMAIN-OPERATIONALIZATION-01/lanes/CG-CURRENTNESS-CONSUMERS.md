@@ -50,8 +50,15 @@ Decisions taken in this lane:
 - Which fact decides: the best one. For `dependents` it is `DECLARED_IN`, and a reference is retired as a whole or not
   at all. A cut list of facts is not judged, because the deciding fact may be missing from it.
 - `status_means` explains every status that a row or one of its facts shows (audit finding F-2502-2).
+- A fact is rebuilt from its named fields, and each must be a plain value: text, or a whole number for
+  `withdrawn.version`. An answer with anything else is malformed. So is a reference, live or retired, whose own field or
+  whose facts name another repository than the one asked. Both come from the audit of L9-Ops-MCP #69 (F-69-1, F-69-2).
+- `fact_status_gaps` is shown as CEG sends it: what CEG could not read, the list of retired candidates or a candidate's
+  id. It is an empty list when CEG sends none.
 - A measured `current_statement` of 0 makes a reference `unconfirmed` with or without `fact_status`. A 1 without
   `fact_status` is `not_known`, never `confirmed`.
+- `current_statement` may be absent when `fact_status` is there: the status is then read alone. Without a `fact_status`
+  (pack 0.8.0) it is required, and an answer without it is malformed.
 - `verify` compares repository names, as before. It does not compare single capabilities of a repository.
 
 The only reader of the key `no_longer_stated` in this repository was this module and its test.

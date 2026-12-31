@@ -36,6 +36,7 @@ earlier packet stated it, the newest one does not, and nothing qualified retired
 show that it ended. ``retired``: withdrawn by a qualified retirement, which the answer names; it is
 never offered. ``not_known``: CEG sent no status, as l9-ops 0.8.0 does; it is never taken for
 ``confirmed``. A row has its best fact's status. ``retired`` is null when CEG sent no such list.
+``fact_status_gaps`` names what CEG could not read: that list, or the id of a candidate.
 
 **What ``dependents`` claims.** What Topology observed, never that a list is complete. An empty
 answer is ``NOT_OBSERVED``, or ``UNKNOWN_REPOSITORY`` when no published packet is of that
@@ -101,6 +102,9 @@ DEPENDENTS_DIRECTION = "repository_references"
 CHECKOUT_ONLY = "checkout_only"
 #: The edge from a reference to the repository that declares it.
 DECLARED_IN = "DECLARED_IN"
+#: The edge from a reference to the repository it names.
+REFERS_TO = "REFERS_TO"
+REFERENCE_PREFIX = "reference:"
 #: Asked for by name: CEG's default is 10, and an answer cut there looks complete.
 MAX_REFERENCES = 200
 NOT_OBSERVED = "NOT_OBSERVED"
@@ -113,7 +117,9 @@ STATUS_MEANS = {
     CONFIRMED: "stated by the newest packet applied, as of the row's revision and observed_at",
     UNCONFIRMED: "observed earlier and not stated by the newest packet applied, without a qualified"
     " retirement; this does not show that it ended",
-    RETIRED: "withdrawn by a qualified retirement, named in `withdrawn`; do not use it",
+    RETIRED: "withdrawn by a qualified retirement: `withdrawn.version` is the publication time of"
+    " the observation that showed the end, in seconds since 1970, and `withdrawn.at` is when CEG"
+    " recorded it; do not use it",
     NOT_KNOWN: "status not known: the graph sent none; do not take it for confirmed",
 }
 #: Topology publishes several times a day; two days without a publication is a stopped feed.
@@ -334,6 +340,7 @@ def ask(kind: str, open_port: Callable[[], planner_ceg.CegPort] = session_port) 
             if _status(row) != RETIRED
         ]
         retired, retired_cut_off = _retired(answer, "repository_id"), _retired_cut_off(answer)
+        gaps = _gaps(answer, planner_ceg.REPOSITORY_PREFIX)
     except planner_ceg.CegActionRefused:
         raise
     except Exception as exc:  # noqa: BLE001 - every failure is classified and reported
@@ -346,6 +353,7 @@ def ask(kind: str, open_port: Callable[[], planner_ceg.CegPort] = session_port) 
         "providers": providers,
         "retired": retired,
         "retired_possibly_cut_off": retired_cut_off,
+        "fact_status_gaps": gaps,
         "status_means": _means([*providers, *(retired or ())]),
         "status": planner_ceg.OK,
         "limits": PROVIDERS_LIMIT if unstated else STATUS_LIMIT,
@@ -368,13 +376,32 @@ def _repositories(answer: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
     return returned
 
 
+def _plain(source: Mapping[str, Any], key: str, kind: type) -> Any:
+    """A named value of exactly this type. A nested one could carry anything through."""
+    value = source[key]
+    if type(value) is not kind:
+        raise TypeError(f"{key} is not a plain value")
+    return value
+
+
+def _fact(fact: Mapping[str, Any]) -> dict[str, Any]:
+    """One fact, from its named fields and plain values only."""
+    named = {key: _plain(fact, key, str) for key in ("type", "status", "evidence_ref")}
+    named["object"] = {key: _plain(fact["object"], key, str) for key in ("label", "id")}
+    if named["status"] == RETIRED:
+        expected = {"version": int, "reason": str, "at": str}
+        named["withdrawn"] = {k: _plain(fact["withdrawn"], k, kind) for k, kind in expected.items()}
+    return named
+
+
 def _fact_status(row: Mapping[str, Any]) -> dict[str, Any]:
     """A row's status, the facts it rests on and whether that list is cut, as CEG gave them."""
     given = row.get("fact_status")
     if given is None:
         return {"fact_status": NOT_KNOWN}
     try:
-        status, facts, cut = given["status"], given["facts"], given["truncated"]
+        status, cut = given["status"], given["truncated"]
+        facts = [_fact(fact) for fact in given["facts"]]
         stated = {status, *(fact["status"] for fact in facts)}
         unnamed = [f for f in facts if f["status"] == RETIRED and not f["withdrawn"]["reason"]]
     except (KeyError, TypeError) as exc:
@@ -388,13 +415,10 @@ def _fact_status(row: Mapping[str, Any]) -> dict[str, Any]:
     return {"fact_status": status, "facts": facts, "facts_truncated": cut}
 
 
-def _contradicts(status: str, facts: list[Mapping[str, Any]]) -> bool:
+def _contradicts(status: str, facts: Sequence[Mapping[str, Any]]) -> bool:
     """Whether a whole list of facts gives another status. The best fact decides; for a reference
     its ``DECLARED_IN`` does, and a reference is retired as a whole or not at all."""
-    try:
-        declared = [fact for fact in facts if fact["type"] == DECLARED_IN]
-    except (KeyError, TypeError) as exc:
-        raise _malformed(repr(exc)) from exc
+    declared = [fact for fact in facts if fact["type"] == DECLARED_IN]
     deciding = {fact["status"] for fact in declared or facts}
     best = next((one for one in (CONFIRMED, UNCONFIRMED, RETIRED) if one in deciding), None)
     split = bool(declared) and len({fact["status"] == RETIRED for fact in facts}) > 1
@@ -437,6 +461,19 @@ def _retired_cut_off(answer: Mapping[str, Any]) -> bool | None:
     return bool(listed["truncated"])
 
 
+def _gaps(answer: Mapping[str, Any], prefix: str) -> list[str]:
+    """What CEG says it could not read: the list of retired candidates, or a candidate's id."""
+    gaps = answer.get("fact_status_gaps")
+    if gaps is None:
+        return []
+    if not isinstance(gaps, list) or not all(
+        isinstance(gap, str) and (gap == "retired_candidates" or gap.startswith(prefix))
+        for gap in gaps
+    ):
+        raise _malformed("fact_status_gaps names something else")
+    return gaps
+
+
 def _means(rows: Sequence[Mapping[str, Any]]) -> dict[str, str]:
     """The meaning of every status that one of the rows or one of its facts shows."""
     shown = {row["fact_status"] for row in rows}
@@ -477,9 +514,10 @@ def dependents(
     }
     try:
         answer = open_port().call("match", query)
-        groups = _references(answer)
-        retired = _retired_references(answer)
-        retired_cut_off = _retired_cut_off(answer)
+        asked = planner_ceg.REPOSITORY_PREFIX + repository
+        groups = _references(answer, asked)
+        retired = _retired_references(answer, asked)
+        retired_cut_off, gaps = _retired_cut_off(answer), _gaps(answer, REFERENCE_PREFIX)
     except planner_ceg.CegActionRefused:
         raise
     except Exception as exc:  # noqa: BLE001 - every failure is classified and reported
@@ -491,6 +529,7 @@ def dependents(
         **groups,
         "retired": retired,
         "retired_possibly_cut_off": retired_cut_off,
+        "fact_status_gaps": gaps,
         "status_means": _means([*shown, *(retired or ())]),
         "possibly_cut_off": rows >= MAX_REFERENCES,
     }
@@ -516,16 +555,36 @@ def dependents(
     return {**document, "status": UNKNOWN_REPOSITORY, "detail": detail}
 
 
-def _references(answer: Mapping[str, Any]) -> dict[str, dict[str, list[dict[str, Any]]]]:
+def _refers_to_asked(row: Mapping[str, Any], asked: str) -> dict[str, Any]:
+    """A reference's status. Refused when its own field or its facts name another repository than
+    the one asked, or another one as declaring it."""
+    record, fact_status = row["candidate"], _fact_status(row)
+    expected = {REFERS_TO: asked, DECLARED_IN: record.get("declaring_repository_id")}
+    wrong = record.get("repository_id", asked) != asked
+    for fact in fact_status.get("facts", ()):
+        named = expected.get(fact["type"])
+        wrong = wrong or (named is not None and fact["object"]["id"] != named)
+    if wrong:
+        raise _malformed("a reference to another repository")
+    return fact_status
+
+
+def _references(
+    answer: Mapping[str, Any], asked: str
+) -> dict[str, dict[str, list[dict[str, Any]]]]:
     """References by what they show, then by declaring repository, in file and line order."""
     groups: dict[str, dict[str, list[dict[str, Any]]]] = {
         name: defaultdict(list) for name in ("dependents", "checked_out", UNCONFIRMED)
     }
     try:
         for row in answer["candidates"]:
-            record, fact = row["candidate"], _fact_status(row)
+            record, fact = row["candidate"], _refers_to_asked(row, asked)
             kind, line = record["reference_kind"], record.get("source_line")
-            current = (_known_scores(row) or {})["current_statement"]
+            scores = _known_scores(row) or {}
+            if fact["fact_status"] == NOT_KNOWN:  # then the score must be there
+                current = scores["current_statement"]
+            else:
+                current = scores.get("current_statement")
             if fact["fact_status"] == RETIRED:
                 continue
             # A measured 0 is a statement by itself; one that CEG does not know is null here.
@@ -549,16 +608,14 @@ def _references(answer: Mapping[str, Any]) -> dict[str, dict[str, list[dict[str,
     return {name: _by_place(rows) for name, rows in groups.items()}
 
 
-def _retired_references(answer: Mapping[str, Any]) -> list[dict[str, Any]] | None:
+def _retired_references(answer: Mapping[str, Any], asked: str) -> list[dict[str, Any]] | None:
     """The retired references, each with the repository that declared it when a fact names it."""
     retired = _retired(answer, "reference_id")
+    for row in (answer.get("retired_candidates") or {}).get("rows", ()):
+        _refers_to_asked(row, asked)
     for row in retired or ():
-        try:
-            row["declared_in"] = next(
-                (fact["object"]["id"] for fact in row["facts"] if fact["type"] == DECLARED_IN), None
-            )
-        except (KeyError, TypeError) as exc:
-            raise _malformed(repr(exc)) from exc
+        declared = [fact["object"]["id"] for fact in row["facts"] if fact["type"] == DECLARED_IN]
+        row["declared_in"] = declared[0] if declared else None
     return retired
 
 
