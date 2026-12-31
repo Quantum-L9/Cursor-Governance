@@ -81,4 +81,8 @@ This file changed on main after the lane's first measurement. Without the consum
 The same change on main made 18 more tests fail without the consumer.
 
 - 3 are the `lcto-pec` parameter of a test in `test_cto_proto_persist.py` and of two in `test_swarm_launch_seed_and_budget.py`. They start the mode, so that parameter carries the mark. The `lcto` parameter always runs.
-- 15 are in `test_lcto_pec_mode.py` (12) and `test_lcto_pec_mode_audit.py` (3). The binding gate reserves both files for the auditor, so this lane did not change them. Most of them test a restriction that root keeps without the consumer. They need a receipt that does not come from `on`, not a mark.
+- 15 are in `test_lcto_pec_mode.py` (12) and `test_lcto_pec_mode_audit.py` (3). The binding gate reserves both files for the auditor, so the auditor repaired them (F2503-3). Without the consumer, their helpers write the receipt with the function `on` calls, and a marked test proves that both leave the same bytes. Three more tests in these files had passed without holding a receipt; the helpers now require one. Only the tests that start the mode carry the mark. The restrictions root keeps without the consumer do not.
+
+## Still open: three tests in the auditor's whole run without the consumer
+
+In the auditor's whole run without the consumer, at `ff3ff23b` with the F2503-3 patch, three tests in `ops/scripts/tests/test_fixture_wrapper_reentry_guard.py` failed. That file allows 16 child processes under one test worker, and 32 were alive. The file passes alone, with and without the consumer. The cause is not known: neither which earlier test leaves the processes, nor whether it also happens with the consumer installed. The auditor is looking for it. In this lane's own run, in three parts at `da53e4e6`, these tests passed.
