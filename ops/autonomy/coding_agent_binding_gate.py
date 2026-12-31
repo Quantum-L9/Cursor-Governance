@@ -3481,6 +3481,14 @@ def _verified_grants_ref(workspace: Path) -> str | None:
         return None
 
 
+class RegisteredAuditors(dict[str, str]):
+    """{auditor session id: author}; ``refused`` says why an entry was not counted."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.refused: dict[str, str] = {}
+
+
 def _self_registered(
     workspace: Path,
     rel: str,
@@ -3489,35 +3497,43 @@ def _self_registered(
     deadline: float,
     clock: Any,
     ref: str = GRANTS_REF,
-) -> bool:
-    """True when a commit at ``ref`` that added ``session`` to ``rel`` is that auditor's
-    own (its Claude-Session names it, or it carries the auditor trailer), or when that cannot
-    be read: an auditor never registers itself (CTO ANSWER AUD-PATCH-ROUTE)."""
-    # nosemgrep: l9.baseline.python.broad-except -- unreadable: self-registered
+) -> str | None:
+    """Why ``session``'s entry in ``rel`` at ``ref`` does not count, or None when it does.
+
+    A commit that added it is that auditor's own (its Claude-Session names it, or it carries
+    the auditor trailer), or that cannot be read: an auditor never registers itself (CTO
+    ANSWER AUD-PATCH-ROUTE). ``supersede_verify.adding_commit_messages`` is the one rule for
+    a shallow clone that lacks the adding commit."""
+
+    def git(args: list[str]) -> subprocess.CompletedProcess[bytes]:
+        return roles._git_bounded(workspace, args, deadline, clock)
+
+    unread = f"the commit that registered it cannot be read in {workspace}"
+    # nosemgrep: l9.baseline.python.broad-except -- unreadable: not counted
     try:
-        done = roles._git_bounded(
-            workspace,
-            ["log", "--format=%B%x00", f"-S{session}", ref, "--", rel],
-            deadline,
-            clock,
-        )
-    except Exception:  # noqa: BLE001 - unreadable history: treat as self-registered
-        return True
-    if done.returncode != 0:
-        return True
-    bodies = [b for b in done.stdout.decode("utf-8", errors="replace").split("\x00") if b.strip()]
-    if not bodies:
-        return True
+        try:
+            import supersede_verify as shared  # noqa: PLC0415 - only on the registry path
+        except ImportError:  # pragma: no cover - package import
+            from ops.autonomy import supersede_verify as shared
+        log = ["log", f"--format={shared.ADDING_COMMITS_FORMAT}", f"-S{session}", ref, "--", rel]
+        done = git(log)
+        if done.returncode != 0:
+            return unread
+        bodies, unknown = shared.adding_commit_messages(workspace, done.stdout, git)
+    except Exception:  # noqa: BLE001 - unreadable history: the entry does not count
+        return unread
+    if unknown is not None or not bodies:
+        return unknown or unread
     for body in bodies:
-        if roles._carries_auditor_trailer(body.strip()):
-            return True
+        if roles._carries_auditor_trailer(body):
+            return "an auditor's own commit registered it"
         named = [
             value.rstrip("/").rsplit("/", 1)[-1]
-            for value in _trailer_values(body.strip(), _SESSION_TRAILER, roles)
+            for value in _trailer_values(body, _SESSION_TRAILER, roles)
         ]
         if session in named:
-            return True
-    return False
+            return "it registered itself"
+    return None
 
 
 def registered_auditors(
@@ -3528,7 +3544,7 @@ def registered_auditors(
     budget_s: float = GRANT_READ_BUDGET_S,
     clock: Callable[[], float] = time.monotonic,
     ref: str | None = None,
-) -> dict[str, str]:
+) -> RegisteredAuditors:
     """{auditor session id: author identity} that ``cto_session`` registered.
 
     Read from the ``auditors`` field of every ``docs/campaigns/<campaign>/cto-grants.json``
@@ -3537,14 +3553,15 @@ def registered_auditors(
     move; an unverifiable main names no auditor). A builder's container holds no CTO pool
     record. An entry
     counts when its ``cto_session`` is the builder's CTO and no commit that added it is the
-    auditor's own. A missing field, an unreadable ref, a git call past the budget or a
-    malformed file yields nothing (fail closed: the route is unavailable, never granted by
-    default)."""
+    auditor's own or unknown; ``refused`` keeps the reason for one that does not. A missing
+    field, an unreadable ref, a git call past the budget or a malformed file yields nothing
+    (fail closed: the route is unavailable, never granted by default)."""
     deadline = clock() + budget_s
+    found = RegisteredAuditors()
     if ref is None:
         ref = _verified_grants_ref(workspace)
     if ref is None:
-        return {}
+        return found
     # nosemgrep: l9.baseline.python.broad-except -- no auditor (fail closed)
     try:
         listing = roles._git_bounded(
@@ -3554,10 +3571,9 @@ def registered_auditors(
             clock,
         )
     except Exception:  # noqa: BLE001 - unreadable or past budget: no auditor (fail closed)
-        return {}
+        return found
     if listing.returncode != 0:
-        return {}
-    found: dict[str, str] = {}
+        return found
     for rel in listing.stdout.decode("utf-8", errors="replace").splitlines():
         parts = rel.split("/")
         if len(parts) != 4 or parts[3] != "cto-grants.json":
@@ -3573,9 +3589,12 @@ def registered_auditors(
         for entry in document.get("auditors", []):
             if entry["cto_session"] != cto_session:
                 continue
-            if _self_registered(workspace, rel, entry["session"], roles, deadline, clock, ref):
-                continue
-            found[entry["session"]] = entry["author"].strip()
+            session = entry["session"]
+            reason = _self_registered(workspace, rel, session, roles, deadline, clock, ref)
+            if reason is None:
+                found[session] = entry["author"].strip()
+            else:
+                found.refused[session] = reason
     return found
 
 
@@ -3806,9 +3825,11 @@ def verify_auditor_commit(
         return f"it names {len(sessions)} {_SESSION_TRAILER} trailers, not exactly one"
     session = sessions[0]
     if session not in registered:
+        why = getattr(registered, "refused", {}).get(session)
         return (
             f"{_SESSION_TRAILER} {session} is not an auditor this lane's CTO registered in the "
             f"auditors field of a committed {CTO_GRANTS_FILE} at {GRANTS_REF}"
+            + (f": {why}" if why else "")
         )
     if commit.author != registered[session]:
         return (
