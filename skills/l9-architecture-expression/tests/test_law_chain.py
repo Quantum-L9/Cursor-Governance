@@ -139,6 +139,63 @@ class TestWhatAWitnessShows(unittest.TestCase):
         shown = self.shows("client.call('x')", "from somebody_elses import client")
         self.assertIsNone(shown["uses_product"])
 
+    def test_a_sound_witness_is_never_said_not_to_use_the_product(self) -> None:
+        """Audit F2512-1. Each of these runs the product; what is not followed is None, never False."""
+        imported = "from disposable_tally import tally"
+        module = "import disposable_tally"
+        started = "import os, sys\nfrom importlib import import_module\nfrom subprocess import run"
+        cases = {
+            "an import with a fallback": (
+                "tally({})",
+                f"try:\n    {imported}\nexcept ImportError:\n    tally = None",
+                {},
+            ),
+            "a name bound again": ("tally({})", f"{imported}\ntally = dict(run=tally)['run']", {}),
+            "a client changed after it is made": (
+                "client.tally({})",
+                f"{module}\nclient = disposable_tally.Client()\nclient = client.tuned()",
+                {},
+            ),
+            "a result that is added to": (
+                "assert FOUND",
+                f"{imported}\nFOUND = [tally({{}})]\nFOUND += [1]",
+                {},
+            ),
+            "module state filled by a call": (
+                "assert FOUND['one']",
+                f"{imported}\nFOUND = {{}}\ndef fill():\n    FOUND['one'] = tally({{}})\nfill()",
+                {},
+            ),
+            "a name of a loop": (
+                "ONE({})",
+                f"{module}\nfor ONE in [disposable_tally.tally]:\n    pass",
+                {},
+            ),
+            "a name of a with block": (
+                "assert FOUND",
+                f"{module}\nwith disposable_tally.opened() as FOUND:\n    pass",
+                {},
+            ),
+            "a script of the suite, started": (
+                "run([sys.executable, 'proof/driver.py'], check=True)",
+                started,
+                {"driver": f"{imported}\ntally({{}})\n"},
+            ),
+            "a program with the name of the distribution": (
+                "run(['disposable-tally'], check=True)",
+                started,
+                {},
+            ),
+            "a module named at run time": (
+                "import_module(os.environ['PRODUCT']).tally({})",
+                started,
+                {},
+            ),
+        }
+        for why, (body, imports, files) in cases.items():
+            with self.subTest(why):
+                self.assertIsNot(self.shows(body, imports, **files)["uses_product"], False)
+
 
 class LawCase(E.ClosureCase):
     def laws(self, made: Any) -> Any:
