@@ -175,6 +175,27 @@ def test_a_campaign_is_refused_without_naming_a_repair(tree: Tree, latched: bool
     assert tree.verdicts(CAMPAIGN_RUNS) == [["deny", NOT_INSTALLED]] * len(CAMPAIGN_RUNS)
 
 
+@pytest.mark.parametrize(
+    ("line", "verdict"),
+    [
+        ("make help\nls TARGET", "allow"),
+        ("make help # not TARGET", "allow"),
+        ("make help & ls TARGET", "allow"),
+        ("make test PLAN=TARGET", "allow"),
+        ("make TARGET; echo done", "deny"),
+        ("make TARGET&", "deny"),
+        ("make -C /gov \\\n  TARGET c.plan.md", "deny"),
+        ("make help | cat\nL9=1 make -C /gov TARGET c.plan.md", "deny"),
+    ],
+)
+def test_only_the_target_of_one_make_command_is_a_campaign(
+    tree: Tree, line: str, verdict: str
+) -> None:
+    """TARGET stands for the campaign target; most of these lines run no campaign."""
+    ((given, _why),) = tree.verdicts((line.replace("TARGET", "campaign"),))
+    assert given == verdict
+
+
 def test_leftover_caches_are_not_an_installation(tree: Tree) -> None:
     """The renderer's own meaning of absence: no module under the consumer's scripts."""
     (tree.gov / CONSUMER / "scripts" / "__pycache__").mkdir(parents=True)

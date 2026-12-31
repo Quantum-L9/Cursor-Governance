@@ -27,6 +27,12 @@ PIPELINE_SCHEMA = "l9.plan.pipeline_required.v1"
 MTIME_WINDOW_S = 120 * 60
 PLAN_SUFFIX = ".plan.md"
 CAMPAIGN_RE = re.compile(r"(?:^|[\s;&|])make(?:\s+\S+)*\s+campaign(?:\s|$)", re.I)
+# The target among the words of one make command: a separator, a comment or a new line ends it.
+# CAMPAIGN_RE crosses all three, which only holds up a command while a latch is set.
+OWN_CAMPAIGN_TARGET_RE = re.compile(
+    r"(?:^|[\s;&|])make(?:(?:[ \t]|\\\n)+(?!#)[^\s;&|]+)*(?:[ \t]|\\\n)+campaign(?=[\s;&|]|$)",
+    re.I,
+)
 RUN_CAMPAIGN_RE = re.compile(
     r"(?:^|[\s;&|])(?:python3?|\S*python3?)\s+\S*run_campaign\.py\b",
     re.I,
@@ -238,13 +244,13 @@ def extract_command(event: dict[str, Any]) -> str:
     return ""
 
 
-def is_campaign_execute(command: str) -> bool:
+def is_campaign_execute(command: str, target: re.Pattern[str] = CAMPAIGN_RE) -> bool:
     stripped = command.lstrip()
     if stripped.startswith("git ") or stripped.startswith("git\t"):
         return False
     if CHECK_INPUT_RE.search(command) or PEC_RE.search(command):
         return False
-    return bool(RUN_CAMPAIGN_RE.search(command) or CAMPAIGN_RE.search(command))
+    return bool(RUN_CAMPAIGN_RE.search(command) or target.search(command))
 
 
 def argv_plan_paths(command: str) -> list[Path]:
@@ -284,7 +290,7 @@ def is_stamped_campaign_plan(path: Path) -> bool:
 def execute_verdict(event: dict[str, Any]) -> tuple[str, str]:
     command = extract_command(event)
     workspace = workspace_from_event(event)
-    if is_campaign_execute(command) and _campaign_consumer_absent():
+    if is_campaign_execute(command, OWN_CAMPAIGN_TARGET_RE) and _campaign_consumer_absent():
         return "deny", CAMPAIGN_NOT_INSTALLED
     if pipeline_latch_denies(command, workspace):
         latch = load_pipeline_required(workspace) or {}
