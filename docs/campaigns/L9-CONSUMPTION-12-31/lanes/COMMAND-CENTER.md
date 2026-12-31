@@ -1,6 +1,8 @@
 # COMMAND-CENTER: make the CTO sweep read Command Center
 
-Campaign L9-CONSUMPTION-12-31. Brief-SHA256: to be supplied by the CTO before publication.
+Campaign L9-CONSUMPTION-12-31.
+
+Brief-SHA256: 2818e065deaf80c973480926a27d8fc1a20ccec95bd8e98c54519c395f338c3d
 
 Command Center lists next actions every 15 minutes, and `commands/lcto.md` ("Runtime evidence")
 tells each CTO to read them once per sweep. Nothing makes that happen.
@@ -44,9 +46,12 @@ none of the four uses.
 | l9-ops-mcp | Starlette | the same | L9-Ops-MCP; outside this campaign |
 
 Each fix needs a release and a deployment of the service and of l9-command-center, on the operator's
-instruction. Until then the state is true and is not an outage.
+instruction. Until then the state is true and is not an outage. None of the four is fixed in this lane
+(CTO ANSWER S6-M5): they go to the master with their owners.
 
-## C. Design
+## C. Design (approved with one change, CTO ANSWER S6-M5)
+
+Code waits for the CTO GATE: lane HOME-REPO merges first, then this lane branches from the new `main`.
 
 A hosted session's script can reach Command Center: `make cc-read VIEW=actions` answered in 1.3 s from
 a cloud session, with the token bound in-process. The connector is not needed.
@@ -55,8 +60,11 @@ a cloud session, with the token bound in-process. The connector is not needed.
 - **Read:** one GET of the whole snapshot through the existing
   `strategic_reconcile.command_center_snapshot("now")`. The `actions` view cuts its rows; the snapshot
   does not.
-- **Print:** the snapshot digest and its age, each `service_down`, `alert_firing`, `deployment_failed`
-  and `release_worse` row of a campaign repository with its link, and a count of the other rows by kind.
+- **Print:** the snapshot digest and its age; every row of a campaign repository, whatever its kind,
+  with its kind and link, most urgent first; and a count by kind of the rows of other repositories. If
+  the list is cut, the output says how many rows were left out.
+- **Time limit:** the read, token binding included, has a short fixed limit. A slow answer is UNKNOWN and
+  never delays the tick beyond it.
 - **Unavailable:** one line, `RUNTIME-EVIDENCE UNKNOWN <reason>`. The tick completes with exit 0.
 - **Advisory:** its own result key, outside the delta digest, the sweep findings and `stoppable`. No
   merge, launch or assignment code reads it. A library call that passes no reader is `NOT_EVALUATED`.
@@ -64,5 +72,7 @@ a cloud session, with the token bound in-process. The connector is not needed.
 ## Acceptance
 
 - A test shows the tick reports the digest and the actions when Command Center answers.
-- A test shows the tick completes and says UNKNOWN when it does not.
+- A test shows the tick completes and says UNKNOWN when it does not, and when it is slower than the limit.
+- A test shows a `workflow_failing` row of a campaign repository is printed, and a cut list says how many
+  rows it left out.
 - A test shows `stoppable`, the delta digest and the findings are the same with and without rows.
