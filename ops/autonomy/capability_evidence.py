@@ -100,6 +100,7 @@ _GRAPH_RE = re.compile(r"topology_ceg(?:\.py)?[\"']?\s+(ask|dependents)\b" + _AR
 # The Planner's read of the same graph. Its subject is the admitted Plan; the bundle path
 # is never recorded.
 _PLANNER_RE = re.compile(r"planner_ceg(?:\.py)?[\"']?\s+(frontier)\b")
+_HEREDOC_RE = re.compile(r"<<-?\s*[\"']?([A-Za-z_][A-Za-z0-9_]*)[\"']?")
 _GRAPH_STATUS_RE = re.compile(r'"status"\s*:\s*"([A-Z_]+)"')
 _GRAPH_OUTCOMES = {
     "OK": "succeeded",
@@ -219,11 +220,32 @@ def _tokens(raw: str) -> list[str]:
         return raw.split()
 
 
+def _without_heredocs(command: str) -> str:
+    """The command with here-document bodies removed: a body is data, not a call.
+
+    A session that writes documentation or a test through ``python - <<'EOF'`` names the
+    tools in that text without running them (observed 2026-12-31: six such mentions were
+    recorded as graph reads).
+    """
+    kept: list[str] = []
+    closing: str | None = None
+    for line in command.splitlines():
+        if closing is not None:
+            if line.strip() == closing:
+                closing = None
+            continue
+        kept.append(line)
+        opened = _HEREDOC_RE.search(line)
+        if opened:
+            closing = opened.group(1)
+    return "\n".join(kept)
+
+
 def classify_command(command: str) -> list[dict[str, str]]:
     """The capability calls a shell command makes. Names and hosts only."""
     calls: list[dict[str, str]] = []
     found: list[tuple[int, dict[str, str]]] = []
-    text = command or ""
+    text = _without_heredocs(command or "")
     for match in _BIND_RE.finditer(text):
         action, tokens = match.group(1), _tokens(match.group(2))
         if action == "list":
@@ -433,7 +455,15 @@ def transcript_calls(transcript_path: str | None, session_id: str) -> list[dict[
     for call in calls:
         output, is_error = results.get(call["tool_use_id"], (None, False))
         call["outcome"] = outcome_of(call, output, is_error)
-    return calls
+    # A graph reader always prints a status document. A finished command that named the
+    # reader and printed none did not run it (the name was an argument or quoted text).
+    return [
+        c
+        for c in calls
+        if not (
+            c["capability"] == "graph" and c.get("transport") == "cli" and c["outcome"] == "unknown"
+        )
+    ]
 
 
 def closing_text(transcript_path: str | None, session_id: str) -> str:

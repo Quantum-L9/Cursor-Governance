@@ -477,6 +477,25 @@ def test_the_planner_frontier_is_a_graph_read_and_not_reuse_discovery(repo, tmp_
     assert ce.pretool_decision(_write(repo / "ops" / "widget.py", path))[0] == "deny"
 
 
+def test_text_that_names_a_tool_without_running_it_is_not_a_call(tmp_path):
+    body = "print('run topology_ceg.py ask KIND and planner_ceg.py frontier')"
+    written = f"python3 - <<'EOF'\n{body}\nEOF\n"
+    assert ce.classify_command(written) == []
+    after = written + f"{GRAPH} ask command"
+    assert [(c["action"], c["subject"]) for c in ce.classify_command(after)] == [("ask", "command")]
+    path = _transcript(
+        tmp_path,
+        _assistant(_bash("t1", "grep -c x notes.md  # see topology_ceg.py dependents OWNER/NAME")),
+        _result("t1", "3"),
+        _assistant(_bash("t2", f"{GRAPH} dependents example-org/widget-lib")),
+        _result("t2", json.dumps({"status": "OK"})),
+    )
+    calls = ce.transcript_calls(path, SESSION)
+    assert [(c["subject"], c["outcome"]) for c in calls] == [
+        ("example-org/widget-lib", "succeeded")
+    ]
+
+
 def _mcp(tool_id, name, **tool_input):
     return {"type": "tool_use", "id": tool_id, "name": name, "input": tool_input}
 
