@@ -8,8 +8,8 @@ metadata:
   tags: [l9, architecture-expression, semantic-specification, traceability, compiler-input]
   owner: igor_beylin
   status: active
-  version: "1.3.2"
-  updated: "2026-12-23"
+  version: "1.4.0"
+  updated: "2026-12-31"
 ---
 
 # L9 Architecture Expression (GAR sibling)

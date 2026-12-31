@@ -11,7 +11,7 @@ import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "autonomy"))
 
-import consumer_registry  # noqa: E402 - the reader whose `provides` key is validated here
+import consumer_registry  # noqa: E402 - the reader whose keys are validated here
 
 REQUIRED_ARTIFACT_IDS = frozenset(
     {
@@ -108,6 +108,20 @@ def _provides_errors(root: Path, entry: dict, providers: dict[str, str]) -> list
     return errors
 
 
+def _generates_errors(root: Path, entry: dict, generators: list[str]) -> list[str]:
+    """Judge an entry's ``generates`` by the reader's own parser; one declaring consumer."""
+    if "generates" not in entry:
+        return []
+    aid = str(entry.get("artifact_id"))
+    generators.append(aid)
+    errors = [f"{aid}: {generators[0]} already declares generates"] if len(generators) > 1 else []
+    try:
+        consumer_registry.parse_generation(root, entry["generates"])
+    except ValueError as exc:
+        errors.append(f"{aid}: {exc}")
+    return errors
+
+
 def validate(root: Path) -> list[str]:
     errors: list[str] = []
     manifest_path = root / "environment/contracts/autonomy/MANIFEST.yaml"
@@ -128,6 +142,7 @@ def validate(root: Path) -> list[str]:
         return errors + ["artifacts must be a non-empty list"]
     seen: set[str] = set()
     providers: dict[str, str] = {}
+    generators: list[str] = []
     for entry in artifacts:
         if not isinstance(entry, dict):
             errors.append(f"invalid artifact entry: {entry!r}")
@@ -138,6 +153,7 @@ def validate(root: Path) -> list[str]:
             continue
         seen.add(aid)
         errors.extend(_provides_errors(root, entry, providers))
+        errors.extend(_generates_errors(root, entry, generators))
         if entry.get("first_class_artifact") is not True:
             errors.append(f"{aid}: first_class_artifact must be true")
         canon = str(entry.get("canonical_path") or "")

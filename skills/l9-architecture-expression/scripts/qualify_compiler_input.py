@@ -417,7 +417,7 @@ def judge_expression(
         baseline = Source(root)
     result.findings += fidelity.check_inputs(pack, baseline, result.review)
     result.findings += fidelity.check_decisions(pack, authority, baseline, result.review)
-    result.findings += fidelity.check_unknowns(pack, result.review)
+    result.findings += fidelity.check_unknowns(pack, authority, result.review)
     if pack.roots:
         result.findings += fidelity.check_requirements(pack, result.review)
     if baseline:
