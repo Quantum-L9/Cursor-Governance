@@ -86,6 +86,27 @@ artifacts:
     invocation: unrestricted # CL16: any agent instructed to use it
     provides: # root extension point -> module; ops/autonomy/consumer_registry.py loads it on request
       container-fill: environment/program-execution/container/pec_fill.py
+      publication-refusal: environment/program-execution/scripts/run_campaign.py # read, never loaded: validate_git_denial_residue.py
+    generates: # derived files this consumer owns; read by l4_local.py and regen_refresh.py through consumer_registry.py
+      name: program-execution-manifests
+      steps: # in order, each `python -B <command>` from the repository root; run_pr_gate.sh keeps its own copy (test_consumer_registry.py)
+        - command: [environment/program-execution/core/scripts/generate_manifest.py, environment/program-execution/core/program-execution-controller-template]
+          output: environment/program-execution/core/program-execution-controller-template/MANIFEST.yaml
+          only_if_output_exists: true
+        - command: [environment/program-execution/core/scripts/generate_manifest.py, environment/program-execution/core/program-execution-blueprint-template]
+          output: environment/program-execution/core/program-execution-blueprint-template/MANIFEST.yaml
+          only_if_output_exists: true
+        - command: [environment/program-execution/core/scripts/generate_manifest.py, environment/program-execution/core]
+          output: environment/program-execution/core/MANIFEST.yaml
+          only_if_output_exists: true
+        - command: [environment/program-execution/scripts/generate_manifest.py]
+          output: environment/program-execution/MANIFEST.json
+          only_if_output_exists: false
+      validators:
+        - [environment/program-execution/scripts/validate_manifest.py]
+        - [environment/program-execution/core/program-execution-controller-template/scripts/validate_controller.py, environment/program-execution/core/program-execution-controller-template]
+        - [environment/program-execution/core/program-execution-blueprint-template/scripts/validate_blueprint.py, environment/program-execution/core/program-execution-blueprint-template]
+        - [environment/program-execution/core/scripts/validate_pair.py, environment/program-execution/core, --mode, template]
     note: >
       Program Execution consumes root autonomy: it reads its standing authority
       from the surface profile, takes one subordinate root lease per task, and

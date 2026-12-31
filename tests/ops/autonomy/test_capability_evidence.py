@@ -408,6 +408,101 @@ def test_reuse_gate_ignores_what_is_not_new_implementation(repo, tmp_path):
     assert ce.session_records(SESSION) == []
 
 
+def test_a_read_made_for_other_work_before_the_last_prompt_does_not_settle_reuse(repo, tmp_path):
+    path = _transcript(
+        tmp_path,
+        _human("look at the billing export"),
+        _assistant(_bash("t1", 'python3 topology_query.py find "billing_export"')),
+        _result("t1", "no match"),
+        _human("now add a widget router"),
+    )
+    decision = ce.pretool_decision(_write(repo / "ops" / "widget_router.py", path))
+    assert decision[0] == "deny"
+    assert "were for other work" in decision[1]
+
+
+def test_an_earlier_read_that_names_the_file_or_its_repository_settles_reuse(repo, tmp_path):
+    for index, subject in enumerate(("widget_router", "example-org/repo")):
+        path = _transcript(
+            tmp_path,
+            _assistant(_bash("t1", f'python3 topology_query.py find "{subject}"')),
+            _result("t1", "no match"),
+            _human("go on"),
+        )
+        payload = _write(repo / "ops" / "widget_router.py", path)
+        payload["session_id"] = f"{SESSION}-{index}"
+        Path(path).write_text(
+            Path(path).read_text().replace(SESSION, payload["session_id"]), encoding="utf-8"
+        )
+        assert ce.pretool_decision(payload) is None, subject
+
+
+def test_a_read_since_the_last_prompt_settles_reuse_whatever_its_subject(repo, tmp_path):
+    path = _transcript(
+        tmp_path,
+        _human("add a widget router"),
+        _assistant(_bash("t1", 'python3 topology_query.py find "request dispatch"')),
+        _result("t1", "no match"),
+    )
+    assert ce.pretool_decision(_write(repo / "ops" / "widget_router.py", path)) is None
+
+
+def test_each_area_of_a_repository_is_asked_once_and_the_session_is_bounded(repo):
+    areas = ["ops", "svc", "api", "cli", "web"]
+    for area in areas:
+        (repo / area).mkdir(exist_ok=True)
+    verdicts = [ce.pretool_decision(_write(repo / area / "thing.py")) is not None for area in areas]
+    assert verdicts == [True, True, True, False, False]
+    assert ce.pretool_decision(_write(repo / "ops" / "other.py")) is None
+    rows = [r for r in ce.session_records(SESSION) if r["event"] == "enforcement_decision"]
+    assert [r["decision"] for r in rows].count("deny") == ce.REUSE_SESSION_DENY_LIMIT
+    assert [r["decision"] for r in rows].count("released") == 3
+
+
+def test_the_planner_frontier_is_a_graph_read_and_not_reuse_discovery(repo, tmp_path):
+    calls = ce.classify_command("python planner_ceg.py frontier --bundle /private/plan.json")
+    assert calls == [{"capability": "graph", "action": "frontier", "subject": "strategic-plan"}]
+    assert (
+        ce.outcome_of(
+            calls[0], json.dumps({"projection": {"status": "DRIFTED"}, "status": "PARTIAL"}), True
+        )
+        == "partial"
+    )
+    assert ce.classify_command("python planner_ceg.py project --bundle plan.json") == []
+    path = _transcript(
+        tmp_path,
+        _assistant(_bash("t1", "python planner_ceg.py frontier --bundle plan.json")),
+        _result("t1", json.dumps({"status": "OK"})),
+    )
+    assert ce.pretool_decision(_write(repo / "ops" / "widget.py", path))[0] == "deny"
+
+
+def _mcp(tool_id, name, **tool_input):
+    return {"type": "tool_use", "id": tool_id, "name": name, "input": tool_input}
+
+
+def test_hosted_graph_tools_are_the_same_reads_over_another_transport(repo, tmp_path):
+    path = _transcript(
+        tmp_path,
+        _assistant(
+            _mcp("m1", "mcp__l9-ops__graph_find_references", repository="example-org/widget-lib"),
+            _mcp("m2", "mcp__claude_ai_L9-Ops__graph_find_providers", capability_kind="command"),
+            _mcp("m3", "mcp__l9-ops__state_read", key="x"),
+        ),
+        _result("m1", json.dumps({"result": {"observed": False, "dependents": []}})),
+        _result("m2", json.dumps({"code": "forbidden", "message": "scope"}), error=True),
+    )
+    calls = ce.transcript_calls(path, SESSION)
+    assert [(c["action"], c["subject"], c["transport"], c["outcome"]) for c in calls] == [
+        ("dependents", "example-org/widget-lib", "mcp", "not_observed"),
+        ("ask", "command", "mcp", "refused"),
+    ]
+    ce.harvest({"session_id": SESSION, "transcript_path": path, "cwd": "/w"})
+    logged = [r for r in ce.session_records(SESSION) if r["event"] == "capability_invocation"]
+    assert {r["transport"] for r in logged} == {"mcp"}
+    assert ce.pretool_decision(_write(repo / "ops" / "widget.py", path)) is None
+
+
 # --- plain-text path at Stop ------------------------------------------------
 
 
