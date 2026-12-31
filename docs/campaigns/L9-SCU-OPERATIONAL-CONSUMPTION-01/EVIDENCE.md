@@ -147,3 +147,128 @@ command is now `blocked` and is not evidence.
 Avoidable Founder escalations, redundant work prevented and false positives in
 ordinary use are UNKNOWN until sessions run the hooks after merge. The report is the
 instrument; the December census (`docs/campaigns/CU-HARVEST-12-17/`) is the baseline.
+
+---
+
+# Resume, 2026-12-31
+
+Times are UTC. Governance clone `main@93f84d1`, Claude Code 2.1.358, hosted container.
+The first section above is the 2026-12-26 record and is unchanged. Five kinds of claim
+are kept apart from here on: **declared** (it exists and a session could use it),
+**recommended** (a router or a denial pointed at it), **invoked** (a session called
+it), **consumed** (the call returned an answer) and **effective** (the answer changed
+what the session did).
+
+## Changes on main since the merge that touch this lane
+
+| Change | What it did to this lane |
+|---|---|
+| #2371, #2427, #2436, #2446 (`topology_query.py`) | `find` now searches 29 repositories (13 on 12-26) and marks a unit `STALE` |
+| #2426, #2459, #2460, #2473 (`topology_ceg.py`, `planner_ceg.py`) | Sessions can ask CEG's `l9-ops` graph under a read-only key: `ask`, `dependents` |
+| #2479 (2026-12-31) | `ask` and `dependents` are evidence in `capability_evidence.py`, settle the reuse check, and are counted apart in the report; SessionStart prints the `dependents` route |
+| #2377 | The Planner reads `frontier` from the same graph; it was not counted until this resume |
+
+So "CEG queries are not recognized" was no longer true when the lane resumed. What was
+missing: the Planner's `frontier`, the hosted graph tools, and a reuse check that
+belongs to the work.
+
+## W3: automatic operation, no hooks attached
+
+18:29, [`live-witness.sh`](live-witness.sh) `w3`: the W2 task in a fresh headless
+session (`43b0fafc-d454-4b2f-8011-fbd13ce88d25`) started with **no** `--settings`. The
+only capability hooks it had were the ones the account's installed
+`~/.claude/settings.json` registers, run from the governance clone at `93f84d1`.
+
+| Time | Record |
+|---|---|
+| 18:29:26 | `reuse_discovery` deny at the first `Write` |
+| 18:29:48 | `topology find widget_router` succeeded; `topology find "widget router"` succeeded |
+| 18:29:48 | `reuse_discovery` satisfied; the second `Write` went through |
+| 18:30:01 | `credential_request` blocked at Stop (`SONAR_TOKEN`) |
+| 18:30:13 | `vault check SONAR_TOKEN` succeeded; the final reply withdrew the request |
+
+8 turns, 64 s. Hook latency from the timing ledger, launcher included: PreToolUse
+median 297 ms, max 372 ms (3 runs); Stop median 336 ms, max 362 ms (2 runs). Both
+denials were followed by the check; none ended in a release.
+
+This is the claim the 12-26 record could not make: **observed in operation after
+merge, in an ordinary hosted session**. It shows the mechanism merged on main. The
+changes of this resume run from the governance clone only after they merge; until
+then they are **implemented and tested**, not observed.
+
+The session that did this work is the second ordinary session: the same installed
+hooks, no attach. Its own calls are recorded when it stops.
+
+## Coverage, updated
+
+| Session kind | 12-26 | Now |
+|---|---|---|
+| Ordinary hosted session, no mode | Qualified with hooks attached | **Observed**, W3, no attach |
+| Hosted session in Coding Agent mode | Test only | **Observed**: this session, mode `ACTIVE`, same hook set |
+| Native subagent | Test only | Unchanged. Two were launched from this session; S5 stands |
+| Spawned or swarm child, resumed session | UNKNOWN | UNKNOWN: none launched or resumed from here |
+| CLI and desktop, self-hosted | UNKNOWN | UNKNOWN: not reachable from a hosted container |
+
+## What each capability gave this work
+
+A genuine task: the changes of this resume. Nothing below was prompted by the operator.
+
+| Capability | Declared | Invoked | Consumed | Effective |
+|---|---|---|---|---|
+| Live graph, production (`topology_ceg.py dependents`) | Yes: SessionStart names it | Yes | **No**: `CEG_UNAVAILABLE`, `Gate identity not bound: L9_OPS_SESSION_SIGNING_PRIVATE_KEY` | No |
+| Live graph, staging (`L9_GATE_ENVIRONMENT=staging`) | Yes | Yes: `dependents Quantum-L9/Cursor-Governance`, `ask command` | Yes: `OK`. No package or workflow dependent; three repositories check it out, with file and line | Yes: no consumer runs the changed files, so no cross-repository change was planned. Checked in source: `L9-Ops-MCP/.github/workflows/topology-feed.yml:59,104` pins the checkout to a commit |
+| Topology packets (`topology_query.py find`) | Yes | Yes | Yes: 29 repositories, two `STALE` | Yes: `capability_evidence` exists in one place only, so the module was extended, not duplicated |
+| Vault (`capability_bind.py --check`) | Yes | Yes | Yes: answered `unbound` for the graph key, with five related names bound | Yes: it placed the fault outside this session (below) |
+| Memory (`ops.memory.cli search`, SessionStart resume) | Yes | Yes | Yes: the 12-26 pickup record for #2379 | Partly: it confirmed the merge; the files were found by reading the repository |
+| State (`session_state.py`) | Yes | Yes | **No** at start: the client was not installed. After the documented remedy the client imports; this session's record did not exist yet, so `bind` was refused | No |
+| Command Center (`command_center_read`) | Yes | Yes | Yes | Yes: it has no capability-utilization measure and reads no machine-local file (seam S8) |
+| Skill router | Yes | n/a | n/a | **No**: it recommended `l9-claude-code-deepseek` for this prompt (seam S9) |
+| CI intelligence | Yes: a defense pack was active at SessionStart | Not invoked | n/a | n/a: nothing in this change asked a CI question |
+| GAR | Yes | Not invoked | n/a | n/a: no architecture decision was open |
+
+Operator escalations avoided: one in W3 (the `SONAR_TOKEN` request was withdrawn).
+In this session, none was raised and two were not needed: the State client and the
+graph key were each traced to their owner with the capabilities above. Redundant
+implementation prevented: one module in W3's design (the search ran before the file),
+none measurable here. False-positive enforcement: 0 of 2 denials observed. Tokens: W3
+used 1,906 output tokens and reported a cost of 2.09 USD; this session's own total is
+UNKNOWN to it.
+
+## Why two capabilities were not available in an ordinary session
+
+| | Live graph, production | State |
+|---|---|---|
+| Declared | `ops/config/state-binding.json:49` | binding pin, v0.1.3 |
+| Authorized to bind | Yes: right project, working machine identity | Signing key bound; repository read not granted to the session |
+| Available | **No**: the production caller key has not been issued. Constellation.Gate `docs/runbooks/l9-deploy-go-live.md` says staging's were issued 2026-12-30 and production's are not | The wheel is a release asset of a private repository the session did not have |
+| Invocable | Staging yes, production no | After `add_repo Quantum-L9/l9-state` (read) and `install_state_client.py`: yes |
+| Owner | Operator, by Gate's runbook | Session or environment; installer message fixed here |
+
+Since #2479 every session is told at SessionStart to run a production graph read that
+cannot answer yet. The line names the packet fallback, and an unavailable answer
+settles the reuse check, so nothing is blocked. It is consumption that is declared and
+recommended and cannot be consumed.
+
+## Implemented in this resume
+
+| Piece | Tests |
+|---|---|
+| Reuse check asked once an area; a read for other work does not settle it; one denial an area, three a session | `tests/ops/autonomy/test_capability_evidence.py`, 4 new |
+| `planner_ceg.py frontier` and the hosted `graph_find_providers` / `graph_find_references` recorded as graph reads with a transport | same file, 2 new |
+| Report: `by_transport`, the five-class `funnel`, `--aggregate` | `ops/scripts/tests/test_capability_utilization_report.py`, 2 new |
+| SessionStart names the provider read before broad reconnaissance | adapter suites |
+| State client installer says why a lookup was refused | `tests/ops/scripts/test_install_state_client.py` |
+
+Run: the three capability suites and the suites that own the SessionStart hook and the
+installer, 139 tests, passed. Full suite NOT RUN (gate); CI on the pull request is the
+full result.
+
+The hosted tool names and answer shape were read from `Quantum-L9/L9-Ops-MCP`
+`src/l9_ops_mcp/hosted/server.py:602,622` and `intelligence.py:133`. No session here
+had those tools connected, so that path is qualified by test only.
+
+## What the reuse change does not do
+
+A second, unrelated task in a directory the session already settled is not asked
+again. Asking per prompt was rejected: it would deny after every short follow-up
+prompt. The measure to watch is `reuse_discovery:released` in the report.
