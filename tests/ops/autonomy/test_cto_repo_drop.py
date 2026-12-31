@@ -8,8 +8,10 @@ repository, which records each write; State is the in-process double of
 
 from __future__ import annotations
 
+import copy
 import importlib.util
 import json
+import shutil
 import sys
 from pathlib import Path
 from typing import Any
@@ -43,23 +45,34 @@ OWNER = "session_cto"
 WHY = "the operator never asked for this repository"
 
 
+@pytest.fixture(scope="module")
+def built(tmp_path_factory: pytest.TempPathFactory) -> tuple[Path, Any]:
+    """An owned campaign on two repositories, one decision mirrored to both; built once."""
+    ws, router = tmp_path_factory.mktemp("built"), _adopt.Router()
+    argv = ["init", "--campaign", "c1", "--cto-session", OWNER, "--repo", KEEP, "--repo", DROP]
+    with pytest.MonkeyPatch.context() as patch:
+        patch.delenv(backend.SWITCH_ENV, raising=False)
+        patch.setattr(cto_campaign, "registry_rest", lambda: router)
+        assert _cli(ws, *argv) == 0
+        assert _ask(ws, "D1") == 0
+    return ws, router
+
+
 @pytest.fixture
-def rest(monkeypatch: pytest.MonkeyPatch, gh: Any) -> Any:
-    """One recording registry per repository, for every campaign tool (after ``gh``)."""
-    router = _adopt.Router()
+def rest(monkeypatch: pytest.MonkeyPatch, gh: Any, built: tuple[Path, Any]) -> Any:
+    """Its recording registries, one per repository, for every campaign tool (after ``gh``)."""
+    router = copy.deepcopy(built[1])
     monkeypatch.setattr(cto_campaign, "registry_rest", lambda: router)
     return router
 
 
 @pytest.fixture
-def campaign(ws: Path, rest: Any, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """An owned campaign on two repositories, one decision mirrored to both."""
+def campaign(ws: Path, rest: Any, built: tuple[Path, Any], monkeypatch: pytest.MonkeyPatch) -> Path:
+    """A copy of that campaign, and its CTO as the calling session."""
     _as(monkeypatch, OWNER)
     monkeypatch.delenv(backend.SWITCH_ENV, raising=False)
     monkeypatch.chdir(ws)
-    argv = ["init", "--campaign", "c1", "--cto-session", OWNER, "--repo", KEEP, "--repo", DROP]
-    assert _cli(ws, *argv) == 0
-    assert _ask(ws, "D1") == 0
+    shutil.copytree(built[0] / ".l9", ws / ".l9", dirs_exist_ok=True)
     return ws
 
 
