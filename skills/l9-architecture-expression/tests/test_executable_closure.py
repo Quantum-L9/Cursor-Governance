@@ -367,6 +367,44 @@ class TestDeclarationReachesACompilerPass(ClosureCase):
                 self.assertEqual(findings, [])  # an unbound port is an obligation it declares
 
 
+class TestSoundDeclarationsAreNotAccused(ClosureCase):
+    """Audit of #2504 (F2504-1, F2504-2): nothing is lost here, and a compiler refuses none of it."""
+
+    def consumed(self, made: Any, unread: list[dict[str, str]]) -> list[tuple[str, str | None]]:
+        found, codes = self.judged(made)
+        self.assertEqual(codes, [])
+        facts = self.facts(found, unread=unread)
+        return [(f.artifact, f.pointer) for f in found.consume(facts, None)]
+
+    def test_shared_definition_a_used_contract_points_into(self) -> None:
+        """``$ref: <id>#/$defs/<name>`` is how one JSON Schema uses a part of another."""
+        shared = "urn:disposable:tally:Shared:1.0"
+        document = {"$id": shared, "$defs": {"Whole": {"type": "integer"}}}
+        for part, used in (("", True), ("#/$defs/Whole", True), (None, False)):
+            with self.subTest(part):
+                made = S.node(self.base / f"shared{part is None}{len(part or '')}", "0" * 40)
+                declare(made, "contracts/Shared.yaml", shared, document)
+                if part is not None:
+                    left = {"properties": {"left": {"$ref": f"{shared}{part}"}}}
+                    made.edit("contracts/TallyRequest.yaml", lambda d, v=left: d.update(v))
+                accused = [("product/contracts/Shared.yaml", None)]
+                self.assertEqual(self.consumed(made, []), [] if used else accused)
+
+    def test_block_that_states_nothing_loses_nothing(self) -> None:
+        unread = [{"root": "topology", "block": "configuration"}]
+        cases: dict[str, tuple[Any, bool]] = {
+            "no field": ({}, True),
+            "only empty lists": ({"required": [], "optional": [], "forbidden": []}, True),
+            "one name": ({"required": ["TALLY_LIMIT"], "optional": []}, False),
+        }
+        for why, (block, empty) in cases.items():
+            with self.subTest(why):
+                made = S.node(self.base / why, "0" * 40)
+                made.edit(TOPOLOGY, lambda d, b=block: d.update(configuration=b))
+                accused = [("product/product-topology.yaml", "/configuration")]
+                self.assertEqual(self.consumed(made, unread), [] if empty else accused)
+
+
 class TestCoverageIsNeverClaimedEarly(ClosureCase):
     def test_every_open_boundary_is_named(self) -> None:
         made = self.specimen()
