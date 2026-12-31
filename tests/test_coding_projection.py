@@ -12,6 +12,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
+import runpy
 import shutil
 import subprocess
 import sys
@@ -37,6 +38,11 @@ _SPEC = importlib.util.spec_from_file_location(
 assert _SPEC and _SPEC.loader
 pack = importlib.util.module_from_spec(_SPEC)
 _SPEC.loader.exec_module(pack)
+
+# The verifier keeps a git reader open per authority folder; this closes them after each test.
+close_admission_readers = runpy.run_path(str(REPO / "tests/skills/conftest.py"))[
+    "close_admission_readers"
+]
 
 BINDING = REPO / status.BINDING_PATH
 

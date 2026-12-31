@@ -27,6 +27,7 @@ from __future__ import annotations
 import hashlib
 import importlib.util
 import json
+import runpy
 import subprocess
 import sys
 from pathlib import Path
@@ -53,18 +54,10 @@ EVALUATOR = (
 )
 
 
-def _skill_tests_conftest() -> Any:
-    path = REPO / "tests/skills/conftest.py"
-    spec = importlib.util.spec_from_file_location("cnv17_skill_tests_conftest", path)
-    assert spec is not None and spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-# The verifier below opens a git reader per authority folder; the skill tests' autouse fixture
-# closes them after each test here too.
-close_admission_readers = _skill_tests_conftest().close_admission_readers
+# The verifier keeps a git reader open per authority folder; this closes them after each test.
+close_admission_readers = runpy.run_path(str(REPO / "tests/skills/conftest.py"))[
+    "close_admission_readers"
+]
 
 
 def _lock() -> dict[str, Any]:

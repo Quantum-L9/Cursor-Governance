@@ -46,9 +46,13 @@ Report the mode JSON if you re-bind it, then blockers, questions, publication an
 
 # Results (builder, 2026-12-31, base a19cf6fc)
 
+**Change to the write paths (CTO answer AD-Q44, 2026-12-31).** Added: `tests/test_coding_projection.py`,
+`tests/ops/autonomy/test_strategic_planner_binding_bundle.py` and a `conftest.py` in
+`skills/l9-coding-agent/tests`. Same fixture, one definition.
+
 The fixture is `close_admission_readers` in `tests/skills/conftest.py`. It finds loaded copies of the
-module by file, not by name, and calls `_close_batch()` on each. The CNV-17 file is outside
-`tests/skills`, so it takes the same fixture from that file by path.
+module by file, not by name, and calls `_close_batch()` on each. The files outside `tests/skills` take
+that same fixture by path.
 
 ## `git cat-file` children alive at the end of one worker
 
@@ -69,16 +73,37 @@ Counted from `/proc` by a last test in the same process.
 - Two copies under different names, each with an open reader: both closed after the test.
 - No assertion changed; no test skipped or moved.
 
-## Not fixed here: other files that leave readers
+## The files added by AD-Q44
 
-These are outside the write paths, so they are unchanged. The guard file run after the first two
-groups still gives 3 failed, so a wide run can still fail until they are closed too.
-
-| Files | Alive | Guard after it |
+| Files | Before | After |
 |---|---|---|
-| `tests/test_coding_projection.py` | 22 | 3 failed |
-| `skills/l9-coding-agent/tests` (`test_selection_currency.py` 13, `test_selection_partition.py` 6, `test_coding_agent_canonical_binding.py` 1) | 20 | 3 failed |
-| `tests/ops/autonomy/test_strategic_planner_binding_bundle.py` | 5 | passes alone, adds to the total |
+| `tests/test_coding_projection.py` | 22 | 0 |
+| `skills/l9-coding-agent/tests` (three files) | 20 | 0 |
+| `tests/ops/autonomy/test_strategic_planner_binding_bundle.py` | 5 | 0 |
 
-Checked and at 0: the three Program Execution test files that name the module, and the coding-agent
-mode, run, gate, projection-reuse, selective-refresh, contracts-v2 and architect-mode tests.
+## The goal: the guard passes in a wide run
+
+56 test files name the module or a script that loads it. Each combined run is one worker with all of them.
+
+| Run | Guard file | All tests |
+|---|---|---|
+| Unfixed tree (92b9f636), guard last | 3 failed | 1994 passed, 3 failed |
+| This branch, guard last | passes | 1997 passed |
+| This branch, guard after the first 28 files | passes | 1997 passed |
+| This branch, the three files below, then the guard | passes | 28 passed |
+
+**Do not count after the guard file.** Its own budget test kills every child process, so the count is 0
+after it even on the unfixed tree. The counts here are taken without it or before it.
+
+## Still open: three files leave 14 readers together
+
+Counted one file at a time, 53 of the 56 leave none. These three do, and are outside the write paths:
+
+| File | Alive |
+|---|---|
+| `tests/tools/authority/test_reconcile_projection_bundles.py` | 6 |
+| `tests/ops/autonomy/test_p4a_binding_passthrough.py` | 4 |
+| `tests/test_coding_projection_evaluator_unavailable_audit.py` (written by an auditor) | 4 |
+
+14 is under the limit of 16, so the guard passes after them, with a margin of two. The end count of a
+wide run is therefore not 0: it was 10 with the guard in the middle.
