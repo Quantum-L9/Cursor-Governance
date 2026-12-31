@@ -51,8 +51,9 @@ instruction. Until then the state is true and is not an outage. None of the four
 
 ## C. Design (approved with one change, CTO ANSWER S6-M5)
 
-CTO GATE S6-M6: built before lane HOME-REPO, in `ops/autonomy/cto_campaign.py`, `commands/lcto.md` and
-`tests/ops/autonomy/test_cto_campaign_runtime_evidence.py`. The lines go to stderr, because a tick of an
+CTO GATE S6-M6 and REMEDIATE S6-M8: built before lane HOME-REPO, in `ops/autonomy/cto_campaign.py`, `commands/lcto.md` and
+`tests/ops/autonomy/test_cto_campaign_runtime_evidence.py`; `tests/ops/autonomy/conftest.py` keeps every
+autonomy test off the network. The lines go to stderr, because a tick of an
 unchanged campaign prints nothing on stdout.
 
 A hosted session's script can reach Command Center: `make cc-read VIEW=actions` answered in 1.3 s from

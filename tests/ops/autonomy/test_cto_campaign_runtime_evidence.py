@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import copy
 import json
+import socket
 import sys
 import threading
 import time
@@ -95,6 +96,32 @@ def test_tick_completes_and_says_unknown_when_the_board_is_unreachable(
     assert _tick(ws, "--json") == 0
     result = json.loads(capsys.readouterr().out)
     assert result["runtime_evidence"] == ["RUNTIME-EVIDENCE UNKNOWN OSError: connection refused"]
+
+
+def test_a_tick_in_the_suite_makes_no_network_call_even_with_a_token(
+    ws: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    calls: list[Any] = []
+
+    def refused(*args: Any, **_: Any) -> Any:
+        calls.append(args)
+        raise OSError("no network in this test")
+
+    monkeypatch.setattr(socket, "getaddrinfo", refused)
+    monkeypatch.setattr(socket.socket, "connect", refused)
+    monkeypatch.setenv("L9_COMMAND_CENTER_TOKEN", "fixture-token")
+    capsys.readouterr()
+    assert _tick(ws) == 0
+    assert "RUNTIME-EVIDENCE UNKNOWN " in capsys.readouterr().err
+    assert calls == []
+
+    # Control: with a readable token file, as in production, the same tick does reach out.
+    readable = tmp_path / "token"
+    readable.write_text("fixture-token", encoding="utf-8")
+    monkeypatch.setenv("L9_COMMAND_CENTER_TOKEN_FILE", str(readable))
+    assert _tick(ws) == 0
+    assert "RUNTIME-EVIDENCE UNKNOWN " in capsys.readouterr().err
+    assert calls
 
 
 def test_a_slow_answer_is_unknown_within_the_limit() -> None:
