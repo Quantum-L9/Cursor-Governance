@@ -24,6 +24,8 @@ Guarantees:
     of their failed, errored and unfinished tests
   * cancellation, timeout, missing command, malformed registry, and unknown state
     are never reinterpreted as success
+  * a suite whose ``optional_consumer_root`` folder is absent is reported ABSENT and
+    not run; with the folder present the drift validator requires every listed path
 
 The registry is topology only. Exact dependency versions live in pyproject.toml and
 are mirrored in requirements.txt; this runner never edits repository files.
@@ -306,6 +308,15 @@ def validate_registry(registry: Any) -> list[dict[str, Any]]:
             _validate_shard(suite_id, kind, suite["shard"])
 
     return suites
+
+
+def _optional_consumer_absent(suite: dict[str, Any]) -> bool:
+    """True when the suite's optional consumer is not installed: its root is absent."""
+    consumer = suite.get("optional_consumer_root")
+    if not isinstance(consumer, str) or not consumer:
+        return False
+    path = REPO_ROOT / consumer
+    return not path.exists() and not path.is_symlink()
 
 
 def _load_shard_module() -> Any:
@@ -978,10 +989,17 @@ def run_suites(
     non_dot_roots: list[str] | None = None,
 ) -> int:
     """Run declared suites. Local profile stops at the first red suite."""
-    results: list[tuple[str, int]] = []
+    results: list[tuple[str, int | None]] = []
     red: list[tuple[str, int, list[tuple[str, str]]]] = []
     first_nonzero = 0
     for suite in suites:
+        if _optional_consumer_absent(suite):
+            print(
+                f"[runner] ABSENT suite={suite['id']} "
+                f"reason=optional_consumer_not_installed root={suite['optional_consumer_root']}"
+            )
+            results.append((suite["id"], None))
+            continue
         if scoped_paths is not None and selector is not None:
             if not _suite_intersects(suite, scoped_paths, changed or [], selector):
                 print(
@@ -1015,7 +1033,10 @@ def run_suites(
 
     print("[runner] ===== summary =====")
     for suite_id, code in results:
-        status = "PASS" if code == 0 else f"FAIL(exit={code})"
+        if code is None:
+            status = "ABSENT (not run)"
+        else:
+            status = "PASS" if code == 0 else f"FAIL(exit={code})"
         print(f"[runner]   {suite_id}: {status}")
     overall = "PASS" if first_nonzero == 0 else f"FAIL(exit={first_nonzero})"
     print(f"[runner] overall: {overall}")
