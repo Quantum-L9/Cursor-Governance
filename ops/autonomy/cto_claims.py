@@ -2236,12 +2236,17 @@ def _state_ledger(campaign: str) -> tuple[list[Any], list[Any]] | None:
     """
     if not cto_state_backend.switch_on():
         return None
-    try:
-        store = claims_backend().require()
-        found = store.read(cto_state_backend.campaign_scope(campaign), "campaign")
-    except cto_state_backend.StateUnavailable as exc:
+    choice = claims_backend()
+    found, why = None, choice.line if choice.unavailable else ""
+    if not why:
+        try:
+            found = choice.store.read(cto_state_backend.campaign_scope(campaign), "campaign")
+        except cto_state_backend.StateUnavailable as exc:
+            why = str(exc)
+    if why:
         print(
-            f"cto_claims: UNKNOWN whether {campaign} removed this repository: {exc}",
+            f"cto_claims: UNKNOWN whether campaign {campaign} removed this repository: State "
+            f"could not be read ({why}). The command goes on and may write to the repository.",
             file=sys.stderr,
         )
         return None
@@ -2255,9 +2260,8 @@ def _state_ledger(campaign: str) -> tuple[list[Any], list[Any]] | None:
 def refuse_removed_repo(workspace: Path, *, repo: str, campaign: str) -> None:
     """Refuse a write to a repository its CTO took off ``campaign`` (``repo remove``).
 
-    The campaign's decision ledger says so: this workspace's, or else State's, so the refusal
-    holds in any directory. A repository on the campaign's list is written to as before,
-    however it got there.
+    The campaign's decision ledger says so: this workspace's, or else State's. A repository on
+    the campaign's list is written to as before, however it got there.
     """
     known = _local_ledger(workspace, campaign) or _state_ledger(campaign)
     if known is None:
@@ -2519,12 +2523,6 @@ def main(argv: Sequence[str] | None = None, rest: Rest | None = None) -> int:
         if not cto_state_backend.switch_on():
             choice = None
     try:
-        if args.command not in READING_COMMANDS:
-            refuse_removed_repo(
-                (getattr(args, "workspace", None) or Path.cwd()).expanduser().resolve(),
-                repo=args.repo,
-                campaign=args.campaign,
-            )
         if choice is not None and choice.unavailable:
             # Switch on, State unreachable: no claim is taken, renewed or released anywhere
             # else. The registry comment is State's derived index, never a second authority.
@@ -2532,6 +2530,12 @@ def main(argv: Sequence[str] | None = None, rest: Rest | None = None) -> int:
                 f"STATE_REQUIRED {args.command}: State is the only claim authority while "
                 f"{cto_state_backend.SWITCH_ENV} is on; {choice.line}. Stopped; no registry "
                 "comment and no local claim was written."
+            )
+        if args.command not in READING_COMMANDS:
+            refuse_removed_repo(
+                (getattr(args, "workspace", None) or Path.cwd()).expanduser().resolve(),
+                repo=args.repo,
+                campaign=args.campaign,
             )
         if choice is not None and choice.store is not None:
             try:

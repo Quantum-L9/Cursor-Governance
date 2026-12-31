@@ -397,7 +397,7 @@ def _repo_change(
         {
             "id": f"{prefix}{claims.REPO_CHANGE_ID}{number}",
             "asked_at": at,
-            "question": f"Campaign repository change, recorded by its CTO: {action} {repo}",
+            "question": f"Repository change {number}, recorded by the CTO: {action} {repo}",
             "options": [{"key": claims.REPO_CHANGE_KEYS[action], "text": repo}],
             "recommended": None,
             "state": "retracted",

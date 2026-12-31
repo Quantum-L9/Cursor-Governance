@@ -445,6 +445,15 @@ def test_only_repo_add_brings_it_back(campaign: Path, rest: Any, capsys: Any) ->
     assert "REPO_ALREADY_LISTED" in capsys.readouterr().err
 
 
+def test_the_latest_record_decides(campaign: Path, rest: Any) -> None:
+    """A repository that was added, then removed: its first record is an ``add``."""
+    new = "o/new"
+    assert _cli(campaign, "repo", "add", "--repo", new, "--reason", "asked for") == 0
+    assert _remove(campaign, new) == 0
+    assert _claims_cli(rest, "label", new, "--pr", "3") == 2
+    assert _writes(rest, new) == []
+
+
 def test_add_is_for_the_owner_and_takes_a_repository_name(
     campaign: Path, monkeypatch: pytest.MonkeyPatch, capsys: Any
 ) -> None:
@@ -478,7 +487,24 @@ def test_state_out_of_reach_leaves_a_claims_write_as_it_was(
     monkeypatch.chdir(elsewhere)
     monkeypatch.setattr(cto_claims, "STATE_PORT_FACTORY", _down)
     assert _claims_cli(rest, "label", KEEP, "--pr", "3") == 0
-    assert "UNKNOWN" in capsys.readouterr().err
+    warning = capsys.readouterr().err
+    assert "UNKNOWN" in warning and "goes on" in warning
+
+
+def test_a_command_that_state_stops_is_not_said_to_go_on(
+    campaign: Path,
+    rest: Any,
+    state: Any,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: Any,
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(cto_claims, "STATE_PORT_FACTORY", _down)
+    capsys.readouterr()
+    assert _register(rest, KEEP) == 2
+    said = capsys.readouterr()
+    assert "STATE_REQUIRED" in said.out and "goes on" not in said.err
 
 
 def test_another_campaign_is_not_judged_by_this_ledger(campaign: Path, rest: Any) -> None:
