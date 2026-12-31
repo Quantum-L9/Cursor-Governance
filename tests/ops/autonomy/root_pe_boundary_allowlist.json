@@ -589,12 +589,10 @@
       "reason": "campaign_execution block: the authority Program Execution reads; root does not act on it.",
       "refs": {
         "L9_PE_MODE_WORKSPACE": 1,
-        "campaign/l9-devpack-program-execution-hardening": 1,
         "environment/program-execution/integrations/autonomy-control-plane/worker_effect_hook.py": 1,
         "environment/program-execution/registry/EXECUTION_CONCURRENCY_POLICY.yaml": 1,
         "environment/program-execution/scripts/campaign_publish.py": 1,
         "environment/program-execution/scripts/run_campaign.py": 1,
-        "l9-devpack-program-execution-hardening": 1,
         "ops/make/campaign.mk": 1,
         "ops/make/program-execution.mk": 1
       }
@@ -2120,7 +2118,7 @@
       "class": "historical-or-test",
       "cut_set_item": "none",
       "reason": "Test or fixture that names Program Execution; not production behaviour.",
-      "max": 4
+      "max": 6
     },
     {
       "file": "tests/ops/autonomy/test_pec_fill.py",
