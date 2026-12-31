@@ -26,7 +26,7 @@ Commands:
                             lanes (lane_graph.py; outside the PR delta digest)
   tick --pec-queue PATH     /lcto-pec: also report IDLE_CAPACITY when running PEC
                             containers < the host cap while lanes are READY, and each
-                            waiting lane's recorded reason (pec_fill.py, PEC-VELOCITY)
+                            waiting lane's recorded reason (optional consumer, PEC-VELOCITY)
   pec-fill --queue PATH     /lcto-pec: launch the READY lanes until running equals the
                             host cap (work-conserving; container exits refill too)
   decide ask|answer|pending|brief|show
@@ -72,12 +72,12 @@ if str(_HERE) not in sys.path:
     sys.path.insert(0, str(_HERE))
 
 import campaign_pack  # noqa: E402 - sibling module (G27)
+import consumer_registry  # noqa: E402 - sibling module (optional consumers, on request)
 import cto_integrate  # noqa: E402 - sibling module (combined proof receipts)
 import cto_memory_snapshot  # noqa: E402 - sibling module (MEM-CTO-SNAPSHOT)
 import cto_state_backend  # noqa: E402 - sibling module (CTO-STATE-BACKEND)
 import lane_graph  # noqa: E402 - sibling module, pure stdlib
 import operator_time  # noqa: E402 - sibling module (A2: operator-facing time)
-import pec_fill  # noqa: E402 - sibling module (PEC-VELOCITY work-conserving fill)
 
 CAMPAIGN_SCHEMA = "l9.cto-campaign/v1"
 DECISIONS_SCHEMA = "l9.cto-decisions/v1"
@@ -97,6 +97,11 @@ TRIAGE_TOOL = _HERE / "ci_triage.py"
 TRIAGE_TIMEOUT_S = 120
 
 DEFAULT_CADENCE_MIN = 10
+
+#: The extension point behind `pec-fill` and `tick --pec-queue`, and the optional consumer
+#: that normally provides it. Loaded only when one of the two is used.
+FILL_POINT = "container-fill"
+FILL_CONSUMER = "program-execution-autonomy-consumer"
 POOL_STATES = (
     "unassigned",
     "assigned",
@@ -3066,21 +3071,28 @@ def tick(
     pec_result: dict[str, Any] | None = None
     if pec_queue is not None:
         try:
-            pec_result = pec_fill.observe(
-                pec_queue,
-                counter=pec_counter,
-                cap=pec_cap,
-                open_prs=pec_open_prs,
-                dependency_states=(
-                    lane_graph.dependency_states(graph) if graph is not None else None
-                ),
+            pec_fill = consumer_registry.provider(FILL_POINT)
+        except consumer_registry.ProviderUnavailable as exc:
+            liveness.append(
+                f"PEC_QUEUE UNAVAILABLE {pec_queue}: optional consumer {FILL_CONSUMER}: {exc}"
             )
-        except pec_fill.PecFillError as exc:
-            liveness.append(f"PEC_QUEUE UNKNOWN {pec_queue}: {exc}")
         else:
-            liveness.extend(pec_result["idle_lines"])
-            liveness.extend(pec_result.get("lost_lines") or [])
-            liveness.extend(pec_fill.wait_lines(pec_result))
+            try:
+                pec_result = pec_fill.observe(
+                    pec_queue,
+                    counter=pec_counter,
+                    cap=pec_cap,
+                    open_prs=pec_open_prs,
+                    dependency_states=(
+                        lane_graph.dependency_states(graph) if graph is not None else None
+                    ),
+                )
+            except pec_fill.PecFillError as exc:
+                liveness.append(f"PEC_QUEUE UNKNOWN {pec_queue}: {exc}")
+            else:
+                liveness.extend(pec_result["idle_lines"])
+                liveness.extend(pec_result.get("lost_lines") or [])
+                liveness.extend(pec_fill.wait_lines(pec_result))
 
     # Item 1: the previous check-in, reported so a master can see a dormant CTO. The registry
     # copy (cto_claims put_checkin) is PR-G's; this is the campaign's own record.
@@ -8305,6 +8317,15 @@ def _run(args: argparse.Namespace) -> int:
         if (args.exited is None) != (args.status is None):
             print("cto_campaign: pec-fill --exited and --status go together", file=sys.stderr)
             return 2
+        try:
+            pec_fill = consumer_registry.provider(FILL_POINT)
+        except consumer_registry.ProviderUnavailable as exc:
+            print(
+                "cto_campaign: pec-fill unavailable, nothing launched: "
+                f"optional consumer {FILL_CONSUMER}: {exc}",
+                file=sys.stderr,
+            )
+            return 1
         states = None
         if args.lane_matrix is not None:
             # C4 (ADR-0063): dependency status comes from the lane graph, not the queue.

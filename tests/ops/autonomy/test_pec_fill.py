@@ -20,8 +20,10 @@ AUTONOMY = Path(__file__).resolve().parents[3] / "ops" / "autonomy"
 if str(AUTONOMY) not in sys.path:
     sys.path.insert(0, str(AUTONOMY))
 
+import consumer_registry  # noqa: E402
 import cto_campaign  # noqa: E402
-import pec_fill  # noqa: E402
+
+pec_fill = consumer_registry.provider(cto_campaign.FILL_POINT)
 
 
 def _lane(lane: str, state: str = "queued", paths=None, **extra: Any) -> dict[str, Any]:

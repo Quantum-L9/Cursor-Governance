@@ -37,7 +37,7 @@ refuses a launch while host memory or idle CPUs are below
 unreadable), and the floor refuses only when every one of ``FLOOR_ATTEMPTS``
 measurements is below it (PEC-HOST-FLOOR-R). Both refusals are named
 blockers in the run's receipt, never silent. A run launched from a PEC lane queue
-(``L9_PEC_QUEUE``) refills the queue on exit (``ops/autonomy/pec_fill.py``).
+(``L9_PEC_QUEUE``) refills the queue on exit (``pec_fill.py``, beside this file).
 
 Route (PEC-DELEG). The route file is written by one governed, idempotent
 command, ``route_init.py`` (the committed canonical document, the credential
@@ -143,7 +143,7 @@ CAMPAIGN_HOST_MODULE = (
 #: Host-wide launch lock: the count and the ``docker run`` happen under it, so two
 #: concurrent launches cannot both see seven running and both start.
 LAUNCH_LOCK = Path("~/.l9/pec-container/launch.lock")
-PEC_FILL_MODULE = GOV_ROOT / "ops/autonomy/pec_fill.py"
+PEC_FILL_MODULE = Path(__file__).resolve().parent / "pec_fill.py"
 #: Admission blockers: the launch was refused before a container started.
 ADMISSION_CODES = frozenset(
     {
@@ -1564,7 +1564,7 @@ def refill_on_exit(status: str) -> None:
 
 
 def _pec_fill_module() -> Any:
-    """ops/autonomy/pec_fill.py, loaded by path (this file also runs as a script)."""
+    """The sibling pec_fill.py, loaded by path (this file also runs as a script)."""
     return _load_path_module(PEC_FILL_MODULE, "pec_container_pec_fill")
 
 
