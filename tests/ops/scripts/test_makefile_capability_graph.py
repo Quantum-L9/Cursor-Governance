@@ -12,6 +12,7 @@ from __future__ import annotations
 import collections
 import hashlib
 import json
+import os
 import re
 import subprocess
 import sys
@@ -604,8 +605,11 @@ def _make_without_program_execution(tmp_path: Path, *args: str) -> subprocess.Co
         for fragment in MAKE_DIR.glob("*.mk"):
             (tmp_path / "ops" / "make" / fragment.name).write_bytes(fragment.read_bytes())
         (tmp_path / "x.plan.md").write_text("plan\n", encoding="utf-8")
+    # `make pr` runs this file: its MAKELEVEL, MAKEFLAGS and WS must not reach this make.
+    inherited = ("MAKELEVEL", "MAKEFLAGS", "MFLAGS", "MAKEOVERRIDES", "WS", "INTENT", "TARGET")
     return subprocess.run(
         ["make", "--no-print-directory", *args],
+        env={key: value for key, value in os.environ.items() if key not in inherited},
         cwd=tmp_path,
         capture_output=True,
         text=True,
