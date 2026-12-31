@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import os
 import re
@@ -26,6 +27,12 @@ PIPELINE_SCHEMA = "l9.plan.pipeline_required.v1"
 MTIME_WINDOW_S = 120 * 60
 PLAN_SUFFIX = ".plan.md"
 CAMPAIGN_RE = re.compile(r"(?:^|[\s;&|])make(?:\s+\S+)*\s+campaign(?:\s|$)", re.I)
+# The target among the words of one make command: a separator, a comment or a new line ends it.
+# CAMPAIGN_RE crosses all three, which only holds up a command while a latch is set.
+OWN_CAMPAIGN_TARGET_RE = re.compile(
+    r"(?:^|[\s;&|])make(?:(?:[ \t]|\\\n)+(?!#)[^\s;&|]+)*(?:[ \t]|\\\n)+campaign(?=[\s;&|]|$)",
+    re.I,
+)
 RUN_CAMPAIGN_RE = re.compile(
     r"(?:^|[\s;&|])(?:python3?|\S*python3?)\s+\S*run_campaign\.py\b",
     re.I,
@@ -37,10 +44,29 @@ SIMPLE_REPAIR = "skills/l9-plan-simple/scripts/run_plan_pipeline.py"
 CAMPAIGN_REPAIR = "skills/l9-plan/scripts/render_campaign_source.py"
 STAMP_KEYS = ("campaign_source", "campaign_source_sha256", "campaign_blueprint")
 CAMPAIGN_KINDS = frozenset({"pe", "pe-campaign"})
+CAMPAIGN_NOT_INSTALLED = "Program Execution is not installed, so no campaign can run here."
 
 
 def repo_root() -> Path:
     return Path(__file__).resolve().parents[2]
+
+
+def _campaign_consumer_absent() -> bool:
+    """True when the campaign renderer says its optional consumer is not installed.
+
+    The renderer owns that check (``campaign_consumer_installed``): it is the repair a
+    campaign latch names, and it refuses when the check fails. When it cannot be loaded or
+    asked, the consumer counts as installed and every latch keeps its effect.
+    """
+    try:
+        name = "l9_plan_kernel_gate_campaign_renderer"
+        spec = importlib.util.spec_from_file_location(name, repo_root() / CAMPAIGN_REPAIR)
+        assert spec is not None and spec.loader is not None
+        renderer = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(renderer)
+        return renderer.campaign_consumer_installed() is False
+    except Exception:  # noqa: BLE001 - an unanswerable check must not lift a latch
+        return False
 
 
 def _load_checker():
@@ -218,13 +244,13 @@ def extract_command(event: dict[str, Any]) -> str:
     return ""
 
 
-def is_campaign_execute(command: str) -> bool:
+def is_campaign_execute(command: str, target: re.Pattern[str] = CAMPAIGN_RE) -> bool:
     stripped = command.lstrip()
     if stripped.startswith("git ") or stripped.startswith("git\t"):
         return False
     if CHECK_INPUT_RE.search(command) or PEC_RE.search(command):
         return False
-    return bool(RUN_CAMPAIGN_RE.search(command) or CAMPAIGN_RE.search(command))
+    return bool(RUN_CAMPAIGN_RE.search(command) or target.search(command))
 
 
 def argv_plan_paths(command: str) -> list[Path]:
@@ -264,6 +290,8 @@ def is_stamped_campaign_plan(path: Path) -> bool:
 def execute_verdict(event: dict[str, Any]) -> tuple[str, str]:
     command = extract_command(event)
     workspace = workspace_from_event(event)
+    if is_campaign_execute(command, OWN_CAMPAIGN_TARGET_RE) and _campaign_consumer_absent():
+        return "deny", CAMPAIGN_NOT_INSTALLED
     if pipeline_latch_denies(command, workspace):
         latch = load_pipeline_required(workspace) or {}
         reason = str(latch.get("reason") or "plan is not admitted")
@@ -404,13 +432,31 @@ def pipeline_latch_denies(command: str, workspace: Path) -> bool:
         return False
     if not is_build_admission(command):
         return False
-    return load_pipeline_required(workspace) is not None
+    latch = load_pipeline_required(workspace)
+    if latch is None:
+        return False
+    return not (_is_campaign_latch(latch) and _campaign_consumer_absent())
+
+
+def _is_campaign_latch(latch: dict[str, Any]) -> bool:
+    """A complete latch that an unstamped campaign plan set; anything less is not one."""
+    return (
+        latch.get("schema") == PIPELINE_SCHEMA
+        and latch.get("repair") == CAMPAIGN_REPAIR
+        and isinstance(latch.get("plan"), str)
+    )
 
 
 def _latch_campaign_plan(workspace: Path, path: Path) -> None:
-    """A stamped campaign plan clears its latch; an unstamped one names the renderer."""
+    """A stamped campaign plan clears its latch; an unstamped one names the renderer.
+
+    Without the campaign consumer the renderer refuses, so nothing could clear the latch
+    and none is set. ``execute_verdict`` refuses the campaign itself.
+    """
     if is_stamped_campaign_plan(path):
         clear_pipeline_required(workspace, path)
+        return
+    if _campaign_consumer_absent():
         return
     write_pipeline_required(
         workspace,
@@ -450,6 +496,17 @@ def handle_post_tool_use(event: dict[str, Any]) -> None:
 
 
 def _self_test() -> int:
+    """Run the cases with the campaign consumer installed, whatever this clone holds.
+
+    The rules without it are in tests/ops/hooks/test_plan_kernel_gate_without_consumer.py.
+    """
+    from unittest import mock
+
+    with mock.patch.dict(globals(), {"_campaign_consumer_absent": lambda: False}):
+        return _self_test_cases()
+
+
+def _self_test_cases() -> int:
     checker = _load_checker()
     root = repo_root()
     fixtures = root / "skills" / "l9-plan" / "fixtures"
