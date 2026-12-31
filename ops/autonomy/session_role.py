@@ -2302,10 +2302,22 @@ def pool_member_ids(pool: dict[str, Any]) -> set[str]:
     }
 
 
+#: Live auditors one CTO's pool may hold (governance/cto-mode/MODE.yaml
+#: ``invariants.one_auditor_per_cto``, TWO AUDITORS PER CTO). Launch and unarchive share it.
+MAX_POOL_AUDITORS = 2
+
+
+def pool_auditors(pool: dict[str, Any]) -> set[str]:
+    """The pool's live auditors. A row that names no session still counts as one."""
+    return {
+        str(m.get("session_id") or f"unnamed member {i}")
+        for i, m in enumerate(pool.get("members", []))
+        if isinstance(m, dict) and m.get("role") == ROLE_AUDITOR
+    }
+
+
 def pool_has_auditor(pool: dict[str, Any]) -> bool:
-    return any(
-        isinstance(m, dict) and m.get("role") == ROLE_AUDITOR for m in pool.get("members", [])
-    )
+    return bool(pool_auditors(pool))
 
 
 def _write_pool(cto_session: str, members: list[dict[str, Any]], home: Path | None) -> Path:

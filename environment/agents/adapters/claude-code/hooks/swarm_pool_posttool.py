@@ -6,7 +6,7 @@ calling CTO's pool record (``ops/autonomy/session_role.py`` ``add_pool_member``)
 role its launch prompt registers: ``auditor`` (``register-auditor``), ``cto``
 (``register-cto``) or ``swarm_child``. After ``archive_session`` the archived sessions
 leave the pool. ``ops/autonomy/swarm_role_gate.py`` reads the record to refuse steering
-outside the pool and a second auditor.
+outside the pool and a third live auditor.
 
 A ``list_sessions`` or ``get_session`` result also records, as ``swarm_child``, every
 session whose host-reported ``parent_session_id`` is the caller (#1446, CL8): its local

@@ -76,9 +76,15 @@ CTO-PEC prompts (`docs/campaigns/ci-core-analyze-01/lanes/PROTO-PERSIST.md`).
   Quantum-L9 repository a lane, an audit or a worker needs (add_repo without push, clone,
   fetch, REST GET) is pre-authorized; never ask the master or the operator for it. Write
   or push access, secrets, admin settings, C1 and deploys are unchanged.
-- **ONE AUDITOR PER CTO**, "each cto should have 1 auditor agent": every CTO, CTO-PEC
-  included, has exactly one auditor, launched as its own child with
-  `cto_mode.py launch-spec --role auditor`; never a second auditor.
+- **ONE AUDITOR PER CTO**, "each cto should have 1 auditor agent", raised to two:
+  **TWO AUDITORS PER CTO** (operator 2026-12-31: "Tell every sub cto to add a second
+  auditor so work doesn't get bottle necked at the audit"; the words reached this file
+  through the master CTO, directive L-56): every CTO, CTO-PEC included, has at most two
+  live auditors, each launched as its own child with `cto_mode.py launch-spec --role
+  auditor`; never a third live auditor. Each pull request has exactly one auditor, no pull
+  request is audited twice (the two never audit the same one), and a repaired pull request
+  returns to the auditor that knows it. This supersedes the earlier lines of this rule,
+  "has exactly one auditor" and "never a second auditor".
 - **IDLE STAND-DOWN, THEN FRESH RELAUNCH**, "get cto's to have idle agents endsession and
   publish their 2 briefs then stand down and archive them - launch new ones when new work
   is ready to execute". An agent is idle when it has no lane in flight, every PR it owns
@@ -132,10 +138,10 @@ CTO-PEC prompts (`docs/campaigns/ci-core-analyze-01/lanes/PROTO-PERSIST.md`).
   it still reads every diff itself, decides every verdict and posts each one. Verdicts may
   be posted in completion order rather than relayed order. Helpers never write, push,
   comment, approve or decide. Each verdict records which evidence came from a helper.
-- **CTO-PEC auditor.** ONE AUDITOR PER CTO supersedes "you launch no auditor" in the
+- **CTO-PEC auditors.** TWO AUDITORS PER CTO supersedes "you launch no auditor" in the
   sub-CTO prompt. `launch-spec --role auditor --cto-session <own session> --brief
-  <Brief-Kind: auditor brief>` and `swarm_role_gate.py` admit that one launch from a
-  `/lcto-pec` session; a second live auditor is still refused (G13). A refused auditor
+  <Brief-Kind: auditor brief>` and `swarm_role_gate.py` admit an auditor launch from a
+  `/lcto-pec` session; a third live auditor is refused (G13). A refused auditor
   launch is a CTO-BLOCKER to the master.
 
 ## Protocol changes persisted (2026-12-30)
@@ -197,9 +203,9 @@ as written.
    It turns `/lcto` mode on for the session and records the restriction in
    `.l9/lcto-pec-mode/session.json` and in a session-keyed record under
    `~/.l9/lcto-pec-mode/sessions/`. From then on `cto_mode.py launch-spec` refuses every
-   session launch from this session (`LCTO_PEC_SUB_CTO_LAUNCHES_NO_SESSION`) except its one
-   auditor, and the PreToolUse gate `ops/autonomy/swarm_role_gate.py` denies its
-   `create_session` calls except that auditor launch, in any working directory.
+   session launch from this session (`LCTO_PEC_SUB_CTO_LAUNCHES_NO_SESSION`) except its
+   auditors, and the PreToolUse gate `ops/autonomy/swarm_role_gate.py` denies its
+   `create_session` calls except an auditor launch, in any working directory.
 3. Read the JSON `mode` exactly as `/lcto`; `lcto_pec` carries this mode's state.
    `status --mode lcto-pec` works the same way. `off --mode lcto-pec` turns `/lcto` mode
    off but keeps the restriction: the session cannot lift it (L9-AUTH-001).
