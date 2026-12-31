@@ -8,6 +8,7 @@ G13). These tests pin the sidecar the observer writes and the gate reads.
 from __future__ import annotations
 
 import importlib.util
+import shutil
 import sys
 from pathlib import Path
 from typing import Any
@@ -149,3 +150,29 @@ def test_an_unreadable_sidecar_fails_closed_beside_a_live_auditor(env: Path) -> 
     assert _unarchive("session_kid") == swarm_role_gate.SECOND_AUDITOR_REASON
     with pytest.raises(pool_archive.ArchiveUnreadable):
         pool_archive.archived_roles(CTO)
+
+
+@pytest.mark.parametrize(
+    ("own_checkout", "already_listed"),
+    [(True, False), (True, True), (False, False)],
+    ids=["own-first", "own-already-listed", "installed-clone-only"],
+)
+def test_the_observer_loads_its_own_checkout_before_the_installed_clone(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, own_checkout: bool, already_listed: bool
+) -> None:
+    """The hook judges with the modules it ships with; the clone is only a fallback (AD-A5)."""
+    checkout, home = tmp_path / "checkout", tmp_path / "home"
+    hook = checkout / HOOK.relative_to(REPO)
+    hook.parent.mkdir(parents=True)
+    shutil.copy(HOOK, hook)
+    own = checkout / "ops" / "autonomy"
+    clone = home / ".cursor-governance" / "ops" / "autonomy"
+    clone.mkdir(parents=True)
+    if own_checkout:
+        own.mkdir(parents=True)
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setattr(sys, "path", [str(own)] if already_listed else [])
+    spec = importlib.util.spec_from_file_location("swarm_pool_posttool_paths", hook)
+    assert spec is not None and spec.loader is not None
+    spec.loader.exec_module(importlib.util.module_from_spec(spec))
+    assert sys.path == [str(own if own_checkout else clone)]
