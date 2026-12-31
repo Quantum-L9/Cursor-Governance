@@ -29,8 +29,8 @@ citing one is still `UNRESOLVED_REFERENCE`. Owner: the compiler, for what a pack
 
 - The bridge asks the compiler's `verify_package_build`, `resolve_consumed_packages` and `required_capabilities`
   about each package, and passes the same packages to `compile_product` and `compile_birth_closure`. The skill
-  has no rule about packages. One word is the Foundation's: a related product with the relation `invoke` is called
-  remotely and needs no package.
+  has no rule about packages. One word is the Foundation's: `compose` says that this product uses another one as a
+  package. A package is missing only when the compiler also reports a required capability without a provider.
 - A package that is missing or refused is `CONSUMED_PACKAGE_MISSING` or `CONSUMED_PACKAGE_REFUSED`, owner `operator`, with
   the product's name and the compiler's reason. The build stops there, so the gap is not blamed on the pack's text.
 - `scripts/law_chain.py` follows each law to its witnesses and each witness to its operations. The code of a suite is
@@ -54,8 +54,18 @@ The report gains `composition` and `law_chain`. No field changed.
   one and that of another pack do not.
 - **AC-6.** Eight packs that consume nothing, four sound and four broken, get the same outcome, findings, states and
   review lists from `main`'s scripts and from these.
-- **AC-7.** No assertion changed, and the auditor's tests are unchanged. The 14 new tests that run in pull-request CI
-  take one second. All 57 native tests pass on compiler main `6d60871`; they do not run in CI.
+- **AC-7.** No assertion changed, and the auditors' tests are unchanged. The 21 tests of `test_law_chain.py` that run in
+  pull-request CI take less than two seconds. All 60 native tests pass on compiler main `6d60871`; they do not run in CI.
+
+## After the audit of `f1d7ef94`
+
+| Finding | Correction |
+|---|---|
+| F2512-1 | A witness is said not to use the product only when every name on its way was followed to code that merely computes. Everything else is `null` and is never held against it |
+| F2512-2 | What a witness shows is looked at first. `passed` needs a receipt and a witness that uses the product; a case nobody decided is `not_run` |
+| F2512-3 | Only `compose` asks for a package, and only when the compiler reports a capability without a provider. `integrate` is an open question of the Foundation and blocks nothing |
+| F2512-4 | `requirements` prints the refusal of a given package and exits with an error |
+| (c) | A case that runs an unknown operation is reported once, by the compiler's refusal |
 
 **Postponed by the operator, NOT RUN:** the frozen packs, and any build of a real product.
 

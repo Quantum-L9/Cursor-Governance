@@ -196,6 +196,67 @@ class TestWhatAWitnessShows(unittest.TestCase):
             with self.subTest(why):
                 self.assertIsNot(self.shows(body, imports, **files)["uses_product"], False)
 
+    def test_a_witness_that_shows_nothing_is_still_found(self) -> None:
+        """The other side of leaving things open: code that only computes was followed to its end."""
+        cases = {
+            "a helper of the suite": (
+                "assert double(2) == 4",
+                "from helpers import double",
+                {"helpers": "LIMIT = 3\ndef double(n):\n    return n * min(2, LIMIT)\n"},
+            ),
+            "names of its own": (
+                "for n in range(3):\n        with_name = [x for x in (n,)]\n        assert with_name",
+                "",
+                {},
+            ),
+            "a class": (
+                "assert Box().size() == 0",
+                "import collections\nclass Box(collections.UserList):\n"
+                "    def size(self):\n        return len(self)",
+                {},
+            ),
+            "state and programs it never touches": (
+                "assert 1 + 1 == 2",
+                "import subprocess\nFOUND = {}\ndef fill():\n    FOUND['x'] = subprocess.run",
+                {},
+            ),
+        }
+        for why, (body, imports, files) in cases.items():
+            with self.subTest(why):
+                self.assertIs(self.shows(body, imports, **files)["uses_product"], False)
+
+    def test_more_that_cannot_be_seen(self) -> None:
+        cases = {
+            "a name set by a function": (
+                "assert FOUND",
+                "FOUND = None\ndef fill():\n    global FOUND\n    FOUND = 1",
+                {},
+            ),
+            "a name nothing here defines": ("assert missing()", "", {}),
+            "a helper changed at import": (
+                "helpers.ask()",
+                "import helpers\nimport wiring",
+                {
+                    "helpers": "def ask():\n    pass\n",
+                    "wiring": "import helpers, elsewhere\nhelpers.ask = elsewhere.ask\n",
+                },
+            ),
+            "a function chosen by a condition": (
+                "ask()",
+                "import sys\nif sys.argv:\n    def ask():\n        pass\n"
+                "else:\n    def ask():\n        return 1",
+                {},
+            ),
+            "a call to a server": (
+                "urlopen('http://localhost')",
+                "from urllib.request import urlopen",
+                {},
+            ),
+        }
+        for why, (body, imports, files) in cases.items():
+            with self.subTest(why):
+                self.assertIsNone(self.shows(body, imports, **files)["uses_product"])
+
 
 class LawCase(E.ClosureCase):
     def laws(self, made: Any) -> Any:
@@ -302,6 +363,27 @@ class TestReceipt(LawCase):
             chain = {law["law"]: law["state"] for law in laws.record({})["laws"]}
             self.assertNotIn(chain[LAW], ("failed", "passed"))
 
+    def test_what_a_witness_shows_comes_before_what_a_receipt_says(self) -> None:
+        sums, rejects = "tally.sums_whole_numbers", "tally.rejects_a_word"
+        for shown, verdict, state in (
+            (True, "pass", "passed"),
+            (None, "pass", "passed_unseen"),
+            (False, "pass", "in_name_only"),
+            (False, "fail", "in_name_only"),
+            (True, "error", "failed"),
+            (True, "skipped", "not_run"),
+            (True, "unresolved", "not_run"),
+        ):
+            with self.subTest(shown=shown, verdict=verdict):
+                laws = self.laws(self.specimen())
+                laws.witnesses[sums].update(operations=[], uses_product=shown)
+                receipt = self.receipt((sums, verdict), (rejects, "pass"))
+                laws.executed(law_chain.verdicts(receipt))
+                record = laws.record({"valid": True})
+                self.assertEqual({r["law"]: r["state"] for r in record["laws"]}[LAW], state)
+                without = [sums] if shown is False else None
+                self.assertEqual(record["receipt"].get("ran_without_the_product"), without)
+
     def test_receipt_nobody_can_check_proves_nothing(self) -> None:
         path = self.base / "receipt.json"
         path.write_text("{}")
@@ -347,6 +429,32 @@ class TestConsumedPackages(LawCase):
                 self.assertEqual((finding.code, finding.owner), (code, "operator"))
                 self.assertIn("x/base", finding.detail)
                 self.assertIn(said, finding.detail)
+
+    def test_an_unknown_operation_is_reported_once(self) -> None:
+        def finding(code: str, detail: str, basis: str = "capture") -> Any:
+            return Q.Finding(code, ("n",), "expression", detail, basis=basis)
+
+        mine = finding(
+            "WITNESS_OPERATION_UNKNOWN", "witness w.one runs x.gone, which no interface entry holds"
+        )
+        same = finding("refused", "fixture_cases[0](w.one).when: x.gone is no action", "native")
+        other = finding("refused", "fixture_cases[1](w.two).when: x.gone is no action", "native")
+        self.assertEqual(Q.said_once([mine, same]), [same])
+        self.assertEqual(Q.said_once([mine, other]), [mine, other])
+        self.assertEqual(Q.said_once([mine]), [mine])
+
+    def test_a_relation_the_foundation_leaves_open_blocks_nothing(self) -> None:
+        facts = {"required_capabilities": [{"capability_ref": "x/c", "provided_by": None}]}
+        for relation, count in (("integrate", 1), ("compose", 0), ("provide_to", 0), ("invoke", 0)):
+            with self.subTest(relation):
+                related = [{"product_ref": "x/base", "relation": relation}]
+                made = self.specimen().edit(
+                    TOPOLOGY, lambda d, r=related: d["relationships"].update(products=r)
+                )
+                review = Q.fidelity.Review()
+                Q.composition(self.opened(made), facts, review)
+                found = review.items.get("relations_the_foundation_leaves_open") or []
+                self.assertEqual([i["owner"] for i in found], ["foundation"] * count)
 
     def test_witness_the_compiler_could_bind_to_no_case(self) -> None:
         conformance = {

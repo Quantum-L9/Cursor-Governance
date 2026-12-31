@@ -517,6 +517,7 @@ class Review:
             "operations_with_one_case": [],
             "operations_no_witness_shows": [],
             "meaning_a_consumed_package_already_offers": [],
+            "relations_the_foundation_leaves_open": [],
             "other_names": [],
         }
 

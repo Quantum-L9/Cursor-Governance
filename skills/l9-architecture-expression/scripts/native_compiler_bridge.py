@@ -423,25 +423,31 @@ class Packages:
         self.required = plain(judge.required_capabilities(self.topology, records))
         open_refs = [r["capability_ref"] for r in self.required if r["provided_by"] is None]
         named = {self.claimed(path) for path in self.given}
-        for product in composed if open_refs else ():
-            if product not in named:
-                self.refused = True
-                self.row(
-                    "refused",
-                    product,
-                    code="package_not_given",
-                    detail=f"the compiler finds no provider (provided_by: null) for "
-                    f"{', '.join(map(str, open_refs))}",
-                )
+        absent = [product for product in composed if product not in named]
+        if open_refs and absent:
+            # The compiler names the capabilities. Which product would provide one, nobody says.
+            self.refused = True
+            self.row(
+                "refused",
+                None,
+                code="package_not_given",
+                detail=f"the compiler finds no provider (provided_by: null) for "
+                f"{', '.join(map(str, open_refs))}; the topology composes "
+                f"{', '.join(absent)}, and no package of it was given",
+            )
 
     def composed(self) -> list[str]:
-        """Related products used as a package. The Foundation's word for a remote call is invoke."""
+        """Products the topology says it composes: used inside this one, so from a package.
+
+        The Foundation defines that for the relation compose alone. invoke is a remote call,
+        provide_to names a consumer, and for integrate it leaves open how the other one is used.
+        """
         requires = (self.topology.get("capabilities") or {}).get("requires")
         related = (self.topology.get("relationships") or {}).get("products")
         found = [
             str(entry.get("product_ref"))
             for entry in (related if isinstance(related, list) else [])
-            if isinstance(entry, dict) and entry.get("relation") != "invoke"
+            if isinstance(entry, dict) and entry.get("relation") == "compose"
         ]
         return sorted(set(found)) if requires else []
 

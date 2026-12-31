@@ -339,6 +339,16 @@ class TestPackThatConsumesNothing(CompositionCase):
         codes = {f["code"] for f in self.qualify(made.write())["findings"]}
         self.assertNotIn("CONSUMED_PACKAGE_MISSING", codes)
 
+    def test_an_integrated_product_is_an_open_question_and_no_missing_package(self) -> None:
+        def integrated(topology: dict[str, Any]) -> None:
+            topology["relationships"]["products"][0]["relation"] = "integrate"
+
+        made = self.pack_of(self.base / "with", "top", needs=("bottom",), topology=integrated)
+        report = self.qualify(made.write())
+        self.assertNotIn("CONSUMED_PACKAGE_MISSING", {f["code"] for f in report["findings"]})
+        (item,) = report["for_review"]["relations_the_foundation_leaves_open"]
+        self.assertEqual((item["product_ref"], item["owner"]), (product("bottom"), "foundation"))
+
     def test_a_product_it_provides_to_is_no_missing_package(self) -> None:
         """Audit F2512-3. The Foundation's provide_to names a consumer of this product."""
 

@@ -480,6 +480,7 @@ def judge_native(
         (r["bound_files"] for r in facts["checks"] if r.get("bound_files")), {}
     )
     Attribution(result, pack, facts["checks"], args.described["gate_rules"]).run()
+    result.findings = said_once(result.findings)
     if result.closure:
         schema = authority.documents.get("semantics/product_topology.schema.yaml")
         result.findings += result.closure.consume(facts, schema)
@@ -535,8 +536,38 @@ def composition(pack: Pack, facts: dict[str, Any], review: Review) -> dict[str, 
                 "again": again,
             }
             review.add("meaning_a_consumed_package_already_offers", item)
+    unprovided = [row["capability_ref"] for row in required if row.get("provided_by") is None]
+    given = {p["product_ref"] for p in packages}
+    for entry in entries(table(pack.topology, "relationships").get("products")):
+        if (
+            entry.get("relation") == "integrate"
+            and unprovided
+            and entry["product_ref"] not in given
+        ):
+            item = {
+                "product_ref": entry["product_ref"],
+                "relation": "integrate",
+                "owner": "foundation",
+                "question": "does this relation mean that a package of the product is consumed?",
+                "capabilities_without_a_provider": unprovided,
+            }
+            review.add("relations_the_foundation_leaves_open", item)
     kept = ("product_ref", "manifest_digest", "pin", "offers", "compiled_against")
     return {"required": required, "packages": [{k: p[k] for k in kept} for p in packages]}
+
+
+def said_once(findings: list[Finding]) -> list[Finding]:
+    """A case that runs an unknown operation is the compiler's refusal, where it refuses it."""
+    native = [f.detail for f in findings if f.basis == "native"]
+
+    def repeated(finding: Finding) -> bool:
+        parts = re.match(r"witness (\S+) runs (.+), which no interface entry", finding.detail)
+        if finding.code != "WITNESS_OPERATION_UNKNOWN" or not parts:
+            return False
+        names = [parts[1], *parts[2].split(", ")]
+        return any(all(name in detail for name in names) for detail in native)
+
+    return [f for f in findings if not repeated(f)]
 
 
 def native_facts(
@@ -715,7 +746,7 @@ class Attribution:
 
     def package(self, row: dict[str, Any], reason: str) -> None:
         """A package that does not fit is no error of the pack's text: whoever supplies it decides."""
-        name = row.get("product_ref") or row.get("package") or "a consumed package"
+        name = row.get("product_ref") or row.get("package") or "a package"
         missing = row.get("code") == "package_not_given"
         self.fail(
             "CONSUMED_PACKAGE_MISSING" if missing else "CONSUMED_PACKAGE_REFUSED",
@@ -1058,6 +1089,15 @@ def requirements(args: argparse.Namespace) -> dict[str, Any]:
     compiler = select_compiler(args)
     if compiler is None or not args.authority_root:
         raise RuntimeError("requirements need --compiler-root and --authority-root")
+    refused = [
+        f"{row.get('product_ref') or row.get('package')}: {row.get('detail')} "
+        f"{shown(table(row.get('diagnostics')))}".strip()
+        for row in args.described.get("checks") or []
+        if row["check"] == "consumed_package" and row["status"] != "passed"
+    ]
+    if refused:
+        # Without it every answer about what is offered would be wrong.
+        raise RuntimeError(f"a given package is refused: {'; '.join(refused)}")
     ledgers = Authority.read(Path(args.authority_root), compiler["authority_revision"])
     if ledgers is None:
         raise RuntimeError(f"{args.authority_root} lacks {compiler['authority_revision']}")

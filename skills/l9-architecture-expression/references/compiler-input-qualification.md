@@ -105,10 +105,10 @@ A product that consumes compiled packages is qualified together with exactly tho
 
 | Finding | Meaning |
 |---|---|
-| `CONSUMED_PACKAGE_MISSING` | the topology uses another product as a package, and none of its packages was given |
+| `CONSUMED_PACKAGE_MISSING` | the compiler finds no provider for a required capability, and the topology composes a product whose package was not given |
 | `CONSUMED_PACKAGE_REFUSED` | the package was changed, is stale, or offers another contract, version or authority. The detail is the compiler's own reason |
 
-Both name the package and belong to the `operator`: they say nothing against the pack's text. The build stops there, because a product built without a package it needs would be blamed for the gap. Supply the package, then qualify again; later defects appear only then. A related product with the relation `invoke` is called remotely and needs no package.
+Both name the package and belong to the `operator`: they say nothing against the pack's text. The build stops there, because a product built without a package it needs would be blamed for the gap. Supply the package, then qualify again; later defects appear only then. Only the relation `compose` says that this product uses the other one as a package. `invoke` is a remote call, and `provide_to` names a consumer. What `integrate` means here the Foundation has not decided: it is listed for review and blocks nothing. `requirements` answers nothing while a given package is refused; it prints the refusal and exits with an error.
 
 An identifier of another product resolves only when its package attests it. A law of that product is in no package today, so citing one stays `UNRESOLVED_REFERENCE`.
 
@@ -119,15 +119,16 @@ An identifier of another product resolves only when its package attests it. A la
 | State of a law | Meaning |
 |---|---|
 | `no_witness` | nothing names it |
-| `in_name_only` | every witness that names it is code that never uses the product's package |
-| `not_run` | a witness is there, and nobody has shown that it ran |
-| `passed`, `failed` | the receipt of a run on this pack says so |
+| `in_name_only` | every witness that names it is code that never uses the product's package, whether it ran or not |
+| `not_run` | a witness is there, and nobody has shown that it ran and was decided |
+| `passed`, `failed` | the receipt of a run on this pack says so, for a witness that uses the product |
+| `passed_unseen` | they passed, and of none can be seen whether it uses the product |
 
-A fixture case states its operation. A function of the product's own suite (`repository_structure.conformance_witnesses`) is read, never run: an operation counts when its name appears in code that also uses the product. Code that leaves the suite, or picks its operation at run time, is left open and reported under `operations_no_witness_shows`.
+A fixture case states its operation. A function of the product's own suite (`repository_structure.conformance_witnesses`) is read, never run: an operation counts when its name appears in code that also uses the product. `uses_product` is `false` only when every name on the way was followed to code that merely computes. Where a name has two values, a module fills its own state, or a program is started, it is `null`, and nothing is held against the witness. Code that picks its operation at run time is reported under `operations_no_witness_shows`. A receipt lists under `ran_without_the_product` the witnesses it proves nothing with.
 
 | Finding | Repair |
 |---|---|
-| `WITNESS_OPERATION_UNKNOWN` | the case runs something no interface entry declares |
+| `WITNESS_OPERATION_UNKNOWN` | the case runs something no interface entry declares. Where the compiler refuses it too, only its refusal is reported |
 | `WITNESS_RUNS_NO_OPERATION` | the witness proves nothing; let it run the operation |
 | `WITNESS_NOT_BOUND` | the compiler finds no case that carries the witness; its reasons are quoted |
 | `RECEIPT_NOT_USABLE` | the receipt is invalid, edited, or about other laws, cases or witnesses |
@@ -177,6 +178,7 @@ Coin internal names freely. A name consumers will type or cite is different: use
 | `operations_with_one_case` | which adversarial case is missing? |
 | `operations_no_witness_shows` | does one of the named witnesses really run this operation? |
 | `meaning_a_consumed_package_already_offers` | is this new, or is it stated a second time? |
+| `relations_the_foundation_leaves_open` | does the integrated product have to be given as a package? Its owner is the Foundation |
 
 ## Finding owners
 
