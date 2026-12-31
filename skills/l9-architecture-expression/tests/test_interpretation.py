@@ -458,3 +458,59 @@ class TestDigestReferences(InterpretationCase):
         made.edit(TOPOLOGY, lambda d: d["contracts"]["consumed"].append(digest))
         finding = self.assert_repair(self.qualify(made.write()), "UNRESOLVED_REFERENCE")
         self.assertEqual(finding["pointer"], "/contracts/consumed/1")
+
+
+class TestUndeclaredUnknownIsStillRefused(InterpretationCase):
+    """Audit of #2482: a key called ``values`` or ``enum`` declares nothing by its name alone.
+
+    Rule 6 of the lane says a test value is a symbol where the operation's contract enumerates it. In a
+    root the authority's schema says what a place is. ``main`` reports every pointer below.
+    """
+
+    def erased(self, name: str, file: str, change: Edit) -> list[str]:
+        made = self.with_behavior(name).edit(file, change)
+        report = self.qualify(made.write())
+        return [f["pointer"] for f in report["findings"] if f["code"] == "UNKNOWN_ERASED"]
+
+    def test_a_list_is_no_enumeration_because_of_its_key(self) -> None:
+        def sent(document: dict[str, Any], key: str) -> None:
+            step = document["fixture_cases"][0]["when"]["steps"][0]
+            step["request"][key] = ["unknown", "30"]
+
+        for key in ("values", "enum"):
+            cases: dict[str, tuple[str, str, Edit]] = {
+                "test data the contract does not enumerate": (
+                    CASES,
+                    f"/fixture_cases/0/when/steps/0/request/{key}/0",
+                    lambda d, k=key: sent(d, k),
+                ),
+                "a workflow value nobody decided": (
+                    WORKFLOW,
+                    f"/recovery/{key}/0",
+                    lambda d, k=key: d["recovery"].update({k: ["unknown", "30s"]}),
+                ),
+                "a topology value nobody decided": (
+                    TOPOLOGY,
+                    f"/purpose/{key}/0",
+                    lambda d, k=key: d["purpose"].update({k: ["unknown", "sum"]}),
+                ),
+            }
+            for number, (why, (file, pointer, change)) in enumerate(cases.items()):
+                with self.subTest(why, key=key):
+                    self.assertIn(pointer, self.erased(f"{key}-{number}", file, change))
+
+    def test_a_malformed_fixture_still_gets_its_report(self) -> None:
+        def cases_by_name(document: dict[str, Any]) -> None:
+            document["fixture_cases"] = {"one": {"when": {"request": {"mood": "unknown"}}}}
+
+        def assertions_by_name(document: dict[str, Any]) -> None:
+            document["fixture_cases"][0]["expect"]["assertions"] = {"one": {"operand": "unknown"}}
+
+        for number, (pointer, change) in enumerate(
+            (
+                ("/fixture_cases/one/when/request/mood", cases_by_name),
+                ("/fixture_cases/0/expect/assertions/one/operand", assertions_by_name),
+            )
+        ):
+            with self.subTest(pointer):
+                self.assertIn(pointer, self.erased(f"malformed-{number}", CASES, change))
