@@ -34,20 +34,18 @@ So `bound source=env` in #2487 was the placeholder, not a real token.
 | Fresh, from a checkpoint | This lane's session, 2026-12-31T21:49Z. Host log: `Restored saved setup`, `checkpoint_built_at 16:12:15Z`. In the restored image Setup's last file is from 16:11:12Z, SessionStart began at 16:11:13Z, and the client was installed at 16:11:18Z and 16:11:45Z. The log of that SessionStart says `GITHUB_TOKEN=infisical`; this session's own says `GITHUB_TOKEN=env`. | present |
 | Fresh, cold | The CTO's session, same environment, 21:37Z. Host log: `session_mode: new`, no restore line. Setup ran in full and printed the `gh auth login` refusal. SessionStart then got the `not enabled for this session` refusal (the CTO's observation). After read access was attached, the same installer succeeded. | missing |
 | Replaced | Three later container starts of other sessions, 2026-12-25, 2026-12-27 and 2026-12-31. Host log: `session_mode: resume`, `Using existing repository clones`, no restore line. The [matrix](../../L9-STATE-CAMPAIGN-CONTINUITY-01/L27-EVIDENCE-MATRIX.md) (point 6) recorded the installer's refusal in three replaced containers. | missing in the matrix's three; not checked in the other sessions |
-| Resumed after an install | The CTO's session again, booted anew at 22:01:21Z. The host log has the same lines as the row above. l9-state had been attached and the client installed before the restart, and SessionStart found the client and hydrated from State (the CTO's observation). | present |
+| Resumed, disk kept | Two sessions on 2026-12-31. The host log of the 22:01Z and 22:23Z starts has the same lines as the row above. The CTO's session, start of 22:20Z: `STATE CLIENT: l9-state 0.1.3 already installed from the pinned wheel`, with files from 21:39:34Z, before the restart (the CTO's reading). Its 22:01Z start also had the client. This lane's session, start of 22:23Z: the same line, client files from 16:11Z, and the lane's own worktrees were still there. | present |
 
 This explains the difference the matrix left open for fresh launches: they have the client when the
-host restores a checkpoint and lack it when the host starts cold. A resumed start can go either way,
-and the host log looks the same in both cases.
+host restores a checkpoint and lack it when the host starts cold. On the two resumed starts whose
+bootstrap log was read, the disk was kept and the client with it.
 
 ### What is still unknown
 
 - Why the host started the CTO's session cold while a checkpoint of the same environment existed.
-- What disk a resumed container starts from. The host log does not say.
-- Why the CTO's resumed start had the client and the matrix's three did not. Either the installed
-  client was kept, or SessionStart installed it again, which would have worked because l9-state was
-  attached by then. Nobody checked which.
-- The host logs of the matrix's own replaced sessions were not read.
+- Why the matrix's three replaced containers lacked the client. Their host logs were not read. For one
+  of them the matrix found the local marker directory new and concluded that no old disk was used.
+- When the host keeps the disk of a resumed session and when it does not.
 
 ### Is the client already published where a session can read it?
 
