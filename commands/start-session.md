@@ -16,7 +16,7 @@ repository opens on the same primed operating plane:
 2. Workspace links healed (links-only, one retry).
 3. Runtime probes: venv, IDE profile, memory **health only**, publish path,
    secrets plane, wiring, backup.
-4. **Default projection binding** — `l9.projection/cursor-governance-operating-plane@2`
+4. **Default projection binding** — `l9.projection/cursor-governance-operating-plane@3`
    plus the `always` Cursor domains (`governance/host-bindings/cursor.yaml`),
    verified against the governance-managed authority checkout
    `~/.l9/authority/.github`, which SessionStart provisions itself
@@ -80,7 +80,7 @@ line that appears in another section; omit healthy detail.
 ```markdown
 ## SESSION STARTED — {workspace basename} @ {branch}
 
-**Plane:** {BOUND | DEGRADED | NOT BOUND} — operating-plane@2 at authority main {sha12}; domains {list of BOUND domains | reason}
+**Plane:** {BOUND | DEGRADED | NOT BOUND} — operating-plane@3 at authority main {sha12}; domains {list of BOUND domains | reason}
 **SSOT:** {sha7} vs origin/main {sha7} ({match | N ahead / M behind})
 
 {### Needs attention — ONLY the ### FAILED and ### Degraded lines, verbatim, each with its remedy; omit the section when both say none}

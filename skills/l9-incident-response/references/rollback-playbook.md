@@ -57,7 +57,7 @@ Align with SEV table in `SKILL.md`; use the **higher** severity when in doubt.
 
 ### PlasticOS restore paths
 
-- **Code:** `git revert <sha>` on branch → `make push`
+- **Code:** `git revert <sha>` on branch → `make pr` (`make push` is denied, CANONICAL_LAW §6.2.4)
 - **Odoo module:** prior module version or DB restore per runbook; `make update m=<module>` after fix validated
 - **Config:** restore from governance backup or documented last-good params
 

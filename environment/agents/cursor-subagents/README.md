@@ -44,8 +44,8 @@ Root `autonomy/` remains authoritative for:
 - executor and reviewer separation.
 This module does not inspect or mutate autonomy runtime storage directly.
 ### Campaign execution
-Program Execution runs only when the operator explicitly invokes a campaign
-(`CANONICAL_LAW.md` `PROGRAM_EXECUTION_MANUAL_STAGE_V1`). While one is active it
+Any agent instructed to use Program Execution may invoke a campaign
+(`CANONICAL_LAW.md` `PROGRAM_EXECUTION_INVOCATION_UNRESTRICTED_V1`). While one is active it
 owns its task readiness, lock, attempts, verification receipts and gates. The
 Cursor subagent layer does not start a campaign, advance campaign state or
 evaluate gates.

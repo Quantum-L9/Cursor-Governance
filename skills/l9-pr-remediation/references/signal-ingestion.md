@@ -81,7 +81,7 @@ Normalize each hit to the unified finding list with `source: semgrep`, its
 ## Gate Discovery (FIRST — before CI log ingestion)
 
 When a Makefile exists, skip reconstructing a local suite from workflow YAML.
-Record the remediator commit (`scripts/publish_cycle.py`) and publish (`make pr`, whose gate is the local verify; `PR_STACK=auto PR_REMEDIATE=0 make pr` for scope expansion, ADR-0052). Continue to CI log ingestion only for already-red checks.
+Record the remediator commit (`scripts/publish_cycle.py`) and publish (`make pr`, whose gate is the local verify; `PR_STACK=auto PR_REMEDIATE=0 make pr` only when the fix conflicts with another open PR, CANONICAL_LAW §6.2.24). Continue to CI log ingestion only for already-red checks.
 
 ### Step 0: Parse workflow YAML (fallback only — no Makefile)
 
@@ -129,7 +129,7 @@ Also check `package.json` scripts for additional gates:
 cat package.json | grep -A1 '"scripts"'
 ```
 
-**Remediator verbs (required)** — the commit is `scripts/publish_cycle.py`; publish is `make pr` (its gate is the local-verify surface) when every touched file is already in the PR, and `PR_STACK=auto PR_REMEDIATE=0 make pr` when the fix touches a file outside it (ADR-0052). See [remediation-plan.md](remediation-plan.md).
+**Remediator verbs (required)** — the commit is `scripts/publish_cycle.py`; publish is `make pr` (its gate is the local-verify surface) on the PR that carries the defect, and `PR_STACK=auto PR_REMEDIATE=0 make pr` only when the fix conflicts with another open PR (CANONICAL_LAW §6.2.24, ADR-0060). See [remediation-plan.md](remediation-plan.md).
 
 ```bash
 test -f Makefile && grep -E '^(pr|improve):' Makefile

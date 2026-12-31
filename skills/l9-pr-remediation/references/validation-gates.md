@@ -39,14 +39,14 @@ gate_registry:
   public:
     verify: "make pr"          # the gate make pr runs before it pushes
     publish: "make pr"
-    publish_scope_expansion: "PR_STACK=auto PR_REMEDIATE=0 make pr"
-    improve: "make improve"   # optional
+    publish_scope_expansion: "PR_STACK=auto PR_REMEDIATE=0 make pr"   # only on a conflict with another open PR (§6.2.24)
+    improve: "make improve"   # optional L4 wrapper
   leftover_workflow_run: []   # only when no Makefile exists
 ```
 
 Validation:
 - [ ] `verify` and `publish` are `make pr`; `publish_scope_expansion` is `PR_STACK=auto PR_REMEDIATE=0 make pr`
-- [ ] No raw `git push`: `make pr` admits an open-PR update only through the ADR-0052 footprint check
+- [ ] No raw `git push`: `make pr` admits an open-PR update only through the publication gate's footprint and conflict check (CANONICAL_LAW §6.2.24)
 - [ ] INTERNAL targets (`pr-preflight`, `precommit`, `pr-full`) are not the cached shipping verbs
 - [ ] Workflow `run:` leftover is empty when a Makefile exists
 

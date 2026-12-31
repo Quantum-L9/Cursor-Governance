@@ -78,9 +78,10 @@ closure.
 
 1. Load **`l9-pr-remediation`** Converge (`skills/l9-pr-remediation/SKILL.md`)
    for each owning repo that has open PRs this run created.
-2. It remediates, then merges each PR with `stack_safe_merge.py` only under a
-   human authorization bound to that PR and head (CANONICAL_LAW §6.2.15: an
-   agent's own invocation is not one). This skill does not merge.
+2. It remediates, then merges each ready PR with `stack_safe_merge.py`, under its own
+   merge rule: `ops/config/merge-authority.json` decides whether a human authorization
+   bound to that PR and head is checked (CANONICAL_LAW §6.2.16; as shipped it is not).
+   This skill does not merge.
 3. Do not run a second CI babysit loop inside this skill.
 4. Breadcrumb law for issues must already be satisfied (memory + comments +
    close-if-evidence-qualifies + conditional session-ref).

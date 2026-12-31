@@ -1,5 +1,5 @@
 {
-  "generation_id": "31dafdf458bfede9bde7e4e3d1b33c960b9f01e0e54e73e42997ebcf39b1c472",
+  "generation_id": "92932129a7df8dd0339ed902e0c1b55b5d540fe363e98b2d5c8e974d773af89f",
   "generator": "ops/scripts/build_claude_skill_registry.py",
   "regenerate": "make claude-skill-registry",
   "routing": {
@@ -1158,7 +1158,7 @@
       "path": "skills/l9-bounded-autonomy",
       "reason": "parallel Tasks and background PR-poll under an explicit authorization packet \u2014 high blast radius, explicit only",
       "skill_md": "skills/l9-bounded-autonomy/SKILL.md",
-      "skill_sha256": "06436f8670b00e97d901180f4ce4cdd3720b9cfa13c2b47f92cb3d7f97abc4ca",
+      "skill_sha256": "f3cf824ac3369ce2c9f44b3775a0f210d9c5fb771b6b66704f2172ba6855ec8a",
       "user_invocable": true,
       "when_to_use": ""
     },
@@ -1236,7 +1236,7 @@
       "path": "skills/l9-code-maintenance",
       "reason": "lint-fix/migrate/consolidate/refactor sweeps with code-mutating executors; use --dry-run CLI before mutate",
       "skill_md": "skills/l9-code-maintenance/SKILL.md",
-      "skill_sha256": "7d8a6df6508647863fcf48037cdc60b10a49a302c04b8e8538b2bcbbf52c8ba2",
+      "skill_sha256": "f9ade3f0594a3243f7a26f7488733462ff872c744f308650fcb00cd562ed8e05",
       "user_invocable": true,
       "when_to_use": ""
     },
@@ -1585,7 +1585,7 @@
       "invocation": "explicit_only",
       "name": "l9-pr-remediation",
       "path": "skills/l9-pr-remediation",
-      "reason": "Diagnose remains hint-routeable. Invoking /l9-pr-remediation Converge remediates all open PRs via make precommit-repo then git push, subscribes/owns them through required checks, then merges oldest-first and stack-safe (squash only when unstacked) \u2014 each PR only under human authorization bound to its exact head; the operator typing /l9-pr-remediation is that authorization for the repo's open PRs (CANONICAL_LAW \u00a76.2.15), an agent's own Skill call never is. The board verdict (merge/fix/wait/leftover) comes from ops/autonomy/pr_board.py on required-check identity, never from an ownership class or a bare check conclusion; leftover requires a declaration. Above-paygrade HUMAN / unfixable required CI / ENVIRONMENT after best-effort opens a GitHub issue and launches l9-issue-remediation via cursor-subagents; do not ask the human to unblock. Mission is open_prs=0. Do not hand the watch back to the human. make pr is not the remediator publish path. Campaigns/make pr stay no-merge. Force-push and admin-merge stay forbidden.",
+      "reason": "Diagnose remains hint-routeable. Invoking /l9-pr-remediation Converge remediates all open PRs via make precommit-repo then git push, subscribes/owns them through required checks, then merges oldest-first and stack-safe (squash only when unstacked) \u2014 ops/config/merge-authority.json decides whether merge authorization is checked (CANONICAL_LAW \u00a76.2.16; as shipped it is not). In strict mode each PR needs human authorization bound to its exact head; the operator typing /l9-pr-remediation is that authorization for the repo's open PRs (\u00a76.2.15), an agent's own Skill call never is. The board verdict (merge/fix/wait/leftover) comes from ops/autonomy/pr_board.py on required-check identity, never from an ownership class or a bare check conclusion; leftover requires a declaration. Above-paygrade HUMAN / unfixable required CI / ENVIRONMENT after best-effort opens a GitHub issue and launches l9-issue-remediation via cursor-subagents; do not ask the human to unblock. Mission is open_prs=0. Do not hand the watch back to the human. make pr is not the remediator publish path. Campaigns/make pr stay no-merge. Force-push and admin-merge stay forbidden.",
       "skill_md": "skills/l9-pr-remediation/SKILL.md",
       "skill_sha256": "3326aedbd58e3d8b2120e648eb427f7dd9e65ff1a3fa31fb9450823a4476d0d1",
       "user_invocable": true,
@@ -1827,6 +1827,6 @@
     }
   ],
   "source": "skills/AUTONOMY_MANIFEST.yaml",
-  "source_manifest_sha256": "1fe2f875683f9ab2c4b9215f6dd1765d1f7318603b6cbf4b419848923d296273",
-  "source_skill_corpus_sha256": "6d3b9bf4d8167b24b8086e01378892e2e51914206ac545e45f0eaefc255cc262"
+  "source_manifest_sha256": "d8d2df7976970835014c4257551faa6e0a815b9333514aaa2f40cba1ed5c342b",
+  "source_skill_corpus_sha256": "6cc900b53e1b81e70fd41e1381c0a1eee9aa03a1f1d030981bb34be44b65b141"
 }

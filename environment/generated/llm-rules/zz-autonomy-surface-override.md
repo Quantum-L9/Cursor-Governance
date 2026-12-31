@@ -18,7 +18,12 @@ AND `L9_AUTONOMY_ENABLED=true`:
    Invoking `/l9-pr-remediation` then remediates all open PRs in the
    target repo and merges each one under a human authorization per PR and
    exact head — the operator's typed invocation itself (§6.2.15), their
-   recorded chat instruction, or a GitHub record — else MERGE_PENDING. Do **not** merge from the campaign
+   recorded chat instruction, or a GitHub record — else MERGE_PENDING. That
+   authorization is checked only when `ops/config/merge-authority.json` says
+   `strict`; as shipped it says `disabled`, and a ready PR is merged when the
+   operator asks (CANONICAL_LAW §6.2.16; exceptions: a merge that starts a
+   release, §6.2.25 item 9, and listed paths of `Quantum-L9/.github`,
+   §6.2.26). Do **not** merge from the campaign
    path.
 2a. Campaign first publish is `make pr` (`l9 pr` / `make -C "$GOV" pr
    WS="$PWD"`). That is a PATH rule for opening a PR, not a remediator
@@ -52,8 +57,10 @@ AND `L9_AUTONOMY_ENABLED=true`:
 
 ## L4 Local Autonomy (all surfaces; default ON)
 
-- `L9_L4_LOCAL_AUTONOMY=1` (default): deny `git push`, `gh pr create`, and
-  `make pr` until `.l9/autonomy/l4-release-receipt.json` authorizes release.
+- `L9_L4_LOCAL_AUTONOMY=1` (default): deny `make pr` until
+  `.l9/autonomy/l4-release-receipt.json` authorizes release. L4 state never denies
+  `git` or `gh`; a raw first `git push` or `gh pr create` is denied at every phase
+  by `first_publication_gate.py` (CANONICAL_LAW §6.2.4, §6.2.8).
 - Shared-worktree isolation (default ON): deny `git revert`, `git reset`,
   branch `checkout`/`switch`, broad `git add -A/--all/./-u`, and
   `git diff --name-only | … git add` scoop loops that destroy parallel
@@ -66,7 +73,8 @@ AND `L9_AUTONOMY_ENABLED=true`:
   `L9_GIT_SWITCH_AUTHORIZED` / `L9_GIT_RESET_AUTHORIZED` /
   `L9_WORKTREE_ISOLATION=0`.
 - Post-push (all surfaces after L4 release): `PR_REMEDIATE=0 make pr` /
-  `l9 pr` to a green merge-ready PR. Merge only under a human
+  `l9 pr` to a green merge-ready PR. In strict mode only (§6.2.16; the shipped
+  `disabled` value checks none of this), merge only under a human
   authorization bound to the repo, PR and exact head (CANONICAL_LAW
   §6.2.13): a GitHub record, or the operator's recorded prompt instruction
   or typed `/l9-pr-remediation` (§6.2.15) transcribed by the parent agent

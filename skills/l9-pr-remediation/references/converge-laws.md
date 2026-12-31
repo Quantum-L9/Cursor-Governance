@@ -95,7 +95,7 @@ No raw git in either route: the commit is `publish_cycle.py`, the push is `make 
 | `scripts/publish_cycle.py` | The one commit of the cycle, with its generated message and trailer, plus `.l9/pr/cycle-{pr}.json`. | **Commit.** Never by hand. |
 | `make pr` | Its gate (changed-file hooks, locked `ruff`) is the local verify; then it updates the open PR. | **Verify + in-footprint publish.** |
 | `PR_STACK=auto PR_REMEDIATE=0 make pr` | Opens a stacked PR, only when the gate names another open PR the fix conflicts with. | **Conflict route.** Exception, never the default. |
-| `make improve` | Kernel revision. | Optional, when kernels apply. |
+| `make improve` | L4 `begin`, then `authorize-release` with `IMPROVE_RECORD=1`. Runs no kernel. | Optional wrapper of `l4_local.py`. |
 
 Failure loop: diagnose → fix → `publish_cycle.py` → `authorize-release` → the receipt's `make pr` **once**. Gate red on a real finding → repair → `publish_cycle.py --amend` → `authorize-release` → `make pr`. Never `make precommit-repo` before `make pr`: that runs the same gate twice.
 
