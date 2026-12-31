@@ -8,6 +8,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import yaml
+
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "ops" / "autonomy"))
 
@@ -36,6 +38,20 @@ def test_profile_block_has_doctrine() -> None:
     assert "Cursor does not take this step" not in block
     assert "**STOP**" not in block
     assert block_sha256(ROOT)
+
+
+def test_campaign_execution_is_authority_only_and_lists_no_campaign() -> None:
+    """The block is root's standing authority; the roster is Program Execution's
+    own data (CAMPAIGN_EXECUTION_POLICY.yaml), so no campaign run edits this file."""
+    profile = yaml.safe_load(
+        (ROOT / "ops" / "autonomy" / "surface_profile.yaml").read_text(encoding="utf-8")
+    )
+    block = profile["campaign_execution"]
+    assert "campaigns" not in block
+    assert block["stage"] == "registered"
+    assert block["invocation"] == "unrestricted"
+    assert block["push"] == block["pull_request"] == "via_make_pr_only"
+    assert block["merge"] == "forbidden"
 
 
 def test_llm_override_outranks_ask_first() -> None:

@@ -296,6 +296,88 @@ def test_parser_reads_only_the_bare_instruction(prompt: str) -> None:
     assert items == []
 
 
+# --- Program Execution absent, unreadable or present ---------------------------------
+#
+# Program Execution is optional to root. The recorder reads its store only for a prompt
+# that is an acceptance, and without a readable store it accepts nothing and says why.
+
+_UNRELATED = "please fix the failing test in the parser"
+
+
+def _lose_program_execution(env: dict, state: str) -> None:
+    db = env["workspace"] / "runtime" / "state.sqlite"
+    if state == "no_programs_folder":
+        env["programs"].rename(env["tmp"] / "moved-programs")
+    elif state == "no_program":
+        env["workspace"].rename(env["tmp"] / "moved-program")
+    elif state == "no_database":
+        db.unlink()
+    elif state == "not_a_database":
+        db.write_bytes(b"this is not a sqlite database, only bytes in its place\n" * 40)
+    elif state == "no_decisions_table":
+        db.unlink()
+        sqlite3.connect(db).close()
+    elif state == "record_not_json":
+        conn = sqlite3.connect(db)
+        conn.execute("UPDATE decisions SET source='{not json'")
+        conn.commit()
+        conn.close()
+
+
+_ABSENT = ("no_programs_folder", "no_program", "no_database")
+_UNREADABLE = ("not_a_database", "no_decisions_table", "record_not_json")
+
+
+@pytest.mark.parametrize("named", [False, True], ids=["any_program", "named_program"])
+@pytest.mark.parametrize("state", [*_ABSENT, *_UNREADABLE])
+def test_without_a_readable_store_nothing_is_accepted_and_the_note_says_why(
+    env: dict, state: str, named: bool
+) -> None:
+    _lose_program_execution(env, state)
+    prompt = "accept decision CL11" + (f" in {PROGRAM}" if named else "")
+    captured = _record(env, prompt)
+    assert captured["recorded"] == []
+    (note,) = captured["decision_notes"]
+    assert note.startswith("decision CL11 NOT accepted: ")
+    expected = "unknown decision" if state in _ABSENT else "could not be read"
+    assert expected in note
+    assert not env["store"].exists()
+
+
+@pytest.mark.parametrize("state", ["present", *_ABSENT, *_UNREADABLE])
+def test_an_unrelated_prompt_never_reads_the_program_store(
+    env: dict, state: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _lose_program_execution(env, state)
+
+    def refuse(*_args: object, **_kwargs: object) -> None:
+        raise AssertionError("an unrelated prompt read the Program Execution store")
+
+    monkeypatch.setattr(omi, "read_decision", refuse)
+    captured = _record(env, _UNRELATED)
+    assert captured["recorded"] == []
+    assert not captured.get("decision_notes")
+
+
+@pytest.mark.parametrize("state", [*_ABSENT, *_UNREADABLE])
+def test_a_store_lost_after_recording_refuses_and_keeps_the_receipt(env: dict, state: str) -> None:
+    _record(env, "accept decision CL11")
+    _lose_program_execution(env, state)
+    verdict = omi.decision_acceptance_verdict("CL11", workspace=env["workspace"], consume=True)
+    assert not verdict["ok"] and verdict["code"] == "UNKNOWN_DECISION"
+    assert omi.load_instructions(env["store"])[0]["consumed_at"] is None
+
+
+def test_reading_a_present_store_leaves_it_unchanged(env: dict) -> None:
+    db = env["workspace"] / "runtime" / "state.sqlite"
+    before = db.read_bytes()
+    record = omi.read_decision(env["workspace"], "CL11")
+    assert record is not None
+    assert record["revision"] == _revision(env["workspace"], "CL11")
+    assert omi.read_decision(env["workspace"], "NOPE-1") is None
+    assert db.read_bytes() == before
+
+
 # --- authorizes nothing else ----------------------------------------------------------
 
 

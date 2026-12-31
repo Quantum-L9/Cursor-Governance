@@ -20,12 +20,8 @@ _spec.loader.exec_module(validator)
 
 SURFACE_PROFILE = """\
 campaign_execution:
-  require_make_pr: true
-  campaigns:
-    alpha-v1:
-      integration_branch: campaign/alpha-v1
-    beta-v1:
-      integration_branch: campaign/beta-v1
+  stage: registered
+  merge: forbidden
 """
 
 EXECUTION_POLICY = """\
@@ -54,6 +50,22 @@ campaigns:
     lifecycle: in_progress
     launched_by: make campaign
 """
+
+
+#: The union of the two rosters when the surface profile gave up its own.
+ROSTER_AT_HANDOVER = {
+    "bounded-replanning-v1",
+    "cc-pe-intent-compiler-v1",
+    "l9-devpack-program-execution-hardening",
+    "l9-ecosystem-fix-plan",
+    "session-runtime-hydration-convergence-v2",
+    "pe-v3-hardening",
+    "claude-code-env-contract-v1",
+    "pe-router-capability-safety-v4",
+    "adr-identity-integrity-v1",
+    "level3-make-pr-single-path",
+    "eie-inference-isolation-v1",
+}
 
 
 def build_repo(root: Path) -> None:
@@ -119,14 +131,11 @@ class PromotionValidatorTest(unittest.TestCase):
     # -- condition 1: surface profile parses -------------------------------
 
     def test_unparseable_surface_profile_fails(self) -> None:
-        # Exactly the PR #224 corruption: the next campaign key was appended
-        # onto the previous entry's value line.
+        # The PR #224 corruption shape: the next key was appended onto the
+        # previous entry's value line.
         write(
             self.root / validator.SURFACE_PROFILE,
-            SURFACE_PROFILE.replace(
-                "      integration_branch: campaign/alpha-v1\n",
-                "      integration_branch: campaign/alpha-v1    beta-v1:\n",
-            ),
+            SURFACE_PROFILE.replace("  stage: registered\n", "  stage: registered    merge:\n"),
         )
         report = validator.validate(self.root)
         self.assertFailsWith(report, "does not parse")
@@ -140,35 +149,40 @@ class PromotionValidatorTest(unittest.TestCase):
 
     def test_registration_without_integration_branch_fails(self) -> None:
         write(
-            self.root / validator.SURFACE_PROFILE,
-            "campaign_execution:\n  campaigns:\n    alpha-v1:\n      lane: pe_host\n",
+            self.root / validator.EXECUTION_POLICY,
+            EXECUTION_POLICY.replace("    integration_branch: campaign/alpha-v1\n", ""),
         )
         self.assertFailsWith(
             validator.validate(self.root), "integration_branch must be a non-empty string"
         )
 
     def test_scalar_registration_fails(self) -> None:
-        write(
-            self.root / validator.SURFACE_PROFILE,
-            "campaign_execution:\n  campaigns:\n    alpha-v1: campaign/alpha-v1\n",
-        )
-        self.assertFailsWith(validator.validate(self.root), "registration must be a mapping")
+        write(self.root / validator.EXECUTION_POLICY, "campaigns:\n  - alpha-v1\n")
+        self.assertFailsWith(validator.validate(self.root), "entry must be a mapping")
 
-    def test_campaigns_must_be_a_mapping(self) -> None:
-        write(
-            self.root / validator.SURFACE_PROFILE,
-            "campaign_execution:\n  campaigns:\n    - alpha-v1\n",
-        )
-        self.assertFailsWith(validator.validate(self.root), "campaigns must be a mapping")
+    def test_policy_campaigns_must_be_a_list(self) -> None:
+        write(self.root / validator.EXECUTION_POLICY, "campaigns:\n  alpha-v1: {}\n")
+        self.assertFailsWith(validator.validate(self.root), "campaigns must be a list")
+
+    def test_a_roster_in_the_surface_profile_fails(self) -> None:
+        """One writer, one record: a well-formed second roster fails as well."""
+        for roster in (
+            "    alpha-v1:\n      integration_branch: campaign/alpha-v1\n",
+            "    alpha-v1: campaign/alpha-v1\n",
+            "    - alpha-v1\n",
+        ):
+            with self.subTest(roster=roster):
+                write(
+                    self.root / validator.SURFACE_PROFILE,
+                    SURFACE_PROFILE + "  campaigns:\n" + roster,
+                )
+                self.assertFailsWith(validator.validate(self.root), "second campaign roster")
 
     # -- condition 3: id collisions ----------------------------------------
 
     def test_duplicate_yaml_key_fails(self) -> None:
         # yaml.safe_load silently keeps the last duplicate; the validator must not.
-        write(
-            self.root / validator.SURFACE_PROFILE,
-            SURFACE_PROFILE + "    alpha-v1:\n      integration_branch: campaign/alpha-v1\n",
-        )
+        write(self.root / validator.SURFACE_PROFILE, SURFACE_PROFILE + "  merge: allowed\n")
         self.assertFailsWith(validator.validate(self.root), "duplicate key")
 
     def test_duplicate_policy_id_fails(self) -> None:
@@ -189,8 +203,10 @@ class PromotionValidatorTest(unittest.TestCase):
 
     def test_mismatched_integration_branch_fails(self) -> None:
         write(
-            self.root / validator.SURFACE_PROFILE,
-            SURFACE_PROFILE.replace("campaign/beta-v1", "campaign/beta-v2"),
+            self.root / validator.EXECUTION_POLICY,
+            EXECUTION_POLICY.replace(
+                "integration_branch: campaign/beta-v1", "integration_branch: campaign/beta-v2"
+            ),
         )
         self.assertFailsWith(validator.validate(self.root), "!= 'campaign/beta-v1'")
 
@@ -200,13 +216,6 @@ class PromotionValidatorTest(unittest.TestCase):
             EXECUTION_POLICY.replace("pr_base: campaign/beta-v1", "pr_base: main"),
         )
         self.assertFailsWith(validator.validate(self.root), "pr_base 'main'")
-
-    def test_promoted_campaign_absent_from_policy_fails(self) -> None:
-        write(
-            self.root / validator.EXECUTION_POLICY,
-            EXECUTION_POLICY.split("  - id: beta-v1")[0],
-        )
-        self.assertFailsWith(validator.validate(self.root), "absent from policy")
 
     # -- condition 5: machine-local paths ----------------------------------
 
@@ -277,13 +286,7 @@ class RealRepositoryTest(unittest.TestCase):
         self.assertEqual(report["status"], "PASS", report["errors"])
 
     def test_every_registered_campaign_uses_its_own_branch(self) -> None:
-        """Wherever a campaign is registered, its branch is its own.
-
-        The policy is the registration record Program Execution owns. The
-        surface profile adds promoted registrations only while it carries a
-        `campaign_execution` block; when it does, those are held to the same
-        rule and must all appear in the policy.
-        """
+        """The policy is the one registration record; each branch is its own."""
         policy = yaml.safe_load(
             (REPO_ROOT / validator.EXECUTION_POLICY).read_text(encoding="utf-8")
         )
@@ -294,10 +297,14 @@ class RealRepositoryTest(unittest.TestCase):
         profile = yaml.safe_load(
             (REPO_ROOT / validator.SURFACE_PROFILE).read_text(encoding="utf-8")
         )
-        promoted = (profile.get("campaign_execution") or {}).get("campaigns") or {}
-        for campaign_id, entry in promoted.items():
-            self.assertEqual(entry["integration_branch"], f"campaign/{campaign_id}")
-            self.assertIn(campaign_id, registered)
+        self.assertNotIn("campaigns", profile["campaign_execution"])
+
+    def test_no_campaign_was_lost_when_the_roster_left_the_surface_profile(self) -> None:
+        """Every id either file listed when the policy became the only roster."""
+        policy = yaml.safe_load(
+            (REPO_ROOT / validator.EXECUTION_POLICY).read_text(encoding="utf-8")
+        )
+        self.assertLessEqual(ROSTER_AT_HANDOVER, {entry["id"] for entry in policy["campaigns"]})
 
 
 if __name__ == "__main__":
