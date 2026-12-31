@@ -2102,6 +2102,14 @@
       "max": 1
     },
     {
+      "file": "tests/ops/autonomy/test_root_guards_without_consumer_audit.py",
+      "kind": "process",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Audit test F2503-2 sets the worker flag to prove that it alone never waives the session-debt gate.",
+      "max": 1
+    },
+    {
       "file": "tests/ops/autonomy/test_session_debt.py",
       "kind": "path-literal",
       "class": "historical-or-test",

@@ -450,6 +450,7 @@ _PEC_SCRIPTS = (
 ) / "scripts"
 
 
+@pytest.mark.optional_consumer
 def test_audit_controller_refuses_an_agent_named_receipt_store(
     env: dict, monkeypatch: pytest.MonkeyPatch
 ) -> None:
