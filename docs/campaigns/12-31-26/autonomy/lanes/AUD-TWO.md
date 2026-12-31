@@ -61,3 +61,6 @@ Your first CTO-STATUS carries the coding-agent mode JSON. Do not change code bef
 - WRITE PATHS gain `tests/ops/autonomy/test_cto_mode_launch_spec_auditor_role.py` and `tests/ops/autonomy/test_swarm_role_gate_unarchive.py`, for the assertions that pin the count only, and the docstring of `ops/autonomy/pool_archive.py`.
 - The fenced auditor test in `tests/ops/autonomy/test_cto_planned_assignment.py` is not edited by the builder. The auditor sends its own patch through `ops/autonomy/audit_patch.py`.
 - `relay_due` in `ops/autonomy/cto_campaign.py` names the first idle auditor. That becomes a follow-up lane after P1-FILL merges.
+
+## CTO ANSWER AD-A5 (2026-12-31)
+- WRITE PATHS gain the import loop of `environment/agents/adapters/claude-code/hooks/swarm_pool_posttool.py`: the hook's own checkout first, the installed clone only when that one is missing.

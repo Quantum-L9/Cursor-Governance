@@ -34,8 +34,10 @@ for _autonomy in (
     Path(__file__).resolve().parents[5] / "ops" / "autonomy",
     Path.home() / ".cursor-governance" / "ops" / "autonomy",
 ):
-    if _autonomy.is_dir() and str(_autonomy) not in sys.path:
-        sys.path.insert(0, str(_autonomy))
+    if _autonomy.is_dir():
+        if str(_autonomy) not in sys.path:
+            sys.path.insert(0, str(_autonomy))
+        break  # this checkout first; the installed clone only when it is absent
 
 REMOTE_PREFIX = "mcp__claude-code-remote__"
 _SESSION_ID = re.compile(r"\bsession_[A-Za-z0-9]+\b")
