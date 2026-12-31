@@ -67,3 +67,12 @@ Report the mode JSON if you re-bind it, then blockers, questions, publication an
 | `environment/agents/adapters/claude-code/hooks/session_start_claude_governance.sh` | PRESERVE | It reads two environment variables and matches the workspace path. Tested. |
 | `ops/autonomy/capability_evidence.py` | PRESERVE | It reads the same two variables and matches paths. Read and tested only (#2486). |
 | `LCTO_PEC_CAP_SOURCE` near `campaign_host.max_concurrent_containers` | No change | It names the cap's owner, which did not move. |
+
+# Amendment to the brief above: [AD-Q16]
+
+`tests/ops/autonomy/root_pe_boundary_allowlist.json` joins the write paths for two entries only:
+
+- `MANIFEST.yaml`, one `optional-registered` entry for the new `container-runner` extension point: "It is declared data, which is what that class is for."
+- `governance/lcto-pec-mode/MODE.yaml`: "as a replacement of the old path by the new one, one for one."
+
+Higher counts for `test_lcto_pec_multi_sub_cto.py` were refused: "Let the tests take the path from the consumer registry instead of repeating it." They do.
