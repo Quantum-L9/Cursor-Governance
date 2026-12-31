@@ -214,6 +214,13 @@ class TestCapabilityReachesAnOperation(ClosureCase):
                 _, codes = self.judged(made, lambda c: boundary(c).pop("realized_by"))
                 self.assertEqual(codes, ["GAP_MALFORMED", "OWNED_CAPABILITY_UNTRACED"])
 
+    def test_exclusion_from_tracing_excuses_no_capability(self) -> None:
+        made = self.specimen()
+        made.untraced[(TOPOLOGY, OWNS)] = "coordinate: a name"
+        found, codes = self.judged(made, lambda c: None)
+        self.assertEqual(codes[-1], "OWNED_CAPABILITY_UNTRACED")
+        self.assertIn("no accepted claim", found.findings[-1].detail)
+
     def test_value_kept_from_the_existing_product_is_not_a_new_claim(self) -> None:
         made, baseline = self.specimen("change")
         report = self.qualify(made.write(), baseline=str(baseline))

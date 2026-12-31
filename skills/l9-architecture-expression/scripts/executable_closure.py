@@ -225,7 +225,14 @@ class Closure:
             return self.findings
         path = self.pack.rel(TOPOLOGY)
         values = dict(leaves(self.pack.topology))
-        carried: dict[str, list[dict[str, Any]]] = {}
+        # A capability excluded from tracing still needs its operation, unless it is not new.
+        excluded = entries(self.pack.artifacts.get(path, {}).get("non_semantic_pointers"))
+        carried: dict[str, list[dict[str, Any]]] = {
+            str(entry.get("pointer")): []
+            for entry in excluded
+            if str(entry.get("pointer")).startswith(OWNS)
+            and not str(entry.get("reason")).startswith("baseline:")
+        }
         for claim in self.claims:
             ident = str(claim.get("id"))
             pointers = {
@@ -261,8 +268,8 @@ class Closure:
             if not operations and not self.settled(pointer, *claims):
                 self.fail(
                     "OWNED_CAPABILITY_UNTRACED",
-                    f"the product owns {value!r}, and claim {', '.join(claims)} names no operation "
-                    "that does it",
+                    f"the product owns {value!r}, and {', '.join(claims) or 'no accepted claim'} "
+                    "names no operation that does it",
                     path,
                     pointer,
                     "name its operations in the claim's realized_by, " + CLASSIFY,

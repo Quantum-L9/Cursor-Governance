@@ -60,6 +60,39 @@ Express what was decided where the compiler can act on it. `requirements` prints
 
 Prose in a typed field is not behavior. A contract that holds only its identity and descriptions, a guard or transition written as a sentence, or a pass whose outputs are a paragraph is refused. Every rule to be proven by fixtures needs a case that cites it.
 
+## From accepted intent to what executes it
+
+A value can be traced, valid and read by nobody. Three questions are therefore asked of every product.
+
+**Which operation carries out each accepted capability?** Every `/boundary/owns/N` that a converged claim expresses needs a `realized_by` in that claim, and every entry of `capabilities.provides` needs an interface entry that offers it. What counts is an interface entry, an operation of a port's own contract, or a declared contract that one of those, a port or an adapter uses. The name of an owner, a file path, or a contract that is only listed under `contracts` does not count. List every verb of the claim, not only the noun the boundary uses: nobody can see a verb that is not listed. A claim that reaches only the purpose statement or a hard constraint reaches only text. What a product does not own needs no operation.
+
+**Does the compiler accept each behavior contract?** The compiler's own validator judges every declared one, bound or not, and its structural validator judges every structural contract. The finding quotes the rule, place and detail it returned. This skill holds no copy of those rules.
+
+**Does a pass read each declared source for its meaning?** The compiler has no report of this, so the run records which compiler function opens which file. A second run, over a copy that also declares sources which mean nothing, shows who opens every file alike, and those openings are removed.
+
+`executable_closure` in the report gives a state to each operation, capability, declared source and unread topology block:
+
+| State | Meaning |
+|---|---|
+| `realized` | a compiler pass takes the meaning in and refused none of it. It proves no running code |
+| `unproven` | declared and used, but the behavior behind it is not judged here, or was refused |
+| `unbound` | declared, and no operation or implementation is tied to it |
+| `unsupported` | the authority admits it, and this compiler has no pass for it |
+| `unconsumed` | nothing reads it for its meaning, and nothing that runs names it |
+| `unknown` | the compiler gives no fact. `unknown` names the missing report |
+
+| Finding | Repair |
+|---|---|
+| `OWNED_CAPABILITY_UNTRACED`, `CAPABILITY_WITHOUT_OPERATION`, `CLAIM_REACHES_ONLY_PROSE` | name the operations, or classify it |
+| `CAPABILITY_TRACE_INVALID` | the operation does not exist here, or the claim does not say what it is said to carry out |
+| `BEHAVIOR_CONTRACT_REFUSED`, `STRUCTURAL_CONTRACT_REFUSED` | correct the contract by the quoted rule. A contract that is only a candidate goes back to its owner |
+| `INTENT_WITHOUT_CONSUMER` | express it where an operation or a pass uses it, or classify it |
+| `GAP_MALFORMED`, `GAP_CONTRADICTED` | give the gap a real subject, state, owner and reason, or remove it |
+
+Classify, under `realization`, only what is true: `gaps` for something executable that is still missing, `non_executable_architecture` for something nothing should execute. An unbound port, a workflow section the lowering does not cover and an `unproven` operation are reported and are no findings, because the pack or the compiler already says so.
+
+`coverage.full` is true only when the donor is complete, matched and reviewed, an independent omission check is reconciled, no question or gap is open, and every state is `realized` and known. No compiler reports which values of the three roots it uses, so it is false today, and `missing` says why. Never claim full coverage in other words. It changes no `outcome`.
+
 ## Values that are not decisions
 
 Every value the compiler reads is traced to a `converged` claim, or excluded with a reason that is checked:
@@ -93,6 +126,8 @@ Coin internal names freely. A name consumers will type or cite is different: use
 | `order_differs_from_the_evidence` | does the order matter, and is it the decided one? |
 | `blocks_the_compiler_never_reads` | is this block needed, or is its meaning lost here? |
 | `claims_kept_from_the_compiler` | is this requirement really meant only for people? |
+| `intent_nothing_executes` | is it really true that nothing should execute this? |
+| `capabilities_and_their_operations` | do these operations do all that the claim says, verb by verb? |
 | `empty_declarations` | was "none" decided, or is it missing? |
 | `values_absent_from_their_evidence` | do the claim's words mean this value? |
 | `open_questions` | is it right that this does not block? |
@@ -133,4 +168,6 @@ Stop as soon as a repair would need a decision the donor does not contain.
 - Tracing proves that a claim points at a value, not that its words mean it. One broad claim could be linked to every value; `values_absent_from_their_evidence` shows where that may have happened.
 - An unknown that both the capture and the roots omit is invisible here. Only the blind omission review can find it.
 - A dependency cannot expose a callable at the root of its package: the compiler generates that module, and no admitted contract says what it exports. Bind the callable in a named module below it, if the owner accepts that import path.
+- `realized_by` proves that an operation exists, not that it does what the claim says. A reader decides that.
+- A source counts as read when a compiler function that is not indifferent opens it. Which of its values that function uses is not visible.
 - Compiler revisions without workflow lowering cannot check workflow behavior. That is reported as the compiler's gap, and the pack is blocked rather than passed.
