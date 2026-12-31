@@ -14,6 +14,7 @@ import re
 import shutil
 import sys
 import tarfile
+from collections.abc import Callable, Iterable
 from pathlib import Path
 
 import pytest
@@ -111,14 +112,19 @@ def test_vendored_core_locks_verify_against_their_source_record() -> None:
             assert re.fullmatch(r"[0-9a-f]{64}", entry["sha256"])
 
 
-def test_no_second_gh_or_gitleaks_version_pin_in_the_environment_path() -> None:
+def test_no_second_gh_or_gitleaks_version_pin_in_the_environment_path(
+    installed_only: Callable[[Iterable[str]], list[str]],
+) -> None:
     versions = {tool: cbl.load_lock(tool)["version"] for tool in ("gh", "gitleaks")}
-    for rel in (
+    paths = (
         "ops/scripts/bootstrap_agent_environment.sh",
         "ops/scripts/run_pr_security.sh",
         "environment/agents/adapters/claude-code/web/setup.sh",
         "environment/program-execution/container/pec-container.yaml",
-    ):
+    )
+    kept = installed_only(paths)
+    assert set(paths[:3]) <= set(kept)
+    for rel in kept:
         text = (REPO / rel).read_text(encoding="utf-8")
         for tool, version in versions.items():
             assert version not in text, f"{rel} carries a literal {tool} pin {version}"

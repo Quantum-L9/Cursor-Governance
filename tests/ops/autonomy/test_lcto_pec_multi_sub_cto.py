@@ -14,6 +14,7 @@ it; the CTO-PEC worker restrictions; ordinary /lcto launch, unchanged.
 from __future__ import annotations
 
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -97,6 +98,7 @@ def test_a_contract_that_restores_a_cap_of_one_is_refused(tmp_path: Path) -> Non
 # --- a second concurrent CTO-PEC under the same master and campaign --------------------------
 
 
+@pytest.mark.optional_consumer
 def test_a_second_concurrent_cto_pec_launches_under_the_same_master(tmp_path: Path) -> None:
     master_ws = tmp_path / "master"
     first = _launch(master_ws, "acme/lane-a", "--role", "cto", "--mode", "lcto-pec")
@@ -115,6 +117,7 @@ def test_a_second_concurrent_cto_pec_launches_under_the_same_master(tmp_path: Pa
     assert [r["repo"] for r in second["add_repo"]] == ["lane-b"]
 
 
+@pytest.mark.optional_consumer
 def test_a_live_sub_cto_still_launches_no_session_of_its_own(tmp_path: Path) -> None:
     """Sub-CTOs come only from the master: a CTO-PEC never launches another one."""
     sub_ws = tmp_path / "sub"
@@ -224,12 +227,15 @@ one_copy = pytest.mark.xdist_group("absent_consumer_copy")
 
 
 def _provides(doc: dict) -> dict[str, str]:
-    """The registry's modules of the one consumer that provides the container runner."""
-    return next(
-        entry["provides"]
-        for entry in doc["artifacts"]
-        if cto_mode.LCTO_PEC_RUNNER_POINT in entry.get("provides", {})
-    )
+    """The registry's modules of the one consumer that provides the container runner.
+
+    Empty only when that consumer is uninstalled; its tree without its entry is a failure.
+    """
+    for entry in doc["artifacts"]:
+        if cto_mode.LCTO_PEC_RUNNER_POINT in entry.get("provides", {}):
+            return entry["provides"]
+    assert not (REPO / cto_mode.LCTO_PEC_RUNNER_CONFIG).exists(), "installed, not registered"
+    return {}
 
 
 def _registry(root: Path) -> dict:
@@ -254,10 +260,21 @@ def absent(tmp_path_factory: pytest.TempPathFactory) -> Path:
     shutil.copy(REPO / "ORG_INVARIANTS.yaml", root)
     doc = _registry(root)
     provided = _provides(doc)
-    doc["artifacts"] = [x for x in doc["artifacts"] if x.get("provides") != provided]
+    if provided:
+        doc["artifacts"] = [x for x in doc["artifacts"] if x.get("provides") != provided]
     (root / REGISTRY_REL).write_text(yaml.safe_dump(doc), encoding="utf-8")
     assert not [path for path in provided.values() if (root / path).exists()]
     return root
+
+
+def _hold_receipt(workspace: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The receipt `on` leaves, written by the function `on` calls.
+
+    `on` itself needs the runner. A session can hold a receipt from before it was removed.
+    """
+    for name in set(os.environ) - set(_env()):  # this host's own session is not the sub-CTO
+        monkeypatch.delenv(name)
+    cto_mode.request_lcto_pec(workspace, SUB_CTO)
 
 
 @pytest.fixture
@@ -367,10 +384,21 @@ def test_a_registered_runner_missing_on_disk_is_refused_too(absent: Path, ws: Pa
     root = ws.parent / "partial"
     for rel in ("ops/autonomy", "ops/scripts", "governance", "environment/contracts"):
         shutil.copytree(absent / rel, root / rel, ignore=IGNORE)
-    shutil.copy(REPO / REGISTRY_REL, root / REGISTRY_REL)
-    fill = _provides(_registry(REPO))["container-fill"]
-    (root / fill).parent.mkdir(parents=True)
-    shutil.copy(REPO / fill, root / fill)
+    doc = _registry(REPO)
+    if provided := _provides(doc):
+        shutil.copy(REPO / REGISTRY_REL, root / REGISTRY_REL)
+        fill = provided["container-fill"]
+        (root / fill).parent.mkdir(parents=True)
+        shutil.copy(REPO / fill, root / fill)
+    else:  # no consumer is installed here: register one of the same shape
+        provides = {
+            "container-fill": "consumer/fill.py",
+            cto_mode.LCTO_PEC_RUNNER_POINT: "consumer/runner.py",
+        }
+        doc["artifacts"].append({"artifact_id": "a-consumer", "provides": provides})
+        (root / REGISTRY_REL).write_text(yaml.safe_dump(doc), encoding="utf-8")
+        (root / "consumer").mkdir()
+        (root / "consumer" / "fill.py").touch()
     for result in _each(root, *(_start_argv(ws, command) for command in START_COMMANDS)):
         _assert_refused(result, f"{UNAVAILABLE}: ", "names a missing module file")
     assert _written(ws) == []
@@ -387,10 +415,10 @@ def test_without_the_runner_off_and_status_still_work(absent: Path, ws: Path) ->
 
 @one_copy
 def test_without_the_runner_a_receipt_holder_keeps_every_restriction(
-    absent: Path, ws: Path, tmp_path: Path
+    absent: Path, ws: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    _sub_cto_on(ws, SUB_CTO)
-    held = [path for path in _written(ws) if "/cto-mode/" not in path]  # `off` clears /lcto's
+    _hold_receipt(ws, monkeypatch)
+    held = _written(ws)
     assert len(held) == 2, held
     builder = _brief_file(tmp_path, "BUILDER.md", BUILDER)
     audit = _brief_file(tmp_path, "AUDIT.md", AUDITOR_BRIEF)
@@ -423,7 +451,7 @@ def test_without_the_runner_the_role_gate_decides_the_same(
     absent: Path, ws: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, held: bool
 ) -> None:
     if held:
-        _sub_cto_on(ws, SUB_CTO)
+        _hold_receipt(ws, monkeypatch)
     (tmp_path / "home").mkdir()
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
     monkeypatch.setenv("L9_SESSION_ROLE_DIR", str(tmp_path / "roles"))

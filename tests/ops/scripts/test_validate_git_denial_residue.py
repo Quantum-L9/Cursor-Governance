@@ -195,6 +195,7 @@ def test_publication_plane_exemption_vouches_for_a_gate_that_exists() -> None:
     assert "def first_publication_verdict" in source
 
 
+@pytest.mark.optional_consumer
 def test_a_denial_scoped_to_the_program_execution_runner_is_truthful(tmp_path: Path) -> None:
     """CANONICAL_LAW PROGRAM_EXECUTION publication item 4: run_cmd refuses publication."""
     line = (
@@ -209,6 +210,7 @@ def test_the_runner_exemption_lapses_without_the_runner_refusal(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(validator, "RUNNER_GATE", tmp_path / "missing.py")
+    monkeypatch.setattr(validator, "_consumer_absent", lambda: False)
     line = "Raw `git push` stays refused at the runner's `run_cmd` choke point."
     assert _scan_line(tmp_path, line), "exemption survived the gate it vouches for"
 

@@ -27,11 +27,13 @@ def _validator():
     return module
 
 
+@pytest.mark.optional_consumer
 def test_consistent_template_passes_without_running_the_suite() -> None:
     errors = _validator().validate(TEMPLATE, "template")
     assert errors == []
 
 
+@pytest.mark.optional_consumer
 def test_digest_mismatch_fails_with_the_path(tmp_path: Path) -> None:
     destination = tmp_path / "template"
     shutil.copytree(

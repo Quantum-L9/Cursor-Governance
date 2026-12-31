@@ -713,6 +713,7 @@ def test_manifest_registers_registry() -> None:
     assert "publish_authority_registry: ops/config/publish-authority.json" in body
 
 
+@pytest.mark.optional_consumer
 def test_campaign_default_branch_map_agrees_with_registry() -> None:
     campaign = REPO_ROOT / "environment" / "program-execution" / "scripts" / "run_campaign.py"
     source = campaign.read_text(encoding="utf-8")
