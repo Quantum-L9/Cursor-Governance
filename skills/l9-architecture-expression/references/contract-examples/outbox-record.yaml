@@ -1,0 +1,86 @@
+# The record and the message about it are written in one commit, so neither exists without the
+# other. Sending the message is another operation (protected-effect.yaml).
+schema: l9.behavior-contract/v1
+contract:
+  ref: example.behavior/record-loan@1
+  owner: example/library
+  status: authoritative
+  statement: Record an allowed loan once, together with the notice that must be sent about it.
+  source: {artifact: example/library.md, locator: records, revision: one}
+operation:
+  kind: public_programmatic_surface
+  ref: record_loan
+  request_contract_ref: example.contract/record-loan@1
+  result_contract_ref: example.contract/record-loan@1
+enums: []
+inputs:
+- {name: loan, from: request, path: [loan], sort: string, optional: false, nullable: false}
+- {name: member, from: request, path: [member], sort: string, optional: false, nullable: false}
+ports:
+- port_ref: example.port/loans
+  operations:
+  - operation: read_member
+    class: read
+    parameters:
+    - {name: member, role: value, sort: string, optional: false, nullable: false}
+    outcomes:
+    - outcome: found
+      class: returned
+      fields:
+      - {name: used, sort: int, optional: false, nullable: false}
+      - {name: limit, sort: int, optional: false, nullable: false}
+    - {outcome: no_answer, class: unavailable, fields: []}
+  - operation: commit_loan
+    class: commit
+    parameters:
+    - {name: loan, role: identity, sort: string, optional: false, nullable: false}
+    - {name: expected_used, role: condition, compares: member.used, sort: int, optional: false, nullable: false}
+    writes:
+    - record: member
+      fields:
+      - {name: used, sort: int, optional: false, nullable: false}
+    - record: notice
+      fields:
+      - {name: loan, sort: string, optional: false, nullable: false}
+    outcomes:
+    - {outcome: committed, class: committed, fields: []}
+    - outcome: known
+      class: already_applied
+      fields:
+      - {name: stored, sort: opaque, optional: false, nullable: false}
+    - {outcome: moved, class: not_committed, fields: []}
+    - {outcome: undecided, class: unknown, fields: []}
+invalid_input: invalid
+steps:
+- read:
+    name: kept
+    port_ref: example.port/loans
+    operation: read_member
+    arguments: {member: {var: input.member}}
+    outcome_map: {found: continue, no_answer: {outcome: no_answer}}
+- derive: {name: total, sort: int, value: {op: add, args: [{var: kept.used}, {const: 1}]}}
+- guard:
+    require: {op: le, args: [{var: total}, {var: kept.limit}]}
+    otherwise: {outcome: full}
+finish: {effect: record}
+effects:
+- id: record
+  boundary: atomic
+  port_ref: example.port/loans
+  operation: commit_loan
+  arguments: {loan: {var: input.loan}, expected_used: {var: kept.used}}
+  writes:
+  - {record: member, fields: {used: {var: total}}}
+  - {record: notice, fields: {loan: {var: input.loan}}}
+  outcome_map: {committed: recorded, known: recorded_before, moved: moved, undecided: undecided}
+  reconciled_by: read_back_loan
+outcomes:
+- {id: recorded, class: success, contract: result, result: {record: {loan: {var: input.loan}}}}
+- {id: recorded_before, class: replay, contract: result, result: {var: effect.stored}}
+- {id: moved, class: refusal, contract: result, reason_code: MOVED, result: {record: {code: {const: MOVED}}}}
+- {id: undecided, class: unknown, contract: result, reason_code: UNDECIDED, result: {record: {code: {const: UNDECIDED}}}}
+- {id: full, class: refusal, contract: result, reason_code: LIMIT_REACHED, result: {record: {code: {const: LIMIT_REACHED}}}}
+- {id: no_answer, class: unavailable, contract: result, reason_code: NO_ANSWER, result: {record: {code: {const: NO_ANSWER}}}}
+- {id: invalid, class: refusal, contract: result, reason_code: INVALID, result: {record: {code: {const: INVALID}}}}
+idempotency: {mode: operation_identity}
+unresolved: []

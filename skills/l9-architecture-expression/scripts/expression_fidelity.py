@@ -820,7 +820,7 @@ def check_unknowns(pack: Pack, authority: Authority | None, review: Review) -> l
                     f"/fixture_cases/{index}",
                 )
         if table(document).get("unresolved"):
-            open_question("the acceptance document lists unresolved items", path, "/unresolved")
+            open_question(unresolved(table(document)), path, "/unresolved")
         for pointer, value in leaves(document):
             if not isinstance(value, str) or pointer.startswith(("/unknowns/", "/unresolved/")):
                 continue
@@ -846,6 +846,20 @@ def check_unknowns(pack: Pack, authority: Authority | None, review: Review) -> l
                     "a symbol of this name needs the enumeration or state that declares it",
                 )
     return findings
+
+
+CONTRACT_NOUNS = {
+    "l9.behavior-contract/v1": "behavior contract",
+    "l9.structural-requirements-ir/v1": "structural contract",
+}
+
+
+def unresolved(document: dict[str, Any]) -> str:
+    """What a document leaves open, named as what it is and with each entry's own name."""
+    noun = CONTRACT_NOUNS.get(str(document.get("schema")), "acceptance document")
+    named = [e.get("id") or e.get("obligation") for e in entries(document["unresolved"])]
+    listed = ", ".join(str(name) for name in named if name)
+    return f"the {noun} lists unresolved items" + (f": {listed}" if listed else "")
 
 
 def declared_names(pack: Pack) -> set[str]:
