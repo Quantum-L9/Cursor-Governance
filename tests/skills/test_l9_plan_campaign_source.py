@@ -17,6 +17,10 @@ from pathlib import Path
 import pytest
 import yaml
 
+# A refused stamp restores this checkout's own plan pipeline latch, "no latch" included, so
+# these tests share one xdist worker with the ones that set it (l9_plan_simple/test_plan_pipeline).
+pytestmark = pytest.mark.xdist_group("plan_pipeline_latch")
+
 REPO = Path(__file__).resolve().parents[2]
 SKILL = REPO / "skills" / "l9-plan"
 FIXTURE = SKILL / "fixtures" / "plan_campaign.json"
