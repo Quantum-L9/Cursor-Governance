@@ -3,8 +3,8 @@
 
 The merge queue cannot fix this itself: GitHub builds merge groups with git's text
 merge, never the clone-local ``l9-generated`` keep-ours driver, so two PRs that each
-regenerated ``environment/program-execution/MANIFEST.json`` conflict there, and the
-second is ejected (or held by ``stack_safe_merge.py --queue``). The fix is mechanical
+regenerated the same digest manifest conflict there, and the second is ejected (or held
+by ``stack_safe_merge.py --queue``). The fix is mechanical
 and was being done by hand, PR by PR (2026-12-07: #1585, #1575, #1573, #1556, twice for
 some): merge the base into the PR branch, keep ours on the regenerated files, rerun each
 file's own generator, validate, and push the merge to the PR branch.
@@ -15,7 +15,8 @@ This tool does exactly that and nothing more:
   conflict that touches any non-generated path, and a generated path it has no
   generator for. Those are reported, never guessed at.
 * It regenerates only with the generators the repository already owns (the table
-  below) and runs their validators before anything is pushed.
+  below, and those the optional consumer registry declares) and runs their validators
+  before anything is pushed.
 * It pushes one fast-forward merge commit to the PR's own branch: no force, no rebase,
   no new files beyond the base's changes and the regenerated artifacts. A head that
   moved in the meantime makes the push fail rather than overwrite it.
@@ -53,18 +54,10 @@ for _path in (str(_HERE), str(_SCRIPTS)):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
+import consumer_registry  # noqa: E402
 import github_merge_probe  # noqa: E402
 from sync_generated_artifacts import GENERATED_ELSEWHERE, is_generated_path  # noqa: E402
 
-PE = "environment/program-execution"
-PE_MANIFESTS = frozenset(
-    {
-        f"{PE}/MANIFEST.json",
-        f"{PE}/core/MANIFEST.yaml",
-        f"{PE}/core/program-execution-controller-template/MANIFEST.yaml",
-        f"{PE}/core/program-execution-blueprint-template/MANIFEST.yaml",
-    }
-)
 DRIVER = "ops/scripts/git_merge_driver_generated.sh"
 GIT_TIMEOUT = 300
 
@@ -84,36 +77,33 @@ def _sync_owns(path: str) -> bool:
     return is_generated_path(path) and path not in GENERATED_ELSEWHERE
 
 
+def _declared_generation() -> tuple[consumer_registry.Generation | None, str | None]:
+    try:
+        return consumer_registry.generation(), None
+    except consumer_registry.DeclarationError as exc:
+        return None, str(exc)
+
+
+#: The optional consumer's generators, or why its declaration cannot be used: then
+#: ``refresh`` refuses, since the files it owns can be neither regenerated nor recognised.
+_DECLARED, DECLARATION_ERROR = _declared_generation()
+PE_MANIFESTS = frozenset(step.output for step in _DECLARED.steps) if _DECLARED else frozenset()
+
+
 #: Every generator this tool may run. A generated conflict owned by none of them is
-#: refused. PE order: the templates, then core, then root (.gitattributes documents it).
+#: refused. The declared consumer's own command order is kept.
 REGENERATORS: tuple[Regenerator, ...] = (
-    Regenerator(
-        name="program-execution-manifests",
-        owns=lambda path: path in PE_MANIFESTS,
-        commands=(
-            (
-                f"{PE}/core/scripts/generate_manifest.py",
-                f"{PE}/core/program-execution-controller-template",
+    *(
+        (
+            Regenerator(
+                name=_DECLARED.name,
+                owns=lambda path: path in PE_MANIFESTS,
+                commands=tuple(step.command for step in _DECLARED.steps),
+                validators=_DECLARED.validators,
             ),
-            (
-                f"{PE}/core/scripts/generate_manifest.py",
-                f"{PE}/core/program-execution-blueprint-template",
-            ),
-            (f"{PE}/core/scripts/generate_manifest.py", f"{PE}/core"),
-            (f"{PE}/scripts/generate_manifest.py",),
-        ),
-        validators=(
-            (f"{PE}/scripts/validate_manifest.py",),
-            (
-                f"{PE}/core/program-execution-controller-template/scripts/validate_controller.py",
-                f"{PE}/core/program-execution-controller-template",
-            ),
-            (
-                f"{PE}/core/program-execution-blueprint-template/scripts/validate_blueprint.py",
-                f"{PE}/core/program-execution-blueprint-template",
-            ),
-            (f"{PE}/core/scripts/validate_pair.py", f"{PE}/core", "--mode", "template"),
-        ),
+        )
+        if _DECLARED
+        else ()
     ),
     Regenerator(
         name="sync-generated-artifacts",
@@ -215,6 +205,8 @@ def _queued(repo: str, pr: str) -> bool | None:
 def refresh(
     repo: str, pr: str, *, clone: Path, dry_run: bool = False, catch_up: bool = False
 ) -> Report:
+    if DECLARATION_ERROR:
+        raise Refused(f"generator declaration cannot be used: {DECLARATION_ERROR}")
     report = Report(repo=repo, pr=int(pr))
     view = _pull(repo, pr)
     head = view.get("head") or {}
