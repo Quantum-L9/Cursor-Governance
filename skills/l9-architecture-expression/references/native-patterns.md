@@ -11,6 +11,8 @@ Each shape below was written by hand for at least two products. It is guidance f
 | The answer of such a call was lost | **Read-back.** Ask the other side what happened and settle the record with that. Nothing found leaves it undecided | [read-back.yaml](contract-examples/read-back.yaml) |
 | The product tells others what it learned | **Signal.** Decide it from counted evidence, with an outcome for too little of it, and give equal evidence an equal identity. Store it as an outbox, send it as a protected effect | [signal.yaml](contract-examples/signal.yaml) |
 
+A whole product with an outbox and a read-back, its port and its acceptance, is the worked example `dependency-with-behavior` that `requirements` names.
+
 How they join: a decision allows, an outbox records it with its intent, a protected effect carries the intent out, and a read-back settles it. Each is an operation of its own, because one contract never holds both a commit and an outside effect.
 
 Questions the decision must answer before one of these can be written:

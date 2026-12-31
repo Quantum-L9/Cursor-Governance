@@ -1,0 +1,17 @@
+schema: disposable.lending/port-contract@1
+id: urn:disposable:lending:LoanStore:1.0
+operations:
+- operation: read_member
+  effect: read
+  parameters: {member: {type: string, required: true}}
+  outcomes: {found: {used: integer, limit: integer}, no_answer: {}}
+- operation: read_loan
+  effect: read
+  parameters: {loan: {type: string, required: true}}
+  outcomes: {answered: {stored: json}, no_answer: {}}
+- operation: commit_loan
+  effect: commit
+  identity: loan
+  condition: {parameter: expected_used, equals: member.used}
+  writes: {member: {used: integer}, notice: {loan: string}}
+  outcomes: {committed: {}, known: {stored: json}, moved: {}, undecided: {}}

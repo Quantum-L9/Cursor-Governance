@@ -103,7 +103,10 @@ DETAILED = {
     "node": "node_build",
     "package": "package_build",
 }
-BUILT_HERE = ("node", "dependency")  # kinds the skill's own specimens can write whole
+# The whole products the skill's own specimens can write: of a kind, and of one whose target
+# generates its operations from behavior contracts.
+BUILT_HERE = {"node": "node", "dependency": "dependency"}
+BUILT_WITH_BEHAVIOR = {"dependency": "dependency-with-behavior"}
 CONTRACT_GATES = {
     "capability_closure_resolved",
     "required_ports_resolved",
@@ -1105,7 +1108,7 @@ def requirements(args: argparse.Namespace) -> dict[str, Any]:
         "workflow_calculus": read["semantics/workflow_calculus.yaml"],
         "capture_canonical": capture_canonical(ledgers, kinds, args.kind),
         **native(args, ASKS, "contracts"),
-        "required_by_the_compiler": required(args, ledgers.revision) if args.kind else None,
+        "required_by_the_compiler": required(args, ledgers) if args.kind else None,
         "acceptance_schemas": {
             document["artifact_id"]: {
                 k: document[k] for k in ("properties", "semantic_rules") if k in document
@@ -1146,12 +1149,16 @@ def capture_canonical(ledgers: Authority, kinds: dict[str, Any], kind: str | Non
     }
 
 
-def required(args: argparse.Namespace, revision: str) -> dict[str, Any]:
+def required(args: argparse.Namespace, ledgers: Authority) -> dict[str, Any]:
     """What the compiler refuses to do without, found by asking it about a complete example.
 
     It is asked, not derived: a field is listed when the compiler refuses the example without it.
     """
     builder = SKILL / "tests" / "specimens.py"  # absent from a packaged copy
+    bindings = ledgers.documents["semantics/binding_catalog.yaml"]["bindings"]
+    target = next((b for b in bindings if b.get("id") == args.target_binding), {})
+    generates = "generated_behavior" in table(target, "maps")
+    example = (generates and BUILT_WITH_BEHAVIOR.get(args.kind)) or BUILT_HERE.get(args.kind)
     with tempfile.TemporaryDirectory(prefix="l9-example-") as scratch:
         if args.example:
             root = Path(args.example).resolve()
@@ -1159,10 +1166,10 @@ def required(args: argparse.Namespace, revision: str) -> dict[str, Any]:
             kind = table(document, "product").get("kind")
             if kind != args.kind:
                 raise RuntimeError(f"--example is a {kind}, and --kind asks for a {args.kind}")
-        elif builder.is_file() and args.kind in BUILT_HERE:
-            command = [sys.executable, "-B", str(builder), args.kind, scratch]
+        elif builder.is_file() and example:
+            command = [sys.executable, "-B", str(builder), example, scratch]
             done = subprocess.run(
-                [*command, args.authority_root, revision], capture_output=True, text=True
+                [*command, args.authority_root, ledgers.revision], capture_output=True, text=True
             )
             if done.returncode != 0:
                 raise RuntimeError(f"the example was not written: {done.stderr.strip()[-300:]}")
@@ -1173,7 +1180,7 @@ def required(args: argparse.Namespace, revision: str) -> dict[str, Any]:
             return {"asked": False, "why": why, "repair": repair}
         facts = native(args, ASKS, "missing", str(root))
     found = {k: v for k, v in facts.items() if k != "birth"}
-    found["example"] = str(root) if args.example else f"the synthetic {args.kind} of this skill"
+    found["example"] = str(root) if args.example else f"the synthetic {example} of this skill"
     if facts.get("birth"):
         found["birth"] = open_questions(facts["birth"])
     if facts["asked"]:
@@ -1217,9 +1224,10 @@ def worked_examples(args: argparse.Namespace, revision: str) -> list[dict[str, A
         product = table(yaml.load(path.read_bytes(), Loader=fidelity.FAST_LOADER), "product")
         found.append({"kind": product.get("kind"), "path": str(path.parent)})
     builder = SKILL / "tests" / "specimens.py"  # absent from a packaged copy
-    for made in BUILT_HERE if builder.is_file() else ():
+    written = [*BUILT_HERE.items(), *BUILT_WITH_BEHAVIOR.items()]
+    for kind, made in written if builder.is_file() else ():
         command = f"{builder} {made} <new directory> {args.authority_root} {revision}"
-        found.append({"kind": made, "command": command})
+        found.append({"kind": kind, "writes": made, "command": command})
     return sorted(found, key=lambda example: example["kind"] != args.kind)
 
 

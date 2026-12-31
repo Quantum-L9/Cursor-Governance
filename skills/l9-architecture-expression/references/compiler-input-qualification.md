@@ -40,7 +40,7 @@ Python needs PyYAML and jsonschema, which the compiler itself requires. Without 
 | `required_by_the_compiler.birth` | what the birth of such a product will ask, as questions |
 | `capture_canonical` | the `canonical` block for `capture.yaml`, with the digests this stage compares |
 
-`--target-binding` asks about another target. The skill can write a complete example of a `node` and a `dependency`. For another kind pass `--example <source root>` with one the compiler accepts, for example an existing product; without it the list is not made, and the output says so.
+`--target-binding` asks about another target. The skill can write a complete example of a `node`, of a `dependency`, and of a dependency whose operations are generated from behavior contracts, which is the one asked about when the target generates them. `worked_examples` gives the command for each. Write the matching one to a new directory and read it before you start: it is a whole pack with capture record, contracts and acceptance. The last one also shows a port its consumer supplies, and functions of the product's own suite as acceptance, because a declarative case cannot supply a port. For another kind pass `--example <source root>` with one the compiler accepts, for example an existing product; without it the list is not made, and the output says so.
 
 `check-contract <file>` gives the compiler's verdict on one behavior or structural contract, with the rule, the place and the line. It needs no pack. An accepted behavior contract comes back with the entry for `contracts.behavior`. A structural contract comes back with its own digest, once everything else in it is right.
 

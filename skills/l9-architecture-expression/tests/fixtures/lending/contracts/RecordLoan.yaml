@@ -1,0 +1,8 @@
+schema: disposable.lending/operation-contract@1
+id: urn:disposable:lending:RecordLoan:1.0
+request:
+  loan: {type: string, required: true}
+  member: {type: string, required: true}
+result:
+  loan: {type: string, required: false}
+  code: {type: string, values: [MOVED, UNDECIDED, LIMIT_REACHED, NO_ANSWER, INVALID], required: false}

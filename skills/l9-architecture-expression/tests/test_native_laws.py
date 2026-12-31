@@ -105,6 +105,21 @@ class LawCase(P.CompositionCase):
         (proof / "helpers.py").write_text(HELPERS)
         return made
 
+    def ran(self, made: Any, name: str) -> Path:
+        root, out = self.base / f"{name}-run", self.base / f"{name}-out"
+        shutil.copytree(made.pack / self.make.SOURCE, root)
+        done = self.command("birth-closure", root, out)
+        self.assertTrue(done["accepted"], done["said"])
+        tool = load("l9_runner_workdir", Path(N.COMPILER, "tools/runner_workdir.py"))
+        work = tool.assemble(out, root, self.base / f"{name}-work")
+        env = {**os.environ, "PYTHONPATH": CONFORMANCE}
+        command = [sys.executable, "-B", "-c", RUNNER, str(work)]
+        told = subprocess.run(command, capture_output=True, text=True, env=env)
+        self.assertEqual(told.returncode, 0, told.stderr[-3000:])
+        path = self.base / f"{name}-receipt.json"
+        path.write_text(told.stdout.splitlines()[-1])
+        return path
+
     def chain(self, report: dict[str, Any]) -> dict[str, str]:
         return {law["law"]: law["state"] for law in report["law_chain"]["laws"]}
 
@@ -134,24 +149,9 @@ class TestWitnessedLaw(LawCase):
 
     @unittest.skipUnless(CONFORMANCE, "set L9_CONFORMANCE_ROOT to run")
     def test_only_a_receipt_of_this_pack_says_that_a_witness_ran(self) -> None:
-        def run(made: Any, name: str) -> Path:
-            root, out = self.base / f"{name}-run", self.base / f"{name}-out"
-            shutil.copytree(made.pack / self.make.SOURCE, root)
-            done = self.command("birth-closure", root, out)
-            self.assertTrue(done["accepted"], done["said"])
-            tool = load("l9_runner_workdir", Path(N.COMPILER, "tools/runner_workdir.py"))
-            work = tool.assemble(out, root, self.base / f"{name}-work")
-            env = {**os.environ, "PYTHONPATH": CONFORMANCE}
-            command = [sys.executable, "-B", "-c", RUNNER, str(work)]
-            told = subprocess.run(command, capture_output=True, text=True, env=env)
-            self.assertEqual(told.returncode, 0, told.stderr[-3000:])
-            path = self.base / f"{name}-receipt.json"
-            path.write_text(told.stdout.splitlines()[-1])
-            return path
-
         made = self.witnessed("real")
         wrong = self.witnessed("wrong", body=REAL.replace("below", "ok"))
-        receipt, failed = run(made, "real"), run(wrong, "wrong")
+        receipt, failed = self.ran(made, "real"), self.ran(wrong, "wrong")
         flags = ("--conformance-root", CONFORMANCE, "--conformance-receipt")
         report = self.qualify(made, *flags, str(receipt))
         self.assertTrue(
@@ -171,6 +171,16 @@ class TestWitnessedLaw(LawCase):
                 report = self.qualify(made, *flags, str(path))
                 self.assertEqual([f["code"] for f in report["findings"]], ["RECEIPT_NOT_USABLE"])
                 self.assertEqual(set(self.chain(report).values()), {"not_run"})
+
+    @unittest.skipUnless(CONFORMANCE, "set L9_CONFORMANCE_ROOT to run")
+    def test_the_example_with_behavior_really_does_what_its_witnesses_say(self) -> None:
+        made = self.make.dependency_with_behavior(self.base, self.revision, Path(N.AUTHORITY))
+        receipt = self.ran(made.write(), "lending")
+        flags = ("--conformance-root", CONFORMANCE, "--conformance-receipt", str(receipt))
+        report = self.qualify(made, *flags)
+        self.assert_sound(report, "QUALIFIED_FOR_COMPILATION")
+        self.assertEqual(set(self.chain(report).values()), {"passed"})
+        self.assertEqual(len(self.chain(report)), 3)
 
 
 if __name__ == "__main__":

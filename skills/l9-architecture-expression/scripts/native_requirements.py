@@ -275,6 +275,11 @@ def residuals(checks: Any) -> dict[str, str]:
     return {json.dumps(r, sort_keys=True): str(r.get("kind")) for r in left}
 
 
+def conformance_required(checks: Any) -> bool:
+    asked = [(r.get("requirements") or {}).get("conformance") or {} for r in checks.rows]
+    return any(facts.get("required") for facts in asked)
+
+
 class Missing:
     """Leaves one field at a time out of an accepted source root."""
 
@@ -317,11 +322,15 @@ class Missing:
         name, pointer = question
         checks = self.asked({name: without(self.documents[name], pointer)})
         left = [kind for said, kind in residuals(checks).items() if said not in self.left]
-        return name, pointer, refusals(checks), sorted(set(left))
+        said = refusals(checks)
+        if not said and self.judged and not conformance_required(checks):
+            said = ["accepted, and then no conformance is required, so no behavior is checked"]
+        return name, pointer, said, sorted(set(left))
 
     def answer(self) -> dict[str, Any]:
         whole = self.asked({}, birth=True)
         refused, self.left = refusals(whole), residuals(whole)
+        self.judged = conformance_required(whole)
         found: dict[str, Any] = {"target_binding": whole.binding, "birth": whole.birth}
         if refused:
             # What a refused root lacks hides what else it would need.

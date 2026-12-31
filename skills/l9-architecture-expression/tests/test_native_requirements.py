@@ -144,11 +144,14 @@ class TestRequiredByTheCompiler(RequirementsCase):
     """The list for a kind, held against verdicts the list was not made from."""
 
     asked: dict[str, dict[str, Any]] = {}
+    BEHAVIOR = "dependency_with_behavior"
+    GENERATES = "l9.binding/python-dependency-package@2"
 
     @classmethod
     def shown(cls, kind: str) -> dict[str, Any]:
         if kind not in cls.asked:
-            code, found = said("requirements", "--kind", kind)
+            target = ["--target-binding", cls.GENERATES] if kind == cls.BEHAVIOR else []
+            code, found = said("requirements", "--kind", kind.partition("_")[0], *target)
             assert code == 0, found
             cls.asked[kind] = found["required_by_the_compiler"]
         return cls.asked[kind]
@@ -187,6 +190,23 @@ class TestRequiredByTheCompiler(RequirementsCase):
 
     def test_dependency(self) -> None:
         self.held_against("dependency")
+
+    def test_dependency_whose_operations_are_generated(self) -> None:
+        self.held_against(self.BEHAVIOR)
+
+    def test_the_target_decides_what_is_required(self) -> None:
+        bound, generated = (self.shown(k) for k in ("dependency", self.BEHAVIOR))
+        self.assertEqual(generated["target_binding"], self.GENERATES)
+        surface = "/interfaces/public_programmatic_surfaces/0/behavior_contract_ref"
+        implementation = "/ports/inbound/0/implementation_ref"
+        self.assertIn(surface, generated["refused_when_missing"][TOPOLOGY])
+        self.assertIn(implementation, bound["refused_when_missing"][TOPOLOGY])
+        self.assertNotIn(implementation, generated["refused_when_missing"][TOPOLOGY])
+
+    def test_what_qualification_needs_is_not_called_free(self) -> None:
+        # The compiler accepts a product without acceptance; this skill's own rule does not.
+        needed = self.shown("dependency")["refused_when_missing"][TOPOLOGY]
+        self.assertIn("/conformance/final_conformance_required", needed)
 
     def test_the_kinds_differ_where_the_compiler_differs(self) -> None:
         node, dependency = (self.shown(k)["refused_when_missing"] for k in ("node", "dependency"))
