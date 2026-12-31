@@ -208,8 +208,10 @@ Operator decision D-3, 2026-12-18, quoted: "a and also drop strategic value" (a 
    asks for repository-scoped CTOs under this session, this session is the master. It
    launches each one with
    `"$HOME/.cursor-governance/.venv/bin/python" "$HOME/.cursor-governance/ops/autonomy/cto_mode.py" launch-spec --role cto --cto-session <this session id> --lane-repo <owner/name> [--lane-repo …] --model <model>`
-   and passes `create_session` unchanged; repository scope and the pool's model go in the
-   task prompt. The launched session is a CTO, not a second role: it records its
+   and passes the printed `create_session` fields. `create_session.prompt` already holds the
+   registration command, which the CTO's auditor later reads to verify who commissioned it:
+   append the assignment (repository scope, the pool's model) after that line, and never
+   replace or edit it. The launched session is a CTO, not a second role: it records its
    reporting line with `session_role.py register-cto --reports-to <master>`, turns `/lcto`
    on, and runs this protocol with a pool of at most five coding agents. The one
    difference is who it reports to: the master, by transcript, wherever the protocol

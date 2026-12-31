@@ -11,8 +11,9 @@ CTO ASSIGN for an idle pool session with the brief inline, judged as launch-spec
 (item 15) and carries ``brief_delivery`` (B7): a committed, pushed brief is cited by
 ``path@sha``, anything else travels inline; a container-local path is never what is sent.
 launch-spec with ``--brief`` also carries the brief text as ``create_session.prompt`` (the
-child's seed prompt, SWARM-LAUNCH), so the CTO passes create_session unchanged; a launch with no
-brief (``--role cto``) carries no seed prompt.
+child's seed prompt, SWARM-LAUNCH), so the CTO passes create_session unchanged. ``--role cto``
+takes no brief: its seed prompt is the new CTO's registration command, and the master appends the
+assignment to it.
 ``--mode lcto-pec`` selects /lcto-pec (governance/lcto-pec-mode/MODE.yaml): launch-spec --role cto
 renders a sub-CTO from that contract (as many as the master decides, [M-89-A] 2026-12-08)
 and refuses a brief or --role coding-agent; on/off/status
@@ -941,10 +942,12 @@ def build_lcto_pec_launch_spec(
     from projection_mode import (  # noqa: PLC0415
         LAUNCH_HOST,
         LAUNCH_SPEC_SCHEMA,
+        REPORTING_CTO_ASSIGNMENT_NOTE,
         _attachment_list,
         _create_session_args,
         _declared_child_session,
         _lane_coordinates,
+        reporting_cto_seed,
     )
 
     child = _declared_child_session({"operating_protocol": contract.get("launch") or {}})
@@ -952,7 +955,7 @@ def build_lcto_pec_launch_spec(
         raise ContractError("CHILD_MODEL_REQUIRED")
     prompt = render_lcto_pec_prompt(contract, cto_session)
     lanes = _lane_coordinates(lane_repos)
-    return {
+    spec = {
         "schema": LAUNCH_SPEC_SCHEMA,
         "grants_permission": False,
         "host": LAUNCH_HOST,
@@ -967,7 +970,10 @@ def build_lcto_pec_launch_spec(
             tags=[f"role:{ROLE_CTO}", f"mode:{LCTO_PEC}", *(tags or [])],
         ),
         "add_repo": _attachment_list(lanes),
+        "assignment": REPORTING_CTO_ASSIGNMENT_NOTE,
     }
+    spec["create_session"]["prompt"] = reporting_cto_seed(prompt, cto_session)
+    return spec
 
 
 def lcto_pec_state_path(workspace: Path) -> Path:
