@@ -390,9 +390,10 @@ def receive(
         raise TransferRefused(f"{lane_pr!r} is not <owner>/<name>#<n>")
     registry = registered(repo) if auditors is None else auditors
     if auditor_session not in registry:
+        why = getattr(registry, "refused", {}).get(auditor_session)
         raise TransferRefused(
             f"{auditor_session} is not an auditor this lane's CTO registered in a committed "
-            "cto-grants.json at verified main"
+            "cto-grants.json at verified main" + (f": {why}" if why else "")
         )
     reads = recorded_reads(transcript, auditor_session, event_uuid)
     if len(reads) != 1:
