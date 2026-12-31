@@ -63,6 +63,7 @@ import shlex
 import stat
 import subprocess
 import sys
+import threading
 import time
 from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
@@ -3379,6 +3380,7 @@ def tick(
     pec_cap: int | None = None,
     pec_open_prs: Callable[[str], Any] | None = None,
     tree: Any = None,
+    runtime_reader: Callable[[], Any] | None = None,
 ) -> dict[str, Any]:
     campaign = load_campaign(workspace)
     # Parsed before anything is observed or written: a bad matrix changes no state.
@@ -3677,6 +3679,12 @@ def tick(
         # not be determined (MODE.yaml transport.claude-code.cto_wakeup).
         "stoppable": pending == [] and not ledger_keeps_checkin(workspace),
         "liveness": liveness,
+        # Advisory, and never part of the digest, the findings or ``stoppable``.
+        "runtime_evidence": (
+            runtime_evidence_lines(campaign["repos"], runtime_reader)
+            if runtime_reader is not None
+            else ["RUNTIME-EVIDENCE NOT_EVALUATED"]
+        ),
         "sweep_lines": sweep,
         "last_checkin": last_checkin,
         "last_checkin_utc": previous_tick,
@@ -4848,6 +4856,90 @@ def governance_clone_lines(root: Path | None = None) -> list[str]:
         f"GOVERNANCE_CLONE_BEHIND {where} is {count} commit(s) behind origin/main; "
         "CTO tooling runs that older code (catch up with /ff)"
     ]
+
+
+#: Longest a tick waits for Command Center, token binding included, and the most rows it prints.
+RUNTIME_EVIDENCE_TIMEOUT_S = 10.0
+RUNTIME_EVIDENCE_MAX_ROWS = 40
+
+
+def read_runtime_snapshot() -> Any:
+    """Command Center's whole ``now`` snapshot, through the repository's existing reader."""
+    import strategic_reconcile  # noqa: PLC0415 - sibling module, loaded only by a live tick
+
+    return strategic_reconcile.command_center_snapshot("now")
+
+
+def _one_line(value: Any, limit: int = 200) -> str:
+    return " ".join(str(value or "").split())[:limit]
+
+
+def runtime_evidence_lines(
+    repos: Sequence[str],
+    reader: Callable[[], Any],
+    timeout_s: float = RUNTIME_EVIDENCE_TIMEOUT_S,
+) -> list[str]:
+    """What Command Center lists as next actions for ``repos``. Advisory; never raises.
+
+    Out of reach, slow or malformed is one UNKNOWN line. The read runs in a daemon thread,
+    because a socket timeout does not bound the token binding before it.
+    """
+    answer: dict[str, Any] = {}
+
+    def run() -> None:
+        # nosemgrep: l9.baseline.python.broad-except -- an unreadable board is reported UNKNOWN
+        try:
+            answer["lines"] = _runtime_rows(reader(), repos)
+        except Exception as exc:  # noqa: BLE001 - reported as unknown
+            answer["error"] = _one_line(f"{exc.__class__.__name__}: {exc}")
+
+    worker = threading.Thread(target=run, name="runtime-evidence", daemon=True)
+    worker.start()
+    worker.join(timeout_s)
+    if "lines" in answer:
+        return list(answer["lines"])
+    why = answer.get("error") or f"no answer within {timeout_s:g} s"
+    return [f"RUNTIME-EVIDENCE UNKNOWN {why}"]
+
+
+def _runtime_rows(document: Any, repos: Sequence[str]) -> list[str]:
+    snapshot, fresh = document["snapshot"], document["freshness"]
+    actions = next(o for o in snapshot["views"]["actions"] if o["metric_id"] == "actions.next")
+    if actions["state"] != "available":
+        raise ValueError(f"next actions are {actions['state']}")
+    mine = {repo.casefold() for repo in repos}
+    rows = actions["detail"]["rows"]
+    own = [row for row in rows if str(row["repository"]).casefold() in mine]
+    others = Counter(str(row["kind"]) for row in rows if row not in own)
+    head = (
+        f"RUNTIME-EVIDENCE {snapshot['digest']} age_hours={fresh['age_hours']} "
+        f"rows={len(own)} (advisory, authorizes nothing)"
+    )
+    # Command Center judges its own age; an old snapshot is still shown, marked on every row.
+    mark = "OLD " if fresh["stale"] else ""
+    if mark:
+        head += f" OLD: {_one_line('; '.join(map(str, fresh['reasons'])))}"
+    lines = [head]
+    lines += [
+        f"RUNTIME {mark}{_one_line(row['kind'])} {_one_line(row['repository'])} "
+        + (f"#{row['pr']} " if row.get("pr") else "")
+        + f"{_one_line(row['problem'])} {_one_line(row['url'], 400)}"
+        for row in own[:RUNTIME_EVIDENCE_MAX_ROWS]  # the board's order: most urgent first
+    ]
+    if len(own) > RUNTIME_EVIDENCE_MAX_ROWS:
+        lines.append(f"RUNTIME {len(own) - RUNTIME_EVIDENCE_MAX_ROWS} more row(s) left out")
+    collected = {str(repo).casefold() for repo in snapshot["fleet"]["in_scope"]}
+    lines += [
+        f"RUNTIME UNKNOWN {repo}: Command Center does not collect it"
+        for repo in repos
+        if repo.casefold() not in collected
+    ]
+    if (actions.get("coverage") or {}).get("complete") is not True:
+        lines.append("RUNTIME UNKNOWN the board's coverage is incomplete; rows may be missing")
+    if others:
+        counts = ", ".join(f"{_one_line(kind)}={n}" for kind, n in sorted(others.items()))
+        lines.append(f"RUNTIME other repositories: {counts}")
+    return lines
 
 
 def superseded_lines(workspace: Path) -> list[str]:
@@ -8694,6 +8786,7 @@ def _run(args: argparse.Namespace) -> int:
             auditors=args.auditors,
             pec_queue=args.pec_queue,
             tree=_read_json(args.tree) if args.tree else None,
+            runtime_reader=read_runtime_snapshot,
         )
         snap = memory_snapshot(workspace, "tick", observations=result["observations"])
         result["memory_snapshot"] = snap
@@ -8705,6 +8798,8 @@ def _run(args: argparse.Namespace) -> int:
             return 0
         _report_snapshot(snap)
         print("\n".join(state_report["lines"]), file=sys.stderr)
+        # Every tick, so on stderr: stdout stays empty when the campaign has not changed.
+        print("\n".join(result["runtime_evidence"]), file=sys.stderr)
         if result["lines"]:
             print("\n".join(result["lines"]))
             print(result["reminder"])

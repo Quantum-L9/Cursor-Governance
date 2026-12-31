@@ -51,7 +51,9 @@ instruction. Until then the state is true and is not an outage. None of the four
 
 ## C. Design (approved with one change, CTO ANSWER S6-M5)
 
-Code waits for the CTO GATE: lane HOME-REPO merges first, then this lane branches from the new `main`.
+CTO GATE S6-M6: built before lane HOME-REPO, in `ops/autonomy/cto_campaign.py`, `commands/lcto.md` and
+`tests/ops/autonomy/test_cto_campaign_runtime_evidence.py`. The lines go to stderr, because a tick of an
+unchanged campaign prints nothing on stdout.
 
 A hosted session's script can reach Command Center: `make cc-read VIEW=actions` answered in 1.3 s from
 a cloud session, with the token bound in-process. The connector is not needed.
@@ -65,6 +67,8 @@ a cloud session, with the token bound in-process. The connector is not needed.
   the list is cut, the output says how many rows were left out.
 - **Time limit:** the read, token binding included, has a short fixed limit. A slow answer is UNKNOWN and
   never delays the tick beyond it.
+- **Old:** when the snapshot's own marker says it is stale, its rows are still printed, marked `OLD`.
+- **Not collected:** a campaign repository outside Command Center's scope is named UNKNOWN, not clean.
 - **Unavailable:** one line, `RUNTIME-EVIDENCE UNKNOWN <reason>`. The tick completes with exit 0.
 - **Advisory:** its own result key, outside the delta digest, the sweep findings and `stoppable`. No
   merge, launch or assignment code reads it. A library call that passes no reader is `NOT_EVALUATED`.
@@ -73,6 +77,7 @@ a cloud session, with the token bound in-process. The connector is not needed.
 
 - A test shows the tick reports the digest and the actions when Command Center answers.
 - A test shows the tick completes and says UNKNOWN when it does not, and when it is slower than the limit.
+- A test shows an old snapshot is printed and marked.
 - A test shows a `workflow_failing` row of a campaign repository is printed, and a cut list says how many
   rows it left out.
 - A test shows `stoppable`, the delta digest and the findings are the same with and without rows.
