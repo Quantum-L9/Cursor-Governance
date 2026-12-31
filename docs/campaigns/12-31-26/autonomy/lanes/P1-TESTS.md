@@ -75,3 +75,10 @@ The mark can still be put on a test of root by mistake. The audit of #2503 found
 ## `tests/ops/autonomy/test_lcto_pec_multi_sub_cto.py`: [AD-R12]
 
 This file changed on main after the lane's first measurement. Without the consumer it gave 10 errors and 2 failures. The 10 test root: their helpers now work when the manifest entry is already gone, and they carry no mark. The 2 start the `/lcto-pec` mode, which needs the consumer's runner, so they carry the mark.
+
+## Other tests that start the `/lcto-pec` mode
+
+The same change on main made 18 more tests fail without the consumer.
+
+- 3 are the `lcto-pec` parameter of a test in `test_cto_proto_persist.py` and of two in `test_swarm_launch_seed_and_budget.py`. They start the mode, so that parameter carries the mark. The `lcto` parameter always runs.
+- 15 are in `test_lcto_pec_mode.py` (12) and `test_lcto_pec_mode_audit.py` (3). The binding gate reserves both files for the auditor, so this lane did not change them. Most of them test a restriction that root keeps without the consumer. They need a receipt that does not come from `on`, not a mark.
