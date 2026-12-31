@@ -17,11 +17,13 @@ the one Gate client for that tenant. It adds no client, store, mapping or graph 
         Ask CEG which repositories provide each capability kind, and compare with DIR.
     topology_ceg.py ask KIND
         Ask CEG which repositories provide KIND (``command``, ``http-route``, ``library-export``),
-        best first. An empty answer means the graph holds none, not that none exists.
+        best first, each with its status. Those whose every such fact was retired on evidence are
+        listed apart. An empty answer means the graph holds none, not that none exists.
     topology_ceg.py dependents OWNER/NAME
         Ask CEG what refers to that repository, with the kind, the file and line, the revision and
         the time. ``dependents``: a package it takes, a workflow or action it runs, a checkout whose
         code it runs. ``checked_out``: a checkout whose use Topology does not state; read the line.
+        ``unconfirmed``: a reference the newest packet applied does not state.
 
     topology_ceg.py feed --ceg CHECKOUT --work DIR [--live]
         One whole refresh for a scheduled job: index, lower with that checkout of
@@ -29,9 +31,15 @@ the one Gate client for that tenant. It adds no client, store, mapping or graph 
         no repository, file or message. ``STALE`` means that the newest publication is older than
         ``MAX_AGE_HOURS``; the rows are sent all the same.
 
+**The status of a fact.** ``confirmed``: the newest packet applied states it. ``unconfirmed``: an
+earlier packet stated it, the newest one does not, and nothing qualified retired it; that does not
+show that it ended. ``retired``: withdrawn by a qualified retirement, which the answer names; it is
+never offered. ``not_known``: CEG sent no status, as l9-ops 0.8.0 does; it is never taken for
+``confirmed``. A row has its best fact's status. ``retired`` is null when CEG sent no such list.
+
 **What ``dependents`` claims.** What Topology observed, never that a list is complete. An empty
 answer is ``NOT_OBSERVED``, or ``UNKNOWN_REPOSITORY`` when no published packet is of that
-repository. A reference the newest packet no longer states is listed apart.
+repository.
 ``possibly_cut_off`` is true when CEG returned as many rows as were asked for. Until CEG serves the
 domain the answer is an error, and ``topology_query.py find`` is the way.
 
@@ -43,9 +51,10 @@ that fails stops the run, because later rows name nodes that may be missing. CEG
 one ``evidence_ref`` twice, so sending the same run again creates nothing. That is why a
 stopped run is simply sent again.
 
-**What ``verify`` proves.** Presence of this run's providers, by name. A repository CEG returns
-that this run does not name is listed, not failed: a packet states no retirement, so an earlier
-run's fact may still be stored. It does not read back properties or dependency edges.
+**What ``verify`` proves.** Presence of this run's providers, by name. One that comes back
+unconfirmed or retired is a defect like a missing one: this run states it. One without a status is
+counted, not failed. A repository CEG returns that this run does not name is listed, not failed: an
+earlier run's fact may still be stored. It does not read back properties or dependency edges.
 
 **Who signs.** ``send`` signs as the feed, whose key only the sending workflow holds. ``verify``,
 ``ask`` and ``dependents`` only read, and sign as ``l9-ops-session``, which Gate allows ``match``
@@ -90,11 +99,23 @@ DIRECTION = "capability_providers"
 DEPENDENTS_DIRECTION = "repository_references"
 #: The kind that shows presence, not use (Topology's owner, 2026-12-30).
 CHECKOUT_ONLY = "checkout_only"
+#: The edge from a reference to the repository that declares it.
+DECLARED_IN = "DECLARED_IN"
 #: Asked for by name: CEG's default is 10, and an answer cut there looks complete.
 MAX_REFERENCES = 200
 NOT_OBSERVED = "NOT_OBSERVED"
 UNKNOWN_REPOSITORY = "UNKNOWN_REPOSITORY"
 STALE = "STALE"
+CONFIRMED, UNCONFIRMED, RETIRED = "confirmed", "unconfirmed", "retired"
+NOT_KNOWN = "not_known"
+#: What a status says, given with every answer that holds one.
+STATUS_MEANS = {
+    CONFIRMED: "stated by the newest packet applied, as of the row's revision and observed_at",
+    UNCONFIRMED: "observed earlier and not stated by the newest packet applied, without a qualified"
+    " retirement; this does not show that it ended",
+    RETIRED: "withdrawn by a qualified retirement, named in `withdrawn`; do not use it",
+    NOT_KNOWN: "status not known: the graph sent none; do not take it for confirmed",
+}
 #: Topology publishes several times a day; two days without a publication is a stopped feed.
 MAX_AGE_HOURS = 48
 #: The entity types the lowering emits. Anything else is not Topology evidence.
@@ -248,12 +269,22 @@ def verify(
                 },
             )
             found = _repositories(answer)
-            document["kinds"][kind] = {
-                "present": len(expected & found),
-                "missing": sorted(expected - found),
-                "not_in_this_run": sorted(found - expected),
+            retired = {row["repository_id"] for row in _retired(answer, "repository_id") or ()}
+            offered = {name: _status(row) for name, row in found.items() if _status(row) != RETIRED}
+            by_status = {
+                status: {name for name, given in offered.items() if given == status}
+                for status in (UNCONFIRMED, NOT_KNOWN)
             }
-            complete = complete and expected <= found
+            sound = set(offered) - by_status[UNCONFIRMED]
+            document["kinds"][kind] = {
+                "present": len(expected & sound),
+                "missing": sorted(expected - set(offered) - retired),
+                "unconfirmed": sorted(expected & by_status[UNCONFIRMED]),
+                "retired": sorted(expected & retired),
+                "status_not_known": len(expected & by_status[NOT_KNOWN]),
+                "not_in_this_run": sorted(set(offered) - expected),
+            }
+            complete = complete and expected <= sound
     except planner_ceg.CegActionRefused:
         raise
     except Exception as exc:  # noqa: BLE001 - every failure is classified and reported
@@ -264,6 +295,10 @@ def verify(
 
 PROVIDERS_LIMIT = (
     "a repository that has stopped providing this kind may still be named:"
+    " confirm it at the revision you use"
+)
+STATUS_LIMIT = (
+    "a status says what the packets state, not what the source holds now:"
     " confirm it at the revision you use"
 )
 
@@ -286,33 +321,118 @@ def ask(kind: str, open_port: Callable[[], planner_ceg.CegPort] = session_port) 
                 "top_n": planner_ceg.MAX_NODES,
             },
         )
-        _repositories(answer)
+        providers = [
+            {
+                "repository_id": name,
+                "score": row.get("score"),
+                "dimension_scores": _known_scores(row),
+                "revision": row["candidate"].get("revision"),
+                "observed_at": row["candidate"].get("observed_at"),
+                **_fact_status(row),
+            }
+            for name, row in _repositories(answer).items()
+            if _status(row) != RETIRED
+        ]
+        retired, retired_cut_off = _retired(answer, "repository_id"), _retired_cut_off(answer)
     except planner_ceg.CegActionRefused:
         raise
     except Exception as exc:  # noqa: BLE001 - every failure is classified and reported
         outcome, detail = planner_ceg.classify(exc)
         return {**document, "status": outcome, "detail": detail}
-    document["providers"] = [
-        {
-            "repository_id": row["candidate"]["repository_id"],
-            "score": row.get("score"),
-            "dimension_scores": row.get("dimension_scores"),
-            "revision": row["candidate"].get("revision"),
-            "observed_at": row["candidate"].get("observed_at"),
-        }
-        for row in answer["candidates"]
-    ]
-    return {**document, "status": planner_ceg.OK, "limits": PROVIDERS_LIMIT}
+    given = {row["fact_status"] for row in providers}
+    unstated = NOT_KNOWN in given or (not given and retired is None)
+    return {
+        **document,
+        "providers": providers,
+        "retired": retired,
+        "retired_possibly_cut_off": retired_cut_off,
+        "status_means": _means(given, retired),
+        "status": planner_ceg.OK,
+        "limits": PROVIDERS_LIMIT if unstated else STATUS_LIMIT,
+    }
 
 
-def _repositories(answer: Mapping[str, Any]) -> set[str]:
+def _malformed(what: object) -> planner_ceg.CegFailure:
+    return planner_ceg.CegFailure("UNEXPECTED_ANSWER", f"malformed answer: {what}")
+
+
+def _repositories(answer: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
+    """The rows CEG returned, by repository, in its order."""
     try:
-        returned = [str(row["candidate"]["repository_id"]) for row in answer["candidates"]]
+        rows = answer["candidates"]
+        returned = {str(row["candidate"]["repository_id"]): row for row in rows}
     except (KeyError, TypeError) as exc:
-        raise planner_ceg.CegFailure("UNEXPECTED_ANSWER", f"malformed answer: {exc!r}") from exc
-    if len(returned) != len(set(returned)):
+        raise _malformed(repr(exc)) from exc
+    if len(returned) != len(rows):
         raise planner_ceg.CegFailure("UNEXPECTED_ANSWER", "one repository was returned twice")
-    return set(returned)
+    return returned
+
+
+def _fact_status(row: Mapping[str, Any]) -> dict[str, Any]:
+    """A row's status, the facts it rests on and whether that list is cut, as CEG gave them."""
+    given = row.get("fact_status")
+    if given is None:
+        return {"fact_status": NOT_KNOWN}
+    try:
+        status, facts, cut = given["status"], given["facts"], given["truncated"]
+        stated = {status, *(fact["status"] for fact in facts)}
+        unnamed = [f for f in facts if f["status"] == RETIRED and not f["withdrawn"]["reason"]]
+    except (KeyError, TypeError) as exc:
+        raise _malformed(repr(exc)) from exc
+    if unnamed or (status == RETIRED and not facts):
+        raise _malformed("a retirement that names no observation")
+    if not stated <= {CONFIRMED, UNCONFIRMED, RETIRED} or not isinstance(cut, bool):
+        raise _malformed("a fact_status that is not one of the contract's")
+    return {"fact_status": status, "facts": facts, "facts_truncated": cut}
+
+
+def _status(row: Mapping[str, Any]) -> str:
+    return str(_fact_status(row)["fact_status"])
+
+
+def _retired(answer: Mapping[str, Any], key: str) -> list[dict[str, Any]] | None:
+    """What CEG lists as retired, with the evidence; None when it sent no such list."""
+    listed = answer.get("retired_candidates")
+    try:
+        # A retired row among the candidates is moved here: it is never offered.
+        moved = [row for row in answer["candidates"] if _status(row) == RETIRED]
+        if listed is None and not moved:
+            return None
+        rows = [*(listed["rows"] if listed is not None else ()), *moved]
+        found = [{key: str(row["candidate"][key]), **_fact_status(row)} for row in rows]
+        names = [row[key] for row in found]
+        offered = {
+            str(row["candidate"][key]) for row in answer["candidates"] if _status(row) != RETIRED
+        }
+    except (KeyError, TypeError) as exc:
+        raise _malformed(repr(exc)) from exc
+    if any(row["fact_status"] != RETIRED for row in found):
+        raise _malformed("a retired candidate whose status is not retired")
+    if len(names) != len(set(names)) or offered & set(names):
+        raise _malformed("one candidate is both offered and retired, or retired twice")
+    return sorted(found, key=lambda row: row[key])
+
+
+def _retired_cut_off(answer: Mapping[str, Any]) -> bool | None:
+    listed = answer.get("retired_candidates")
+    if listed is None:
+        return None
+    if not isinstance(listed, Mapping) or not isinstance(listed.get("truncated"), bool):
+        raise _malformed("retired_candidates without truncated")
+    return bool(listed["truncated"])
+
+
+def _means(given: set[str], retired: list[dict[str, Any]] | None) -> dict[str, str]:
+    shown = given | ({RETIRED} if retired else set())
+    return {status: text for status, text in STATUS_MEANS.items() if status in shown}
+
+
+def _known_scores(row: Mapping[str, Any]) -> dict[str, Any] | None:
+    """The dimension scores, null where CEG says that it does not know one and sends 0.0."""
+    scores, known = row.get("dimension_scores"), row.get("dimension_known") or {}
+    if scores is None:
+        return None
+    return {name: None if known.get(name) is False else score for name, score in scores.items()}
 
 
 COVERS = (
@@ -341,16 +461,23 @@ def dependents(
     try:
         answer = open_port().call("match", query)
         groups = _references(answer)
+        retired = _retired_references(answer)
+        retired_cut_off = _retired_cut_off(answer)
     except planner_ceg.CegActionRefused:
         raise
     except Exception as exc:  # noqa: BLE001 - every failure is classified and reported
         outcome, detail = planner_ceg.classify(exc)
         return {**document, "status": outcome, "detail": detail}
     rows = len(answer["candidates"])
+    given = {row["fact_status"] for group in groups.values() for of in group.values() for row in of}
     document |= {
         **groups,
+        "retired": retired,
+        "retired_possibly_cut_off": retired_cut_off,
+        "status_means": _means(given, retired),
         "possibly_cut_off": rows >= MAX_REFERENCES,
     }
+    rows += len(retired or ())  # a retired reference was observed: the answer is not empty
     # A list of dependents reads as complete, so each answer names the repositories it covers.
     try:
         units = {str(unit) for unit in published()}
@@ -375,18 +502,25 @@ def dependents(
 def _references(answer: Mapping[str, Any]) -> dict[str, dict[str, list[dict[str, Any]]]]:
     """References by what they show, then by declaring repository, in file and line order."""
     groups: dict[str, dict[str, list[dict[str, Any]]]] = {
-        name: defaultdict(list) for name in ("dependents", "checked_out", "no_longer_stated")
+        name: defaultdict(list) for name in ("dependents", "checked_out", UNCONFIRMED)
     }
     try:
         for row in answer["candidates"]:
-            record = row["candidate"]
+            record, fact = row["candidate"], _fact_status(row)
             kind, line = record["reference_kind"], record.get("source_line")
+            current = (_known_scores(row) or {})["current_statement"]
+            if fact["fact_status"] == RETIRED:
+                continue
+            # A measured 0 is a statement by itself; one that CEG does not know is null here.
+            if current is not None and not current:
+                fact["fact_status"] = UNCONFIRMED
             group = "checked_out" if kind == CHECKOUT_ONLY else "dependents"
-            if not row["dimension_scores"]["current_statement"]:
-                group = "no_longer_stated"
+            if fact["fact_status"] == UNCONFIRMED:
+                group = UNCONFIRMED
             declaring = str(record["declaring_repository_id"])
             groups[group][declaring.removeprefix(planner_ceg.REPOSITORY_PREFIX)].append(
                 {
+                    **fact,
                     "kind": kind,
                     "at": record["source_path"] + ("" if line is None else f":{line}"),
                     "revision": record["revision"],
@@ -394,8 +528,21 @@ def _references(answer: Mapping[str, Any]) -> dict[str, dict[str, list[dict[str,
                 }
             )
     except (KeyError, TypeError) as exc:
-        raise planner_ceg.CegFailure("UNEXPECTED_ANSWER", f"malformed answer: {exc!r}") from exc
+        raise _malformed(repr(exc)) from exc
     return {name: _by_place(rows) for name, rows in groups.items()}
+
+
+def _retired_references(answer: Mapping[str, Any]) -> list[dict[str, Any]] | None:
+    """The retired references, each with the repository that declared it when a fact names it."""
+    retired = _retired(answer, "reference_id")
+    for row in retired or ():
+        try:
+            row["declared_in"] = next(
+                (fact["object"]["id"] for fact in row["facts"] if fact["type"] == DECLARED_IN), None
+            )
+        except (KeyError, TypeError) as exc:
+            raise _malformed(repr(exc)) from exc
+    return retired
 
 
 def _by_place(groups: Mapping[str, list[dict[str, Any]]]) -> dict[str, list[dict[str, Any]]]:
@@ -489,6 +636,10 @@ def feed(
             kinds = checked["kinds"].values()
             document["verified"] = sum(kind["present"] for kind in kinds)
             document["missing"] = sum(len(kind["missing"]) for kind in kinds)
+            document["not_confirmed"] = sum(
+                len(kind["unconfirmed"]) + len(kind["retired"]) for kind in kinds
+            )
+            document["status_not_known"] = sum(kind["status_not_known"] for kind in kinds)
             status = checked["status"]
     except (RunRefused, planner_ceg.CegActionRefused, planner_ceg.backend.StateUnavailable):
         return {**document, "status": planner_ceg.REFUSED, "stopped_at": step}
