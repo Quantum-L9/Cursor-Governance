@@ -309,9 +309,12 @@ def uninstalled_consumer() -> str | None:
     return None if any(f"{path}/".startswith(f"{root}/") for path in registered) else root
 
 
+_NOT_INSTALLED = "optional consumer not installed: "
+
+
 def _uninstalled_reason() -> str | None:
     root = uninstalled_consumer()
-    return f"optional consumer not installed: {root} and its manifest entry" if root else None
+    return f"{_NOT_INSTALLED}{root} and its manifest entry" if root else None
 
 
 class _UninstalledModule(pytest.Module):
@@ -356,3 +359,11 @@ def installed_only() -> Callable[[Iterable[str]], list[str]]:
         return [path for path in paths if not (root and f"{path}/".startswith(f"{root}/"))]
 
     return keep
+
+
+def pytest_terminal_summary(terminalreporter: pytest.TerminalReporter) -> None:
+    """Say how many tests were skipped for an uninstalled consumer, without needing ``-rs``."""
+    skipped = [str(report.longrepr) for report in terminalreporter.stats.get("skipped", [])]
+    count = sum(_NOT_INSTALLED in text for text in skipped)
+    if count:
+        terminalreporter.write_line(f"{count} skipped: {_uninstalled_reason()}")

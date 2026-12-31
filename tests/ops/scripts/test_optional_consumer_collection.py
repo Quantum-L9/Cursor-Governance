@@ -88,7 +88,7 @@ def _run(tree: Path, *args: str) -> tuple[dict[str, int], str, int]:
     """``(the summary's counts, output, exit code)`` of a nested pytest over ``tree``."""
     outer = ("PYTEST_", "COV_CORE_")
     env = {key: value for key, value in os.environ.items() if not key.startswith(outer)}
-    command = [sys.executable, "-m", "pytest", "-rA", "-p", "no:cacheprovider"]
+    command = [sys.executable, "-m", "pytest", "-rPpfE", "-p", "no:cacheprovider"]
     done = subprocess.run(
         [*command, "--continue-on-collection-errors", *(args or ("tests",))],
         cwd=tree,
@@ -109,7 +109,7 @@ def test_uninstalled_its_tests_are_skipped_with_the_reason(tree: Path, workers) 
     counts, output, code = _run(tree, *workers)
     assert (counts.get("passed"), counts.get("skipped"), code) == (2, 2, 0), output
     assert "failed" not in counts and "error" not in counts
-    assert output.count(REASON) == 2, output
+    assert output.count(f"\n2 skipped: {REASON}\n") == output.count(REASON) == 1, output
     assert "KEPT 2 False" in output
     assert "PytestUnknownMarkWarning" not in output
 
