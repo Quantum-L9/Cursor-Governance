@@ -1,6 +1,7 @@
 Campaign: CG-AUTONOMY-DISENTANGLE-CONVERGE-01
 Lane: AUD-TWO
 Brief-Kind: builder
+Brief-SHA256: d4a33ffccd42baf1492906ee82c195560bd52fc5693e1a4ee59927e6692f18d2
 Repository: Quantum-L9/Cursor-Governance
 
 # AUD-TWO: raise the live-auditor limit from one to two per CTO
@@ -55,3 +56,8 @@ Run the targeted tests, commit your own paths, then in two separate calls: `pyth
 
 ## REPORT
 Your first CTO-STATUS carries the coding-agent mode JSON. Do not change code before it says ACTIVE. The mode and any blocker come first; after that report blockers, questions, publication and completion only.
+
+## CTO ANSWER AD-A2 (2026-12-31)
+- WRITE PATHS gain `tests/ops/autonomy/test_cto_mode_launch_spec_auditor_role.py` and `tests/ops/autonomy/test_swarm_role_gate_unarchive.py`, for the assertions that pin the count only, and the docstring of `ops/autonomy/pool_archive.py`.
+- The fenced auditor test in `tests/ops/autonomy/test_cto_planned_assignment.py` is not edited by the builder. The auditor sends its own patch through `ops/autonomy/audit_patch.py`.
+- `relay_due` in `ops/autonomy/cto_campaign.py` names the first idle auditor. That becomes a follow-up lane after P1-FILL merges.

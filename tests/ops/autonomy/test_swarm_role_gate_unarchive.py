@@ -192,7 +192,7 @@ def test_a_children_sweep_listing_archived_children_re_records_them(env: Path) -
     assert denied and denied.startswith(POOL_DENIED)
 
 
-def test_a_recovered_archived_auditor_still_cannot_return_beside_a_live_auditor(
+def test_a_recovered_archived_auditor_returns_beside_one_live_auditor_but_not_beside_two(
     env: Path,
 ) -> None:
     hook = _hook()
@@ -200,6 +200,8 @@ def test_a_recovered_archived_auditor_still_cannot_return_beside_a_live_auditor(
     _archive(hook, "session_audold")
     _launch(hook, "session_audnew", AUDITOR_PROMPT)
     _get_session(hook, "session_audold")
+    assert _call("unarchive_session", session_id="session_audold") is None
+    _launch(hook, "session_audnew2", AUDITOR_PROMPT)
     assert _call("unarchive_session", session_id="session_audold") == (
         swarm_role_gate.SECOND_AUDITOR_REASON
     )
