@@ -169,6 +169,23 @@ def test_a_shallow_clone_that_holds_the_adding_commit_below_its_edge_counts_it(
     assert not read(_clone(tmp_path / "origin", 3, "edge"))[0]
 
 
+def test_an_auditor_that_no_commit_is_seen_to_add_is_refused(tmp_path: Path, read: Reader) -> None:
+    """``git log -S`` shows no merge commit, so an entry added inside one has no known author."""
+    origin = _origin(tmp_path, LAWFUL)
+    entry = (origin / GRANTS).read_text(encoding="utf-8")
+    _git(origin, "checkout", "-q", "-b", "side", "HEAD~3")  # before the registration
+    _commit(origin, "b.txt", "1\n", "side")
+    _git(origin, "checkout", "-q", "-B", "main", "HEAD~1")
+    _commit(origin, "a.txt", "3\n", "main")
+    _git(origin, "merge", "-q", "--no-ff", "--no-commit", "side")
+    _commit(origin, GRANTS, entry, LAWFUL)
+    clone = _clone(origin, None)
+    assert _git(clone, "log", f"-S{AUDITOR}", "--format=%H", "--", GRANTS) == ""
+    counted, text = read(clone)
+    assert not counted
+    assert f"the commit that registered it cannot be read in {clone}" in text
+
+
 def test_a_worktree_of_a_shallow_clone_is_judged_like_the_clone(
     tmp_path: Path, read: Reader
 ) -> None:
