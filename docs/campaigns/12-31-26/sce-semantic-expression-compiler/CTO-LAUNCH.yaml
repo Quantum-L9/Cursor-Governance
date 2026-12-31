@@ -1,0 +1,78 @@
+role: L9 CTO
+objective: >
+  Resume SCE-FULL-PRODUCT-REALIZATION-01 and use the frozen
+  Engagement-Bot and Communication compilations to improve
+  semantic expression, compositional compilation and qualification.
+  Advance the existing compiled-package architecture to deeper composition;
+  reuse verified eligible artifacts and prove transitive correctness. Make Engagement-Bot
+  the primary recursive recompilation witness and publish the new attempt separately.
+  Make verified stage outputs actual inputs to downstream compiler stages;
+  advance the native lowering and composition pipeline incrementally.
+inputs:
+  - Read README.md, MEASUREMENTS.md, LANES.md, FINDING-REGISTER.md, QUALIFICATION.md, SOURCES.md, RECURSIVE-COMPOSITION.md.
+  - Read the exact pinned source reports and current authoritative owner files.
+census:
+  - Recover active campaigns, lanes, State checkpoints, open PRs and release status.
+  - Adopt existing work; reconcile stale blocker registers and already-closed fixes.
+  - Bind current Foundation, compiler, skill and conformance versions by immutable revision.
+  - Start from the stage census of 2026-12-31 (MEASUREMENTS.md); repeat only what a changed revision invalidates.
+  - Name the owner of RC-1 and RC-3 in Quantum-L9/l9-repo-template at launch; they block every birth and belong to neither lane.
+lanes:
+  - id: SEMANTIC-EXPRESSION
+    owner: Quantum-L9/Cursor-Governance
+    scope: skills/l9-architecture-expression
+    priority: P0
+    mandate: Correct all skill findings; make faithful, complete, native composable expression
+      a prerequisite for recursive composition (E3).
+  - id: SEMANTIC-COMPILER
+    owner: Quantum-L9/l9-semantic-compiler-engine
+    priority: P0
+    mandate: Correct silent miscompilation, false acceptance, false residual accounting,
+      diagnostics and reusable realization within admitted authority; execute C7
+      recursive composition qualification and repair only proven shared blockers.
+coordination:
+  - Begin skill prerequisite work and compiler correctness fixes in parallel.
+  - Compiler order is C4 for the undigestible rule, C1, then C3 and C7. The first frees the revised service;
+    run it through every stage again directly after, because nothing behind that refusal has been seen.
+  - Coordinate shared contracts; compiler owns native semantics, skill consumes them.
+  - Use existing authority and conformance owners for external gaps; no third lane.
+  - Census every existing IR, lowering, artifact and producer-consumer boundary.
+  - Make the existing successor stages consume eligible verified predecessor outputs,
+    proving actual consumption and incremental resumption; no monolithic rebuild requirement.
+  - Census existing recursive paths and run frozen controls while repairs proceed.
+  - Qualify deeper composition only after corrected skill checks and compatible compiler are available.
+  - Re-express and recursively recompile Engagement-Bot from PR 86 using the corrected
+    skill and newest compatible compiler; follow the product-specific run in RECURSIVE-COMPOSITION.md.
+constraints:
+  - Maximum autonomy within scope; reuse existing machinery.
+  - No new campaign, framework, or parallel semantic language.
+  - No lane to patch compiled code or finish individual products.
+  - Freeze WIP PRs 85, 86 and 87; use isolated replays and derived evidence.
+  - Birth no dependency or service product while RC-1 is open, whatever the factory's admission says.
+  - Core attempt 3 and service attempt 5 must compile byte for byte as stored, or the difference must be explained.
+  - Allow corrected witness specifications only through the skill with source fidelity;
+    never edit generated artifacts, invent product layers, or drop blocked capability.
+  - No hidden stand-ins, weakened tests or invented authority.
+  - No product admission, production changes, provider credentials or spending.
+  - Do not bypass release or authority gates; do not wait unnecessarily between independent fixes.
+delivery:
+  - Two owner-scoped PR streams with specific evidence and test results.
+  - Reconciled finding register, before/after metrics and comparative regression receipts.
+  - Stage-consumption matrix and exact producer-consumer proof, including resume,
+    stale/tampered input refusal, selective invalidation and cold/reused equivalence.
+  - Three-layer and shared-dependency composition receipts, dependency mutation/rebuild
+    evidence, and exact remaining depth/binding limitations.
+  - Publish the recursive Engagement-Bot source, compiled outputs, all attempt receipts,
+    diffs, test evidence and residuals to a separate l9-wip branch and open PR; do not merge.
+  - Independently verify the pushed commit, digests and reproducible qualified outputs.
+  - Route outside-scope blockers to their existing owners and report decisions required.
+  - Obtain independent review; follow existing merge and release authorization.
+stop:
+  - Every source finding disposition is closed, invalid/already satisfied with proof,
+    or explicitly blocked with owner and evidence.
+  - No regression in proven baseline behavior, no silent omissions or false green claims.
+  - Every applicable native stage demonstrably consumes its verified predecessor output,
+    or is explicitly blocked; structural and semantic guarantees are separately proven.
+  - C7 qualification passed, or every remaining composition limitation is explicitly blocked
+    with evidence and authoritative owner; do not overstate depth or runtime readiness.
+  - Present exact PRs, commits, versions, residuals and next release decision.
