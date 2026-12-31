@@ -7,7 +7,9 @@ network call. It separates four things the log used to blur:
 
 * ``recommended``: the router named a skill;
 * ``invoked``: the session called it;
-* ``utilized``: a vault or Topology call returned, with its outcome;
+* ``utilized``: a vault, Topology or live-graph call returned, with its outcome;
+* ``graph_reader``: the live-graph reads (``topology_ceg.py ask|dependents``) on their
+  own, by action and by outcome. ``not_observed`` is an empty answer, not a success;
 * ``enforced``: a check denied, blocked, deferred or released an action.
 
 Numbers cover the sessions of this machine or container only. Zero records means
@@ -22,6 +24,10 @@ import statistics
 from collections import Counter
 from pathlib import Path
 from typing import Any
+
+# What settles each obligation: reuse discovery is any read of the organization's
+# repositories, a claim that Topology is unavailable is a packet read only.
+ORGANIZATION_READERS = ("topology", "graph")
 
 HOOKS = ("capability_utilization_pretool.py", "capability_utilization_stop.py")
 
@@ -66,12 +72,17 @@ def build(usage: list[dict[str, Any]], timings: list[dict[str, Any]]) -> dict[st
         if row.get("decision") not in {"deny", "blocked"}:
             continue
         session, key = row.get("session_id"), str(row.get("key") or "")
-        capability = "topology" if key.startswith(("reuse:", "unavailable:topology")) else "vault"
+        if key.startswith("reuse:"):
+            settles: tuple[str, ...] = ORGANIZATION_READERS
+        elif key.startswith("unavailable:topology"):
+            settles = ("topology",)
+        else:
+            settles = ("vault",)
         later = [
             c
             for c in calls
             if c.get("session_id") == session
-            and c.get("capability") == capability
+            and c.get("capability") in settles
             and c.get("outcome") != "blocked"
             and str(c.get("ts") or "") >= str(row.get("ts") or "")
         ]
@@ -90,9 +101,16 @@ def build(usage: list[dict[str, Any]], timings: list[dict[str, Any]]) -> dict[st
                 "median_ms": int(statistics.median(values)),
                 "max_ms": max(values),
             }
+    graph = [r for r in calls if r.get("capability") == "graph"]
     return {
         "sessions": len({r.get("session_id") for r in usage}),
         "utilized": dict(Counter(f"{r.get('capability')}:{r.get('outcome')}" for r in calls)),
+        "graph_reader": {
+            "calls": len(graph),
+            "sessions": len({r.get("session_id") for r in graph}),
+            "by_action": dict(Counter(str(r.get("action")) for r in graph)),
+            "by_outcome": dict(Counter(str(r.get("outcome")) for r in graph)),
+        },
         "enforced": dict(Counter(f"{r.get('obligation')}:{r.get('decision')}" for r in decisions)),
         "denials_followed_by_the_check": corrected,
         "denials_with_no_check_after": released,

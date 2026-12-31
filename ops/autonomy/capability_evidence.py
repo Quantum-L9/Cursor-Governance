@@ -5,7 +5,8 @@ L9-SCU-OPERATIONAL-CONSUMPTION-01. One brain for two thin Claude Code hooks
 
 What counts as evidence is a call the session actually made and the result it got,
 read from the host transcript: ``capability_bind.py --check|--for-host``,
-``vault_http.py`` and ``topology_query.py find``. A recommendation, a tool being
+``vault_http.py``, ``topology_query.py find`` and the live graph reads
+``topology_ceg.py ask|dependents``. A recommendation, a tool being
 present, or an intent to call is not evidence. The transcript is the source because
 the host fires no PostToolUse hook for a command that exits non-zero (observed
 2026-12-26, Claude Code 2.1.358), and an unbound ``--check`` exits 1: a PostToolUse
@@ -15,8 +16,9 @@ Obligations, each bounded so it cannot loop:
 
 * a structured request to the operator for a named credential needs a bind check
   for that name (or its host) in the session, whatever the check answered;
-* the first new source file a session writes in a repository needs one Topology
-  ``find`` in the session, whatever it answered;
+* the first new source file a session writes in a repository needs one organization
+  read in the session (a Topology ``find`` or a graph ``ask``/``dependents``),
+  whatever it answered;
 * at Stop, a plain-text credential request or a claim that the vault or Topology is
   unavailable is compared with the same evidence.
 
@@ -64,10 +66,25 @@ STOP_ENFORCE_ENV = "L9_CAPABILITY_STOP_ENFORCE"
 PUBLICATION_RECEIPT_REL = Path(".l9") / "pr" / "pr-summary.json"
 PUBLICATION_WINDOW_S = 900
 VAULT_BIND_ACTIONS = frozenset({"check", "for-host", "http"})
+# The organization's repositories are read two ways, recorded apart so a report can
+# count each: ``topology`` is the published packets (``topology_query.py``) and
+# ``graph`` is the live graph CEG serves (``topology_ceg.py ask|dependents``).
+ORGANIZATION_READERS = frozenset({"topology", "graph"})
 
 _ARGS = r"([^|;&\n<>]*)"
 _BIND_RE = re.compile(r"capability_bind(?:\.py)?[\"']?\s+--(check|for-host|list)\b" + _ARGS)
 _TOPOLOGY_RE = re.compile(r"topology_query(?:\.py)?[\"']?\s+(find|status|bundle)\b" + _ARGS)
+# Reads only. ``index``, ``send``, ``verify`` and ``feed`` load the graph: not a read.
+_GRAPH_RE = re.compile(r"topology_ceg(?:\.py)?[\"']?\s+(ask|dependents)\b" + _ARGS)
+_GRAPH_STATUS_RE = re.compile(r'"status"\s*:\s*"([A-Z_]+)"')
+_GRAPH_OUTCOMES = {
+    "OK": "succeeded",
+    "NOT_OBSERVED": "not_observed",
+    "UNKNOWN_REPOSITORY": "unknown_repository",
+    "CEG_UNAVAILABLE": "unavailable",
+    "REFUSED": "refused",
+    "FORBIDDEN": "refused",
+}
 _VAULT_HTTP_RE = re.compile(r"vault_http(?:\.py)?[\"']?\s+" + _ARGS)
 _NAME_RE = re.compile(r"^[A-Z][A-Z0-9_]{0,80}$")
 _NAME_TOKEN_RE = re.compile(r"\b[A-Z][A-Z0-9_]{2,80}\b")
@@ -206,6 +223,10 @@ def classify_command(command: str) -> list[dict[str, str]]:
         subject = next((t for t in _tokens(match.group(2)) if not t.startswith("-")), "")
         call = {"capability": "topology", "action": action, "subject": subject}
         found.append((match.start(), call))
+    for match in _GRAPH_RE.finditer(text):
+        subject = next((t for t in _tokens(match.group(2)) if not t.startswith("-")), "")
+        call = {"capability": "graph", "action": match.group(1), "subject": subject}
+        found.append((match.start(), call))
     for _, call in sorted(found, key=lambda item: item[0]):
         calls.append(call)
     return calls
@@ -221,6 +242,14 @@ def outcome_of(call: dict[str, str], output: str | None, is_error: bool) -> str:
         return "attempted"
     if _HOOK_DENIED_RE.search(output):
         return "blocked"
+    if call["capability"] == "graph":
+        # The reader prints one JSON document whose ``status`` is the answer. An empty
+        # answer (``NOT_OBSERVED``) exits 0 and is not a success: it is kept apart.
+        statuses = _GRAPH_STATUS_RE.findall(output)
+        known = _GRAPH_OUTCOMES.get(statuses[-1]) if statuses else None
+        if known:
+            return known
+        return "failed" if is_error or statuses else "unknown"
     if call["capability"] == "topology":
         if not is_error:
             return "succeeded"
@@ -459,6 +488,11 @@ def has_capability_evidence(capability: str, records: list[dict[str, Any]]) -> b
     return any(r.get("capability") == capability and r.get("outcome") != "blocked" for r in records)
 
 
+def has_organization_read(records: list[dict[str, Any]]) -> bool:
+    """A read of the organization's repositories ran: the packets or the live graph."""
+    return any(has_capability_evidence(reader, records) for reader in sorted(ORGANIZATION_READERS))
+
+
 def is_pe_worker(payload: dict[str, Any]) -> bool:
     """A Program Execution worker, on the predicates SessionStart already uses."""
     if os.environ.get("L9_PE_WORKER") == "1" or os.environ.get("L9_PROGRAM_TASK_ID"):
@@ -554,7 +588,7 @@ def _reuse_decision(payload: dict[str, Any]) -> tuple[str, str] | None:
     if state.get("reuse") or not is_new_source_write(payload):
         return None
     key = "reuse:first-new-source-file"
-    if has_capability_evidence("topology", harvest(payload)):
+    if has_organization_read(harvest(payload)):
         state = _load_state(session_id)
         state["reuse"] = "satisfied"
         _save_state(session_id, state)

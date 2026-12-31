@@ -112,6 +112,70 @@ def test_reading_or_searching_the_tool_is_not_a_call():
     assert ce.classify_command("cat ops/scripts/topology_query.py | head") == []
 
 
+GRAPH = '"$HOME/.cursor-governance/.venv/bin/python" ops/autonomy/topology_ceg.py'
+
+
+def test_live_graph_reads_are_classified_apart_from_packet_reads():
+    calls = ce.classify_command(
+        f"{GRAPH} dependents example-org/widget-lib 2>&1 | tail -40;"
+        f" {GRAPH} ask workflow; python3 topology_query.py find widget"
+    )
+    assert [(c["capability"], c["action"], c["subject"]) for c in calls] == [
+        ("graph", "dependents", "example-org/widget-lib"),
+        ("graph", "ask", "workflow"),
+        ("topology", "find", "widget"),
+    ]
+
+
+def test_loading_or_reading_the_graph_tool_is_not_a_graph_read():
+    for command in (
+        f"{GRAPH} index --out /tmp/run",
+        f"{GRAPH} send --run /tmp/run --live",
+        f"{GRAPH} verify --run /tmp/run",
+        f"{GRAPH} feed --ceg /src/ceg --work /tmp/work",
+        f"{GRAPH} --help",
+        "grep -n dependents ops/autonomy/topology_ceg.py",
+        "pytest tests/ops/autonomy/test_topology_ceg.py -k dependents",
+    ):
+        assert ce.classify_command(command) == [], command
+
+
+def test_graph_outcome_is_the_status_the_reader_printed():
+    asked = {"capability": "graph", "action": "dependents", "subject": "example-org/widget-lib"}
+
+    def printed(status):
+        return json.dumps({"schema": "x", "status": status, "gate": "GATE_URL"}, indent=2)
+
+    assert ce.outcome_of(asked, printed("OK"), False) == "succeeded"
+    # An empty answer exits 0. It is kept apart from a success: it is not "none".
+    assert ce.outcome_of(asked, printed("NOT_OBSERVED"), False) == "not_observed"
+    assert ce.outcome_of(asked, printed("UNKNOWN_REPOSITORY"), True) == "unknown_repository"
+    assert ce.outcome_of(asked, printed("CEG_UNAVAILABLE"), True) == "unavailable"
+    assert ce.outcome_of(asked, printed("REFUSED"), True) == "refused"
+    assert ce.outcome_of(asked, printed("FORBIDDEN"), True) == "refused"
+    assert ce.outcome_of(asked, printed("INCOMPLETE"), True) == "failed"
+    assert ce.outcome_of(asked, "Traceback (most recent call last)", True) == "failed"
+    assert ce.outcome_of(asked, "", False) == "unknown"
+    assert ce.outcome_of(asked, None, False) == "attempted"
+    denied = "PreToolUse:Bash hook error: GATE_WRAPPER_UNPARSEABLE: the gate refuses"
+    assert ce.outcome_of(asked, denied, True) == "blocked"
+
+
+def test_harvest_records_a_graph_read_under_its_own_capability(tmp_path):
+    path = _transcript(
+        tmp_path,
+        _assistant(_bash("t1", f"{GRAPH} dependents example-org/widget-lib")),
+        _result("t1", json.dumps({"status": "NOT_OBSERVED", "dependents": []})),
+        _assistant(_bash("t2", f"{GRAPH} feed --ceg /src/ceg --work /tmp/work")),
+        _result("t2", json.dumps({"status": "OK"})),
+    )
+    ce.harvest({"session_id": SESSION, "transcript_path": path})
+    rows = [r for r in ce.session_records(SESSION) if r["event"] == "capability_invocation"]
+    assert [(r["capability"], r["action"], r["subject"], r["outcome"]) for r in rows] == [
+        ("graph", "dependents", "example-org/widget-lib", "not_observed")
+    ]
+
+
 def test_outcome_is_read_from_the_result_not_from_the_attempt():
     check = {"capability": "vault", "action": "check", "subject": "GITHUB_TOKEN"}
     assert ce.outcome_of(check, "GITHUB_TOKEN: bound source=env", False) == "succeeded"
@@ -308,6 +372,26 @@ def test_discovery_in_the_session_satisfies_it_even_when_topology_was_unavailabl
     assert [(r["obligation"], r["decision"]) for r in rows] == [("reuse_discovery", "satisfied")]
 
 
+def test_a_live_graph_read_is_organization_discovery_too(repo, tmp_path):
+    path = _transcript(
+        tmp_path,
+        _assistant(_bash("t1", f"{GRAPH} ask workflow")),
+        _result("t1", json.dumps({"status": "CEG_UNAVAILABLE", "detail": "timeout"}), error=True),
+    )
+    assert ce.pretool_decision(_write(repo / "ops" / "widget.py", path)) is None
+    rows = [r for r in ce.session_records(SESSION) if r["event"] == "enforcement_decision"]
+    assert [(r["obligation"], r["decision"]) for r in rows] == [("reuse_discovery", "satisfied")]
+
+
+def test_loading_the_graph_is_not_reuse_discovery(repo, tmp_path):
+    path = _transcript(
+        tmp_path,
+        _assistant(_bash("t1", f"{GRAPH} feed --ceg /src/ceg --work /tmp/work")),
+        _result("t1", json.dumps({"status": "OK"})),
+    )
+    assert ce.pretool_decision(_write(repo / "ops" / "widget.py", path))[0] == "deny"
+
+
 def test_reuse_gate_ignores_what_is_not_new_implementation(repo, tmp_path):
     existing = repo / "ops" / "existing.py"
     existing.write_text("x = 1\n", encoding="utf-8")
@@ -388,6 +472,18 @@ def test_stop_flags_an_unavailability_claim_made_without_evidence(tmp_path, monk
     )
     decision = ce.stop_decision(_stop(path))
     assert decision["decision"] == "block" and "capability_bind.py --list" in decision["reason"]
+
+
+def test_a_graph_read_is_not_evidence_that_the_packets_are_unavailable(tmp_path):
+    path = _transcript(
+        tmp_path,
+        _human("go"),
+        _assistant(_bash("t1", f"{GRAPH} dependents example-org/widget-lib")),
+        _result("t1", json.dumps({"status": "CEG_UNAVAILABLE"}), error=True),
+        _assistant(_text("Topology is unavailable in this session.")),
+    )
+    decision = ce.stop_decision(_stop(path))
+    assert decision["decision"] == "block" and "topology_query.py status" in decision["reason"]
 
 
 def test_stop_accepts_a_claim_backed_by_a_check_in_the_session(tmp_path, monkeypatch):

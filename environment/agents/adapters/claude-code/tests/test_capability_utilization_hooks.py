@@ -158,6 +158,29 @@ class CapabilityUtilizationHookTests(unittest.TestCase):
         enforced = _run("capability_utilization_stop.py", payload, self.home)
         self.assertEqual(enforced.stdout, "", "an obligation already reported is not raised again")
 
+    def test_stop_records_a_live_graph_read_under_its_own_capability(self) -> None:
+        graph = "python3 ops/autonomy/topology_ceg.py"
+        transcript = _transcript(
+            self.home,
+            {"type": "user", "sessionId": SESSION, "message": {"content": "go"}},
+            _bash("t1", f"{graph} dependents example-org/widget-lib"),
+            _result("t1", json.dumps({"status": "NOT_OBSERVED", "dependents": []}, indent=2)),
+            _bash("t2", f"{graph} feed --ceg /src/ceg --work /tmp/work"),
+            _result("t2", json.dumps({"status": "OK"})),
+            {
+                "type": "assistant",
+                "sessionId": SESSION,
+                "message": {"content": [{"type": "text", "text": "Nothing observed."}]},
+            },
+        )
+        payload = {"hook_event_name": "Stop", "session_id": SESSION, "transcript_path": transcript}
+        result = _run("capability_utilization_stop.py", payload, self.home)
+        self.assertEqual((result.returncode, result.stdout), (0, ""), result.stderr)
+        self.assertEqual(
+            [(r["capability"], r["action"], r["subject"], r["outcome"]) for r in self._log()],
+            [("graph", "dependents", "example-org/widget-lib", "not_observed")],
+        )
+
     def test_stop_block_shape(self) -> None:
         text = {"type": "text", "text": "Could you paste the SONAR_TOKEN here?"}
         transcript = _transcript(
