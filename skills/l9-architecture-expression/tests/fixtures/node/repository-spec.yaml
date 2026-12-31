@@ -48,7 +48,7 @@ packaging:
     package_dir: {'': src}
     packages: [disposable_tally]
 projection_compilation:
-  status: declared
+  status: not_declared
 provenance:
   current_revision: disposable.tally-node/repository-spec@1
 unknowns:
