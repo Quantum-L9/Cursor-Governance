@@ -35,9 +35,10 @@ def over_the_limit():
 
 @witness("loan.recorded_once")
 def recorded_once():
-    store = Store()
-    assert recorded(store).outcome == "recorded"
-    assert recorded(store).outcome == "recorded_before"
+    store = Store(limit=1)
+    assert recorded(store).value == {"loan": "one"}
+    again = recorded(store)
+    assert (again.outcome_class, again.value) == ("replay", {"loan": "one"})
     assert store.used == 1
 
 

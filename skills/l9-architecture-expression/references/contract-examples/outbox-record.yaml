@@ -1,5 +1,6 @@
 # The record and the message about it are written in one commit, so neither exists without the
-# other. Sending the message is another operation (protected-effect.yaml).
+# other. Sending the message is another operation (protected-effect.yaml). A repeat is answered
+# before the limit is checked, or a full limit would refuse what was already recorded.
 schema: l9.behavior-contract/v1
 contract:
   ref: example.behavior/record-loan@1
@@ -22,6 +23,7 @@ ports:
   - operation: read_member
     class: read
     parameters:
+    - {name: loan, role: value, sort: string, optional: false, nullable: false}
     - {name: member, role: value, sort: string, optional: false, nullable: false}
     outcomes:
     - outcome: found
@@ -29,6 +31,7 @@ ports:
       fields:
       - {name: used, sort: int, optional: false, nullable: false}
       - {name: limit, sort: int, optional: false, nullable: false}
+      - {name: stored, sort: opaque, optional: true, nullable: false}
     - {outcome: no_answer, class: unavailable, fields: []}
   - operation: commit_loan
     class: commit
@@ -56,8 +59,11 @@ steps:
     name: kept
     port_ref: example.port/loans
     operation: read_member
-    arguments: {member: {var: input.member}}
+    arguments: {loan: {var: input.loan}, member: {var: input.member}}
     outcome_map: {found: continue, no_answer: {outcome: no_answer}}
+- guard:
+    require: {op: not, args: [{op: is_present, var: kept.stored}]}
+    otherwise: {outcome: read_before}
 - derive: {name: total, sort: int, value: {op: add, args: [{var: kept.used}, {const: 1}]}}
 - guard:
     require: {op: le, args: [{var: total}, {var: kept.limit}]}
@@ -77,6 +83,7 @@ effects:
 outcomes:
 - {id: recorded, class: success, contract: result, result: {record: {loan: {var: input.loan}}}}
 - {id: recorded_before, class: replay, contract: result, result: {var: effect.stored}}
+- {id: read_before, class: replay, contract: result, result: {var: kept.stored}}
 - {id: moved, class: refusal, contract: result, reason_code: MOVED, result: {record: {code: {const: MOVED}}}}
 - {id: undecided, class: unknown, contract: result, reason_code: UNDECIDED, result: {record: {code: {const: UNDECIDED}}}}
 - {id: full, class: refusal, contract: result, reason_code: LIMIT_REACHED, result: {record: {code: {const: LIMIT_REACHED}}}}

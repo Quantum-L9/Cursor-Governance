@@ -8,8 +8,9 @@ class Store:
         self.used, self.limit, self.lost = used, limit, lost
         self.notices = {}
 
-    def read_member(self, *, member):
-        return "found", {"used": self.used, "limit": self.limit}
+    def read_member(self, *, loan, member):
+        before = {"stored": self.notices[loan]} if loan in self.notices else {}
+        return "found", {"used": self.used, "limit": self.limit, **before}
 
     def read_loan(self, *, loan):
         return "answered", {"stored": self.notices[loan]} if loan in self.notices else {}

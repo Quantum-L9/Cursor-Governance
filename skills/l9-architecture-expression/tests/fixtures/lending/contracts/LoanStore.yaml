@@ -3,8 +3,8 @@ id: urn:disposable:lending:LoanStore:1.0
 operations:
 - operation: read_member
   effect: read
-  parameters: {member: {type: string, required: true}}
-  outcomes: {found: {used: integer, limit: integer}, no_answer: {}}
+  parameters: {loan: {type: string, required: true}, member: {type: string, required: true}}
+  outcomes: {found: {used: integer, limit: integer, stored: json}, no_answer: {}}
 - operation: read_loan
   effect: read
   parameters: {loan: {type: string, required: true}}
