@@ -12,9 +12,9 @@
     {
       "file": ".claude/hooks/session_start_claude_governance.sh",
       "kind": "shell",
-      "class": "required",
+      "class": "optional-registered",
       "cut_set_item": 6,
-      "reason": "SessionStart branches on Program Execution worker variables and worktree paths.",
+      "reason": "A filter: a worker's own worktree skips the bootstrap. Works without Program Execution: path by test_without_the_runner_session_start_still_leaves_a_worker_alone, variables by the run in lanes/P1-REST.md.",
       "refs": {
         "*/.l9/programs/*/worktrees/TASK-*": 1,
         "L9_PE_WORKER": 1,
@@ -152,9 +152,9 @@
     {
       "file": "environment/agents/adapters/claude-code/hooks/session_start_claude_governance.sh",
       "kind": "shell",
-      "class": "required",
+      "class": "optional-registered",
       "cut_set_item": 6,
-      "reason": "SessionStart branches on Program Execution worker variables and worktree paths.",
+      "reason": "A filter: a worker's own worktree skips the bootstrap. Works without Program Execution: path by test_without_the_runner_session_start_still_leaves_a_worker_alone, variables by the run in lanes/P1-REST.md.",
       "refs": {
         "*/.l9/programs/*/worktrees/TASK-*": 1,
         "L9_PE_WORKER": 1,
@@ -252,7 +252,7 @@
       "kind": "config",
       "class": "optional-registered",
       "cut_set_item": 8,
-      "reason": "The optional consumer registration and the modules and generators it declares; root autonomy stays valid without the entry.",
+      "reason": "The optional consumer registration and the modules and generators it declares; root autonomy stays valid without the entry. The two consumed_by lines of other entries are documentation: no code reads that field.",
       "refs": {
         "environment/program-execution/MANIFEST.json": 1,
         "environment/program-execution/container/pec_fill.py": 1,
@@ -370,9 +370,9 @@
     {
       "file": "ops/autonomy/capability_evidence.py",
       "kind": "path-literal",
-      "class": "required",
+      "class": "optional-registered",
       "cut_set_item": 6,
-      "reason": "Capability checks branch on Program Execution worker variables.",
+      "reason": "A filter: capability checks leave a worker alone. Works without Program Execution: path by test_without_the_runner_capability_evidence_still_knows_a_worker, variables by the run in lanes/P1-REST.md.",
       "refs": {
         "L9_PE_WORKER": 1,
         "L9_PROGRAM_TASK_ID": 1
@@ -626,9 +626,9 @@
     {
       "file": "ops/hooks/plan_kernel_gate.py",
       "kind": "path-literal",
-      "class": "required",
+      "class": "optional-registered",
       "cut_set_item": 6,
-      "reason": "Hook recognises a run_campaign.py command by name.",
+      "reason": "Recognises a campaign command by name; without Program Execution it says it is not installed: test_a_campaign_is_refused_without_naming_a_repair.",
       "refs": {
         "S*run_campaign": 1
       }
