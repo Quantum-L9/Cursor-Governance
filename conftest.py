@@ -451,7 +451,8 @@ def pytest_terminal_summary(terminalreporter: pytest.TerminalReporter) -> None:
     terminalreporter.line(f"{_CONSUMER} is absent, so the tests of its own code are not collected:")
     for path, names in _CONSUMER_TESTS.items():
         for name in names or ("every test",):
-            terminalreporter.line(f"  {path}: {name}")
+            # No "::": tools that read --collect-only take such a line for a test id.
+            terminalreporter.line(f"  {path}: {name.replace('::', '.')}")
     for path, names in _ROOT_TESTS_AMONG_THEM.items():
         for name in names:
             terminalreporter.line(f"  still collected, tests root: {path}: {name}")

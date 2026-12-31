@@ -103,7 +103,9 @@ def test_absent_the_consumers_tests_are_left_out_and_named(tree: Path, workers) 
     assert f"{RULE._CONSUMER} is absent" in output
     for path, names in RULE._CONSUMER_TESTS.items():
         for name in names or ("every test",):
-            assert f"  {path}: {name}" in output
+            assert f"  {path}: {name.replace('::', '.')}" in output
+    summary = output.split("Program Execution is not installed", 1)[1].split("=====\n")[1]
+    assert "::" not in summary.split("\n=====")[0]
     assert f"still collected, tests root: {AMONG}: {AMONG_ROOT}" in output
 
 
