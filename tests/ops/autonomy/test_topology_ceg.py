@@ -576,6 +576,36 @@ def test_dependents_without_a_status_are_not_known_unless_the_score_says_unconfi
     assert out["retired"] is None
 
 
+@pytest.mark.parametrize(
+    ("status", "declared", "refers", "answered"),
+    [
+        ("confirmed", "confirmed", "unconfirmed", "OK"),
+        ("unconfirmed", "unconfirmed", "confirmed", "OK"),
+        ("confirmed", "unconfirmed", "confirmed", "CEG_UNAVAILABLE"),
+        ("confirmed", "confirmed", "retired", "CEG_UNAVAILABLE"),
+    ],
+)
+def test_where_a_reference_is_declared_decides_its_status(
+    status: str, declared: str, refers: str, answered: str
+) -> None:
+    """And a reference is retired as a whole or not at all."""
+    facts = [
+        fact(declared, B, "DECLARED_IN"),
+        fact(refers, A, "REFERS_TO", withdrawn=WITHDRAWN),
+    ]
+    row = dependency("beta", current=float(status == "confirmed"))
+    row["fact_status"] = {"status": status, "facts": facts, "truncated": False}
+    out = topology_ceg.dependents("Quantum-L9/alpha", lambda: Answer(row), units)
+    assert out["status"] == answered
+
+
+def test_a_cut_list_of_facts_is_not_judged() -> None:
+    """The fact that decides may be the one that was left out."""
+    row = provider(A, stated(fact("unconfirmed"), truncated=True) | {"status": "confirmed"})
+    (kept,) = topology_ceg.ask("command", lambda: Stated(row))["providers"]
+    assert (kept["fact_status"], kept["facts_truncated"]) == ("confirmed", True)
+
+
 def test_only_retired_references_are_not_nothing_observed() -> None:
     ended = fact("retired", A, "REFERS_TO", withdrawn=WITHDRAWN)
     row = retired_row(REFERENCE, "reference_id", ended)

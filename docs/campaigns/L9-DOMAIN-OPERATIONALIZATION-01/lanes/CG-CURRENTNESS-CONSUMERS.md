@@ -21,6 +21,11 @@ unconfirmed, or retired on evidence. A fact that an observation leaves out is ne
 - AC-5: this spec says what `feed` must keep between runs, who keeps it and what is lost without it.
 - AC-6: the tests use answers in both shapes, and fail on main where the behaviour changes.
 
+## The contract
+
+Currentness contract v1 is CEG's. Its text is in the lane spec of CEG lane CEG-PACK-CURRENTNESS, in
+Cognitive.Engine.Graphs. That spec is not published yet; its commit is added here when it is.
+
 ## What changes
 
 `ops/autonomy/topology_ceg.py`:
@@ -40,7 +45,11 @@ Decisions taken in this lane:
 
 - A row that carries status `retired` among the candidates is moved to `retired`. It is never offered.
 - An answer that breaks the contract is no answer (`CEG_UNAVAILABLE`, "malformed answer"): an unknown status, a missing
-  `truncated`, one candidate both offered and retired, or a retirement that names no observation.
+  `truncated`, one candidate both offered and retired, a retirement that names no observation, or a status that the
+  row's own whole list of facts contradicts (audit finding F-2502-1).
+- Which fact decides: the best one. For `dependents` it is `DECLARED_IN`, and a reference is retired as a whole or not
+  at all. A cut list of facts is not judged, because the deciding fact may be missing from it.
+- `status_means` explains every status that a row or one of its facts shows (audit finding F-2502-2).
 - A measured `current_statement` of 0 makes a reference `unconfirmed` with or without `fact_status`. A 1 without
   `fact_status` is `not_known`, never `confirmed`.
 - `verify` compares repository names, as before. It does not compare single capabilities of a repository.

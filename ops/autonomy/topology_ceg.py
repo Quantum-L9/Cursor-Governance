@@ -76,7 +76,7 @@ import os
 import subprocess
 import sys
 from collections import defaultdict
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -346,7 +346,7 @@ def ask(kind: str, open_port: Callable[[], planner_ceg.CegPort] = session_port) 
         "providers": providers,
         "retired": retired,
         "retired_possibly_cut_off": retired_cut_off,
-        "status_means": _means(given, retired),
+        "status_means": _means([*providers, *(retired or ())]),
         "status": planner_ceg.OK,
         "limits": PROVIDERS_LIMIT if unstated else STATUS_LIMIT,
     }
@@ -381,9 +381,24 @@ def _fact_status(row: Mapping[str, Any]) -> dict[str, Any]:
         raise _malformed(repr(exc)) from exc
     if unnamed or (status == RETIRED and not facts):
         raise _malformed("a retirement that names no observation")
+    if not cut and _contradicts(status, facts):
+        raise _malformed("a status that its own facts contradict")
     if not stated <= {CONFIRMED, UNCONFIRMED, RETIRED} or not isinstance(cut, bool):
         raise _malformed("a fact_status that is not one of the contract's")
     return {"fact_status": status, "facts": facts, "facts_truncated": cut}
+
+
+def _contradicts(status: str, facts: list[Mapping[str, Any]]) -> bool:
+    """Whether a whole list of facts gives another status. The best fact decides; for a reference
+    its ``DECLARED_IN`` does, and a reference is retired as a whole or not at all."""
+    try:
+        declared = [fact for fact in facts if fact["type"] == DECLARED_IN]
+    except (KeyError, TypeError) as exc:
+        raise _malformed(repr(exc)) from exc
+    deciding = {fact["status"] for fact in declared or facts}
+    best = next((one for one in (CONFIRMED, UNCONFIRMED, RETIRED) if one in deciding), None)
+    split = bool(declared) and len({fact["status"] == RETIRED for fact in facts}) > 1
+    return best != status or split
 
 
 def _status(row: Mapping[str, Any]) -> str:
@@ -422,8 +437,10 @@ def _retired_cut_off(answer: Mapping[str, Any]) -> bool | None:
     return bool(listed["truncated"])
 
 
-def _means(given: set[str], retired: list[dict[str, Any]] | None) -> dict[str, str]:
-    shown = given | ({RETIRED} if retired else set())
+def _means(rows: Sequence[Mapping[str, Any]]) -> dict[str, str]:
+    """The meaning of every status that one of the rows or one of its facts shows."""
+    shown = {row["fact_status"] for row in rows}
+    shown |= {fact["status"] for row in rows for fact in row.get("facts", ())}
     return {status: text for status, text in STATUS_MEANS.items() if status in shown}
 
 
@@ -469,12 +486,12 @@ def dependents(
         outcome, detail = planner_ceg.classify(exc)
         return {**document, "status": outcome, "detail": detail}
     rows = len(answer["candidates"])
-    given = {row["fact_status"] for group in groups.values() for of in group.values() for row in of}
+    shown = [row for group in groups.values() for of in group.values() for row in of]
     document |= {
         **groups,
         "retired": retired,
         "retired_possibly_cut_off": retired_cut_off,
-        "status_means": _means(given, retired),
+        "status_means": _means([*shown, *(retired or ())]),
         "possibly_cut_off": rows >= MAX_REFERENCES,
     }
     rows += len(retired or ())  # a retired reference was observed: the answer is not empty
