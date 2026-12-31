@@ -12,6 +12,7 @@ from __future__ import annotations
 import collections
 import hashlib
 import json
+import os
 import re
 import subprocess
 import sys
@@ -587,3 +588,73 @@ def test_legacy_provider_and_broker_are_retired() -> None:
     assert "<!-- LEGACY_PROVIDER_AND_BROKER_RETIRED_V1 -->" in _read("AGENTS.md")
     assert "<!-- LEGACY_PROVIDER_AND_BROKER_RETIRED_V1 -->" in _read("CANONICAL_LAW.md")
     assert (ROOT / "reports" / "legacy-retirement" / "retirement-receipt.json").is_file()
+
+
+# --- Program Execution is an optional consumer of the root graph (P1-CI) ---------
+
+_PE_DIR = "environment/program-execution"
+_NOT_INSTALLED = "Program Execution is not installed"
+
+
+def _make_without_program_execution(tmp_path: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    """Run make on copies of the root make files in a tree that holds nothing else."""
+    if not (tmp_path / "Repo.mk").exists():
+        for name in ("Makefile", "Repo.mk"):
+            (tmp_path / name).write_bytes((ROOT / name).read_bytes())
+        (tmp_path / "ops" / "make").mkdir(parents=True)
+        for fragment in MAKE_DIR.glob("*.mk"):
+            (tmp_path / "ops" / "make" / fragment.name).write_bytes(fragment.read_bytes())
+        (tmp_path / "x.plan.md").write_text("plan\n", encoding="utf-8")
+    # `make pr` runs this file: its MAKELEVEL, MAKEFLAGS and WS must not reach this make.
+    inherited = ("MAKELEVEL", "MAKEFLAGS", "MFLAGS", "MAKEOVERRIDES", "WS", "INTENT", "TARGET")
+    return subprocess.run(
+        ["make", "--no-print-directory", *args],
+        env={key: value for key, value in os.environ.items() if key not in inherited},
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=60,
+    )
+
+
+def test_campaign_targets_refuse_in_one_line_without_program_execution(tmp_path: Path) -> None:
+    for args in (
+        ("campaign", "x.plan.md"),
+        ("campaign",),
+        ("campaign-check-input", "INTENT=x.plan.md"),
+    ):
+        done = _make_without_program_execution(tmp_path, *args)
+        assert done.returncode != 0, args
+        said = [ln for ln in done.stderr.splitlines() if not ln.startswith("make: ***")]
+        assert len(said) == 1 and _NOT_INSTALLED in said[0], (args, done.stderr)
+        assert "run_campaign.py" not in done.stdout + done.stderr, args
+    assert _make_without_program_execution(tmp_path, "help").returncode == 0
+
+
+def test_campaign_targets_run_program_execution_when_it_is_installed(tmp_path: Path) -> None:
+    (tmp_path / _PE_DIR).mkdir(parents=True)
+    for args in (("campaign", "x.plan.md"), ("campaign-check-input", "INTENT=x.plan.md")):
+        done = _make_without_program_execution(tmp_path, "-n", *args)
+        assert done.returncode == 0, done.stderr
+        assert f"{_PE_DIR}/scripts/run_campaign.py" in done.stdout
+        assert _NOT_INSTALLED not in done.stdout
+
+
+def test_the_fast_selection_drops_only_the_absent_consumers_paths(tmp_path: Path) -> None:
+    def fast() -> list[str]:
+        database = _make_without_program_execution(tmp_path, "-pnq", "capabilities").stdout
+        found = re.search(r"(?m)^REPO_TEST_FAST_PATHS :?= (.*)$", database)
+        assert found is not None
+        return found[1].split()
+
+    without = fast()
+    (tmp_path / _PE_DIR).mkdir(parents=True)
+    installed = fast()  # an installed consumer keeps every path, even one that is missing
+    assert set(installed) - set(without) == {
+        f"{_PE_DIR}/conformance",
+        f"{_PE_DIR}/scripts/tests",
+        f"{_PE_DIR}/tests",
+        "tests/environment/program_execution",
+    }
+    assert without == [path for path in installed if path in without]

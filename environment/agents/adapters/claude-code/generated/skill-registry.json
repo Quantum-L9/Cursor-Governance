@@ -1,5 +1,5 @@
 {
-  "generation_id": "86e1f4ac047f8987cd0d8f6589cd076221bdfdf8606604d1a6c883c4ff2b4acb",
+  "generation_id": "1a6b3dc5b595147c8e8c0d5267a078712918c3b401fb71fb67e02d88d6c44de5",
   "generator": "ops/scripts/build_claude_skill_registry.py",
   "regenerate": "make claude-skill-registry",
   "routing": {
@@ -1522,7 +1522,7 @@
       "path": "skills/l9-plan",
       "reason": "Program Execution campaign planner (PROGRAM_EXECUTION_PLANNER_V1) \u2014 renders a PLAN_DOCUMENT as a campaign-source.v2 that make campaign admits unchanged \u2014 and owner of the PLAN_DOCUMENT schema, validator and renderers that l9-plan-simple runs; explicit /l9-plan only, never ambient routing. Any agent instructed to use Program Execution may invoke an already planned campaign (CL16); that invocation does not authorize planning, mutation, or publication. The broad planning description would hijack l9-plan-simple routing \u2014 user-invoked only",
       "skill_md": "skills/l9-plan/SKILL.md",
-      "skill_sha256": "48164c17781ddb3b209bf51ca3dadb260d26525a49b2082760aeb5073980b9fe",
+      "skill_sha256": "abb6e6ff753fda1cf67865dd285b073d73f22a336ea7156bff3970d1fd9f8627",
       "user_invocable": true,
       "when_to_use": ""
     },
@@ -1828,5 +1828,5 @@
   ],
   "source": "skills/AUTONOMY_MANIFEST.yaml",
   "source_manifest_sha256": "1fe2f875683f9ab2c4b9215f6dd1765d1f7318603b6cbf4b419848923d296273",
-  "source_skill_corpus_sha256": "c9a3a3ae02d7e0ade5a387072c8b7106d0f0f1b1a21ac1a5696b660bd300ce6d"
+  "source_skill_corpus_sha256": "cd1617ca1c86acca725cc845e82fc6caf34d0600ba7abae5dd3dc37ff5fc9d48"
 }

@@ -109,8 +109,14 @@ jobs:
       - name: Controller manifest guard
         # Cheap call of the existing controller validator. The template tree is
         # not edited here, and a digest mismatch is not rewritten green.
+        # Program Execution is an optional consumer: its absent folder passes and says
+        # so; a present folder without the validator fails.
         run: |
           set -euo pipefail
+          if [ ! -e environment/program-execution ] && [ ! -L environment/program-execution ]; then
+            echo "::notice::Program Execution is not installed (environment/program-execution is absent); no controller manifest to guard"
+            exit 0
+          fi
           .venv/bin/python \
             environment/program-execution/core/program-execution-controller-template/scripts/validate_controller.py \
             environment/program-execution/core/program-execution-controller-template \

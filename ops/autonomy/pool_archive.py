@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
-"""Roles of a CTO's archived pool members (G13 one-auditor rule; LCTO-D9, #1446).
+"""Roles of a CTO's archived pool members (G13 auditor limit; LCTO-D9, #1446).
 
 ``archive_session`` removes a session from the CTO's pool record
-(``session_role.remove_pool_member``), so an archived auditor no longer counts as the pool's
-live auditor and a new one may be launched. The session stays the CTO's launch, and the
-host's ``parent_session_id`` can bring it back into the record (``swarm_pool_posttool.py``)
-as a plain child, at which point its auditor role would be forgotten. This sidecar keeps
-that role, so ``swarm_role_gate.py`` refuses to unarchive an archived auditor beside a live
-one, and the observer restores the role when an unarchive succeeds.
+(``session_role.remove_pool_member``), so an archived auditor no longer counts as one of the
+pool's live auditors and a new one may be launched. The session stays the CTO's launch, and
+the host's ``parent_session_id`` can bring it back into the record
+(``swarm_pool_posttool.py``) as a plain child, at which point its auditor role would be
+forgotten. This sidecar keeps that role, so ``swarm_role_gate.py`` refuses an unarchive that
+would take the pool above ``session_role.MAX_POOL_AUDITORS`` live auditors, and the observer
+restores the role when an unarchive succeeds.
 
 ``<pools dir>/<CTO pool stem>.archived.json`` (``l9.cto-pool-archived/v1``), written only by
 the PostToolUse observer from the host's archive/unarchive results. An unreadable sidecar

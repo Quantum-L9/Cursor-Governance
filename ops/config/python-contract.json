@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0.0",
-  "description": "Canonical, declarative inventory of Cursor-Governance Python test-suite topology. This is NOT a second version authority: exact dependency versions live in pyproject.toml and are mirrored in requirements.txt. This file declares only which suites exist, how they are isolated, and which false-positive test-shaped paths are intentionally excluded. Consumed by ops/scripts/run_python_test_suites.py (executor) and ops/scripts/validate_python_contract.py (fail-closed drift validator).",
+  "description": "Canonical, declarative inventory of Cursor-Governance Python test-suite topology. This is NOT a second version authority: exact dependency versions live in pyproject.toml and are mirrored in requirements.txt. This file declares only which suites exist, how they are isolated, and which false-positive test-shaped paths are intentionally excluded. A suite with optional_consumer_root belongs to an optional consumer: when that folder is absent the suite is reported ABSENT and not run; when it is present every listed path must exist. Consumed by ops/scripts/run_python_test_suites.py (executor) and ops/scripts/validate_python_contract.py (fail-closed drift validator).",
   "local_pr_check": {
     "never_pass_repo_root_dot": true,
     "selector": "ops/scripts/select_pr_pytest_paths.py",
@@ -283,6 +283,7 @@
     },
     {
       "id": "claude-code-autonomy",
+      "optional_consumer_root": "environment/program-execution",
       "kind": "pytest",
       "working_directory": "environment/program-execution/peer_execution",
       "owned_paths": ["environment/program-execution/peer_execution/autonomy/tests"],
@@ -314,6 +315,7 @@
     },
     {
       "id": "program-execution-controller",
+      "optional_consumer_root": "environment/program-execution",
       "kind": "command_sequence",
       "working_directory": "environment/program-execution/core/program-execution-controller-template",
       "owned_paths": [
@@ -400,6 +402,7 @@
     },
     {
       "id": "program-execution-fast-roots",
+      "optional_consumer_root": "environment/program-execution",
       "kind": "pytest",
       "working_directory": ".",
       "owned_paths": [
@@ -443,6 +446,7 @@
     },
     {
       "id": "program-execution-packages",
+      "optional_consumer_root": "environment/program-execution",
       "kind": "pytest",
       "working_directory": ".",
       "owned_paths": [
@@ -495,6 +499,7 @@
     },
     {
       "id": "program-execution-compiler",
+      "optional_consumer_root": "environment/program-execution",
       "kind": "pytest",
       "working_directory": ".",
       "owned_paths": ["environment/program-execution/compiler/tests"],

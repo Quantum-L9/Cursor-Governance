@@ -453,3 +453,43 @@ def test_audit_f1_non_pytest_suite_owned_paths_never_prove_a_pytest_file_runs(
     report = cov.evaluate(root)
     assert report.status != "PASS", (report.status, report.owners)
     assert "suite:opaque" not in set(report.owners.values()), report.owners
+
+
+# --- an optional consumer that is not installed (P1-CI) ---------------------
+
+
+def _optional_repo(tmp_path: Path, files: list[str]) -> Path:
+    root = _repo(
+        tmp_path,
+        "REPO_TEST_FAST_PATHS := tests pe/tests outside/pe\n",
+        files,
+        'collect_ignore = ["pe", "outside/pe"]\n',
+    )
+    suite = {
+        "id": "pe-suite",
+        "kind": "pytest",
+        "optional_consumer_root": "pe",
+        "working_directory": ".",
+        "owned_paths": ["pe/tests", "outside/pe"],
+        "profiles": {"local": {"argv": ["pe/tests", "outside/pe"]}},
+    }
+    contract = {"suites": [CONTRACT["suites"][0], suite]}
+    (root / "ops/config/python-contract.json").write_text(json.dumps(contract), encoding="utf-8")
+    return root
+
+
+def test_an_absent_optional_consumer_leaves_the_proof_and_is_named(tmp_path: Path, capsys) -> None:
+    root = _optional_repo(tmp_path, ["tests/test_a.py", "outside/pe/test_o.py"])
+    report = cov.evaluate(root)
+    assert report.status == "PASS", report
+    assert report.owners == {"tests/test_a.py": "repo-root"}
+    assert report.absent == ("pe/tests", "outside/pe")
+    assert cov.main(["--root", str(root)]) == 0
+    assert "ABSENT    pe/tests" in capsys.readouterr().out
+
+
+def test_an_installed_optional_consumer_missing_a_listed_path_is_unknown(tmp_path: Path) -> None:
+    root = _optional_repo(tmp_path, ["tests/test_a.py", "outside/pe/test_o.py", "pe/driver.py"])
+    report = cov.evaluate(root)
+    assert report.status == "UNKNOWN" and "pe/tests" in report.detail
+    assert report.absent == ()

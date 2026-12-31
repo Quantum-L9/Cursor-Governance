@@ -6,7 +6,7 @@ calling CTO's pool record (``ops/autonomy/session_role.py`` ``add_pool_member``)
 role its launch prompt registers: ``auditor`` (``register-auditor``), ``cto``
 (``register-cto``) or ``swarm_child``. After ``archive_session`` the archived sessions
 leave the pool. ``ops/autonomy/swarm_role_gate.py`` reads the record to refuse steering
-outside the pool and a second auditor.
+outside the pool and a third live auditor.
 
 A ``list_sessions`` or ``get_session`` result also records, as ``swarm_child``, every
 session whose host-reported ``parent_session_id`` is the caller (#1446, CL8): its local
@@ -34,8 +34,10 @@ for _autonomy in (
     Path(__file__).resolve().parents[5] / "ops" / "autonomy",
     Path.home() / ".cursor-governance" / "ops" / "autonomy",
 ):
-    if _autonomy.is_dir() and str(_autonomy) not in sys.path:
-        sys.path.insert(0, str(_autonomy))
+    if _autonomy.is_dir():
+        if str(_autonomy) not in sys.path:
+            sys.path.insert(0, str(_autonomy))
+        break  # this checkout first; the installed clone only when it is absent
 
 REMOTE_PREFIX = "mcp__claude-code-remote__"
 _SESSION_ID = re.compile(r"\bsession_[A-Za-z0-9]+\b")

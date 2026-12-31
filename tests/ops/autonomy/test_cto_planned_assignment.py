@@ -383,7 +383,8 @@ def test_a_self_or_foreign_row_is_not_a_child(roles: Path) -> None:
 # --- auditor-contributed criteria (LCTO-D9 audit; session_01X2K62G6jmAuLWXbkvyD69v) ---
 # AUDITOR-SECTION-BEGIN
 # Spec item 5: "The parent comes from the host's response ... so a session the CTO did not
-# launch is still refused", and "the one-auditor rule is unchanged".
+# launch is still refused", and "the one-auditor rule is unchanged"
+# (the count is two since 2026-12-31).
 
 _AUDIT_AUDITOR_PROMPT = (
     "ROLE: AUDITOR\nregister-auditor --cto-session session_cto\n"
@@ -417,58 +418,73 @@ def test_audit_a_cto_authored_title_is_not_read_as_the_host_parent(roles: Path) 
         assert denied and denied.startswith("denied: the target is not in this CTO's pool"), short
 
 
-def test_audit_a_recovered_archived_auditor_is_not_unarchived_beside_a_live_auditor(
+def test_audit_a_recovered_archived_auditor_never_takes_the_pool_above_two_live_auditors(
     roles: Path,
 ) -> None:
-    """Archive A (auditor), launch B (auditor), recover A from get_session, unarchive A:
-    two live auditors. Before LCTO-D9 the unarchive was refused (A was outside the pool)."""
+    """An auditor recovered from get_session is recorded as a plain child, yet it still counts
+    as an auditor. It may return beside one live auditor and never beside two, and once it is
+    back it fills a slot. Until 2026-12-31 the limit was one (AUD-TWO, PR #2488)."""
     hook = _hook()
+    refusal = swarm_role_gate.SECOND_AUDITOR_REASON
 
-    def launch(session: str) -> None:
+    def observe(short: str, tool_input: dict[str, Any], response: dict[str, Any]) -> None:
+        event = {
+            "tool_name": PREFIX + short,
+            "session_id": "session_cto",
+            "tool_input": tool_input,
+            "tool_response": response,
+        }
+        hook.record(event, session_role)
+
+    def launch(session: str) -> str | None:
+        """The gate's answer; the pool observer records only a launch the gate admitted."""
         tool_input = {"append_system_prompt": _AUDIT_AUDITOR_PROMPT}
         event = {
             "session_id": "session_cto",
             "cwd": "/nonexistent-workspace",
             "tool_input": tool_input,
         }
-        assert (
-            swarm_role_gate.evaluate(PREFIX + "create_session", event, hold_reader=lambda _ws: None)
-            is None
+        denied = swarm_role_gate.evaluate(
+            PREFIX + "create_session", event, hold_reader=lambda _ws: None
         )
-        hook.record(
-            {
-                "tool_name": PREFIX + "create_session",
-                "session_id": "session_cto",
-                "tool_input": tool_input,
-                "tool_response": {"session_id": session},
-            },
-            session_role,
-        )
+        if denied is None:
+            observe("create_session", tool_input, {"session_id": session})
+        return denied
 
-    launch("session_auditA")
-    hook.record(
-        {
-            "tool_name": PREFIX + "archive_session",
-            "session_id": "session_cto",
-            "tool_input": {"session_id": "session_auditA"},
-        },
-        session_role,
-    )
-    launch("session_auditB")
-    hook.record(
-        {
-            "tool_name": PREFIX + "get_session",
-            "session_id": "session_cto",
-            "tool_input": {"session_id": "session_auditA"},
-            "tool_response": {
-                "session_id": "session_auditA",
-                "parent_session_id": "session_cto",
-                "status": "archived",
-            },
-        },
-        session_role,
-    )
-    assert _steer("unarchive_session", "session_auditA") is not None
+    def archive(session: str) -> None:
+        observe("archive_session", {"session_id": session}, {})
+
+    def recover(session: str) -> None:
+        host = {
+            "session_id": session,
+            "parent_session_id": "session_cto",
+            "status": "archived",
+        }
+        observe("get_session", {"session_id": session}, host)
+        record = session_role.read_pool("session_cto")
+        assert record is not None and session in session_role.pool_member_ids(record)
+        assert session not in session_role.pool_auditors(record)  # listed as a plain child
+
+    # A is archived, then B and C fill both slots: A may not return.
+    assert launch("session_auditA") is None
+    archive("session_auditA")
+    assert launch("session_auditB") is None
+    assert launch("session_auditC") is None
+    recover("session_auditA")
+    assert _steer("unarchive_session", "session_auditA") == refusal
+
+    # C leaves. A may return beside B alone, and is then a live auditor again.
+    archive("session_auditC")
+    assert _steer("unarchive_session", "session_auditA") is None
+    observe("unarchive_session", {"session_id": "session_auditA"}, {})
+    record = session_role.read_pool("session_cto")
+    assert record is not None
+    assert session_role.pool_auditors(record) == {"session_auditA", "session_auditB"}
+
+    # Both slots are full again: no launch, and C may not return either.
+    assert launch("session_auditD") == refusal
+    recover("session_auditC")
+    assert _steer("unarchive_session", "session_auditC") == refusal
 
 
 # AUDITOR-SECTION-END

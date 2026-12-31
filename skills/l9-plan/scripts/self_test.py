@@ -14,6 +14,7 @@ SCRIPTS = ROOT / "scripts"
 if str(SCRIPTS) not in sys.path:
     sys.path.insert(0, str(SCRIPTS))
 
+from render_campaign_source import campaign_consumer_installed  # noqa: E402
 from sync_cursor_plan_template import _under_repo  # noqa: E402
 
 # Keep in parity with SKILL.md ## Validation fenced block.
@@ -68,6 +69,73 @@ def campaign_stamp_requires_plan_md(errors: list[str], tmp: str) -> None:
     )
     if without_md.returncode != 1 or "must stamp" not in without_md.stderr:
         errors.append("an admitting render without --plan-md must be refused")
+
+
+def campaign_admission(errors: list[str], tmp: str) -> None:
+    """Program Execution's own checks admit the fixture; an unvalidated write is refused."""
+    out = Path(tmp) / "CAMPAIGN_SOURCE.yaml"
+    plan_md = campaign_stamp_plan(tmp)
+    admitted = run(
+        [
+            sys.executable,
+            "scripts/render_campaign_source.py",
+            "fixtures/plan_campaign.json",
+            "--out",
+            str(out),
+            "--plan-md",
+            str(plan_md),
+        ]
+    )
+    if admitted.returncode != 0 or "ADMITTED" not in admitted.stdout:
+        errors.append(
+            "render_campaign_source.py did not admit fixtures/plan_campaign.json:\n"
+            f"{admitted.stdout}\n{admitted.stderr}"
+        )
+    campaign_stamp_next_line(errors, admitted.stdout, plan_md)
+    campaign_stamp_requires_plan_md(errors, tmp)
+    broken = json.loads((ROOT / "fixtures" / "plan_campaign.json").read_text("utf-8"))
+    broken["todos"][0].pop("validation", None)
+    broken_path = Path(tmp) / "plan_campaign_no_validation.json"
+    broken_path.write_text(json.dumps(broken), encoding="utf-8")
+    refused = run(
+        [
+            sys.executable,
+            "scripts/render_campaign_source.py",
+            str(broken_path),
+            "--out",
+            str(Path(tmp) / "refused.yaml"),
+            "--no-check",
+        ]
+    )
+    if refused.returncode != 1 or "no validation command" not in refused.stderr:
+        errors.append("render_campaign_source.py accepted a writing todo without validation")
+
+
+def campaign_not_installed(errors: list[str], tmp: str) -> None:
+    """Without Program Execution: one plain refusal, and the plan file is untouched."""
+    plan_md = campaign_stamp_plan(tmp)
+    before = plan_md.read_bytes()
+    out = Path(tmp) / "CAMPAIGN_SOURCE.yaml"
+    refused = run(
+        [
+            sys.executable,
+            "scripts/render_campaign_source.py",
+            "fixtures/plan_campaign.json",
+            "--out",
+            str(out),
+            "--plan-md",
+            str(plan_md),
+        ]
+    )
+    lines = refused.stderr.splitlines()
+    if (
+        refused.returncode != 1
+        or len(lines) != 1
+        or "Program Execution is not installed" not in lines[0]
+    ):
+        errors.append(f"expected one plain refusal without the consumer\n{refused.stderr}")
+    if "ADMITTED" in refused.stdout or out.exists() or plan_md.read_bytes() != before:
+        errors.append("a refused campaign render left an admission, an output or a stamp")
 
 
 def main() -> int:
@@ -147,12 +215,17 @@ def main() -> int:
     pe = run([sys.executable, "scripts/render_plan_pe_autonomy.py", "fixtures/plan_pass.json"])
     if pe.returncode == 0:
         out = pe.stdout
-        for needle in (
+        needles = (
             "environment/program-execution",
             "@autonomy",
             "isProject: false",
             "Execute via @environment/program-execution",
-        ):
+        )
+        if not campaign_consumer_installed():
+            needles = ("isProject: false", "## Execute: Program Execution is not installed")
+            if "@environment/" in out:
+                errors.append("PE render named an execution path that is not installed")
+        for needle in needles:
             if needle not in out:
                 errors.append(f"render_plan_pe_autonomy.py missing required marker: {needle}")
     else:
@@ -247,42 +320,10 @@ def main() -> int:
     # An admitting run must stamp --plan-md; the next line names only the
     # stamped plan.
     with tempfile.TemporaryDirectory(dir=ROOT) as tmp:
-        out = Path(tmp) / "CAMPAIGN_SOURCE.yaml"
-        plan_md = campaign_stamp_plan(tmp)
-        admitted = run(
-            [
-                sys.executable,
-                "scripts/render_campaign_source.py",
-                "fixtures/plan_campaign.json",
-                "--out",
-                str(out),
-                "--plan-md",
-                str(plan_md),
-            ]
-        )
-        if admitted.returncode != 0 or "ADMITTED" not in admitted.stdout:
-            errors.append(
-                "render_campaign_source.py did not admit fixtures/plan_campaign.json:\n"
-                f"{admitted.stdout}\n{admitted.stderr}"
-            )
-        campaign_stamp_next_line(errors, admitted.stdout, plan_md)
-        campaign_stamp_requires_plan_md(errors, tmp)
-        broken = json.loads((ROOT / "fixtures" / "plan_campaign.json").read_text("utf-8"))
-        broken["todos"][0].pop("validation", None)
-        broken_path = Path(tmp) / "plan_campaign_no_validation.json"
-        broken_path.write_text(json.dumps(broken), encoding="utf-8")
-        refused = run(
-            [
-                sys.executable,
-                "scripts/render_campaign_source.py",
-                str(broken_path),
-                "--out",
-                str(Path(tmp) / "refused.yaml"),
-                "--no-check",
-            ]
-        )
-        if refused.returncode != 1 or "no validation command" not in refused.stderr:
-            errors.append("render_campaign_source.py accepted a writing todo without validation")
+        if campaign_consumer_installed():
+            campaign_admission(errors, tmp)
+        else:
+            campaign_not_installed(errors, tmp)
 
     # Local Cursor mirror: optional, but fail-closed when present and drifted.
     sync = run([sys.executable, "scripts/sync_cursor_plan_template.py", ".", "--check"])

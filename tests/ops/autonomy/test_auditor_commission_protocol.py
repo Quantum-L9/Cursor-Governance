@@ -52,6 +52,14 @@ def test_the_rendered_auditor_prompt_reads_the_parents_commission_event() -> Non
     projection_mode.check_auditor_system_prompt(_protocol()["auditor_system_prompt"])
 
 
+def test_the_rendered_auditor_prompt_states_the_limit_of_two() -> None:
+    prompt = _flat(projection_mode.render_auditor_prompt(cto_mode.load_contract(), CTO))
+    assert "TWO AUDITORS PER CTO" in prompt and "at most two live auditors" in prompt
+    assert "Each pull request has exactly one auditor" in prompt
+    assert "no pull request is audited twice" in prompt
+    assert "a pull request you audited returns to you after its repair" in prompt
+
+
 # --- M-FR01-017: the real commissioned-auditor launch path, end to end ---------------------
 # CTO: launch-spec --role auditor --commission-event <its own /lcto uuid> renders the seed.
 # Auditor (COMMISSION CHECK): decodes the seed's last line with session_role.py launch-record,
