@@ -13,6 +13,7 @@ Dogfood findings this proves fixed (memory d82282ec, 8e74aacf):
 from __future__ import annotations
 
 import importlib.util
+import json
 import subprocess
 import sys
 from datetime import timedelta
@@ -221,3 +222,235 @@ def test_the_audit_relay_is_inert_while_the_auditor_hold_stands(
     monkeypatch.setattr(session_role, "auditor_hold_active", lambda: False, raising=False)
     again = fx._tick(ws, at=fx.T0 + timedelta(hours=3), children=idle)
     assert again["awaiting_audit"]  # hold lifted: the relay pages again
+
+
+# --- two auditors: a pull request keeps the one that audited it (lane AUD-RELAY) ---------------
+# test_cto_relay_due.py holds an auditor's test, so a builder adds nothing there; these read
+# its fixtures.
+
+_relay = _load("test_cto_relay_due.py", "_aud_relay_fixtures")
+HEAD, AUDITOR, T0 = _relay.HEAD, _relay.AUDITOR, _relay.T0
+FIRST, SECOND, THIRD = "session_auditorA", "session_auditorB", "session_auditorC"
+LATER = T0 + timedelta(minutes=_relay.CADENCE + 1)
+BUSY = {"status": "RUNNING", "bucket": "WORKING"}
+
+
+def _host_row(session: str, status: str = "IDLE", bucket: str = "COMPLETED") -> dict[str, Any]:
+    """One auditor as the host's list_sessions spells it."""
+    return {
+        "id": session,
+        "session_status": f"SESSION_STATUS_{status}",
+        "status_bucket": f"SESSION_STATUS_BUCKET_{bucket}",
+        "connection_status": "connected",
+        "tags": ["role:auditor"],
+    }
+
+
+def _relay_tick(ws: Path, gh: Any, prs: tuple[int, ...], rows: list[dict], **earlier: Any) -> dict:
+    """The tick at which ``prs`` have waited past the threshold; ``pr7=[...]`` names who
+    audited #7 before (None: could not be read)."""
+    _relay._open_campaign(ws, gh, *prs)
+    known = {int(name[2:]): value for name, value in earlier.items()}
+    kwargs = {
+        "children": {"data": rows},
+        "auditors": [],
+        "earlier_auditors": lambda repo, pr: known.get(pr, []),
+    }
+    assert _relay._tick(ws, at=T0, **kwargs)["relay_due"] == []
+    return _relay._tick(ws, at=LATER, **kwargs)
+
+
+def _due_to(result: dict[str, Any]) -> dict[int, str]:
+    return {int(e["pr"].rpartition("#")[2]): e["auditor"] for e in result["relay_due_entries"]}
+
+
+def test_a_pull_request_returns_to_the_auditor_that_audited_it(ws: Path, gh: Any) -> None:
+    result = _relay_tick(ws, gh, (7,), [_host_row(FIRST), _host_row(SECOND)], pr7=[SECOND])
+    assert _due_to(result) == {7: SECOND}
+    (line,) = result["relay_due"]
+    assert f"auditor {SECOND} waited 11m" in line and f"re-send CTO AUDIT 7 {HEAD}" in line
+    assert FIRST not in line
+
+
+def test_a_busy_earlier_auditor_is_said_and_nobody_else_is_named(ws: Path, gh: Any) -> None:
+    rows = [_host_row(FIRST), _host_row(SECOND, **BUSY)]
+    result = _relay_tick(ws, gh, (7,), rows, pr7=[SECOND])
+    (line,) = result["relay_due"]
+    assert f"auditor {SECOND} " in line and "is busy" in line
+    assert FIRST not in line and "re-send" not in line
+    assert result["relay_due_entries"][0]["auditor_state"] == "busy"
+
+
+@pytest.mark.parametrize(
+    ("row", "why"),
+    [
+        (_host_row(SECOND, bucket="FAILED"), "has failed"),
+        ({**_host_row(SECOND), "connection_status": "disconnected"}, "has failed"),
+        (_host_row(SECOND, status="ARCHIVED"), "is archived"),
+        (None, "is not in the --children dump"),
+    ],
+    ids=["failed", "disconnected", "archived", "unlisted"],
+)
+def test_a_gone_earlier_auditor_is_said_and_replaced(
+    ws: Path, gh: Any, row: dict | None, why: str
+) -> None:
+    rows = [_host_row(FIRST), *([row] if row else [])]
+    result = _relay_tick(ws, gh, (7,), rows, pr7=[SECOND])
+    assert _due_to(result) == {7: FIRST}
+    (line,) = result["relay_due"]
+    assert f"replaces {SECOND}, which audited it before and {why}" in line
+    assert f"re-send CTO AUDIT 7 {HEAD}" in line
+
+
+def test_a_gone_earlier_auditor_is_said_when_nobody_is_idle(ws: Path, gh: Any) -> None:
+    rows = [_host_row(FIRST, **BUSY), _host_row(SECOND, status="ARCHIVED")]
+    result = _relay_tick(ws, gh, (7,), rows, pr7=[SECOND])
+    (line,) = result["relay_due"]
+    assert f"auditor {SECOND} " in line and "is archived and no other auditor is idle" in line
+    assert FIRST not in line
+
+
+def test_a_replacement_keeps_the_pull_request_after_its_own_verdict(ws: Path, gh: Any) -> None:
+    rows = [_host_row(FIRST), _host_row(THIRD), _host_row(SECOND, status="ARCHIVED")]
+    result = _relay_tick(ws, gh, (7,), rows, pr7=[SECOND, THIRD])
+    assert _due_to(result) == {7: THIRD}
+    assert "replaces" not in result["relay_due"][0]
+
+
+def test_new_pull_requests_are_spread_over_the_idle_auditors(ws: Path, gh: Any) -> None:
+    result = _relay_tick(ws, gh, (7, 8, 9), [_host_row(FIRST), _host_row(SECOND)])
+    assert _due_to(result) == {7: FIRST, 8: SECOND, 9: FIRST}
+
+
+def test_a_new_pull_request_avoids_the_auditor_that_gets_a_returning_one(ws: Path, gh: Any) -> None:
+    result = _relay_tick(ws, gh, (7, 8), [_host_row(FIRST), _host_row(SECOND)], pr8=[FIRST])
+    assert _due_to(result) == {7: SECOND, 8: FIRST}
+
+
+def test_a_new_pull_request_goes_only_to_an_idle_auditor(ws: Path, gh: Any) -> None:
+    result = _relay_tick(ws, gh, (7, 8), [_host_row(FIRST, **BUSY), _host_row(SECOND)])
+    assert _due_to(result) == {7: SECOND, 8: SECOND}
+
+
+def _assert_unknown(result: dict[str, Any], why: str) -> None:
+    """The line and the entry give the reason and name no session."""
+    (line,), (entry,) = result["relay_due"], result["relay_due_entries"]
+    assert line.startswith("RELAY-DUE-UNKNOWN ") and why in line and why in entry["reason"]
+    assert entry["auditor"] is None and entry["auditor_state"] == "unknown"
+    assert "session_" not in line + json.dumps(entry) and "re-send" not in line
+
+
+def test_an_unread_history_is_said_not_taken_for_a_new_pull_request(ws: Path, gh: Any) -> None:
+    result = _relay_tick(ws, gh, (7,), [_host_row(FIRST), _host_row(SECOND)], pr7=None)
+    _assert_unknown(result, "who audited it before could not be read")
+
+
+@pytest.mark.parametrize("known", [[SECOND], [SECOND, FIRST], None], ids=["one", "then", "unread"])
+@pytest.mark.parametrize("more", [{"has_more": True}, {"next_page": "p2"}, {"cursor": "c"}])
+def test_a_list_with_more_pages_shows_nobody_gone(
+    ws: Path, gh: Any, known: list[str] | None, more: dict
+) -> None:
+    """The only auditor on this page is not taken for the only one there is."""
+    _relay._seed(ws, gh)
+    result = _relay._tick(
+        ws,
+        at=LATER,
+        children={"ccr": {"data": [_host_row(FIRST)], **more}},
+        auditors=[],
+        earlier_auditors=lambda repo, pr: known,
+    )
+    _assert_unknown(result, "could not be read" if known is None else "not the whole list")
+
+
+@pytest.mark.parametrize("known", [None, [FIRST]], ids=["unread", "its own"])
+@pytest.mark.parametrize("live", [{}, BUSY], ids=["idle", "busy"])
+def test_an_archived_auditor_in_the_list_is_not_a_second_one(
+    ws: Path, gh: Any, known: list[str] | None, live: dict
+) -> None:
+    rows = [_host_row(FIRST, **live), _host_row(SECOND, status="ARCHIVED")]
+    result = _relay_tick(ws, gh, (7,), rows, pr7=known)
+    assert _due_to(result) == ({} if live else {7: FIRST})
+    assert all(line.endswith(f"re-send CTO AUDIT 7 {HEAD}") for line in result["relay_due"])
+
+
+@pytest.mark.parametrize("live", [{}, BUSY], ids=["idle", "busy"])
+def test_a_verdict_that_names_another_kind_of_session_is_not_followed(
+    ws: Path, gh: Any, live: dict
+) -> None:
+    """An ``Auditor:`` line is text in a comment: a listed builder is never sent an audit."""
+    builder = {**_host_row("session_builder", **live), "tags": []}
+    rows = [_host_row(FIRST), _host_row(SECOND), builder]
+    result = _relay_tick(
+        ws, gh, (7, 8), rows, pr7=["session_builder"], pr8=["session_builder", FIRST]
+    )
+    assert _due_to(result) == {7: SECOND, 8: FIRST}
+    assert "session_builder" not in "".join(result["relay_due"])
+
+
+@pytest.mark.parametrize("known", [None, [], [AUDITOR]], ids=["unread", "none", "its own"])
+@pytest.mark.parametrize(
+    "row",
+    [{}, {"status": "running", "bucket": "working"}, {"bucket": "failed"}],
+    ids=["idle", "busy", "failed"],
+)
+def test_with_one_auditor_an_earlier_verdict_changes_nothing(
+    ws: Path, gh: Any, known: list[str] | None, row: dict
+) -> None:
+    _relay._seed(ws, gh)
+    children = _relay._children(**row)
+    before = _relay._tick(ws, at=LATER, children=children)
+    after = _relay._tick(ws, at=LATER, children=children, earlier_auditors=lambda repo, pr: known)
+    for key in ("relay_due", "relay_due_entries"):
+        assert after[key] == before[key]
+    assert bool(before["relay_due"]) is (row == {})
+
+
+def test_who_audited_before_comes_from_the_read_the_tick_already_makes(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Any head and either verdict counts, oldest first; other text and other PRs do not."""
+    import audit_verdict
+
+    old = "b" * 40
+
+    def comment(number: int, body: str) -> dict[str, Any]:
+        return {"id": number, "created_at": f"2030-01-01T00:0{number}:00Z", "body": body}
+
+    comments = [
+        comment(5, f"AUDIT PASS {GH}#7@{old}\n\nAuditor: {FIRST}\n"),
+        comment(1, f"AUDIT FAIL {GH.upper()}#7@{'c' * 40}\n\nAuditor: {SECOND}\n"),
+        comment(2, f"AUDIT PASS {GH}#8@{old}\n\nAuditor: session_otherpr\n"),
+        comment(3, f"see AUDIT PASS {GH}#7@{old}\nAuditor: session_quoted\n"),
+        comment(4, f"AUDIT PASS {GH}#7@{old}\n\nno auditor line\n"),
+    ]
+    reads: list[int] = []
+
+    def issue_comments(self: Any, repo: str, pr: int) -> list[dict[str, Any]]:
+        reads.append(pr)
+        if pr == 9:
+            raise RuntimeError("unreadable")
+        return comments
+
+    monkeypatch.setattr(audit_verdict.GhRestClient, "pull_head", lambda self, repo, pr: HEAD)
+    monkeypatch.setattr(audit_verdict.GhRestClient, "issue_comments", issue_comments)
+    state, earlier = cto_campaign.verdict_reader()
+    assert earlier(GH, 7) is None  # nothing was read yet: unknown, not "no verdict"
+    assert state(GH, 7, HEAD) == "MISSING"
+    assert earlier(GH, 7) == [SECOND, FIRST]
+    assert state(GH, 9, HEAD) == "UNREADABLE" and earlier(GH, 9) is None
+    assert reads == [7, 9], "one comment read per head, none for the earlier auditor"
+
+
+def test_the_tick_command_names_the_earlier_auditor(
+    ws: Path, gh: Any, monkeypatch: pytest.MonkeyPatch, capsys: Any
+) -> None:
+    _relay._open_campaign(ws, gh, 7)
+    monkeypatch.setattr(
+        cto_campaign, "verdict_reader", lambda: (_relay._reader({}), lambda repo, pr: [SECOND])
+    )
+    monkeypatch.setattr(cto_campaign, "relay_due_threshold_min", lambda *a, **k: 0)
+    children = ws / "children.json"
+    children.write_text(json.dumps({"data": [_host_row(FIRST), _host_row(SECOND)]}), "utf-8")
+    capsys.readouterr()
+    assert _fx._cli(ws, "tick", "--json", "--children", str(children)) == 0
+    assert _due_to(json.loads(capsys.readouterr().out)) == {7: SECOND}
