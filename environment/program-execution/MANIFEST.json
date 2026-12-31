@@ -471,7 +471,7 @@
     },
     {
       "path": "campaigns/CAMPAIGN_EXECUTION_POLICY.yaml",
-      "sha256": "63f43c56fb04b1e582d4804264a0f12bbf1b4fda42f1c69a9c4b82f156a4882b"
+      "sha256": "424883378742bb7776c250d7db6290a72895f82b7afe959613ad13d1aa7271a8"
     },
     {
       "path": "campaigns/CAMPAIGN_STATUS.yaml",
@@ -2271,7 +2271,7 @@
     },
     {
       "path": "scripts/run_campaign.py",
-      "sha256": "0060001645a2737747b091d4cb5d8ee37972a30b8e303d5202ae8e8f03d936a9"
+      "sha256": "c57d744d451a3f233c1c7ca9650608e8f868d6b6628c657be24eea9534f8375c"
     },
     {
       "path": "scripts/run_conformance.py",
@@ -2635,7 +2635,7 @@
     },
     {
       "path": "scripts/tests/test_run_campaign.py",
-      "sha256": "0dfa8507ce5700a2435d42dae2ed340ad8d8d97642075d40b9de11b5dfa4771c"
+      "sha256": "3f942f336a3e41581536d3a6723993d42641fc52c6087012f13051330e109fc3"
     },
     {
       "path": "scripts/tests/test_run_campaign_cwd_independence.py",
@@ -2679,11 +2679,11 @@
     },
     {
       "path": "scripts/tests/test_validate_campaign_promotion.py",
-      "sha256": "c5c1a3e7261d7b117047ee94d61a0654300fc394d51c3c6527155ea755df43fc"
+      "sha256": "3f4b674ea14c7b0f17ea0c448816fbae0520d4a7e40265fbf8b2b05d1b1b1b3f"
     },
     {
       "path": "scripts/validate_campaign_promotion.py",
-      "sha256": "01b5b999623a8f179dff7a07b28aa9443e76dee23fcc7bd7f2503d9332cc637c"
+      "sha256": "b30a78fda53f0a8fd6c007d461d50747f8388b8e0bf81ac89b2780e5ec57e1c0"
     },
     {
       "path": "scripts/validate_execution_adapters.py",

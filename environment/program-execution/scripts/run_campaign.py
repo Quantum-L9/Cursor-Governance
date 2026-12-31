@@ -1155,6 +1155,27 @@ def default_compile_architecture(
         raise CampaignError(exc.render(), exit_code=exc.exit_code) from exc
 
 
+def activation_module() -> Any:
+    """The archived activation compiler, without its surface-profile write.
+
+    `ops/autonomy/surface_profile.yaml` is root's file: Program Execution reads
+    its standing authority there and never writes it. The archived script still
+    registers each campaign in it, from inside `compile_activation`, so its
+    patcher is replaced on this private module instance; the script itself is
+    archived and stays as it is. A campaign registers only in the policy and
+    the status ledger, which Program Execution owns.
+    """
+    # Loaded fresh, not through `_load_script`: that caches by name, and the
+    # replacement must never leak into another holder of the same module.
+    loader = importlib.util.spec_from_file_location("compile_activation_files", ACTIVATE_SCRIPT)
+    if loader is None or loader.loader is None:
+        raise CampaignError(f"cannot load {ACTIVATE_SCRIPT}")
+    module = importlib.util.module_from_spec(loader)
+    loader.loader.exec_module(module)
+    module.patch_surface_profile = lambda _path, _campaign_id: False
+    return module
+
+
 def place_campaign_source(source_doc: dict[str, Any], repo_root: Path, campaign_id: str) -> None:
     """Write a supplied campaign-source.v2 to the path the compiler reads.
 
@@ -1164,7 +1185,7 @@ def place_campaign_source(source_doc: dict[str, Any], repo_root: Path, campaign_
     writable paths, gates, evidence requirements, and authority data survive
     intact. Only the host registry bookkeeping is shared with the activate path.
     """
-    module = _load_script("compile_activation_files", ACTIVATE_SCRIPT)
+    module = activation_module()
     campaign_dir = repo_root / "environment/program-execution/campaigns" / campaign_id
     campaign_dir.mkdir(parents=True, exist_ok=True)
     source_path = campaign_dir / "CAMPAIGN_SOURCE.yaml"
@@ -1178,7 +1199,6 @@ def place_campaign_source(source_doc: dict[str, Any], repo_root: Path, campaign_
             repo_root / "environment/program-execution/campaigns/CAMPAIGN_EXECUTION_POLICY.yaml",
             module.patch_execution_policy,
         ),
-        (repo_root / "ops/autonomy/surface_profile.yaml", module.patch_surface_profile),
         (
             repo_root / "environment/program-execution/campaigns/CAMPAIGN_STATUS.yaml",
             module.patch_status_ledger,
@@ -1191,12 +1211,7 @@ def place_campaign_source(source_doc: dict[str, Any], repo_root: Path, campaign_
 
 
 def default_compile_activation(intent: Path, repo_root: Path) -> dict[str, Any]:
-    loader = importlib.util.spec_from_file_location("compile_activation_files", ACTIVATE_SCRIPT)
-    if loader is None or loader.loader is None:
-        raise CampaignError(f"cannot load {ACTIVATE_SCRIPT}")
-    module = importlib.util.module_from_spec(loader)
-    loader.loader.exec_module(module)
-    return module.compile_activation(intent, repo_root)
+    return activation_module().compile_activation(intent, repo_root)
 
 
 def default_plan_window(
@@ -2841,11 +2856,10 @@ def find_entry(lines: list[str], campaign_id: str) -> int | None:
 
 
 def patch_yaml_text(path: Path, mutate: Callable[[list[str]], list[str] | None]) -> None:
-    """Rewrite a governance YAML by line, never by load and dump.
+    """Rewrite a campaign ledger YAML by line, never by load and dump.
 
-    load_yaml then dump_yaml drops every comment in these files, and
-    ops/autonomy/surface_profile.yaml tells its consumers not to fork its
-    prose. Status edits are single scalars, so edit the lines in place.
+    load_yaml then dump_yaml drops every comment in these files. Status edits
+    are single scalars, so edit the lines in place.
     """
     lines = path.read_text(encoding="utf-8").splitlines()
     updated = mutate(lines)
@@ -2911,7 +2925,11 @@ def mark_host_campaign_active(
     blueprint: str,
     target_worktree: str,
 ) -> None:
-    """Promote every host status surface agents read from planned/dust to active."""
+    """Promote the campaign ledgers agents read from planned/dust to active.
+
+    Only Program Execution's own files: the status ledger and the execution
+    policy. The surface profile is root's and is never written.
+    """
     now = utc_now()
 
     status_path = worktree / "environment/program-execution/campaigns/CAMPAIGN_STATUS.yaml"
@@ -2967,19 +2985,6 @@ def mark_host_campaign_active(
             )
 
         patch_yaml_text(policy_path, patch_policy)
-
-    profile_path = worktree / "ops/autonomy/surface_profile.yaml"
-    if profile_path.is_file():
-
-        def patch_profile(lines: list[str]) -> list[str] | None:
-            index = find_entry(lines, campaign_id)
-            if index is None:
-                return None
-            return set_block_fields(
-                lines, index, {"lifecycle": "in_progress", "launched_by": "make campaign"}
-            )
-
-        patch_yaml_text(profile_path, patch_profile)
 
 
 def annotate_phase0_without_forging_ack(blueprint: Path) -> None:
