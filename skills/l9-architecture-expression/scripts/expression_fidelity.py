@@ -24,6 +24,7 @@ from typing import Any
 
 import yaml
 from declared_symbols import Symbols, entries, mappings, table
+from law_chain import Laws
 from validate_expression import load_json, load_yaml, pointer_get, safe_member
 
 ROOT_SCHEMAS = {
@@ -321,6 +322,11 @@ class Pack:
     def artifacts(self) -> dict[str, dict[str, Any]]:
         return {str(a.get("path")): a for a in entries(self.capture.get("artifacts"))}
 
+    def laws(self) -> Laws:
+        """The laws of the product, their witnesses and the operations those run."""
+        operations = {str(o.get("id")) for o in public_operations(self.topology)}
+        return Laws(self.visible, self.root / self.source, self.repository, operations)
+
     @property
     def realization(self) -> dict[str, Any]:
         return table(self.capture, "realization")
@@ -509,6 +515,8 @@ class Review:
             "open_questions": [],
             "references_no_ledger_registers": [],
             "operations_with_one_case": [],
+            "operations_no_witness_shows": [],
+            "meaning_a_consumed_package_already_offers": [],
             "other_names": [],
         }
 
@@ -927,15 +935,27 @@ def check_product_files(
     return findings, judged
 
 
-def check_references(pack: Pack, authority: Authority, review: Review) -> list[Finding]:
+def check_references(
+    pack: Pack,
+    authority: Authority,
+    review: Review,
+    consumed: dict[str, set[str]] | None = None,
+    awaited: set[str] = frozenset(),  # type: ignore[assignment]
+) -> list[Finding]:
     """References the compiler accepts unread: each must name something that exists.
 
     A namespace with registered ids is a closed set, so a miss is a wrong reference. A
     namespace nothing registers (global capabilities today) cannot be looked up by anyone,
     so a miss there is reported for its owner and does not fail the pack.
+
+    ``consumed`` holds the names each compiled package attests, by product. ``awaited`` are the names
+    of another product whose package is missing or refused: that finding is about the package.
     """
     findings, judged = check_product_files(pack, authority)
-    known = declared_names(pack) | authority.ids | authority.names
+    consumed = consumed or {}
+    known = declared_names(pack) | authority.ids | authority.names | awaited
+    known |= {name for names in consumed.values() for name in names}
+    looked = f", nor by the consumed packages of {', '.join(sorted(consumed))}" if consumed else ""
     namespaces = {i.rsplit("/", 1)[0] for i in authority.ids if "/" in i}
     for path, document in pack.visible.items():
         topology = path == pack.rel(TOPOLOGY)
@@ -964,7 +984,7 @@ def check_references(pack: Pack, authority: Authority, review: Review) -> list[F
                     (NATIVE,),
                     "expression",
                     f"{value!r} is declared neither in this pack nor in "
-                    f"Quantum-L9/.github@{authority.revision[:12]}",
+                    f"Quantum-L9/.github@{authority.revision[:12]}{looked}",
                     path,
                     pointer,
                     4,
@@ -1000,10 +1020,20 @@ def check_behavior(pack: Pack, review: Review) -> list[Finding]:
         {str(value) for pointer, value in leaves(case) if pointer.endswith("/operation")}
         for case in cases
     ]
+    laws = pack.laws()
+    exercised += [set(w["operations"]) for w in laws.witnesses.values() if "uses_product" in w]
+    # Code that uses the product and names no operation may run any of them.
+    unseen = [w for w in laws.witnesses.values() if w.get("uses_product") and not w["operations"]]
+    for code, path, detail in laws.problems():
+        repair = "let the witness run a declared operation, or take the law's claim to it back"
+        fail(code, detail, path, None, repair)
     for operation in public_operations(pack.topology):
         ident = str(operation.get("id"))
         count = sum(ident in names for names in exercised)
-        if count == 0:
+        if count == 0 and unseen:
+            names = [w["witness"] for w in unseen]
+            review.add("operations_no_witness_shows", {"operation": ident, "witnesses": names})
+        elif count == 0:
             fail(
                 "OPERATION_WITHOUT_ACCEPTANCE_CASE",
                 f"no fixture case exercises {ident}",

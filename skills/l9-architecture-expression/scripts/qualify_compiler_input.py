@@ -29,6 +29,7 @@ sys.dont_write_bytecode = True  # consumers identify the installed skill by its 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import expression_fidelity as fidelity  # noqa: E402
+import law_chain  # noqa: E402
 import yaml  # noqa: E402
 from executable_closure import Closure  # noqa: E402
 from expression_fidelity import (  # noqa: E402
@@ -123,6 +124,8 @@ class Qualification:
         self.ran: set[str] = set()
         self.evidence: dict[str, dict[str, Any]] = {}
         self.closure: Closure | None = None
+        self.composition: dict[str, Any] | None = None
+        self.bound_files: dict[str, str] = {}
 
     def add(self, code: str, stage: str, owner: str, detail: str, **more: Any) -> None:
         self.findings.append(Finding(code, (stage,), owner, detail, **more))
@@ -143,9 +146,13 @@ def tree_digest(root: Path, *, caches: bool = True) -> str:
 
 def bridge(args: argparse.Namespace, copy: Path, *extra: str) -> dict[str, Any]:
     command = [sys.executable, "-B", str(BRIDGE), str(copy), "--compiler-root", args.compiler_root]
+    # Without a revision the checkout is there to judge a receipt, and binds no profile.
+    receipt_only = getattr(args, "conformance_receipt", None) and not args.conformance_revision
     for flag in ("authority_root", "target_binding", "conformance_root", "conformance_revision"):
-        if getattr(args, flag, None):
+        if getattr(args, flag, None) and not (receipt_only and flag == "conformance_root"):
             command += [f"--{flag.replace('_', '-')}", str(getattr(args, flag))]
+    for package in getattr(args, "consumed_package", None) or []:
+        command += ["--consumed-package", package]
     env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
     done = subprocess.run([*command, *extra], capture_output=True, text=True, env=env)
     if done.returncode != 0:
@@ -446,20 +453,111 @@ def judge_native(
 ) -> None:
     """State 4: the selected compiler accepts this input for the target it would build."""
 
+    evidence = result.evidence.setdefault(NATIVE, {})
+    result.findings += fidelity.check_behavior(pack, result.review)
+    facts = native_facts(result, pack, args, compiler, authority)
+    if authority:
+        consumed = {p["product_ref"]: set(p["names"]) for p in facts.get("packages") or []}
+        awaited = awaited_names(pack, facts.get("checks") or [])
+        result.findings += fidelity.check_references(
+            pack, authority, result.review, consumed, awaited
+        )
+    if not facts or authority is None:
+        return
+    result.ran.add(NATIVE)
+    evidence["target_binding"] = args.target_binding
+    kept = ("check", "root", "coordinate", "product_ref", "status", "code")
+    evidence["checks"] = [{k: row[k] for k in kept if row.get(k)} for row in facts["checks"]]
+    result.pending += [
+        {"obligation": f"write {entry['coordinate']}", "detail": "declared, not in the pack"}
+        for entry in facts["stand_ins"]
+    ]
+    for block in facts["unread"]:
+        result.review.add("blocks_the_compiler_never_reads", block)
+    if facts.get("packages") or facts.get("required_capabilities"):
+        result.composition = composition(pack, facts, result.review)
+    result.bound_files = next(
+        (r["bound_files"] for r in facts["checks"] if r.get("bound_files")), {}
+    )
+    Attribution(result, pack, facts["checks"], args.described["gate_rules"]).run()
+    if result.closure:
+        schema = authority.documents.get("semantics/product_topology.schema.yaml")
+        result.findings += result.closure.consume(facts, schema)
+
+
+def awaited_names(pack: Pack, rows: list[dict[str, Any]]) -> set[str]:
+    """What the product requires of others, while a package that should state it does not fit."""
+    if not any(r["check"] == "consumed_package" and r["status"] == "refused" for r in rows):
+        return set()
+    required = [
+        table(pack.topology, "capabilities").get("requires"),
+        table(pack.topology, "relationships").get("products"),
+    ]
+    return {value for _, value in fidelity.leaves(required) if isinstance(value, str)}
+
+
+def composition(pack: Pack, facts: dict[str, Any], review: Review) -> dict[str, Any]:
+    """What the consumed packages offer, what of it is required, and what is stated twice."""
+    packages = facts.get("packages") or []
+    offers = [{"product_ref": p["product_ref"], **offer} for p in packages for offer in p["offers"]]
+    needs = {
+        n.get("capability_ref"): n.get("contract_refs") or []
+        for n in entries(table(pack.topology, "capabilities").get("requires"))
+    }
+    required = [
+        {
+            **row,
+            "contracts": [
+                {
+                    "contract_ref": ref,
+                    "surface": offer["surface"],
+                    "product_ref": offer["product_ref"],
+                }
+                for ref in needs.get(row["capability_ref"], [])
+                for offer in offers
+                if offer["contract_ref"] == ref and offer["capability_ref"] == row["capability_ref"]
+            ],
+        }
+        for row in facts.get("required_capabilities") or []
+    ]
+    own = {
+        value
+        for operation in fidelity.public_operations(pack.topology)
+        for key, value in operation.items()
+        if key.endswith("_ref") and isinstance(value, str)
+    }
+    for offer in offers:
+        again = sorted({v for k, v in offer.items() if k.endswith("_ref") and v} & own)
+        if again:
+            item = {
+                "product_ref": offer["product_ref"],
+                "surface": offer["surface"],
+                "again": again,
+            }
+            review.add("meaning_a_consumed_package_already_offers", item)
+    kept = ("product_ref", "manifest_digest", "pin", "offers", "compiled_against")
+    return {"required": required, "packages": [{k: p[k] for k in kept} for p in packages]}
+
+
+def native_facts(
+    result: Qualification,
+    pack: Pack,
+    args: argparse.Namespace,
+    compiler: dict[str, Any] | None,
+    authority: Authority | None,
+) -> dict[str, Any]:
+    """What the selected compiler says about a disposable copy, or nothing when it was not asked."""
+
     def stop(code: str, detail: str, repair: str) -> None:
         result.add(code, NATIVE, "operator", detail, step=9, repair=repair)
 
-    evidence = result.evidence.setdefault(NATIVE, {})
-    result.findings += fidelity.check_behavior(pack, result.review)
-    if authority:
-        result.findings += fidelity.check_references(pack, authority, result.review)
     if compiler is None or authority is None:
         stop(
             "COMPILER_NOT_SUPPLIED" if compiler is None else "AUTHORITY_NOT_SUPPLIED",
             "the native checks did not run",
             "pass --compiler-root and --authority-root",
         )
-        return
+        return {}
     proven = compiler["origin_matches"] and compiler["published"]
     if not proven or compiler["modified"] is not False:
         paths = compiler.get("modified_paths") or []
@@ -480,39 +578,23 @@ def judge_native(
             f"--target-binding {args.target_binding} is not registered",
             "name a binding the requirements command lists",
         )
-        return
+        return {}
     if args.target_binding and declared and args.target_binding not in declared:
         stop(
             "TARGET_BINDING_CONTRADICTED",
             f"--target-binding {args.target_binding} is not one the topology declares: {declared}",
             "drop the flag, or have the declared target changed by an accepted decision",
         )
-        return
+        return {}
     if len(declared) == 1:
         args.target_binding = str(declared[0])
     if any(path.is_symlink() for path in (args.pack / pack.source).rglob("*")):
-        return  # already a finding; the copy must never lead a write back to a real file
+        return {}  # already a finding; the copy must never lead a write back to a real file
     with tempfile.TemporaryDirectory(prefix="l9-expression-") as scratch:
         copy = Path(scratch) / "source"
         ignore = shutil.ignore_patterns(".git")
         shutil.copytree(args.pack / pack.source, copy, ignore=ignore, symlinks=True)
-        facts = bridge(args, copy)
-    result.ran.add(NATIVE)
-    evidence["target_binding"] = args.target_binding
-    evidence["checks"] = [
-        {k: row[k] for k in ("check", "root", "coordinate", "status", "code") if row.get(k)}
-        for row in facts["checks"]
-    ]
-    result.pending += [
-        {"obligation": f"write {entry['coordinate']}", "detail": "declared, not in the pack"}
-        for entry in facts["stand_ins"]
-    ]
-    for block in facts["unread"]:
-        result.review.add("blocks_the_compiler_never_reads", block)
-    Attribution(result, pack, facts["checks"], args.described["gate_rules"]).run()
-    if result.closure:
-        schema = authority.documents.get("semantics/product_topology.schema.yaml")
-        result.findings += result.closure.consume(facts, schema)
+        return bridge(args, copy)
 
 
 class Attribution:
@@ -608,6 +690,8 @@ class Attribution:
                 repair="correct the malformed or missing value the quoted line reads; the "
                 "compiler has no typed refusal for it",
             )
+        elif check == "consumed_package":
+            self.package(row, f"{code}: {detail} {shown(diagnostics)}".strip())
         elif check == "conformance_closure":
             self.closure(diagnostics.get("refusals") or [], code, detail)
         elif code.endswith("LOWERING_UNAVAILABLE"):
@@ -628,6 +712,23 @@ class Attribution:
                 root = TOPOLOGY
             detail = f"{detail} {shown(diagnostics)}".strip()
             self.fail(code, "expression", detail, root or REPOSITORY, pointer)
+
+    def package(self, row: dict[str, Any], reason: str) -> None:
+        """A package that does not fit is no error of the pack's text: whoever supplies it decides."""
+        name = row.get("product_ref") or row.get("package") or "a consumed package"
+        missing = row.get("code") == "package_not_given"
+        self.fail(
+            "CONSUMED_PACKAGE_MISSING" if missing else "CONSUMED_PACKAGE_REFUSED",
+            "operator",
+            f"{name}: {reason}",
+            TOPOLOGY,
+            "/relationships/products",
+            step=4,
+            repair="pass the package-build output of that product with --consumed-package"
+            if missing
+            else "supply the package this product declares, compiled again where it is stale; change "
+            "the declaration only by an accepted decision",
+        )
 
     def behavior(self, row: dict[str, Any], detail: str) -> None:
         """The compiler's own verdict on one behavior contract, with the rules it says are broken."""
@@ -672,6 +773,17 @@ class Attribution:
             for gate in row["failed_gates"]:
                 self.gate(gate, bool(row["root_failures"]))
         elif row["check"] == "conformance_closure":
+            open_cases = table(row["requirements"], "conformance", "declared_witnesses")
+            for witness in entries(open_cases.get("unresolved")):
+                self.fail(
+                    "WITNESS_NOT_BOUND",
+                    "expression",
+                    f"no case carries witness {witness.get('witness_ref')}: "
+                    f"{', '.join(map(str, witness.get('reasons') or []))}",
+                    WORKFLOW,
+                    "/validation/witnesses",
+                    repair="give the witness a case that states what it runs and expects",
+                )
             if not table(row["requirements"], "conformance").get("required"):
                 self.fail(
                     "ACCEPTANCE_NOT_REQUIRED",
@@ -761,6 +873,10 @@ class Attribution:
             stage, code, field, detail = (
                 str(refusal.get(k)) for k in ("stage", "code", "field", "detail")
             )
+            if field.startswith("--consumed-package"):
+                named = field.removeprefix("--consumed-package").strip()
+                self.package({"product_ref": named}, f"{code}: {detail}")
+                continue
             restated = self.gates and code.endswith("UNSATISFIED_PRECONDITION")
             if stage == "product_gate" or restated or DETAILED.get(stage) in self.refusing:
                 continue  # those rows carry the same refusal with more detail
@@ -790,6 +906,48 @@ def shown(diagnostics: dict[str, Any]) -> str:
     return json.dumps(diagnostics, sort_keys=True)[:600] if diagnostics else ""
 
 
+def judge_receipt(
+    result: Qualification, pack: Pack, args: argparse.Namespace, laws: law_chain.Laws
+) -> dict[str, Any]:
+    """Whether the witnesses ran: only a receipt its owner accepts, made for this pack, says so."""
+    supplied = getattr(args, "conformance_receipt", None)
+    if not supplied:
+        return {"supplied": False}
+    path = external_evidence_path(args.pack, supplied)
+    raw = path.read_bytes()
+    said: dict[str, Any] = {"supplied": True, "sha256": hashlib.sha256(raw).hexdigest()}
+    problem, answer = "--conformance-root names no l9-conformance checkout to ask", {}
+    if args.conformance_root:
+        root = str(Path(args.conformance_root).resolve())
+        command = [sys.executable, "-B", str(Path(law_chain.__file__)), root, str(path)]
+        done = subprocess.run(command, capture_output=True, text=True)
+        answer = json.loads(done.stdout) if done.returncode == 0 else {}
+        lines = done.stderr.strip().splitlines()
+        problem = answer.get("reason") or (lines[-1] if lines else "")
+        said["validator_revision"] = line(Path(root), "rev-parse", "HEAD")
+    said["valid"] = answer.get("valid") is True
+    if said["valid"]:
+        receipt = table(yaml.safe_load(raw))
+        product = table(pack.topology, "product").get("id")
+        problem = law_chain.bound(receipt, product, result.bound_files) or ""
+        if not problem:
+            laws.executed(law_chain.verdicts(receipt))
+            implementation = table(receipt, "exact_subject_ref", "implementation")
+            said["ran_on"] = implementation.get("source_revision")
+    said["about_this_pack"] = said["valid"] and not problem
+    if problem:
+        said["problem"] = problem
+        result.add(
+            "RECEIPT_NOT_USABLE",
+            NATIVE,
+            "operator",
+            f"the conformance receipt proves nothing about this pack: {problem}",
+            step=9,
+            repair="supply the receipt of a run on this pack's closure, or none",
+        )
+    return said
+
+
 def record_review(args: argparse.Namespace, digest: str) -> dict[str, Any]:
     """State 5: note a review bound to these bytes. Who reviewed cannot be proved here."""
     if not args.architecture_review:
@@ -806,8 +964,12 @@ def record_review(args: argparse.Namespace, digest: str) -> dict[str, Any]:
 
 def qualify(args: argparse.Namespace) -> dict[str, Any]:
     args.pack = Path(args.pack).resolve()
+    given = getattr(args, "consumed_package", None) or []
+    packages = [str(external_folder(args.pack, path)) for path in given]
     result = Qualification()
+    args.consumed_package = []  # identifying the compiler needs no package
     compiler = select_compiler(args)
+    args.consumed_package = packages
     judge_donor(result, args)
     pack = fidelity.open_pack(args.pack)
     authority = judge_authority(result, pack, args, compiler)
@@ -836,6 +998,8 @@ def qualify(args: argparse.Namespace) -> dict[str, Any]:
             artifact="capture.yaml",
             repair="emit the roots the requirements command describes",
         )
+    laws = pack.laws()
+    chain = laws.record(judge_receipt(result, pack, args, laws))
     digest = tree_digest(args.pack)
     findings = sorted(result.findings, key=lambda f: (f.step, f.artifact or "", f.pointer or ""))
     states: dict[str, dict[str, Any]] = {
@@ -866,6 +1030,8 @@ def qualify(args: argparse.Namespace) -> dict[str, Any]:
         "for_review": {topic: items for topic, items in result.review.items.items() if items},
         "awaiting_realization": result.pending,
         "executable_closure": executed,
+        "composition": result.composition,
+        "law_chain": chain if chain["laws"] else None,
         "limits": "The states are separate and none proves another. This is not a compilation, "
         "conformance, admission or authority receipt. It checks that each value traces to an "
         "accepted claim, not that the claim's words mean that value: a reviewer must read "
@@ -873,6 +1039,13 @@ def qualify(args: argparse.Namespace) -> dict[str, Any]:
         "prove that a donor, a GAR document or a reviewer "
         "is authentic, or that unwritten code will do what it is declared to do.",
     }
+
+
+def external_folder(pack: Path, given: str) -> Path:
+    folder = Path(given).resolve()
+    if folder.is_relative_to(pack) or pack.is_relative_to(folder):
+        raise ValueError("--consumed-package must be a compiled package outside the pack")
+    return folder
 
 
 def skill_version() -> str:
@@ -927,7 +1100,26 @@ def requirements(args: argparse.Namespace) -> dict[str, Any]:
         "stages_an_unknown_can_block": args.described["stages_an_unknown_can_block"],
         "product_gates": args.described["gate_rules"],
         "worked_examples": worked_examples(args, ledgers.revision),
+        "consumed_packages": [
+            {k: p[k] for k in ("product_ref", "pin", "manifest_digest", "offers")}
+            for p in args.described.get("packages") or []
+        ],
+        "needs": [
+            answered(need, args.described.get("packages") or []) for need in args.needs or []
+        ],
     }
+
+
+def answered(need: str, packages: list[dict[str, Any]]) -> dict[str, Any]:
+    """Whether a package already offers a capability under this very contract."""
+    capability, _, contract = need.partition("=")
+    held = [
+        {"product_ref": p["product_ref"], "pin": p["pin"], "surface": o["surface"]}
+        for p in packages
+        for o in p["offers"]
+        if o["capability_ref"] == capability and o["contract_ref"] == contract
+    ]
+    return {"capability_ref": capability, "contract_ref": contract, "offered_by": held}
 
 
 def worked_examples(args: argparse.Namespace, revision: str) -> list[dict[str, Any]]:
@@ -958,10 +1150,17 @@ def arguments() -> argparse.ArgumentParser:
     check.add_argument("--target-binding", help="needed only when the catalog offers several")
     check.add_argument("--conformance-root", help="l9-conformance checkout for declared profiles")
     check.add_argument("--conformance-revision")
+    check.add_argument("--conformance-receipt", help="receipt of a run, outside the pack")
     check.add_argument("--out", help="write the report here, outside the pack")
     asks = commands.add_parser("requirements")
     asks.add_argument("--kind")
+    asks.add_argument(
+        "--needs", action="append", help="CAPABILITY_REF=CONTRACT_REF; does a package offer it?"
+    )
     for command in (check, asks):
+        command.add_argument(
+            "--consumed-package", action="append", help="package-build output this product consumes"
+        )
         command.add_argument("--compiler-root", default=os.environ.get("L9_SEMANTIC_COMPILER_SRC"))
         command.add_argument("--authority-root", default=os.environ.get("L9_AUTHORITY_ROOT"))
     commands.add_parser("rebind").add_argument("pack")

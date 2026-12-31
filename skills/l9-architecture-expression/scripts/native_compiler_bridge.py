@@ -26,6 +26,7 @@ from __future__ import annotations
 import argparse
 import ast
 import contextlib
+import hashlib
 import importlib
 import importlib.util
 import json
@@ -125,6 +126,7 @@ class Checks:
         self.stand_ins: list[dict[str, str]] = []
         self.unread: list[dict[str, str]] = []
         self.sections: list[str] | None = None
+        self.packages: Packages | None = None
         self.reads: Reads | None = None
 
     def add(self, check: str, status: str, **facts: Any) -> None:
@@ -217,6 +219,9 @@ def product(root: Path, checks: Checks, args: argparse.Namespace) -> None:
         contracts = Contracts(root, documents, checks, args.authority_root, compiler)
         contracts.behavior()
         contracts.structure()
+    if "topology" in documents and "repository" in documents:
+        checks.packages = Packages(documents, checks, args.consumed_package, compiler)
+        checks.packages.verify()
     if stopped:
         return
 
@@ -263,6 +268,11 @@ def product(root: Path, checks: Checks, args: argparse.Namespace) -> None:
     if failures:
         checks.rows[-1].update(status="refused", code="lock_unverified", detail=str(failures))
         return
+    if checks.packages is not None:
+        # The revision as the compiler writes it in its own lock, which is what it compares.
+        checks.packages.resolve(yaml.safe_load(lock_path.read_bytes())["authority"])
+        if checks.packages.refused:
+            return  # built without a package it needs, the product would be blamed for the gap
     commit(root)
 
     catalog = root / CATALOG
@@ -272,6 +282,8 @@ def product(root: Path, checks: Checks, args: argparse.Namespace) -> None:
     }
     if catalog.is_file():
         compile_args["contract_catalog_path"] = catalog
+    if args.consumed_package:
+        compile_args["consumed_packages"] = [Path(p) for p in args.consumed_package]
     build = checks.run("product_build", lambda: compiler.compile_product(**paths, **compile_args))
     if build is None:
         return
@@ -319,6 +331,12 @@ def product(root: Path, checks: Checks, args: argparse.Namespace) -> None:
     )
     if built is not None:
         checks.rows[-1]["requirements"] = plain(built.requirements)
+        # What a conformance receipt of these laws, cases and witnesses names by digest.
+        checks.rows[-1]["bound_files"] = {
+            name: "sha256:" + hashlib.sha256(raw).hexdigest()
+            for name, raw in built.files.items()
+            if name in ("conformance-ir.json", "fixture-ir.json") or name.startswith("suite/")
+        }
 
     lowering: dict[str, Any] = {
         "authority_lock_path": lock_path,
@@ -352,6 +370,158 @@ def product(root: Path, checks: Checks, args: argparse.Namespace) -> None:
         checks.run(
             "package_build", lambda: compiler.compile_package(build, implementation, **lowering)
         )
+
+
+class Packages:
+    """The compiled packages this product consumes, verified and resolved by the compiler alone.
+
+    Each is asked for by itself first, so that one refusal names its package and hides no other.
+    """
+
+    def __init__(
+        self, documents: dict[str, Any], checks: Checks, given: list[str], compiler: Any
+    ) -> None:
+        self.topology = documents.get("topology") or {}
+        self.repository = documents.get("repository") or {}
+        self.checks, self.given, self.compiler = checks, given, compiler
+        self.facts: list[dict[str, Any]] = []
+        self.manifests: list[tuple[str, dict[str, Any]]] = []
+        self.required: list[dict[str, Any]] = []
+        self.refused = False
+
+    def verify(self) -> None:
+        for path in self.given:
+            manifest = self.verified(path)
+            if manifest is not None:
+                self.manifests.append((path, manifest))
+
+    def resolve(self, authority: dict[str, Any]) -> None:
+        name = "l9_semantic_compiler.product.consumed_packages"
+        composed = self.composed()
+        if not self.given and not composed:
+            return
+        if importlib.util.find_spec(name) is None:
+            self.row("unavailable", None, detail=f"{name} is not in this compiler")
+            self.refused = bool(self.given)
+            return
+        judge = importlib.import_module(name)
+        bound = {
+            "topology": self.topology,
+            "repository": self.repository,
+            "authority_revision": authority.get("effective_revision"),
+        }
+        fitting, records = [], []
+        for path, manifest in self.manifests:
+            ask = partial(judge.resolve_consumed_packages, [manifest], **bound)
+            found = self.asked(ask, manifest["product_ref"], path)
+            if found:
+                fitting.append(manifest)
+                records += found
+        if len(fitting) > 1:
+            ask = partial(judge.resolve_consumed_packages, fitting, **bound)
+            records = self.asked(ask, None, None) or records
+        self.required = plain(judge.required_capabilities(self.topology, records))
+        open_refs = [r["capability_ref"] for r in self.required if r["provided_by"] is None]
+        named = {self.claimed(path) for path in self.given}
+        for product in composed if open_refs else ():
+            if product not in named:
+                self.refused = True
+                self.row(
+                    "refused",
+                    product,
+                    code="package_not_given",
+                    detail=f"the compiler finds no provider (provided_by: null) for "
+                    f"{', '.join(map(str, open_refs))}",
+                )
+
+    def composed(self) -> list[str]:
+        """Related products used as a package. The Foundation's word for a remote call is invoke."""
+        requires = (self.topology.get("capabilities") or {}).get("requires")
+        related = (self.topology.get("relationships") or {}).get("products")
+        found = [
+            str(entry.get("product_ref"))
+            for entry in (related if isinstance(related, list) else [])
+            if isinstance(entry, dict) and entry.get("relation") != "invoke"
+        ]
+        return sorted(set(found)) if requires else []
+
+    def verified(self, path: str) -> dict[str, Any] | None:
+        manifest = self.asked(
+            partial(self.compiler.verify_package_build, Path(path)), self.claimed(path), path
+        )
+        if manifest is None:
+            return None
+        self.facts.append({"path": path, **self.offer(manifest, Path(path))})
+        return manifest  # type: ignore[no-any-return]
+
+    @staticmethod
+    def claimed(path: str) -> str | None:
+        """The product a package says it is, to name it when the compiler refuses the package."""
+        try:
+            raw = (Path(path) / "evidence" / "artifact-manifest.yaml").read_bytes()
+            return str(yaml.safe_load(raw)["product_ref"])
+        except (OSError, LookupError, TypeError, ValueError, yaml.YAMLError):
+            return None
+
+    def offer(self, manifest: dict[str, Any], path: Path) -> dict[str, Any]:
+        """What a verified package attests: its surfaces, and every name it declares with them."""
+        canonical = importlib.import_module("l9_semantic_compiler.engine.canonical")
+        emission = manifest["emission"]
+        behavior = {g["surface"]: g for g in emission.get("generated_behavior") or []}
+        surfaces = [
+            {
+                "surface": surface["id"],
+                "capability_ref": surface["capability_ref"],
+                "contract_ref": surface["contract_ref"],
+                "behavior_contract_ref": (behavior.get(surface["id"]) or {}).get(
+                    "behavior_contract_ref"
+                ),
+                "exported_as": (behavior.get(surface["id"]) or {}).get("exported_as"),
+            }
+            for surface in emission.get("public_programmatic_surfaces") or []
+        ]
+        names = {manifest["product_ref"]}
+        names |= {s[k] for s in surfaces for k in s if k.endswith("_ref") and s[k]}
+        for entry in behavior.values():
+            if entry.get("behavior_contract_path"):
+                document = yaml.safe_load((path / entry["behavior_contract_path"]).read_bytes())
+                names |= {
+                    value
+                    for mapping in mappings(document)
+                    for key, value in mapping.items()
+                    if key.endswith("_ref") and isinstance(value, str)
+                }
+        fields = (emission.get("installable_artifact") or {}).get("fields") or {}
+        value = {k: (fields.get(k) or {}).get("value") for k in fields}
+        return {
+            "product_ref": manifest["product_ref"],
+            "manifest_digest": canonical.digest(manifest),
+            "authority_revision": manifest.get("authority_revision"),
+            "pin": f"{value.get('package_identity')}=={value.get('version_declaration')}",
+            "offers": surfaces,
+            "compiled_against": [
+                {k: c.get(k) for k in ("product_ref", "manifest_digest")}
+                for c in manifest.get("consumed_packages") or []
+            ],
+            "names": sorted(names),
+        }
+
+    def asked(self, call: Callable[[], Any], product: str | None, path: str | None) -> Any:
+        before = len(self.checks.rows)
+        found = self.checks.run("consumed_package", call, product_ref=product, package=path)
+        row = self.checks.rows[before]
+        if row["status"] == "passed":
+            self.checks.rows.pop()  # one row per package, added when it also fits
+            if isinstance(found, list) and path is not None:
+                self.row("passed", product, package=path)
+        else:
+            self.refused = True
+            named = (row.get("diagnostics") or {}).get("product_ref")
+            row["product_ref"] = product or named
+        return found
+
+    def row(self, status: str, product: str | None, **facts: Any) -> None:
+        self.checks.add("consumed_package", status, product_ref=product, **facts)
 
 
 def realize_ports(root: Path, documents: dict[str, Any], checks: Checks) -> None:
@@ -786,6 +956,7 @@ def main() -> int:
     parser.add_argument("--target-binding")
     parser.add_argument("--conformance-root")
     parser.add_argument("--conformance-revision")
+    parser.add_argument("--consumed-package", action="append", default=[])
     parser.add_argument("--describe", action="store_true", help="identify the compiler and stop")
     parser.add_argument("--twin", action="store_true", help="only list who opens which file")
     args = parser.parse_args()
@@ -805,6 +976,10 @@ def main() -> int:
         facts["input_notes"] = input_notes(Path(facts["loaded_from"]))
         stages = importlib.import_module("l9_semantic_compiler.passes.implementation")
         facts["stages_an_unknown_can_block"] = sorted(getattr(stages, "RECOGNIZED_STAGES", ()))
+        packages = Packages({}, checks, args.consumed_package, compiler)
+        for path in args.consumed_package:
+            packages.verified(path)
+        facts["packages"] = packages.facts
     elif (root / ROOTS["topology"]).exists() or (root / ROOTS["repository"]).exists():
         checks.reads = Reads(root, Path(str(compiler.__file__)).parents[1])
         if args.twin:
@@ -822,6 +997,9 @@ def main() -> int:
         workflow_only(root, checks)
     facts.update(checks=checks.rows, stand_ins=checks.stand_ins, unread=checks.unread)
     facts["sections_not_covered"] = checks.sections
+    if checks.packages is not None:
+        facts["packages"] = checks.packages.facts
+        facts["required_capabilities"] = checks.packages.required
     json.dump(facts, sys.stdout, indent=1, sort_keys=True)
     return 0
 
