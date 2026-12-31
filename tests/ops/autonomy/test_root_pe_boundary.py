@@ -63,7 +63,8 @@ _MARKER = re.compile(
 )
 _BEFORE, _AFTER = re.compile(r"[\w./*@+-]*\Z"), re.compile(r"[\w./*@+-]*")
 _MAKE = re.compile(
-    r"(?:\bmake|\$[({]MAKE[)}])(?:\s+(?:-[Cf]\s+\S+|-\S+|\w+=\S*))*"
+    # The option forms are disjoint, so a long option list cannot backtrack.
+    r"(?:\bmake|\$[({]MAKE[)}])(?:\s+(?:-[Cf]\s+\S+|-[Cf]\S+|-[^\sCf]\S*|\w+=\S*))*"
     r"\s+(?P<target>campaign(?:-[\w-]+)?|pe-smoke)(?![\w./-])"
     r"|\bmake_target:\s*(?P<listed>campaign)\b"
 )
