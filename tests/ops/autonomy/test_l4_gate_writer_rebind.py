@@ -358,6 +358,7 @@ def pe_ws(ws: Path) -> Path:
     return ws
 
 
+@pytest.mark.optional_consumer
 def test_genuine_pe_manifest_regeneration_rebinds(pe_ws: Path, gov_root: Path) -> None:
     original = _authorize(pe_ws, gov_root)
     assert original["pe_generator"]["outputs"] == [PE_CORE_YAML, PE_JSON]
@@ -372,6 +373,7 @@ def test_genuine_pe_manifest_regeneration_rebinds(pe_ws: Path, gov_root: Path) -
     assert allowed, reason
 
 
+@pytest.mark.optional_consumer
 def test_hand_edited_pe_manifest_refuses_stale(pe_ws: Path, gov_root: Path) -> None:
     original = _authorize(pe_ws, gov_root)
     _run_pe(pe_ws)
@@ -388,6 +390,7 @@ def test_hand_edited_pe_manifest_refuses_stale(pe_ws: Path, gov_root: Path) -> N
     assert load_receipt(pe_ws)["receipt_id"] == original["receipt_id"]
 
 
+@pytest.mark.optional_consumer
 def test_pe_regeneration_starts_from_the_authorized_prior_manifest(
     pe_ws: Path, gov_root: Path
 ) -> None:
@@ -406,6 +409,7 @@ def test_pe_regeneration_starts_from_the_authorized_prior_manifest(
         rebind_writers(pe_ws, from_head=original["head_sha"], gov_root=gov_root)
 
 
+@pytest.mark.optional_consumer
 def test_pe_generator_version_change_refuses_stale(pe_ws: Path, gov_root: Path) -> None:
     original = _authorize(pe_ws, gov_root)
     script = pe_ws / PE / "scripts/generate_manifest.py"
@@ -419,6 +423,7 @@ def test_pe_generator_version_change_refuses_stale(pe_ws: Path, gov_root: Path) 
         rebind_writers(pe_ws, from_head=original["head_sha"], gov_root=gov_root)
 
 
+@pytest.mark.optional_consumer
 def test_a_pe_command_is_part_of_the_identity(pe_ws: Path, monkeypatch) -> None:
     before = l4_local.pe_generator_identity(pe_ws)
     declared = l4_local._declared_generation()
@@ -428,6 +433,7 @@ def test_a_pe_command_is_part_of_the_identity(pe_ws: Path, monkeypatch) -> None:
     assert after["files"] == before["files"] and after["digest"] != before["digest"]
 
 
+@pytest.mark.optional_consumer
 def test_a_workspace_with_only_some_declared_generators_is_refused(
     pe_ws: Path, gov_root: Path
 ) -> None:
@@ -436,6 +442,7 @@ def test_a_workspace_with_only_some_declared_generators_is_refused(
         _authorize(pe_ws, gov_root)
 
 
+@pytest.mark.optional_consumer
 def test_a_receipt_from_before_the_declaration_is_refused_everywhere(
     pe_ws: Path, gov_root: Path
 ) -> None:

@@ -355,7 +355,11 @@ def _launch(tmp_path: Path, *extra: str) -> str:
     return _flat(json.loads(result.stdout)["create_session"]["append_system_prompt"])
 
 
-@pytest.mark.parametrize("extra", [(), ("--mode", "lcto-pec")], ids=["lcto", "lcto-pec"])
+@pytest.mark.parametrize(
+    "extra",
+    [(), pytest.param(("--mode", "lcto-pec"), marks=pytest.mark.optional_consumer)],
+    ids=["lcto", "lcto-pec"],
+)
 def test_launch_spec_renders_the_persisted_rules(extra: tuple[str, ...], tmp_path: Path) -> None:
     prompt = _launch(tmp_path, *extra)
     for rule, tokens in RULES.items():

@@ -262,3 +262,108 @@ def _no_inherited_core_test_scope(monkeypatch: pytest.MonkeyPatch) -> None:
             monkeypatch.setenv("PYTEST_PLUGINS", ",".join(kept))
         else:
             monkeypatch.delenv("PYTEST_PLUGINS")
+
+
+# --- tests of an optional consumer (2026-12-31, lane P1-TESTS) --------------------------
+#
+# ops/config/python-contract.json names each optional consumer of this repository: the
+# folder a suite gives as its optional_consumer_root. A test of the consumer itself says so,
+# with @pytest.mark.optional_consumer or, for a whole folder, in that folder's conftest.py.
+# It is skipped, with the reason, only while the consumer is uninstalled: its folder and its
+# entry in the consumer manifest are both gone. While either is there the test runs, so a
+# consumer that is broken or half removed fails it. A test of root governance never carries
+# the marker; one that fails without the consumer has found a real dependency.
+
+import functools  # noqa: E402 - this file is append-only
+import json  # noqa: E402
+from collections.abc import Callable, Iterable  # noqa: E402
+
+_REPO = Path(__file__).resolve().parent
+
+
+@functools.cache
+def uninstalled_consumer() -> str | None:
+    """The optional consumer's folder when it is uninstalled, else None.
+
+    A contract or manifest that cannot be read raises: it does not show that the consumer
+    is uninstalled.
+    """
+    import yaml  # noqa: PLC0415
+
+    contract = json.loads((_REPO / "ops/config/python-contract.json").read_text(encoding="utf-8"))
+    roots = {suite.get("optional_consumer_root") for suite in contract["suites"]} - {None}
+    if not roots:
+        return None
+    if len(roots) > 1:
+        raise pytest.UsageError(
+            f"the optional_consumer marker means one consumer, the contract names {sorted(roots)}"
+        )
+    (root,) = roots
+    folder = _REPO / root
+    if folder.exists() or folder.is_symlink():
+        return None
+    manifest = yaml.safe_load(
+        (_REPO / "environment/contracts/autonomy/MANIFEST.yaml").read_text(encoding="utf-8")
+    )
+    registered = (str(entry.get("canonical_path") or "") for entry in manifest["artifacts"])
+    return None if any(f"{path}/".startswith(f"{root}/") for path in registered) else root
+
+
+_NOT_INSTALLED = "optional consumer not installed: "
+
+
+def _uninstalled_reason() -> str | None:
+    root = uninstalled_consumer()
+    return f"{_NOT_INSTALLED}{root} and its manifest entry" if root else None
+
+
+class _UninstalledModule(pytest.Module):
+    """A test file of an uninstalled consumer: skipped whole, never imported."""
+
+    def collect(self) -> Iterable[pytest.Item | pytest.Collector]:
+        pytest.skip(str(_uninstalled_reason()))
+
+
+def uninstalled_module(module_path: Path, parent: pytest.Collector) -> pytest.Module | None:
+    """For a folder's ``pytest_pycollect_makemodule``: a skipped module, or None to go on."""
+    if uninstalled_consumer() is None:
+        return None
+    return _UninstalledModule.from_parent(parent, path=module_path)
+
+
+def pytest_sessionstart(session: pytest.Session) -> None:
+    session.config.addinivalue_line(
+        "markers", "optional_consumer: tests an optional consumer; skipped while it is uninstalled"
+    )
+
+
+@pytest.hookimpl(trylast=True)  # after a folder's conftest.py has marked its tests
+def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
+    marked = [item for item in items if item.get_closest_marker("optional_consumer")]
+    reason = _uninstalled_reason() if marked else None
+    if reason:
+        for item in marked:
+            item.add_marker(pytest.mark.skip(reason=reason))
+
+
+@pytest.fixture
+def installed_only() -> Callable[[Iterable[str]], list[str]]:
+    """Drop the repository paths an uninstalled consumer owned; keep every other path.
+
+    For a test of root governance that walks a list naming a file of the consumer. While
+    the consumer is installed every path stays, so a missing file still fails the test.
+    """
+
+    def keep(paths: Iterable[str]) -> list[str]:
+        root = uninstalled_consumer()
+        return [path for path in paths if not (root and f"{path}/".startswith(f"{root}/"))]
+
+    return keep
+
+
+def pytest_terminal_summary(terminalreporter: pytest.TerminalReporter) -> None:
+    """Say how many tests were skipped for an uninstalled consumer, without needing ``-rs``."""
+    skipped = [str(report.longrepr) for report in terminalreporter.stats.get("skipped", [])]
+    count = sum(_NOT_INSTALLED in text for text in skipped)
+    if count:
+        terminalreporter.write_line(f"{count} skipped: {_uninstalled_reason()}")
