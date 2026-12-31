@@ -219,6 +219,8 @@ HOOKS = "environment/agents/adapters/claude-code/hooks"
 IGNORE = shutil.ignore_patterns("__pycache__", ".venv")
 START_COMMANDS = ("launch-spec", "child-prompt", "on")
 MODE_FLAG = ("--mode", cto_mode.LCTO_PEC)
+#: One worker holds these tests, so the copy is made once per run and not once per worker.
+one_copy = pytest.mark.xdist_group("absent_consumer_copy")
 
 
 def _provides(doc: dict) -> dict[str, str]:
@@ -243,7 +245,8 @@ def absent(tmp_path_factory: pytest.TempPathFactory) -> Path:
         "governance",
         "generated",
         "tools",
-        "skills",
+        "skills/l9-coding-agent/scripts",  # the projection verifiers
+        "skills/l9-global-architect/scripts",
         "environment/contracts",
         "environment/agents",
     ):
@@ -282,6 +285,41 @@ def _at(
     )
 
 
+#: Each command line in turn, in one process: a Python start per command is most of the cost.
+RUN_EACH = """
+import contextlib, io, json, sys
+sys.path.insert(0, "ops/autonomy")
+import cto_mode
+done = []
+for argv in json.load(sys.stdin):
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        code = cto_mode.main(argv)
+    done.append([code, out.getvalue()])
+print(json.dumps(done))
+"""
+
+
+def _each(root: Path, *argvs: list[str]) -> list[subprocess.CompletedProcess[str]]:
+    """``root``'s own cto_mode.py run once per command line, as ``SUB_CTO``."""
+    env = _env(CLAUDE_CODE_SESSION_ID=SUB_CTO)
+    env.pop("PYTHONPATH", None)
+    done = subprocess.run(
+        [sys.executable, "-B", "-c", RUN_EACH],
+        capture_output=True,
+        text=True,
+        input=json.dumps(argvs),
+        env=env,
+        cwd=root,
+        timeout=120,
+    )
+    assert done.returncode == 0, done.stderr
+    return [
+        subprocess.CompletedProcess(argv, code, stdout=out, stderr=done.stderr)
+        for argv, (code, out) in zip(argvs, json.loads(done.stdout), strict=True)
+    ]
+
+
 def _launch_argv(ws: Path, *extra: str) -> list[str]:
     head = ["launch-spec", "--cto-session", SUB_CTO, "--lane-repo", "acme/lane"]
     return [*head, "--model", MODEL, "--workspace", str(ws), *extra]
@@ -312,19 +350,19 @@ def _assert_refused(result: subprocess.CompletedProcess[str], *parts: str) -> No
     assert all(part in verdict["reason"] for part in parts), verdict
 
 
-@pytest.mark.parametrize("command", START_COMMANDS)
-def test_without_the_runner_a_starting_command_refuses_and_writes_nothing(
-    absent: Path, ws: Path, command: str
+@one_copy
+def test_without_the_runner_each_starting_command_refuses_and_writes_nothing(
+    absent: Path, ws: Path
 ) -> None:
-    result = _at(absent, *_start_argv(ws, command))
-    _assert_refused(result, f"{UNAVAILABLE}: no registered consumer provides 'container-runner'")
+    for result in _each(absent, *(_start_argv(ws, command) for command in START_COMMANDS)):
+        _assert_refused(
+            result, f"{UNAVAILABLE}: no registered consumer provides 'container-runner'"
+        )
     assert _written(ws) == []
 
 
-@pytest.mark.parametrize("command", START_COMMANDS)
-def test_a_registered_runner_missing_on_disk_is_refused_too(
-    absent: Path, ws: Path, command: str
-) -> None:
+@one_copy
+def test_a_registered_runner_missing_on_disk_is_refused_too(absent: Path, ws: Path) -> None:
     """The entry is kept and the container fill is there; only the runner itself is gone."""
     root = ws.parent / "partial"
     for rel in ("ops/autonomy", "ops/scripts", "governance", "environment/contracts"):
@@ -333,20 +371,21 @@ def test_a_registered_runner_missing_on_disk_is_refused_too(
     fill = _provides(_registry(REPO))["container-fill"]
     (root / fill).parent.mkdir(parents=True)
     shutil.copy(REPO / fill, root / fill)
-    result = _at(root, *_start_argv(ws, command))
-    _assert_refused(result, f"{UNAVAILABLE}: ", "names a missing module file")
+    for result in _each(root, *(_start_argv(ws, command) for command in START_COMMANDS)):
+        _assert_refused(result, f"{UNAVAILABLE}: ", "names a missing module file")
     assert _written(ws) == []
 
 
+@one_copy
 def test_without_the_runner_off_and_status_still_work(absent: Path, ws: Path) -> None:
-    for command in ("status", "off"):
-        argv = [command, *MODE_FLAG, "--workspace", str(ws)]
-        here, there = _at(REPO, *argv), _at(absent, *argv)
+    argvs = [[command, *MODE_FLAG, "--workspace", str(ws)] for command in ("status", "off")]
+    for here, there in zip(_each(REPO, *argvs), _each(absent, *argvs), strict=True):
         assert there.returncode == here.returncode, there.stderr
         assert there.stdout.replace(str(absent), str(REPO)) == here.stdout
-        assert cto_mode.lcto_pec_receipt(ws, SUB_CTO) is None
+    assert cto_mode.lcto_pec_receipt(ws, SUB_CTO) is None
 
 
+@one_copy
 def test_without_the_runner_a_receipt_holder_keeps_every_restriction(
     absent: Path, ws: Path, tmp_path: Path
 ) -> None:
@@ -354,22 +393,31 @@ def test_without_the_runner_a_receipt_holder_keeps_every_restriction(
     held = [path for path in _written(ws) if "/cto-mode/" not in path]  # `off` clears /lcto's
     assert len(held) == 2, held
     builder = _brief_file(tmp_path, "BUILDER.md", BUILDER)
-    refused = "LCTO_PEC_SUB_CTO_LAUNCHES_NO_SESSION"
-    _assert_refused(_at(absent, *_launch_argv(ws, "--brief", builder)), refused)
-    _assert_refused(_at(absent, *_launch_argv(ws, "--role", "cto")), refused)
-    _assert_refused(_at(absent, *_start_argv(ws, "launch-spec")), refused)
-    for command in ("off", "status"):  # neither lifts it, and both report it
-        report = _at(absent, command, *MODE_FLAG, "--workspace", str(ws))
+    audit = _brief_file(tmp_path, "AUDIT.md", AUDITOR_BRIEF)
+    launches = _each(
+        absent,
+        _launch_argv(ws, "--brief", builder),
+        _launch_argv(ws, "--role", "cto"),
+        _start_argv(ws, "launch-spec"),
+    )
+    for result in launches:
+        _assert_refused(result, "LCTO_PEC_SUB_CTO_LAUNCHES_NO_SESSION")
+    *reports, again, auditor = _each(
+        absent,
+        *([command, *MODE_FLAG, "--workspace", str(ws)] for command in ("off", "status")),
+        _start_argv(ws, "on"),
+        _launch_argv(ws, "--role", "auditor", "--brief", audit),
+    )
+    for report in reports:  # neither lifts it, and both report it
         assert f'"session_id": "{SUB_CTO}"' in report.stdout, report.stderr
-        assert cto_mode.lcto_pec_receipt(ws, SUB_CTO)["session_id"] == SUB_CTO
-    _assert_refused(_at(absent, *_start_argv(ws, "on")), UNAVAILABLE)
+    assert cto_mode.lcto_pec_receipt(ws, SUB_CTO)["session_id"] == SUB_CTO
+    _assert_refused(again, UNAVAILABLE)
     assert set(held) <= set(_written(ws))
     # Its auditors stay the one launch it has.
-    brief = _brief_file(tmp_path, "AUDIT.md", AUDITOR_BRIEF)
-    auditor = _at(absent, *_launch_argv(ws, "--role", "auditor", "--brief", brief))
     assert auditor.returncode == 0, (auditor.stdout, auditor.stderr)
 
 
+@one_copy
 @pytest.mark.parametrize("held", [True, False])
 def test_without_the_runner_the_role_gate_decides_the_same(
     absent: Path, ws: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, held: bool
@@ -395,25 +443,29 @@ def test_without_the_runner_the_role_gate_decides_the_same(
     assert (restriction in there.stdout) is held, there.stdout
 
 
+@one_copy
 def test_without_the_runner_lcto_and_its_launches_are_unchanged(
     absent: Path, ws: Path, tmp_path: Path
 ) -> None:
     builder = _brief_file(tmp_path, "BUILDER.md", BUILDER)
     audit = _brief_file(tmp_path, "AUDIT.md", AUDITOR_BRIEF)
-    for argv in (
+    argvs = [
         _launch_argv(ws, "--brief", builder),
         _launch_argv(ws, "--role", "auditor", "--brief", audit),
         _launch_argv(ws, "--role", "cto"),
         ["child-prompt", "--cto-session", SUB_CTO, "--workspace", str(ws)],
         ["status", "--workspace", str(ws)],
-    ):
-        here, there = _at(REPO, *argv), _at(absent, *argv)
-        assert there.returncode == here.returncode == 0, (argv, there.stdout, there.stderr)
-        assert there.stdout.replace(str(absent), str(REPO)) == here.stdout, argv
+        ["on", "--workspace", str(tmp_path / "on")],  # its receipt must not reach `status`
+    ]
+    (tmp_path / "on").mkdir()
+    *here, on_here = _each(REPO, *argvs)
+    *there, on_there = _each(absent, *argvs)
+    for mine, theirs in zip(here, there, strict=True):
+        assert theirs.returncode == mine.returncode == 0, (theirs.args, theirs.stdout)
+        assert theirs.stdout.replace(str(absent), str(REPO)) == mine.stdout, theirs.args
     # `on` depends on this host's authority checkout; both copies must reach one verdict.
-    here, there = (_at(root, "on", "--workspace", str(ws)) for root in (REPO, absent))
-    verdicts = [(x.returncode, json.loads(x.stdout)["mode"]) for x in (here, there)]
-    assert verdicts[0] == verdicts[1], (there.stdout[-600:], there.stderr)
+    verdicts = [(x.returncode, json.loads(x.stdout)["mode"]) for x in (on_here, on_there)]
+    assert verdicts[0] == verdicts[1], on_there.stdout[-600:]
 
 
 # --- the audited worker predicates keep their answers without Program Execution -------------
@@ -432,6 +484,7 @@ def _probe(root: Path, body: str) -> str:
     return done.stdout.strip()
 
 
+@one_copy
 def test_without_the_runner_no_session_is_a_verified_worker(absent: Path) -> None:
     """session_debt_wrap.py: its verifiers are gone, so the debt gate runs as for anyone."""
     body = (
@@ -441,6 +494,7 @@ def test_without_the_runner_no_session_is_a_verified_worker(absent: Path) -> Non
     assert _probe(absent, body) == "None"
 
 
+@one_copy
 def test_without_the_runner_capability_evidence_still_knows_a_worker(absent: Path) -> None:
     body = (
         "import sys; sys.path.insert(0, 'ops/autonomy'); import capability_evidence as c\n"
@@ -449,6 +503,7 @@ def test_without_the_runner_capability_evidence_still_knows_a_worker(absent: Pat
     assert _probe(absent, body) == "False True"
 
 
+@one_copy
 def test_without_the_runner_session_start_still_leaves_a_worker_alone(
     absent: Path, tmp_path: Path
 ) -> None:
