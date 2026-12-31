@@ -1,0 +1,13 @@
+{
+  "schema": "l9.cto-grants/v1",
+  "campaign": "CG-AUTONOMY-DISENTANGLE-CONVERGE-01",
+  "grants": [],
+  "auditors": [
+    {
+      "session": "session_01X2K62KUzoCKe3j1tJJTBW5",
+      "cto_session": "session_01X2K62G8gMFX9RNFDNaFrNQ",
+      "author": "Claude <noreply@anthropic.com>",
+      "brief_sha256": "90b5cb8f74c37cabfcf6ebf89458fc3e64a33409fdf2b488576329664b02a170"
+    }
+  ]
+}

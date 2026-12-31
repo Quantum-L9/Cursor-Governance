@@ -1,6 +1,10 @@
 # Campaign execution landing policy (operator overlay).
 # Does not mutate immutable CAMPAIGN_SOURCE.yaml files.
-# SSOT companion: ops/autonomy/surface_profile.yaml → campaign_execution
+# This file owns the campaign roster: the only record of which campaigns are
+# registered, with their branch, order and lifecycle. Program Execution writes it.
+# Being listed here is not permission to execute. That is root's standing authority,
+# ops/autonomy/surface_profile.yaml → campaign_execution, which Program Execution
+# reads and never writes.
 schema: l9.program-execution.campaign-execution-policy.v1
 schema_version: 1.0.0
 updated: "2026-08-21T17:19:05Z"

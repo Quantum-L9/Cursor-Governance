@@ -5,9 +5,12 @@ Fails a promotion whose registration is not mechanically valid or not portable.
 Checked conditions:
 
 1. ``ops/autonomy/surface_profile.yaml`` parses as YAML.
-2. Campaign registrations are well formed (mapping id -> {integration_branch}).
-   A profile with no ``campaign_execution`` block promotes nothing: that is
-   reported as a warning, and the policy and ledger are still validated.
+2. Campaign registrations are well formed (id and integration_branch) and live
+   only in ``CAMPAIGN_EXECUTION_POLICY.yaml``, which Program Execution owns. The
+   surface profile is root's file and carries no campaign roster; one found
+   there is a second registration record and fails. A profile with no
+   ``campaign_execution`` block is reported as a warning, and the policy and
+   ledger are still validated.
 3. Campaign ids do not collide (duplicate YAML keys, duplicate list entries).
 4. ``integration_branch`` (and policy ``pr_base``) equals ``campaign/<campaign-id>``.
 5. Committed shared campaign ledgers carry no absolute machine-local paths.
@@ -107,53 +110,23 @@ def check_surface_profile(root: Path) -> tuple[list[str], dict | None]:
         return [f"{SURFACE_PROFILE}: does not parse: {exc}"], None
 
 
-def check_registrations(root: Path, profile: dict | None) -> tuple[list[str], set[str]]:
-    """Conditions 2-4 — well formed, collision free, branch matches id."""
-    errors: list[str] = []
+def check_registrations(root: Path, profile: dict | None) -> list[str]:
+    """Conditions 2-4 — one roster, well formed, collision free, branch matches id."""
     if profile is None:
-        return errors, set()
+        return []
 
-    if "campaign_execution" not in profile:
-        # Nothing is promoted in the surface profile. That is a complete,
-        # valid answer -- the profile carries campaign registrations only
-        # while Program Execution holds promoted campaign authority -- and it
-        # is different from a block that is present and malformed, which still
-        # fails below. The Program-Execution-owned policy and status ledger are
-        # validated on their own; `validate` reports the absence.
-        errors.extend(_check_policy(root, set()))
-        errors.extend(_check_status_ledger(root))
-        return errors, set()
-
-    execution = profile.get("campaign_execution")
-    if not isinstance(execution, dict):
-        return [f"{SURFACE_PROFILE}: campaign_execution must be a mapping"], set()
-
-    campaigns = execution.get("campaigns")
-    if not isinstance(campaigns, dict):
-        return [f"{SURFACE_PROFILE}: campaign_execution.campaigns must be a mapping"], set()
-
-    profile_ids: set[str] = set()
-    for campaign_id, entry in campaigns.items():
-        label = f"{SURFACE_PROFILE}: campaign {campaign_id!r}"
-        if not isinstance(campaign_id, str) or not campaign_id.strip():
-            errors.append(f"{label}: id must be a non-empty string")
-            continue
-        profile_ids.add(campaign_id)
-        if not isinstance(entry, dict):
-            errors.append(f"{label}: registration must be a mapping")
-            continue
-        branch = entry.get("integration_branch")
-        if not isinstance(branch, str) or not branch.strip():
-            errors.append(f"{label}: integration_branch must be a non-empty string")
-            continue
-        if branch != _expected_branch(campaign_id):
-            errors.append(
-                f"{label}: integration_branch {branch!r} != {_expected_branch(campaign_id)!r}"
-            )
-
-    errors.extend(_check_policy(root, profile_ids))
-    errors.extend(_check_status_ledger(root))
-    return errors, profile_ids
+    if "campaign_execution" in profile:
+        execution = profile.get("campaign_execution")
+        if not isinstance(execution, dict):
+            return [f"{SURFACE_PROFILE}: campaign_execution must be a mapping"]
+        if "campaigns" in execution:
+            return [
+                f"{SURFACE_PROFILE}: campaign_execution.campaigns is a second campaign roster; "
+                f"campaigns are registered only in {EXECUTION_POLICY}"
+            ]
+    # An absent block is a complete, valid answer (reported by `validate`), and
+    # different from a block that is present and malformed, which fails above.
+    return [*_check_policy(root), *_check_status_ledger(root)]
 
 
 def _load_or_error(root: Path, relative: str, errors: list[str]) -> Any:
@@ -170,7 +143,7 @@ def _load_or_error(root: Path, relative: str, errors: list[str]) -> Any:
     return None
 
 
-def _check_policy(root: Path, profile_ids: set[str]) -> list[str]:
+def _check_policy(root: Path) -> list[str]:
     errors: list[str] = []
     policy = _load_or_error(root, EXECUTION_POLICY, errors)
     if not isinstance(policy, dict):
@@ -194,6 +167,9 @@ def _check_policy(root: Path, profile_ids: set[str]) -> list[str]:
             errors.append(f"{label}: duplicate campaign id {campaign_id!r}")
             continue
         seen.add(campaign_id)
+        branch = entry.get("integration_branch")
+        if not isinstance(branch, str) or not branch.strip():
+            errors.append(f"{label}: integration_branch must be a non-empty string")
         for field in ("integration_branch", "pr_base"):
             value = entry.get(field)
             if value is None:
@@ -201,9 +177,6 @@ def _check_policy(root: Path, profile_ids: set[str]) -> list[str]:
             if value != _expected_branch(campaign_id):
                 errors.append(f"{label}: {field} {value!r} != {_expected_branch(campaign_id)!r}")
 
-    missing = sorted(profile_ids - seen)
-    if missing:
-        errors.append(f"{EXECUTION_POLICY}: promoted campaigns absent from policy: {missing}")
     return errors
 
 
@@ -268,15 +241,14 @@ def scan_archive_paths(root: Path) -> list[str]:
 def validate(root: Path) -> dict:
     """Run every promotion condition and return a structured report."""
     profile_errors, profile = check_surface_profile(root)
-    registration_errors, _ = check_registrations(root, profile)
+    registration_errors = check_registrations(root, profile)
     ledger_hits = scan_machine_local_paths(root, SHARED_LEDGERS)
     warnings = scan_archive_paths(root)
     notices: list[str] = []
     if isinstance(profile, dict) and "campaign_execution" not in profile:
         notices.append(
-            f"{SURFACE_PROFILE}: no campaign_execution block; no campaign is promoted in the "
-            "surface profile, and policy registrations were validated without a profile "
-            "cross-check"
+            f"{SURFACE_PROFILE}: no campaign_execution block; Program Execution executes "
+            "nothing on this checkout, and policy registrations were validated on their own"
         )
 
     errors = [
