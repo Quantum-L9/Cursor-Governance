@@ -1,0 +1,317 @@
+"""A law, the witness that names it, the operation that runs, and the run: four different things.
+
+Needs no compiler and writes no pack. ``test_native_laws.py`` and ``test_native_composition.py`` ask
+a real compiler and a real conformance run.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import importlib.util
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from typing import Any
+
+TESTS = Path(__file__).resolve().parent
+
+
+def load(name: str, path: Path) -> Any:
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+E = load("l9_expression_closure_tests", TESTS / "test_executable_closure.py")
+import law_chain  # noqa: E402
+
+T, Q, S = E.T, E.Q, E.S
+CASES, TOPOLOGY = E.CASES, E.TOPOLOGY
+LAW = "TALLY-SUM-001"
+HEAD = """\
+{imports}
+WITNESSES = {{}}
+
+
+def witness(name):
+    def keep(function):
+        WITNESSES[name] = function
+        return function
+
+    return keep
+
+
+@witness("w")
+def w():
+    {body}
+
+
+@witness("other")
+def other():
+    __import__("disposable_tally")
+"""
+
+
+class TestWhatAWitnessShows(unittest.TestCase):
+    """The code of a suite is read, never run, and nothing it might do is held against it."""
+
+    def shows(self, body: str, imports: str = "", **files: str) -> dict[str, Any]:
+        with tempfile.TemporaryDirectory() as scratch:
+            proof = Path(scratch, "proof")
+            for name, text in {"suite": HEAD.format(imports=imports, body=body), **files}.items():
+                path = proof / f"{name.replace('__', '/')}.py"
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(text)
+            repository = {
+                "repository_structure": {
+                    "conformance_harness_roots": ["proof"],
+                    "conformance_witnesses": "suite:WITNESSES",
+                },
+                "packaging": {"import_package": "disposable_tally"},
+            }
+            shown = law_chain.Suite(Path(scratch), repository, {"tally.sum", "tally"}).shows("w")
+        return shown or {}
+
+    def test_operations_it_names_while_it_uses_the_product(self) -> None:
+        surfaces = "from disposable_tally.http import SURFACES"
+        cases = {
+            "by a key": ("SURFACES['tally.sum']({})", surfaces, {}),
+            "by an imported function": ("t({})", "from disposable_tally import tally as t", {}),
+            "by an attribute": ("d.tally({})", "import disposable_tally as d", {}),
+            "imported inside": ("from disposable_tally import tally; tally({})", "", {}),
+            "started as a program": (
+                "run('python -m disposable_tally', 'tally')",
+                "from subprocess import run",
+                {},
+            ),
+            "through a helper": (
+                "ask('tally.sum')",
+                "from helpers import ask",
+                {"helpers": f"{surfaces}\ndef ask(n):\n    return SURFACES[n]({{}})\n"},
+            ),
+            "through a class of a package": (
+                "World().go()",
+                "from support.world import World",
+                {
+                    "support____init__": "",
+                    "support__world": "from .calls import go\nclass World:\n    go = go\n",
+                    "support__calls": "import disposable_tally\ndef go(s):\n"
+                    "    disposable_tally.tally({})\n",
+                },
+            ),
+            "through a star and a re-export": (
+                "ask()",
+                "from helpers import *",
+                {
+                    "helpers": "from deeper import ask\n",
+                    "deeper": "try:\n    from disposable_tally import tally\n"
+                    "except ImportError:\n    raise\ndef ask():\n    tally({})\n",
+                },
+            ),
+        }
+        for why, (body, imports, files) in cases.items():
+            with self.subTest(why):
+                shown = self.shows(body, imports, **files)
+                self.assertTrue(shown["uses_product"])
+                self.assertIn(shown["operations"], (["tally"], ["tally.sum"]))
+
+    def test_code_that_never_uses_the_product(self) -> None:
+        cases = {
+            "nothing": ("pass", ""),
+            "a docstring": ("'''Runs disposable_tally.'''", ""),
+            "the name alone": ("assert 'tally.sum' != ''", ""),
+            "the standard library": ("json.dumps({'tally': 1})", "import json"),
+            "an unused import": ("assert True", "import disposable_tally"),
+        }
+        for why, (body, imports) in cases.items():
+            with self.subTest(why):
+                self.assertEqual(
+                    self.shows(body, imports), {"operations": [], "uses_product": False}
+                )
+
+    def test_what_cannot_be_followed_is_left_open(self) -> None:
+        loop = "[f({}) for f in SURFACES.values()]"
+        shown = self.shows(loop, "from disposable_tally.http import SURFACES")
+        self.assertEqual(shown, {"operations": [], "uses_product": True})
+        shown = self.shows("client.call('x')", "from somebody_elses import client")
+        self.assertIsNone(shown["uses_product"])
+
+
+class LawCase(E.ClosureCase):
+    def laws(self, made: Any) -> Any:
+        return self.opened(made).laws()
+
+    def findings(self, made: Any) -> list[Any]:
+        review = Q.fidelity.Review()
+        return Q.fidelity.check_behavior(self.opened(made), review)
+
+    def case(self, change: E.Edit) -> Any:
+        return self.specimen().edit(CASES, lambda d: change(d["fixture_cases"][0]))
+
+
+class TestFixtureCases(LawCase):
+    def test_sound_cases(self) -> None:
+        made = self.specimen()
+        self.assertEqual(self.findings(made), [])
+        chain = self.laws(made).record({})["laws"]
+        self.assertEqual({law["state"] for law in chain}, {"not_run"})
+        self.assertEqual(
+            {w["operations"][0] for law in chain for w in law["witnesses"]}, {"tally.sum"}
+        )
+
+    def test_operation_that_does_not_exist(self) -> None:
+        made = self.case(lambda c: c["when"]["steps"][0].update(operation="tally.gone"))
+        (finding,) = self.findings(made)
+        self.assertEqual(finding.code, "WITNESS_OPERATION_UNKNOWN")
+        self.assertIn("tally.gone", finding.detail)
+
+    def test_look_alikes_of_an_operation(self) -> None:
+        def data(case: dict[str, Any]) -> None:
+            case["when"]["steps"][0]["request"]["operation"] = "a value of the request"
+
+        self.assertEqual(self.findings(self.case(data)), [])
+        made = self.case(
+            lambda c: c["when"]["steps"].insert(0, {"id": "tick", "operation": "x/clock"})
+        )
+        made.edit(
+            CASES,
+            lambda d: d["interface_surface"]["harness_controls"].append({"control_ref": "x/clock"}),
+        )
+        self.assertEqual(self.findings(made), [])
+
+    def test_law_nobody_witnesses(self) -> None:
+        made = self.case(lambda c: c.update(source_law_refs=["TALLY-REJECT-001"]))
+        chain = {law["law"]: law["state"] for law in self.laws(made).record({})["laws"]}
+        self.assertEqual(chain[LAW], "no_witness")
+
+
+class TestReceipt(LawCase):
+    """Only a receipt that its owner accepts and that is about this very pack says a witness ran."""
+
+    files = {"conformance-ir.json": "a", "fixture-ir.json": "b", "suite/cases.json": "c"}
+
+    def receipt(self, *verdicts: tuple[str, str]) -> dict[str, Any]:
+        cases = [{"case_id": ident, "verdict": verdict} for ident, verdict in verdicts]
+        return {
+            "exact_subject_ref": {"product_ref": "disposable.tally-node"},
+            "governing_coordinates": {
+                "conformance_ir": {"digest": "a"},
+                "fixture_ir": {"digest": "b"},
+                "rendered_suite": {"files": [{"path": "cases.json", "sha256": "c"}]},
+            },
+            "observation_or_outcome": {"obligations": [{"cases": cases}]},
+        }
+
+    def test_what_a_receipt_is_about(self) -> None:
+        product = "disposable.tally-node"
+        self.assertIsNone(law_chain.bound(self.receipt(), product, self.files))
+        self.assertIsNotNone(law_chain.bound(self.receipt(), "another", self.files))
+        self.assertIsNotNone(law_chain.bound(self.receipt(), product, {}))
+        for name in self.files:
+            with self.subTest(name):
+                other = {**self.files, name: "changed"}
+                self.assertIn(name, law_chain.bound(self.receipt(), product, other))
+
+    def test_states_of_a_law(self) -> None:
+        sums, rejects = "tally.sums_whole_numbers", "tally.rejects_a_word"
+        for verdicts, expected in (
+            ([(sums, "pass"), (rejects, "pass")], "passed"),
+            ([(sums, "fail"), (rejects, "pass")], "failed"),
+            ([(sums, "pass"), (sums, "fail")], "failed"),
+            ([(rejects, "pass")], "not_run"),
+        ):
+            with self.subTest(verdicts):
+                laws = self.laws(self.specimen())
+                laws.executed(law_chain.verdicts(self.receipt(*verdicts)))
+                chain = {law["law"]: law["state"] for law in laws.record({})["laws"]}
+                self.assertEqual(chain[LAW], expected)
+
+    def test_receipt_nobody_can_check_proves_nothing(self) -> None:
+        path = self.base / "receipt.json"
+        path.write_text("{}")
+        made = S.node(self.base / "pack-base", self.authority.first, self.authority.root).write()
+        report = self.qualify(made, conformance_receipt=str(path))
+        said = report["law_chain"]["receipt"]
+        self.assertEqual(said["sha256"], hashlib.sha256(b"{}").hexdigest())
+        self.assertFalse(said["about_this_pack"])
+        self.assertEqual({law["state"] for law in report["law_chain"]["laws"]}, {"not_run"})
+        self.assertEqual(self.found(report, "RECEIPT_NOT_USABLE")["owner"], "operator")
+
+
+class TestConsumedPackages(LawCase):
+    """A package that does not fit is about the package, and names of another product are not lost."""
+
+    def attributed(self, *rows: dict[str, Any]) -> list[Any]:
+        result = Q.Qualification()
+        Q.Attribution(result, self.opened(self.specimen()), list(rows), {}).run()
+        return [f for f in result.findings if f.code != "NATIVE_CHECKS_INCOMPLETE"]
+
+    def test_refusals_name_the_package_and_its_owner(self) -> None:
+        row = {"check": "consumed_package", "status": "refused", "product_ref": "x/base"}
+        fits = {"diagnostics": {"problem": "package_is_given_twice"}, "code": "C", "detail": "no"}
+        missing = {"code": "package_not_given", "detail": "provided_by: null"}
+        needs = {
+            "stage": "package",
+            "code": "consumed_package_needs_another_package",
+            "field": "--consumed-package x/base",
+            "detail": "it was compiled against x/lower",
+        }
+        closure = {
+            "check": "conformance_closure",
+            "status": "refused",
+            "diagnostics": {"refusals": [needs]},
+        }
+        for given, code, said in (
+            ({**row, **fits}, "CONSUMED_PACKAGE_REFUSED", "package_is_given_twice"),
+            ({**row, **missing}, "CONSUMED_PACKAGE_MISSING", "provided_by: null"),
+            (closure, "CONSUMED_PACKAGE_REFUSED", "x/lower"),
+        ):
+            with self.subTest(said):
+                (finding,) = self.attributed(given)
+                self.assertEqual((finding.code, finding.owner), (code, "operator"))
+                self.assertIn("x/base", finding.detail)
+                self.assertIn(said, finding.detail)
+
+    def test_witness_the_compiler_could_bind_to_no_case(self) -> None:
+        conformance = {
+            "required": True,
+            "declared_witnesses": {"unresolved": [{"witness_ref": "W", "reasons": ["no_case"]}]},
+        }
+        row = {"check": "conformance_closure", "status": "passed"}
+        (finding,) = self.attributed({**row, "requirements": {"conformance": conformance}})
+        self.assertEqual(finding.code, "WITNESS_NOT_BOUND")
+        self.assertIn("no_case", finding.detail)
+
+    def test_names_of_another_product(self) -> None:
+        ref = "urn:disposable:base:Asked:1.0"
+        made = self.specimen().edit(TOPOLOGY, lambda d: d["contracts"]["consumed"].append(ref))
+        pack = self.opened(made)
+        ledgers = Q.fidelity.Authority.read(self.authority.root, self.authority.first)
+        for consumed, awaited, count in (
+            ({}, set(), 1),
+            ({"x/base": {ref}}, set(), 0),
+            ({"x/base": {"urn:disposable:base:Other:1.0"}}, set(), 1),
+            ({}, {ref}, 0),
+        ):
+            with self.subTest(consumed=consumed, awaited=awaited):
+                review = Q.fidelity.Review()
+                found = Q.fidelity.check_references(pack, ledgers, review, consumed, awaited)
+                self.assertEqual(len([f for f in found if ref in f.detail]), count)
+                if consumed and count:
+                    self.assertIn("x/base", found[0].detail)
+
+    def test_package_inside_the_pack_is_refused(self) -> None:
+        made = S.node(self.base / "own", self.authority.first, self.authority.root).write()
+        with self.assertRaises(ValueError):
+            self.qualify(made, consumed_package=[str(made.pack / "product")])
+
+
+for inherited in [name for name in dir(E.ClosureCase) if name.startswith("test_")]:
+    setattr(LawCase, inherited, None)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -26,6 +26,8 @@ The report is a contract: other products read its fields. Adding a field is safe
 - `--baseline`: the current source root of the product a pack changes, outside the pack.
 - `--target-binding`: needed only when the topology declares no single target and the catalog offers several.
 - `--conformance-root`, `--conformance-revision`: needed only when the topology declares conformance profiles.
+- `--consumed-package`: once for each compiled package the product consumes, as `package-build` wrote it. Give the transitive ones too; the compiler names one that is missing.
+- `--conformance-receipt`: a receipt of a run on this pack, with `--conformance-root` as the checkout that judges it.
 
 Python needs PyYAML and jsonschema, which the compiler itself requires. Without a compiler checkout, state 4 stays unverified and the outcome is blocked. Nothing else substitutes for it.
 
@@ -93,6 +95,45 @@ Classify, under `realization`, only what is true: `gaps` for something executabl
 
 `coverage.full` is true only when the donor is complete, matched and reviewed, an independent omission check is reconciled, no question or gap is open, and every state is `realized` and known. No compiler reports which values of the three roots it uses, so it is false today, and `missing` says why. Never claim full coverage in other words. It changes no `outcome`.
 
+## Products this one is built on
+
+A product that consumes compiled packages is qualified together with exactly those packages. The compiler verifies each one, resolves it against what the topology and RepositorySpec declare, and builds with it. This skill hands the packages over and holds no rule about them.
+
+1. **Before writing, look at what exists.** `requirements --consumed-package P` lists every surface P offers, with its capability, contract and version pin. `--needs CAPABILITY_REF=CONTRACT_REF` answers whether one of the packages already offers that capability under that very contract. Express only what is new or changed.
+2. **Declare the use:** `relationships.products`, `capabilities.requires` with the contracts, and the exact version under `packaging.runtime_dependencies`.
+3. **Qualify with the same packages.** `composition` in the report lists each required capability with the package that provides it.
+
+| Finding | Meaning |
+|---|---|
+| `CONSUMED_PACKAGE_MISSING` | the topology uses another product as a package, and none of its packages was given |
+| `CONSUMED_PACKAGE_REFUSED` | the package was changed, is stale, or offers another contract, version or authority. The detail is the compiler's own reason |
+
+Both name the package and belong to the `operator`: they say nothing against the pack's text. The build stops there, because a product built without a package it needs would be blamed for the gap. Supply the package, then qualify again; later defects appear only then. A related product with the relation `invoke` is called remotely and needs no package.
+
+An identifier of another product resolves only when its package attests it. A law of that product is in no package today, so citing one stays `UNRESOLVED_REFERENCE`.
+
+## From a law to a run
+
+`law_chain` follows each law to the witnesses that name it, and each witness to the operation it runs:
+
+| State of a law | Meaning |
+|---|---|
+| `no_witness` | nothing names it |
+| `in_name_only` | every witness that names it is code that never uses the product's package |
+| `not_run` | a witness is there, and nobody has shown that it ran |
+| `passed`, `failed` | the receipt of a run on this pack says so |
+
+A fixture case states its operation. A function of the product's own suite (`repository_structure.conformance_witnesses`) is read, never run: an operation counts when its name appears in code that also uses the product. Code that leaves the suite, or picks its operation at run time, is left open and reported under `operations_no_witness_shows`.
+
+| Finding | Repair |
+|---|---|
+| `WITNESS_OPERATION_UNKNOWN` | the case runs something no interface entry declares |
+| `WITNESS_RUNS_NO_OPERATION` | the witness proves nothing; let it run the operation |
+| `WITNESS_NOT_BOUND` | the compiler finds no case that carries the witness; its reasons are quoted |
+| `RECEIPT_NOT_USABLE` | the receipt is invalid, edited, or about other laws, cases or witnesses |
+
+Never say that a law is proven, or that a witness ran, unless its state is `passed`. The validator of l9-conformance decides whether a receipt is one, and the compiler's closure of this pack decides whether it is about these laws and witnesses. `ran_on` names the source revision it ran on, which this stage does not check.
+
 ## Values that are not decisions
 
 Every value the compiler reads is traced to a `converged` claim, or excluded with a reason that is checked:
@@ -134,6 +175,8 @@ Coin internal names freely. A name consumers will type or cite is different: use
 | `exclusions`, `other_names` | is a legal value here one that somebody chose? |
 | `references_no_ledger_registers` | does its owner know this reference? |
 | `operations_with_one_case` | which adversarial case is missing? |
+| `operations_no_witness_shows` | does one of the named witnesses really run this operation? |
+| `meaning_a_consumed_package_already_offers` | is this new, or is it stated a second time? |
 
 ## Finding owners
 
@@ -163,7 +206,8 @@ Stop as soon as a repair would need a decision the donor does not contain.
 
 - The compiler does not resolve many references: `contracts.*`, `boundary` and `requirements` refs, pattern and law refs beyond the required set. This stage looks them up in the pinned ledgers and in the pack. Those findings carry `basis: authority`, not `native`.
 - A `{ref, digest}` that the authority resolves to one product file (`product_file_resolution`) is compared with that file's bytes: `REFERENCE_DIGEST_MISMATCH` when they differ, `UNRESOLVED_REFERENCE` when not exactly one authoritative source declares the ref or its file is absent. A digest anywhere an identifier belongs is an unresolved reference, even when a pack file has it.
-- What another product declares, its laws and contracts, is not looked up here and is reported as unresolved.
+- What another product declares is looked up only in the compiled packages that were given. Anything else of it is reported as unresolved.
+- An operation name in a witness's code shows that the witness mentions it, not that it is really called or checked.
 - A namespace that no ledger registers, global capabilities today, cannot be looked up by anyone. Such refs are listed for review and do not fail the pack. A misspelled namespace looks the same, so read them.
 - Tracing proves that a claim points at a value, not that its words mean it. One broad claim could be linked to every value; `values_absent_from_their_evidence` shows where that may have happened.
 - An unknown that both the capture and the roots omit is invisible here. Only the blind omission review can find it.

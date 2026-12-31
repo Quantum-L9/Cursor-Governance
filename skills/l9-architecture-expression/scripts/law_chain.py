@@ -17,8 +17,10 @@ from __future__ import annotations
 
 import ast
 import json
+import re
 import sys
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -27,6 +29,24 @@ from declared_symbols import entries, table
 
 NOT_RUN = "not_run"
 RECEIPT_FILES = {"conformance_ir": "conformance-ir.json", "fixture_ir": "fixture-ir.json"}
+
+
+@dataclass(frozen=True)
+class Scope:
+    imported: dict[str, tuple[str, str]]
+    defined: dict[str, ast.AST]
+    stars: list[str]
+
+
+def top_level(body: Iterable[ast.stmt]) -> Iterator[ast.stmt]:
+    """The statements of a module, also inside its conditions, tries and with blocks."""
+    for node in body:
+        yield node
+        for name in ("body", "orelse", "finalbody"):
+            if isinstance(node, ast.If | ast.Try | ast.With):
+                yield from top_level(getattr(node, name, []))
+        for handler in getattr(node, "handlers", []):
+            yield from top_level(handler.body)
 
 
 class Suite:
@@ -40,15 +60,18 @@ class Suite:
         self.packages = {str(packaging.get("import_package") or "\0")}
         self.modules: dict[str, ast.Module] = {}
         self.functions: dict[str, ast.AST] = {}
+        self.scopes: dict[str, Scope] = {}
         roots = structure.get("conformance_harness_roots")
         for root in roots if isinstance(roots, list) and self.registry else ():
             folder = source / str(root)
             inside = folder.resolve().is_relative_to(source.resolve())
             if not inside or not (folder / f"{module}.py").is_file():
                 continue
-            for path in sorted(folder.glob("*.py")):
+            for path in sorted(folder.rglob("*.py")):
+                parts = path.relative_to(folder).with_suffix("").parts
+                name = ".".join(parts[:-1] if parts[-1] == "__init__" else parts)
                 try:
-                    self.modules[path.stem] = ast.parse(path.read_bytes())
+                    self.modules[name] = ast.parse(path.read_bytes())
                 except (SyntaxError, ValueError):
                     continue  # the compiler refuses a suite it cannot parse
             break
@@ -85,76 +108,105 @@ class Suite:
                         yield str(text(target.slice)), node.value
 
     def shows(self, name: str) -> dict[str, Any] | None:
-        """The operations a witness's code names, and whether it uses the product at all."""
+        """The operations a witness's code names, and whether it uses the product at all.
+
+        ``uses_product`` is None where the code leads out of the suite to something unknown, which
+        may well use the product: only code that was followed to its end can be said not to.
+        """
         start = self.functions.get(name)
         if start is None:
             return None
         words: set[str] = set()
-        uses = False
-        waiting, seen = [(self.home, start)], set()
+        uses, opaque = False, False
+        waiting: list[tuple[str, ast.AST]] = [(self.home, start)]
+        seen: set[Any] = set()
         while waiting:
             module, node = waiting.pop()
-            if id(node) in seen:
+            key = (module, node.id) if isinstance(node, ast.Name) else id(node)
+            if key in seen:
                 continue
-            seen.add(id(node))
-            imported, defined = self.scope(module)
+            seen.add(key)
+            scope = self.scope(module)
+            inner = {} if isinstance(node, ast.Name) else self.imports(ast.walk(node), module)
+            notes = {id(n.value) for n in ast.walk(node) if isinstance(n, ast.Expr)}
             for part in ast.walk(node):
                 if isinstance(part, ast.Constant) and isinstance(part.value, str):
+                    if id(part) in notes:
+                        continue  # a docstring runs nothing
                     words.add(part.value)
-                    uses = uses or part.value.partition(".")[0] in self.packages
+                    # Started or imported by name: python -m <package>, import_module("<package>").
+                    uses = uses or bool(self.packages & set(re.findall(r"\w+", part.value)))
                 elif isinstance(part, ast.Attribute):
                     words.add(part.attr)
-                elif isinstance(part, ast.Import | ast.ImportFrom):
-                    uses = uses or bool(self.packages & set(self.origins(part).values()))
-                elif isinstance(part, ast.Name):
-                    if part.id in defined:
-                        waiting.append((module, defined[part.id]))
-                    elif part.id in imported:
-                        origin, original = imported[part.id]
-                        if origin.partition(".")[0] in self.packages:
-                            uses = True
-                            words.add(original)
-                        elif origin in self.modules:
-                            waiting += self.reach(origin, original)
+                if not isinstance(part, ast.Name) or (module, part.id) == (
+                    self.home,
+                    self.registry,
+                ):
+                    continue
+                if part.id in scope.defined and part.id not in inner:
+                    waiting.append((module, scope.defined[part.id]))
+                    continue
+                known = inner.get(part.id) or scope.imported.get(part.id)
+                for origin, original in [known] if known else [(o, part.id) for o in scope.stars]:
+                    top = origin.partition(".")[0]
+                    if top in self.packages:
+                        uses = True
+                        words.add(original)
+                    elif found := self.reach(origin, original):
+                        waiting += found
+                    elif known and top not in sys.stdlib_module_names:
+                        opaque = True
         shown = sorted(self.operations & words) if uses else []
-        return {"operations": shown, "uses_product": uses}
+        return {"operations": shown, "uses_product": uses or (None if opaque else False)}
 
-    def reach(self, module: str, name: str) -> list[tuple[str, ast.AST]]:
-        """A name another module of the suite defines, or that whole module when it is imported."""
-        _, defined = self.scope(module)
-        if name in defined:
-            return [(module, defined[name])]
-        return [(module, self.modules[module])] if name == module else []
+    def reach(self, origin: str, name: str) -> list[tuple[str, ast.AST]]:
+        """A name of another module of the suite, or that whole module where it is what is named."""
+        module = f"{origin}.{name}" if f"{origin}.{name}" in self.modules else origin
+        if module not in self.modules:
+            return []
+        scope = self.scope(module)
+        if module == origin and (name in scope.defined or name in scope.imported or scope.stars):
+            return [(module, ast.Name(id=name, ctx=ast.Load()))]
+        return [(module, self.modules[module])]
 
-    @staticmethod
-    def origins(node: ast.Import | ast.ImportFrom) -> dict[str, str]:
-        if isinstance(node, ast.ImportFrom):
-            top = (node.module or "").partition(".")[0]
-            return {alias.asname or alias.name: top for alias in node.names}
-        return {
-            (a.asname or a.name).partition(".")[0]: a.name.partition(".")[0] for a in node.names
-        }
-
-    def scope(self, module: str) -> tuple[dict[str, tuple[str, str]], dict[str, ast.AST]]:
-        """What a module of the suite imports, as (module, name), and what it defines itself."""
-        imported: dict[str, tuple[str, str]] = {}
-        defined: dict[str, ast.AST] = {}
-        for node in self.modules[module].body:
+    def imports(self, nodes: Iterable[ast.AST], module: str) -> dict[str, tuple[str, str]]:
+        """Each name these statements import, as (module, name there)."""
+        found: dict[str, tuple[str, str]] = {}
+        for node in nodes:
             if isinstance(node, ast.ImportFrom):
-                for alias in node.names:
-                    imported[alias.asname or alias.name] = (node.module or "", alias.name)
+                origin = self.origin(node, module)
+                found |= {a.asname or a.name: (origin, a.name) for a in node.names if a.name != "*"}
             elif isinstance(node, ast.Import):
                 for alias in node.names:
                     name = alias.asname or alias.name.partition(".")[0]
-                    imported[name] = (alias.name, alias.name)
-            elif isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef):
-                defined[node.name] = node
-            elif isinstance(node, ast.Assign):
-                defined.update({t.id: node.value for t in node.targets if isinstance(t, ast.Name)})
-            elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
-                if node.value is not None:
-                    defined[node.target.id] = node.value
-        return imported, defined
+                    found[name] = (alias.name, alias.name)
+        return found
+
+    @staticmethod
+    def origin(node: ast.ImportFrom, module: str) -> str:
+        """The module an import names; a relative one is read from the module that holds it."""
+        above = module.split(".")[: -node.level] if node.level else []
+        return ".".join([*above, *([node.module] if node.module else [])])
+
+    def scope(self, module: str) -> Scope:
+        """What a module of the suite imports and defines at its top level, also conditionally."""
+        if module not in self.scopes:
+            nodes = list(top_level(self.modules[module].body))
+            defined: dict[str, ast.AST] = {}
+            for node in nodes:
+                if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef):
+                    defined[node.name] = node
+                elif isinstance(node, ast.Assign | ast.AnnAssign | ast.AugAssign) and node.value:
+                    targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+                    names = [n for target in targets for n in ast.walk(target)]
+                    defined |= {n.id: node.value for n in names if isinstance(n, ast.Name)}
+            stars = [
+                self.origin(node, module)
+                for node in nodes
+                if isinstance(node, ast.ImportFrom) and node.names[0].name == "*"
+            ]
+            self.scopes[module] = Scope(self.imports(nodes, module), defined, stars)
+        return self.scopes[module]
 
 
 def leaves(node: Any) -> Iterator[Any]:
@@ -275,8 +327,8 @@ class Laws:
             return "failed"
         if NOT_RUN not in said:
             return "passed"
-        named = [w for w in witnesses if w["operations"] or w.get("uses_product")]
-        return NOT_RUN if named else "in_name_only"
+        empty = [w for w in witnesses if not w["operations"] and w.get("uses_product") is False]
+        return "in_name_only" if len(empty) == len(witnesses) else NOT_RUN
 
 
 def bound(receipt: dict[str, Any], product: Any, files: dict[str, str]) -> str | None:

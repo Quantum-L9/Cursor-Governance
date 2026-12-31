@@ -154,7 +154,10 @@ class TestWitnessedLaw(LawCase):
         receipt, failed = run(made, "real"), run(wrong, "wrong")
         flags = ("--conformance-root", CONFORMANCE, "--conformance-receipt")
         report = self.qualify(made, *flags, str(receipt))
-        self.assertTrue(report["law_chain"]["receipt"]["about_this_pack"], [report["law_chain"]["receipt"], [f["detail"][:300] for f in report["findings"]]])
+        self.assertTrue(
+            report["law_chain"]["receipt"]["about_this_pack"],
+            [report["law_chain"]["receipt"], [f["detail"][:300] for f in report["findings"]]],
+        )
         self.assertEqual(set(self.chain(report).values()), {"passed"})
         self.assertEqual(
             sorted(self.chain(self.qualify(wrong, *flags, str(failed))).values()),
