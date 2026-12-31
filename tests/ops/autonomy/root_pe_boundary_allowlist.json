@@ -1,0 +1,2511 @@
+{
+  "schema": "l9.root_pe_boundary_allowlist/v1",
+  "description": "References from root to Program Execution that test_root_pe_boundary.py allows. Counts are maxima and only fall. A removed reference is reported there, not failed; the closing lane prunes it.",
+  "classes": {
+    "required": "Root loads, reads or must find Program Execution, branches on its worker or mode by name, or does its work inside L4, publication or root autonomy, even if that step skips when it is absent.",
+    "optional-registered": "A declared optional consumer, a feature or check that says so when Program Execution is absent, or a filter or label that then changes nothing.",
+    "historical-or-test": "A test, fixture, archive or dated record.",
+    "stale": "No live consumer, or superseded by later law.",
+    "invalid": "The scan matches the text, but it is not a dependency."
+  },
+  "entries": [
+    {
+      "file": ".claude/hooks/session_start_claude_governance.sh",
+      "kind": "shell",
+      "class": "required",
+      "cut_set_item": 6,
+      "reason": "SessionStart branches on Program Execution worker variables and worktree paths.",
+      "refs": {
+        "*/.l9/programs/*/worktrees/TASK-*": 1,
+        "L9_PE_WORKER": 1,
+        "L9_PROGRAM_TASK_ID": 1
+      }
+    },
+    {
+      "file": ".gitattributes",
+      "kind": "generated-input",
+      "class": "optional-registered",
+      "cut_set_item": 1,
+      "reason": "Merge attribute on generated manifests; matches nothing when Program Execution is absent.",
+      "refs": {
+        "environment/program-execution/MANIFEST.json": 1,
+        "environment/program-execution/core/MANIFEST.yaml": 1,
+        "environment/program-execution/core/program-execution-blueprint-template/MANIFEST.yaml": 1,
+        "environment/program-execution/core/program-execution-controller-template/MANIFEST.yaml": 1
+      }
+    },
+    {
+      "file": ".github/workflows/l9-lint-test.yml",
+      "kind": "ci",
+      "class": "optional-registered",
+      "cut_set_item": 8,
+      "reason": "CI step for Program Execution's controller manifest; says so and passes when it is absent.",
+      "refs": {
+        "environment/program-execution": 3,
+        "environment/program-execution/core/program-execution-controller-template": 1,
+        "environment/program-execution/core/program-execution-controller-template/scripts/validate_controller.py": 1
+      }
+    },
+    {
+      "file": ".pre-commit-config.yaml",
+      "kind": "config",
+      "class": "optional-registered",
+      "cut_set_item": "none",
+      "reason": "Formatter exclusion; matches nothing when Program Execution is absent.",
+      "refs": {
+        "environment/program-execution/core/": 1
+      }
+    },
+    {
+      "file": "Repo.mk",
+      "kind": "make",
+      "class": "optional-registered",
+      "cut_set_item": 5,
+      "reason": "Pull-request test selection lists Program Execution test roots and drops them when it is absent.",
+      "refs": {
+        "environment/program-execution": 1,
+        "environment/program-execution/": 1,
+        "environment/program-execution/conformance": 1,
+        "environment/program-execution/scripts/tests": 1,
+        "environment/program-execution/tests": 1,
+        "tests/environment/program_execution": 2
+      }
+    },
+    {
+      "file": "Repo.mk",
+      "kind": "make",
+      "class": "optional-registered",
+      "cut_set_item": 5,
+      "reason": "Includes the root fragment that registers make campaign.",
+      "refs": {
+        "ops/make/campaign.mk": 1
+      }
+    },
+    {
+      "file": "biome.json",
+      "kind": "config",
+      "class": "optional-registered",
+      "cut_set_item": "none",
+      "reason": "Formatter exclusion; matches nothing when Program Execution is absent.",
+      "refs": {
+        "**/environment/program-execution": 1
+      }
+    },
+    {
+      "file": "commands/COMMANDS_MANIFEST.yaml",
+      "kind": "config",
+      "class": "optional-registered",
+      "cut_set_item": 3,
+      "reason": "Registration of the optional /lcto-pec command.",
+      "refs": {
+        "/lcto-pec": 1,
+        "commands/lcto-pec.md": 1
+      }
+    },
+    {
+      "file": "conftest.py",
+      "kind": "path-literal",
+      "class": "optional-registered",
+      "cut_set_item": 8,
+      "reason": "Root collection ignores; match nothing when Program Execution is absent.",
+      "refs": {
+        "environment/program-execution": 1,
+        "environment/program-execution/adapters": 1,
+        "environment/program-execution/conformance": 1,
+        "environment/program-execution/integrations": 1,
+        "environment/program-execution/peer_execution": 1,
+        "environment/program-execution/tests": 1,
+        "tests/environment/program_execution": 1
+      }
+    },
+    {
+      "file": "environment/agents/adapters/claude-code/generated/skill-registry.json",
+      "kind": "config",
+      "class": "optional-registered",
+      "cut_set_item": 9,
+      "reason": "Skill routing text for the campaign planner and its successors.",
+      "refs": {
+        "program-execution": 2
+      }
+    },
+    {
+      "file": "environment/agents/adapters/claude-code/generated/skill-registry.json",
+      "kind": "process",
+      "class": "optional-registered",
+      "cut_set_item": 9,
+      "reason": "Skill routing text for the campaign planner and its successors.",
+      "refs": {
+        "make campaign": 5
+      }
+    },
+    {
+      "file": "environment/agents/adapters/claude-code/hooks/session_debt_wrap.py",
+      "kind": "path-joined",
+      "class": "stale",
+      "cut_set_item": 6,
+      "reason": "Loads Program Execution verifiers by path, but no settings file registers this hook.",
+      "refs": {
+        "/environment/program-execution/integrations": 1,
+        "/worker_effect_hook.py": 1
+      }
+    },
+    {
+      "file": "environment/agents/adapters/claude-code/hooks/session_start_claude_governance.sh",
+      "kind": "shell",
+      "class": "required",
+      "cut_set_item": 6,
+      "reason": "SessionStart branches on Program Execution worker variables and worktree paths.",
+      "refs": {
+        "*/.l9/programs/*/worktrees/TASK-*": 1,
+        "L9_PE_WORKER": 1,
+        "L9_PROGRAM_TASK_ID": 1
+      }
+    },
+    {
+      "file": "environment/agents/adapters/claude-code/tests/test_hook_exec_failclosed.py",
+      "kind": "path-literal",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 1
+    },
+    {
+      "file": "environment/agents/cursor-subagents/DELEGATION_CONTRACT.yaml",
+      "kind": "config",
+      "class": "stale",
+      "cut_set_item": "none",
+      "reason": "Still declares stage manual, superseded by the registered stage.",
+      "refs": {
+        "environment/program-execution/": 1
+      }
+    },
+    {
+      "file": "environment/agents/cursor-subagents/tests/test_result_bridge.py",
+      "kind": "path-literal",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 1
+    },
+    {
+      "file": "environment/agents/cursor-subagents/tests/test_result_correlation.py",
+      "kind": "path-literal",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 3
+    },
+    {
+      "file": "environment/agents/generated-data/ingress/tests/test_ingress_receipt_contract.py",
+      "kind": "path-literal",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 4
+    },
+    {
+      "file": "environment/agents/generated-data/schemas/generated-data-ingress-receipt.schema.json",
+      "kind": "config",
+      "class": "optional-registered",
+      "cut_set_item": "none",
+      "reason": "Name of an optional evidence source Program Execution submits.",
+      "refs": {
+        "program_execution_outcome": 1
+      }
+    },
+    {
+      "file": "environment/agents/integration/test_agent_closed_loop.py",
+      "kind": "path-literal",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 1
+    },
+    {
+      "file": "environment/agents/runtime_paths.py",
+      "kind": "path-literal",
+      "class": "optional-registered",
+      "cut_set_item": "none",
+      "reason": "Override for the shared programs directory; Program Execution calls this helper.",
+      "refs": {
+        "L9_PROGRAM_HOME": 1
+      }
+    },
+    {
+      "file": "environment/agents/runtime_paths_test.py",
+      "kind": "path-literal",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 3
+    },
+    {
+      "file": "environment/agents/tools/test_executable_peers.py",
+      "kind": "path-literal",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 1
+    },
+    {
+      "file": "environment/contracts/autonomy/MANIFEST.yaml",
+      "kind": "config",
+      "class": "optional-registered",
+      "cut_set_item": 8,
+      "reason": "The optional consumer registration; root autonomy stays valid without the entry.",
+      "refs": {
+        "environment/program-execution/container/pec_fill.py": 1,
+        "environment/program-execution/integrations/autonomy-control-plane": 1,
+        "environment/program-execution/integrations/autonomy-control-plane/": 1,
+        "environment/program-execution/integrations/autonomy-control-plane/PROVIDER.yaml": 1,
+        "environment/program-execution/integrations/autonomy-control-plane/worker_effect_hook.py": 1,
+        "environment/program-execution/scripts/campaign_authority.py": 2,
+        "environment/program-execution/scripts/run_campaign.py": 1,
+        "meta/program-execution-autonomy-consumer.meta.md": 1,
+        "program-execution-autonomy-consumer": 2,
+        "root_autonomy_depending_on_program_execution": 1
+      }
+    },
+    {
+      "file": "environment/contracts/execution/MANIFEST.yaml",
+      "kind": "config",
+      "class": "optional-registered",
+      "cut_set_item": "none",
+      "reason": "Contract manifest listing Program Execution as a consumer.",
+      "refs": {
+        "environment/program-execution": 4,
+        "l9.peer_execution.thin_adapter_law.v1": 1,
+        "peer-execution-thin-adapter-adrs": 1
+      }
+    },
+    {
+      "file": "environment/contracts/execution/PEER_EXECUTION_THIN_ADAPTER_LAW.yaml",
+      "kind": "config",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Dated observation with blob digests; nothing reads the path.",
+      "max": 2
+    },
+    {
+      "file": "environment/contracts/execution/PEER_EXECUTION_THIN_ADAPTER_LAW.yaml",
+      "kind": "config",
+      "class": "optional-registered",
+      "cut_set_item": "none",
+      "reason": "Contract manifest listing Program Execution as a consumer.",
+      "refs": {
+        "l9.peer_execution.thin_adapter_law.v1": 1
+      }
+    },
+    {
+      "file": "generated/governance/rule-doctrine-census.yaml",
+      "kind": "config",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Generated census that quotes rule globs.",
+      "max": 4
+    },
+    {
+      "file": "governance/cto-mode/MODE.yaml",
+      "kind": "config",
+      "class": "required",
+      "cut_set_item": 3,
+      "reason": "The ordinary /lcto contract names the /lcto-pec mode and its pec-fill command.",
+      "refs": {
+        "/lcto-pec": 4,
+        "commands/lcto-pec.md": 1,
+        "governance/lcto-pec-mode/MODE.yaml": 2,
+        "governance/lcto-pec-mode/MODE.yaml.": 1,
+        "pec-fill": 1
+      }
+    },
+    {
+      "file": "governance/lcto-pec-mode/MODE.yaml",
+      "kind": "config",
+      "class": "required",
+      "cut_set_item": 3,
+      "reason": "Root-owned contract of the /lcto-pec mode; cto_mode.py loads and compares its Program Execution paths.",
+      "refs": {
+        ".l9/lcto-pec-mode/session.json": 1,
+        "/.l9/lcto-pec-mode/session.json": 1,
+        "/.l9/lcto-pec-mode/sessions/": 1,
+        "/.l9/pec-fill/queue.json": 2,
+        "/lcto-pec": 8,
+        "L9_PE_INFERENCE_ROUTE": 2,
+        "campaign_host.max_concurrent_containers": 2,
+        "commands/lcto-pec.md": 1,
+        "environment/program-execution": 1,
+        "environment/program-execution/": 1,
+        "environment/program-execution/container/pec-container.yaml": 2,
+        "environment/program-execution/container/pec_container.py": 1,
+        "environment/program-execution/peer_execution/inference_route.py": 2,
+        "environment/program-execution/registry/EXECUTION_CONCURRENCY_POLICY.yaml": 3,
+        "environment/program-execution/registry/EXECUTION_PROFILE_REGISTRY.yaml": 2,
+        "governance/lcto-pec-mode/MODE.yaml.": 1,
+        "l9.cursor-governance.lcto-pec-mode/v1": 1,
+        "l9.cursor-governance/lcto-pec-mode@1": 1,
+        "l9.lcto-pec-mode-session/v1": 1,
+        "lcto-pec": 8,
+        "lcto-pec.": 1,
+        "lcto_pec_mode_consumer_contract": 1,
+        "ops/autonomy/pec_fill.py": 1,
+        "ops/make/program-execution.mk": 3,
+        "pec-container": 4,
+        "pec-fill": 3
+      }
+    },
+    {
+      "file": "ops/autonomy/capability_evidence.py",
+      "kind": "path-literal",
+      "class": "required",
+      "cut_set_item": 6,
+      "reason": "Capability checks branch on Program Execution worker variables.",
+      "refs": {
+        "L9_PE_WORKER": 1,
+        "L9_PROGRAM_TASK_ID": 1
+      }
+    },
+    {
+      "file": "ops/autonomy/cto_campaign.py",
+      "kind": "path-joined",
+      "class": "optional-registered",
+      "cut_set_item": 2,
+      "reason": "Names the pec-fill command and its optional consumer; loads it through the consumer registry on request and refuses plainly when absent.",
+      "refs": {
+        "/lcto-pec": 1,
+        "pec-fill": 3
+      }
+    },
+    {
+      "file": "ops/autonomy/cto_campaign.py",
+      "kind": "path-literal",
+      "class": "optional-registered",
+      "cut_set_item": 2,
+      "reason": "Names the pec-fill command and its optional consumer; loads it through the consumer registry on request and refuses plainly when absent.",
+      "refs": {
+        "/lcto-pec": 2,
+        "pec-fill": 3,
+        "pec_fill": 1,
+        "program-execution-autonomy-consumer": 1
+      }
+    },
+    {
+      "file": "ops/autonomy/cto_mode.py",
+      "kind": "hashed-input",
+      "class": "required",
+      "cut_set_item": 3,
+      "reason": "Implements /lcto-pec and pins Program Execution runner, config and registry paths.",
+      "refs": {
+        "/governance/lcto-pec-mode/MODE.yaml": 1
+      }
+    },
+    {
+      "file": "ops/autonomy/cto_mode.py",
+      "kind": "path-joined",
+      "class": "required",
+      "cut_set_item": 3,
+      "reason": "Implements /lcto-pec and pins Program Execution runner, config and registry paths.",
+      "refs": {
+        ".l9/lcto-pec-mode/session.json": 1,
+        "/.l9/lcto-pec-mode/session.json": 1,
+        "/.l9/lcto-pec-mode/sessions": 1,
+        "/governance/lcto-pec-mode/MODE.yaml": 1
+      }
+    },
+    {
+      "file": "ops/autonomy/cto_mode.py",
+      "kind": "path-literal",
+      "class": "required",
+      "cut_set_item": 3,
+      "reason": "Implements /lcto-pec and pins Program Execution runner, config and registry paths.",
+      "refs": {
+        "/lcto-pec": 2,
+        "L9_PE_INFERENCE_ROUTE": 1,
+        "campaign_host.max_concurrent_containers": 1,
+        "environment/program-execution/container/pec-container.yaml": 1,
+        "environment/program-execution/registry/EXECUTION_CONCURRENCY_POLICY.yaml": 1,
+        "environment/program-execution/registry/EXECUTION_PROFILE_REGISTRY.yaml": 1,
+        "governance/lcto-pec-mode/MODE.yaml": 1,
+        "l9.cursor-governance.lcto-pec-mode/v1": 1,
+        "l9.lcto-pec-mode-session/v1": 1,
+        "lcto-pec": 3,
+        "lcto_pec": 1,
+        "ops/make/program-execution.mk": 2,
+        "pec-container": 2,
+        "pec-fill": 1
+      }
+    },
+    {
+      "file": "ops/autonomy/l4_local.py",
+      "kind": "path-joined",
+      "class": "required",
+      "cut_set_item": 1,
+      "reason": "L4 hashes and runs Program Execution's manifest generators by path; skipped when they are absent.",
+      "refs": {
+        "/environment/program-execution/": 1,
+        "/environment/program-execution/core/scripts/generate_manifest.py": 1,
+        "/environment/program-execution/scripts/generate_manifest.py": 1,
+        "/ws/environment/program-execution": 1,
+        "/ws/environment/program-execution/": 1,
+        "/ws/environment/program-execution/core/scripts/generate_manifest.py": 1,
+        "/ws/environment/program-execution/scripts/generate_manifest.py": 1,
+        "environment/program-execution/": 1,
+        "environment/program-execution/MANIFEST.json": 1,
+        "environment/program-execution/core/scripts/generate_manifest.py": 1,
+        "environment/program-execution/scripts/generate_manifest.py": 1
+      }
+    },
+    {
+      "file": "ops/autonomy/l4_local.py",
+      "kind": "path-literal",
+      "class": "required",
+      "cut_set_item": 1,
+      "reason": "L4 hashes and runs Program Execution's manifest generators by path; skipped when they are absent.",
+      "refs": {
+        "core/program-execution-blueprint-template": 1,
+        "core/program-execution-controller-template": 1,
+        "environment/program-execution": 1
+      }
+    },
+    {
+      "file": "ops/autonomy/operator_merge_instruction.py",
+      "kind": "path-joined",
+      "class": "required",
+      "cut_set_item": 4,
+      "reason": "Reads a decision from Program Execution's own state.sqlite.",
+      "refs": {
+        "/runtime/state.sqlite": 1,
+        "runtime/state.sqlite": 1
+      }
+    },
+    {
+      "file": "ops/autonomy/regen_refresh.py",
+      "kind": "path-joined",
+      "class": "required",
+      "cut_set_item": 1,
+      "reason": "Regeneration runs Program Execution's generators and validators by path.",
+      "refs": {
+        "environment/program-execution/MANIFEST.json": 1,
+        "environment/program-execution/core": 2,
+        "environment/program-execution/core/MANIFEST.yaml": 1,
+        "environment/program-execution/core/program-execution-blueprint-template": 2,
+        "environment/program-execution/core/program-execution-blueprint-template/MANIFEST.yaml": 1,
+        "environment/program-execution/core/program-execution-blueprint-template/scripts/validate_blueprint.py": 1,
+        "environment/program-execution/core/program-execution-controller-template": 2,
+        "environment/program-execution/core/program-execution-controller-template/MANIFEST.yaml": 1,
+        "environment/program-execution/core/program-execution-controller-template/scripts/validate_controller.py": 1,
+        "environment/program-execution/core/scripts/generate_manifest.py": 3,
+        "environment/program-execution/core/scripts/validate_pair.py": 1,
+        "environment/program-execution/scripts/generate_manifest.py": 1,
+        "environment/program-execution/scripts/validate_manifest.py": 1
+      }
+    },
+    {
+      "file": "ops/autonomy/regen_refresh.py",
+      "kind": "path-literal",
+      "class": "required",
+      "cut_set_item": 1,
+      "reason": "Regeneration runs Program Execution's generators and validators by path.",
+      "refs": {
+        "environment/program-execution": 1,
+        "program-execution-manifests": 1
+      }
+    },
+    {
+      "file": "ops/autonomy/session_debt.py",
+      "kind": "path-literal",
+      "class": "required",
+      "cut_set_item": 3,
+      "reason": "Branches on or reports the /lcto-pec mode by name.",
+      "refs": {
+        "/lcto-pec": 2,
+        "/lcto-pec.": 1,
+        "governance/lcto-pec-mode/MODE.yaml": 1,
+        "lcto_vs_lcto_pec": 4
+      }
+    },
+    {
+      "file": "ops/autonomy/session_role.py",
+      "kind": "path-literal",
+      "class": "required",
+      "cut_set_item": 3,
+      "reason": "Branches on or reports the /lcto-pec mode by name.",
+      "refs": {
+        "lcto-pec": 1
+      }
+    },
+    {
+      "file": "ops/autonomy/surface_profile.yaml",
+      "kind": "config",
+      "class": "stale",
+      "cut_set_item": 7,
+      "reason": "Cites the manual-stage law that the registered stage superseded.",
+      "refs": {
+        "CANONICAL_LAW.program_execution_manual_stage": 1
+      }
+    },
+    {
+      "file": "ops/autonomy/surface_profile.yaml",
+      "kind": "config",
+      "class": "optional-registered",
+      "cut_set_item": 7,
+      "reason": "campaign_execution block: the authority Program Execution reads; root does not act on it.",
+      "refs": {
+        "L9_PE_MODE_WORKSPACE": 1,
+        "environment/program-execution/integrations/autonomy-control-plane/worker_effect_hook.py": 1,
+        "environment/program-execution/registry/EXECUTION_CONCURRENCY_POLICY.yaml": 1,
+        "environment/program-execution/scripts/campaign_publish.py": 1,
+        "environment/program-execution/scripts/run_campaign.py": 1,
+        "ops/make/campaign.mk": 1,
+        "ops/make/program-execution.mk": 1
+      }
+    },
+    {
+      "file": "ops/autonomy/surface_profile.yaml",
+      "kind": "process",
+      "class": "optional-registered",
+      "cut_set_item": 7,
+      "reason": "campaign_execution block: the authority Program Execution reads; root does not act on it.",
+      "refs": {
+        "make campaign": 1
+      }
+    },
+    {
+      "file": "ops/autonomy/swarm_role_gate.py",
+      "kind": "path-joined",
+      "class": "required",
+      "cut_set_item": 3,
+      "reason": "Launch gate branches on the /lcto-pec receipt and names the Program Execution runner.",
+      "refs": {
+        ".l9/lcto-pec-mode/session.json": 1,
+        "/.l9/lcto-pec-mode/session.json": 2,
+        "/.l9/lcto-pec-mode/sessions": 1
+      }
+    },
+    {
+      "file": "ops/autonomy/swarm_role_gate.py",
+      "kind": "path-literal",
+      "class": "required",
+      "cut_set_item": 3,
+      "reason": "Launch gate branches on the /lcto-pec receipt and names the Program Execution runner.",
+      "refs": {
+        "/lcto-pec": 1,
+        "governance/lcto-pec-mode/MODE.yaml": 1,
+        "ops/make/program-execution.mk": 1,
+        "pec-container": 1
+      }
+    },
+    {
+      "file": "ops/config/memory-egress-allowlist.json",
+      "kind": "config",
+      "class": "optional-registered",
+      "cut_set_item": "none",
+      "reason": "Memory boundary scan path or exemption; matches nothing when Program Execution is absent.",
+      "refs": {
+        "environment/program-execution/integrations/graphiti/tests/test_context_reader.py": 1,
+        "environment/program-execution/scripts/validate_execution_adapters.py": 1,
+        "environment/program-execution/tests/test_no_direct_graphiti_writer.py": 1
+      }
+    },
+    {
+      "file": "ops/config/memory-hook-envelopes.json",
+      "kind": "config",
+      "class": "optional-registered",
+      "cut_set_item": "none",
+      "reason": "Memory boundary scan path or exemption; matches nothing when Program Execution is absent.",
+      "refs": {
+        "environment/program-execution/integrations/graphiti/context_reader.py": 1
+      }
+    },
+    {
+      "file": "ops/config/precommit-hook-contract.json",
+      "kind": "config",
+      "class": "optional-registered",
+      "cut_set_item": 1,
+      "reason": "Output-prefix list for generated manifests; matches nothing when Program Execution is absent.",
+      "refs": {
+        "environment/program-execution/MANIFEST.json": 1,
+        "environment/program-execution/core/MANIFEST.yaml": 1,
+        "environment/program-execution/core/program-execution-blueprint-template/MANIFEST.yaml": 1,
+        "environment/program-execution/core/program-execution-controller-template/MANIFEST.yaml": 1
+      }
+    },
+    {
+      "file": "ops/config/python-contract.json",
+      "kind": "config",
+      "class": "optional-registered",
+      "cut_set_item": 8,
+      "reason": "Suites that name Program Execution as their optional consumer; reported ABSENT and not run without it.",
+      "refs": {
+        "/environment/program-execution": 3,
+        "/environment/program-execution/peer_execution": 1,
+        "environment/program-execution": 7,
+        "environment/program-execution/adapters": 3,
+        "environment/program-execution/campaigns/scripts": 3,
+        "environment/program-execution/compiler/tests": 3,
+        "environment/program-execution/conformance": 3,
+        "environment/program-execution/conftest.py": 1,
+        "environment/program-execution/core/program-execution-controller-template": 1,
+        "environment/program-execution/core/program-execution-controller-template/scripts/run_negative_tests.py": 1,
+        "environment/program-execution/core/program-execution-controller-template/scripts/tests": 1,
+        "environment/program-execution/core/program-execution-controller-template/scripts/validate_controller.py": 1,
+        "environment/program-execution/core/tests": 3,
+        "environment/program-execution/integrations": 3,
+        "environment/program-execution/mission/tests": 3,
+        "environment/program-execution/peer_execution": 2,
+        "environment/program-execution/peer_execution/autonomy/": 1,
+        "environment/program-execution/peer_execution/autonomy/tests": 1,
+        "environment/program-execution/peer_execution/tests": 3,
+        "environment/program-execution/scripts/tests": 3,
+        "environment/program-execution/tests": 3,
+        "peer_execution": 2,
+        "peer_execution/autonomy": 1,
+        "peer_execution/tests": 1,
+        "program-execution-compiler": 2,
+        "program-execution-controller": 2,
+        "program-execution-fast-roots": 1,
+        "program-execution-packages": 2,
+        "tests/environment/program_execution": 3
+      }
+    },
+    {
+      "file": "ops/generated/skill-registry.json",
+      "kind": "config",
+      "class": "optional-registered",
+      "cut_set_item": 9,
+      "reason": "Skill routing text for the campaign planner and its successors.",
+      "refs": {
+        "program-execution": 2
+      }
+    },
+    {
+      "file": "ops/generated/skill-registry.json",
+      "kind": "process",
+      "class": "optional-registered",
+      "cut_set_item": 9,
+      "reason": "Skill routing text for the campaign planner and its successors.",
+      "refs": {
+        "make campaign": 5
+      }
+    },
+    {
+      "file": "ops/hooks/plan_kernel_gate.py",
+      "kind": "path-literal",
+      "class": "required",
+      "cut_set_item": 6,
+      "reason": "Hook recognises a run_campaign.py command by name.",
+      "refs": {
+        "S*run_campaign": 1
+      }
+    },
+    {
+      "file": "ops/hooks/plan_kernel_gate.py",
+      "kind": "process",
+      "class": "historical-or-test",
+      "cut_set_item": 6,
+      "reason": "Self-test payloads and messages inside the hook that spell make campaign.",
+      "max": 7
+    },
+    {
+      "file": "ops/make/campaign.mk",
+      "kind": "make",
+      "class": "optional-registered",
+      "cut_set_item": 5,
+      "reason": "Registered stage: runs Program Execution only when asked for and refuses in one line when it is absent.",
+      "refs": {
+        "L9_PE_MODE_WORKSPACE": 1,
+        "environment/program-execution": 2,
+        "environment/program-execution/scripts/run_campaign.py": 2
+      }
+    },
+    {
+      "file": "ops/make/campaign.mk",
+      "kind": "process",
+      "class": "optional-registered",
+      "cut_set_item": 5,
+      "reason": "Registered stage: runs Program Execution only when asked for and refuses in one line when it is absent.",
+      "refs": {
+        "make campaign": 2
+      }
+    },
+    {
+      "file": "ops/make/program-execution.mk",
+      "kind": "make",
+      "class": "optional-registered",
+      "cut_set_item": 5,
+      "reason": "Program Execution's own make fragment; not included in the root graph.",
+      "refs": {
+        "environment/program-execution": 9,
+        "environment/program-execution/conformance/test_campaign_source_schema.py": 1,
+        "environment/program-execution/container/pec_container.py": 1,
+        "environment/program-execution/core": 1,
+        "environment/program-execution/core/program-execution-controller-template": 1,
+        "environment/program-execution/core/program-execution-controller-template/scripts/tests/test_execution_recovery.py": 1,
+        "environment/program-execution/core/program-execution-controller-template/scripts/tests/test_verify_lifecycle.py": 1,
+        "environment/program-execution/core/scripts/validate_pair.py": 1,
+        "environment/program-execution/scripts/compile_architecture_intent.py": 1,
+        "environment/program-execution/scripts/probe_executable_peers.py": 1,
+        "environment/program-execution/scripts/probe_execution_adapters.py": 1,
+        "environment/program-execution/scripts/run_campaign.py": 3,
+        "environment/program-execution/scripts/run_conformance.py": 1,
+        "environment/program-execution/scripts/tests/test_compile_campaign_source.py": 1,
+        "environment/program-execution/scripts/tests/test_launchability.py": 1,
+        "environment/program-execution/scripts/tests/test_pe_smoke_campaign.py": 1,
+        "environment/program-execution/scripts/tests/test_replay_campaign.py": 1,
+        "environment/program-execution/scripts/tests/test_run_campaign.py": 1,
+        "environment/program-execution/scripts/tests/test_validate_campaign_promotion.py": 1,
+        "environment/program-execution/scripts/validate_campaign_promotion.py": 1,
+        "environment/program-execution/scripts/validate_execution_adapters.py": 1,
+        "environment/program-execution/scripts/validate_manifest.py": 1,
+        "environment/program-execution/scripts/validate_thin_providers.py": 1,
+        "pec-container": 2,
+        "pec-publish": 2,
+        "pec-retry": 2,
+        "peer-execution-conformance": 2,
+        "peer-execution-probe": 3,
+        "peer-execution-validate": 3,
+        "program-execution-adapters": 3,
+        "program-execution-campaign-brief": 2,
+        "program-execution-campaign-compile": 3,
+        "program-execution-campaign-promotion": 3,
+        "program-execution-campaign-schema": 3,
+        "program-execution-conformance": 3,
+        "program-execution-controller-tests": 3,
+        "program-execution-core-validate": 3,
+        "program-execution-probe": 2
+      }
+    },
+    {
+      "file": "ops/scripts/run_pr_gate.sh",
+      "kind": "shell",
+      "class": "required",
+      "cut_set_item": 1,
+      "reason": "The publish gate runs Program Execution's manifest generators by path; skipped when they are absent.",
+      "refs": {
+        "/environment/program-execution": 1,
+        "/environment/program-execution/": 2,
+        "/environment/program-execution/core/scripts/generate_manifest.py": 2,
+        "/environment/program-execution/scripts/generate_manifest.py": 2,
+        "core/program-execution-blueprint-template": 1,
+        "core/program-execution-controller-template": 1,
+        "environment/program-execution": 1,
+        "environment/program-execution/": 1,
+        "program-execution": 1
+      }
+    },
+    {
+      "file": "ops/scripts/tests/test_isolate_workspace_class.sh",
+      "kind": "shell",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 4
+    },
+    {
+      "file": "ops/scripts/tests/test_select_pr_pytest_paths.py",
+      "kind": "path-joined",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 5
+    },
+    {
+      "file": "ops/scripts/tests/test_select_pr_pytest_paths.py",
+      "kind": "path-literal",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 14
+    },
+    {
+      "file": "ops/scripts/tests/test_stack_pr.py",
+      "kind": "path-literal",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 1
+    },
+    {
+      "file": "ops/scripts/validate_autonomy_contracts.py",
+      "kind": "path-literal",
+      "class": "optional-registered",
+      "cut_set_item": 8,
+      "reason": "The optional consumer registration; root autonomy stays valid without the entry.",
+      "refs": {
+        "program-execution-autonomy-consumer": 2
+      }
+    },
+    {
+      "file": "ops/scripts/validate_git_denial_residue.py",
+      "kind": "path-joined",
+      "class": "required",
+      "cut_set_item": 8,
+      "reason": "Validator reads run_campaign.py to decide whether an exemption holds.",
+      "refs": {
+        "/environment/program-execution/scripts/run_campaign.py": 1
+      }
+    },
+    {
+      "file": "ops/scripts/validate_memory_egress_boundary.py",
+      "kind": "path-literal",
+      "class": "optional-registered",
+      "cut_set_item": "none",
+      "reason": "Memory boundary scan path or exemption; matches nothing when Program Execution is absent.",
+      "refs": {
+        "environment/program-execution/": 1
+      }
+    },
+    {
+      "file": "ops/skill_routing/tests/skill_routing_cases.json",
+      "kind": "process",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 1
+    },
+    {
+      "file": "ops/skill_routing/tests/test_characterization.py",
+      "kind": "process",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 1
+    },
+    {
+      "file": "pyproject.toml",
+      "kind": "config",
+      "class": "optional-registered",
+      "cut_set_item": 8,
+      "reason": "pytest import paths for Program Execution tests; unused when it is absent.",
+      "refs": {
+        "environment/program-execution/core/tests": 1,
+        "environment/program-execution/scripts/tests": 1,
+        "environment/program-execution/tests/hardening": 1
+      }
+    },
+    {
+      "file": "repository-spec.yaml",
+      "kind": "config",
+      "class": "optional-registered",
+      "cut_set_item": "none",
+      "reason": "Ownership statement.",
+      "refs": {
+        "program_execution": 1
+      }
+    },
+    {
+      "file": "rules/RULES-MANIFEST.json",
+      "kind": "config",
+      "class": "optional-registered",
+      "cut_set_item": "none",
+      "reason": "Generated rule glob; matches nothing when Program Execution is absent.",
+      "refs": {
+        "environment/program-execution/**": 1
+      }
+    },
+    {
+      "file": "rules/RULES-MANIFEST.yaml",
+      "kind": "config",
+      "class": "optional-registered",
+      "cut_set_item": "none",
+      "reason": "Generated rule glob; matches nothing when Program Execution is absent.",
+      "refs": {
+        "environment/program-execution/**": 1
+      }
+    },
+    {
+      "file": "skills/AUTONOMY_MANIFEST.yaml",
+      "kind": "config",
+      "class": "optional-registered",
+      "cut_set_item": 9,
+      "reason": "Skill routing text for the campaign planner and its successors.",
+      "refs": {
+        "environment/program-execution/scripts/run_campaign.py": 1,
+        "program-execution": 2,
+        "run_campaign.py": 1
+      }
+    },
+    {
+      "file": "skills/AUTONOMY_MANIFEST.yaml",
+      "kind": "process",
+      "class": "optional-registered",
+      "cut_set_item": 9,
+      "reason": "Skill routing text for the campaign planner and its successors.",
+      "refs": {
+        "make campaign": 3
+      }
+    },
+    {
+      "file": "skills/_archived/l9-pe-campaign-activate/scripts/compile_activation_files.py",
+      "kind": "module-load",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Archived skill, not routed; Program Execution itself still loads compile_activation_files.py from here.",
+      "max": 1
+    },
+    {
+      "file": "skills/_archived/l9-pe-campaign-activate/scripts/compile_activation_files.py",
+      "kind": "path-joined",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Archived skill, not routed; Program Execution itself still loads compile_activation_files.py from here.",
+      "max": 7
+    },
+    {
+      "file": "skills/_archived/l9-pe-campaign-activate/scripts/compile_activation_files.py",
+      "kind": "path-literal",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Archived skill, not routed; Program Execution itself still loads compile_activation_files.py from here.",
+      "max": 9
+    },
+    {
+      "file": "skills/_archived/l9-pe-campaign-activate/scripts/compile_activation_files.py",
+      "kind": "process",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Archived skill, not routed; Program Execution itself still loads compile_activation_files.py from here.",
+      "max": 1
+    },
+    {
+      "file": "skills/_archived/l9-pe-campaign-activate/scripts/compile_brief.py",
+      "kind": "module-load",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Archived skill, not routed; Program Execution itself still loads compile_activation_files.py from here.",
+      "max": 1
+    },
+    {
+      "file": "skills/_archived/l9-pe-campaign-activate/scripts/compile_brief.py",
+      "kind": "path-joined",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Archived skill, not routed; Program Execution itself still loads compile_activation_files.py from here.",
+      "max": 1
+    },
+    {
+      "file": "skills/_archived/l9-pe-campaign-activate/scripts/compile_brief.py",
+      "kind": "path-literal",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Archived skill, not routed; Program Execution itself still loads compile_activation_files.py from here.",
+      "max": 5
+    },
+    {
+      "file": "skills/_archived/l9-pe-campaign-activate/scripts/test_compile_activation_files.py",
+      "kind": "path-joined",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 10
+    },
+    {
+      "file": "skills/_archived/l9-pe-campaign-activate/scripts/test_compile_activation_files.py",
+      "kind": "path-literal",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 7
+    },
+    {
+      "file": "skills/_archived/l9-pe-campaign-activate/scripts/test_compile_brief.py",
+      "kind": "path-literal",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 2
+    },
+    {
+      "file": "skills/_archived/l9-pe-campaign-activate/scripts/test_skill_contract.py",
+      "kind": "path-joined",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 2
+    },
+    {
+      "file": "skills/_archived/l9-pe-campaign-activate/scripts/test_skill_contract.py",
+      "kind": "path-literal",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 1
+    },
+    {
+      "file": "skills/_archived/l9-pe-campaign-activate/scripts/test_skill_contract.py",
+      "kind": "process",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 2
+    },
+    {
+      "file": "skills/_archived/l9-pe-nuggets/scripts/extract_nuggets.py",
+      "kind": "path-literal",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Archived skill, not routed; Program Execution itself still loads compile_activation_files.py from here.",
+      "max": 1
+    },
+    {
+      "file": "skills/_archived/l9-pe-nuggets/scripts/test_extract_nuggets.py",
+      "kind": "path-literal",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 1
+    },
+    {
+      "file": "skills/_archived/l9-pe-nuggets/scripts/test_extract_nuggets.py",
+      "kind": "process",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 1
+    },
+    {
+      "file": "skills/l9-code-maintenance/scripts/refactor_sweep.py",
+      "kind": "path-literal",
+      "class": "optional-registered",
+      "cut_set_item": "none",
+      "reason": "Path classifier; matches nothing when Program Execution is absent.",
+      "refs": {
+        "environment/program-execution/": 1,
+        "environment/program-execution/core/shared/": 1,
+        "environment/program-execution/core/shared/AUTHORIZATION_MODEL.yaml": 1,
+        "program-execution": 6
+      }
+    },
+    {
+      "file": "skills/l9-pipeline-audit/scripts/audit_plans.py",
+      "kind": "path-literal",
+      "class": "optional-registered",
+      "cut_set_item": 9,
+      "reason": "Text classifier that finds Program Execution wording in plans.",
+      "refs": {
+        "@environment/program-execution": 1
+      }
+    },
+    {
+      "file": "skills/l9-pipeline-audit/scripts/audit_plans.py",
+      "kind": "process",
+      "class": "optional-registered",
+      "cut_set_item": 9,
+      "reason": "Text classifier that finds Program Execution wording in plans.",
+      "refs": {
+        "make campaign": 1
+      }
+    },
+    {
+      "file": "skills/l9-pipeline-audit/scripts/audit_plans_self_test.py",
+      "kind": "path-literal",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 2
+    },
+    {
+      "file": "skills/l9-pipeline-audit/scripts/audit_plans_self_test.py",
+      "kind": "process",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 2
+    },
+    {
+      "file": "skills/l9-pipeline-audit/scripts/harvest_plan_invariants.py",
+      "kind": "path-literal",
+      "class": "optional-registered",
+      "cut_set_item": 9,
+      "reason": "Text classifier; matches nothing without Program Execution plans.",
+      "refs": {
+        "make-program-execution": 1
+      }
+    },
+    {
+      "file": "skills/l9-pipeline-audit/scripts/harvest_plan_invariants.py",
+      "kind": "process",
+      "class": "invalid",
+      "cut_set_item": 9,
+      "reason": "Text that forbids make campaign; not a dependency.",
+      "refs": {
+        "make campaign": 1
+      }
+    },
+    {
+      "file": "skills/l9-pipeline-audit/scripts/run_intelligence_harvest.py",
+      "kind": "process",
+      "class": "invalid",
+      "cut_set_item": 9,
+      "reason": "Text that forbids make campaign; not a dependency.",
+      "refs": {
+        "make campaign": 1
+      }
+    },
+    {
+      "file": "skills/l9-pipeline-audit/scripts/self_test.py",
+      "kind": "path-joined",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 2
+    },
+    {
+      "file": "skills/l9-pipeline-audit/scripts/self_test.py",
+      "kind": "process",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 2
+    },
+    {
+      "file": "skills/l9-plan-simple/scripts/plan_sections.py",
+      "kind": "path-literal",
+      "class": "optional-registered",
+      "cut_set_item": 9,
+      "reason": "Text classifier that finds Program Execution wording in plans.",
+      "refs": {
+        "program-execution": 2
+      }
+    },
+    {
+      "file": "skills/l9-plan-simple/scripts/plan_sections.py",
+      "kind": "process",
+      "class": "optional-registered",
+      "cut_set_item": 9,
+      "reason": "Text classifier that finds Program Execution wording in plans.",
+      "refs": {
+        "make campaign": 2
+      }
+    },
+    {
+      "file": "skills/l9-plan/expertise_model.yaml",
+      "kind": "config",
+      "class": "optional-registered",
+      "cut_set_item": 9,
+      "reason": "Skill description text; nothing runs from it.",
+      "refs": {
+        "@environment/program-execution": 1
+      }
+    },
+    {
+      "file": "skills/l9-plan/fixtures/plan_campaign.json",
+      "kind": "config",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 4
+    },
+    {
+      "file": "skills/l9-plan/schemas/plan-document.schema.json",
+      "kind": "config",
+      "class": "optional-registered",
+      "cut_set_item": 9,
+      "reason": "Schema description of the optional campaign binding.",
+      "refs": {
+        "l9.program-execution.campaign-source.v2": 1
+      }
+    },
+    {
+      "file": "skills/l9-plan/scripts/render_campaign_source.py",
+      "kind": "module-load",
+      "class": "optional-registered",
+      "cut_set_item": 9,
+      "reason": "Loads Program Execution to render a campaign on request; refuses in one line when it is absent.",
+      "refs": {
+        "/environment/program-execution/scripts": 2
+      }
+    },
+    {
+      "file": "skills/l9-plan/scripts/render_campaign_source.py",
+      "kind": "path-joined",
+      "class": "optional-registered",
+      "cut_set_item": 9,
+      "reason": "Loads Program Execution to render a campaign on request; refuses in one line when it is absent.",
+      "refs": {
+        "/environment/program-execution/scripts": 1,
+        "/environment/program-execution/scripts/campaign_input.py": 2,
+        "/environment/program-execution/scripts/compile_campaign_source.py": 1,
+        "/environment/program-execution/scripts/context7_stack_proof.py": 1,
+        "/environment/program-execution/scripts/launchability.py": 1
+      }
+    },
+    {
+      "file": "skills/l9-plan/scripts/render_campaign_source.py",
+      "kind": "path-literal",
+      "class": "optional-registered",
+      "cut_set_item": 9,
+      "reason": "Schema and consumer names written into the campaign document it renders.",
+      "refs": {
+        "l9.program-execution.campaign-source.v2": 1,
+        "program-execution-blueprint.v2": 1,
+        "program-execution-controller.v2": 1,
+        "program-execution-system.v2": 1,
+        "program_execution_controller": 2,
+        "remote_actions_are_forbidden_in_program_execution": 1
+      }
+    },
+    {
+      "file": "skills/l9-plan/scripts/render_campaign_source.py",
+      "kind": "process",
+      "class": "optional-registered",
+      "cut_set_item": 9,
+      "reason": "Schema and consumer names written into the campaign document it renders.",
+      "refs": {
+        "make campaign": 3
+      }
+    },
+    {
+      "file": "skills/l9-plan/scripts/render_plan_pe_autonomy.py",
+      "kind": "path-literal",
+      "class": "optional-registered",
+      "cut_set_item": 9,
+      "reason": "Writes Program Execution as the plan's execution path only when it is installed.",
+      "refs": {
+        "@environment/program-execution": 6,
+        "environment/program-execution/": 1,
+        "program-execution": 1
+      }
+    },
+    {
+      "file": "skills/l9-plan/scripts/render_plan_pe_autonomy.py",
+      "kind": "process",
+      "class": "invalid",
+      "cut_set_item": 9,
+      "reason": "Text that forbids make campaign; not a dependency.",
+      "refs": {
+        "make campaign": 2
+      }
+    },
+    {
+      "file": "skills/l9-plan/scripts/self_test.py",
+      "kind": "path-literal",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 6
+    },
+    {
+      "file": "skills/l9-plan/scripts/self_test.py",
+      "kind": "process",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 3
+    },
+    {
+      "file": "skills/l9-plan/scripts/validate_pack_structure.py",
+      "kind": "path-literal",
+      "class": "optional-registered",
+      "cut_set_item": 9,
+      "reason": "Checks the skill's own doctrine wording; passes without Program Execution.",
+      "refs": {
+        "@environment/program-execution": 1,
+        "program-execution": 1
+      }
+    },
+    {
+      "file": "skills/l9-plan/skill_intelligence_report.yaml",
+      "kind": "config",
+      "class": "optional-registered",
+      "cut_set_item": 9,
+      "reason": "Skill description text; nothing runs from it.",
+      "refs": {
+        "@environment/program-execution": 1
+      }
+    },
+    {
+      "file": "skills/l9-pr-remediation/scripts/self_test.py",
+      "kind": "path-literal",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 1
+    },
+    {
+      "file": "skills/l9-repo-sync/scripts/self_test.py",
+      "kind": "path-joined",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 2
+    },
+    {
+      "file": "skills/l9-repo-sync/scripts/self_test.py",
+      "kind": "path-literal",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 1
+    },
+    {
+      "file": "skills/l9-update-agent-docs/references/doc-surface-policy.yaml",
+      "kind": "config",
+      "class": "optional-registered",
+      "cut_set_item": "none",
+      "reason": "Documentation surface name.",
+      "refs": {
+        "program_execution_adapter": 1
+      }
+    },
+    {
+      "file": "tests/adapters/claude_code/test_single_owner_capability_planes.py",
+      "kind": "path-literal",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 1
+    },
+    {
+      "file": "tests/campaigns/cu_harvest_12_17/L1/evidence/attr-49619495557.json",
+      "kind": "config",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 1
+    },
+    {
+      "file": "tests/campaigns/cu_harvest_12_17/L1/evidence/generated/receipts/core-analyze-receipt-49619495557.json",
+      "kind": "config",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 1
+    },
+    {
+      "file": "tests/environment/program-execution/test_campaign_mk_invocation.py",
+      "kind": "path-joined",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 4
+    },
+    {
+      "file": "tests/environment/program-execution/test_campaign_mk_invocation.py",
+      "kind": "path-literal",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 3
+    },
+    {
+      "file": "tests/environment/program-execution/test_campaign_mk_invocation.py",
+      "kind": "process",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 2
+    },
+    {
+      "file": "tests/environment/program-execution/test_pec_container_entrypoint.py",
+      "kind": "module-load",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 1
+    },
+    {
+      "file": "tests/environment/program-execution/test_pec_container_entrypoint.py",
+      "kind": "path-joined",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 20
+    },
+    {
+      "file": "tests/environment/program-execution/test_pec_container_entrypoint.py",
+      "kind": "path-literal",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 12
+    },
+    {
+      "file": "tests/environment/program-execution/test_pec_container_entrypoint.py",
+      "kind": "process",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 4
+    },
+    {
+      "file": "tests/environment/program-execution/test_pec_container_entrypoint_audit.py",
+      "kind": "path-joined",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 1
+    },
+    {
+      "file": "tests/environment/program-execution/test_pec_container_entrypoint_audit.py",
+      "kind": "path-literal",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 5
+    },
+    {
+      "file": "tests/environment/program-execution/test_pec_container_entrypoint_audit.py",
+      "kind": "process",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 3
+    },
+    {
+      "file": "tests/environment/program-execution/test_pec_container_receipt.py",
+      "kind": "path-joined",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 5
+    },
+    {
+      "file": "tests/environment/program-execution/test_pec_container_receipt.py",
+      "kind": "path-literal",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 1
+    },
+    {
+      "file": "tests/environment/program-execution/test_pec_container_teardown.py",
+      "kind": "path-joined",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 2
+    },
+    {
+      "file": "tests/environment/program-execution/test_pec_container_teardown_audit.py",
+      "kind": "path-joined",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 2
+    },
+    {
+      "file": "tests/environment/program-execution/test_pec_container_teardown_bounded_audit.py",
+      "kind": "path-joined",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 2
+    },
+    {
+      "file": "tests/environment/program-execution/test_pec_context7_forwarding.py",
+      "kind": "path-joined",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 6
+    },
+    {
+      "file": "tests/environment/program-execution/test_pec_context7_forwarding.py",
+      "kind": "path-literal",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 1
+    },
+    {
+      "file": "tests/environment/program-execution/test_pec_default_target_build_tools.py",
+      "kind": "path-joined",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 2
+    },
+    {
+      "file": "tests/environment/program-execution/test_pec_generator_network_audit.py",
+      "kind": "module-load",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 1
+    },
+    {
+      "file": "tests/environment/program-execution/test_pec_generator_network_audit.py",
+      "kind": "path-joined",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 1
+    },
+    {
+      "file": "tests/environment/program-execution/test_pec_generators_2_restore_audit.py",
+      "kind": "import",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 1
+    },
+    {
+      "file": "tests/environment/program-execution/test_pec_generators_2_restore_audit.py",
+      "kind": "module-load",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 1
+    },
+    {
+      "file": "tests/environment/program-execution/test_pec_generators_2_restore_audit.py",
+      "kind": "path-joined",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 1
+    },
+    {
+      "file": "tests/environment/program-execution/test_pec_host_publish_audit.py",
+      "kind": "module-load",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 1
+    },
+    {
+      "file": "tests/environment/program-execution/test_pec_host_publish_audit.py",
+      "kind": "path-joined",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 2
+    },
+    {
+      "file": "tests/environment/program-execution/test_pec_invocation_unrestricted.py",
+      "kind": "import",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 2
+    },
+    {
+      "file": "tests/environment/program-execution/test_pec_invocation_unrestricted.py",
+      "kind": "path-joined",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 9
+    },
+    {
+      "file": "tests/environment/program-execution/test_pec_make_pr_negatives.py",
+      "kind": "import",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 1
+    },
+    {
+      "file": "tests/environment/program-execution/test_pec_make_pr_negatives.py",
+      "kind": "module-load",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 1
+    },
+    {
+      "file": "tests/environment/program-execution/test_pec_make_pr_negatives.py",
+      "kind": "path-joined",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 2
+    },
+    {
+      "file": "tests/environment/program-execution/test_pec_make_pr_negatives.py",
+      "kind": "process",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 3
+    },
+    {
+      "file": "tests/environment/program-execution/test_pec_memory_target_lint.py",
+      "kind": "path-joined",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 3
+    },
+    {
+      "file": "tests/environment/program-execution/test_pec_meta_topology_targets.py",
+      "kind": "path-joined",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 4
+    },
+    {
+      "file": "tests/environment/program-execution/test_pec_restored_mode.py",
+      "kind": "import",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 1
+    },
+    {
+      "file": "tests/environment/program-execution/test_pec_restored_mode.py",
+      "kind": "module-load",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 1
+    },
+    {
+      "file": "tests/environment/program-execution/test_pec_restored_mode.py",
+      "kind": "path-joined",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 1
+    },
+    {
+      "file": "tests/environment/program-execution/test_pec_route_init.py",
+      "kind": "path-joined",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 4
+    },
+    {
+      "file": "tests/environment/program-execution/test_pec_route_init.py",
+      "kind": "path-literal",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 1
+    },
+    {
+      "file": "tests/environment/program-execution/test_pec_stack_base_host.py",
+      "kind": "path-joined",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 4
+    },
+    {
+      "file": "tests/environment/program-execution/test_pec_stack_proof_prohibition.py",
+      "kind": "module-load",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 1
+    },
+    {
+      "file": "tests/environment/program-execution/test_pec_stack_proof_prohibition.py",
+      "kind": "path-joined",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 6
+    },
+    {
+      "file": "tests/environment/program-execution/test_pec_target_installable.py",
+      "kind": "module-load",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 2
+    },
+    {
+      "file": "tests/environment/program-execution/test_pec_target_installable.py",
+      "kind": "path-joined",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 22
+    },
+    {
+      "file": "tests/environment/program-execution/test_pec_target_installable.py",
+      "kind": "path-literal",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 11
+    },
+    {
+      "file": "tests/environment/program-execution/test_pec_uv_state_dir.py",
+      "kind": "path-joined",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 2
+    },
+    {
+      "file": "tests/environment/program-execution/test_pec_velocity.py",
+      "kind": "path-joined",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 13
+    },
+    {
+      "file": "tests/environment/program-execution/test_pec_velocity.py",
+      "kind": "path-literal",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 18
+    },
+    {
+      "file": "tests/environment/program-execution/test_pec_velocity.py",
+      "kind": "process",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 1
+    },
+    {
+      "file": "tests/environment/program-execution/test_pec_velocity_audit.py",
+      "kind": "path-literal",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 2
+    },
+    {
+      "file": "tests/environment/program-execution/test_pec_worker_ancestry_audit.py",
+      "kind": "path-joined",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 1
+    },
+    {
+      "file": "tests/environment/program-execution/test_pec_worker_ancestry_audit.py",
+      "kind": "path-literal",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 1
+    },
+    {
+      "file": "tests/environment/program-execution/test_pec_worker_environment.py",
+      "kind": "module-load",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 3
+    },
+    {
+      "file": "tests/environment/program-execution/test_pec_worker_environment.py",
+      "kind": "path-joined",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 12
+    },
+    {
+      "file": "tests/environment/program-execution/test_pec_worker_environment.py",
+      "kind": "path-literal",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 6
+    },
+    {
+      "file": "tests/environment/program-execution/test_pec_worker_environment.py",
+      "kind": "process",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 1
+    },
+    {
+      "file": "tests/environment/program-execution/test_pec_worker_environment_audit.py",
+      "kind": "path-joined",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 1
+    },
+    {
+      "file": "tests/environment/program-execution/test_pec_worker_environment_audit.py",
+      "kind": "path-literal",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 1
+    },
+    {
+      "file": "tests/environment/program-execution/test_stack_proof_inference_parity_audit.py",
+      "kind": "module-load",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 1
+    },
+    {
+      "file": "tests/environment/program-execution/test_stack_proof_inference_parity_audit.py",
+      "kind": "path-joined",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 2
+    },
+    {
+      "file": "tests/environment/program_execution/test_core_manifest_shapes.py",
+      "kind": "module-load",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 1
+    },
+    {
+      "file": "tests/environment/program_execution/test_core_manifest_shapes.py",
+      "kind": "path-joined",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 4
+    },
+    {
+      "file": "tests/environment/program_execution/test_core_manifest_shapes.py",
+      "kind": "path-literal",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 5
+    },
+    {
+      "file": "tests/environment/program_execution/test_manifest_contract.py",
+      "kind": "module-load",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 1
+    },
+    {
+      "file": "tests/environment/program_execution/test_manifest_contract.py",
+      "kind": "path-joined",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 11
+    },
+    {
+      "file": "tests/environment/program_execution/test_manifest_contract.py",
+      "kind": "path-literal",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 1
+    },
+    {
+      "file": "tests/ops/autonomy/a4_campaign_verdicts.json",
+      "kind": "config",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 2
+    },
+    {
+      "file": "tests/ops/autonomy/test_autonomy_contracts_validate.py",
+      "kind": "path-literal",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 4
+    },
+    {
+      "file": "tests/ops/autonomy/test_capability_evidence.py",
+      "kind": "path-literal",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 5
+    },
+    {
+      "file": "tests/ops/autonomy/test_consumer_registry.py",
+      "kind": "path-joined",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 2
+    },
+    {
+      "file": "tests/ops/autonomy/test_consumer_registry.py",
+      "kind": "path-literal",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 10
+    },
+    {
+      "file": "tests/ops/autonomy/test_cto_fix_first.py",
+      "kind": "path-joined",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 2
+    },
+    {
+      "file": "tests/ops/autonomy/test_cto_lane_admission.py",
+      "kind": "path-literal",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 4
+    },
+    {
+      "file": "tests/ops/autonomy/test_cto_memory_hydrate_at_start.py",
+      "kind": "path-literal",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 4
+    },
+    {
+      "file": "tests/ops/autonomy/test_cto_proto_nest.py",
+      "kind": "path-literal",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 2
+    },
+    {
+      "file": "tests/ops/autonomy/test_cto_proto_persist.py",
+      "kind": "path-joined",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 1
+    },
+    {
+      "file": "tests/ops/autonomy/test_cto_proto_persist.py",
+      "kind": "path-literal",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 10
+    },
+    {
+      "file": "tests/ops/autonomy/test_cto_protocol_cp.py",
+      "kind": "path-joined",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 1
+    },
+    {
+      "file": "tests/ops/autonomy/test_end_session_memory.py",
+      "kind": "path-joined",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 1
+    },
+    {
+      "file": "tests/ops/autonomy/test_end_session_memory.py",
+      "kind": "path-literal",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 3
+    },
+    {
+      "file": "tests/ops/autonomy/test_gate_full_pytest.py",
+      "kind": "path-joined",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 3
+    },
+    {
+      "file": "tests/ops/autonomy/test_github_merge_probe.py",
+      "kind": "path-literal",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 2
+    },
+    {
+      "file": "tests/ops/autonomy/test_l4_gate_writer_rebind.py",
+      "kind": "path-joined",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 18
+    },
+    {
+      "file": "tests/ops/autonomy/test_l4_gate_writer_rebind.py",
+      "kind": "path-literal",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 1
+    },
+    {
+      "file": "tests/ops/autonomy/test_l4_gate_writer_rebind.py",
+      "kind": "process",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 3
+    },
+    {
+      "file": "tests/ops/autonomy/test_lcto_pec_mode.py",
+      "kind": "path-joined",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 8
+    },
+    {
+      "file": "tests/ops/autonomy/test_lcto_pec_mode.py",
+      "kind": "path-literal",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 38
+    },
+    {
+      "file": "tests/ops/autonomy/test_lcto_pec_mode_audit.py",
+      "kind": "path-joined",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 1
+    },
+    {
+      "file": "tests/ops/autonomy/test_lcto_pec_mode_audit.py",
+      "kind": "path-literal",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 7
+    },
+    {
+      "file": "tests/ops/autonomy/test_lcto_pec_multi_sub_cto.py",
+      "kind": "import",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 1
+    },
+    {
+      "file": "tests/ops/autonomy/test_lcto_pec_multi_sub_cto.py",
+      "kind": "path-joined",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 1
+    },
+    {
+      "file": "tests/ops/autonomy/test_lcto_pec_multi_sub_cto.py",
+      "kind": "path-literal",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 9
+    },
+    {
+      "file": "tests/ops/autonomy/test_operator_decision_acceptance.py",
+      "kind": "import",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 1
+    },
+    {
+      "file": "tests/ops/autonomy/test_operator_decision_acceptance.py",
+      "kind": "module-load",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 2
+    },
+    {
+      "file": "tests/ops/autonomy/test_operator_decision_acceptance.py",
+      "kind": "path-joined",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 6
+    },
+    {
+      "file": "tests/ops/autonomy/test_pec_fill.py",
+      "kind": "path-joined",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 1
+    },
+    {
+      "file": "tests/ops/autonomy/test_pec_fill.py",
+      "kind": "path-literal",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 3
+    },
+    {
+      "file": "tests/ops/autonomy/test_publish_authority.py",
+      "kind": "path-joined",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 1
+    },
+    {
+      "file": "tests/ops/autonomy/test_regen_refresh.py",
+      "kind": "path-literal",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 1
+    },
+    {
+      "file": "tests/ops/autonomy/test_session_debt.py",
+      "kind": "path-literal",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 5
+    },
+    {
+      "file": "tests/ops/autonomy/test_session_role.py",
+      "kind": "path-literal",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 4
+    },
+    {
+      "file": "tests/ops/autonomy/test_surface_profile.py",
+      "kind": "path-literal",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 1
+    },
+    {
+      "file": "tests/ops/lib/test_safe_https.py",
+      "kind": "path-joined",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 1
+    },
+    {
+      "file": "tests/ops/memory/test_egress_boundary.py",
+      "kind": "path-literal",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 1
+    },
+    {
+      "file": "tests/ops/memory/test_hook_envelope.py",
+      "kind": "path-literal",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 1
+    },
+    {
+      "file": "tests/ops/scripts/test_ci_changed_file_selector.py",
+      "kind": "path-literal",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 1
+    },
+    {
+      "file": "tests/ops/scripts/test_controller_fast_guard.py",
+      "kind": "module-load",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 1
+    },
+    {
+      "file": "tests/ops/scripts/test_controller_fast_guard.py",
+      "kind": "path-joined",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 3
+    },
+    {
+      "file": "tests/ops/scripts/test_core_binary_lock.py",
+      "kind": "path-literal",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 1
+    },
+    {
+      "file": "tests/ops/scripts/test_every_test_runs_nightly.py",
+      "kind": "path-literal",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 2
+    },
+    {
+      "file": "tests/ops/scripts/test_fast_selection_nightly_coverage.py",
+      "kind": "path-literal",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 7
+    },
+    {
+      "file": "tests/ops/scripts/test_gen_class_pe_template_manifests.py",
+      "kind": "path-joined",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 5
+    },
+    {
+      "file": "tests/ops/scripts/test_gen_class_pe_template_manifests.py",
+      "kind": "path-literal",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 1
+    },
+    {
+      "file": "tests/ops/scripts/test_generated_self_check_scope.py",
+      "kind": "path-literal",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 2
+    },
+    {
+      "file": "tests/ops/scripts/test_makefile_capability_graph.py",
+      "kind": "path-joined",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 6
+    },
+    {
+      "file": "tests/ops/scripts/test_makefile_capability_graph.py",
+      "kind": "path-literal",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 4
+    },
+    {
+      "file": "tests/ops/scripts/test_pr_g_pe_manifests_generated.py",
+      "kind": "path-joined",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 14
+    },
+    {
+      "file": "tests/ops/scripts/test_pr_g_pe_manifests_generated.py",
+      "kind": "path-literal",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 1
+    },
+    {
+      "file": "tests/ops/scripts/test_pr_g_pe_manifests_generated.py",
+      "kind": "process",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 2
+    },
+    {
+      "file": "tests/ops/scripts/test_pr_lifecycle.py",
+      "kind": "path-literal",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 1
+    },
+    {
+      "file": "tests/ops/scripts/test_repo_root_shards.py",
+      "kind": "path-joined",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 5
+    },
+    {
+      "file": "tests/ops/scripts/test_repo_root_shards.py",
+      "kind": "path-literal",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 1
+    },
+    {
+      "file": "tests/ops/scripts/test_required_ci_collects_all_tests.py",
+      "kind": "path-literal",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 3
+    },
+    {
+      "file": "tests/ops/scripts/test_required_ci_collects_all_tests_audit.py",
+      "kind": "path-literal",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 33
+    },
+    {
+      "file": "tests/ops/scripts/test_runner_root_suite_ignores.py",
+      "kind": "path-joined",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 1
+    },
+    {
+      "file": "tests/ops/scripts/test_runner_root_suite_ignores.py",
+      "kind": "path-literal",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 2
+    },
+    {
+      "file": "tests/ops/scripts/test_scoped_dedicated_suites.py",
+      "kind": "path-joined",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 1
+    },
+    {
+      "file": "tests/ops/scripts/test_scoped_dedicated_suites.py",
+      "kind": "path-literal",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 24
+    },
+    {
+      "file": "tests/ops/scripts/test_scoped_program_execution_imports.py",
+      "kind": "path-joined",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 1
+    },
+    {
+      "file": "tests/ops/scripts/test_scoped_program_execution_imports.py",
+      "kind": "path-literal",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 2
+    },
+    {
+      "file": "tests/ops/scripts/test_scoped_program_execution_imports.py",
+      "kind": "process",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 1
+    },
+    {
+      "file": "tests/ops/test_precommit_hash_pack_exclude.py",
+      "kind": "path-literal",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 1
+    },
+    {
+      "file": "tests/ops/test_precommit_helm_yaml_exclude.py",
+      "kind": "path-literal",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 1
+    },
+    {
+      "file": "tests/skills/l9_issue_remediation/fixtures/meta_injector/issues.json",
+      "kind": "process",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 1
+    },
+    {
+      "file": "tests/skills/l9_issue_remediation/fixtures/meta_injector/qualification.json",
+      "kind": "process",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 1
+    },
+    {
+      "file": "tests/skills/l9_plan_simple/test_plan_pipeline.py",
+      "kind": "path-literal",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 1
+    },
+    {
+      "file": "tests/skills/test_l9_plan_campaign_source.py",
+      "kind": "module-load",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 2
+    },
+    {
+      "file": "tests/skills/test_l9_plan_campaign_source.py",
+      "kind": "path-joined",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 3
+    },
+    {
+      "file": "tests/skills/test_l9_plan_campaign_source.py",
+      "kind": "path-literal",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 8
+    },
+    {
+      "file": "tests/skills/test_l9_plan_campaign_source.py",
+      "kind": "process",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 4
+    },
+    {
+      "file": "tests/skills/test_l9_plan_simple_embedded.py",
+      "kind": "path-literal",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 3
+    },
+    {
+      "file": "tests/skills/test_l9_plan_simple_embedded.py",
+      "kind": "process",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 1
+    },
+    {
+      "file": "tests/workflows/test_plan_simple_build_dag.py",
+      "kind": "process",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 1
+    }
+  ]
+}
