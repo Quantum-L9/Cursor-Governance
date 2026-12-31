@@ -448,3 +448,12 @@ REPO_TEST_QUICK_PATHS := \
 	tests/ops/scripts/test_fast_quick_set.py \
 	tests/ops/scripts/test_makefile_capability_graph.py \
 	tests/ops/scripts/test_required_ci_collects_all_tests.py
+# P1-CI (CG-AUTONOMY-DISENTANGLE-CONVERGE-01): Program Execution is an optional
+# consumer. With its folder absent, the fast selection drops the paths its suites own
+# (ops/config/python-contract.json optional_consumer_root); pytest exits 4 on a path that
+# does not exist. With the folder present nothing is dropped, so a missing listed path
+# still fails. $(eval) because the readers of this file (merge_policy.py, the capability
+# graph test) take every plain assignment to the variable as a list of literal paths.
+ifeq (,$(wildcard environment/program-execution))
+$(eval REPO_TEST_FAST_PATHS := $(filter-out environment/program-execution/% tests/environment/program_execution,$(REPO_TEST_FAST_PATHS)))
+endif
