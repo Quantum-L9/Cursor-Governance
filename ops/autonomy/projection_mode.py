@@ -370,6 +370,37 @@ def render_reporting_cto_prompt(contract: dict[str, Any], cto_session: str) -> s
     return str(template).replace(CTO_SESSION_PLACEHOLDER, cto_session.strip())
 
 
+#: Printed beside a launched CTO's create_session arguments: where the assignment goes.
+REPORTING_CTO_ASSIGNMENT_NOTE = (
+    "Append the assignment to the end of create_session.prompt. Never replace or edit the line "
+    "already there: the launched CTO's auditor reads it to verify who commissioned that CTO."
+)
+
+
+def reporting_cto_seed(prompt: str, cto_session: str) -> str:
+    """The seed prompt of a CTO that reports to ``cto_session``: its registration command.
+
+    The command is read from ``prompt``, the rendered launch prompt, so the contract stays its
+    one source. ``session_role.seed_commission_event_reason`` looks for it in the seed message,
+    which the launch prompt is not part of. It ends in a blank line; the assignment follows it.
+    The tag makes the line host markup to ``session_state.objective_of``, so the session's
+    recorded objective is the assignment and not this command.
+    """
+    session = re.escape(cto_session.strip())
+    commands = set(
+        re.findall(
+            rf'"[^"\n]+" "[^"\n]+/session_role\.py" register-cto --reports-to {session}(?![\w-])',
+            prompt,
+        )
+    )
+    if len(commands) != 1:
+        raise ContractError("REPORTING_CTO_REGISTRATION_COMMAND_UNRESOLVED")
+    return (
+        "<role_registration>FIRST ACTION, ROLE REGISTRATION: "
+        f"run {commands.pop()}.</role_registration>\n\n"
+    )
+
+
 # The canonical auditor launch prompt (lane A1, conformance-auditor-2026-12-08). The auditor
 # registers with session_role.py register-auditor (the marker swarm_role_gate.py and
 # swarm_pool_posttool.py recognise), binds /auditor mode and holds every audit until it is
@@ -564,8 +595,10 @@ def build_launch_spec(
         raise ContractError("CHILD_MODEL_REQUIRED")
     if role not in LAUNCH_ROLES:
         raise ContractError(f"LAUNCH_ROLE_UNSUPPORTED: {role}")
+    seed = None
     if role == ROLE_CTO:
         prompt = render_reporting_cto_prompt(contract, cto_session)
+        seed = reporting_cto_seed(prompt, cto_session)
         tags = [f"role:{ROLE_CTO}", *(tags or [])]
     elif role == ROLE_AUDITOR:
         prompt = render_auditor_prompt(contract, cto_session)
@@ -573,7 +606,7 @@ def build_launch_spec(
     else:
         prompt = render_child_prompt(contract, cto_session)
     lanes = _lane_coordinates(lane_repos)
-    return {
+    spec = {
         "schema": LAUNCH_SPEC_SCHEMA,
         "grants_permission": False,
         "host": LAUNCH_HOST,
@@ -583,6 +616,10 @@ def build_launch_spec(
         ),
         "add_repo": _attachment_list(lanes),
     }
+    if seed is not None:
+        spec["create_session"]["prompt"] = seed
+        spec["assignment"] = REPORTING_CTO_ASSIGNMENT_NOTE
+    return spec
 
 
 #: A launch is refused while the running session's Setup stub revision differs from the
