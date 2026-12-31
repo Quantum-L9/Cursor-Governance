@@ -108,7 +108,9 @@ class Specimen:
         for name, document in self.files.items():
             target = root / name
             target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
+            as_json = target.suffix == ".json"
+            text = json.dumps(document) if as_json else yaml.safe_dump(document, sort_keys=False)
+            target.write_text(text, encoding="utf-8")
         capture = self.capture()
         if tamper is not None:
             tamper(capture)

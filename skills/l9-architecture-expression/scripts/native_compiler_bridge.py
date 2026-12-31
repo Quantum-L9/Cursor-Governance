@@ -332,8 +332,13 @@ class StandIns:
         structure = self.repository.get("repository_structure") or {}
         import_root = driver._import_root(self.repository)
         registrars = self.registrars()
-        for path in sorted(self.root.rglob("*.yaml")):
-            for entry in mappings(yaml.safe_load(path.read_text(encoding="utf-8"))):
+        for path in sorted(p for p in self.root.rglob("*") if p.suffix in (".yaml", ".json")):
+            text = path.read_text(encoding="utf-8")
+            try:
+                document = json.loads(text) if path.suffix == ".json" else yaml.safe_load(text)
+            except json.JSONDecodeError:
+                continue  # it declares nothing; whoever reads it refuses it
+            for entry in mappings(document):
                 coordinate = entry.get("implementation_ref")
                 if isinstance(coordinate, str) and not declared.implementation_ref_problem(
                     coordinate
