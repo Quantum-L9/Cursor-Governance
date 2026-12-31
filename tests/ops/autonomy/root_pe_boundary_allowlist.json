@@ -2180,6 +2180,16 @@
       "max": 1
     },
     {
+      "file": "tests/ops/autonomy/test_swarm_launch_seed_and_budget.py",
+      "kind": "path-literal",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test that names the /lcto-pec mode to check its launch seed; not production behaviour.",
+      "refs": {
+        "lcto-pec": 2
+      }
+    },
+    {
       "file": "tests/ops/lib/test_safe_https.py",
       "kind": "path-joined",
       "class": "historical-or-test",
