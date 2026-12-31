@@ -48,7 +48,7 @@ Report the mode JSON if you re-bind it, then blockers, questions, publication an
 
 Read at main `0a7d18fb`. "The rules" are L9-AUTONOMY-001, -002 and -003.
 
-**Result.** No role needs a new binding, and no mode or command file was changed. Every role gets the rules on the same two paths, with and without Program Execution. One test was missing and was added. Two auditor limits are weaker in code than in text; they are reported below, not changed.
+**Result.** No role needs a new binding, and no mode or command file was changed. Every role gets the rules on the same two paths, with and without Program Execution. One test was missing and was added. Limits outside this lane were reported to the coordinator.
 
 ## How the rules reach a session
 
@@ -80,7 +80,7 @@ Three behaviours were looked for: (A) a determined decision goes on without a ne
 | Architect | Yes / yes | (A) and (C) in one operation only, comparing alternatives: `test_only_feasible_survivors_are_appraised_and_eliminated_ones_pass_through`. A constraint settles an alternative without a question, and an open answer stays UNKNOWN by name without stopping the rest. (B) and everything else: instruction only. | The same record carries `action_permission: false`. Nothing in code stops an architect session from editing: instruction only. |
 | Meta-planner | Yes / yes | Instruction only. No code decides anything for this role. | Its mode is not planner mode (`test_state_is_isolated_from_sibling_modes`), and without that no Plan is admitted (`test_planner_mode_not_active`). Its other limits are contract text. |
 | Coding agent | Yes / yes | (A) `test_begin_authorize_allows_push`: a finished tree is released without a human approval; `test_child_with_active_mode_for_this_session_is_allowed`. (B) and (C): instruction only. | Positive: `test_builders_own_test_and_code_stay_writable`. Negative: `test_child_without_mode_is_denied_with_the_fix`, `test_non_auditor_edit_of_auditor_file_is_denied`, `test_a_swarm_child_is_denied_every_merge_transport`. Staying inside the lane's path list is instruction only while editing. |
-| Auditor | Yes / yes | (A) `test_pure_merge_of_the_base_carries_the_audited_pass`: a settled verdict is not asked for again. (B) and (C): instruction only. | Verdict: `test_the_verdict_check_accepts_a_pass_and_refuses_a_malformed_verdict`. Product: `test_auditor_writes_only_test_paths`, `test_an_auditor_changing_the_lane_implementation_is_denied`. Two gaps below. |
+| Auditor | Yes / yes | (A) `test_pure_merge_of_the_base_carries_the_audited_pass`: a settled verdict is not asked for again. (B) and (C): instruction only. | Verdict: `test_the_verdict_check_accepts_a_pass_and_refuses_a_malformed_verdict`. Product: `test_auditor_writes_only_test_paths`, `test_an_auditor_changing_the_lane_implementation_is_denied`. |
 
 ## Planted faults
 
@@ -98,10 +98,3 @@ Each fault was planted alone in a temporary copy, and the test files named for i
 | Coding agent: the finished tree needs a further approval / active mode may not write | 22 / 9 |
 | Auditor: a pure merge needs a new audit / may write product files | 3 / 1 |
 | CTO: may write code | 49 |
-
-## Reported, not changed
-
-Both are permission checks, which this lane may not change.
-
-1. **An auditor's shell can write product files.** `Write` and `Edit` are refused outside test paths, but `bash_auditor_decision` (`ops/autonomy/coding_agent_binding_gate.py:2096`) returns early for the auditor role, so `sed -i` on `ops/x.py` is allowed. Such a change stays local: publishing it is refused.
-2. **The merge gate does not refuse an auditor as such.** `ops/autonomy/merge_gate.py` refuses a registered swarm child whatever the switch says, and an auditor is not registered as one (`session_role.is_child`). With merge authority `disabled`, as shipped, `stack_safe_merge.py --run` from an auditor session passes this gate. With `strict` it needs a human authorization. The auditor's instructions forbid merging. No test covers it.
