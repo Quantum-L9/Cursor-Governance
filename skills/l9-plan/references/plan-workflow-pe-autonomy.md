@@ -36,7 +36,7 @@ python3 scripts/render_plan_pe_autonomy.py <plan.json> > .cursor/plans/<snake_sl
    The renderer is the only writer. Do **not** hand-fill the first-class SSOT, and do **not** use `render_plan_markdown.py` as the primary deliverable (legacy only). Bind the immutable baseline with `--workspace`.
 
 3. Ensure frontmatter `todos` are atomic, verb-led, `status: pending`, with `depends_on` matching the execution DAG.
-4. Ensure the **Execute via @environment/program-execution + autonomy** section is present and not stripped.
+4. Ensure the **Execute via @environment/program-execution + autonomy** section is present and not stripped. When Program Execution is not installed the renderer writes a section that says so instead; keep that one.
 5. Set plan `status` to `executable` only when the template’s executability law holds **and** `scripts/validate_plan_kernel_receipt.py` PASSes on the bound `.plan.md`.
 
 ## Execution pipeline (required next-skill path)

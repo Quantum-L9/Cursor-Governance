@@ -6,7 +6,8 @@ Default for l9-plan is this projector + first-class SSOT
 environment/contracts/execution/templates/canonical.template.executable_plan.v1.plan.md
 (skill references/executable-plan.pe-autonomy.template.md is a symlink).
 
---execute-via=pe-campaign (default) keeps the PE execute block.
+--execute-via=pe-campaign (default) keeps the PE execute block. When Program
+Execution is not installed, that block says so instead of naming its commands.
 --execute-via=cursor-build swaps that block for Cursor Build (l9-plan-simple).
 --execute-via=embedded swaps it for a caller-owned handoff that authorizes no
 execution at all (l9-plan-simple embedded mode, for callers that own their own
@@ -157,6 +158,46 @@ _EMBEDDED_MACHINE_STUB = """execute_via:
     - invoking_caller
 """
 
+NOT_INSTALLED_EXECUTE_SECTION = """## Execute: Program Execution is not installed
+
+This plan is valid planning evidence, but nothing here can run it: Program Execution, the consumer that runs campaign plans, is not installed in this governance checkout.
+
+- Do not mutate from this markdown alone.
+- To run it as a campaign: install Program Execution, then project the same `PLAN_DOCUMENT` again with `/l9-plan`.
+- To run it without Program Execution: plan it with `/l9-plan-simple`.
+"""
+
+#: The pe-campaign row while Program Execution is absent. The plan stays a campaign plan;
+#: only the directives that could not run change.
+_PE_NOT_INSTALLED = _Projection(
+    kind="pe",
+    execute_via=EXECUTE_VIA_PE,
+    executor="none; Program Execution is not installed",
+    execute_section=NOT_INSTALLED_EXECUTE_SECTION,
+    section_heading_swap="Program Execution is not installed; no execution path",
+    execute_blockquote=(
+        "> **Execute:** Program Execution is not installed, so this plan has no execution "
+        "path here. Do **not** free-form mutate from this markdown alone."
+    ),
+    todos_blockquote=(
+        "> **Cursor todos:** frontmatter `todos` are the plan's task decomposition. "
+        "Body is the binding contract."
+    ),
+    next_action_row=(
+        "| minimum_safe_next_action | Install Program Execution and project this plan again, "
+        "or plan it with `/l9-plan-simple` — do not free-form execute |"
+    ),
+    convergence_via_row="| execute_via | none; Program Execution is not installed |",
+    machine_stub="""execute_via:
+  pipeline: none
+  mention_program: "Program Execution (not installed)"
+  command_ref: none
+  authority_order:
+    - plan_document
+""",
+    next_skill="/l9-plan again once Program Execution is installed, or /l9-plan-simple",
+)
+
 PROJECTIONS: dict[str, _Projection] = {
     EXECUTE_VIA_PE: _Projection(
         kind="pe",
@@ -223,6 +264,12 @@ _BLOCKING_RESOLUTIONS = {"block", "ask"}
 
 
 def projection_for(execute_via: str) -> _Projection:
+    if execute_via == EXECUTE_VIA_PE:
+        # The campaign renderer owns the one answer to "is the consumer here".
+        from render_campaign_source import campaign_consumer_installed  # noqa: PLC0415
+
+        if not campaign_consumer_installed():
+            return _PE_NOT_INSTALLED
     try:
         return PROJECTIONS[execute_via]
     except KeyError:
