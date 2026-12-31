@@ -64,8 +64,8 @@ Report the mode JSON if you re-bind it, then blockers, questions, publication an
 | Constants in `cto_mode.py` that pin PE paths (`LCTO_PEC_RUNNER_MAKEFILE`, `LCTO_PEC_RUNNER_ENTRY`, `LCTO_PEC_RUNNER_CONFIG`, `LCTO_PEC_BUDGET_REGISTRY`, `LCTO_PEC_CAP_SOURCE`) | PRESERVE | They are compared with the contract's text and load nothing. The registry gives none of these values: it names the runner's module, not its makefile, command line, settings or budgets. |
 | `container-runner` in `environment/contracts/autonomy/MANIFEST.yaml` | Added | `container-fill` names the queue filler. A tree can hold it without the runner, so it cannot answer whether the runner is available. |
 | `environment/agents/adapters/claude-code/hooks/session_debt_wrap.py` | PRESERVE | It loads PE's verifiers. With PE absent the load fails, no session is a verified worker, and the debt gate runs as for anyone. Tested. No registered hook runs it. |
-| `environment/agents/adapters/claude-code/hooks/session_start_claude_governance.sh` | PRESERVE | It reads two environment variables and matches the workspace path. Tested. |
-| `ops/autonomy/capability_evidence.py` | PRESERVE | It reads the same two variables and matches paths. Read and tested only (#2486). |
+| `environment/agents/adapters/claude-code/hooks/session_start_claude_governance.sh` | PRESERVE | It reads two environment variables and matches the workspace path. The path match is tested without PE; the variables were read in source. |
+| `ops/autonomy/capability_evidence.py` | PRESERVE | It reads the same two variables and matches paths. The path match is tested without PE; the variables were read in source. Not edited (#2486). |
 | `LCTO_PEC_CAP_SOURCE` near `campaign_host.max_concurrent_containers` | No change | It names the cap's owner, which did not move. |
 
 # Amendment to the brief above: [AD-Q16]
