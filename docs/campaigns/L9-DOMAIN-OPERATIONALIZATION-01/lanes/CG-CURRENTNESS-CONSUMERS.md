@@ -59,6 +59,7 @@ Decisions taken in this lane:
   `fact_status` is `not_known`, never `confirmed`.
 - `current_statement` may be absent when `fact_status` is there: the status is then read alone. Without a `fact_status`
   (pack 0.8.0) it is required, and an answer without it is malformed.
+- When the score and the status disagree, the weaker of the two is shown. The answer is not refused for it.
 - `verify` compares repository names, as before. It does not compare single capabilities of a repository.
 
 The only reader of the key `no_longer_stated` in this repository was this module and its test.
