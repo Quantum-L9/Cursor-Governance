@@ -6,10 +6,12 @@ Needs no compiler: the compiler's facts are written here as the bridge reports t
 
 from __future__ import annotations
 
+import copy
 import importlib.util
 import sys
 from collections.abc import Callable
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 TESTS = Path(__file__).resolve().parent
@@ -63,10 +65,20 @@ def with_port(made: Any, **more: Any) -> Any:
 
 
 class ClosureCase(T.QualificationCase):
+    def opened(self, made: Any, tamper: Edit | None = None) -> Any:
+        """The pack as it would read from disk, without the time that writing it costs."""
+        made.base.mkdir(parents=True, exist_ok=True)  # the capture writes its donor there
+        files = copy.deepcopy(made.files)
+        capture = made.capture()
+        if tamper is not None:
+            tamper(capture)
+        roots = {n: files[n] for n in (TOPOLOGY, REPOSITORY, WORKFLOW)}
+        contents = SimpleNamespace(roots=roots, visible=files, json={})
+        return Q.fidelity.Pack(made.pack, capture, made.source, contents)
+
     def judged(self, made: Any, tamper: Edit | None = None) -> tuple[Any, list[str]]:
         """The closure of one written pack, and the codes found from the pack alone."""
-        made.write(tamper)
-        pack = Q.fidelity.open_pack(made.pack)
+        pack = self.opened(made, tamper)
         found = closure.Closure(pack, Q.fidelity.Review())
         return found, [f.code for f in found.trace()]
 
@@ -114,9 +126,7 @@ class TestCapabilityReachesAnOperation(ClosureCase):
         }
         for operation, carried in carriers.items():
             with self.subTest(operation):
-                made = S.node(
-                    self.base / str(len(operation)), self.authority.first, self.authority.root
-                )
+                made = S.node(self.base / str(len(operation)), "0" * 40)
                 with_port(made)
                 declare(made, "contracts/Listed.yaml", listed, {"schema": "x/1", "id": listed})
                 made.edit(TOPOLOGY, lambda d: d["contracts"]["public"].append(listed))
@@ -128,9 +138,7 @@ class TestCapabilityReachesAnOperation(ClosureCase):
     def test_verb_must_be_one_the_claim_says(self) -> None:
         for what, said in (("exactly as written", True), ("send e-mail", False), ("", False)):
             with self.subTest(what):
-                made = S.node(
-                    self.base / f"v{len(what)}", self.authority.first, self.authority.root
-                )
+                made = S.node(self.base / f"v{len(what)}", "0" * 40)
                 verb = {"what": what, "operations": ["tally.sum"]}
                 found, codes = self.judged(
                     made, lambda c, v=verb: boundary(c)["realized_by"].append(v)
@@ -168,9 +176,7 @@ class TestCapabilityReachesAnOperation(ClosureCase):
         }
         for pointer, expected in cases.items():
             with self.subTest(pointer):
-                made = S.node(
-                    self.base / pointer.replace("/", "_"), self.authority.first, self.authority.root
-                )
+                made = S.node(self.base / pointer.replace("/", "_"), "0" * 40)
                 _, codes = self.judged(made, self.split(pointer))
                 self.assertEqual(codes, expected)
         for block in (
@@ -178,7 +184,7 @@ class TestCapabilityReachesAnOperation(ClosureCase):
             {"non_executable_claims": [{"claim_id": "ALONE", "reason": "a motive"}]},
         ):
             with self.subTest(block):
-                made = S.node(self.base / str(len(str(block))), self.authority.first, None)
+                made = S.node(self.base / str(len(str(block))), "0" * 40)
                 change = self.split("/purpose/statement")
                 made.capture_extra = {"realization": block}
                 self.assertEqual(self.judged(made, change)[1], [])
@@ -188,7 +194,7 @@ class TestCapabilityReachesAnOperation(ClosureCase):
         architecture = {"subject": OWNS, "reason": "a boundary, not a duty"}
         for name, entry in (("gaps", gap), ("non_executable_architecture", architecture)):
             with self.subTest(name):
-                made = S.node(self.base / name, self.authority.first, self.authority.root)
+                made = S.node(self.base / name, "0" * 40)
                 made.capture_extra = {"realization": {name: [entry]}}
                 found, codes = self.judged(made, lambda c: boundary(c).pop("realized_by"))
                 self.assertEqual(codes, [])
@@ -209,7 +215,7 @@ class TestCapabilityReachesAnOperation(ClosureCase):
             {"subject": "/boundary/owns/9"},
         ):
             with self.subTest(change):
-                made = S.node(self.base / str(change), self.authority.first, self.authority.root)
+                made = S.node(self.base / str(change), "0" * 40)
                 made.capture_extra = {"realization": {"gaps": [{**gap, **change}]}}
                 _, codes = self.judged(made, lambda c: boundary(c).pop("realized_by"))
                 self.assertEqual(codes, ["GAP_MALFORMED", "OWNED_CAPABILITY_UNTRACED"])
@@ -274,9 +280,9 @@ class TestDeclarationReachesACompilerPass(ClosureCase):
         }
         for why, (name, change) in uses.items():
             with self.subTest(why):
-                made = S.node(self.base / why, self.authority.first, self.authority.root)
+                made = S.node(self.base / why, "0" * 40)
                 self.assertEqual(self.consumed(with_schedule(made).edit(name, change))[1], [])
-        made = S.node(self.base / "read", self.authority.first, self.authority.root)
+        made = S.node(self.base / "read", "0" * 40)
         found, _ = self.judged(with_schedule(made))
         facts = self.facts(found)
         facts["consumption"]["readers"][SCHEDULE] = ["passes.schedule"]
@@ -300,14 +306,14 @@ class TestDeclarationReachesACompilerPass(ClosureCase):
     def test_topology_block_no_pass_reads(self) -> None:
         for block, state in (("configuration", "unsupported"), ("house_rules", "unconsumed")):
             with self.subTest(block):
-                made = S.node(self.base / block, self.authority.first, self.authority.root)
+                made = S.node(self.base / block, "0" * 40)
                 made.edit(TOPOLOGY, lambda d, b=block: d.update({b: {"limit": "ten"}}))
                 unread = [{"root": "topology", "block": block}]
                 found, findings = self.consumed(made, unread=unread)
                 self.assertEqual([f.pointer for f in findings], [f"/{block}"])
                 self.assertEqual(found.blocks, [{"block": block, "state": state}])
         # How a repository is organized is not the product's intent; a reader is shown the block.
-        made = S.node(self.base / "repository", self.authority.first, self.authority.root)
+        made = S.node(self.base / "repository", "0" * 40)
         unread = [{"root": "repository", "block": "house_rules"}]
         self.assertEqual(self.consumed(made, unread=unread)[1], [])
 
@@ -328,7 +334,7 @@ class TestDeclarationReachesACompilerPass(ClosureCase):
         }
         for why, (verdict, state, operation, count) in cases.items():
             with self.subTest(why):
-                made = S.node(self.base / why, self.authority.first, self.authority.root)
+                made = S.node(self.base / why, "0" * 40)
                 declare(made, BEHAVIOR, BEHAVIOR_REF, document)
                 action = {"behavior_contract_ref": BEHAVIOR_REF}
                 made.edit(TOPOLOGY, lambda d, a=action: d["interfaces"]["actions"][0].update(a))
@@ -354,7 +360,7 @@ class TestDeclarationReachesACompilerPass(ClosureCase):
         }
         for why, (port, checks, state) in cases.items():
             with self.subTest(why):
-                made = S.node(self.base / why, self.authority.first, self.authority.root)
+                made = S.node(self.base / why, "0" * 40)
                 found, findings = self.consumed(with_port(made, **port), checks=checks)
                 self.assertEqual(found.operations[f"{PORT}::keep"]["state"], state)
                 self.assertEqual(self.states(found)["ports/book.yaml"], state)
@@ -388,7 +394,7 @@ class TestCoverageIsNeverClaimedEarly(ClosureCase):
         self.assertIsNone(self.qualify(self.specimen_of_a_concept())["executable_closure"])
 
     def specimen_of_a_concept(self) -> Any:
-        made = S.concept(self.base / "concept", self.authority.first, self.authority.root)
+        made = S.concept(self.base / "concept", "0" * 40)
         return made.write()
 
 
@@ -399,7 +405,7 @@ class TestAttributionOfContractVerdicts(ClosureCase):
         made = self.specimen()
         if document is not None:
             declare(made, BEHAVIOR, BEHAVIOR_REF, document)
-        pack = Q.fidelity.open_pack(made.write().pack)
+        pack = self.opened(made)
         result = Q.Qualification()
         Q.Attribution(result, pack, list(rows), {}).run()
         return [f for f in result.findings if f.code != "NATIVE_CHECKS_INCOMPLETE"]
@@ -415,7 +421,9 @@ class TestAttributionOfContractVerdicts(ClosureCase):
 
     def test_broken_rule_is_quoted_from_the_compiler(self) -> None:
         broken = [{"rule": "names_are_declared", "path": "$.finish", "detail": "no outcome 'x'"}]
+        broken.append({"rule": "r", "path": "$", "detail": "an echo", "follows_from": broken[0]})
         (finding,) = self.attributed({**self.row, "violations": broken})
+        self.assertNotIn("an echo", finding.detail)
         self.assertEqual((finding.code, finding.owner), ("BEHAVIOR_CONTRACT_REFUSED", "expression"))
         for said in ("names_are_declared", "$.finish", "no outcome 'x'"):
             self.assertIn(said, finding.detail)
@@ -434,7 +442,7 @@ class TestAttributionOfContractVerdicts(ClosureCase):
         self.assertEqual((finding.code, finding.owner), ("COMPILER_CAPABILITY_GAP", "compiler"))
 
     def test_refused_contract_does_not_explain_missing_checks(self) -> None:
-        pack = Q.fidelity.open_pack(self.specimen().write().pack)
+        pack = self.opened(self.specimen())
         result = Q.Qualification()
         Q.Attribution(result, pack, [self.row], {}).run()
         self.assertIn("NATIVE_CHECKS_INCOMPLETE", [f.code for f in result.findings])

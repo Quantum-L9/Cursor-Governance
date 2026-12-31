@@ -641,6 +641,8 @@ class Attribution:
                 self.contract("BEHAVIOR_CONTRACT_REFUSED", row, detail, "architecture", **more)
                 return
         if broken:
+            # The compiler marks a violation that goes away with the one it follows from.
+            broken = [v for v in broken if not v.get("follows_from")] or broken
             listed = [f"{v.get('path')}: {v.get('detail')} [{v.get('rule')}]" for v in broken]
             more_than = f"; and {len(listed) - 5} more" if len(listed) > 5 else ""
             detail = "; ".join(listed[:5]) + more_than

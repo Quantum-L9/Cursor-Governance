@@ -14,6 +14,7 @@ Name the revision the selected compiler pins; without one, the checkout's HEAD i
 from __future__ import annotations
 
 import copy
+import functools
 import hashlib
 import json
 import shutil
@@ -35,9 +36,14 @@ SOURCE = "product"
 Edit = Callable[[dict[str, Any]], None]
 
 
-def documents() -> dict[str, Any]:
+@functools.cache
+def fixture() -> dict[str, Any]:
     paths = sorted(p for p in NODE.rglob("*.yaml"))
     return {p.relative_to(NODE).as_posix(): load_yaml(p) for p in paths}
+
+
+def documents() -> dict[str, Any]:
+    return copy.deepcopy(fixture())
 
 
 def as_dependency(files: dict[str, Any]) -> dict[str, Any]:

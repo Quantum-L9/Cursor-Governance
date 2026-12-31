@@ -50,7 +50,13 @@ Each was reproduced on unmodified `main`.
   an operation names.
 - **AC-5.** No assertion changed. The E2 suites pass, and the auditor's test file is unchanged. `tests/specimens.py`
   now writes `realized_by`, which a sound pack needs.
-- **AC-6.** Counts below. Compiler `4828e6a3`, authority `d0078430`, same pack bytes before and after.
+- **AC-6, as changed by SCEF-M52.** The operator wants no build of a real product today. The findings about capabilities
+  and the verdicts on contracts build nothing. The last column needs the compiler's product build on a throwaway
+  copy, so it holds only the counts taken before that directive was read (2026-12-31, 20:16 to 20:40 UTC). **Postponed by
+  the operator, NOT RUN:** the same counts on this head, and any count with compiler `a9287feb`. A later witness lane
+  owns them.
+
+Counts with compiler `4828e6a3`, authority `d0078430`, same pack bytes before and after:
 
 | Frozen pack | Traced values | Findings | Capability without operation | Nothing consumes it |
 |---|---|---|---|---|
@@ -79,12 +85,19 @@ used document cites, or are described by a structural contract. The check now fo
 A changed copy of Communication, whose behavior contract ends in an undeclared outcome, is `REPAIR_REQUIRED` with
 `BEHAVIOR_CONTRACT_REFUSED`. With `main`'s scripts its report equals that of the sound pack.
 
+## Two directives inside this lane
+
+- **SCEF-M57.** The fixture `tests/fixtures/node` said a projection is declared and named no output, which the compiler
+  refuses since its #278. It names none, so it now says `not_declared`. All 41 native tests pass on `a9287feb`.
+- **SCEF-M60.** The 26 new tests that run in pull-request CI take 2 seconds. The specimens now load their fixture once,
+  so all tests of this skill without a compiler take 80 seconds here, against 82 on `main`.
+
 ## Limits
 
 - `realized_by` proves that an operation exists, not that it does what the claim says. A verb nobody lists stays
   invisible, so `for_review` shows each capability beside its operations.
 - A source counts as read when a function that is not indifferent opens it. Which values it uses is not visible.
-- The native tests ran on one compiler revision. A revision without the behavior pass is covered by unit tests only.
+- The native tests pass on compiler main `a9287feb`. A revision without the behavior pass is covered by unit tests only.
 
 ## Left for later packages
 
