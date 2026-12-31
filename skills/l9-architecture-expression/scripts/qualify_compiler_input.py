@@ -30,6 +30,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import expression_fidelity as fidelity  # noqa: E402
 import yaml  # noqa: E402
+from executable_closure import Closure  # noqa: E402
 from expression_fidelity import (  # noqa: E402
     NATIVE,
     REPOSITORY,
@@ -51,6 +52,13 @@ REPORT = "l9.arch-expression.compiler-qualification-local/v1"
 SKILL = Path(__file__).resolve().parents[1]
 BRIDGE = SKILL / "scripts" / "native_compiler_bridge.py"
 DONOR, AUTHORITY = "donor_fidelity", "canonical_authority"
+# Verdicts asked for beside the build: a refusal there stops no later check.
+ASIDE = {
+    "behavior_contracts",
+    "behavior_contract",
+    "structural_contract",
+    "port_realization",
+}
 COMPILER = "Quantum-L9/l9-semantic-compiler-engine"
 STANDS_FOR_THE_COMPILER = re.compile(rf"(^|[/:]){re.escape(COMPILER)}(\.git)?/?$", re.I)
 FOUNDATION = "Quantum-L9/.github"
@@ -114,6 +122,7 @@ class Qualification:
         self.review = Review()
         self.ran: set[str] = set()
         self.evidence: dict[str, dict[str, Any]] = {}
+        self.closure: Closure | None = None
 
     def add(self, code: str, stage: str, owner: str, detail: str, **more: Any) -> None:
         self.findings.append(Finding(code, (stage,), owner, detail, **more))
@@ -420,6 +429,8 @@ def judge_expression(
     result.findings += fidelity.check_unknowns(pack, authority, result.review)
     if pack.roots:
         result.findings += fidelity.check_requirements(pack, result.review)
+        result.closure = Closure(pack, result.review)
+        result.findings += result.closure.trace()
     if baseline:
         result.findings += fidelity.check_baseline(pack, baseline)
     result.ran.add(SEMANTIC)
@@ -489,7 +500,7 @@ def judge_native(
     result.ran.add(NATIVE)
     evidence["target_binding"] = args.target_binding
     evidence["checks"] = [
-        {k: row[k] for k in ("check", "root", "status", "code") if row.get(k)}
+        {k: row[k] for k in ("check", "root", "coordinate", "status", "code") if row.get(k)}
         for row in facts["checks"]
     ]
     result.pending += [
@@ -499,6 +510,9 @@ def judge_native(
     for block in facts["unread"]:
         result.review.add("blocks_the_compiler_never_reads", block)
     Attribution(result, pack, facts["checks"], args.described["gate_rules"]).run()
+    if result.closure:
+        schema = authority.documents.get("semantics/product_topology.schema.yaml")
+        result.findings += result.closure.consume(facts, schema)
 
 
 class Attribution:
@@ -549,6 +563,7 @@ class Attribution:
         stopped = any(
             row["status"] in ("refused", "crashed") or entries(row.get("blockers"))
             for row in self.rows
+            if row["check"] not in ASIDE
         )
         needed = {"workflow_lowering"}
         if set(self.pack.roots) - {WORKFLOW}:
@@ -578,7 +593,12 @@ class Attribution:
         if failed and all(f.startswith("unknown_blocks_stage:") for f in failed):
             return  # the open questions are findings of their own, owned by whoever decides
         if status == "unavailable":
-            self.gap(f"workflow behavior is unchecked: {detail}", root)
+            named = "workflow behavior" if check == "workflow_lowering" else check
+            self.gap(f"{named} is unchecked: {detail}", root)
+        elif check == "behavior_contract":
+            self.behavior(row, detail)
+        elif check == "structural_contract" and status == "refused":
+            self.contract("STRUCTURAL_CONTRACT_REFUSED", row, f"{detail} {shown(diagnostics)}")
         elif status == "crashed":
             self.fail(
                 "NATIVE_CHECK_CRASHED",
@@ -608,6 +628,32 @@ class Attribution:
                 root = TOPOLOGY
             detail = f"{detail} {shown(diagnostics)}".strip()
             self.fail(code, "expression", detail, root or REPOSITORY, pointer)
+
+    def behavior(self, row: dict[str, Any], detail: str) -> None:
+        """The compiler's own verdict on one behavior contract, with the rules it says are broken."""
+        broken = entries(row.get("violations"))
+        document = table(self.pack.declared.get(self.pack.rel(str(row.get("path")))))
+        if not broken and row.get("result") == "unresolved":
+            if document.get("unresolved"):
+                return  # the open questions are findings of their own
+            if table(document, "contract").get("status") == "candidate":
+                more = {"step": 3, "repair": "have its owner accept it"}
+                self.contract("BEHAVIOR_CONTRACT_REFUSED", row, detail, "architecture", **more)
+                return
+        if broken:
+            listed = [f"{v.get('path')}: {v.get('detail')} [{v.get('rule')}]" for v in broken]
+            more_than = f"; and {len(listed) - 5} more" if len(listed) > 5 else ""
+            detail = "; ".join(listed[:5]) + more_than
+        self.contract("BEHAVIOR_CONTRACT_REFUSED", row, detail)
+
+    def contract(
+        self, code: str, row: dict[str, Any], detail: str, owner: str = "expression", **more: Any
+    ) -> None:
+        detail = f"the compiler refuses {row.get('coordinate')}: {detail}".strip()
+        repair = "correct the contract from the accepted decision, by the rule the compiler names"
+        self.fail(
+            code, owner, detail, str(row.get("path") or TOPOLOGY), **{"repair": repair, **more}
+        )
 
     def passed(self, row: dict[str, Any]) -> None:
         if row["check"] == "product_build":
@@ -805,6 +851,7 @@ def qualify(args: argparse.Namespace) -> dict[str, Any]:
         outcome = "BLOCKED_ON_OWNER"
     else:
         outcome = "QUALIFIED_FOR_COMPILATION" if product else "EXPRESSION_ONLY"
+    executed = result.closure.record(states[DONOR]) if result.closure else None
     return {
         "schema": REPORT,
         "skill": {"name": SKILL.name, "version": skill_version()},
@@ -816,10 +863,12 @@ def qualify(args: argparse.Namespace) -> dict[str, Any]:
         "findings": [f.record() for f in findings],
         "for_review": {topic: items for topic, items in result.review.items.items() if items},
         "awaiting_realization": result.pending,
+        "executable_closure": executed,
         "limits": "The states are separate and none proves another. This is not a compilation, "
         "conformance, admission or authority receipt. It checks that each value traces to an "
         "accepted claim, not that the claim's words mean that value: a reviewer must read "
-        "for_review and the claims. It cannot prove that a donor, a GAR document or a reviewer "
+        "for_review and the claims, and must add what a claim says and no realized_by lists. It cannot "
+        "prove that a donor, a GAR document or a reviewer "
         "is authentic, or that unwritten code will do what it is declared to do.",
     }
 

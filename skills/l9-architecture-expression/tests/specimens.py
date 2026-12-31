@@ -174,6 +174,8 @@ class Specimen:
                         "superseded_by": None,
                     }
                 )
+                if name == "product-topology.yaml" and section == "boundary":
+                    claims[-1]["realized_by"] = self.realized_by(document)
                 coverage.append(
                     {
                         "message_id": f"m{number}",
@@ -218,6 +220,16 @@ class Specimen:
             "independent_reconstruction": {"status": "not_run", "comparison_ref": None},
             **self.capture_extra,
         }
+
+    def realized_by(self, topology: dict[str, Any]) -> list[dict[str, Any]]:
+        """Every owned capability of these products is carried by every operation they declare."""
+        offered = fidelity.public_operations(topology)
+        owned = (topology.get("boundary") or {}).get("owns") or []
+        return [
+            {"what": f"/boundary/owns/{index}", "operations": [o["id"] for o in offered]}
+            for index in range(len(owned))
+            if offered
+        ]
 
     def reason(self, name: str, pointer: str, value: Any) -> str | None:
         if (name, pointer) in self.untraced:

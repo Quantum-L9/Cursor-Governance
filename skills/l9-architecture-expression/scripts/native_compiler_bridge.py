@@ -30,6 +30,7 @@ import importlib
 import importlib.util
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -427,7 +428,14 @@ class Twin:
             missing = "the comparison run opened no decoy, so nothing could be compared"
             return {"observed": False, "missing": missing}
         readers = {
-            name: sorted({chain[-1] for chain in found.get(name, set()) - alike})
+            name: sorted(
+                {
+                    chain[-1]
+                    for file, chains in found.items()
+                    if file == name or file.startswith(name.rstrip("/") + "/")
+                    for chain in chains - alike
+                }
+            )
             for name in self.declared
         }
         return {"observed": True, "readers": readers}
@@ -450,13 +458,19 @@ class Contracts:
         self.declared: list[tuple[str, str, str]] = []
         for entry in mappings((self.repository.get("source_surfaces") or {}).get("authoritative")):
             name = str(entry.get("path"))
-            try:
-                file = (root / name).resolve()
-                document = yaml.safe_load(file.read_bytes()) if self.inside(file) else None
-            except (OSError, ValueError, yaml.YAMLError):
-                continue  # whoever reads it for its meaning refuses it
-            schema = str(document.get("schema")) if isinstance(document, dict) else ""
+            file = (root / name).resolve()
+            schema = self.schema_named(file.read_bytes()) if self.inside(file) else ""
             self.declared.append((name, str(entry.get("coordinate")), schema))
+
+    @staticmethod
+    def schema_named(raw: bytes) -> str:
+        """The schema a file says it follows, also when nobody can read the rest of it."""
+        try:
+            document = yaml.safe_load(raw)
+        except (ValueError, LookupError, AttributeError, RecursionError, yaml.YAMLError):
+            line = re.search(rb"^schema:\s*(\S+)\s*$", raw, re.M)
+            return line[1].decode(errors="replace") if line else ""
+        return str(document.get("schema")) if isinstance(document, dict) else ""
 
     def inside(self, file: Path) -> bool:
         return file.is_file() and file.is_relative_to(self.root.resolve())
@@ -502,17 +516,20 @@ class Contracts:
                 schema=rules,
             ),
         )
+        interfaces = mappings(self.topology.get("interfaces"))
+        bound = {entry.get("behavior_contract_ref") for entry in interfaces}
         accepted = resolved.contracts if resolved is not None else {}
         refused = resolved.refused if resolved is not None else {}
         for ref in sorted({*files, *accepted, *refused}):
             facts = {
                 "coordinate": ref,
                 "path": files.get(ref),
-                "bound": ref in {*accepted, *refused},
+                "bound": ref in bound,
             }
             broken = self.violations(judge, rules, files[ref]) if ref in files else []
             if ref in refused or broken:
                 reason = refused[ref].reason if ref in refused else "it breaks its schema's rules"
+                facts["result"] = refused[ref].result if ref in refused else None
                 self.checks.add(
                     "behavior_contract", "refused", detail=reason, violations=broken, **facts
                 )
