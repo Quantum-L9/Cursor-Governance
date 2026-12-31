@@ -27,6 +27,8 @@ sys.path.insert(0, str(ROOT / "ops" / "autonomy"))
 
 import projection_mode  # noqa: E402  (read-only: the expected stub revision)
 import pytest  # noqa: E402
+import session_role  # noqa: E402
+import session_state  # noqa: E402
 
 
 def _this_checkouts(name: str):  # noqa: ANN202
@@ -177,10 +179,70 @@ def test_the_seed_prompt_is_byte_for_byte_the_brief_file(tmp_path: Path, raw: by
     assert hashlib.sha256(prompt.encode("utf-8")).hexdigest() == digest
 
 
-def test_a_launch_without_a_brief_has_no_seed_prompt(tmp_path: Path) -> None:
-    """--role cto takes no brief, so there is nothing to seed and no empty prompt is sent."""
-    spec = _launch_spec(tmp_path, None, "--role", "cto")
-    assert "prompt" not in spec["create_session"]
+SEED_UUID = "5eed0000-0000-4000-8000-00000000c0de"
+MASTER = "session_cto_seed"  # the --cto-session _launch_spec passes
+CTO_LAUNCHES = pytest.mark.parametrize(
+    "mode", [(), ("--mode", "lcto-pec")], ids=["lcto", "lcto-pec"]
+)
+
+
+def _commission_reason(seed: str, issuer: str) -> str | None:
+    """The auditor's own check, on ``seed`` as the server records a create_session message."""
+    message = {"content": seed, "role": "user"}
+    catchall = {"message": message, "inbound_origin": session_role.SEED_ORIGIN}
+    user = {"uuid": SEED_UUID, "internal_anthropic_catchall": catchall}
+    response = json.dumps({"ccr": {"data": [{"user": user}]}})
+    return session_role.seed_commission_event_reason(response, SEED_UUID, issuer)
+
+
+@CTO_LAUNCHES
+def test_a_cto_launch_is_seeded_with_its_registration_command(
+    tmp_path: Path, mode: tuple[str, ...]
+) -> None:
+    """--role cto takes no brief: the seed is the registration command its auditor looks for."""
+    spec = _launch_spec(tmp_path, None, "--role", "cto", *mode)
+    create = spec["create_session"]
+    seed = create["prompt"]
+    head = "FIRST ACTION, ROLE REGISTRATION: run "
+    command = seed.removeprefix(head).removesuffix(".\n\n")
+    assert seed == f"{head}{command}.\n\n"
+    assert command.endswith(f'/session_role.py" register-cto --reports-to {MASTER}')
+    assert command in create["append_system_prompt"]  # the contract's own command, not a copy
+    assert _commission_reason(seed, MASTER) is None
+    assert _commission_reason(seed, "session_other_master") == (
+        f"launch seed reports to ['{MASTER}'], not session_other_master"
+    )
+
+
+@CTO_LAUNCHES
+def test_an_assignment_appended_to_the_cto_seed_keeps_it_valid(
+    tmp_path: Path, mode: tuple[str, ...]
+) -> None:
+    spec = _launch_spec(tmp_path, None, "--role", "cto", *mode)
+    assert "Append the assignment to the end of create_session.prompt" in spec["assignment"]
+    seed = spec["create_session"]["prompt"] + "Campaign: C-1\nLane: L-1\n\nCoordinate acme/lane.\n"
+    assert _commission_reason(seed, MASTER) is None
+    assert _commission_reason(seed, "session_other_master") is not None
+    # The assignment's binding lines are still read from the seed's head.
+    assert session_state.binding_of(seed) == ({"campaign": "C-1", "lane": "L-1"}, None)
+    # Replacing the seed, which is what the note forbids, is what breaks the commission.
+    assert _commission_reason("Coordinate acme/lane.", MASTER) == (
+        "launch seed carries no register-cto --reports-to line"
+    )
+
+
+@pytest.mark.parametrize("prompt", ["", 'run "/p" "/x/session_role.py" register-cto'])
+def test_a_launch_prompt_without_the_registration_command_is_refused(prompt: str) -> None:
+    with pytest.raises(
+        projection_mode.ContractError, match="REPORTING_CTO_REGISTRATION_COMMAND_UNRESOLVED"
+    ):
+        projection_mode.reporting_cto_seed(prompt, MASTER)
+
+
+@pytest.mark.parametrize("brief", [BUILDER, AUDITOR], ids=["coding-agent", "auditor"])
+def test_other_launches_carry_no_assignment_note(tmp_path: Path, brief: str) -> None:
+    role = "auditor" if brief == AUDITOR else "coding-agent"
+    assert "assignment" not in _launch_spec(tmp_path, brief, "--role", role)
 
 
 # --- (2) the gate decides inside the 5 s budget ---------------------------------------------------
