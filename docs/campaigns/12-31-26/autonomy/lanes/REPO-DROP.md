@@ -81,9 +81,12 @@ Only three REST calls write, all in `ops/autonomy/cto_claims.py`: `ensure_regist
 - What cannot be read counts as open: a pull request that does not answer, a pull request number without a known repository, an unreadable registry, State out of reach. Each is a refusal.
 - **Which claims are active.** With State off, the issue decides. With State on, State does: its reservations in the repository, and the lanes the issue shows as live unless State has released them. An expired lane stays live in the issue for good, and would otherwise block the removal for good.
 - The shorter list is in campaign.json, and State carries that record whole. That is what survives a restart and a State restore.
-- The reason, the caller and the time are in `.l9/cto-mode/repo-changes.json` beside it. State admits the campaign record's schema by digest, so campaign.json cannot take a new field.
+- GitHub ignores case in a repository name, and so do all of these checks. Every spelling on the list goes at once.
+- **The record is an entry in the campaign's decision ledger** (CTO decision AD-R10, after audit finding F2500-1): `repo-change-<n>`, with the action, the repository, the reason, the caller and the time. State carries the ledger, so there is no second file and no new schema. The entry is `retracted` from the start. As an answered decision it would appear in briefs and in memory as the operator's own words.
+- The repository leaves the list before the ledger is saved, and the ledger is mirrored only to repositories on the list. So the record never reaches the removed one. The command itself mirrors nothing; the next `decide` command does.
+- **How `cto_claims.py` knows.** It gets a campaign id and looks in that campaign's ledger: the one in the current directory, or else the one in State. If the latest entry for the repository is a removal and the list does not name it, the command refuses. That holds in any directory and after a restore.
 
-**One limit.** `repo-changes.json` is local. After a State restore in another workspace the list is still right, so everything that follows the list stays away. But a person or agent who there types `cto_claims.py … --repo <the removed one>` is no longer refused. Judging those commands by the list alone would close it, but would also refuse claims outside the list, which works today. A home for the record in State needs a new schema and an l9-state release.
+**What stays open.** With State off, in a directory without the campaign's files, nothing can know of a removal. With State on but out of reach, in such a directory, `register` and `release` stop as they always did; the others go on as today and say on stderr that they could not check. A campaign that removed nothing must keep working then, and the two cannot be told apart.
 
 ## PROPOSAL: should a campaign write this issue by default?
 

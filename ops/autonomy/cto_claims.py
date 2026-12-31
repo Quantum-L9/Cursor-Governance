@@ -121,9 +121,13 @@ OWNERSHIP_PATH = _ROOT / "governance" / "cto-mode" / "ownership.yaml"
 CAMPAIGN_SCHEMA_PATH = _ROOT / "governance" / "cto-mode" / "schemas" / "campaign.schema.json"
 #: cto_campaign.py's local state file, relative to its workspace.
 CAMPAIGN_REL = Path(".l9") / "cto-mode" / "campaign.json"
-#: What ``cto_campaign.py repo remove|add`` did in this workspace, oldest first.
-REPO_CHANGES_REL = Path(".l9") / "cto-mode" / "repo-changes.json"
-REPO_CHANGES_SCHEMA = "l9.cto-repo-changes/v1"
+#: cto_campaign.py's local decision ledger, relative to its workspace.
+DECISIONS_REL = Path(".l9") / "cto-mode" / "decisions.json"
+#: How ``cto_campaign.py repo remove|add`` marks its entries in that ledger: the id (after the
+#: campaign's decision prefix, before a number) and the key of the one option, whose text is
+#: the repository.
+REPO_CHANGE_ID = "repo-change-"
+REPO_CHANGE_KEYS = {"remove": "repo-removed", "add": "repo-added"}
 #: The commands below that write nothing to the repository they name.
 READING_COMMANDS = frozenset({"records", "check", "expire", "renew"})
 
@@ -2190,51 +2194,84 @@ def set_hold(
     return _envelope("hold", repo, issue=issue, comment_id=comment_id, campaign=campaign, hold=hold)
 
 
-def load_repo_changes(workspace: Path) -> list[dict[str, Any]]:
-    """This workspace's repository changes; [] when there is no file, an error when broken."""
-    path = workspace / REPO_CHANGES_REL
+def _last_repo_change(decisions: Sequence[Any], repo: str) -> Mapping[str, Any] | None:
+    """The ledger's latest ``repo remove|add`` entry for ``repo``, or None."""
+    last = None
+    for entry in decisions:
+        options = entry.get("options") if isinstance(entry, dict) else None
+        if (
+            isinstance(options, list)
+            and len(options) == 1
+            and options[0].get("key") in REPO_CHANGE_KEYS.values()
+            and REPO_CHANGE_ID in str(entry.get("id"))
+            and str(options[0].get("text")).casefold() == repo.casefold()
+        ):
+            last = entry
+    return last
+
+
+def _local_ledger(workspace: Path, campaign: str) -> tuple[list[Any], list[Any]] | None:
+    """``campaign``'s decisions and repositories as this workspace has them, or None."""
+    documents: list[dict[str, Any]] = []
+    for rel in (DECISIONS_REL, CAMPAIGN_REL):
+        try:
+            document = json.loads((workspace / rel).read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            document = {}
+        except (OSError, ValueError) as exc:
+            raise ClaimsError(f"unreadable campaign ledger {workspace / rel}: {exc}") from exc
+        documents.append(document if isinstance(document, dict) else {})
+    ledger, record = documents
+    if not ledger or (ledger.get("campaign") or record.get("campaign")) != campaign:
+        return None
+    repos = record.get("repos") if record.get("campaign") == campaign else None
+    return list(ledger.get("decisions") or []), list(repos or [])
+
+
+def _state_ledger(campaign: str) -> tuple[list[Any], list[Any]] | None:
+    """The same two lists as State has them; None with State off, or no such campaign there.
+
+    State out of reach is None too, and said so: a campaign that removed nothing must go on
+    as before, and this cannot tell the two apart.
+    """
+    if not cto_state_backend.switch_on():
+        return None
     try:
-        document = json.loads(path.read_text(encoding="utf-8"))
-    except FileNotFoundError:
-        return []
-    except (OSError, ValueError) as exc:
-        raise ClaimsError(f"unreadable repository changes {path}: {exc}") from exc
-    changes = document.get("changes") if isinstance(document, dict) else None
-    if (
-        not isinstance(document, dict)
-        or document.get("schema") != REPO_CHANGES_SCHEMA
-        or not isinstance(changes, list)
-        or not all(isinstance(change, dict) for change in changes)
-    ):
-        raise ClaimsError(f"{path} is not a {REPO_CHANGES_SCHEMA} document")
-    return changes
+        store = claims_backend().require()
+        found = store.read(cto_state_backend.campaign_scope(campaign), "campaign")
+    except cto_state_backend.StateUnavailable as exc:
+        print(
+            f"cto_claims: UNKNOWN whether {campaign} removed this repository: {exc}",
+            file=sys.stderr,
+        )
+        return None
+    payload = (found or {}).get("payload") or {}
+    return (
+        list((payload.get("decisions_record") or {}).get("decisions") or []),
+        list((payload.get("campaign_record") or {}).get("repos") or []),
+    )
 
 
 def refuse_removed_repo(workspace: Path, *, repo: str, campaign: str) -> None:
     """Refuse a write to a repository its CTO took off ``campaign`` (``repo remove``).
 
-    A repository campaign.json lists again is written to as before, however it got there. A
-    workspace in which nothing was removed is not looked at further.
+    The campaign's decision ledger says so: this workspace's, or else State's, so the refusal
+    holds in any directory. A repository on the campaign's list is written to as before,
+    however it got there.
     """
-    last = None
-    for change in load_repo_changes(workspace):
-        if (
-            change.get("campaign") == campaign
-            and str(change.get("repo")).casefold() == repo.casefold()
-        ):
-            last = change
-    if last is None or last.get("action") != "remove":
+    known = _local_ledger(workspace, campaign) or _state_ledger(campaign)
+    if known is None:
         return
-    if (workspace / CAMPAIGN_REL).exists():
-        record = load_campaign_record(workspace)
-        if record["campaign"] == campaign and any(
-            str(listed).casefold() == repo.casefold() for listed in record["repos"]
-        ):
-            return
+    decisions, repos = known
+    last = _last_repo_change(decisions, repo)
+    if last is None or last["options"][0]["key"] != REPO_CHANGE_KEYS["remove"]:
+        return
+    if any(str(listed).casefold() == repo.casefold() for listed in repos):
+        return
     raise ClaimsError(
-        f"REPO_REMOVED: {repo} was taken off campaign {campaign} at {last.get('at')} "
-        f"({last.get('reason')}); nothing was written. Its CTO adds it back with "
-        f"`cto_campaign.py repo add --repo {repo} --reason <why>`"
+        f"REPO_REMOVED: {repo} was taken off campaign {campaign} at {last.get('asked_at')} "
+        f"({last.get('retracted_reason')}; {last.get('id')}); nothing was written. Its CTO adds "
+        f"it back with `cto_campaign.py repo add --repo {repo} --reason <why>`"
     )
 
 

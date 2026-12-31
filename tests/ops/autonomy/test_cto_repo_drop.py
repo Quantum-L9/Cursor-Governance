@@ -127,6 +127,14 @@ def _repos(ws: Path) -> list[str]:
     return cto_campaign.load_campaign(ws)["repos"]
 
 
+def _changes(ws: Path) -> list[tuple[str, str, str]]:
+    return [
+        (d["options"][0]["key"], d["options"][0]["text"], d["retracted_reason"])
+        for d in cto_campaign.load_decisions(ws)["decisions"]
+        if "repo-change-" in d["id"]
+    ]
+
+
 def _pool(ws: Path, *prs: int | str) -> None:
     document = cto_campaign.load_campaign(ws)
     document["pool"] = [
@@ -223,9 +231,39 @@ def test_the_output_names_the_existing_issue(
     assert out["registry_issue"] == issue
     assert out["registry_issue_url"] == f"https://github.com/{DROP}/issues/{issue}"
     assert out["repos"] == [KEEP] and out["grants_permission"] is False
-    (change,) = cto_claims.load_repo_changes(campaign)
-    assert (change["action"], change["repo"], change["reason"]) == ("remove", DROP, WHY)
-    assert change["by"] == OWNER
+    assert _changes(campaign) == [("repo-removed", DROP, WHY)]
+    entry = cto_campaign.load_decisions(campaign)["decisions"][-1]
+    assert entry["id"] == out["decision"] and OWNER in entry["note"]
+
+
+def test_the_record_is_a_decision_nobody_answered(campaign: Path, rest: Any) -> None:
+    """It is the CTO's act: no brief quotes it as the operator, and it releases no hold."""
+    assert _remove(campaign) == 0
+    assert DROP not in cto_campaign.brief_block(campaign)
+    assert [d["id"] for d in cto_campaign.pending(campaign)] == ["D1"]
+    assert _cli(campaign, "release", "--decision", "repo-change-1") == 1
+    assert _cli(campaign, "decide", "answer", "--id", "repo-change-1", "--answer", "A") == 1
+
+
+def test_the_record_is_mirrored_only_to_the_repositories_that_stay(
+    campaign: Path, rest: Any
+) -> None:
+    assert _remove(campaign) == 0
+    assert _cli(campaign, "decide", "push") == 0
+    ids = {
+        repo: [d["id"] for doc in rest.repos[repo].docs() for d in doc["decisions"]]
+        for repo in (KEEP, DROP)
+    }
+    assert ids == {KEEP: ["D1", "repo-change-1"], DROP: ["D1"]}
+
+
+def test_a_prefixed_campaign_keeps_its_prefix(campaign: Path, rest: Any) -> None:
+    document = cto_campaign.load_campaign(campaign)
+    document["decision_prefix"] = "MC-"
+    cto_campaign.save_campaign(campaign, document)
+    assert _remove(campaign) == 0
+    assert cto_campaign.load_decisions(campaign)["decisions"][-1]["id"] == "MC-repo-change-1"
+    assert _register(rest, DROP) == 2
 
 
 def test_a_repository_without_an_issue_is_removed_and_said_so(
@@ -313,6 +351,29 @@ def test_claims_that_cannot_be_read_are_refused(
     _refused(campaign, rest, capsys, "REPO_CLAIMS_UNKNOWN")
 
 
+def test_spelling_does_not_hide_a_claim_a_pull_request_or_the_last_repository(
+    campaign: Path, rest: Any, gh: Any, capsys: Any
+) -> None:
+    document = cto_campaign.load_campaign(campaign)
+    document["repos"] = [KEEP, DROP, DROP.title()]
+    cto_campaign.save_campaign(campaign, document)
+    assert _register(rest, DROP.title()) == 0
+    _refused(campaign, rest, capsys, "REPO_HAS_ACTIVE_CLAIM")
+    assert _stand_down(rest, DROP.title()) == 0
+    gh.open(7)
+    _pool(campaign, f"{DROP.upper()}#7")
+    _refused(campaign, rest, capsys, "REPO_HAS_OPEN_PR")
+    _pool(campaign)
+    assert _remove(campaign, DROP.upper()) == 0
+    assert _repos(campaign) == [KEEP]
+    document = cto_campaign.load_campaign(campaign)
+    document["repos"] = [KEEP, KEEP.title()]
+    cto_campaign.save_campaign(campaign, document)
+    _refused(campaign, rest, capsys, "LAST_REPO", KEEP)
+    add = ("repo", "add", "--repo", KEEP.upper(), "--reason", WHY)
+    assert _cli(campaign, *add) == 1
+
+
 # ---------------------------------------------------------------- it lasts (State on)
 
 
@@ -378,7 +439,7 @@ def test_only_repo_add_brings_it_back(campaign: Path, rest: Any, capsys: Any) ->
     assert _ask(campaign, "D2") == 0
     assert _register(rest, DROP) == 0
     assert len(_writes(rest, DROP)) == len(before) + 2
-    assert [c["action"] for c in cto_claims.load_repo_changes(campaign)] == ["remove", "add"]
+    assert [change[0] for change in _changes(campaign)] == ["repo-removed", "repo-added"]
     capsys.readouterr()
     assert _cli(campaign, *add) == 1
     assert "REPO_ALREADY_LISTED" in capsys.readouterr().err
@@ -401,12 +462,34 @@ def test_add_is_for_the_owner_and_takes_a_repository_name(
 def test_a_campaign_that_removed_nothing_is_not_judged(campaign: Path, rest: Any) -> None:
     """A claim in a repository outside the list stays possible, as before this command."""
     assert _register(rest, "o/outside") == 0
-    assert not (campaign / cto_claims.REPO_CHANGES_REL).exists()
 
 
-def test_broken_repository_changes_stop_every_write(campaign: Path, rest: Any, capsys: Any) -> None:
-    (campaign / cto_claims.REPO_CHANGES_REL).write_text("{", encoding="utf-8")
+def test_state_out_of_reach_leaves_a_claims_write_as_it_was(
+    campaign: Path,
+    rest: Any,
+    state: Any,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: Any,
+) -> None:
+    """With no ledger here and none from State, the removal is unknown, and that is said."""
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    monkeypatch.chdir(elsewhere)
+    monkeypatch.setattr(cto_claims, "STATE_PORT_FACTORY", _down)
+    assert _claims_cli(rest, "label", KEEP, "--pr", "3") == 0
+    assert "UNKNOWN" in capsys.readouterr().err
+
+
+def test_another_campaign_is_not_judged_by_this_ledger(campaign: Path, rest: Any) -> None:
+    assert _remove(campaign) == 0
+    other = ["--campaign", "c2", "--cto-session", "session_two", "--pr", "3"]
+    assert cto_claims.main(["label", "--repo", DROP, *other], rest=rest) == 0
+
+
+def test_a_broken_ledger_stops_every_write(campaign: Path, rest: Any, capsys: Any) -> None:
+    (campaign / cto_claims.DECISIONS_REL).write_text("{", encoding="utf-8")
     before = _writes(rest, KEEP)
     assert _register(rest, KEEP) == 2
     assert _writes(rest, KEEP) == before
-    _refused(campaign, rest, capsys, "unreadable repository changes")
+    _refused(campaign, rest, capsys, "decisions.json")

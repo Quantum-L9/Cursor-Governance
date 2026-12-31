@@ -375,33 +375,42 @@ def _require_owning_cto(document: Mapping[str, Any], action: str) -> str:
     return callers[0]
 
 
-def _record_repo_change(
+def _repo_change(
     workspace: Path, document: Mapping[str, Any], *, action: str, repo: str, by: str, reason: str
-) -> None:
-    """Append to this workspace's ``repo-changes.json``; ``cto_claims.py`` refuses by it.
+) -> dict[str, Any]:
+    """The decision ledger with a ``repo remove|add`` record appended; not saved here.
 
-    It is a file of its own because State admits the campaign record's schema by digest, so
-    campaign.json takes no new field. The list it changes is in campaign.json, hence in State.
+    The ledger is the one place this is kept: State carries it, and ``cto_claims.py`` refuses
+    by it. The entry is a tombstone from the start (``retracted``). An answered decision would
+    go into briefs and memory as the operator's own words, and nobody could release a hold,
+    answer or supersede with this one.
     """
     claims = _claims()
-    try:
-        changes = claims.load_repo_changes(workspace)
-    except claims.ClaimsError as exc:
-        raise CampaignError(str(exc)) from exc
-    changes.append(
+    ledger = load_decisions(workspace)
+    prefix = str(document.get("decision_prefix") or "")
+    taken = {d["id"] for d in ledger["decisions"]}
+    number = 1
+    while f"{prefix}{claims.REPO_CHANGE_ID}{number}" in taken:
+        number += 1
+    at = now_iso()
+    ledger["decisions"].append(
         {
-            "campaign": str(document["campaign"]),
-            "action": action,
-            "repo": repo,
-            "by": by,
-            "reason": reason,
-            "at": now_iso(),
+            "id": f"{prefix}{claims.REPO_CHANGE_ID}{number}",
+            "asked_at": at,
+            "question": f"Campaign repository change, recorded by its CTO: {action} {repo}",
+            "options": [{"key": claims.REPO_CHANGE_KEYS[action], "text": repo}],
+            "recommended": None,
+            "state": "retracted",
+            "answer": None,
+            "answered_at": None,
+            "supersedes": None,
+            "note": f"by {by}",
+            "retracted_at": at,
+            "retracted_reason": reason,
         }
     )
-    _write_json(
-        workspace / claims.REPO_CHANGES_REL,
-        {"schema": claims.REPO_CHANGES_SCHEMA, "grants_permission": False, "changes": changes},
-    )
+    validate(ledger, DECISIONS_SCHEMA)
+    return ledger
 
 
 def _open_tracked_prs(workspace: Path, document: dict[str, Any], repo: str) -> list[str]:
@@ -417,7 +426,7 @@ def _open_tracked_prs(workspace: Path, document: dict[str, Any], repo: str) -> l
     return found
 
 
-def _active_claims(record: Mapping[str, Any], campaign: str, repo: str) -> list[str]:
+def _active_claims(record: Mapping[str, Any], campaign: str, repo: str) -> set[str]:
     """This campaign's lanes that still claim ``repo``.
 
     Switch off, the registry comment decides. Switch on, State does: every reservation in the
@@ -429,7 +438,7 @@ def _active_claims(record: Mapping[str, Any], campaign: str, repo: str) -> list[
         str(lane["lane"]) for lane in record["lanes"] or [] if lane["state"] in claims.LIVE_STATES
     }
     if not cto_state_backend.switch_on():
-        return sorted(lanes)
+        return lanes
     choice = cto_state_backend.resolve_backend(port_factory=STATE_PORT_FACTORY)
     try:
         store = choice.require()
@@ -447,7 +456,7 @@ def _active_claims(record: Mapping[str, Any], campaign: str, repo: str) -> list[
         raise CampaignError(_state_required("repo", exc)) from exc
     rows = ((found or {}).get("payload") or {}).get("reservations") or []
     lanes.update(str(row["lane"]) for row in rows if row.get("campaign") == campaign)
-    return sorted(lanes)
+    return lanes
 
 
 def remove_repo(workspace: Path, *, repo: str, reason: str) -> dict[str, Any]:
@@ -462,50 +471,58 @@ def remove_repo(workspace: Path, *, repo: str, reason: str) -> dict[str, Any]:
     document = load_campaign(workspace)
     by = _require_owning_cto(document, "remove a repository")
     campaign = str(document["campaign"])
-    listed = next((r for r in document["repos"] if r.casefold() == repo.casefold()), None)
-    if listed is None:
+    # GitHub ignores case, so every spelling on the list is the one repository.
+    listed = [r for r in document["repos"] if r.casefold() == repo.casefold()]
+    kept = [r for r in document["repos"] if r not in listed]
+    if not listed:
         raise CampaignError(
             f"REPO_NOT_LISTED: {repo} is not on campaign {campaign} "
             f"({', '.join(document['repos'])}). Nothing was changed"
         )
-    if len(document["repos"]) == 1:
+    if not kept:
         raise CampaignError(
-            f"LAST_REPO: {listed} is the only repository of campaign {campaign}; "
+            f"LAST_REPO: {listed[0]} is the only repository of campaign {campaign}; "
             "a campaign has at least one. Nothing was changed"
         )
-    open_prs = _open_tracked_prs(workspace, document, listed)
+    open_prs = _open_tracked_prs(workspace, document, repo)
     if open_prs:
         raise CampaignError(
-            f"REPO_HAS_OPEN_PR: {listed} still has {', '.join(open_prs)}; merge or close each "
+            f"REPO_HAS_OPEN_PR: {listed[0]} still has {', '.join(open_prs)}; merge or close each "
             "first. Nothing was changed"
         )
-    record = _claims().read_records(registry_rest(), repo=listed, campaign=campaign)
-    if record["status"] == "unknown":
-        raise CampaignError(
-            f"REPO_CLAIMS_UNKNOWN: the claims in {listed} cannot be read "
-            f"({record.get('reason')}). Nothing was changed"
-        )
-    active = _active_claims(record, campaign, listed)
+    active: set[str] = set()
+    issue = comment = None
+    for spelling in listed:
+        record = _claims().read_records(registry_rest(), repo=spelling, campaign=campaign)
+        if record["status"] == "unknown":
+            raise CampaignError(
+                f"REPO_CLAIMS_UNKNOWN: the claims in {spelling} cannot be read "
+                f"({record.get('reason')}). Nothing was changed"
+            )
+        active |= _active_claims(record, campaign, spelling)
+        issue = issue or record.get("registry_issue")
+        comment = comment or record.get("comment_id")
     if active:
         raise CampaignError(
-            f"REPO_HAS_ACTIVE_CLAIM: lane(s) {', '.join(active)} still claim {listed}; release "
-            "each with `cto_claims.py release` first. Nothing was changed"
+            f"REPO_HAS_ACTIVE_CLAIM: lane(s) {', '.join(sorted(active))} still claim {listed[0]}; "
+            "release each with `cto_claims.py release` first. Nothing was changed"
         )
-    # The record comes first: a crash in between leaves the repository listed and usable.
-    _record_repo_change(
-        workspace, document, action="remove", repo=listed, by=by, reason=reason.strip()
+    ledger = _repo_change(
+        workspace, document, action="remove", repo=listed[0], by=by, reason=reason.strip()
     )
-    document["repos"] = [r for r in document["repos"] if r != listed]
+    # Off the list first: the ledger is mirrored to every repository that is on it.
+    document["repos"] = kept
     save_campaign(workspace, document)
-    issue = record.get("registry_issue")
+    save_decisions(workspace, ledger)
     return {
         "campaign": campaign,
-        "removed": listed,
+        "removed": listed[0],
         "reason": reason.strip(),
-        "repos": document["repos"],
+        "decision": ledger["decisions"][-1]["id"],
+        "repos": kept,
         "registry_issue": issue,
-        "registry_issue_url": f"https://github.com/{listed}/issues/{issue}" if issue else None,
-        "registry_comment": record.get("comment_id"),
+        "registry_issue_url": f"https://github.com/{listed[0]}/issues/{issue}" if issue else None,
+        "registry_comment": comment,
     }
 
 
@@ -522,12 +539,16 @@ def add_repo(workspace: Path, *, repo: str, reason: str) -> dict[str, Any]:
         )
     document["repos"] = [*document["repos"], repo]
     validate(document, CAMPAIGN_SCHEMA)
-    _record_repo_change(workspace, document, action="add", repo=repo, by=by, reason=reason.strip())
+    ledger = _repo_change(
+        workspace, document, action="add", repo=repo, by=by, reason=reason.strip()
+    )
     save_campaign(workspace, document)
+    save_decisions(workspace, ledger)
     return {
         "campaign": document["campaign"],
         "added": repo,
         "reason": reason.strip(),
+        "decision": ledger["decisions"][-1]["id"],
         "repos": document["repos"],
     }
 
@@ -8570,6 +8591,7 @@ def _run(args: argparse.Namespace) -> int:
                 else "it has no open registry issue"
             )
         print("campaign repositories: " + ", ".join(result["repos"]))
+        print(f"recorded as {result['decision']}; `decide push` mirrors it to these")
         return 0
     if args.command == "init":
         document = init_campaign(
