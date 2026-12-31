@@ -28,8 +28,6 @@ import consumer_registry  # noqa: E402
 import cto_campaign  # noqa: E402
 import lane_graph  # noqa: E402
 
-pec_fill = consumer_registry.provider(cto_campaign.FILL_POINT)
-
 MATRIX = """| Lane | Priority | Wave | Write paths | Decision | Depends on |
 |---|---|---|---|---|---|
 | A1 | P0 | 1 | `ops/a.py` | - | none |
@@ -88,7 +86,7 @@ def queue(tmp_path: Path) -> Path:
         {"lane": "B1", "state": "queued", "paths": ["ops/b.py"], "depends_on": ["A1"]},
     ]
     document = {
-        "schema": pec_fill.QUEUE_SCHEMA,
+        "schema": "l9.pec-lane-queue/v1",
         "grants_permission": False,
         "root": str(root),
         "repo": "o/r",
@@ -179,6 +177,8 @@ def test_an_unbound_item_is_admitted_as_before(campaign: Path, queue: Path) -> N
 
 
 def test_the_queue_still_decides_outside_a_campaign_tick(queue: Path) -> None:
+    pec_fill = consumer_registry.provider(cto_campaign.FILL_POINT)
+    assert pec_fill.QUEUE_SCHEMA == json.loads(queue.read_text(encoding="utf-8"))["schema"]
     result = pec_fill.compute(pec_fill.load_queue(queue), running=0, cap=8, open_pr_paths={})
     assert result["dependency_authority"] == "queue"
     assert "B1" in result["ready"]

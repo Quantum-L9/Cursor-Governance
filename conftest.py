@@ -288,6 +288,12 @@ _CONSUMER_TESTS: dict[str, tuple[str, ...]] = {
         "UncollectableTargetTests::test_autonomy_source_change_selects_its_twin_test",
         "UncollectableTargetTests::test_peer_core_impl_change_emits_no_repo_root_target",
     ),
+    "tests/ops/autonomy/test_cto_lane_admission.py": (
+        # The container fill's half of the admission.
+        "test_directed_and_autonomous_work_get_identical_admission",
+        "test_the_queue_still_decides_outside_a_campaign_tick",
+    ),
+    "tests/ops/autonomy/test_pec_fill.py": (),
     "tests/ops/autonomy/test_operator_decision_acceptance.py": (
         "test_audit_controller_refuses_an_agent_named_receipt_store",  # imports `pec`
     ),
@@ -353,7 +359,7 @@ _CONSUMER_TESTS: dict[str, tuple[str, ...]] = {
         "test_the_terminal_final_validation_task_is_executable",
     ),
 }
-#: Tests of root governance inside a folder the table names whole. They always run.
+#: Tests of root governance inside a folder or file the table names whole. They always run.
 _ROOT_TESTS_AMONG_THEM: dict[str, tuple[str, ...]] = {
     "tests/environment/program-execution/test_campaign_mk_invocation.py": (
         "test_the_fragment_never_assigns_or_exports_the_invocation",
@@ -365,6 +371,16 @@ _ROOT_TESTS_AMONG_THEM: dict[str, tuple[str, ...]] = {
         "test_a_misclassed_gate_lets_an_in_scope_write_proceed",
         "test_a_misclassed_gate_that_cannot_run_blocks_and_is_not_a_skip",
         "test_a_misclassed_gate_that_denies_still_denies",
+    ),
+    "tests/ops/autonomy/test_pec_fill.py": (
+        # The subcommand and the /lcto-pec contract and prompt are root's.
+        "test_contract_carries_the_directive_and_command_doc_quotes_it",
+        "test_dropping_the_maximum_velocity_line_fails_the_contract",
+        "test_dropping_the_rule_fails_the_contract",
+        "test_pec_fill_subcommand_is_registered",
+        "test_rendered_prompt_carries_proactive_dispatch_to_keep_eight_of_eight",
+        "test_rendered_prompt_carries_the_maximum_velocity_directive_verbatim",
+        "test_the_lcto_pec_contract_and_prompt_carry_the_work_conserving_rule",
     ),
 }
 _REPO = Path(__file__).resolve().parent

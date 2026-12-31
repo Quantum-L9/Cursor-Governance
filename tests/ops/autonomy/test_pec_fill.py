@@ -23,7 +23,13 @@ if str(AUTONOMY) not in sys.path:
 import consumer_registry  # noqa: E402
 import cto_campaign  # noqa: E402
 
-pec_fill = consumer_registry.provider(cto_campaign.FILL_POINT)
+try:
+    pec_fill: Any = consumer_registry.provider(cto_campaign.FILL_POINT)
+except consumer_registry.ProviderUnavailable:
+    # The root tests here (the subcommand, the /lcto-pec contract and prompt) need no fill.
+    # Every test of the fill itself fails on None, unless its whole consumer is absent: then
+    # the root conftest.py leaves those tests out.
+    pec_fill = None
 
 
 def _lane(lane: str, state: str = "queued", paths=None, **extra: Any) -> dict[str, Any]:
