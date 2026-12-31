@@ -4,7 +4,7 @@
 Why this exists. Cursor-Governance marks its regenerated files ``merge=l9-generated``
 in ``.gitattributes``, and ``ensure_git_merge_drivers.sh`` registers a keep-ours driver
 for that name in every clone. Locally, two branches that both regenerated
-``environment/program-execution/MANIFEST.json`` therefore merge "cleanly". GitHub never
+digest manifest (``merge=l9-generated``) therefore merge "cleanly". GitHub never
 runs a custom merge driver: its PR mergeability and its merge-queue group builds use
 git's own text merge, so the same pair is a real conflict there. A probe that runs in a
 configured clone answers the wrong question, and the merge queue then ejects the PR with

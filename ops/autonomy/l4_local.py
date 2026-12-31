@@ -546,57 +546,103 @@ def _output_predicate(prefixes: list[str] | tuple[str, ...]) -> Callable[[str], 
     return is_output
 
 
-#: Program Execution's manifest generators (#696), the gate's
-#: `_gate_run_pe_manifests`. They live in the workspace, so their code is also
-#: a governing input. Targets in the order the gate (and .gitattributes) runs them.
-PE_ROOT_REL = "environment/program-execution"
-PE_CORE_GENERATOR_REL = f"{PE_ROOT_REL}/core/scripts/generate_manifest.py"
-PE_ROOT_GENERATOR_REL = f"{PE_ROOT_REL}/scripts/generate_manifest.py"
-PE_CORE_TARGETS: tuple[str, ...] = (
-    "core/program-execution-controller-template",
-    "core/program-execution-blueprint-template",
-    "core",
-)
-PE_GENERATOR_IDENTITY_SCHEMA = "l9.l4_pe_generator_identity/v1"
+#: v2 (P1-GEN): the identity records the declared commands. A v1 identity recorded a
+#: target list this module kept itself, so the two cannot be compared.
+PE_GENERATOR_IDENTITY_SCHEMA = "l9.l4_pe_generator_identity/v2"
+CONSUMER_REGISTRY_REL = "ops/autonomy/consumer_registry.py"
+
+
+def _declared_generation() -> dict[str, Any] | None:
+    """The optional consumer's generator declaration, or None when none is registered.
+
+    Read in a subprocess on the governance interpreter: this module runs under whatever
+    ``python3`` the publish path finds, which may lack the PyYAML the registry needs.
+
+    Raises:
+        RuntimeError: when the declaration is present but broken, or cannot be read.
+    """
+    proc = subprocess.run(
+        [
+            _generator_python(GOVERNANCE_ROOT),
+            "-B",
+            str(GOVERNANCE_ROOT / CONSUMER_REGISTRY_REL),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if proc.returncode != 0:
+        detail = (proc.stderr or proc.stdout).strip()[-300:]
+        raise RuntimeError(f"generator declaration cannot be used: {detail}")
+    return json.loads(proc.stdout)
 
 
 def pe_generator_identity(root: Path) -> dict[str, Any] | None:
-    """Identity, version and outputs of the PE manifest generators, or None.
+    """Identity, commands and outputs of the declared consumer's generators, or None.
 
-    None when the workspace carries no Program Execution generators (the gate
-    skips them then too). Outputs are the manifests the gate would rewrite:
-    each target's MANIFEST.yaml that exists, and the adapter-layer
-    MANIFEST.json.
+    None when no consumer declares generators, or the workspace carries none of them (the
+    gate's `_gate_run_pe_manifests` skips them then too). They live in the workspace, so
+    their code is also a governing input. ``commands`` and ``outputs`` are what the gate
+    would run and rewrite: a step marked ``only_if_output_exists`` counts only where its
+    output is present.
+
+    Raises:
+        RuntimeError: when the declaration is broken, or the workspace carries only some
+            of the declared generators.
     """
-    core, top = root / PE_CORE_GENERATOR_REL, root / PE_ROOT_GENERATOR_REL
-    if not core.is_file() or not top.is_file():
+    declared = _declared_generation()
+    if declared is None:
         return None
-    files = {
-        PE_CORE_GENERATOR_REL: hashlib.sha256(core.read_bytes()).hexdigest(),
-        PE_ROOT_GENERATOR_REL: hashlib.sha256(top.read_bytes()).hexdigest(),
-    }
-    targets = [t for t in PE_CORE_TARGETS if (root / PE_ROOT_REL / t / "MANIFEST.yaml").is_file()]
-    outputs = [f"{PE_ROOT_REL}/{t}/MANIFEST.yaml" for t in targets] + [
-        f"{PE_ROOT_REL}/MANIFEST.json"
+    scripts = list(dict.fromkeys(step["command"][0] for step in declared["steps"]))
+    missing = [rel for rel in scripts if not (root / rel).is_file()]
+    if len(missing) == len(scripts):
+        return None
+    if missing:
+        raise RuntimeError("declared generator missing from this workspace: " + ", ".join(missing))
+    files = {rel: hashlib.sha256((root / rel).read_bytes()).hexdigest() for rel in scripts}
+    steps = [
+        step
+        for step in declared["steps"]
+        if not step["only_if_output_exists"] or (root / step["output"]).is_file()
     ]
+    commands = [step["command"] for step in steps]
+    outputs = [step["output"] for step in steps]
     acc = hashlib.sha256()
     for rel in sorted(files):
         acc.update(f"file\0{rel}\0{files[rel]}\n".encode())
+    for command in commands:
+        acc.update(("command\0" + "\0".join(command) + "\n").encode())
     for rel in outputs:
         acc.update(f"output\0{rel}\n".encode())
     return {
         "schema": PE_GENERATOR_IDENTITY_SCHEMA,
         "files": files,
-        "targets": targets,
+        "commands": commands,
         "outputs": outputs,
         "digest": acc.hexdigest(),
     }
 
 
+def _pe_identity_format_conflict(receipt: dict[str, Any]) -> str | None:
+    """Why a receipt's generator identity cannot be compared with today's, or None."""
+    recorded = receipt.get("pe_generator")
+    if recorded is None:
+        return None
+    schema = recorded.get("schema") if isinstance(recorded, dict) else None
+    if schema == PE_GENERATOR_IDENTITY_SCHEMA:
+        return None
+    return (
+        f"L4 receipt stale: it records its manifest generators as {schema!r}, but this "
+        f"version compares {PE_GENERATOR_IDENTITY_SCHEMA!r} — the receipt was written by "
+        "another version of l4_local.py and needs a fresh authorization"
+        "\n  Run: python3 ops/autonomy/l4_local.py authorize-release"
+    )
+
+
 def _receipt_output_predicate(
     generator: dict[str, Any], pe_generator: dict[str, Any] | None
 ) -> Callable[[str], bool]:
-    """Every declared generator's outputs: sync prefixes plus PE manifests."""
+    """Every declared generator's outputs: sync prefixes plus the consumer's files."""
     by_prefix = _output_predicate(generator["output_prefixes"])
     exact = frozenset((pe_generator or {}).get("outputs") or ())
 
@@ -611,7 +657,7 @@ def generated_binding(root: Path, gov_root: Path | None = None) -> dict[str, Any
 
     ``generator`` is None, with the reason, when the generator cannot be
     identified; such a receipt can never be rebound, only re-authorized.
-    ``pe_generator`` is None when the workspace has no PE generators.
+    ``pe_generator`` is None when the workspace has no declared consumer's generators.
     """
     try:
         identity = generator_identity(gov_root)
@@ -761,7 +807,7 @@ def regenerated_mismatches(
     With ``attested_outputs``, every output path in the scratch tree is first
     reset to its AUTHORIZED bytes (read from ``attested_head`` and checked
     against the recorded blob), so a generator that reads its prior output
-    (the PE manifest generator keeps the prior entry shape) starts from what
+    (a manifest generator may keep the prior entry shape) starts from what
     was authorized, never from the edit being judged.
 
     Raises:
@@ -868,20 +914,15 @@ def _seed_attested_outputs(
 def _run_pe_generators(
     scratch: Path, pe_generator: dict[str, Any], *, python: str, env: dict[str, str]
 ) -> None:
-    """The gate's `_gate_run_pe_manifests`, in its order, inside the scratch tree."""
-    pe = scratch / PE_ROOT_REL
-    commands = [
-        [python, "-B", str(scratch / PE_CORE_GENERATOR_REL), str(pe / target)]
-        for target in pe_generator.get("targets") or []
-    ]
-    commands.append([python, "-B", str(scratch / PE_ROOT_GENERATOR_REL)])
-    for cmd in commands:
+    """The declared commands, in their order, inside the scratch tree."""
+    for command in pe_generator["commands"]:
+        cmd = [python, "-B", *command]
         proc = subprocess.run(
             cmd, capture_output=True, text=True, cwd=str(scratch), env=env, check=False
         )
         if proc.returncode != 0:
             raise RuntimeError(
-                f"PE manifest generator exited {proc.returncode}: "
+                f"{command[0]} exited {proc.returncode}: "
                 + (proc.stderr or proc.stdout).strip()[-300:]
             )
 
@@ -910,7 +951,9 @@ def rebind_generated(root: Path, *, from_head: str, gov_root: Path | None = None
     receipt = load_receipt(root)
     if not receipt or receipt.get("phase") != PHASE_RELEASE:
         raise RuntimeError("rebind-generated requires an existing release_authorized receipt")
-    conflict = _state_workspace_conflict(root, receipt, "receipt")
+    conflict = _state_workspace_conflict(root, receipt, "receipt") or (
+        _pe_identity_format_conflict(receipt)
+    )
     if conflict:
         raise RuntimeError(conflict)
     branch = current_branch(root)
@@ -973,7 +1016,7 @@ def rebind_generated(root: Path, *, from_head: str, gov_root: Path | None = None
             "L4 receipt stale: Program Execution manifest generator changed since "
             "authorization" + remedy
         )
-    inputs, outputs = partitioned_digest(root, _receipt_output_predicate(recorded_gen, recorded_pe))
+    inputs, outputs = partitioned_digest(root, _receipt_output_predicate(recorded_gen, live_pe))
     if inputs != recorded_inputs:
         raise RuntimeError(
             "L4 receipt stale: governing inputs changed since authorization — only a "
@@ -994,7 +1037,7 @@ def rebind_generated(root: Path, *, from_head: str, gov_root: Path | None = None
                 gov_root=gov_root,
                 attested_head=pinned,
                 attested_outputs=recorded_outputs,
-                pe_generator=recorded_pe,
+                pe_generator=live_pe,
             )
         except RuntimeError as exc:
             raise RuntimeError(
@@ -1031,7 +1074,7 @@ def rebind_generated(root: Path, *, from_head: str, gov_root: Path | None = None
         "input_digest": inputs,
         "generated_outputs": outputs,
         "generator": recorded_gen,
-        "pe_generator": recorded_pe,
+        "pe_generator": live_pe,
         # The human attestation this descends from; the rebind is not one.
         "authorized_at": receipt.get("authorized_at"),
         "rebound_at": _utc_now(),
@@ -1270,7 +1313,9 @@ def _rebind_preconditions(
     receipt = load_receipt(root)
     if not receipt or receipt.get("phase") != PHASE_RELEASE:
         raise RuntimeError(f"{verb} requires an existing release_authorized receipt")
-    conflict = _state_workspace_conflict(root, receipt, "receipt")
+    conflict = _state_workspace_conflict(root, receipt, "receipt") or (
+        _pe_identity_format_conflict(receipt)
+    )
     if conflict:
         raise RuntimeError(conflict)
     branch = current_branch(root)
@@ -1413,7 +1458,7 @@ def rebind_writers(root: Path, *, from_head: str, gov_root: Path | None = None) 
             "L4 receipt stale: Program Execution manifest generator changed since "
             "authorization" + _REAUTHORIZE
         )
-    is_output = _receipt_output_predicate(recorded_gen, recorded_pe)
+    is_output = _receipt_output_predicate(recorded_gen, live_pe)
     diff = _git_bytes(root, "diff", "--name-only", "-z", "--no-renames", pinned, head)
     if diff is None:
         raise RuntimeError("rebind-writers: git could not diff the gate commit")
@@ -1472,7 +1517,7 @@ def rebind_writers(root: Path, *, from_head: str, gov_root: Path | None = None) 
                 gov_root=groot,
                 attested_head=pinned,
                 attested_outputs=recorded_outputs,
-                pe_generator=recorded_pe,
+                pe_generator=live_pe,
             )
         except RuntimeError as exc:
             raise RuntimeError(
@@ -1500,7 +1545,7 @@ def rebind_writers(root: Path, *, from_head: str, gov_root: Path | None = None) 
             "input_digest": inputs,
             "generated_outputs": outputs,
             "generator": recorded_gen,
-            "pe_generator": recorded_pe,
+            "pe_generator": live_pe,
             "writers": recorded_writers,
         },
     )
@@ -1602,7 +1647,9 @@ def extend_release(root: Path, *, from_head: str, reason: str) -> dict[str, Any]
     receipt = load_receipt(root)
     if not receipt or receipt.get("phase") != PHASE_RELEASE:
         raise RuntimeError("extend-release requires an existing release_authorized receipt")
-    conflict = _state_workspace_conflict(root, receipt, "receipt")
+    conflict = _state_workspace_conflict(root, receipt, "receipt") or (
+        _pe_identity_format_conflict(receipt)
+    )
     if conflict:
         raise RuntimeError(conflict)
     branch = current_branch(root)
@@ -1687,6 +1734,9 @@ def _allow_from_receipt(
             "\n  Run: python3 ops/autonomy/l4_local.py begin"
             "\n  Run: python3 ops/autonomy/l4_local.py authorize-release"
         )
+    conflict = _pe_identity_format_conflict(receipt)
+    if conflict:
+        return False, conflict
     bound = str(receipt.get("tree_digest") or "").strip()
     if bound:
         try:
