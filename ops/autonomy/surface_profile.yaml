@@ -235,7 +235,10 @@ pr_stacking:
 # is no longer forbidden, only not configured. This block is the
 # authority the campaign runner reads; with the block absent, or its stage not
 # one the runner knows, Program Execution executes nothing.
-# SSOT companion: environment/program-execution/campaigns/CAMPAIGN_EXECUTION_POLICY.yaml
+# This file owns that standing authority and nothing about individual campaigns:
+# Program Execution reads this block and never writes this file. Which campaigns
+# exist, and their branches, order and lifecycle, is Program Execution's own data in
+# environment/program-execution/campaigns/CAMPAIGN_EXECUTION_POLICY.yaml.
 campaign_execution:
   stage: registered
   invocation: unrestricted # CL16: no gate on who invokes; any instructed agent may
@@ -300,17 +303,6 @@ campaign_execution:
     mode_workspace_env: L9_PE_MODE_WORKSPACE # else the invoking working directory
     required_at: bootstrap
     record: runtime/coding-projection-binding.json
-  campaigns:
-    bounded-replanning-v1:
-      integration_branch: campaign/bounded-replanning-v1
-    cc-pe-intent-compiler-v1:
-      integration_branch: campaign/cc-pe-intent-compiler-v1
-    l9-devpack-program-execution-hardening:
-      integration_branch: campaign/l9-devpack-program-execution-hardening
-    l9-ecosystem-fix-plan:
-      integration_branch: campaign/l9-ecosystem-fix-plan
-    pe-router-capability-safety-v4:
-      integration_branch: campaign/pe-router-capability-safety-v4
 
 authority_order:
   - CANONICAL_LAW.autonomy_velocity
