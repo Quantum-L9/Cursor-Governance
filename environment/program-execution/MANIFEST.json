@@ -1519,7 +1519,7 @@
     },
     {
       "path": "container/README.md",
-      "sha256": "f0ce24df07e89d6bdda3b03a1b5d7b4e9c0176d2ee18a538394a45131edf7883"
+      "sha256": "52caac1aafd7667fa6fcbe2b31a3ad10e3f8e726baf9d52a32845d5fa2d7d073"
     },
     {
       "path": "container/campaign_preflight.py",
@@ -1543,7 +1543,11 @@
     },
     {
       "path": "container/pec_container.py",
-      "sha256": "3c386c0192ce8c90934cc0a0cb1ea1e68b667d86eb35c3c55c9b772a922f459d"
+      "sha256": "396b24a73589950bf68489c7adb0e7cf854c8cb0467d8c969ff60ef8beb79e39"
+    },
+    {
+      "path": "container/pec_fill.py",
+      "sha256": "4401b6dba593610767789efea84dfc0aa7044633d44d2546f15a2548e39c5378"
     },
     {
       "path": "container/prove_make_pr.sh",

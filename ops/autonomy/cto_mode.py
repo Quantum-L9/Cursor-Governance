@@ -796,6 +796,8 @@ LCTO_PEC_PROMPT_REQUIRED = (
     # PROTO-PERSIST (operator directive 2026-12-08): the persisted protocol rules a to k.
     "READ-ONLY REPOSITORY ACCESS (operator decision 2026-12-08)",
     "ONE AUDITOR PER CTO",
+    # Operator 2026-12-31: at most two live auditors.
+    "TWO AUDITORS PER CTO",
     "IDLE STAND-DOWN, THEN FRESH RELAUNCH",
     "CL16 (operator decision 2026-12-08)",
     "QUANTUM-L9/.GITHUB MERGES",
@@ -1047,10 +1049,11 @@ def lcto_pec_cto_address(held: dict[str, Any], current_session: str | None = Non
 def lcto_pec_launch_refusal(
     held: dict[str, Any], role: str, cto_session: str, current_session: str | None = None
 ) -> str | None:
-    """The launch-spec refusal for a /lcto-pec receipt holder, or None for its one auditor.
+    """The launch-spec refusal for a /lcto-pec receipt holder, or None for its auditors.
 
-    ONE AUDITOR PER CTO (governance/lcto-pec-mode/MODE.yaml): the sub-CTO launches one auditor
-    only, as its own child. Every other role (a coding agent, a CTO) stays refused. Fail
+    TWO AUDITORS PER CTO (governance/lcto-pec-mode/MODE.yaml): the sub-CTO launches auditors
+    only, as its own children; swarm_role_gate.py holds the pool to two live. Every other
+    role (a coding agent, a CTO) stays refused. Fail
     closed: an unreadable receipt, or one whose CTO address (``lcto_pec_cto_address``) is not
     the auditor's ``--cto-session``, refuses the auditor too.
     """
@@ -1085,7 +1088,7 @@ def request_lcto_pec(workspace: Path, session_id: str | None = None) -> Path:
         "enforcement": LCTO_PEC_ENFORCEMENT,
         "effect": (
             "narrowing only: launch-spec refuses every session launch from this session "
-            "except its one auditor"
+            "except its auditors (at most two live)"
         ),
     }
     for target in (path, lcto_pec_session_path(current)):
@@ -1606,8 +1609,8 @@ class CtoMode(ProjectionMode):
         if args.mode == LCTO_PEC:
             return self._print_lcto_pec_launch_spec(args)
         # Worker restriction (governance/lcto-pec-mode/MODE.yaml enforcement): a sub-CTO
-        # holding a /lcto-pec receipt launches no session except its one auditor (ONE AUDITOR
-        # PER CTO), as its own child; that launch still needs a Brief-Kind: auditor brief
+        # holding a /lcto-pec receipt launches no session except its auditors (TWO AUDITORS
+        # PER CTO), as its own children; that launch still needs a Brief-Kind: auditor brief
         # below. No receipt, no change.
         held = lcto_pec_receipt(args.workspace.resolve(), args.session_id)
         if held is not None:

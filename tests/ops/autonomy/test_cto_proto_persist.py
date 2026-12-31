@@ -44,6 +44,12 @@ RULES: dict[str, tuple[str, ...]] = {
         "add_repo without push",
     ),
     "c": ("ONE AUDITOR PER CTO", "each cto should have 1 auditor agent"),
+    # Operator 2026-12-31, relayed by the master CTO (L-56): raises the count of rule c to two.
+    "c2": (
+        "TWO AUDITORS PER CTO",
+        "Tell every sub cto to add a second auditor so work doesn't get bottle necked at the audit",
+        "through the master CTO, directive L-56",
+    ),
     "d": (
         "IDLE STAND-DOWN, THEN FRESH RELAUNCH",
         "get cto's to have idle agents endsession and publish their 2 briefs then stand "
@@ -260,16 +266,24 @@ def test_lcto_pec_contract_requires_each_rule_marker(rule: str, tmp_path: Path) 
         cto_mode.load_lcto_pec_contract(broken)
 
 
-def test_one_auditor_never_a_second_and_never_a_cto() -> None:
-    for surface in ("master", "reporting", "pec"):
+def test_two_auditors_never_a_third_and_never_a_cto() -> None:
+    for surface in sorted(SURFACES):
         text = SURFACES[surface]()
-        assert "exactly one auditor" in text, surface
-        assert "never a second auditor" in text, surface
+        assert "at most two live auditors" in text, surface
+        assert "never a third live auditor" in text, surface
+        assert "Each pull request has exactly one auditor" in text, surface
+        assert "no pull request is audited twice" in text, surface
+        assert "a repaired pull request returns to the auditor that knows it" in text, surface
+    for surface in ("reporting", "pec"):  # a launch prompt never states the old count
+        text = SURFACES[surface]()
+        assert "you have exactly one auditor" not in text, surface
+        assert "never a second auditor" not in text, surface
+        assert "your one auditor" not in text.lower(), surface
 
 
 def test_pec_auditor_launch_is_admitted_and_a_refusal_stays_a_blocker() -> None:
     pec = _pec()
-    assert "launch-spec and swarm_role_gate admit that one launch from a /lcto-pec session" in pec
+    assert "launch-spec and swarm_role_gate admit an auditor launch from a /lcto-pec session" in pec
     assert "Until launch-spec and swarm_role_gate admit" not in pec
     assert "a refused auditor launch is a CTO-BLOCKER" in pec
 

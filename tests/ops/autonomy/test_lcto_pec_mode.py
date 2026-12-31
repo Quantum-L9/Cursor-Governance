@@ -652,10 +652,11 @@ def test_gate_restriction_is_launch_only(gate, tmp_path: Path) -> None:
     assert _evaluate(swarm_role_gate, *event) is None
 
 
-# --- ONE AUDITOR PER CTO: the sub-CTO's one auditor launch is admitted ----------------------
+# --- TWO AUDITORS PER CTO: the sub-CTO's auditor launches are admitted ----------------------
 # governance/lcto-pec-mode/MODE.yaml sub_cto_system_prompt "ONE AUDITOR PER CTO" (operator
 # 2026-12-08: "each cto should have 1 auditor agent"). Operator approval of this change, in
 # chat: "approved: let /lcto-pec sub-CTOs launch their one auditor".
+# Raised to at most two live auditors on 2026-12-31 (master CTO directive L-56).
 
 SUB_CTO = "sub-cto-1"
 AUDITOR_BRIEF = "# Audit lane P1\nBrief-Kind: auditor\n\n## SCOPE\nAudit PR #1 at its head.\n"
@@ -683,7 +684,7 @@ def _auditor_args(tmp_path: Path, text: str = AUDITOR_BRIEF) -> list[str]:
     return ["--role", "auditor", "--brief", str(_brief(tmp_path, text))]
 
 
-def test_receipt_holder_launches_its_one_auditor(tmp_path: Path) -> None:
+def test_receipt_holder_launches_its_auditor(tmp_path: Path) -> None:
     _on(tmp_path, SUB_CTO)
     result = _sub_cto_launch(tmp_path, *_auditor_args(tmp_path))
     assert result.returncode == 0, (result.stdout, result.stderr)
@@ -738,7 +739,7 @@ def test_unreadable_receipt_refuses_the_auditor_too(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize("reporting", [False, True])
-def test_gate_admits_the_sub_cto_auditor_and_g13_refuses_a_second(
+def test_gate_admits_two_sub_cto_auditors_and_g13_refuses_a_third(
     gate, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, reporting: bool
 ) -> None:
     swarm_role_gate, session_role = gate
@@ -749,8 +750,10 @@ def test_gate_admits_the_sub_cto_auditor_and_g13_refuses_a_second(
     _receipt(workspace, SUB_CTO)
     auditor = cto_mode.auditor_launch_prompt(cto_mode.load_contract(), SUB_CTO)
     assert _evaluate(swarm_role_gate, *_gate_event(workspace, SUB_CTO, auditor)) is None
-    # G13 unchanged: once the pool records an auditor, a second one is refused.
+    # G13: a second auditor is admitted (operator 2026-12-31); once two are live, a third is not.
     session_role.add_pool_member(SUB_CTO, "session_aud1", session_role.ROLE_AUDITOR)
+    assert _evaluate(swarm_role_gate, *_gate_event(workspace, SUB_CTO, auditor)) is None
+    session_role.add_pool_member(SUB_CTO, "session_aud2", session_role.ROLE_AUDITOR)
     assert (
         _evaluate(swarm_role_gate, *_gate_event(workspace, SUB_CTO, auditor))
         == swarm_role_gate.SECOND_AUDITOR_REASON
@@ -926,8 +929,10 @@ def test_cloud_gate_admits_the_auditor_addressed_to_the_cross_session_id(
         ):
             denied = _evaluate(swarm_role_gate, *_gate_event(workspace, CLOUD_HOST, prompt))
             assert denied and denied.startswith("denied: this session is a /lcto-pec sub-CTO")
-    # G13: a second auditor is refused once the pool records one.
+    # G13: a third auditor is refused once the pool records two.
     session_role.add_pool_member(CLOUD_HOST, "session_aud1", session_role.ROLE_AUDITOR)
+    assert _evaluate(swarm_role_gate, *_gate_event(workspace, CLOUD_HOST, auditor)) is None
+    session_role.add_pool_member(CLOUD_HOST, "session_aud2", session_role.ROLE_AUDITOR)
     assert (
         _evaluate(swarm_role_gate, *_gate_event(workspace, CLOUD_HOST, auditor))
         == swarm_role_gate.SECOND_AUDITOR_REASON

@@ -24,9 +24,11 @@ import pytest
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "ops" / "autonomy"))
 
+import consumer_registry  # noqa: E402
 import cto_campaign  # noqa: E402
 import lane_graph  # noqa: E402
-import pec_fill  # noqa: E402
+
+pec_fill = consumer_registry.provider(cto_campaign.FILL_POINT)
 
 MATRIX = """| Lane | Priority | Wave | Write paths | Decision | Depends on |
 |---|---|---|---|---|---|
