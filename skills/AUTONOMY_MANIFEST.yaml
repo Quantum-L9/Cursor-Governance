@@ -321,6 +321,17 @@ claude_routing:
     - extract patterns
     - pattern detector
     - extract_align
+    - what depends on
+    - who depends on
+    - dependents of
+    - blast radius of changing
+    - which repositories use
+    - which repos use
+    - who consumes
+    - downstream of
+    negative_signals:
+    - list_module_importers
+    - analyze_code_impact
     supporting:
     - l9-structured-reasoning
   - id: structured_reasoning

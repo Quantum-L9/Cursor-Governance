@@ -393,6 +393,64 @@
       "prompt": "Review the middleware that validates the api key header on each request",
       "expected_primary": null,
       "forbidden": ["l9-secrets"]
+    },
+    {
+      "prompt": "What depends on the widget library before I change its interface?",
+      "expected_primary": "l9-code-analysis",
+      "expected_supporting": ["l9-structured-reasoning"],
+      "expected_source": "route"
+    },
+    {
+      "prompt": "What is the blast radius of changing the shared client?",
+      "expected_primary": "l9-code-analysis",
+      "expected_supporting": ["l9-structured-reasoning"],
+      "expected_source": "route"
+    },
+    {
+      "prompt": "Which repositories use the acme sdk?",
+      "expected_primary": "l9-code-analysis",
+      "expected_supporting": ["l9-structured-reasoning"],
+      "expected_source": "route"
+    },
+    {
+      "prompt": "Who consumes the reusable build workflow?",
+      "expected_primary": "l9-code-analysis",
+      "expected_supporting": ["l9-structured-reasoning"],
+      "expected_source": "route"
+    },
+    {
+      "prompt": "What is downstream of the events package?",
+      "expected_primary": "l9-code-analysis",
+      "expected_supporting": ["l9-structured-reasoning"],
+      "expected_source": "route"
+    },
+    {
+      "prompt": "Fix the issue where the downstream build is broken",
+      "expected_primary": null,
+      "forbidden": ["l9-code-analysis"]
+    },
+    {
+      "prompt": "This task depends on the migration finishing first, then install the dependencies",
+      "expected_primary": null,
+      "forbidden": ["l9-code-analysis"]
+    },
+    {
+      "prompt": "The blast radius of this deploy is high, so release and deploy to production",
+      "expected_primary": "l9-release-publication",
+      "expected_supporting": [],
+      "expected_source": "explicit_hint",
+      "forbidden": ["l9-code-analysis"]
+    },
+    {
+      "prompt": "use code-graph list_module_importers to see what depends on this module",
+      "expected_primary": "l9-code-graph-rag-mcp",
+      "expected_supporting": ["l9-code-analysis"],
+      "expected_source": "route"
+    },
+    {
+      "prompt": "Write an ADR for who consumes the events api",
+      "expected_primary": "l9-architecture-decision-records",
+      "expected_supporting": ["l9-structured-reasoning"]
     }
   ]
 }

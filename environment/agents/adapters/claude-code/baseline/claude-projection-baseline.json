@@ -126,7 +126,7 @@
     "architecture_expression": "sha256:9745bc2a52c3bfe87bd3ae626466df6471443a8e498c3ed41b6e5506cdab4323",
     "audit_plans_shelf": "sha256:d2b22a5870f41c51dda6630deadf68707985407aad1a47654b1619d3b37a2319",
     "bounded_autonomy": "sha256:4be1400dc1223b05e26223446fb1864e146ccdfa3d94b2e95fd5f36a0b5b9aa8",
-    "code_analysis": "sha256:ed8ad1ec4c14531b5026f95eb55d0cbef3bfe50c0aaa69f77d930f31644c8e0b",
+    "code_analysis": "sha256:d0346bf9838fee6764dd6d7066e4a6077dbd7913bb69407fad4fc0e588f8dbe6",
     "code_graph": "sha256:6e2f81e2c028455473919249898e4de7d69c4ffa25a52adc96a19474c5872ffe",
     "context7_docs": "sha256:309ee94b20f84b7ff924c73b57e6ea81b0456395d5d66dc8a745c219f17bc59c",
     "e2e_blocker": "sha256:689f43b81a0254f5fe8d4fd7b02a454753a7ac905cef57bf72b00adfed035ffe",

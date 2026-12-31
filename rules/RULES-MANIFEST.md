@@ -1,6 +1,6 @@
 # Cursor governance rules manifest
 
-Generated: `2026-12-30T17:33:29Z`. Source: `rules/*.mdc`.
+Generated: `2026-12-31T15:56:22Z`. Source: `rules/*.mdc`.
 
 ## Counts
 
@@ -83,7 +83,7 @@ Generated: `2026-12-30T17:33:29Z`. Source: `rules/*.mdc`.
 | `94-deployment-prohibition.mdc` | `l9.rule.94.deployment.prohibition` | global | deployment | always | 30 | `ca2e8a2d880f` |
 | `95-test-fix-policy.mdc` | `l9.rule.testing.integrity` | global | testing | always | 57 | `cbf9a0e89a3d` |
 | `96-multi-agent-main-bound-execution.mdc` | `l9.rule.96.multi.agent.main.bound.execution` | global | git | always | 137 | `e9eba2c13f98` |
-| `97-graph-layer-boundary.mdc` | `l9.rule.graph-layer-boundary` | global | memory | always | 53 | `4000d046cb34` |
+| `97-graph-layer-boundary.mdc` | `l9.rule.graph-layer-boundary` | global | memory | always | 53 | `f813f14b6a24` |
 | `98-graphiti-memory-gate.mdc` | `l9.rule.graphiti.memory.gate` | global | memory | always | 98 | `38645d7c11af` |
 | `99-no-auto-commit.mdc` | `l9.rule.git.mutation-gate` | global | git | always | 69 | `3890fd5d50d5` |
 

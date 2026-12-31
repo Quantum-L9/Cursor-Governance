@@ -53,6 +53,9 @@ if git -C "$WORKSPACE" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
   repo_slug="${repo_slug%.git}"
 fi
 
+# The live graph answers what refers to a repository; the packets are the fallback.
+LINES+=("Impact: before you change a shared component (a package, workflow, action or contract another repository may use), run $GOV/.venv/bin/python $GOV/ops/autonomy/topology_ceg.py dependents ${repo_slug:-OWNER/NAME} and read what it names. An empty answer is NOT_OBSERVED, not \"none\"; when the graph cannot answer, fall back to $GOV/.venv/bin/python $GOV/ops/scripts/topology_query.py find \"<name>\".")
+
 if [ -n "$repo_slug" ]; then
   LINES+=("primary workspace GitHub repository: $repo_slug")
   LINES+=("Repository scope: PRIMARY_CHECKOUT. Do not invoke Add Repo for this repository at SessionStart; the selected checkout is the initial task scope.")

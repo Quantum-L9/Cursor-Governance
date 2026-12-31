@@ -63,3 +63,62 @@ def test_report_separates_recommendation_invocation_use_and_enforcement() -> Non
 
 def test_report_of_nothing_is_empty_not_an_error() -> None:
     assert report.build([], [])["utilized"] == {}
+    assert report.build([], [])["graph_reader"] == {
+        "calls": 0,
+        "sessions": 0,
+        "by_action": {},
+        "by_outcome": {},
+    }
+
+
+def _call(session: str, capability: str, action: str, outcome: str, ts: str) -> dict[str, str]:
+    return {
+        "event": "capability_invocation",
+        "session_id": session,
+        "capability": capability,
+        "action": action,
+        "subject": "example-org/widget-lib",
+        "outcome": outcome,
+        "ts": ts,
+    }
+
+
+def test_report_counts_live_graph_reads_by_action_and_outcome() -> None:
+    usage = [
+        _call("a", "graph", "dependents", "succeeded", "2026-12-30T01:00:00Z"),
+        _call("a", "graph", "dependents", "not_observed", "2026-12-30T01:01:00Z"),
+        _call("b", "graph", "ask", "unavailable", "2026-12-30T02:00:00Z"),
+        _call("b", "topology", "find", "succeeded", "2026-12-30T02:01:00Z"),
+        _call("c", "vault", "check", "succeeded", "2026-12-30T03:00:00Z"),
+    ]
+    result = report.build(usage, [])
+    assert result["graph_reader"] == {
+        "calls": 3,
+        "sessions": 2,
+        "by_action": {"dependents": 2, "ask": 1},
+        "by_outcome": {"succeeded": 1, "not_observed": 1, "unavailable": 1},
+    }
+    assert result["utilized"]["graph:not_observed"] == 1
+    assert result["utilized"]["topology:succeeded"] == 1
+
+
+def test_a_graph_read_answers_a_reuse_denial_but_not_a_packet_unavailability_claim() -> None:
+    def denial(session: str, obligation: str, decision: str, key: str) -> dict[str, str]:
+        return {
+            "event": "enforcement_decision",
+            "session_id": session,
+            "obligation": obligation,
+            "decision": decision,
+            "key": key,
+            "ts": "2026-12-30T01:00:00Z",
+        }
+
+    usage = [
+        denial("a", "reuse_discovery", "deny", "reuse:first-new-source-file"),
+        _call("a", "graph", "ask", "succeeded", "2026-12-30T01:00:05Z"),
+        denial("b", "unavailability_claim", "blocked", "unavailable:topology"),
+        _call("b", "graph", "ask", "succeeded", "2026-12-30T01:00:05Z"),
+    ]
+    result = report.build(usage, [])
+    assert result["denials_followed_by_the_check"] == 1
+    assert result["denials_with_no_check_after"] == 1
