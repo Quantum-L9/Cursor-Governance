@@ -1,5 +1,5 @@
 {
-  "generation_id": "292b101c036afb9298dae204efcd52a3fdbb3ac798980c829c357620a685787f",
+  "generation_id": "86e1f4ac047f8987cd0d8f6589cd076221bdfdf8606604d1a6c883c4ff2b4acb",
   "generator": "ops/scripts/build_claude_skill_registry.py",
   "regenerate": "make claude-skill-registry",
   "routing": {
@@ -127,6 +127,10 @@
       },
       {
         "id": "code_analysis",
+        "negative_signals": [
+          "list_module_importers",
+          "analyze_code_impact"
+        ],
         "positive_signals": [
           "unfamiliar repository",
           "audit this repository",
@@ -138,7 +142,15 @@
           "code analysis",
           "extract patterns",
           "pattern detector",
-          "extract_align"
+          "extract_align",
+          "what depends on",
+          "who depends on",
+          "dependents of",
+          "blast radius of changing",
+          "which repositories use",
+          "which repos use",
+          "who consumes",
+          "downstream of"
         ],
         "primary": "l9-code-analysis",
         "signal_weight": 8,
@@ -1815,6 +1827,6 @@
     }
   ],
   "source": "skills/AUTONOMY_MANIFEST.yaml",
-  "source_manifest_sha256": "46c289fb452c961be30492449fc560807b355fa15d836818b58dd7e9791f7fa5",
+  "source_manifest_sha256": "1fe2f875683f9ab2c4b9215f6dd1765d1f7318603b6cbf4b419848923d296273",
   "source_skill_corpus_sha256": "c9a3a3ae02d7e0ade5a387072c8b7106d0f0f1b1a21ac1a5696b660bd300ce6d"
 }
