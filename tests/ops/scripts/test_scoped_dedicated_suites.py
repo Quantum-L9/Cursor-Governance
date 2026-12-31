@@ -5,6 +5,8 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[3]
 SCRIPTS = ROOT / "ops" / "scripts"
 if str(SCRIPTS) not in sys.path:
@@ -80,6 +82,7 @@ def test_option_tokens_keep_profile_flags_and_drop_collection_directories() -> N
     ]
 
 
+@pytest.mark.optional_consumer
 def test_six_file_change_selects_the_allowlist_test_not_the_full_catalog() -> None:
     selected = select_pr_pytest_paths(SIX_FILE_CHANGE)
     assert ALLOWLIST in selected
@@ -91,6 +94,7 @@ def test_six_file_change_selects_the_allowlist_test_not_the_full_catalog() -> No
     assert paths == [ALLOWLIST]
 
 
+@pytest.mark.optional_consumer
 def test_scoped_fast_roots_runs_only_the_selected_file(monkeypatch) -> None:
     recorded = _record(monkeypatch)
     selector = _load_selector()
@@ -210,6 +214,7 @@ def test_unscoped_fast_roots_keeps_the_full_collection_directories(monkeypatch) 
         assert directory in argv
 
 
+@pytest.mark.optional_consumer
 def test_controller_command_sequence_stays_unchanged(monkeypatch) -> None:
     recorded = _record(monkeypatch)
     selector = _load_selector()

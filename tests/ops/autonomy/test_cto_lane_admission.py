@@ -121,6 +121,7 @@ def _autonomous(result: dict[str, Any]) -> bool:
     return "B1" in result["pec_fill"]["ready"]
 
 
+@pytest.mark.optional_consumer
 def test_directed_and_autonomous_work_get_identical_admission(
     campaign: Path, gh: Any, queue: Path
 ) -> None:
@@ -176,6 +177,7 @@ def test_an_unbound_item_is_admitted_as_before(campaign: Path, queue: Path) -> N
     )
 
 
+@pytest.mark.optional_consumer
 def test_the_queue_still_decides_outside_a_campaign_tick(queue: Path) -> None:
     pec_fill = consumer_registry.provider(cto_campaign.FILL_POINT)
     assert pec_fill.QUEUE_SCHEMA == json.loads(queue.read_text(encoding="utf-8"))["schema"]

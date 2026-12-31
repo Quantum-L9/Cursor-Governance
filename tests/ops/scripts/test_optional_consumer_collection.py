@@ -1,17 +1,18 @@
-"""The root ``conftest.py`` leaves out an absent consumer's own tests, and nothing else.
+"""A test of an optional consumer is skipped, and says why, only while it is uninstalled.
 
-Its table (``_CONSUMER_TESTS``) names the root tests that test Program Execution's own
-code. They are not collected while its folder is absent, and the run says so. A folder
-that is there but broken must still fail them: they never vanish quietly.
+A test says itself that it tests the consumer: ``@pytest.mark.optional_consumer``, or its
+folder's ``conftest.py``. The root ``conftest.py`` decides when that means a skip: the
+consumer's folder and its manifest entry are both gone. In every other state the test runs,
+so a broken or half-removed consumer fails it.
 
-The nested runs use this repository's own ``conftest.py`` in a small tree whose test files
-sit at paths the table names. Each stub reads one module of the consumer.
+The nested runs use this repository's root ``conftest.py`` in a small tree with a consumer of
+its own, declared the way the real one is.
 """
 
 from __future__ import annotations
 
-import ast
 import importlib.util
+import json
 import os
 import re
 import shutil
@@ -20,59 +21,76 @@ import sys
 from pathlib import Path
 
 import pytest
+import yaml
 
 ROOT = Path(__file__).resolve().parents[3]
+CONTRACT = "ops/config/python-contract.json"
+MANIFEST = "environment/contracts/autonomy/MANIFEST.yaml"
+CONSUMER = "vendor/consumer"
+REASON = f"optional consumer not installed: {CONSUMER} and its manifest entry"
+READ = f"(Path(__file__).resolve().parents[{{up}}] / '{CONSUMER}/driver.py').read_text()"
+FOLDER_CONFTEST = """
+def pytest_pycollect_makemodule(module_path, parent):
+    root = parent.config.pluginmanager.get_plugin(str(parent.config.rootpath / "conftest.py"))
+    return root.uninstalled_module(module_path, parent)
+"""
+MARKED = """
+import pytest
+from pathlib import Path
+
+@pytest.mark.optional_consumer
+def test_marked():
+    {read}
+
+def test_neighbour():
+    pass
+
+def test_paths(installed_only):
+    paths = ["ops/x.py", "vendor/consumer/driver.py", "vendor/consumer-notes/x.py"]
+    kept = installed_only(iter(paths))
+    print("KEPT", len(kept), "vendor/consumer/driver.py" in kept)
+    assert "ops/x.py" in kept and "vendor/consumer-notes/x.py" in kept
+"""
 
 
-def _load_rule():
-    spec = importlib.util.spec_from_file_location("_root_conftest_rule", ROOT / "conftest.py")
-    assert spec is not None and spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-RULE = _load_rule()
-WHOLE = next(
-    path for path, names in RULE._CONSUMER_TESTS.items() if path.endswith(".py") and not names
-)
-FOLDER = next(path for path, names in RULE._CONSUMER_TESTS.items() if not path.endswith(".py"))
-MIXED, (NAMED, *_) = next((p, n) for p, n in RULE._CONSUMER_TESTS.items() if n and "::" not in n[0])
-AMONG, (AMONG_ROOT, *_) = next(iter(RULE._ROOT_TESTS_AMONG_THEM.items()))
-MODULE = f"{RULE._CONSUMER}/driver.py"
-
-READ = f"(Path(__file__).resolve().parents[{{depth}}] / {MODULE!r}).read_text()"
-
-
-def _stub(root: Path, rel: str, *tests: tuple[str, bool], at_import: bool = False) -> None:
-    """A test file at ``rel``; each ``(name, reads the consumer)`` becomes one test."""
-    read = READ.format(depth=len(Path(rel).parts) - 1)
-    lines = ["from pathlib import Path", read if at_import else ""]
-    lines += [f"def {name}():\n    {read if reads else 'pass'}" for name, reads in tests]
+def _write(root: Path, rel: str, text: str) -> None:
     (root / rel).parent.mkdir(parents=True, exist_ok=True)
-    (root / rel).write_text("\n".join(lines) + "\n", encoding="utf-8")
+    (root / rel).write_text(text, encoding="utf-8")
+
+
+def _state(tree: Path, *, registered: bool, folder: str | None) -> None:
+    """Put the consumer in one state; ``folder`` is None, ``whole``, ``broken`` or ``link``."""
+    artifacts = [{"artifact_id": "root", "canonical_path": "ops/root.yaml"}]
+    if registered:
+        artifacts.append({"artifact_id": "consumer", "canonical_path": f"{CONSUMER}/bridge/"})
+    _write(tree, MANIFEST, yaml.safe_dump({"artifacts": artifacts}))
+    if folder == "link":
+        (tree / CONSUMER).parent.mkdir()
+        (tree / CONSUMER).symlink_to(tree / "nowhere")
+    elif folder:
+        _write(tree, f"{CONSUMER}/{'driver' if folder == 'whole' else 'other'}.py", "")
 
 
 @pytest.fixture
 def tree(tmp_path: Path) -> Path:
     shutil.copy(ROOT / "conftest.py", tmp_path / "conftest.py")
-    (tmp_path / "pytest.ini").write_text(
-        "[pytest]\naddopts = --import-mode=importlib\n", encoding="utf-8"
-    )
-    _stub(tmp_path, WHOLE, ("test_whole", False), at_import=True)
-    _stub(tmp_path, f"{FOLDER}/test_in_folder.py", ("test_folder", False), at_import=True)
-    _stub(tmp_path, MIXED, (NAMED, True), ("test_root_neighbour", False))
-    _stub(tmp_path, AMONG, (AMONG_ROOT, False), ("test_consumer_neighbour", True))
-    _stub(tmp_path, "tests/test_plain.py", ("test_plain", False))
+    _write(tmp_path, "pytest.ini", "[pytest]\naddopts = --import-mode=importlib\n")
+    suites = [{"id": "repo-root"}, {"id": "consumer", "optional_consumer_root": CONSUMER}]
+    _write(tmp_path, CONTRACT, json.dumps({"suites": suites}))
+    _write(tmp_path, "tests/test_mixed.py", MARKED.format(read=READ.format(up=1)))
+    _write(tmp_path, "tests/consumer/conftest.py", FOLDER_CONFTEST)
+    body = f"from pathlib import Path\n{READ.format(up=2)}\ndef test_in_folder():\n    pass\n"
+    _write(tmp_path, "tests/consumer/test_folder.py", body)
     return tmp_path
 
 
-def _run(tree: Path, *args: str) -> tuple[dict[str, str], str, int]:
-    """``({test or file: outcome}, output, exit code)`` of a nested pytest over ``tree``."""
+def _run(tree: Path, *args: str) -> tuple[dict[str, int], str, int]:
+    """``(the summary's counts, output, exit code)`` of a nested pytest over ``tree``."""
     outer = ("PYTEST_", "COV_CORE_")
     env = {key: value for key, value in os.environ.items() if not key.startswith(outer)}
+    command = [sys.executable, "-m", "pytest", "-rA", "-p", "no:cacheprovider"]
     done = subprocess.run(
-        [sys.executable, "-m", "pytest", "-rA", "-p", "no:cacheprovider", *(args or ("tests",))],
+        [*command, "--continue-on-collection-errors", *(args or ("tests",))],
         cwd=tree,
         env=env,
         capture_output=True,
@@ -80,98 +98,79 @@ def _run(tree: Path, *args: str) -> tuple[dict[str, str], str, int]:
         check=False,
         timeout=120,
     )
-    found = re.findall(r"(?m)^(PASSED|FAILED|ERROR) (\S+)", done.stdout)
-    return {node.rsplit("::", 1)[-1]: what for what, node in found}, done.stdout, done.returncode
-
-
-ROOT_ONLY = {AMONG_ROOT: "PASSED", "test_root_neighbour": "PASSED", "test_plain": "PASSED"}
-BROKEN = {
-    **ROOT_ONLY,
-    WHOLE: "ERROR",
-    f"{FOLDER}/test_in_folder.py": "ERROR",
-    NAMED: "FAILED",
-    "test_consumer_neighbour": "FAILED",
-}
+    last = done.stdout.splitlines()[-1] if done.stdout else ""
+    counts = {what.rstrip("s"): int(n) for n, what in re.findall(r"(\d+) ([a-z]+)", last)}
+    return counts, done.stdout + done.stderr, done.returncode
 
 
 @pytest.mark.parametrize("workers", [(), ("-n", "2", "tests")], ids=["one_process", "xdist"])
-def test_absent_the_consumers_tests_are_left_out_and_named(tree: Path, workers) -> None:
-    outcomes, output, code = _run(tree, *workers)
-    assert outcomes == ROOT_ONLY, output
-    assert code == 0
-    assert "Program Execution is not installed" in output
-    assert f"{RULE._CONSUMER} is absent" in output
-    for path, names in RULE._CONSUMER_TESTS.items():
-        for name in names or ("every test",):
-            assert f"  {path}: {name.replace('::', '.')}" in output
-    summary = output.split("Program Execution is not installed", 1)[1].split("=====\n")[1]
-    assert "::" not in summary.split("\n=====")[0]
-    assert f"still collected, tests root: {AMONG}: {AMONG_ROOT}" in output
+def test_uninstalled_its_tests_are_skipped_with_the_reason(tree: Path, workers) -> None:
+    _state(tree, registered=False, folder=None)
+    counts, output, code = _run(tree, *workers)
+    assert (counts.get("passed"), counts.get("skipped"), code) == (2, 2, 0), output
+    assert "failed" not in counts and "error" not in counts
+    assert output.count(REASON) == 2, output
+    assert "KEPT 2 False" in output
+    assert "PytestUnknownMarkWarning" not in output
 
 
-def test_absent_a_file_named_on_the_command_line_is_left_out_too(tree: Path) -> None:
-    outcomes, output, _ = _run(tree, WHOLE, f"{FOLDER}/test_in_folder.py", MIXED)
-    assert outcomes == {"test_root_neighbour": "PASSED"}, output
+def test_uninstalled_a_file_named_on_the_command_line_is_skipped_too(tree: Path) -> None:
+    _state(tree, registered=False, folder=None)
+    counts, output, _ = _run(tree, "tests/consumer/test_folder.py")
+    assert (counts.get("skipped"), "error" in counts) == (1, False), output
 
 
 def test_installed_every_test_runs(tree: Path) -> None:
-    (tree / MODULE).parent.mkdir(parents=True)
-    (tree / MODULE).write_text("", encoding="utf-8")
-    outcomes, output, code = _run(tree)
-    assert outcomes == {
-        **ROOT_ONLY,
-        "test_whole": "PASSED",
-        "test_folder": "PASSED",
-        NAMED: "PASSED",
-        "test_consumer_neighbour": "PASSED",
-    }, output
-    assert code == 0
-    assert "not installed" not in output
+    _state(tree, registered=True, folder="whole")
+    counts, output, code = _run(tree)
+    assert (counts.get("passed"), counts.get("skipped"), code) == (4, None, 0), output
+    assert "KEPT 3 True" in output
 
 
-def test_a_present_consumer_missing_a_module_fails_its_tests(tree: Path) -> None:
-    (tree / MODULE).parent.mkdir(parents=True)
-    outcomes, output, code = _run(tree, "--continue-on-collection-errors", "tests")
-    assert outcomes == BROKEN, output
-    assert code != 0
-    assert "not installed" not in output
-
-
-def test_a_dangling_link_is_not_absence(tree: Path) -> None:
-    (tree / RULE._CONSUMER).parent.mkdir(parents=True)
-    (tree / RULE._CONSUMER).symlink_to(tree / "nowhere")
-    outcomes, output, code = _run(tree, "--continue-on-collection-errors", "tests")
-    assert outcomes == BROKEN, output
-    assert code != 0
-
-
-def _defined(path: Path) -> set[str]:
-    """``name`` and ``Class::name`` of every test ``path`` defines."""
-    names: set[str] = set()
-    for node in ast.parse(path.read_text(encoding="utf-8")).body:
-        if isinstance(node, ast.ClassDef):
-            names |= {f"{node.name}::{n.name}" for n in node.body if isinstance(n, ast.FunctionDef)}
-        elif isinstance(node, ast.FunctionDef):
-            names.add(node.name)
-    return names
-
-
-def test_every_entry_of_the_table_names_a_test_that_exists() -> None:
-    """A renamed test would otherwise leave its entry behind, covering nothing."""
-    for path, names in {**RULE._CONSUMER_TESTS, **RULE._ROOT_TESTS_AMONG_THEM}.items():
-        assert (ROOT / path).exists(), path
-        if names:
-            assert set(names) <= _defined(ROOT / path), path
-    for path in RULE._ROOT_TESTS_AMONG_THEM:
-        assert RULE._consumer_entry(ROOT / path) == (), f"{path} is not in a folder named whole"
-
-
-def test_installed_only_drops_only_an_absent_consumers_paths(
-    installed_only, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize(
+    ("registered", "folder"),
+    [(True, "broken"), (False, "broken"), (True, None), (False, "link"), (True, "link")],
+    ids=["module_deleted", "unregistered", "folder_gone", "dangling_link", "registered_link"],
+)
+def test_a_broken_or_half_removed_consumer_fails_its_tests(
+    tree: Path, registered: bool, folder: str | None
 ) -> None:
-    paths = ["ops/x.py", MODULE, f"{RULE._CONSUMER}-notes/x.py", RULE._CONSUMER]
-    rule = installed_only.__globals__
-    monkeypatch.setitem(rule, "_consumer_absent", lambda: False)
-    assert installed_only(paths) == paths
-    monkeypatch.setitem(rule, "_consumer_absent", lambda: True)
-    assert installed_only(paths) == ["ops/x.py", f"{RULE._CONSUMER}-notes/x.py"]
+    _state(tree, registered=registered, folder=folder)
+    counts, output, code = _run(tree)
+    assert (counts.get("failed"), counts.get("error")) == (1, 1), output
+    assert counts.get("passed") == 2 and "skipped" not in counts, output
+    assert code != 0
+
+
+@pytest.mark.parametrize("missing", [CONTRACT, MANIFEST])
+def test_an_unreadable_declaration_is_never_read_as_uninstalled(tree: Path, missing: str) -> None:
+    _state(tree, registered=False, folder=None)
+    (tree / missing).unlink()
+    counts, output, code = _run(tree)
+    assert code != 0 and "skipped" not in counts, output
+
+
+def test_a_second_declared_consumer_needs_a_marker_that_names_one(tree: Path) -> None:
+    _state(tree, registered=False, folder=None)
+    suites = [{"optional_consumer_root": CONSUMER}, {"optional_consumer_root": "vendor/two"}]
+    _write(tree, CONTRACT, json.dumps({"suites": suites}))
+    _, output, code = _run(tree)
+    assert code != 0 and "means one consumer" in output, output
+
+
+def test_every_root_test_a_consumer_folder_keeps_still_exists() -> None:
+    """A renamed test would otherwise be skipped with the folder it lives in."""
+    seen = 0
+    for number, path in enumerate(sorted((ROOT / "tests").rglob("conftest.py"))):
+        if "ROOT_TESTS = " not in path.read_text(encoding="utf-8"):
+            continue
+        spec = importlib.util.spec_from_file_location(f"_consumer_folder_{number}", path)
+        assert spec is not None and spec.loader is not None
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        for name, tests in module.ROOT_TESTS.items():
+            source = (path.parent / name).read_text(encoding="utf-8")
+            for test in tests:
+                assert re.search(rf"(?m)^def {test}\(", source), f"{path.parent / name}: {test}"
+                seen += 1
+    assert seen

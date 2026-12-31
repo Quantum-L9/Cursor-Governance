@@ -195,6 +195,7 @@ def test_publication_plane_exemption_vouches_for_a_gate_that_exists() -> None:
     assert "def first_publication_verdict" in source
 
 
+@pytest.mark.optional_consumer
 def test_a_denial_scoped_to_the_program_execution_runner_is_truthful(tmp_path: Path) -> None:
     """CANONICAL_LAW PROGRAM_EXECUTION publication item 4: run_cmd refuses publication."""
     line = (

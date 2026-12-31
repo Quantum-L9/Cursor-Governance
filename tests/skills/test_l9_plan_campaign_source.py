@@ -60,6 +60,7 @@ def _run(tmp_path: Path, plan: dict, *extra: str, with_plan_md: bool = True) -> 
     return code, out
 
 
+@pytest.mark.optional_consumer
 def test_the_fixture_plan_is_admitted_by_program_execution(tmp_path: Path) -> None:
     code, out = _run(tmp_path, _plan())
     assert code == 0
@@ -81,6 +82,7 @@ def test_the_fixture_plan_is_admitted_by_program_execution(tmp_path: Path) -> No
     assert campaign_input.preflight(found) == []
 
 
+@pytest.mark.optional_consumer
 def test_the_plans_own_ordering_scope_and_validation_survive(tmp_path: Path) -> None:
     source = render.render(
         _plan(),
@@ -119,6 +121,7 @@ def test_the_plans_own_ordering_scope_and_validation_survive(tmp_path: Path) -> 
         assert "dependencies" not in task and "depends_on" not in task
 
 
+@pytest.mark.optional_consumer
 def test_the_terminal_final_validation_task_is_executable(tmp_path: Path) -> None:
     """The Controller leases, contracts and verifies repo_local tasks only.
 
@@ -138,6 +141,7 @@ def test_the_terminal_final_validation_task_is_executable(tmp_path: Path) -> Non
     assert [v["method"] for v in final["validation"]] == ["command"]
 
 
+@pytest.mark.optional_consumer
 def test_final_validations_already_bound_add_no_terminal_task(tmp_path: Path) -> None:
     """A final validation a task already proves needs no task of its own.
 
@@ -195,6 +199,7 @@ def test_an_inadmissible_campaign_id_is_refused(campaign_id: str) -> None:
         render.resolve_campaign_id({"title": "t"}, campaign_id)
 
 
+@pytest.mark.optional_consumer
 def test_an_inadmissible_validation_command_is_refused_by_program_execution(
     tmp_path: Path,
 ) -> None:
@@ -220,6 +225,7 @@ def test_a_blocked_todo_is_refused() -> None:
     assert "is blocked (awaiting the vendor schema)" in str(caught.value)
 
 
+@pytest.mark.optional_consumer
 def test_a_refused_rerender_keeps_the_admitted_source(tmp_path: Path) -> None:
     code, out = _run(tmp_path, _plan())
     assert code == 0
@@ -232,6 +238,7 @@ def test_a_refused_rerender_keeps_the_admitted_source(tmp_path: Path) -> None:
     assert not [path for path in out.parent.iterdir() if ".staged-" in path.name]
 
 
+@pytest.mark.optional_consumer
 def test_an_admitting_run_without_plan_md_is_refused(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -242,6 +249,7 @@ def test_an_admitting_run_without_plan_md_is_refused(
     assert not out.exists()
 
 
+@pytest.mark.optional_consumer
 def test_the_handoff_names_the_stamped_plan_only_after_the_stamp(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -271,6 +279,7 @@ def test_the_handoff_names_the_stamped_plan_only_after_the_stamp(
         assert f"{key}:" in recorded
 
 
+@pytest.mark.optional_consumer
 def test_a_plan_md_without_frontmatter_is_refused(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -294,6 +303,7 @@ def test_a_plan_md_without_frontmatter_is_refused(
     assert any("frontmatter" in str(error) for error in result["errors"])
 
 
+@pytest.mark.optional_consumer
 def test_persisted_blueprint_keeps_each_validation_command(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -406,6 +416,7 @@ def test_plan_kernel_gate_self_test_covers_the_campaign_latch(tmp_path: Path) ->
     assert not gate.pipeline_required_path(tmp_path).is_file()
 
 
+@pytest.mark.optional_consumer
 def test_skill_self_test_stamp_contract_is_executed(tmp_path: Path) -> None:
     """Cover the stamp checks that live in the skill self-test, which CI does not collect."""
     module = _self_test_module()
@@ -452,6 +463,7 @@ def test_a_recorded_baseline_that_disagrees_with_head_is_refused(tmp_path: Path)
     assert "does not match checkout HEAD" in str(caught.value)
 
 
+@pytest.mark.optional_consumer
 def test_a_python_write_receives_the_target_validation_defaults() -> None:
     plan = _plan()
     plan["todos"][0]["files"] = ["pec_qual_marker.py"]
@@ -466,6 +478,7 @@ def test_a_python_write_receives_the_target_validation_defaults() -> None:
     assert "bandit -lll -q pec_qual_marker.py" in commands
 
 
+@pytest.mark.optional_consumer
 def test_the_projected_repository_identity_is_accepted(tmp_path: Path) -> None:
     import subprocess
 
@@ -509,6 +522,7 @@ def test_a_github_baseline_repository_that_disagrees_is_refused(tmp_path: Path) 
     assert "conflicts with target" in str(caught.value)
 
 
+@pytest.mark.optional_consumer
 def test_a_matching_baseline_is_the_pinned_revision(tmp_path: Path) -> None:
     import subprocess
 
@@ -528,6 +542,7 @@ def test_a_matching_baseline_is_the_pinned_revision(tmp_path: Path) -> None:
     assert source["targets"][0]["expected_revision"] == head
 
 
+@pytest.mark.optional_consumer
 def test_a_declared_stack_predecessor_is_preserved() -> None:
     plan = _plan()
     plan["campaign"]["source_of_truth"] = "pull/12/head"
@@ -568,6 +583,7 @@ def test_missing_architecture_with_declared_boundaries_is_refused() -> None:
     assert "architecture is unresolved" in str(caught.value)
 
 
+@pytest.mark.optional_consumer
 def test_a_verified_gar_decision_survives_into_the_campaign(tmp_path: Path) -> None:
     import importlib.util
 
@@ -612,6 +628,7 @@ def test_a_verified_gar_decision_survives_into_the_campaign(tmp_path: Path) -> N
     assert source["decisions"][0]["authority_id"] in {item["id"] for item in source["authorities"]}
 
 
+@pytest.mark.optional_consumer
 def test_a_non_blocking_unknown_is_preserved_and_a_blocking_one_is_refused() -> None:
     plan = _plan()
     plan["unknowns"] = [
@@ -650,6 +667,7 @@ def test_an_irreversible_todo_is_not_marked_accepted() -> None:
     assert "no accepted risk disposition" in str(caught.value)
 
 
+@pytest.mark.optional_consumer
 def test_a_stale_kernel_receipt_is_refused_and_the_plan_is_restored(tmp_path: Path) -> None:
     plan_md = tmp_path / "kernel.plan.md"
     original = (
@@ -678,6 +696,7 @@ def test_a_stale_kernel_receipt_is_refused_and_the_plan_is_restored(tmp_path: Pa
     assert not (out.parent / "blueprint").exists()
 
 
+@pytest.mark.optional_consumer
 def test_a_refused_stamp_restores_the_previously_admitted_artifact_set(tmp_path: Path) -> None:
     code, out = _run(tmp_path, _plan())
     assert code == 0
@@ -719,6 +738,7 @@ def test_a_refused_stamp_restores_the_previously_admitted_artifact_set(tmp_path:
     assert restored == admitted_blueprint
 
 
+@pytest.mark.optional_consumer
 def test_a_refused_stamp_restores_the_pipeline_latch(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -774,6 +794,7 @@ def test_a_refused_stamp_restores_the_pipeline_latch(
         latch.unlink(missing_ok=True)
 
 
+@pytest.mark.optional_consumer
 def test_declared_rollback_preflight_and_write_bounds_survive() -> None:
     source = render.render(
         _plan(),
@@ -801,6 +822,7 @@ def test_a_write_inside_must_not_modify_is_refused() -> None:
     assert "must_not_modify" in str(caught.value)
 
 
+@pytest.mark.optional_consumer
 def test_a_verified_gar_plan_is_admitted_with_authority(tmp_path: Path) -> None:
     import importlib.util
 
@@ -854,6 +876,7 @@ def test_a_verified_gar_plan_is_admitted_with_authority(tmp_path: Path) -> None:
     assert (out.parent / "blueprint" / "MANIFEST.yaml").is_file()
 
 
+@pytest.mark.optional_consumer
 def test_missing_or_unknown_decision_authority_is_refused(tmp_path: Path) -> None:
     code, out = _run(tmp_path, _plan())
     assert code == 0
@@ -884,6 +907,7 @@ def test_missing_or_unknown_decision_authority_is_refused(tmp_path: Path) -> Non
     assert "AUTH-999" in unknown_text or "authority" in unknown_text.lower()
 
 
+@pytest.mark.optional_consumer
 def test_the_stamp_records_the_blueprint_digest(tmp_path: Path) -> None:
     code, out = _run(tmp_path, _plan())
     assert code == 0
