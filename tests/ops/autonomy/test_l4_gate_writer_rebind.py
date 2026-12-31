@@ -434,6 +434,18 @@ def test_a_pe_command_is_part_of_the_identity(pe_ws: Path, monkeypatch) -> None:
 
 
 @pytest.mark.optional_consumer
+def test_a_changed_command_argument_alone_changes_the_digest(pe_ws: Path, monkeypatch) -> None:
+    """The outputs and the generator files stay the same; only one command's argument differs."""
+    before = l4_local.pe_generator_identity(pe_ws)
+    declared = l4_local._declared_generation()
+    declared["steps"][-1]["command"].append("--other")  # this step is never skipped
+    monkeypatch.setattr(l4_local, "_declared_generation", lambda: declared)
+    after = l4_local.pe_generator_identity(pe_ws)
+    assert (after["files"], after["outputs"]) == (before["files"], before["outputs"])
+    assert after["digest"] != before["digest"]
+
+
+@pytest.mark.optional_consumer
 def test_a_workspace_with_only_some_declared_generators_is_refused(
     pe_ws: Path, gov_root: Path
 ) -> None:
