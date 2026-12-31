@@ -5,6 +5,9 @@ digests, codes and receipt ids only. Every test write went to `work.L27-*` and
 `work.WITNESS-4` in the test campaign `L9-STATE-CAMPAIGN-CONTINUITY-01-WITNESS-B`.
 `ADOPT-12-27` was read and never written.
 
+**Gate has since moved to 1.6.0.** What that changes, and what was measured again:
+[`GATE-1.6.0-RECHECK.md`](GATE-1.6.0-RECHECK.md).
+
 | # | Point | Verdict |
 |---|---|---|
 | 1 | Exact campaign and decision identity, full digests | **proven** |
@@ -101,6 +104,9 @@ two rows therefore use an operation from 2026-12-26, past the cache. This client
 its create and transition ids are digests of the whole request, and its other ids are new per
 call. Another consumer that reuses an id would be told its changed write had committed.
 
+**Superseded by Gate 1.6.0 (2026-12-31):** a changed body now reaches State, which answers
+`IDEMPOTENCY_COLLISION` ([recheck](GATE-1.6.0-RECHECK.md)).
+
 ## 5. Retention and scope: split
 
 | Claim | Status |
@@ -172,7 +178,8 @@ hooks of `main`, so it needed a third case.
 went on to rev 5, `fa2bc578eb7ef1610afd58b517d2b44e89dbb059b57c68428433c13e55429a93`.
 
 **Still open:** each replaced container so far, three of three, started without the client, so each
-costs one read attach and one install. Why a fresh launch usually has it is not established. One
+costs one read attach and one install. Why a fresh launch usually has it was not established here; it
+is now ([lane STATE-CONTINUITY](../L9-CONSUMPTION-12-31/lanes/STATE-CONTINUITY.md), part A). One
 session has shown the full recovery.
 
 ## 7. A fresh child: proven for three launches
