@@ -255,6 +255,7 @@
       "reason": "The optional consumer registration and the modules and generators it declares; root autonomy stays valid without the entry.",
       "refs": {
         "environment/program-execution/MANIFEST.json": 1,
+        "environment/program-execution/container/pec_container.py": 1,
         "environment/program-execution/container/pec_fill.py": 1,
         "environment/program-execution/core": 2,
         "environment/program-execution/core/MANIFEST.yaml": 1,
@@ -351,6 +352,7 @@
         "environment/program-execution/": 1,
         "environment/program-execution/container/pec-container.yaml": 2,
         "environment/program-execution/container/pec_container.py": 1,
+        "environment/program-execution/container/pec_fill.py": 1,
         "environment/program-execution/peer_execution/inference_route.py": 2,
         "environment/program-execution/registry/EXECUTION_CONCURRENCY_POLICY.yaml": 3,
         "environment/program-execution/registry/EXECUTION_PROFILE_REGISTRY.yaml": 2,
@@ -361,7 +363,6 @@
         "lcto-pec": 8,
         "lcto-pec.": 1,
         "lcto_pec_mode_consumer_contract": 1,
-        "ops/autonomy/pec_fill.py": 1,
         "ops/make/program-execution.mk": 3,
         "pec-container": 4,
         "pec-fill": 3
