@@ -181,6 +181,46 @@ def normalize_statement(value):
     return " ".join(value.split()) if isinstance(value, str) else ""
 
 
+def blind_points(findings, coverage, claims):
+    """Each point of a blind review, reconciled with the claims that carry it or unresolved.
+
+    A point is one key of one message: what the reviewer saw, and what only the pack says.
+    """
+    points = []
+    for item in findings:
+        mid = item["message_id"]
+        entry = coverage.get(mid, {})
+        keys = item.get("semantic_keys")
+        seen = Counter(k for k in keys if isinstance(k, str)) if isinstance(keys, list) else {}
+        held = {}
+        for cid in entry.get("claim_ids") or []:
+            if cid in claims:
+                held.setdefault(str(claims[cid].get("semantic_key")), []).append(cid)
+        for key in sorted({*seen, *held}):
+            said, carried = seen.get(key, 0), held.get(key, [])
+            reason = None
+            if not carried:
+                reason = "the reviewer saw it, and no claim of this message carries it"
+            elif not said:
+                reason = "a claim says it, and the reviewer did not see it"
+            elif said != len(carried):
+                reason = f"the reviewer saw it {said} times, and {len(carried)} claims carry it"
+            point = {"message_id": mid, "semantic_key": key, "claims": carried}
+            point["state"] = "unresolved" if reason else "reconciled"
+            points.append({**point, **({"reason": reason} if reason else {})})
+        if item.get("assessment") != entry.get("assessment"):
+            points.append(
+                {
+                    "message_id": mid,
+                    "claims": [],
+                    "state": "unresolved",
+                    "reason": f"the reviewer calls the message {item.get('assessment')}, and the "
+                    f"pack {entry.get('assessment')}",
+                }
+            )
+    return points
+
+
 def audit(root, reference_donor=None, omission_review=None):
     root = Path(root)
     errors, warnings = [], []
@@ -211,6 +251,7 @@ def audit(root, reference_donor=None, omission_review=None):
     donor_messages = {}
     reference_verified = False
     review_reconciled = False
+    review_points = []
     reference_blob = None
     if donor.get("completeness") not in {"full_declared", "partial", "unavailable"}:
         fail("SOURCE_COMPLETENESS", "source completeness must be explicit")
@@ -669,6 +710,7 @@ def audit(root, reference_donor=None, omission_review=None):
                         "blind reviewer must account for each donor message in order",
                     )
                 else:
+                    review_points = blind_points(findings, by_message_coverage, by_id)
                     for item in findings:
                         mid = item["message_id"]
                         entry = by_message_coverage.get(mid, {})
@@ -773,6 +815,7 @@ def audit(root, reference_donor=None, omission_review=None):
         "warnings": warnings,
         "source_reference_matched": reference_verified,
         "independent_omission_inventory_reconciled": bool(review_reconciled and not errors),
+        "blind_review_points": review_points,
         "assurance_boundary": "Source-reference, structural, quote, digest, message-claim and pointer checks only; operator reference authenticity, donor exhaustiveness, semantic correctness, reviewer independence and L9 admission are NOT mechanically proven",
     }
     return result
