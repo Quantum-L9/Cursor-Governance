@@ -44,8 +44,8 @@ MAX_RUNS = 400_000  # cases asked in one run
 NEVER_CHANGED = [
     "how an input is declared: where it is read, its sort, and whether it may be missing or null",
     "which words an enum declares",
-    "which variable an operator reads or a choice hands out. In an answer a variable is only replaced "
-    "by a value that is plainly another one, never by another variable",
+    "which variable an operator reads or a choice hands out. In an answer or a digested value a "
+    "variable is only replaced by a value that is plainly another one, never by another variable",
     "the order of the guards and of the other steps, and a guard that the contract does not have",
     "the class of an outcome, its name, and whether it gives the result or the problem",
     "which members an answer has and what they are called, and the length and order of a list in it",
@@ -195,7 +195,7 @@ def values(
         into = other(node["const"])
         yield (*path, "const"), f"answers {into!r}" if answer else f"became {into!r}", [into], None
     elif "sym" in node:
-        words = next(
+        words: list[str] = next(
             (e["values"] for e in document.get("enums") or [] if e["id"] == node.get("sort")), []
         )
         rest = [{**node, "sym": word} for word in words if word != node["sym"]]
@@ -208,6 +208,7 @@ def values(
 
 def changes(document: dict[str, Any]) -> Iterator[Change]:
     passed: list[str] = []
+    path: tuple[str, ...]
     yield from ends(document, ("invalid_input",))
     for number, step in enumerate(document["steps"]):
         here = ("steps", number)
@@ -232,7 +233,10 @@ def changes(document: dict[str, Any]) -> Iterator[Change]:
                 continue
             yield from written(document, values(document, node, (*here, *path), False))
             if set(node) == {"var"}:  # a whole condition or derived value is one variable
-                into = [{"op": "not", "args": [node]}, {"op": "add", "args": [node, {"const": 1}]}]
+                into: list[dict[str, Any]] = [
+                    {"op": "not", "args": [node]},
+                    {"op": "add", "args": [node, {"const": 1}]},
+                ]
                 into += [
                     {"sym": e["values"][0], "sort": e["id"]} for e in document.get("enums") or []
                 ]
@@ -245,8 +249,8 @@ def changes(document: dict[str, Any]) -> Iterator[Change]:
         yield from written(document, values(document, outcome["result"], place, True))
         if isinstance(outcome.get("reason_code"), str):
             code = ("outcomes", number, "reason_code")
-            into = [f"{outcome['reason_code']}_CHANGED"]
-            yield from written(document, [(code, "gives another reason_code", into, None)])
+            renamed = [f"{outcome['reason_code']}_CHANGED"]
+            yield from written(document, [(code, "gives another reason_code", renamed, None)])
 
 
 def written(

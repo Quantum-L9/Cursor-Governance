@@ -78,8 +78,8 @@ The report gains `weakened_rules` and `blind_review`, and `for_review` three top
 |---|---|
 | F2553-5 | `never_changed` is a list and names everything a run does not change. It is part of the same answer as `every_change_was_noticed`, and the reference repeats it. The flag and the kinds of change stay as they are |
 
-Every field of `l9.behavior-contract/v1`, for an operation that is asked. One with `ports`, a `read` step or `effects` is not
-asked at all and stands under `not_checked`.
+Every field of `l9.behavior-contract/v1`, for an operation that is asked. One with `ports`, a `read` step or `effects`, and one
+that reads the context, is not asked at all and stands under `not_checked`.
 
 | Field | Sorted as |
 |---|---|
@@ -91,7 +91,7 @@ asked at all and stands under `not_checked`.
 | `guard` as a whole | changed: removed |
 | `guard.require`, `derive.value`, `outcomes.result`: operators, parts of `and` and `or`, constants, enum words, encoding and canonicalization of a digest | changed, one way for each place |
 | the same: a variable below an operator | never_changed |
-| the same: a variable that is a whole condition, derived value or handed-out value | changed: a plainly other value, never another variable |
+| the same: a variable that is a whole condition or derived value, or that an answer or a digested value hands out | changed: a plainly other value, never another variable |
 | `derive.name`, `derive.sort` | no rule of their own: the name is internal, and the sort follows from the value |
 | `outcomes.id`, `outcomes.class`, `outcomes.contract` | never_changed |
 | `outcomes.reason_code` | changed |
