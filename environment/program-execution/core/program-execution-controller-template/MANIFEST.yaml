@@ -7,7 +7,7 @@ files:
 - path: CHANGELOG.md
   sha256: 75d0dcee919bcac97b5085f66d8918baafe9e13e8cd45275bc55b4fd02974347
 - path: CONTROLLER.yaml
-  sha256: 47f7a1cad192f3753578f25317966815b227eb57c62b034604f2e6611a67d17d
+  sha256: 84af1e17cd529271273c7c19e3c34deaad2d9840e42994662ef409623f391942
 - path: DESIGN_RATIONALE.md
   sha256: 67eafa779bb9294b2bee546b2b65a5b1aa22d2f86ae093a7fa38cb8f393c9aa9
 - path: INSTANTIATION_GUIDE.md
@@ -17,19 +17,19 @@ files:
 - path: RUNBOOK.md
   sha256: cd5b801f743b3ecfe95bbb591568526bae1e69236b8e035d6a84f5744432a735
 - path: SECURITY.md
-  sha256: 1bb8ae37d783ba450dbaafb779dfdcae5c2ac474ff72cbcdf1b08c5398fc4f2e
+  sha256: ecdfa6c6d32ae28f62e8f288ffc6397b5cecdf31623084bd923d56a27437616e
 - path: TEMPLATE_VARIABLES.yaml
   sha256: a5dcbe7ae8ad7a7082e82ad7e5179933d29da6581bebcf38917ac68a09dc47d0
 - path: VALIDATION.md
-  sha256: c959e05aac38544b882f174dea085ff5cf827edd84fcc780525716de48512ea8
+  sha256: 13f32a3b2bc475c05eb1dbe5eaeb03d4020499807e6decc6fd754ce940d03177
 - path: policy/authority.yaml
   sha256: 1fbda44ac2f6ee39c9c4127c9866e1a1452a5060c36292a9c83f39b7abd36267
 - path: policy/autonomy.yaml
-  sha256: aa032eee55ced3ea9181fc47c04fde4dc0ed4c0fa10ceafa5df1decc116065f8
+  sha256: 612b41e35f60f00e2abc66fc77795bfc64d13732e0cefacf3ec6b5eddaeb82cd
 - path: policy/evidence.yaml
   sha256: ef98c57c1a888a10d1b96c2629e6042235fe41bd111080d4b4aff98887c366b3
 - path: policy/parallelism.yaml
-  sha256: 1f5a398f7d933c59a9391e049d610fd1084ccb725540097d21fa4b534790267b
+  sha256: 12307d767281b912fdec384187bb8ec7ed03a17b1036b4308ac6e6033b07106c
 - path: policy/remote-actions.yaml
   sha256: f3cda2fdddcab23a1ab4532256e43a0f39d410ae8da3ae17116ea3006ea1db02
 - path: policy/risk-tiers.yaml
@@ -45,7 +45,7 @@ files:
 - path: references/AUTHORITY_AND_RISK.md
   sha256: f81205b91059939a2f70be2f97ec131f0a257f86f3171158e47fdade0def6c7a
 - path: references/AUTONOMY_BRIDGE.md
-  sha256: da1bbefe0f116e70a8a8fb44fa76e45cad2a9ebb75015811e66e39e647099306
+  sha256: 9f1bf518bc032b7899ef7b930da3750e750fc0c9850ce3dbec13515f7d8697ea
 - path: references/BLUEPRINT_MAPPING.md
   sha256: cdc2a94d49820a61cfc32e4b83f5e03b04343cc9c484342e9f6a0708c87c6652
 - path: references/CONTRACTS_AND_SCOPE.md
@@ -57,7 +57,7 @@ files:
 - path: references/REMOTE_ACTIONS.md
   sha256: f5588d14120e9c561a1446a33f7cf1c2b6df155aca0d25228434eaf92526cee7
 - path: references/SCHEDULER_AND_LEASES.md
-  sha256: e42f5aa4018d0bf8bc0cb94f93663afdeb45a7424ca3d19890504867aaeb5df7
+  sha256: 313cee75b734e2b25e39c9e35328193e94f0b459abc4f609ee8301f77930c241
 - path: references/STATE_MACHINE.md
   sha256: 443a9db1d2221713d3a4245fb3cccbf2e24c404871308d62ce52df743b5f6d68
 - path: references/VERIFICATION_AND_RECEIPTS.md
@@ -97,13 +97,13 @@ files:
 - path: scripts/pec/blueprint.py
   sha256: 7bf75ebf4aa8d980d4b94074cc5bb70232c3440edea18503a605274a55936780
 - path: scripts/pec/cli.py
-  sha256: 2ce31b9bc6f0f8eef505940dc31a0e655481c626abb794f8f3974e7493dc30ff
+  sha256: cbb9068d660e31a9aba24d6e491f699ea316c32cdd1dd67c87c4999cf2d660eb
 - path: scripts/pec/common.py
   sha256: 3b5abe5832329ba6f0f6df7cf457f65ea2e26a476d6f2495e4dcb6776bd9c258
 - path: scripts/pec/contracts.py
   sha256: 4e58c3f8bf289230612369e9174020e1c3ada7a55ffd8bd50238b81ed01b9080
 - path: scripts/pec/controller.py
-  sha256: a348ed8c38f93d3fd9b87318f55a062a9024316689d07974fb17f31041525b43
+  sha256: c5c207752dbd0c86ebd3d76ed032453ddf7a365f12df7f77fcb239850e24332b
 - path: scripts/pec/dispatch.py
   sha256: 87e8619e49131144071d7eff92100888241b4903e742c68a2cf09ffbb2603fb7
 - path: scripts/pec/exec_env.py

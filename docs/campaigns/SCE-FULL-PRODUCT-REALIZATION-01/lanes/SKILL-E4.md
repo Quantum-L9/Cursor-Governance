@@ -58,7 +58,7 @@ The report gains `birth`, and the output of `requirements` gains `contracts`, `e
 - **AC-5.** See below.
 - **AC-6.** Eight packs, four sound and four broken, get the same outcome, findings, states and review lists from the
   scripts of `f1d7ef94` and from these. A qualification takes one to two seconds longer.
-- **AC-7.** No assertion changed, and the auditors' tests are unchanged. The 16 new tests that run in pull-request CI take
+- **AC-7.** No assertion changed, and the auditors' tests are unchanged. The 18 new tests that run in pull-request CI take
   less than half a second. The native tests do not run in CI.
 
 **Postponed by the operator, NOT RUN:** the frozen packs, and any build of a real product.
@@ -84,6 +84,16 @@ author found that the outbox example refused a repeat at a full limit; that is c
 
 One author per version is an indication, not a statistic. The old author read the ledgers by hand for what `requirements`
 now prints.
+
+## After the audit of `3b6d76e99`
+
+| Finding | Correction |
+|---|---|
+| F2530-1 | The field of a question decides its file, and the compiler's sentence does not. A native test holds the list of sections against the schema at the compiler's pin |
+| F2530-2 (audit of `4fa3b14d6`) | Both files can have a section `deployment`, and this record said before that they have no name in common. The compiler reads `l9.node-deployment/v1` from the RepositorySpec only, so its questions name that file. It is the one exception in the native test |
+| note: a node with generated actions | `required_by_the_compiler.limits` says that the plain example asks nothing about the contracts of generated requests |
+| note: `unresolved` in a structural contract | said at the example and as `note` in the answer of `check-contract` |
+| note: `packaging.dependency_lock` | the question says that a tool writes that file |
 
 ## Limits
 

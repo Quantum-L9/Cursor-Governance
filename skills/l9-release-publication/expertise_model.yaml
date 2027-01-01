@@ -27,7 +27,7 @@ expertise_model:
     - a release needs a dated `## X.Y.Z - YYYY-MM-DD` changelog section at the released commit
     - a repository that is not enrolled, or is held on a receipt gate, keeps its own release workflow
     - a dispatched run or a green job is not a published Release, and a published Release is not a deploy
-    - one instruction from the operator covers the release until it is verified
+    - one instruction from the operator covers the release until it is verified; a general order covers each release named under it (CANONICAL_LAW 6.2.28)
   invariants:
     - never push, move, delete or recreate a tag, and never create a GitHub Release by hand
     - never DISPATCH, or merge a version bump, without a passing DRY_RUN=1 trial of that version
@@ -38,7 +38,7 @@ expertise_model:
     - never report RELEASE_VERIFIED unless both verifiers exit 0
     - never report DEPLOY_VERIFIED unless DEPLOY_RESULT prints DEPLOYED
   authority_hierarchy:
-    - operator instruction naming the repository
+    - operator instruction that covers the repository
     - Core's release engine and runner at the revision releases run at
     - the repository's .l9/release.json under Core's l9.release/v1 schema
     - the repository's .l9/deployment.yaml for the host
@@ -53,7 +53,7 @@ expertise_model:
     - verify that a published tag and Release match main's tip, or that a release runs on its host
   reject_signals:
     - changelog or release-notes drafting without publishing
-    - deploying to a host the repository does not declare, or rolling a host back
+    - deploying to a host the repository does not declare, or a rollback the operator did not order
     - rebinding a consumer onto a published release
     - pushing, moving or recreating a tag by hand
     - npm or other registry publication

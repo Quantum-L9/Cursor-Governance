@@ -63,6 +63,7 @@ import shlex
 import stat
 import subprocess
 import sys
+import threading
 import time
 from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
@@ -81,6 +82,7 @@ import cto_integrate  # noqa: E402 - sibling module (combined proof receipts)
 import cto_memory_snapshot  # noqa: E402 - sibling module (MEM-CTO-SNAPSHOT)
 import cto_state_backend  # noqa: E402 - sibling module (CTO-STATE-BACKEND)
 import lane_graph  # noqa: E402 - sibling module, pure stdlib
+import ledger_history  # noqa: E402 - sibling module, pure stdlib
 import operator_time  # noqa: E402 - sibling module (A2: operator-facing time)
 
 CAMPAIGN_SCHEMA = "l9.cto-campaign/v1"
@@ -3379,6 +3381,7 @@ def tick(
     pec_cap: int | None = None,
     pec_open_prs: Callable[[str], Any] | None = None,
     tree: Any = None,
+    runtime_reader: Callable[[], Any] | None = None,
 ) -> dict[str, Any]:
     campaign = load_campaign(workspace)
     # Parsed before anything is observed or written: a bad matrix changes no state.
@@ -3677,6 +3680,12 @@ def tick(
         # not be determined (MODE.yaml transport.claude-code.cto_wakeup).
         "stoppable": pending == [] and not ledger_keeps_checkin(workspace),
         "liveness": liveness,
+        # Advisory, and never part of the digest, the findings or ``stoppable``.
+        "runtime_evidence": (
+            runtime_evidence_lines(campaign["repos"], runtime_reader)
+            if runtime_reader is not None
+            else ["RUNTIME-EVIDENCE NOT_EVALUATED"]
+        ),
         "sweep_lines": sweep,
         "last_checkin": last_checkin,
         "last_checkin_utc": previous_tick,
@@ -4850,6 +4859,97 @@ def governance_clone_lines(root: Path | None = None) -> list[str]:
     ]
 
 
+#: Longest a tick waits for Command Center, token binding included, and the most rows it prints.
+RUNTIME_EVIDENCE_TIMEOUT_S = 10.0
+RUNTIME_EVIDENCE_MAX_ROWS = 40
+
+
+def read_runtime_snapshot() -> Any:
+    """Command Center's whole ``now`` snapshot, through the repository's existing reader."""
+    import strategic_reconcile  # noqa: PLC0415 - sibling module, loaded only by a live tick
+
+    return strategic_reconcile.command_center_snapshot("now")
+
+
+def _one_line(value: Any, limit: int = 200) -> str:
+    return " ".join(str(value or "").split())[:limit]
+
+
+def runtime_evidence_lines(
+    repos: Sequence[str],
+    reader: Callable[[], Any],
+    timeout_s: float = RUNTIME_EVIDENCE_TIMEOUT_S,
+) -> list[str]:
+    """What Command Center lists as next actions for ``repos``. Advisory; never raises.
+
+    Out of reach, slow or malformed is one UNKNOWN line. The read runs in a daemon thread,
+    because a socket timeout does not bound the token binding before it.
+    """
+    answer: dict[str, Any] = {}
+
+    def run() -> None:
+        # nosemgrep: l9.baseline.python.broad-except -- an unreadable board is reported UNKNOWN
+        try:
+            answer["lines"] = _runtime_rows(reader(), repos)
+        except Exception as exc:  # noqa: BLE001 - reported as unknown
+            answer["error"] = _one_line(f"{exc.__class__.__name__}: {exc}")
+
+    worker = threading.Thread(target=run, name="runtime-evidence", daemon=True)
+    worker.start()
+    worker.join(timeout_s)
+    if "lines" in answer:
+        return list(answer["lines"])
+    why = answer.get("error") or f"no answer within {timeout_s:g} s"
+    return [f"RUNTIME-EVIDENCE UNKNOWN {why}"]
+
+
+def _runtime_rows(document: Any, repos: Sequence[str]) -> list[str]:
+    if "snapshot" not in document and document.get("reason"):
+        raise ValueError(str(document["reason"]))  # none published: the service says why
+    snapshot, fresh = document["snapshot"], document["freshness"]
+    actions = next(o for o in snapshot["views"]["actions"] if o["metric_id"] == "actions.next")
+    # A partly collected board still holds rows; the incomplete-coverage line below says so.
+    if actions["state"] not in ("available", "partial"):
+        raise ValueError(f"next actions are {actions['state']}")
+    # A row about a service may carry the bare repository name instead of owner/name.
+    mine = {name for repo in repos for name in (repo.casefold(), repo.casefold().split("/")[-1])}
+    rows = actions["detail"]["rows"]
+    own = [row for row in rows if str(row["repository"]).casefold() in mine]
+    others = Counter(str(row["kind"]) for row in rows if row not in own)
+    head = (
+        f"RUNTIME-EVIDENCE {snapshot['digest']} age_hours={fresh['age_hours']} "
+        f"rows={len(own)} (advisory, authorizes nothing)"
+    )
+    # Command Center judges its own age; an old snapshot is still shown, marked on every row.
+    mark = "OLD " if fresh["stale"] else ""
+    if mark:
+        head += f" OLD: {_one_line('; '.join(map(str, fresh['reasons'])))}"
+    lines = [head]
+    lines += [
+        (
+            f"RUNTIME {mark}{_one_line(row['kind'])} {_one_line(row['repository'])} "
+            + (f"#{row['pr']} " if row.get("pr") else "")
+            + f"{_one_line(row['problem'])} {_one_line(row.get('url'), 400)}"
+        ).rstrip()
+        for row in own[:RUNTIME_EVIDENCE_MAX_ROWS]  # the board's order: most urgent first
+    ]
+    if len(own) > RUNTIME_EVIDENCE_MAX_ROWS:
+        lines.append(f"RUNTIME {len(own) - RUNTIME_EVIDENCE_MAX_ROWS} more row(s) left out")
+    collected = {str(repo).casefold() for repo in snapshot["fleet"]["in_scope"]}
+    lines += [
+        f"RUNTIME UNKNOWN {repo}: Command Center does not collect it"
+        for repo in repos
+        if repo.casefold() not in collected
+    ]
+    complete = (actions.get("coverage") or {}).get("complete") is True
+    if actions["state"] == "partial" or not complete:
+        lines.append("RUNTIME UNKNOWN the board's coverage is incomplete; rows may be missing")
+    if others:
+        counts = ", ".join(f"{_one_line(kind)}={n}" for kind, n in sorted(others.items()))
+        lines.append(f"RUNTIME other repositories: {counts}")
+    return lines
+
+
 def superseded_lines(workspace: Path) -> list[str]:
     """``SUPERSEDED old by new`` for every superseded decision, so none reads as valid."""
     try:
@@ -5725,7 +5825,9 @@ def _write_back_offline(
             raise  # the outcome is unknown: still pending, so the next command asks State again
         for launch in unwritten:
             settle(launch, "conflict", str(exc))
-        return cto_state_backend.read_ledger(store, campaign)
+        return cto_state_backend.read_ledger(
+            store, campaign, cache=_ledger_history_cache(workspace)
+        )
     _write_ledger_ref(workspace, document, _state_head(campaign, written))
     for launch in unwritten:
         settle(launch, "synced", f"written to State as r{written['revision']}")
@@ -5733,13 +5835,28 @@ def _write_back_offline(
             f"OFFLINE_LAUNCH_SYNCED {launch['item']} [{launch['send']}]: "
             f"State r{written['revision']} records it"
         )
-    return cto_state_backend.read_ledger(store, campaign)
+    return cto_state_backend.read_ledger(store, campaign, cache=_ledger_history_cache(workspace))
 
 
 def _state_unreachable(exc: BaseException) -> bool:
     """Whether a ledger failure means State gave no answer (never: an answer it rejected)."""
     cause = exc.__cause__
     return isinstance(cause, cto_state_backend.StateUnavailable) and cause.unreachable
+
+
+def _ledger_history_cache(workspace: Path) -> Path:
+    return state_dir(workspace) / "ledger-history"
+
+
+#: Notices already printed by this process: one command reads the ledger more than once.
+_SIZE_NOTICES: set[str] = set()
+
+
+def _ledger_size_notice(found: Mapping[str, Any]) -> None:
+    notice = ledger_history.size_notice(found.get("record") or found["payload"])
+    if notice and notice not in _SIZE_NOTICES:
+        _SIZE_NOTICES.add(notice)
+        print(notice, file=sys.stderr)
 
 
 def _read_state_ledger(
@@ -5749,7 +5866,7 @@ def _read_state_ledger(
     store = _ledger_store()
     name = campaign or str(load_campaign(workspace)["campaign"])
     try:
-        found = cto_state_backend.read_ledger(store, name)
+        found = cto_state_backend.read_ledger(store, name, cache=_ledger_history_cache(workspace))
         if found is None:
             cto_state_backend.drop_ledger_copy(workspace)
         elif not isinstance(found.get("payload"), dict):
@@ -5758,6 +5875,10 @@ def _read_state_ledger(
         found = _sync_offline_launches(workspace, store, name, found)
         if found is not None:
             cto_state_backend.save_ledger_copy(workspace, name, found)
+            _ledger_size_notice(found)
+    except ledger_history.LedgerHistoryError as exc:  # State answered, and not with a whole ledger
+        cto_state_backend.drop_ledger_copy(workspace)
+        raise LedgerError(str(exc)) from exc
     except cto_state_backend.StateUnavailable as exc:
         if not exc.unreachable:  # State answered: what it said before no longer stands in for it
             cto_state_backend.drop_ledger_copy(workspace)
@@ -5789,6 +5910,7 @@ def _write_state_ledger(
 
     def observed(found: Mapping[str, Any]) -> None:
         cto_state_backend.save_ledger_copy(workspace, str(document["campaign"]), found)
+        _ledger_size_notice(found)
 
     try:
         return cto_state_backend.write_ledger(
@@ -5922,14 +6044,7 @@ def ledger_migrate(workspace: Path, session_id: str | None = None) -> dict[str, 
         }
 
 
-def _item_markdown(item: dict[str, Any]) -> str:
-    return (
-        f"# {item['id']}\n\n"
-        f"- kind: {item['kind']}\n"
-        f"- state: {item['state']}\n"
-        f"- request: {item['request']}\n"
-        f"- source_quote: {item['source_quote']}\n"
-    )
+_item_markdown = ledger_history.item_markdown
 
 
 def _commit_ledger(
@@ -8694,6 +8809,7 @@ def _run(args: argparse.Namespace) -> int:
             auditors=args.auditors,
             pec_queue=args.pec_queue,
             tree=_read_json(args.tree) if args.tree else None,
+            runtime_reader=read_runtime_snapshot,
         )
         snap = memory_snapshot(workspace, "tick", observations=result["observations"])
         result["memory_snapshot"] = snap
@@ -8705,6 +8821,8 @@ def _run(args: argparse.Namespace) -> int:
             return 0
         _report_snapshot(snap)
         print("\n".join(state_report["lines"]), file=sys.stderr)
+        # Every tick, so on stderr: stdout stays empty when the campaign has not changed.
+        print("\n".join(result["runtime_evidence"]), file=sys.stderr)
         if result["lines"]:
             print("\n".join(result["lines"]))
             print(result["reminder"])

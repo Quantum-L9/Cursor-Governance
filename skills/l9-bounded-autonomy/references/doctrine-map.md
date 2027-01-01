@@ -15,6 +15,15 @@ Maps Claude Code autonomy law onto Cursor SOP behavior. Do not weaken these mapp
 
 ## Settings posture (summary)
 
+> **Merge-authority switch (CANONICAL_LAW §6.2.16).** While `ops/config/merge-authority.json`
+> says `"enforcement": "disabled"` (the shipped value), merge authorization is not checked:
+> when the operator asks for a merge or invokes `/l9-pr-remediation`, a ready PR is merged with
+> `stack_safe_merge.py --run`, with no grant and no MERGE_PENDING. What this page says about
+> human authorization, grants and `authorize_merge.py` applies unless the switch says
+> `disabled`. Two merges still need the operator's own instruction: one that starts a release
+> (§6.2.25 item 9) and one that changes a listed path of `Quantum-L9/.github` (§6.2.26).
+> Force-push, `--admin` and hard reset stay denied either way.
+
 - **Allow:** scoped local git commits; non-force push + PR create/update **only after L4 release_authorized**.
 - **Deny:** mid-execution push/PR (`ops/autonomy/local_execution_gate.py`), `.env` / `.mcp.json` reads, `rm -rf`, force-push, `reset --hard`, `clean -fd`, `gh pr merge --admin`.
 - **Allow ordinary merge:** `Bash(gh pr merge:*)` on the `/l9-pr-remediation` path (green + mergeable + threads resolved), under human authorization bound to the repo, PR and exact head — the operator's typed `/l9-pr-remediation` (CANONICAL_LAW §6.2.15), their recorded chat instruction, or a GitHub record — transcribed by the parent agent with `authorize_merge.py --operator-instruction` and merged with `stack_safe_merge.py --run` (or a human `L9_MERGE_AUTHORIZED=<reason>`); no environment boolean is consulted.
@@ -46,7 +55,7 @@ SessionStart / skill-router hooks are **fail-open** (context/telemetry).
 | `waiting_external_preserves_declared_locks` | Poll owns `pr:<n>` until join/hand-back |
 | `require_join_barrier` | All Tasks terminal + evidence before merge-ready claim |
 | `autonomous_merge: false` | No standing random merges; an L4 program/plan Build launch is not merge authority (§6.2.12) — merge needs a per-PR human authorization (§6.2.13–§6.2.15) |
-| `concurrency_budget` 4 / 2 | Max 4 Tasks; max 2 `mutation: true` |
+| `concurrency_budget` | The execution profile's `max_parallel` in total and `max_mutation_lanes` for `mutation: true` (`rules/07-max-velocity-research.mdc`); the host's own launch limit still applies |
 
 ## Dual-surface rule
 

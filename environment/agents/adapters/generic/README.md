@@ -68,5 +68,7 @@ make agents-env
 make agents-runtime-bindings-validate
 ```
 
-Publish only through `PR_REMEDIATE=0 make pr`. Raw `git push`, `gh pr create`,
-and direct GitHub write tools are prohibited for all adapter surfaces.
+Publish only through `PR_REMEDIATE=0 make pr`. A raw first `git push`, `gh pr create`,
+and the MCP `create_pull_request` / `push_files` tools are denied on every adapter
+surface; a push that advances an open PR is allowed within the limits of §6.2.24
+(CANONICAL_LAW §6.2.8).

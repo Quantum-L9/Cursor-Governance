@@ -335,6 +335,7 @@ def _on(tmp_path: Path, session: str) -> subprocess.CompletedProcess[str] | None
 @pytest.mark.optional_consumer
 def test_on_records_the_receipt_and_launch_spec_refuses_the_sub_cto(tmp_path: Path) -> None:
     result = _on(tmp_path, "sub-cto-1")
+    assert result is not None
     report = json.loads(result.stdout)
     receipt = report["lcto_pec"]["receipt"]
     assert receipt["schema"] == "l9.lcto-pec-mode-session/v1"

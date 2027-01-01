@@ -12,7 +12,7 @@ updated: 2026-12-19
 
 # Converge laws
 
-**Load condition.** `runtime/MANIFEST.yaml` `optional_load.converge`: intent is Converge. Moved out of `SKILL.md` at pack 6.0.0; this file is the only home of the text below. When `ops/config/merge-authority.json` says `strict`, [merge-authority-strict.md](merge-authority-strict.md) adds the authorization parts of laws 10 and 15 and the whole of law 19.
+**Load condition.** `runtime/MANIFEST.yaml` `optional_load.converge`: intent is Converge. Moved out of `SKILL.md` at pack 6.0.0; this file is the only home of the text below. When `ops/config/merge-authority.json` says `strict` (a missing or unknown value reads as `strict`), [merge-authority-strict.md](merge-authority-strict.md) adds the authorization parts of laws 10 and 15 and the whole of law 19.
 
 Converge is **PLAN → AUDIT-BIND → CATCH_UP → WAVES (remediate, then MERGE_NOW)**. **Converge (no merge)** is the same run with every merge lane skipped (law 10). Open audit findings land first, concurrently when claims do not conflict. Independent non-overlapping remediations launch together whether or not a PR was audited. A PR merges as soon as `merge_now` lists it; a hold covers only the PRs it names. [run-contract.md](run-contract.md).
 
@@ -95,7 +95,7 @@ No raw git in either route: the commit is `publish_cycle.py`, the push is `make 
 | `scripts/publish_cycle.py` | The one commit of the cycle, with its generated message and trailer, plus `.l9/pr/cycle-{pr}.json`. | **Commit.** Never by hand. |
 | `make pr` | Its gate (changed-file hooks, locked `ruff`) is the local verify; then it updates the open PR. | **Verify + in-footprint publish.** |
 | `PR_STACK=auto PR_REMEDIATE=0 make pr` | Opens a stacked PR, only when the gate names another open PR the fix conflicts with. | **Conflict route.** Exception, never the default. |
-| `make improve` | Kernel revision. | Optional, when kernels apply. |
+| `make improve` | L4 `begin`, then `authorize-release` with `IMPROVE_RECORD=1`. Runs no kernel. | Optional wrapper of `l4_local.py`. |
 
 Failure loop: diagnose → fix → `publish_cycle.py` → `authorize-release` → the receipt's `make pr` **once**. Gate red on a real finding → repair → `publish_cycle.py --amend` → `authorize-release` → `make pr`. Never `make precommit-repo` before `make pr`: that runs the same gate twice.
 

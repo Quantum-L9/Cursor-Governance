@@ -1,5 +1,6 @@
 # What one product-owned contract requires of a JSON value, stated so that it can be enforced.
 # What the grammar cannot say is listed in unresolved. It is never dropped or approximated.
+# For the request of a generated action of a node the compiler refuses a contract that lists any.
 schema: l9.structural-requirements-ir/v1
 contract:
   ref: example.contract/loan@1

@@ -176,6 +176,7 @@ class Harness:
 
         database = StateDB(self.workspace / "runtime" / "state.sqlite")
         try:
+            database.set_meta("global_halt", False)  # as `pec bootstrap` records it
             database.upsert_task(
                 {
                     "id": TASK_ID,
