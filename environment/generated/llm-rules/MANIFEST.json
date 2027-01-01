@@ -618,9 +618,9 @@
       "alias": null,
       "class": "always",
       "output": "zz-autonomy-surface-override.md",
-      "output_sha256": "8abefc7fc7a065bc336b9463a8f697b834b380fad4dd65510c03e1ed5d35ae63",
+      "output_sha256": "a95cf86384e00acb9a9074b41cd5ba7c7e0cbd81199b21200914c828aa1452bf",
       "source": "ops/autonomy/surface_profile.yaml",
-      "source_sha256": "c5cfae15f1bb81455ec691d6fec14956eddd92fa6792444e5245a1f57477956f",
+      "source_sha256": "88828b299c9a668a758771a7ca934387a84bc79c40c000d21bbb4dc406699272",
       "stem": "zz-autonomy-surface-override"
     }
   ],
@@ -632,5 +632,5 @@
     "skipped_agent_requested": 14,
     "source_mdc": 68
   },
-  "tree_sha256": "a502a9fdb15cc3d9335139fa4a98bd4ab6d926fb37c1695d2aede1000e13123f"
+  "tree_sha256": "3cabef436e3f710891307f662329d2ac4ea7b56878902304b1de337415eb5c9c"
 }
