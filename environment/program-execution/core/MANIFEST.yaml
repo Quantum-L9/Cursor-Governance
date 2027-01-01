@@ -216,8 +216,8 @@ files:
   sha256: 75d0dcee919bcac97b5085f66d8918baafe9e13e8cd45275bc55b4fd02974347
   bytes: 847
 - path: program-execution-controller-template/CONTROLLER.yaml
-  sha256: 47f7a1cad192f3753578f25317966815b227eb57c62b034604f2e6611a67d17d
-  bytes: 1067
+  sha256: 84af1e17cd529271273c7c19e3c34deaad2d9840e42994662ef409623f391942
+  bytes: 1060
 - path: program-execution-controller-template/DESIGN_RATIONALE.md
   sha256: 67eafa779bb9294b2bee546b2b65a5b1aa22d2f86ae093a7fa38cb8f393c9aa9
   bytes: 776
@@ -231,26 +231,26 @@ files:
   sha256: cd5b801f743b3ecfe95bbb591568526bae1e69236b8e035d6a84f5744432a735
   bytes: 7645
 - path: program-execution-controller-template/SECURITY.md
-  sha256: 1bb8ae37d783ba450dbaafb779dfdcae5c2ac474ff72cbcdf1b08c5398fc4f2e
-  bytes: 958
+  sha256: ecdfa6c6d32ae28f62e8f288ffc6397b5cecdf31623084bd923d56a27437616e
+  bytes: 1011
 - path: program-execution-controller-template/TEMPLATE_VARIABLES.yaml
   sha256: a5dcbe7ae8ad7a7082e82ad7e5179933d29da6581bebcf38917ac68a09dc47d0
   bytes: 321
 - path: program-execution-controller-template/VALIDATION.md
-  sha256: c959e05aac38544b882f174dea085ff5cf827edd84fcc780525716de48512ea8
-  bytes: 1498
+  sha256: 13f32a3b2bc475c05eb1dbe5eaeb03d4020499807e6decc6fd754ce940d03177
+  bytes: 1514
 - path: program-execution-controller-template/policy/authority.yaml
   sha256: 1fbda44ac2f6ee39c9c4127c9866e1a1452a5060c36292a9c83f39b7abd36267
   bytes: 612
 - path: program-execution-controller-template/policy/autonomy.yaml
-  sha256: aa032eee55ced3ea9181fc47c04fde4dc0ed4c0fa10ceafa5df1decc116065f8
-  bytes: 1769
+  sha256: 612b41e35f60f00e2abc66fc77795bfc64d13732e0cefacf3ec6b5eddaeb82cd
+  bytes: 1830
 - path: program-execution-controller-template/policy/evidence.yaml
   sha256: ef98c57c1a888a10d1b96c2629e6042235fe41bd111080d4b4aff98887c366b3
   bytes: 561
 - path: program-execution-controller-template/policy/parallelism.yaml
-  sha256: 1f5a398f7d933c59a9391e049d610fd1084ccb725540097d21fa4b534790267b
-  bytes: 969
+  sha256: 12307d767281b912fdec384187bb8ec7ed03a17b1036b4308ac6e6033b07106c
+  bytes: 905
 - path: program-execution-controller-template/policy/remote-actions.yaml
   sha256: f3cda2fdddcab23a1ab4532256e43a0f39d410ae8da3ae17116ea3006ea1db02
   bytes: 639
@@ -291,8 +291,8 @@ files:
   sha256: f5588d14120e9c561a1446a33f7cf1c2b6df155aca0d25228434eaf92526cee7
   bytes: 376
 - path: program-execution-controller-template/references/SCHEDULER_AND_LEASES.md
-  sha256: e42f5aa4018d0bf8bc0cb94f93663afdeb45a7424ca3d19890504867aaeb5df7
-  bytes: 611
+  sha256: 313cee75b734e2b25e39c9e35328193e94f0b459abc4f609ee8301f77930c241
+  bytes: 652
 - path: program-execution-controller-template/references/STATE_MACHINE.md
   sha256: 443a9db1d2221713d3a4245fb3cccbf2e24c404871308d62ce52df743b5f6d68
   bytes: 1458
@@ -651,8 +651,8 @@ files:
   sha256: 707524d463285fae4461cdbd62f1d0ad7ff5ed539b658e3f01e8d01e70461640
   bytes: 5328
 - path: tests/test_autonomy_rail.py
-  sha256: 5f29a2ac881118936fd70f078cc96cdd0c4a2c5c588964303c1f20b8f96bd092
-  bytes: 3861
+  sha256: a47ec861cb7b84e5b438910040767e7dcb103298e0c57b0e73874deb972d407d
+  bytes: 4127
 - path: tests/test_blueprint_identity.py
   sha256: 826fce5f8e11989d995a2271f4eb7c562aab2dfe829ba4b26e484ad252eb997b
   bytes: 4639
@@ -694,4 +694,4 @@ integrity:
   self_excluded: true
 summary:
   file_count: 229
-  total_bytes: 1427429
+  total_bytes: 1427795

@@ -15,6 +15,7 @@ reports a pushed branch as unpushed forever.
 from __future__ import annotations
 
 import json
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -904,3 +905,18 @@ def test_a1_registered_cto_role_without_a_mode_marker_gets_three_briefs(
     )
     assert result.returncode == 0, result.stderr
     assert (root / SESSION / session_debt.CTO_PROTOCOL_BRIEF).is_file()
+
+
+# --- the optional consumer is not needed ------------------------------------------------
+
+
+def test_the_gate_and_the_briefs_need_only_roots_own_files(
+    clone: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A copy with root's own files only: no optional consumer, and no manifest that names one."""
+    copy = tmp_path / "root-only"
+    for rel in ("ops/autonomy", "ops/config", "ops/memory", "governance"):
+        shutil.copytree(REPO / rel, copy / rel, ignore=shutil.ignore_patterns("__pycache__"))
+    monkeypatch.setitem(globals(), "REPO", copy)  # `_run` now runs the copy's session_debt.py
+    test_lcto_pec_session_gets_the_cto_protocol_brief(clone)
+    test_check_exits_two_on_open_debt(clone)
