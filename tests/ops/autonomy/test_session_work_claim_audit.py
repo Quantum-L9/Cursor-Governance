@@ -4,6 +4,7 @@ F2568-1: a session that comes back to a lane another session carried on since do
 that session's next step with its own older one.
 F2568-2: after a prompt that State did not answer, the next prompt does not wait for State again.
 F2568-3: a session that comes back does not reopen what the other session finished.
+F2568-4: a prompt whose binding cannot be used is told so, also when the renewal is due.
 """
 
 from __future__ import annotations
@@ -94,3 +95,16 @@ def test_a_silent_state_is_not_waited_for_at_every_prompt(
     waited = time.monotonic() - started
     over.set()
     assert len(asked) == 1 and waited < 0.4
+
+
+@pytest.mark.parametrize("minutes", [0, 40, 61])
+def test_a_prompt_with_an_unusable_binding_is_always_told(
+    run: Sessions,  # noqa: F811
+    clock: type[Clock],  # noqa: F811
+    minutes: int,
+) -> None:
+    run.prompt("s1", BRIEF)
+    run.stop("s1")
+    pass_time(clock, minutes)
+    said = run.prompt("s1", "Campaign: OTHER-01\nCampaign: OTHER-02\n\nGo on.")
+    assert "NOT BOUND by this prompt" in said
