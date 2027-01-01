@@ -575,6 +575,19 @@ def frontier(
 _EXIT = {OK: 0, DRY_RUN: 0, REFUSED: 1, FORBIDDEN: 1, CEG_UNAVAILABLE: 2, PARTIAL: 3}
 
 
+def _record_read(result: Mapping[str, Any]) -> None:
+    """Leave the frontier read in the session's usage log. Counting never fails a read."""
+    # nosemgrep: l9.baseline.python.broad-except
+    try:
+        import capability_evidence  # noqa: PLC0415
+
+        capability_evidence.record_read(
+            "graph", "frontier", "strategic-plan", str(result.get("status"))
+        )
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="planner_ceg.py", allow_abbrev=False)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -594,6 +607,7 @@ def main(argv: list[str] | None = None) -> int:
             result = project(verification, namespace=namespace, dry_run=args.dry_run)
         else:
             result = frontier(verification, namespace=namespace)
+            _record_read(result)
     except strategic_views.ViewsRefused as exc:
         result = {"status": REFUSED, "reasons": exc.reasons, "authority_effect": "none"}
     except (strategic_plan.ProjectionUnreadable, PlanWriteError) as exc:

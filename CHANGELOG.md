@@ -8,6 +8,8 @@ history instead of trusting a backfilled entry here.
 ## [Unreleased]
 
 ### Changed
+- `make release DRY_RUN=1` stops before its first phase, and names the repair, when the
+  checkout's local `main` is not the `main` on GitHub or the head does not contain it.
 - A halt that arrives while the campaign runner prepares several tasks leaves the prepared ones as
   they are: they keep lease, grant and attempt count, and go on after `pec resume`.
 - The State client check is skipped, and says so, on a Dependabot pull request without the

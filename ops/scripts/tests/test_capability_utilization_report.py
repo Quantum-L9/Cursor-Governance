@@ -167,3 +167,20 @@ def test_aggregate_names_no_session_workspace_or_subject() -> None:
     text = json.dumps(report.aggregate(report.build(usage, [])))
     for private in ("sess-private", "private-repo", "widget-lib"):
         assert private not in text
+
+
+def test_report_separates_who_recorded_a_read_and_counts_router_outcomes() -> None:
+    usage = [
+        {
+            **_call("a", "graph", "dependents", "succeeded", "2027-01-01T01:00:00Z"),
+            "source": "reader",
+        },
+        _call("a", "topology", "find", "succeeded", "2027-01-01T01:01:00Z"),
+        _call("a", "vault", "check", "succeeded", "2027-01-01T01:02:00Z"),
+        {"event": "router_outcome", "session_id": "a", "status": "no_route"},
+        {"event": "router_outcome", "session_id": "a", "status": "no_route"},
+        {"event": "router_outcome", "session_id": "b", "status": "routed"},
+    ]
+    result = report.build(usage, [])
+    assert result["read_source"] == {"reader": 1, "transcript": 1}
+    assert result["router_outcomes"] == {"no_route": 2, "routed": 1}

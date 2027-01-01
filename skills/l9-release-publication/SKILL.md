@@ -9,7 +9,7 @@ metadata:
   tags: [l9, release, tag, publication, github, versioning, release-runner]
   owner: igor_beylin
   status: active
-  version: "3.1.0"
+  version: "3.1.1"
   updated: "2027-01-01"
   license: Proprietary
 ---
@@ -245,6 +245,8 @@ If `docker_sandbox.py ensure` fails, or Docker is unavailable on the surface, re
      the operator asked for a deploy, or report that and stop.
 4. **Trial run (mandatory).** Run `make release DRY_RUN=1` inside the Python 3.12
    container (see Verification commands). This qualifies the release.
+   - It stops before any phase unless the checkout's local `main` is the one on GitHub
+     and the head contains it. Prepare one as the trial notes below say.
    - It runs `plan`, then `build` of the commit that plan names: the repository's
      make-v1 phases (`setup validate check test`) in a clean clone, and two reproducible
      build rounds that must be byte-identical. It publishes nothing.
@@ -481,14 +483,14 @@ make -C "$GOV" release WS="$WS" DEPLOY_RESULT=<tag> WAIT=1
 
 Notes on the trial command:
 
+- Fresh checkout: `git clone https://github.com/<owner/name> "$WS"`, then for an open bump
+  `git -C "$WS" switch <branch>`. For an older one, do what the refusal says.
 - Both trees and the checkout's git directory are mounted at their real absolute paths, so
   a git worktree works too.
 - `--network host` and the proxy variables reach a host-side HTTPS proxy. The sandbox's
   CA bundle is mounted only when the surface has one.
 - `GH_TOKEN` passes through from the environment, and git inside the container uses it to
   read the private factory repository. Never paste a token.
-- The `node-npm` adapter needs `npm`, which the sandbox image does not carry. Report
-  BLOCKED rather than building on the host.
 
 Exit codes:
 

@@ -524,10 +524,29 @@ def main(argv: Sequence[str] | None = None) -> int:
     cli.set_defaults(handler=cmd_cli)
     args = parser.parse_args(argv)
     try:
-        return int(args.handler(args))
+        code = int(args.handler(args))
     except (TopologyQueryError, OSError, ValueError, KeyError) as exc:
         print(f"ERROR: topology-query: {exc}", file=sys.stderr)
+        _record_find(args, "UNAVAILABLE")
         return 2
+    _record_find(args, "OK" if code == 0 else "FAILED")
+    return code
+
+
+def _record_find(args: argparse.Namespace, status: str) -> None:
+    """Leave a ``find`` in the session's usage log. Counting must never fail a search."""
+    if args.command != "find":
+        return
+    # nosemgrep: l9.baseline.python.broad-except
+    try:
+        autonomy = str(Path(__file__).resolve().parents[1] / "autonomy")
+        if autonomy not in sys.path:
+            sys.path.insert(0, autonomy)
+        import capability_evidence  # noqa: PLC0415
+
+        capability_evidence.record_read("topology", "find", args.text, status)
+    except Exception:  # noqa: BLE001
+        pass
 
 
 if __name__ == "__main__":
