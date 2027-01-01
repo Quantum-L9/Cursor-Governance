@@ -23,3 +23,6 @@ Spec file: `docs/campaigns/12-31-26/autonomy/lanes/TYPE-CEILING.md`.
 Acceptance criteria:
 - The whole-tree run passes at the new ceiling, and it fails at a ceiling that is one lower.
 - The tests of the ceiling and of `ops/scripts/run_mypy_tree.py` pass.
+
+## Result
+The ceiling is 2748, the count of the whole-tree run at `main` `b4e0e6204afb652d2372af9213198c454f82f4c6`. It was measured twice in a fresh clone with the locked environment of the nightly job. The run passes at 2748 and fails at 2747.
