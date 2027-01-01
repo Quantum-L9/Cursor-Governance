@@ -12,7 +12,7 @@ Runtime validation:
 python scripts/pec.py validate --workspace /path/to/runtime
 ```
 
-Validation covers structure, schemas, manifests, Program Lock integrity, Blueprint compatibility, state transitions, decision and Unknown blockers, authorization subset enforcement, one-writer leases, exact path scope, attempt binding, changed-file equality, validation reruns, gate receipts, recovery, handoff export, and remote-action denial.
+Validation covers structure, schemas, manifests, Program Lock integrity, Blueprint compatibility, state transitions, decision and Unknown blockers, authorization subset enforcement, at most one active lease per task, exact path scope, attempt binding, changed-file equality, validation reruns, gate receipts, recovery, handoff export, and remote-action denial.
 
 ## Runtime hostile matrix
 
