@@ -2420,8 +2420,6 @@ def release_refusal(
     ``(None, None)`` for every other merge. A merge that starts one, or may start one, needs
     a recorded approval of that repository and version; without it nothing is changed.
     """
-    if _probe_file_entry(repo, str(pr)) is not None:
-        return None, None  # offline (tests): nothing is read or released
     try:
         answer = merge_release_dispatch.merge_starts_release(repo, str(pr), head)
         if not answer.starts:

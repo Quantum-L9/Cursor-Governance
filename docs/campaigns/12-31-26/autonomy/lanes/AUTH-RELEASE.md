@@ -53,7 +53,7 @@ Report the mode JSON if you re-bind it, then blockers, questions, publication an
 
 `stack_safe_merge.py --run` now asks before the merge whether it starts a release. If it does, the merge needs the recorded approval of that repository and version; the tool looks for it and asks nobody.
 
-Point 3 of the brief is narrower now, by agreement with the coordinator: the release approval recorded as the law says is the only authority. The host's record of an instruction is not one (6.2.27 item 3: no private record, no release).
+The release approval recorded as the law says is the only authority. The host's record of an instruction is not one (6.2.27 item 3: no private record, no release).
 
 ## What decides
 
@@ -65,7 +65,7 @@ Point 3 of the brief is narrower now, by agreement with the coordinator: the rel
 
 The order in `--run`: authorization, branch rules, checks, precondition and queue as before, then this, then the first change (a retargeted child, then the merge).
 
-A head that is behind its base is judged by the merge of the two, because the version can stand on one side and its changelog section on the other. The tool makes that merge itself in a temporary folder, from the head and the base as they are then. GitHub's test merge is not used: it is not renewed when the base moves. A conflict is a refusal that names the files.
+A head that is behind its base is judged by the merge of the two, because the version can stand on one side and its changelog section on the other. The tool makes that merge itself in a temporary folder, from the head and the base as they are then. GitHub's test merge is not used: it is not renewed when the base moves. A conflict is a refusal that names the files. When such a head gets no answer, the merge is refused: which version it would bring is not known, so no record is looked for.
 
 ## The record that counts
 
@@ -74,9 +74,20 @@ A head that is behind its base is judged by the merge of the two, because the ve
 | The private record of 6.2.28 item 5, in `Quantum-L9/l9-state` | any repository |
 | A text in the version's pull request that names 6.2.25 (item 2 there) | a repository known to be private, without a general order |
 
-Both hold the product and its exact version, the operator's words as a quotation (quotation marks, code block or block quote), the date and the session. The private record under a general order also names the assignment, or says that the receiving session named the release. In a pull request these parts stand together in one comment or one section of the description, a link at the end of the text is not the session, and the latest word counts.
+Both hold the product and its exact version, the operator's words as a quotation (quotation marks, code block or block quote), the date and the session. In a pull request these parts stand together in one comment or one section of the description, a link at the end of the text is not the session, and the latest word counts.
 
-A record that says HELD, stopped, rolled back or still to come refuses, and so does a condition without "met on <date>", written as a row, a heading or a sentence.
+New private records have these rows; the tool compares the first two exactly, whatever else the text mentions:
+
+| Row | Value |
+|---|---|
+| Product | `<owner>/<name>` |
+| Version | the exact version |
+| Approval state | `stands`; any other value, also an empty one, refuses. Change it when the release is stopped, withdrawn or rolled back |
+| Named by | under a general order: the assignment with its date, or the session that named the release |
+
+The row "Approval state" decides. Only the word HELD and a row "Condition" without "met on <date>" refuse beside it.
+
+A record without that row is an older one, and a pull request has none as a rule: there the text outside the operator's words decides. HELD, stopped, withdrawn, rolled back or still to come refuses, and so does a condition without "met on <date>", written as a row, a heading or a sentence. When such a text is refused although the approval stands, add the row.
 
 The tool names the record it found and what it covers. The place of the private record stands in one function, `approval_record`.
 

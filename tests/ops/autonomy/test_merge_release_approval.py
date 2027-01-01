@@ -54,7 +54,9 @@ APPROVAL = f"""# Release approval: Fixture-Repo {VERSION}
 
 | | |
 |---|---|
-| Repository, version | {SLUG} {VERSION}, pull request #{PR} |
+| Product | {SLUG} |
+| Version | {VERSION} |
+| Pull request | #{PR} |
 | Approved | release, and deployment to the declared host |
 
 The operator's words, 2026-12-30, in session `session_0000MadeUpForThisTest0`: "release it".
@@ -200,10 +202,14 @@ def test_the_hosts_record_of_an_order_is_not_the_record(world: World, order: str
 @pytest.mark.parametrize(
     ("record", "missing"),
     [
-        (APPROVAL.replace(SLUG, "Quantum-L9/Other"), "the repository"),
-        (APPROVAL.replace(VERSION, "2.0.1"), "the version"),
-        (APPROVAL.replace(VERSION, "2.0.0-rc.1"), "the version"),
+        (APPROVAL.replace(SLUG, "Quantum-L9/Other"), "another repository"),
+        (APPROVAL.replace(VERSION, "2.0.1"), "another version"),
+        (APPROVAL.replace(VERSION, "2.0.0-rc.1"), "another version"),
+        (APPROVAL.replace(f"| Product | {SLUG} |", f"See {SLUG}."), '"Product"'),
+        (APPROVAL.replace(f"| Version | {VERSION} |", ""), '"Version"'),
+        (APPROVAL + "| Version | 2.0.1 |\n", "another version"),
         (APPROVAL.replace('"release it"', "yes"), "the operator's words"),
+        (APPROVAL.replace('"release it"', '"<the words>"'), "the operator's words"),
         (APPROVAL.replace('"release it".', "\n\n```text\n```\n"), "the operator's words"),
         (APPROVAL.replace("2026-12-30", "yesterday"), "the date"),
         (APPROVAL.replace("session_0000MadeUpForThisTest0", "ours"), "the session"),
@@ -212,7 +218,8 @@ def test_the_hosts_record_of_an_order_is_not_the_record(world: World, order: str
         (APPROVAL + "| Condition | not met on 2026-12-30 |\n", '"Condition" row'),
     ],
     ids=(
-        "repository version pre-release words empty-block date session "
+        "repository version pre-release no-product-row no-version-row two-versions "
+        "words placeholder empty-block date session "
         "open-condition must-be-met not-met"
     ).split(),
 )
@@ -279,7 +286,49 @@ def test_the_operators_own_words_are_not_read_as_a_state_of_the_record() -> None
     record = APPROVAL.replace('"release it".', f"\n\n```text\n{words}\n```\n")
     assert mrd.record_gap(record, SLUG, VERSION) == ""
     elsewhere = record.replace(VERSION, "1.0.0").replace("release it", f"release {SLUG} {VERSION}")
-    assert "the version" in mrd.record_gap(elsewhere, SLUG, VERSION)
+    assert "another version" in mrd.record_gap(elsewhere, SLUG, VERSION)
+
+
+@pytest.mark.parametrize("state", ["stands", "**stands**", "`stands`"])
+def test_the_state_row_says_that_the_approval_stands(state: str) -> None:
+    assert mrd.record_gap(f"{APPROVAL}| Approval state | {state} |\n", SLUG, VERSION) == ""
+
+
+@pytest.mark.parametrize(
+    "state", ["", " ", "stood", "stands until #9", "withdrawn", "yes", "Stands"]
+)
+def test_every_other_value_of_the_state_row_refuses(state: str) -> None:
+    gap = mrd.record_gap(f"{APPROVAL}| Approval state | {state} |\n", SLUG, VERSION)
+    assert gap == 'its "Approval state" row does not say "stands"'
+
+
+@pytest.mark.parametrize(
+    ("line", "stands"),
+    [
+        ("HELD", False),
+        ("| Condition | #9 |", False),
+        ("An earlier trial was stopped; it starts after the other release.", True),
+    ],
+)
+def test_beside_the_state_row_only_held_and_a_condition_row_refuse(line: str, stands) -> None:
+    gap = mrd.record_gap(f"{APPROVAL}| Approval state | stands |\n\n{line}\n", SLUG, VERSION)
+    assert (gap == "") is stands
+
+
+def test_every_quotation_announced_as_the_operators_words_is_theirs() -> None:
+    more = "\n## Second approval\n\nThe operator's words, 2026-12-31:\n\n```text\n{}\n```\n"
+    assert (
+        mrd.record_gap(APPROVAL + more.format("roll back to 1.9.0 if it fails"), SLUG, VERSION)
+        == ""
+    )
+    assert mrd.record_gap(APPROVAL + more.format("<the words>"), SLUG, VERSION)
+    other = more.replace("The operator's words", "The log").format("rolled back to 1.9.0")
+    assert mrd.record_gap(APPROVAL + other, SLUG, VERSION)
+
+
+def test_a_sentence_that_talks_about_a_condition_states_none() -> None:
+    about = 'It changes one of its conditions.\n\nIt replaces the condition "all answers stay".'
+    assert mrd.record_gap(f"{APPROVAL}\n{about}\n", SLUG, VERSION) == ""
 
 
 @pytest.mark.parametrize(
@@ -289,6 +338,11 @@ def test_the_operators_own_words_are_not_read_as_a_state_of_the_record() -> None
         ("Recorded under CANONICAL_LAW 6.2.28.", False),
         ("| Order | a general release order |\n| Assignment | of 2026-12-30, 12:00Z |", True),
         ("A general order; the session that received it named this release.", True),
+        ("| Order | a general release order |\n| Assignment | missing |", False),
+        ("| Order | a general release order |\n| Assignment | |", False),
+        ("| Order | a general release order |\n| Named by | <the assignment of 2026> |", False),
+        ("| Order | a general release order |\n| Named by | to be filled, 2026-12-30 |", False),
+        ("| Order | a general release order |\n| Named by | the session that received it |", True),
     ],
 )
 def test_under_a_general_order_the_record_says_who_named_the_release(added, stands) -> None:
@@ -354,8 +408,9 @@ def test_an_unknown_answer_is_refused_unless_a_record_covers_the_version(world, 
         world.routes[f"repos/{SLUG}/compare"]["behind_by"] = 2
     world.refuses("is unknown")
     world.routes[RECORD] = _file(APPROVAL)
-    if unknown == "declaration":
-        world.refuses("could not be read")  # the version stands in no file it can name
+    if unknown in ("declaration", "behind"):
+        # the version stands in no file it can name, or the merge may bring the base's
+        world.refuses("the version this merge would bring is not known")
     else:
         world.merges()
 
@@ -421,6 +476,20 @@ def test_the_merge_is_built_from_the_head_and_the_base_as_it_is_now(
     assert (work / "version").read_text() == "2"
     assert (work / "changelog").read_text() == "section 2\n"
     assert _git(work, "rev-parse", "HEAD^1", "HEAD^2").split() == [base, head]
+
+
+def test_the_probe_file_of_the_tests_does_not_switch_the_question_off(world: World) -> None:
+    probe = world.tmp_path / "probe.json"
+    probe.write_text(json.dumps({f"{SLUG}#{PR}": {"children": [], "sha": SHA}}), encoding="utf-8")
+    world.monkeypatch.setenv("L9_STACK_PROBE_FILE", str(probe))
+    world.monkeypatch.setattr(
+        mrd, "merge_starts_release", lambda *a: mrd.Answer(True, "a bump", VERSION)
+    )
+    world.monkeypatch.setattr(mrd, "_file_at", lambda *a: None)
+    world.monkeypatch.setattr(mrd, "_is_private", lambda repo: False)
+    refusal, approval = ssm.release_refusal(SLUG, PR, SHA)
+    assert approval is None
+    assert refusal["code"] == "RELEASE_NEEDS_RECORDED_APPROVAL"
 
 
 # --- every other merge -----------------------------------------------------------------------

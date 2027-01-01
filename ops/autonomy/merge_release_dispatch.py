@@ -255,8 +255,8 @@ class Answer(NamedTuple):
 
 
 class Undetermined(RuntimeError):
-    """Nobody can say whether a merge starts a release. ``version`` is the one the head
-    carries, when that could be read."""
+    """Nobody can say whether a merge starts a release. ``version`` is the one it would bring:
+    the head's, when the head has all of its base. Otherwise it is unknown, and empty."""
 
     def __init__(self, message: str, version: str = "") -> None:
         super().__init__(message)
@@ -373,6 +373,14 @@ def _is_behind(repo: str, head: str, base: str) -> bool:
     return behind > 0
 
 
+def _brought_version(repo: str, head: str, base: str) -> str:
+    """The version the merge would bring, without the engine; empty when that is not certain."""
+    try:
+        return "" if not base or _is_behind(repo, head, base) else _head_version(repo, head)
+    except RuntimeError:
+        return ""
+
+
 def merge_starts_release(
     repo: str,
     pr: str,
@@ -388,6 +396,7 @@ def merge_starts_release(
     """
     if gate := l9_release.receipt_gate(repo):
         return Answer(False, gate)
+    base = ""
     try:
         pull = _pull_facts(repo, pr)
         target = pull["base"]
@@ -407,7 +416,7 @@ def merge_starts_release(
         return release_answer(repo, head, base, planner=planner, behind=behind)
     except Exception as exc:  # noqa: BLE001 - unknown is not "no release"
         said = " ".join(str(exc).split()) or type(exc).__name__
-        raise Undetermined(said, _head_version(repo, head)) from exc
+        raise Undetermined(said, _brought_version(repo, head, base)) from exc
 
 
 # --- the recorded approval of a release (CANONICAL_LAW 6.2.25, 6.2.27, 6.2.28) ---------------
@@ -415,8 +424,11 @@ def merge_starts_release(
 # One record counts, the one the law asks for; nothing here writes one. It is the private
 # record of 6.2.28 item 5 or, in a private repository without a general order, a text in the
 # version's pull request (6.2.25 item 2). Both hold the same parts: the product and its exact
-# version, the operator's words as a quotation, their date and the session. What a record says
-# outside those words decides whether the approval stands.
+# version, the operator's words as a quotation, their date and the session.
+#
+# The private record states the product and the version in rows, and only those rows name them.
+# Its row "Approval state" says whether the approval stands. A record without that row is an
+# older one: there, what it says outside the operator's words decides.
 
 _PAGE = 100
 _LAW = "6.2.25"
@@ -436,16 +448,23 @@ _FOOTER = re.compile(
 _HEADING = re.compile(r"(#{1,6})\s")
 _HELD = re.compile(r"\bHELD\b")
 _STOPPED = re.compile(
-    r"\b(?:held|on[- ]hold|stopped|rolled[- ]back|withdrawn|revoked|cancell?ed|rejected|denied"
+    r"\b(?:held|on[- ]hold|stopped|aborted|rolled[- ]back|roll(?:ed)?[- ]?back to|reverted"
+    r"|withdr[ae]wn?|revoked|cancell?ed|rejected|denied|expired|superseded|void(?:ed)?|draft"
+    r"|no approval|requires?"
     r"|still to come|to come|not yet|pending|awaiting|waiting for|outstanding"
     r"|not (?:approved|released?|given)|to be (?:approved|confirmed|decided|given|signed))\b",
     re.I,
 )
 _CONDITION = re.compile(r"\bcondition(?:s|al|ally)?\b", re.I)
+#: In a sentence, the word states a condition only like this. Elsewhere it is talked about.
+_STATED = re.compile(
+    r"\bon (?:the |this |one )?conditions?\b|\bconditional|\bconditions?\W*(?:is\b|are\b|that\b|:)",
+    re.I,
+)
 _NO_CONDITION = re.compile(r"\b(?:no|without(?: any)?)(?: \w+)? conditions?\b", re.I)
 _IF = re.compile(
-    r"\b(?:only (?:if|when|after|once)|provided|subject to|unless|until|as soon as|once(?! only))"
-    r"\b",
+    r"\b(?:only (?:if|when|after|once)|provided|subject to|unless|until|as soon as|once(?! only)"
+    r"|(?:release|deploy|merge|publish|ship|start)[a-z]*\b[^.|\n]*\b(?:when|after))\b",
     re.I,
 )
 _OPEN = re.compile(r"\b(?:open|not|no|must|be|until|unless|still|yet|unmet)\b", re.I)
@@ -455,9 +474,18 @@ _MET = re.compile(
 #: Where one condition ends and the next begins. "X, met on <date>" is one.
 _NEXT = re.compile(r"[;\n]|\.\s|\band\b|,(?!\s*(?:met|fulfilled|satisfied)\b)", re.I)
 _GENERAL = re.compile(r"\bgeneral\b(?:\s+\w+){0,3}\s+order\b|6\.2\.28(?!\d)", re.I)
+#: A sentence, not a row, that says who named the release under a general order.
 _NAMED_BY = re.compile(
-    r"\bassign(?:ment)?s?\b|\bsession\b[^.\n]{0,120}\bnamed\b|\bnamed by\b[^\n]{0,60}\bsession\b",
-    re.I,
+    r"^[^|\n]*(?:\bassignments?\b[^.|\n]*\d{4}-\d{2}-\d{2}|\bsession\b[^.|\n]{0,120}\bnamed\b)",
+    re.I | re.M,
+)
+_PLACEHOLDER = re.compile(
+    r"\W*(?:(?:missing|unknown|none|n/?a|tbd|todo|open|pending|to be \w+)\b.*)?\W*|\W*<[^>]*>\W*",
+    re.I | re.S,
+)
+_NO_WORDS = re.compile(
+    r"\W*(?:(?:the )?operator.?s words|missing|tbd|todo|to be filled.*)?\W*|\W*<[^>]*>\W*",
+    re.I | re.S,
 )
 
 
@@ -504,17 +532,43 @@ def _quotations(text: str) -> list[tuple[int, int]]:
     return sorted(found)
 
 
+def _rows(text: str, *labels: str) -> list[str]:
+    """The values of every table row with one of these labels, without their formatting."""
+    found = []
+    for line in text.splitlines():
+        if line.lstrip().startswith("|"):
+            label, _, value = line.strip().strip("|").partition("|")
+            if label.strip(" *`:").casefold() in labels:
+                found.append(value.strip(" *`"))
+    return found
+
+
+def _names_who_chose(own: str) -> bool:
+    """Whether the record says which assignment or session named this release."""
+    rows = _rows(own, "named by", "assignment")
+    if rows:
+        return all(
+            not _PLACEHOLDER.fullmatch(value) and re.search(r"\d|\bsession\b", value, re.I)
+            for value in rows
+        )
+    return bool(_NAMED_BY.search(own))
+
+
 def _own_text(text: str) -> tuple[str, bool]:
     """``(what the record says itself, whether it quotes the operator)``.
 
-    The operator's words are the quotation that is announced as such, else the first one.
+    The operator's words are every quotation that is announced as such, else the first one.
     Every other quotation stays in the record's own text.
     """
     quotes = _quotations(text)
-    if not quotes:
-        return text, False
-    start, end = next((q for q in quotes if _ANNOUNCED.search(text[: q[0]])), quotes[0])
-    return f"{text[:start]}\n{text[end:]}", True
+    theirs = [q for q in quotes if _ANNOUNCED.search(text[: q[0]])] or quotes[:1]
+    own, said, at = [], [], 0
+    for start, end in theirs:
+        own.append(text[at:start])
+        said.append(re.sub(r"(?m)^\s*(?:`{3,}|~{3,}).*$|^\s*>", "", text[start:end]))
+        at = end
+    own.append(text[at:])
+    return "\n".join(own), bool(said) and not any(_NO_WORDS.fullmatch(words) for words in said)
 
 
 def _settled(state: str) -> bool:
@@ -536,12 +590,15 @@ def _open_condition(own: str) -> str:
                 return 'a condition outside the operator\'s words does not say "met on <date>"'
             continue
         before, state = line[: word.start()], line[word.end() :]
+        in_row = line.lstrip().startswith("|")
+        if not in_row and not _HEADING.match(line) and not _STATED.search(line):
+            continue
         if _HEADING.match(line):
             rest = lines[number + 1 :]
             until = next((n for n, text in enumerate(rest) if _HEADING.match(text)), len(rest))
             state = "\n".join([state, *rest[:until]])
         if _OPEN.search(before) or not _settled(state):
-            where = "row" if line.lstrip().startswith("|") else "text"
+            where = "row" if in_row else "text"
             return f'its "Condition" {where} does not say "met on <date>"'
     return ""
 
@@ -556,26 +613,39 @@ def _without_footer(text: str) -> str:
 def record_gap(text: str, repo: str, version: str, *, in_its_pull: bool = False) -> str:
     """What keeps a record from covering ``repo`` at ``version``; empty when nothing.
 
-    ``in_its_pull``: the text stands in the pull request of that repository, which names it.
+    ``in_its_pull``: the text stands in the pull request of that repository, which names it,
+    and may name the version in a sentence. Rows it has count all the same.
     """
     text = _without_footer(text)
     own, quoted = _own_text(text)
+    products = [value.casefold() for value in _rows(own, "product", "repository")]
+    versions = [value.removeprefix("v") for value in _rows(own, "version")]
     parts = {
-        "the repository": in_its_pull or repo.casefold() in own.casefold(),
-        "the version": _names(own, version),
+        'the repository in a row "Product"': in_its_pull or bool(products),
+        'the version in a row "Version"': bool(versions) or (in_its_pull and _names(own, version)),
         "the operator's words as a quotation": quoted,
         "the date": bool(_DATE.search(own)),
         "the session": bool(_SESSION.search(own)),
     }
     if missing := [name for name, there in parts.items() if not there]:
         return "it does not hold " + ", ".join(missing)
+    if set(products) - {repo.casefold()}:
+        return 'its "Product" row names another repository'
+    if set(versions) - {version}:
+        return 'its "Version" row names another version'
+    state = _rows(own, "approval state")
+    if any(value != "stands" for value in state):
+        return 'its "Approval state" row does not say "stands"'
     if _HELD.search(text):
         return "it says HELD"
-    if said := _STOPPED.search(own):
-        return f'it says "{said[0]}"'
-    if unmet := _open_condition(own):
-        return unmet
-    if _GENERAL.search(text) and not _NAMED_BY.search(own):
+    if not all(_settled(value) for value in _rows(own, "condition", "conditions")):
+        return 'its "Condition" row does not say "met on <date>"'
+    if not state:
+        if said := _STOPPED.search(own):
+            return f'it says "{said[0]}"'
+        if unmet := _open_condition(own):
+            return unmet
+    if _GENERAL.search(text) and not _names_who_chose(own):
         return (
             "it stands under a general order and names neither the assignment nor the session "
             "that named this release"
@@ -660,7 +730,7 @@ def recorded_approval(repo: str, pr: str, version: str) -> tuple[dict[str, Any] 
     """``(approval, looked_for)``: the record that covers ``repo`` at ``version``, or None and
     each record that was looked for with why it does not."""
     if not version:
-        return None, ["nothing: the version this head carries could not be read"]
+        return None, ["nothing: the version this merge would bring is not known"]
     missing = []
     for look in (
         lambda: _private_record(repo, version),
@@ -678,10 +748,11 @@ def approval_remedy(repo: str, version: str) -> str:
     store, path = approval_record(repo, version or "<version>")
     return (
         "The operator's order for this release is recorded before the merge (CANONICAL_LAW "
-        f"6.2.25 item 2, 6.2.28 item 5) as {path} in the private {store}: the repository, the "
-        "version, the operator's words as a quotation, the date and the session, under a "
-        "general order also the assignment, or that the receiving session named the release, "
-        'and for a condition "met on <date>". Without a general order the record of a private '
+        f"6.2.25 item 2, 6.2.28 item 5) as {path} in the private {store}: the rows "
+        '"Product" (owner/name), "Version" and "Approval state" (stands), the operator\'s words '
+        'as a quotation, the date and the session, under a general order also a row "Named by" '
+        'with the assignment or the session, and for a condition "met on <date>". Without a '
+        "general order the record of a private "
         "repository stands in the version's pull request, in one text that names 6.2.25 and "
         "holds the same parts. Attach the repository that holds the record when this session "
         "cannot read it"
