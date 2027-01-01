@@ -2,7 +2,7 @@ Campaign: CG-AUTONOMY-DISENTANGLE-CONVERGE-01
 Lane: WORK-CLAIM
 Brief-Kind: builder
 Repository: Quantum-L9/Cursor-Governance
-Brief-SHA256: b70e88162d1c604244389b4820b5106c97cd49bf45a7b0df6c9cefe638582985
+Brief-SHA256: 9aea2d5a50b4079a6bdf9dacf8c75a87a77e81963e63e6ead81421cea9f4945f
 
 # WORK-CLAIM: an ordinary session claims the lane it was assigned
 
@@ -12,6 +12,7 @@ A session whose prompt names a campaign and a lane writes its progress to that l
 ## WRITE PATHS
 - `ops/autonomy/session_state.py`, `ops/autonomy/session_continuation.py`
 - `tests/ops/autonomy/test_session_work_claim.py` (new) and, where a double needs it, `tests/ops/autonomy/session_state_fakes.py`
+- `tests/ops/autonomy/test_session_state_campaign.py`, `tests/ops/autonomy/test_campaign_binding_closure.py`: their doubles learn the claim actions, and a second session takes a lane only after a lapse or a handoff; every other assertion stays
 - generated files that the existing generators rewrite
 - `docs/campaigns/12-31-26/autonomy/lanes/WORK-CLAIM.md` (this spec)
 
@@ -21,7 +22,7 @@ Spec file: `docs/campaigns/12-31-26/autonomy/lanes/WORK-CLAIM.md`.
 1. What is claimed: `work.<lane>` in the campaign's scope, and only when both the campaign and the lane are named. A session without a lane, and the record `work`, claim nothing. There is no new record and no new schema.
 2. When: once the binding is joined and the record exists. The claim lasts one hour. It is renewed at a turn's end, at a wake-up, and after a Bash call once more than half of the hour is used, never by a timer. Local data decides whether a renewal is due, so every other Bash call makes no State call. A renewal only extends a claim that the session still holds. After a failed renewal the next calls do not each try again.
 3. Fence: every later write of the record carries `claim_id` and `fencing_token`. The claim is kept in the session's own State record as well, so that a replaced container goes on with it.
-4. A second session on the same lane is told which session holds it and until when. It may read, it writes nothing to that record, and its other work goes on. A live claim is never taken.
+4. A second session on the same lane is told which session holds it and until when. It may read, it writes nothing to that record, and its other work goes on. A live claim is never taken. Hooks exit 0 on a refusal; the command `note` prints the line and exits 1, as before.
 5. A lapsed claim: the first session that wakes and is bound to the lane claims again at the current revision. The other one is told so and writes only its own session record.
 6. End: the claim is released at SessionEnd, when the session moves to another lane, and at an explicit handoff, whose note names the next session. Without a recorded end the lapse is enough.
 7. Blockers: when the agent stated none, a last message with a line `CTO-BLOCKER:` or `BLOCKER:`, or an open question to the operator, is recorded at the turn's end as an `[auto]` blocker. The next turn's end without it removes it.
@@ -44,7 +45,7 @@ Acceptance criteria, each a test:
 - **One rule.** On `work.<lane>` the claim alone decides who writes. `SUPERSEDED` now means that another session holds the lane, and the last writer only says whom to name. A session that takes the lane claims it first, then takes the open work over, then writes. The record `work`, for a session without a lane, keeps its rule: the last writer has it.
 - **Renewal.** Due when less than half of the hour is left, decided from the local marker. After a Bash call it waits at most 6 seconds (the hook is registered for 15) and is tried again after 10 minutes at the earliest. It extends only a claim still held; otherwise one line says so, and the turn's end asks for the lane again.
 - **Handoff.** `session_state.py handoff --to <session>` writes `handed to <session>` as the record's `end_reason` and releases the claim. For one hour only the named session takes the lane by waking; after that any session bound to it does.
-- **Refused.** The session gets one line with the holder, the end of the claim and "restart this session to claim". A note then succeeds with that line, and the session's own record has it. `bind` takes no live claim.
+- **Refused.** The session gets one line with the holder, the end of the claim and "restart this session to claim". The hooks exit 0. The command `note` prints the line and exits 1, and the session's own record has the note. `bind` takes no live claim.
 - **Budgets.** A prompt or a session start that joins a campaign may use 24 seconds instead of 13 (registered: 30 and 45). Stop and SessionEnd keep 13 of 15. A claim is not asked for with less than 2 seconds left.
 - **An open question** is a last message that ends with a question mark. Lines that start with `CTO-...:` after it do not count.
 

@@ -1789,7 +1789,7 @@ def _give_way(
         session_id,
         env,
         **{
-            PROJECTED_KEY: _material(own, binding),
+            PROJECTED_KEY: None,
             SUPERSEDED_KEY: line,
             HELD_KEY: exc.held,
             CLAIM_KEY: None,
@@ -1840,10 +1840,9 @@ def _lane_checkpoint(
     if held:
         who = f"session {_clip(held.get('session'), 80)}"
         line = _superseded(Superseded(_held_line(place, who, str(held.get("until") or ""))))
-        digest = _material(own, binding)
-        write_marker(
-            session_id, env, **{HELD_KEY: held, SUPERSEDED_KEY: line, PROJECTED_KEY: digest}
-        )
+        # A turn's end says it once for what it could not write, a prompt always.
+        told = {} if prompt else {PROJECTED_KEY: _material(own, binding)}
+        write_marker(session_id, env, **{HELD_KEY: held, SUPERSEDED_KEY: line, **told})
         return [line] if prompt or not same else []
     claim = _at_place(session_id, env, CLAIM_KEY, place)
     if same and claim and _remaining(claim["expires_at"]):
@@ -2646,9 +2645,8 @@ def _checkpoint_line(
             status, ref = checkpoint(store, binding, payload, label="work.note", joined=joined)
     except Exception as exc:  # noqa: BLE001 - any failure fails the command, by name
         if isinstance(exc, Superseded) and binding.get("lane"):
-            # The session's own record has the note: being refused the lane is not a failure.
-            return _give_way(store, session_id, env, binding, payload, exc)
-        if isinstance(exc, Superseded):
+            _give_way(store, session_id, env, binding, payload, exc)
+        elif isinstance(exc, Superseded):
             write_marker(session_id, env, **{SUPERSEDED_KEY: _superseded(exc)})
         raise NoteRefused(
             f"the session record was {verb}, but the campaign checkpoint {target} was NOT "
@@ -2972,7 +2970,7 @@ def main(
             if args.done:
                 print(session_continuation.LESSON_REMINDER)
     except Exception as exc:  # noqa: BLE001 - every failure is one line and a non-zero exit
-        text = " ".join(str(exc).split())[:300]
+        text = " ".join(str(exc).split())[:700]
         print(
             f"L9 session state: {args.command} failed ({type(exc).__name__}: {text})",
             file=sys.stderr,

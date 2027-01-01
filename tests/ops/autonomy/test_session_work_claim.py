@@ -193,8 +193,8 @@ def test_the_second_session_is_told_who_and_until_when_and_works_on(run: Session
     assert f"SUPERSEDED (session s1 holds {CAMPAIGN}/work.L1 until" in out
     assert run.claim("s1")["expires_at"] in out
     capsys.readouterr()
-    assert run.cli("s2", "note", "--next", "my own step") == 0, "a refusal is no failure"
-    told = capsys.readouterr().out.splitlines()[-1]
+    assert run.cli("s2", "note", "--next", "my own step") == 1, "the caller must know"
+    (told,) = capsys.readouterr().err.splitlines()
     assert "session s1 holds" in told and "restart this session to claim" in told
     assert run.state.session("s2")["next_action"] == "my own step", "its own record is written"
     assert run.cli("s2", "bind", "--campaign", CAMPAIGN, "--lane", LANE) == 0
@@ -401,8 +401,8 @@ def test_a_lapsed_lane_goes_to_the_next_session_that_wakes(
     assert (held["session"], held["unfinished_work"]) == ("s2", ["step two"])
 
     capsys.readouterr()
-    assert run.cli("s1", "note", "--next", "mine") == 0
-    assert "session s2 holds" in capsys.readouterr().out
+    assert run.cli("s1", "note", "--next", "mine") == 1
+    assert "session s2 holds" in capsys.readouterr().err
     assert run.state.session("s1")["next_action"] == "mine"
     assert "session s2 holds" in run.prompt("s1")
     run.stop("s1", "Still here.")
