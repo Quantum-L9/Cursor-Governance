@@ -143,3 +143,51 @@ def test_the_tool_reads_the_index_where_it_is_committed() -> None:
     assert committed.is_file(), f"{ii.INDEX_REL} is not committed; update INDEX_REL with the move"
     assert json.loads(committed.read_text(encoding="utf-8"))["schema"] == ii.SCHEMA
     assert (committed.parent / "INTELLIGENCE_INDEX.md").is_file()
+
+
+def _committed() -> dict:
+    return json.loads((ROOT / ii.INDEX_REL).read_text(encoding="utf-8"))
+
+
+NEW_YEAR = [
+    "consumption-before-expansion",
+    "graph-misses-data-dependencies",
+    "graph-leverage-unproven",
+    "shared-request-limit",
+    "ci-failure-recognition",
+    "telemetry-extra",
+    "compile-once-reuse",
+]
+
+
+def test_latest_picks_the_delta_of_2027_01_01_until_a_later_day_arrives() -> None:
+    """Judged on the committed entries up to that day, so a later delivery breaks nothing."""
+    index = _committed()
+    index["entries"] = [e for e in index["entries"] if e["date"] <= "2027-01-01"]
+    (entry,) = ii.latest(index)
+    assert entry["path"] == "docs/progress-reports/2027-01-01/cto-delta.yaml"
+    assert [f["id"].rsplit(":", 1)[1] for f in entry["findings"]] == NEW_YEAR
+    assert all(f["id"].count(":") == 2 and f["summary"] for f in entry["findings"])
+    # An unquoted " #123" would be a YAML comment and cut the fact off.
+    assert all(f["summary"].endswith(".") for f in entry["findings"])
+    lines = ii.latest_lines(index)
+    assert sum(line.startswith("  FINDING ") for line in lines) == len(NEW_YEAR)
+
+    later = {
+        **entry,
+        "date": "2027-01-02",
+        "path": "docs/progress-reports/2027-01-02/cto-delta.yaml",
+    }
+    index["entries"].append(later)
+    assert ii.latest(index) == [later]
+
+
+def test_the_december_briefs_are_indexed_under_the_date_they_cover() -> None:
+    dates = {e["path"]: e["date"] for e in _committed()["entries"]}
+    folder = "docs/progress-reports/12-18-20"
+    assert dates[f"{folder}/amorning brief - December 17, 2026 - 1.md"] == "2026-12-11"
+    assert dates[f"{folder}/amorning brief - December 17, 2026 - 2.md"] == "2026-12-17"
+
+
+def test_the_committed_index_matches_its_sources() -> None:
+    assert ii.main(["check", "--root", str(ROOT)]) == 0
