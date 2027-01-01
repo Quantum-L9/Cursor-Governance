@@ -1032,11 +1032,11 @@ def run_suites(
                 break
 
     print("[runner] ===== summary =====")
-    for suite_id, code in results:
-        if code is None:
+    for suite_id, outcome in results:
+        if outcome is None:
             status = "ABSENT (not run)"
         else:
-            status = "PASS" if code == 0 else f"FAIL(exit={code})"
+            status = "PASS" if outcome == 0 else f"FAIL(exit={outcome})"
         print(f"[runner]   {suite_id}: {status}")
     overall = "PASS" if first_nonzero == 0 else f"FAIL(exit={first_nonzero})"
     print(f"[runner] overall: {overall}")

@@ -9,8 +9,12 @@ from __future__ import annotations
 import importlib.util
 import sys
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
+
+if TYPE_CHECKING:  # bound at run time by _pin_worktree_autonomy
+    from ops.autonomy import session_role, swarm_role_gate
 
 ROOT = Path(__file__).resolve().parents[3]
 AUTONOMY = (ROOT / "ops" / "autonomy").resolve()
@@ -121,6 +125,7 @@ def test_third_auditor_in_a_pool_is_denied(env: Path) -> None:
     assert _call("create_session", append_system_prompt=AUDITOR_PROMPT) is None
     session_role.add_pool_member("cto-1", "session_aud2", session_role.ROLE_AUDITOR)
     denied = _call("create_session", append_system_prompt=AUDITOR_PROMPT)
+    assert denied is not None
     assert denied == swarm_role_gate.SECOND_AUDITOR_REASON
     assert "at most two live auditors" in denied
     assert "Archive one auditor first" in denied
@@ -217,7 +222,9 @@ def test_hook_records_launches_and_archives(env: Path) -> None:
         "tool_input": {"session_id": "session_aud9"},
     }
     assert hook.record(archived, session_role) == "removed session_aud9"
-    assert not session_role.pool_has_auditor(session_role.read_pool("cto-1"))
+    pool = session_role.read_pool("cto-1")
+    assert pool is not None
+    assert not session_role.pool_has_auditor(pool)
 
 
 def test_hook_never_overwrites_an_unreadable_pool(env: Path) -> None:

@@ -14,4 +14,5 @@ def pytest_pycollect_makemodule(
     module_path: Path, parent: pytest.Collector
 ) -> pytest.Module | None:
     root = parent.config.pluginmanager.get_plugin(str(parent.config.rootpath / "conftest.py"))
+    assert root is not None
     return root.uninstalled_module(module_path, parent)
