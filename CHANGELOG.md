@@ -7,8 +7,92 @@ history instead of trusting a backfilled entry here.
 
 ## [5.3.0] - 2027-01-01
 
-Agents ask the graph of L9's repositories before they change a shared component, and root
-governance runs with or without Program Execution installed.
+Agents can ask L9's own graph what provides or uses a repository before they change it. Root
+governance runs with or without Program Execution installed. The architect and auditor modes bind
+the current admitted domains.
+
+### Added
+- **Questions to L9's graph** (`ops/autonomy/topology_ceg.py`): `ask` names the repositories that
+  provide a capability, `dependents` names what refers to a repository, with file, line and
+  revision (#2459, #2460). Each answer says what it covers (#2473) and whether a fact is
+  confirmed, unconfirmed or retired (#2502). An empty answer is `NOT_OBSERVED`, never "none".
+  Sending evidence to the graph is a dry run unless `--live` is given (#2426). With
+  `--reconcile`, `feed` and `send` also withdraw what earlier runs left there (#2527).
+- Agents are told to ask the graph before they change a shared component, and each read is
+  counted (#2466, #2479, #2486).
+- **The governance server reports its request counts at `/metrics`**, in the names every
+  constellation node uses (#2514). Only the runtime network can read them; the public address
+  answers 404. constellation-node-sdk is 1.4.1 (#2535).
+- Every CTO check-in lists Command Center's next actions for its campaign (#2511). The reconciler
+  can take findings of the Enrichment Inference Engine as claims to check, never as proof
+  (#2531).
+- **Coding-agent mode joins the run that its gate checks**: `coding_agent_run.py`
+  `begin | status | end` (#2419).
+- **The PR audit and auditor mode bind the six domains of `pr-audit@2`**, all or none (#2458). An
+  auditor's evidence bundle can be carried to a commit unchanged (#2464).
+- A launched CTO starts with its registration command (#2494). The owning CTO can take a
+  repository off its campaign (#2500).
+- `skills/l9-architecture-expression` 1.6.0 reports accepted intent that nothing executes, follows
+  a law to the witness that runs it, and qualifies a pack with the compiled packages it consumes
+  (#2504, #2512).
+
+### Changed
+- **The global architect and architect mode use `gar@3`** (#2472). Listing a design's obligations
+  (`/architect`, operation `obligations`, also over MCP) now needs the completed First-Order
+  decision as the document `first_order_decision`, and the run-state check verifies the order
+  (#2439).
+- **Program Execution is an optional part.** Without it, root suites, make targets, hooks and CI
+  run, and a command that needs it says in one line that it is not installed (#2485, #2490,
+  #2491, #2493, #2495, #2499, #2503, #2506, #2510). With it installed the commands are
+  unchanged. Its campaign roster lives only in its own policy (#2483).
+- A CTO may have two live auditors (#2488), and a pull request stays with the auditor that
+  audited it before (#2498).
+- A campaign closes only with its combined proof and a settled ledger (#2418).
+- Green pull requests of `Quantum-L9/.github` enter its merge queue without a named instruction
+  (#2465). The paths listed in `ops/config/dotgithub-owner-authorized-paths.json` need the
+  operator's recorded instruction (#2467, CANONICAL_LAW 6.2.26).
+- Agents push finished work without asking, one clean worktree for each pull request (#2437). The
+  operator's words of approval are kept out of public pull requests (#2468).
+- One general order of the operator can approve several releases and their safe rollbacks for at
+  most 24 hours, and release records stand in one private place (#2534, CANONICAL_LAW 6.2.28).
+- The projection bundles are bound at admitted Foundation releases up to v3.68.2 (#2430, #2442,
+  #2471).
+- The Planner sends the graph opaque keys, never the text of a Strategic Plan (#2450).
+- New campaign authorizations leave out six fields that nothing reads; older ones stay valid
+  (#2524).
+- A tool name that the capability map does not hold is refused as `TOOL_UNMAPPED` (#2528).
+- The autonomy, publication, merge and Controller texts say what the law and the gates do now
+  (#2522, #2529).
+- CI: the whole-tree type check is held to a committed ceiling (#2434, #2462, #2533). The nightly test
+  run is Core's (#2425), `main` is scanned by CodeQL every night (#2440), and the projection
+  bundles, the license report and the SBOM each take fewer jobs (#2429, #2433). Core is pinned at
+  `a86b0154` (#2420, #2424, #2432, #2443, #2454, #2474).
+- Dependencies: pyyaml 6.0.5, langgraph 1.3.5, playwright 1.66.1, boto3 1.45.6 and
+  claude-agent-sdk 0.2.201 (#2453).
+
+### Removed
+- The command `autonomy/adapters/heartbeat_hook.py`, which nothing ran (#2525).
+
+### Fixed
+- `topology_query.py` keeps a repository that the newest runs skipped and marks it `STALE`
+  (#2446), names the repositories it needs (#2427, #2436), and a repository that the graph holds
+  is no longer called unknown (#2515).
+- A session without the l9-state client is told the remedy and reads State as soon as the client
+  is installed (#2455, #2509). Memory is asked about a campaign's work, not about its role line
+  (#2451). The prompt hook no longer fails on its first prompt after a refresh (#2523).
+- CTO campaigns: a launch can be accepted and a session archived over open work is reported
+  (#2444), a broken ledger names a repair that works (#2441), a CTO can unarchive its own child
+  (#2449), claims are read faster (#2438), and launched agents are no longer told to call a
+  Memory tool they may not use (#2470). The check of who registered an auditor reads the full
+  history and names the command that fetches it (#2496).
+- A pull request body gives each issue it closes its own keyword (#2403), and a squash-merged
+  branch no longer counts as unpushed work (#2517).
+- `skills/l9-architecture-expression` reads a native value as what its place declares (#2482).
+- The CI-parity hook counts what it could not deliver and names what it did not analyze (#2431).
+- Tests: scoped selections collect Program Execution's tests (#2445), an interrupted fast run says
+  what it did not prove (#2475), and no test leaves a git process behind (#2513).
+- Hosted commands read the mode contracts faster (#2475).
+- See `git log v5.2.1..v5.3.0` for every commit.
 
 ## [5.2.1] - 2026-12-27
 
