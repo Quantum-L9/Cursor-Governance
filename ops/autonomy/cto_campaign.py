@@ -9315,6 +9315,8 @@ def _run(args: argparse.Namespace) -> int:
         since = _parse_time(args.since)
         if since is None:
             raise CampaignError(f"--since {args.since!r} is not an ISO time with its zone")
+        if since > datetime.now(tz=UTC):
+            raise CampaignError(f"--since {args.since} is in the future")
         choice = cto_state_backend.resolve_backend(port_factory=STATE_PORT_FACTORY)
         if choice.store is None:
             raise CampaignError(f"state-writers needs the State backend: {choice.line}")

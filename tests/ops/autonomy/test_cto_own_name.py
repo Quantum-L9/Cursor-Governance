@@ -424,6 +424,34 @@ def test_the_command_counts_indexed_sessions_campaigns_and_their_inboxes(
     assert "inboxes of campaign gone: not read" in missing
 
 
+def test_a_record_seen_in_part_is_marked_in_the_list(cli: Any, store: Any, state: Any) -> None:
+    import session_succession
+
+    scope = session_succession.index_scope(SINCE)
+    for n in range(2):
+        store.put(scope, f"s-{n}", "session", {"a": 1}, label="one")
+    state.checkpoints[(scope, NODE)] = 1
+    text = cli("state-writers", "--since", SINCE.isoformat())
+    assert f"  {scope}: {NODE} 1 (not complete)" in text
+    # Nothing of it is shown any more: it is a gap, not a record without writes.
+    state.checkpoints[(scope, NODE)] = 2
+    count = json.loads(cli("state-writers", "--since", SINCE.isoformat(), "--json"))
+    assert scope in count["not_complete"] and scope not in count["records"]
+
+
+def test_a_time_in_the_future_is_refused_in_one_line(
+    cli: Any, state: Any, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    import cto_campaign
+
+    later = (datetime.now(tz=UTC) + timedelta(hours=1)).isoformat()
+    args = ["--workspace", str(tmp_path), "state-writers", "--since", later]
+    assert cto_campaign.main(args) == 1
+    done = capsys.readouterr()
+    assert done.out == "" and done.err == f"cto_campaign: --since {later} is in the future\n"
+    assert state.calls == []
+
+
 def test_the_command_reports_an_answer_that_state_cuts_off(
     cli: Any, store: Any, resync: None
 ) -> None:

@@ -168,7 +168,8 @@ def count_writers(
 
     State has no action that lists its records. These are found: the daily indexes since then,
     every session they name, each given campaign and the inboxes of that campaign's sessions.
-    Nothing is written or acknowledged.
+    Nothing is written or acknowledged. ``records`` holds what was seen; a record of which
+    nothing was seen is only in ``not_complete``.
     """
     import cto_state_backend as backend  # noqa: PLC0415
     import session_state  # noqa: PLC0415
@@ -206,6 +207,7 @@ def count_writers(
         ]
     )
     writers: dict[str, int] = {}
+    seen = [record for record in found if record.writers or not record.gap]
     for record in found:
         for name, count in record.writers.items():
             writers[name] = writers.get(name, 0) + count
@@ -214,7 +216,7 @@ def count_writers(
     return {
         "since": since.isoformat(),
         "writers": dict(sorted(writers.items())),
-        "records": {record.scope: record.writers for record in found},
+        "records": {record.scope: record.writers for record in seen},
         "not_complete": gaps,
         "sessions_started_from": since.astimezone(UTC).date().isoformat(),
     }
@@ -228,12 +230,16 @@ def writer_lines(count: Mapping[str, Any]) -> list[str]:
         *(f"  {name}: {number}" for name, number in count["writers"].items()),
         *([] if count["writers"] else ["  none seen"]),
         "This counts writes only. Reads are not counted.",
+        "Claims, renewals, releases and acknowledgements are not counted either: State keeps no "
+        "event for them. A name that is missing here may still be in use.",
         f"Sessions that started before {count['sessions_started_from']} (UTC) are not covered.",
         f"Not complete, {len(gaps)} gap(s):" if gaps else "Every covered record was complete.",
         *(f"  {where}: {why}" for where, why in gaps.items()),
         f"Covered {len(count['records'])} record(s):",
         *(
-            f"  {scope}: " + (", ".join(f"{n} {c}" for n, c in sorted(by.items())) or "no writes")
+            f"  {scope}: "
+            + (", ".join(f"{n} {c}" for n, c in sorted(by.items())) or "no writes")
+            + (" (not complete)" if scope in gaps else "")
             for scope, by in count["records"].items()
         ),
     ]
