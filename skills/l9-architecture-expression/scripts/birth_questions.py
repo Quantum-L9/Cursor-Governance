@@ -136,7 +136,8 @@ def of_a_service(
 
 
 def made_by_a_build(field: str) -> bool:
-    return field in MADE_BY_A_BUILD or "/" in field or field.startswith("resolved_manifest_gate.")
+    gate = field.startswith(("resolved_manifest_gate.", "resolved_manifest_gate:"))
+    return gate or field in MADE_BY_A_BUILD or "/" in field
 
 
 def stated(requirements: dict[str, Any]) -> Iterator[dict[str, Any]]:

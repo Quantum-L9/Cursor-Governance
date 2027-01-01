@@ -8,6 +8,7 @@ import json
 import sys
 import tempfile
 import unittest
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 from unittest import mock
@@ -200,6 +201,15 @@ class TestBlindReview(unittest.TestCase):
         self.assertEqual(point["state"], "unresolved")
 
 
+class TestPlaces(unittest.TestCase):
+    def test_a_key_in_digits_is_no_place_in_a_list(self) -> None:
+        case = {"when": [{"request": {"5": "a word"}}]}
+        place = ["when", "0", "request", "5"]
+        self.assertEqual(groups.keys(case, place), ["when", "request", "5"])
+        why = groups.TestData({}, set()).place(case, place, "a word")
+        self.assertEqual(why, "no contract and no law names its field")
+
+
 class TestChanges(unittest.TestCase):
     """Which rules are changed, and when a change is proven to make no difference."""
 
@@ -236,6 +246,57 @@ class TestChanges(unittest.TestCase):
         (left,) = found["/steps/0/guard/require/args/0", "part removed"]
         self.assertEqual(left["steps"][0]["guard"]["require"], {"op": "eq", "args": [a, b]})
 
+    def test_every_operator_and_every_value_has_a_change(self) -> None:
+        """F2553-1: what the grammar allows in an answer or a step is changed or counted as not built."""
+        a, word = {"var": "input.a"}, {"sym": "open", "sort": "state"}
+        digest = {"op": "digest", "canonicalization": "rfc8785", "encoding": "bare", "of": a}
+        document = self.document(
+            self.guard("or", {"op": "is_null", "var": "input.a"}, {"op": "not", "args": [a]}),
+            {"derive": {"name": "sum", "sort": "int", "value": {"op": "add", "args": [a, a]}}},
+            {"derive": {"name": "key", "sort": "digest", "value": digest}},
+            {"derive": {"name": "same", "sort": "int", "value": a}},
+        )
+        document["enums"] = [{"id": "state", "values": ["open", "closed"]}]
+        document["outcomes"][0]["result"] = {
+            "record": {
+                "const": {"const": None},  # members may be called like the grammar's own words
+                "op": a,
+                "pick": {"op": "ite", "args": [{"op": "eq", "args": [a, word]}, a, {"const": 2}]},
+                "new": {"op": "median", "args": []},
+            }
+        }
+        found = {(place, what): list(made) for place, what, made, _ in weaker.changes(document)}
+        result = "/outcomes/0/result/record"
+        for change in (
+            ("/steps/0/guard/require/args/0", "is_null turned around"),
+            ("/steps/0/guard/require/args/1", "not removed"),
+            ("/steps/1/derive/value", "add became sub"),
+            ("/steps/2/derive/value/encoding", "another encoding"),
+            ("/steps/2/derive/value/canonicalization", "another canonicalization"),
+            ("/steps/2/derive/value/of", "another value than input.a"),
+            ("/steps/3/derive/value", "another value than input.a"),
+            ("/finish/outcome", "ends in another outcome than ok"),
+            (f"{result}/const/const", "answers 'changed'"),
+            (f"{result}/op", "another value than input.a"),
+            (f"{result}/pick", "the two values changed places"),
+            (f"{result}/pick/args/0", "eq became ne"),
+            (f"{result}/pick/args/0/args/1", "another word than open"),
+            (f"{result}/pick/args/2/const", "became 3"),
+        ):
+            with self.subTest(change):
+                self.assertTrue(found[change])
+                self.assertTrue(all(made != document for made in found[change]))
+        # An operator this list does not know is named with nothing to ask, so it is not built.
+        self.assertEqual(found[f"{result}/new", "median has no other form here"], [])
+
+    def test_the_bound_counts_every_contract_that_is_written(self) -> None:
+        left = {"text": 25, "runs": 9}
+        taken = weaker.charged(iter([{"n": n} for n in range(9)]), 10, left)
+        self.assertEqual([next(taken)["n"] for _ in range(3)], [0, 1, 2])
+        with self.assertRaises(weaker.BoundReached):
+            next(taken)
+        self.assertEqual(left["text"], -5)
+
     def test_only_a_proven_change_makes_no_difference(self) -> None:
         a, b = {"var": "input.a"}, {"var": "input.b"}
         smaller = {"op": "ite", "args": [{"op": "le", "args": [a, b]}, a, b]}
@@ -264,10 +325,10 @@ class TestChanges(unittest.TestCase):
             def operation(self, document: dict[str, Any]) -> dict[str, Any]:
                 return document
 
-            def first_valid(self, made: list[dict[str, Any]]) -> dict[str, Any]:
+            def first_valid(self, made: Iterator[dict[str, Any]]) -> dict[str, Any]:
                 if self.refuses:
                     raise ValueError("it breaks a rule")
-                return made[0]
+                return next(made)
 
             def steps(self, case: dict[str, Any]) -> list[dict[str, Any]]:
                 return [{"operation": "one"}]

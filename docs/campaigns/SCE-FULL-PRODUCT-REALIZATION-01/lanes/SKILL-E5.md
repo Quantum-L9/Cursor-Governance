@@ -39,7 +39,7 @@ Scope: `skills/l9-architecture-expression/**` and this file. No merge authority.
 | A rule nobody notices is a review item and changes no outcome | brief, decision 2 |
 | A changed contract that breaks its schema is `not_built` | the compiler would render it all the same, and a call would then fail for another reason |
 | Two forms of an answer are tried | the product's entry point decides the form, and its code is never run. If the unchanged contract passes in none, the result is `void` |
-| The bound counts characters of changed contracts | a contract costs by its length: with 300 guards, 908 changes took 41 seconds |
+| The bound counts characters of changed contracts | a contract costs by its length: with 300 guards, 908 changes took 41 seconds. Each alternative is written only when it is asked for, and each one counts |
 | A decorated witness that holds no code blocks again (SCEF-M179) | the closed list allows only a decorator that registers, so nothing is left to follow |
 | `compiler.source_digest` is the digest the compiler prints for itself, where it has one | one number for one thing |
 
@@ -56,12 +56,21 @@ The report gains `weakened_rules` and `blind_review`, and `for_review` three top
 - **AC-6.** Ports, void results, contracts that could not be built and changes beyond the bound are each counted and named, and
   `every_change_was_noticed` is then false.
 - **AC-7.** Eight packs get the same outcome, findings, states and old review lists as with SKILL-E4. A qualification takes at most half
-  a second longer. At the bound the check takes about 15 seconds; `not_asked` counts what was cut.
+  a second longer. At the bound the check takes up to 10 seconds (40 to 300 guards with a refusal each, up to 3,000 calls); `not_asked` counts what was cut.
 - **AC-8.** All tests of the skill pass, and the auditors' tests are unchanged. Two tests of this skill's own builder follow SCEF-M179:
-  `test_witness_in_name_only`, and the exact answers in `test_law_chain.py`. The new tests in pull-request CI take about eight seconds,
+  `test_witness_in_name_only`, and the exact answers in `test_law_chain.py`. The new tests in pull-request CI take about nine seconds,
   seven of them for the pack with 402 calls. The native tests do not run in CI.
 
 **Postponed by the operator, NOT RUN:** the frozen packs, and any build of a real product.
+
+## After the audit of `fec0beee1`
+
+| Finding | Correction |
+|---|---|
+| F2553-1 | The changes follow the grammar of a contract: every operator, written value, enum word and handed-out value in a step or an answer has one. A place without a known other form counts as `not_built`, so the report cannot say that every change was noticed. The end of a run (`finish`) is changed too. `never_changed` names the one thing left out |
+| F2553-2 | A changed contract is written when it is asked for, and each one is charged. 300 guards with a refusal each: 8 seconds, 478 before |
+| F2553-3 | `resolved_manifest_gate:<name>` follows from a build, like the form with a dot |
+| F2553-4 | A key in digits is told apart from a place in a list. It loses no report, and a value under it is no longer hidden as test data |
 
 ## Limits
 

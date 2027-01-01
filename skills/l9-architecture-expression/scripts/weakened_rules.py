@@ -18,22 +18,37 @@ from __future__ import annotations
 import copy
 import importlib
 import json
-from collections.abc import Iterator
+from collections.abc import Callable, Iterable, Iterator
 from typing import Any
 
-# A comparison whose limit moves by one, and an equality turned around.
-MOVED = {"lt": "le", "le": "lt", "gt": "ge", "ge": "gt", "eq": "ne", "ne": "eq"}
+# A comparison whose limit moves by one, an equality turned around, and a sum and a difference.
+MOVED = {
+    "lt": "le",
+    "le": "lt",
+    "gt": "ge",
+    "ge": "gt",
+    "eq": "ne",
+    "ne": "eq",
+    "add": "sub",
+    "sub": "add",
+}
 EDGES = ("lt", "le", "gt", "ge")
+ASKS_A_VARIABLE = {"is_present": "is_null", "is_null": "is_present"}
+PART = "part removed"
+ANOTHER = {"const": "changed"}  # fits wherever a value is only handed out
 # The bound of one run. A contract costs by its length, so characters are counted and not contracts.
 MAX_TEXT = 8_000_000
 MAX_RUNS = 400_000  # cases asked in one run
+NEVER_CHANGED = (
+    "how an input is declared: where it is read, its sort, and whether it may be missing or null"
+)
 REQUEST_ONLY = ["request"]
 # A case reads what the product's own entry point gives back, and that code is not run here. It hands
 # on the compiler's outcome with the value beside it or spread into it; the cases show which.
 FORMS = ("value_beside_the_outcome", "value_spread_into_the_outcome")
-# (place, what was changed, contracts that change it, of which the first valid one is asked, and why
-# it makes no difference, or None)
-Change = tuple[str, str, list[dict[str, Any]], str | None]
+# (place, what was changed, contracts that change it, and why it makes no difference, or None). The
+# first valid contract is asked. Each is written when it is asked for, so nobody pays for the rest.
+Change = tuple[str, str, Iterator[dict[str, Any]], str | None]
 
 
 def at(document: Any, path: tuple[Any, ...]) -> Any:
@@ -74,18 +89,6 @@ def whole(document: dict[str, Any]) -> dict[str, Any]:
     return {**document, "outcomes": [o for o in document["outcomes"] if o["id"] in chosen]}
 
 
-def operators(node: Any, path: tuple[Any, ...]) -> Iterator[tuple[tuple[Any, ...], dict[str, Any]]]:
-    """Every operator below a node, with its place and the one it stands in."""
-    if isinstance(node, dict):
-        if isinstance(node.get("op"), str):
-            yield path, node
-        for key, value in node.items():
-            yield from operators(value, (*path, key))
-    elif isinstance(node, list):
-        for index, value in enumerate(node):
-            yield from operators(value, (*path, index))
-
-
 def no_difference(document: dict[str, Any], path: tuple[Any, ...]) -> str | None:
     """Why moving this comparison's limit cannot change an answer, where the text alone shows it."""
     node = at(document, path)
@@ -103,17 +106,9 @@ def text(node: Any) -> str:
     return json.dumps(node, sort_keys=True)
 
 
-def constants(node: Any, path: tuple[Any, ...]) -> Iterator[tuple[tuple[Any, ...], Any]]:
-    """Every written value of a result, however deep it stands."""
-    if isinstance(node, dict):
-        if set(node) == {"const"}:
-            yield (*path, "const"), node["const"]
-            return
-        for key, value in node.items():
-            yield from constants(value, (*path, key))
-    elif isinstance(node, list):
-        for index, value in enumerate(node):
-            yield from constants(value, (*path, index))
+def one(make: Callable[..., dict[str, Any]], *given: Any) -> Iterator[dict[str, Any]]:
+    """A changed contract, written when somebody takes it and not before."""
+    yield make(*given)
 
 
 def other(value: Any) -> Any:
@@ -129,9 +124,77 @@ def ends(document: dict[str, Any], path: tuple[Any, ...]) -> Iterator[Change]:
     kinds = {o["id"]: o["class"] for o in document["outcomes"]}
     here = at(document, path)
     others = sorted((e for e in kinds if e != here), key=lambda e: kinds[e] != kinds.get(here))
-    made = [whole(replaced(document, path, into)) for into in others]
-    if made:
+    if others:
+        made = (whole(replaced(document, path, into)) for into in others)
         yield pointer(path), f"ends in another outcome than {here}", made, None
+
+
+def operated(
+    document: dict[str, Any], node: dict[str, Any], path: tuple[Any, ...]
+) -> Iterator[tuple[tuple[Any, ...], str, list[Any], str | None]]:
+    """(place, what was changed, what may stand there instead, why it makes no difference)."""
+    op, args = node["op"], node.get("args") or []
+    if op in MOVED:
+        why = no_difference(document, path)
+        yield path, f"{op} became {MOVED[op]}", [{**node, "op": MOVED[op]}], why
+    elif op in ("and", "or"):
+        for index in range(len(args)):
+            rest = [a for i, a in enumerate(args) if i != index]
+            left = [{**node, "args": rest} if len(rest) > 1 else rest[0]] if rest else []
+            yield (*path, "args", index), PART, left, None
+    elif op == "not":
+        yield path, "not removed", args[:1], None
+    elif op == "ite":
+        same = "both values are the same" if text(args[1]) == text(args[2]) else None
+        swapped = {**node, "args": [args[0], args[2], args[1]]}
+        yield path, "the two values changed places", [swapped], same
+    elif op in ASKS_A_VARIABLE:
+        turned = {"op": "not", "args": [node]}
+        yield path, f"{op} turned around", [turned, {**node, "op": ASKS_A_VARIABLE[op]}], None
+    elif op == "digest":
+        encoding = {"prefixed": "bare", "bare": "prefixed"}.get(str(node.get("encoding")))
+        made = [encoding] if encoding else []
+        yield (*path, "encoding"), "another encoding", made, None
+        rules = {"rfc8785", "projection_engine_canonical_json"} - {node.get("canonicalization")}
+        yield (*path, "canonicalization"), "another canonicalization", sorted(rules)[:1], None
+    else:  # nothing is passed over: without another form it is counted as not built
+        yield path, f"{op} has no other form here", [], None
+
+
+def values(
+    document: dict[str, Any], node: Any, path: tuple[Any, ...], answer: bool
+) -> Iterator[tuple[tuple[Any, ...], str, list[Any], str | None]]:
+    """Each operator and each written or passed value below a node, by the grammar of a contract.
+
+    ``answer``: the node is handed out as it stands, where any other value fits.
+    """
+    if not isinstance(node, dict):
+        return
+    if "record" in node:
+        for name, value in node["record"].items():
+            yield from values(document, value, (*path, "record", name), answer)
+    elif "list" in node:
+        for index, value in enumerate(node["list"]):
+            yield from values(document, value, (*path, "list", index), answer)
+    elif "op" in node:
+        yield from operated(document, node, path)
+        for index, value in enumerate(node.get("args") or []):
+            yield from values(document, value, (*path, "args", index), False)
+        if "of" in node:  # what a digest is made of is built like an answer
+            yield from values(document, node["of"], (*path, "of"), True)
+    elif "const" in node:
+        into = other(node["const"])
+        yield (*path, "const"), f"answers {into!r}" if answer else f"became {into!r}", [into], None
+    elif "sym" in node:
+        words = next(
+            (e["values"] for e in document.get("enums") or [] if e["id"] == node.get("sort")), []
+        )
+        rest = [{**node, "sym": word} for word in words if word != node["sym"]]
+        made: list[Any] = [*rest, ANOTHER] if answer else rest
+        why = None if made else "its enum has no other word"
+        yield path, f"another word than {node['sym']}", made, why
+    elif "var" in node and answer:
+        yield path, f"another value than {node['var']}", [ANOTHER], None
 
 
 def changes(document: dict[str, Any]) -> Iterator[Change]:
@@ -145,33 +208,51 @@ def changes(document: dict[str, Any]) -> Iterator[Change]:
             if need in passed:
                 reason = "an earlier guard already required exactly this"
             passed.append(need)
-            yield pointer(here), "guard removed", [whole(without(document, here))], reason
+            made = one(lambda place: whole(without(document, place)), here)
+            yield pointer(here), "guard removed", made, reason
         for path in (("guard", "otherwise", "outcome"), ("derive", "undigestible", "outcome")):
             try:
                 at(step, path)
             except KeyError:
                 continue
             yield from ends(document, (*here, *path))
-        for path, node in operators(step, here):
-            if node["op"] in MOVED:
-                into = MOVED[node["op"]]
-                made = replaced(document, (*path, "op"), into)
-                why = no_difference(document, path)
-                yield pointer(path), f"{node['op']} became {into}", [made], why
-            if node["op"] in ("and", "or") and len(node["args"]) > 1:
-                for index in range(len(node["args"])):
-                    place = (*path, "args", index)
-                    rest = [a for i, a in enumerate(node["args"]) if i != index]
-                    left = {**node, "args": rest} if len(rest) > 1 else rest[0]
-                    yield pointer(place), "part removed", [replaced(document, path, left)], None
+        for path in (("guard", "require"), ("derive", "value")):
+            try:
+                node = at(step, path)
+            except KeyError:
+                continue
+            yield from written(document, values(document, node, (*here, *path), False))
+            if set(node) == {"var"}:  # a whole condition or derived value is one variable
+                into = [{"op": "not", "args": [node]}, {"op": "add", "args": [node, {"const": 1}]}]
+                into += [
+                    {"sym": e["values"][0], "sort": e["id"]} for e in document.get("enums") or []
+                ]
+                what = f"another value than {node['var']}"
+                yield from written(document, [((*here, *path), what, [*into, ANOTHER], None)])
+    if "outcome" in document["finish"]:
+        yield from ends(document, ("finish", "outcome"))
     for number, outcome in enumerate(document["outcomes"]):
-        for path, value in constants(outcome["result"], ("outcomes", number, "result")):
-            made = [replaced(document, path, other(value))]
-            yield pointer(path), f"answers {other(value)!r}", made, None
+        place = ("outcomes", number, "result")
+        yield from written(document, values(document, outcome["result"], place, True))
         if isinstance(outcome.get("reason_code"), str):
-            path = ("outcomes", number, "reason_code")
-            made = [replaced(document, path, f"{outcome['reason_code']}_CHANGED")]
-            yield pointer(path), "gives another reason_code", made, None
+            code = ("outcomes", number, "reason_code")
+            into = [f"{outcome['reason_code']}_CHANGED"]
+            yield from written(document, [(code, "gives another reason_code", into, None)])
+
+
+def written(
+    document: dict[str, Any], found: Iterable[tuple[tuple[Any, ...], str, list[Any], str | None]]
+) -> Iterator[Change]:
+    for path, what, into, why in found:
+        place = path[:-2] if what == PART else path  # the part is shown, its operator is replaced
+        yield pointer(path), what, alternatives(document, place, into), why
+
+
+def alternatives(
+    document: dict[str, Any], path: tuple[Any, ...], into: list[Any]
+) -> Iterator[dict[str, Any]]:
+    for value in into:
+        yield replaced(document, path, value)
 
 
 class Compiler:
@@ -200,7 +281,7 @@ class Compiler:
         exec(compile(source, "<generated>", "exec", dont_inherit=True), space)  # noqa: S102
         return space["operation"]
 
-    def first_valid(self, made: list[dict[str, Any]]) -> dict[str, Any]:
+    def first_valid(self, made: Iterable[dict[str, Any]]) -> dict[str, Any]:
         """The first contract the compiler accepts. It renders one that breaks a rule as well, and a
         call would then fail for a reason that has nothing to do with the changed rule."""
         said = []
@@ -209,7 +290,8 @@ class Compiler:
             if not broken:
                 return document
             said.append(str(broken[0].record().get("rule")))
-        raise ValueError(f"the changed contract breaks its schema's rule {said[0]}")
+        broke = f"the changed contract breaks its schema's rule {said[0]}" if said else None
+        raise ValueError(broke or "no changed contract is known for this place")
 
     def steps(self, case: dict[str, Any]) -> list[dict[str, Any]]:
         return [*(case["given"].get("steps") or []), *self.cases.when_steps(case["when"])]
@@ -244,7 +326,7 @@ class Compiler:
 
 def asked(compiler: Any, contracts: dict[str, Any], cases: list[dict[str, Any]]) -> dict[str, Any]:
     """Each operation with what its cases noticed, and everything that was not asked with the reason."""
-    found: dict[str, Any] = {"operations": [], "not_checked": []}
+    found: dict[str, Any] = {"operations": [], "not_checked": [], "never_changed": NEVER_CHANGED}
     operations: dict[str, Any] = {}
     for surface, document in sorted(contracts.items()):
         reason = None
@@ -319,9 +401,12 @@ def weakened(
         if left["text"] <= 0 or left["runs"] <= 0:
             row["not_asked"] += 1
             continue
-        left["text"] -= size
         try:
-            changed = {**operations, surface: compiler.operation(compiler.first_valid(made))}
+            valid = compiler.first_valid(charged(made, size, left))
+            changed = {**operations, surface: compiler.operation(valid)}
+        except BoundReached:
+            row["not_asked"] += 1
+            continue
         except Exception as exc:  # whatever refuses it, this change says nothing about the cases
             row["not_built"].append({**shown, "reason": f"{type(exc).__name__}: {exc}"[:200]})
             continue
@@ -333,6 +418,19 @@ def weakened(
         else:
             row["not_noticed"].append(shown)
     return row
+
+
+class BoundReached(Exception):
+    """The bound of the run was reached before a valid contract was found."""
+
+
+def charged(made: Iterator[dict[str, Any]], size: int, left: dict[str, int]) -> Iterator[Any]:
+    """The changed contracts, each paid for when it is written."""
+    for document in made:
+        if left["text"] <= 0:
+            raise BoundReached
+        left["text"] -= size
+        yield document
 
 
 def answered(compiler: Any, case: dict[str, Any], operations: dict[str, Any], form: str) -> bool:

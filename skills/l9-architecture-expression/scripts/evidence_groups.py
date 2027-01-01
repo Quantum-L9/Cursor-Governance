@@ -86,12 +86,16 @@ class TestData:
 
     def place(self, case: dict[str, Any], parts: list[str], value: Any) -> str | None:
         """Why this place in a test call is not one that a contract or a law names."""
-        names = [p for p in parts if not p.isdigit()]
+        names = keys(case, parts)
         data = next((i for i, p in enumerate(names) if p in DATA), None)
         if data is not None:
-            fields = [n for name in names[data + 1 :] for n in name.split(".")]
-            unknown = [n for n in fields if n not in self.named and not n.isdigit()]
-            return "no contract and no law names its field" if unknown else None
+            for name in names[data + 1 :]:
+                steps = name.split(".")  # a path written as one key may hold places of a list
+                if not all(n in self.named or (len(steps) > 1 and n.isdigit()) for n in steps):
+                    return "no contract and no law names its field"
+            return None
+        if not names:
+            return "it is no part of a test call that is known here"
         last = names[-1]
         if last == "operation":
             known = str(value) in self.operations
@@ -107,6 +111,18 @@ class TestData:
             echoed = isinstance(value, str) and value in set(words(case.get("when")))
             return None if plain or echoed else "no contract and no law names this expected word"
         return "it is no part of a test call that is known here"
+
+
+def keys(node: Any, parts: list[str]) -> list[str]:
+    """The keys of a place without the places in a list. A key may be written in digits too."""
+    found = []
+    for part in parts:
+        if isinstance(node, list):
+            node = node[int(part)] if part.isdigit() and int(part) < len(node) else None
+        else:
+            found.append(part)
+            node = table(node).get(part)
+    return found
 
 
 def grouped(

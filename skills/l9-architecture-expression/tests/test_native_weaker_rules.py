@@ -193,6 +193,24 @@ class TestWeakerRules(WeakerCase):
         self.assertEqual(self.missed(found), set())
         self.assertTrue(found["every_change_was_noticed"])
 
+    def test_a_limit_inside_an_answer_is_a_rule_too(self) -> None:
+        # F2553-1: the same comparison as in a guard, handed out as a member of the answer.
+        rule = ("/outcomes/0/result/record/answer/record/allowed", "lt became le")
+
+        def answers_it(document: dict[str, Any]) -> None:
+            below = {"op": "lt", "args": [{"var": "input.count"}, {"var": "input.limit"}]}
+            answer = document["outcomes"][0]["result"]["record"]["answer"]["record"]
+            answer["allowed"] = below
+
+        below = case("below", SUM, asks("open", 2, 5), **{"value.answer.allowed": True})
+        found = self.asked([*ALL, below], answers_it)
+        self.assertEqual(self.missed(found), {rule})
+        self.assertFalse(found["every_change_was_noticed"])
+        level = case("at", SUM, asks("open", 5, 5), **{"value.answer.allowed": False})
+        found = self.asked([*ALL, below, level], answers_it)
+        self.assertEqual(self.missed(found), set())
+        self.assertTrue(found["every_change_was_noticed"])
+
     def test_each_other_change_is_missed_without_its_call(self) -> None:
         for without, missed in {
             "closed": ("/steps/0", "guard removed"),

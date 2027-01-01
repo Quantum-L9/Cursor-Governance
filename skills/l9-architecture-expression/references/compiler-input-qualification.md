@@ -222,14 +222,14 @@ Coin internal names freely. A name consumers will type or cite is different: use
 
 ## Would the test calls notice a weaker rule?
 
-`weakened_rules` answers this for each operation that a behavior contract without a port states. The contract is changed in one place: a limit moves by one, a guard or a part of a condition goes, a path ends in another outcome, a written value of an answer differs, however deep it stands. The compiler generates the operation from the changed contract, and the pack's own calls are asked again. What they expect comes from the pack alone. How an operation behaves and when an expectation is met, the compiler's code decides.
+`weakened_rules` answers this for each operation that a behavior contract without a port states. The contract is changed in one place: a comparison, a sum or a choice is turned, also inside an answer; a guard or a part of a condition goes; a path ends in another outcome; a written value, an enum word or a value an answer hands out differs, however deep it stands. `never_changed` names what is not tried: how an input is declared. The compiler generates the operation from the changed contract, and the pack's own calls are asked again. What they expect comes from the pack alone. How an operation behaves and when an expectation is met, the compiler's code decides.
 
 | Part | Meaning |
 |---|---|
 | `not_noticed` | every call still passes. This is no defect: a reader decides whether a call is missing |
 | `no_difference` | the same, and the text of the contract proves that no call could notice. `proof` says how |
-| `not_built` | the changed contract breaks a rule of its schema, so nobody was asked |
-| `not_asked` | the bound of one run was reached: 8 million characters of changed contracts, or 400,000 calls. That is about 20 seconds |
+| `not_built` | the changed contract breaks a rule of its schema, or no changed form is known for the place, so nobody was asked |
+| `not_asked` | the bound of one run was reached: 8 million characters of changed contracts, or 400,000 calls. Every contract that is written counts. In our measurements that took up to 10 seconds |
 | `state: void` | the unchanged contract already fails the pack's calls, or no call asks it. Nothing is said about its rules |
 | `not_checked` | the operation has a port, reads more than its request, or has no behavior contract. Only the product's own code could answer, and this skill never runs it |
 
