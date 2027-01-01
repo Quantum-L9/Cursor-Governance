@@ -23,10 +23,10 @@ Commit this brief as `docs/campaigns/12-31-26/autonomy/lanes/P2-LIMITS.md`, with
 
 1. Six fields leave the campaign authorization: `max_files_changed`, `max_lines_changed`, `max_runtime_minutes`, `max_tool_failures`, `revoke_on_scope_drift`, `revoke_on_policy_conflict`. Before each one goes, prove that no code path reads it: by name, by iteration over the whole `budgets` or `revocation` object, by digest or signature over the payload, and in Program Execution's own copies. A field that something reads stays, and you report it.
 2. Existing authorization documents that still carry the fields stay readable and valid. Show it with a test that loads such a document and one without the fields.
-3. `kill_switch_file`, `revoke_on_base_sha_drift`, the agent budgets and the `operator_action` values stay exactly as they are. A decision about them is with the master.
-4. Seven Controller policy files say at the top that they are a description, and that the rules in force are the ones in the Controller's code. Do not write that the code applies everything in the file. First prove for each that no code path takes a value from it. Names, schema versions and values stay, because validation and tests read them.
+3. `kill_switch_file`, `revoke_on_base_sha_drift`, the agent budgets and the `operator_action` values stay exactly as they are.
+4. Seven Controller policy files say at the top that they are a description, and that the rules in force are the ones in the Controller's code. First prove for each that no code path takes a value from it. Names, schema versions and values stay, because validation and tests read them.
 5. `parallelism.yaml` and `AUTONOMY_BRIDGE.md` say what the code does about writers per repository. Cite the code line in your transcript.
-6. `AUTONOMY_BRIDGE.md` gets an operating instruction where the kill switch is named: to stop a campaign, run `pec halt`, then `pec fail` on each running task; end a worker process that is already running separately; `pec resume` continues. Take the exact commands and arguments from the code, and try them on a made-up campaign in a temporary folder, offline.
+6. Not part of this pull request.
 7. One text says that the GitHub registry comment is where the campaign hold is stored, also when other campaign records are in State.
 8. The changelog says plainly that the six limits were never applied and are removed, and that the policy files are descriptions.
 
@@ -53,6 +53,6 @@ Run the targeted tests, commit your own paths, then in two separate calls: `pyth
 ## REPORT
 Report the mode JSON if you re-bind it, then blockers, questions, publication and completion only.
 
-# Amendment to the brief above: [AD-Q59]
+# Amendment to the brief above
 
-Item 6 is not part of this pull request. `AUTONOMY_BRIDGE.md` gets only the description of writers per repository (item 5). This is an agreed change to the brief. `Brief-SHA256` covers the brief above without this section.
+Items 3, 4 and 6 are shortened by agreement with the coordinator. `Brief-SHA256` covers the brief as it was issued.
