@@ -89,7 +89,8 @@ now prints.
 
 | Finding | Correction |
 |---|---|
-| F2530-1 | The field of a question decides its file, and the compiler's sentence does not. The sections of the two files have no name in common; a native test holds the list against the schema at the compiler's pin |
+| F2530-1 | The field of a question decides its file, and the compiler's sentence does not. A native test holds the list of sections against the schema at the compiler's pin |
+| F2530-2 (audit of `4fa3b14d6`) | Both files can have a section `deployment`, and this record said before that they have no name in common. The compiler reads `l9.node-deployment/v1` from the RepositorySpec only, so its questions name that file. It is the one exception in the native test |
 | note: a node with generated actions | `required_by_the_compiler.limits` says that the plain example asks nothing about the contracts of generated requests |
 | note: `unresolved` in a structural contract | said at the example and as `note` in the answer of `check-contract` |
 | note: `packaging.dependency_lock` | the question says that a tool writes that file |

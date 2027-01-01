@@ -14,10 +14,11 @@ from collections.abc import Iterator
 from typing import Any
 
 TOPOLOGY, REPOSITORY = "product-topology.yaml", "repository-spec.yaml"
-# The sections of a ProductTopology. A RepositorySpec has none of them, so the field names its file.
+# The sections whose questions belong in the ProductTopology. Its schema also has `deployment`, and it is
+# left out: the compiler reads that block (l9.node-deployment/v1) from the RepositorySpec only.
 IN_TOPOLOGY = frozenset(
     "adapters admission architecture bindings boundary build capabilities communication "
-    "compatibility configuration conformance consumption contracts deployment distribution effects "
+    "compatibility configuration conformance consumption contracts distribution effects "
     "failure governance identity interfaces lifecycle observability operations ports product "
     "provenance providers purpose receipts recovery relationships requirements runtime security "
     "state technology unknowns".split()

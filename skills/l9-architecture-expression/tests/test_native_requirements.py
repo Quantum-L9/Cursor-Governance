@@ -142,7 +142,10 @@ class TestContractsBeforeWriting(RequirementsCase):
         owned = {name: set(schemas[name]["properties"]) - {"schema"} for name in schemas}
         topology = next(v for v in owned.values() if "distribution" in v)
         repository = next(v for v in owned.values() if "repository_structure" in v)
-        self.assertEqual(birth_questions.IN_TOPOLOGY, topology)
+        # Both files can have `deployment`. The compiler reads the block l9.node-deployment/v1 from the
+        # RepositorySpec only (declared_deployment in node_deploy.py), so its questions belong there.
+        self.assertIn("deployment", topology)
+        self.assertEqual(birth_questions.IN_TOPOLOGY, topology - {"deployment"})
         self.assertFalse(birth_questions.IN_TOPOLOGY & repository)
 
     def test_the_canonical_block_is_accepted_as_printed(self) -> None:
