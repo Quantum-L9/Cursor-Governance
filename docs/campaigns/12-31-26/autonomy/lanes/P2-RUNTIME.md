@@ -51,10 +51,10 @@ Report the mode JSON if you re-bind it, then blockers, questions, publication an
 
 | Disposition | Rows | Count |
 |---|---|---|
-| PRESERVE | R01 R02 R04 R06 R07 R08 R09 R10 R12 R13 R18 R19 R20 R22, O01 O02 O03 O05 to O15, P11 P24 P25 P32 | 32 |
+| PRESERVE | R01 R02 R04 R06 R07 R08 R09 R10 R12 R13 R16 R18 R19 R20 R22, O01 O02 O03 O05 to O15, P11 P24 P25 P32 | 33 |
 | ISOLATE (stays in PE, root does not use it) | P01 P02 P03 P04 P06 P08 P09 P10 P12 to P19 P21 P22 P23 P26 to P29 P31 P37 to P40 | 28 |
 | BLOCKED | R03 R11, P07 P20 P33 to P36 | 8 |
-| RETIRE_WITH_PROOF (root only) | R14 R15 R16 R17 R21 | 5 |
+| RETIRE_WITH_PROOF (root only) | R14 R15 R17 R21 | 4 |
 | ALREADY_SATISFIED | R05 P05 | 2 |
 | REBIND | O04 | 1 |
 | INVALID | P30 | 1 |

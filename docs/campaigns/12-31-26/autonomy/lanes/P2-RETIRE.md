@@ -49,7 +49,7 @@ Report the mode JSON if you re-bind it, then blockers, questions, publication an
 
 # Result (builder, 2027-01-01, main bc7441e3)
 
-`heartbeat_hook.py` (R15) is removed. `bridge.py` (R16) stays for now: a plan in another repository names it, and the CTO decides. The README shows only commands that run.
+`heartbeat_hook.py` (R15) is removed. `bridge.py` (R16) is kept: the developer pack of `l9-cto` names it for reuse, and the brief says that such a file stays. The CTO confirmed it; decide again when that pack is built or dropped. The README shows only commands that run.
 
 ## Search of the other repositories, 2027-01-01
 
@@ -71,7 +71,7 @@ GitHub code search reads default branches only. A copy outside GitHub would not 
 - `filetree.md:253` still lists the file. That list is a protected root file, was already out of date, and is not written by the lane.
 - No import, entry point, package data, manifest, workflow, Makefile or registered hook names it.
 
-**No test went away.** The ledger says "tests" for R15 and R16, but no test imports either file. What is in use keeps its tests: `LeaseManager.heartbeat` in `autonomy/tests/test_lease_heartbeat_renewal.py` and `test_wave2.py`, and the heartbeat that Program Execution (PE) sends itself in the tests of `integrations/autonomy-control-plane`.
+**No test went away.** The ledger said "tests" for R15 and R16, but no test imports either file; both rows are corrected. What is in use keeps its tests: `LeaseManager.heartbeat` in `autonomy/tests/test_lease_heartbeat_renewal.py` and `test_wave2.py`, and the heartbeat that Program Execution (PE) sends itself in the tests of `integrations/autonomy-control-plane`.
 
 ## Before and after
 
@@ -99,7 +99,7 @@ GitHub code search reads default branches only. A copy outside GitHub would not 
 | `python -m autonomy.adapters.heartbeat_hook` | ran, needs a session | removed; `AdapterOrchestrator.heartbeat()` |
 | inline script that wrote a SHA into `autonomy/examples/w7-campaign.json` | changed a tracked file | the example sets the SHA in memory |
 | `python -m unittest discover -s autonomy/tests -v` | exit 0 | stays |
-| `python -m autonomy.adapters.bridge --root .` | exit 0 | stays with R16 |
+| `python -m autonomy.adapters.bridge --root .` | exit 0 | stays with R16, with a sentence on what it is for |
 | `make autonomy-policy-embed`, `make autonomy-policy-check` | exit 0, no change to the tree | stay |
 
 The Python blocks up to Wave 3 are one script. Taken out of the README and run from the repository root, it ends without an error: 14 actions, the decision is `ALLOWED`, the artifact is accepted and the receipt chain verifies. The scheduler calls in Wave 4 (`next_actions`, `next_cycle`, `record_provider_throttle`, `record_provider_recovery`) were run after it and work too.

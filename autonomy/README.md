@@ -219,7 +219,10 @@ reachability is checked by Program Execution readiness.
 python -m autonomy.adapters.bridge --root .
 ```
 
-It reads one JSON object per line from standard input and ends with the input.
+It lets a host that is not written in Python use the adapter operations (register,
+request and acknowledge an agent, authorize a tool, heartbeat, submit an
+artifact, status, sweep). It reads one JSON object per line from standard input,
+answers each with one line, and ends with the input. No host uses it today.
 
 ## Tool and heartbeat calls
 
