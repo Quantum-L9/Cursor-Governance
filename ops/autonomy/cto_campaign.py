@@ -5256,6 +5256,32 @@ def read_inbox(session: str, consumer: str | None = None, *, limit: int = 200) -
     }
 
 
+def inbox_notes(page: Mapping[str, Any], consumer: str | None = None) -> list[str]:
+    """What a reader of ``page``'s messages does next: each line starts with ``INBOX``.
+
+    The ``inbox ack`` command is complete: the reader runs it as printed. ``consumer`` is the
+    ``--consumer`` the page was read with, if any.
+    """
+    if not page["messages"] and page["coverage"] != "bounded":
+        return []
+    notes = []
+    if page["coverage"] == "bounded":
+        notes.append("INBOX not complete: more messages follow; read again after this ack")
+    if page["next_cursor"]:
+        command = ["inbox", "ack", "--session", page["session"], "--cursor", page["next_cursor"]]
+        command += ["--consumer", consumer] if consumer else []
+        notes.append(
+            'INBOX after handling them: "$HOME/.cursor-governance/.venv/bin/python" '
+            '"$HOME/.cursor-governance/ops/autonomy/cto_campaign.py" ' + shlex.join(command)
+        )
+    else:
+        notes.append(
+            f"INBOX coverage={page['coverage']}: the whole inbox is shown and State gave no "
+            "cursor, so there is nothing to acknowledge"
+        )
+    return notes
+
+
 def ack_inbox(session: str, cursor: str, consumer: str | None = None) -> dict[str, Any]:
     """Move ``consumer``'s checkpoint on ``session``'s inbox to ``cursor`` (``state.ack``)."""
     store = _inbox_store("ack")
@@ -9230,6 +9256,8 @@ def _run(args: argparse.Namespace) -> int:
                     f"{message['kind']} {message['id']} from {message['from']} "
                     f"campaign={message['campaign']}{pr} sent_at={message['sent_at']}"
                 )
+            for note in inbox_notes(page, args.consumer):
+                print(note)
             print(
                 f"INBOX {page['session']} consumer={page['consumer']} "
                 f"messages={len(page['messages'])} coverage={page['coverage']} "
