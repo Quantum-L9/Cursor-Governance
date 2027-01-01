@@ -5203,7 +5203,7 @@ def _state_required(command: str, exc: BaseException) -> str:
 #: needs State before it runs and writes the campaign aggregate to State after it.
 #: ``inbox`` is not here by omission: it talks to State itself (a read, and the checkpoint ack),
 #: owns no ledger file, and so needs neither the pre-check nor the campaign write.
-_STATE_OBSERVING = frozenset({"ready-check", "digest", "state-restore", "inbox"})
+_STATE_OBSERVING = frozenset({"ready-check", "digest", "state-restore", "inbox", "state-writers"})
 _STATE_OBSERVING_SUB = frozenset(
     {
         ("pool", "show"),
@@ -5325,7 +5325,19 @@ def _inbox_store(command: str) -> Any:
         raise CampaignError(_state_required(f"inbox {command}", exc)) from exc
 
 
-def read_inbox(session: str, consumer: str | None = None, *, limit: int = 200) -> dict[str, Any]:
+#: What a first read under a surface's own name shows (``cto_state_backend.OWN_NAME``).
+FIRST_READ_SHOWS = timedelta(hours=24)
+
+
+def _sent_recently(message: Mapping[str, Any]) -> bool:
+    """Whether ``message`` is from the last 24 hours; one without a readable time counts as it."""
+    sent = _parse_time(str(message.get("sent_at") or ""))
+    return sent is None or sent >= datetime.now(tz=UTC) - FIRST_READ_SHOWS
+
+
+def read_inbox(
+    session: str, consumer: str | None = None, *, limit: int = 200, show_all: bool = False
+) -> dict[str, Any]:
     """The messages delivered to ``session`` since the reader's durable checkpoint.
 
     ``consumer`` is the reading principal (default: the caller principal State authorizes
@@ -5334,20 +5346,28 @@ def read_inbox(session: str, consumer: str | None = None, *, limit: int = 200) -
     returned cursor, after it has handled the messages. So a reader that dies in between reads
     the same messages again. ``coverage`` ``resync`` means State could not serve the journal
     from the checkpoint and the whole inbox is returned, never a partial one.
+
+    With ``cto_state_backend.OWN_NAME`` on, a page that starts at the inbox's beginning (and a
+    resync) holds only the messages of the last 24 hours, and ``older_not_shown`` counts the
+    others; ``show_all`` returns them all.
     """
     store = _inbox_store("read")
     reader = consumer or store.principal or session
     try:
-        messages, cursor, coverage = store.read_inbox(session, reader, limit=limit)
+        page = store.inbox_page(session, reader, limit=limit)
     except cto_state_backend.StateUnavailable as exc:
         raise CampaignError(_state_required("inbox read", exc)) from exc
-    return {
+    result = {
         "session": session,
         "consumer": reader,
-        "messages": messages,
-        "next_cursor": cursor,
-        "coverage": coverage,
+        "messages": page.messages,
+        "next_cursor": page.next_cursor,
+        "coverage": page.coverage,
     }
+    if cto_state_backend.OWN_NAME and page.first and not show_all:
+        result["messages"] = [m for m in page.messages if _sent_recently(m)]
+        result["older_not_shown"] = len(page.messages) - len(result["messages"])
+    return result
 
 
 def inbox_notes(page: Mapping[str, Any], consumer: str | None = None) -> list[str]:
@@ -5356,21 +5376,32 @@ def inbox_notes(page: Mapping[str, Any], consumer: str | None = None) -> list[st
     The ``inbox ack`` command is complete: the reader runs it as printed. ``consumer`` is the
     ``--consumer`` the page was read with, if any.
     """
-    if not page["messages"] and page["coverage"] != "bounded":
+    older = page.get("older_not_shown", 0)
+    if not page["messages"] and not older and page["coverage"] != "bounded":
         return []
+    named = ["--consumer", consumer] if consumer else []
     notes = []
+    if older:
+        again = shlex.join(["inbox", "read", "--session", page["session"], *named, "--all"])
+        notes.append(
+            f"INBOX {older} older messages, sent more than 24 hours ago, not shown; "
+            f"read them with `cto_campaign.py {again}`"
+        )
     if page["coverage"] == "bounded":
         notes.append("INBOX not complete: more messages follow; read again after this ack")
     if page["next_cursor"]:
         command = ["inbox", "ack", "--session", page["session"], "--cursor", page["next_cursor"]]
-        command += ["--consumer", consumer] if consumer else []
+        command += named
+        also = f" (this also acknowledges the {older} older ones not shown)" if older else ""
         notes.append(
-            'INBOX after handling them: "$HOME/.cursor-governance/.venv/bin/python" '
+            f"INBOX after handling them{also}: "
+            '"$HOME/.cursor-governance/.venv/bin/python" '
             '"$HOME/.cursor-governance/ops/autonomy/cto_campaign.py" ' + shlex.join(command)
         )
     else:
+        shown = "" if older else "the whole inbox is shown and "
         notes.append(
-            f"INBOX coverage={page['coverage']}: the whole inbox is shown and State gave no "
+            f"INBOX coverage={page['coverage']}: {shown}State gave no "
             "cursor, so there is nothing to acknowledge"
         )
     return notes
@@ -8607,7 +8638,14 @@ def build_parser() -> argparse.ArgumentParser:
         )
         p_any.add_argument("--json", action="store_true")
     p_iread.add_argument("--limit", type=int, default=200)
+    p_iread.add_argument("--all", action="store_true", help="also show older messages held back")
     p_iack.add_argument("--cursor", required=True, help="next_cursor from inbox read")
+    p_writers = sub.add_parser(
+        "state-writers", help="count the writes in State per caller name (reads only)"
+    )
+    p_writers.add_argument("--since", required=True, help="ISO time with its zone")
+    p_writers.add_argument("--campaign", action="append", default=[], help="repeatable")
+    p_writers.add_argument("--json", action="store_true")
     return parser
 
 
@@ -9372,7 +9410,7 @@ def _run(args: argparse.Namespace) -> int:
         return 0
     if args.command == "inbox":
         if args.inbox_command == "read":
-            page = read_inbox(args.session, args.consumer, limit=args.limit)
+            page = read_inbox(args.session, args.consumer, limit=args.limit, show_all=args.all)
             if json_out:
                 _emit(page)
                 return 0
@@ -9396,6 +9434,22 @@ def _run(args: argparse.Namespace) -> int:
             _emit(acked)
         else:
             print(f"acknowledged {acked['session']} to {acked['cursor']} ({acked['status']})")
+        return 0
+    if args.command == "state-writers":
+        import session_succession  # noqa: PLC0415 - sibling module
+
+        since = _parse_time(args.since)
+        if since is None:
+            raise CampaignError(f"--since {args.since!r} is not an ISO time with its zone")
+        if since > datetime.now(tz=UTC):
+            raise CampaignError(f"--since {args.since} is in the future")
+        choice = cto_state_backend.resolve_backend(port_factory=STATE_PORT_FACTORY)
+        if choice.store is None:
+            raise CampaignError(f"state-writers needs the State backend: {choice.line}")
+        count = session_succession.count_writers(
+            choice.store, since, list(dict.fromkeys(args.campaign))
+        )
+        _emit(count) if json_out else print("\n".join(session_succession.writer_lines(count)))
         return 0
     if args.command == "adopt":
         document = adopt_campaign(

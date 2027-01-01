@@ -109,7 +109,8 @@ def _fit_inbox(out: str) -> str:
             f"INBOX coverage=resync: {left_out} more messages not shown here; "
             "run `inbox read` for the full list"
         )
-        return "\n".join([*shown, resync])
+        others = [line for line in notes if not line.startswith("INBOX coverage=resync")]
+        return "\n".join([*shown, resync, *others])
     cut = (
         f"INBOX {left_out} more unread not shown here: "
         "run `inbox read` and handle them before you acknowledge"
