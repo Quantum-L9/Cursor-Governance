@@ -113,7 +113,15 @@ def _adopted_campaign(ws: Path, rest: Any, local_id: str) -> None:
     """A campaign run by session_A, adopted by this host under its local id, whose registry
     claims already moved to the cross-session form (cto_claims adopt --cto-session session_X)."""
     _adopt._init(ws, "session_A")
-    assert _adopt._ask(ws, "D1") == 0  # mirrored: session_A owns both records
+    assert _adopt._ask(ws, "D1") == 0  # mirrored to the home repository
+    cto_claims.put_decisions(  # and, by an earlier release, to the other: session_A owns both
+        rest,
+        repo=REPOS[1],
+        campaign="c1",
+        session="session_A",
+        decisions=cto_campaign.load_decisions(ws)["decisions"],
+        create=True,
+    )
     assert _adopt._campaign(ws, "adopt", "--from", "session_A", "--cto-session", local_id) == 0
     for repo in REPOS:
         cto_claims.adopt(
@@ -137,11 +145,11 @@ def test_an_adopted_cto_mirrors_under_its_local_id(
     """Reproduction (before: MirrorError "a CTO edits only its own claim")."""
     _adopted_campaign(tmp_path, rest, local_id)
     assert _adopt._ask(tmp_path, "D2") == 0
-    assert cto_campaign.push_ledger(tmp_path) == list(REPOS)
-    for repo in REPOS:
+    assert cto_campaign.push_ledger(tmp_path) == [REPOS[0]]
+    for repo, ids in ((REPOS[0], ["D1", "D2"]), (REPOS[1], ["D1"])):
         doc = _adopt._doc(rest, repo)
         assert doc["cto_session"] == f"session_{SUFFIX}"
-        assert [d["id"] for d in doc["decisions"]] == ["D1", "D2"]
+        assert [d["id"] for d in doc["decisions"]] == ids
         jsonschema.validate(doc, SCHEMA)
 
 

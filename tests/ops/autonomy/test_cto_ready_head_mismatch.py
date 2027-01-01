@@ -303,6 +303,8 @@ def test_the_registry_hold_is_read_through_the_cli(ws: Path, gh: Any, monkeypatc
     _open_campaign(ws, gh, 7, FULL)
     seen = _capture_gate(monkeypatch)
     _fx._cli(ws, "ready-check", "--repo", GH, "--pr", "7", "--json")
-    # The fixture's in-memory registry holds no record for the campaign: absent, not held.
-    assert seen["hold"]()["status"] == "absent"
-    assert cto_campaign.hold_findings(seen["hold"]) == []
+    # The fixture's in-memory registry holds no record for the campaign: no home record, so
+    # nobody knows whether it is held (HOME-REPO rule 2).
+    assert seen["hold"]()["status"] == "unknown"
+    (finding,) = cto_campaign.hold_findings(seen["hold"])
+    assert finding.startswith("CAMPAIGN_HOLD_UNKNOWN") and "decide push" in finding

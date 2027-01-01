@@ -624,6 +624,14 @@ def test_the_tick_carries_the_claim_over_and_writes_the_held_lane_fenced(
 # ------------------------------------------------------------------ CLI and the switch
 
 
+def _registry() -> FakeRest:
+    """A repository that has its registry issue: HOME-REPO opens none for a campaign that no
+    ledger knows, and these tests use one."""
+    rest = FakeRest()
+    cto_claims.ensure_registry(rest, REPO)
+    return rest
+
+
 def _main(argv: list[str], rest: FakeRest, capsys: pytest.CaptureFixture[str]) -> tuple[int, Any]:
     code = cto_claims.main(argv, rest=rest)
     out = capsys.readouterr().out
@@ -656,10 +664,10 @@ def test_switch_off_is_exactly_todays_registry_comment_claim(
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(cto_claims, "STATE_PORT_FACTORY", _no_state)
 
-    rest = FakeRest()
+    rest = _registry()
     code, result = _main(REGISTER, rest, capsys)
     direct = cto_claims.register(
-        FakeRest(),
+        _registry(),
         repo=REPO,
         campaign=CAMPAIGN,
         session=CTO,
@@ -699,7 +707,7 @@ def test_switch_on_claims_through_state_and_names_the_backend(
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(cto_claims, "STATE_PORT_FACTORY", lambda _tenant: state)
 
-    rest = FakeRest()
+    rest = _registry()
     code, result = _main(REGISTER, rest, capsys)
     assert code == 0
     assert result["backend"] == "STATE_BACKEND state"
@@ -745,7 +753,7 @@ def test_a_state_claim_is_visible_to_another_campaigns_overlap_check(
     monkeypatch.setenv(backend.SWITCH_ENV, "1")
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(cto_claims, "STATE_PORT_FACTORY", lambda _tenant: state)
-    rest = FakeRest()
+    rest = _registry()
     assert _main(REGISTER, rest, capsys)[0] == 0
 
     other = cto_claims.check(
@@ -772,7 +780,7 @@ def test_a_registry_failure_after_a_state_write_is_reported_not_hidden(
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(cto_claims, "STATE_PORT_FACTORY", lambda _tenant: state)
     monkeypatch.setattr(cto_claims, "register", broken)
-    code, result = _main(REGISTER, FakeRest(), capsys)
+    code, result = _main(REGISTER, _registry(), capsys)
     assert code == 0  # State committed the claim
     assert result["registry_error"] == "registry unreachable"
     assert _lane(state)["claim"]["paths"] == ["ops/x.py"]

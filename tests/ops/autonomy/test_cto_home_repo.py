@@ -229,10 +229,53 @@ def test_no_issue_is_opened_where_the_campaign_may_not_write(
 ) -> None:
     capsys.readouterr()
     assert _drop._claims_cli(rest, command, "o/outside", *OPENERS[command]) == 2
-    assert "REPO_NOT_LISTED" in capsys.readouterr().out
+    said = capsys.readouterr().out
+    assert "REPO_NOT_LISTED" in said and "repo add --repo o/outside" in said
     assert _drop._writes(rest, "o/outside") == []
     cto_claims.ensure_registry(rest, "o/outside")
     assert _drop._claims_cli(rest, command, "o/outside", *OPENERS[command]) == 0
+
+
+@pytest.mark.parametrize("who", ["a campaign without the repository", "nobody's campaign"])
+def test_with_state_the_claim_is_kept_there_and_no_issue_is_opened(
+    campaign: Path, rest: Any, state: Any, capsys: Any, who: str
+) -> None:
+    assert _drop._ask(campaign, "D2") == 0  # State holds c1 and its list
+    argv = ["--cto-session", OWNER, "--lane", "L1"]
+    name = "c1" if who.startswith("a campaign") else "nobody-1"
+    target = ["--repo", "o/outside", "--campaign", name]
+    capsys.readouterr()
+    assert cto_claims.main(["register", *target, *argv, "--paths", "a.py"], rest=rest) == 0
+    said = capsys.readouterr()
+    assert len(said.err.splitlines()) == 1 and "The claim is recorded in State" in said.err
+    assert json.loads(said.out)["fencing_token"] and "registry" not in json.loads(said.out)
+    assert _drop._writes(rest, "o/outside") == []
+    done = ["--stood-down", "CTO-STATUS: stood-down"]
+    assert cto_claims.main(["release", *target, *argv, *done], rest=rest) == 0
+    assert "registry_error" not in json.loads(capsys.readouterr().out)
+    assert _drop._writes(rest, "o/outside") == []
+
+
+def test_an_unreadable_registry_does_not_keep_a_claim_out_of_state(
+    campaign: Path, rest: Any, state: Any, monkeypatch: pytest.MonkeyPatch, capsys: Any
+) -> None:
+    _unreadable(rest, "o/outside", monkeypatch)
+    capsys.readouterr()
+    assert _drop._register(rest, "o/outside") == 0
+    said = json.loads(capsys.readouterr().out)
+    assert said["fencing_token"] and "502" in said["registry_error"]
+
+
+def test_without_state_a_claim_of_nobodys_campaign_names_init(
+    campaign: Path, rest: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: Any
+) -> None:
+    _drop._outside(tmp_path, monkeypatch)
+    capsys.readouterr()
+    assert _drop._register(rest, "o/outside") == 2
+    assert "cto_campaign.py init" in capsys.readouterr().out
+    assert _drop._writes(rest, "o/outside") == []
+    cto_claims.ensure_registry(rest, "o/outside")
+    assert _drop._register(rest, "o/outside") == 0, "an issue that is there is used"
 
 
 @pytest.mark.parametrize("command", OPENERS)

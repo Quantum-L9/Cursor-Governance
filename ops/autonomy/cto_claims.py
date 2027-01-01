@@ -2271,32 +2271,35 @@ def _state_ledger(
 OPENING_COMMANDS = frozenset({"register", "notice", "gate-change"})
 
 
-def refuse_new_issue(
+def no_new_issue(
     rest: Rest, known: tuple[list[Any], list[Any]] | None, *, repo: str, campaign: str
-) -> None:
-    """Refuse a command that would open an issue where ``campaign`` may not write.
+) -> str:
+    """Why ``campaign`` opens no issue in ``repo``, or ``""`` when there is one or it may.
 
-    It may write to the repositories on its list. Elsewhere, or when its list cannot be read,
-    an issue that is already there is used and none is opened. A claim under a name that no
-    ledger knows (``known`` is None) has no list to go by, and is taken as before.
+    It may write to the repositories on its list. Elsewhere, and when nobody knows the list, an
+    issue that is already there is used and none is opened.
     """
-    if known is None:
-        return
-    repos = known[1]
+    repos = known[1] if known else []
     if any(str(listed).casefold() == repo.casefold() for listed in repos):
-        return
+        return ""
     if find_registry(rest, repo) is not None:
-        return
+        return ""
     if repos:
-        raise ClaimsError(
-            f"REPO_NOT_LISTED: {repo} has no registry issue and is not on campaign {campaign} "
-            f"({', '.join(str(r) for r in repos)}); no issue was opened. Its CTO adds it with "
+        return (
+            f"REPO_NOT_LISTED: no registry issue was opened in {repo}: it has none and is not on "
+            f"campaign {campaign} ({', '.join(str(r) for r in repos)}). Its CTO adds it with "
             f"`cto_campaign.py repo add --repo {repo} --reason <why>`"
         )
-    raise ClaimsError(
-        f"REPO_LIST_UNKNOWN: {repo} has no registry issue, and the repositories of campaign "
-        f"{campaign} could not be read; no issue was opened. Run this in the campaign's folder "
-        "(the one with .l9/cto-mode/campaign.json), or with State in reach"
+    if known is None:
+        return (
+            f"CAMPAIGN_UNKNOWN: no registry issue was opened in {repo}: it has none, and no "
+            f"ledger knows campaign {campaign}. Register the campaign with `cto_campaign.py init`, "
+            "or run this in its folder"
+        )
+    return (
+        f"REPO_LIST_UNKNOWN: no registry issue was opened in {repo}: it has none, and the "
+        f"repositories of campaign {campaign} could not be read. Run this in the campaign's "
+        "folder (the one with .l9/cto-mode/campaign.json), or with State in reach"
     )
 
 
@@ -2644,6 +2647,7 @@ def main(argv: Sequence[str] | None = None, rest: Rest | None = None) -> int:
     args = _parser().parse_args(argv)
     client = rest or GhRest()
     choice = None
+    no_issue = unread = ""
     if args.command in {"register", "release", "renew", "expire"}:
         # CTO-CLAIMS-STATE: lane claims go through State when the switch is on. Off, nothing
         # below changes and no backend field is added (switch-off parity).
@@ -2667,7 +2671,14 @@ def main(argv: Sequence[str] | None = None, rest: Rest | None = None) -> int:
                 needs_state=args.command if choice is not None else None,
             )
             if args.command in OPENING_COMMANDS:
-                refuse_new_issue(client, known, repo=args.repo, campaign=args.campaign)
+                try:
+                    no_issue = no_new_issue(client, known, repo=args.repo, campaign=args.campaign)
+                except ClaimsError as exc:
+                    if choice is None or choice.store is None:
+                        raise
+                    unread = str(exc)  # the claim goes to State all the same
+                if no_issue and (choice is None or choice.store is None):
+                    raise ClaimsError(f"{no_issue}. Nothing was written")
         if choice is not None and choice.store is not None:
             try:
                 result = _state_command(args, choice.store)
@@ -2676,7 +2687,14 @@ def main(argv: Sequence[str] | None = None, rest: Rest | None = None) -> int:
                     f"STATE_REQUIRED {args.command}: {exc}. Stopped; the registry comment was "
                     "not written."
                 ) from exc
-            _mirror_registry(client, args, result)
+            if unread:
+                result["registry_error"] = unread
+            elif no_issue:
+                # The claim has its place in State; only the index other campaigns read is missing.
+                result["registry_note"] = no_issue
+                print(f"cto_claims: {no_issue}. The claim is recorded in State.", file=sys.stderr)
+            else:
+                _mirror_registry(client, args, result)
         elif args.command in {"renew", "expire"}:
             raise ClaimsError(
                 f"{args.command} is a State claim operation; "
@@ -2814,6 +2832,9 @@ def _mirror_registry(rest: Rest, args: argparse.Namespace, result: dict[str, Any
                 state=args.state,
                 base=args.base,
             )
+        elif find_registry(rest, args.repo) is None:
+            result["registry_note"] = f"{args.repo} has no registry issue to update"
+            return
         else:
             lines = _stood_down_args(args.stood_down, args.lane)
             mirrored = {"released": []}
