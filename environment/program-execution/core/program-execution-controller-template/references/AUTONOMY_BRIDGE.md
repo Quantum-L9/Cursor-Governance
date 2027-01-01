@@ -40,6 +40,25 @@ Each mutating Task Card SHOULD set `autonomy_action_id` to a stable ID (e.g. `pe
 
 Phase 0 names `.l9/autonomy/revoke` and operator action `touch_revoke_and_runtime_suspend`. File-watch auto-enforce is **not** assumed in `autonomy/runtime` today; operator must suspend explicitly.
 
+## Stop and resume a campaign
+
+`pec halt` stops a campaign. It runs from any shell and needs no setting. Run it from the governance clone; `<workspace>` is the campaign's runtime folder:
+
+```bash
+.venv/bin/python environment/program-execution/core/program-execution-controller-template/scripts/pec.py halt --workspace <workspace> --reason "<why>" --actor <you>
+```
+
+While the campaign is halted:
+
+- no task is claimed or started, and no grant is issued or resumed;
+- every action a running task asks for is refused with `PROGRAM_HALTED`;
+- the campaign runner stops with a message and does not fail the task;
+- a halt record that is missing or cannot be read refuses actions and grants too.
+
+The halt does not end a process that a worker has already started. It ends on its own, or the operator ends it. Other campaigns and root sessions go on.
+
+`pec resume` lifts the halt. It keeps the guard of the campaign entrance. A running task goes on with the same lease, grant and attempt count. A task whose lease expired, or whose worker ended, goes the normal way.
+
 ## Rail invariants (unchanged)
 
 Exact SHA, one active lease per task, narrow-never-widen, independent verification, human merge, local `make pr` before push/PR.
