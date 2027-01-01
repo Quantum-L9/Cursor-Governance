@@ -25,7 +25,16 @@ metadata:
 
 ## Purpose
 
-Map ADR-0001 onto Cursor through root autonomy: fan out non-dependent work and deploy background PR-poll subagents while the main agent continues — without autonomous merge. Program Execution is a separate, operator-invoked consumer of root autonomy (CANONICAL_LAW `PROGRAM_EXECUTION_MANUAL_STAGE_V1`); this skill never starts one.
+Map ADR-0001 onto Cursor through root autonomy: fan out non-dependent work and deploy background PR-poll subagents while the main agent continues — without autonomous merge. Program Execution is a separate consumer of root autonomy that any agent instructed to use it may invoke (CANONICAL_LAW `PROGRAM_EXECUTION_INVOCATION_UNRESTRICTED_V1`); this skill never starts one.
+
+> **Merge-authority switch (CANONICAL_LAW §6.2.16).** While `ops/config/merge-authority.json`
+> says `"enforcement": "disabled"` (the shipped value), merge authorization is not checked:
+> when the operator asks for a merge or invokes `/l9-pr-remediation`, a ready PR is merged with
+> `stack_safe_merge.py --run`, with no grant and no MERGE_PENDING. What this skill says about
+> human authorization, grants and `authorize_merge.py` applies unless the switch says
+> `disabled`. Two merges still need the operator's own instruction: one that starts a release
+> (§6.2.25 item 9) and one that changes a listed path of `Quantum-L9/.github` (§6.2.26).
+> Force-push, `--admin` and hard reset stay denied either way.
 
 ## Core Contract
 

@@ -35,7 +35,9 @@ record_kinds:
     meaning: >-
       one CTO campaign: its whole local ledger, field for field (campaign_record is
       campaign.json, decisions_record is decisions.json), so a successor restores and resumes
-      it from State alone (cto_campaign.py state-restore)
+      it from State alone (cto_campaign.py state-restore). The campaign hold is not part of it:
+      with the switch on or off, it is stored in the campaign's comment on the GitHub lane
+      registry issue of each of its repositories (ops/autonomy/cto_claims.py set_hold)
     object_id: campaign
     scope_ref: "l9.cto.campaign/<campaign>"
     schema_ref: governance/cto-mode/state/schemas/campaign-aggregate.schema.json

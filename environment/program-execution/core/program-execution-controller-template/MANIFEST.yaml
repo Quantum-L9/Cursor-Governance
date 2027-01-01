@@ -7,7 +7,7 @@ files:
 - path: CHANGELOG.md
   sha256: 75d0dcee919bcac97b5085f66d8918baafe9e13e8cd45275bc55b4fd02974347
 - path: CONTROLLER.yaml
-  sha256: 47f7a1cad192f3753578f25317966815b227eb57c62b034604f2e6611a67d17d
+  sha256: 84af1e17cd529271273c7c19e3c34deaad2d9840e42994662ef409623f391942
 - path: DESIGN_RATIONALE.md
   sha256: 67eafa779bb9294b2bee546b2b65a5b1aa22d2f86ae093a7fa38cb8f393c9aa9
 - path: INSTANTIATION_GUIDE.md
@@ -17,27 +17,27 @@ files:
 - path: RUNBOOK.md
   sha256: cd5b801f743b3ecfe95bbb591568526bae1e69236b8e035d6a84f5744432a735
 - path: SECURITY.md
-  sha256: 1bb8ae37d783ba450dbaafb779dfdcae5c2ac474ff72cbcdf1b08c5398fc4f2e
+  sha256: ecdfa6c6d32ae28f62e8f288ffc6397b5cecdf31623084bd923d56a27437616e
 - path: TEMPLATE_VARIABLES.yaml
   sha256: a5dcbe7ae8ad7a7082e82ad7e5179933d29da6581bebcf38917ac68a09dc47d0
 - path: VALIDATION.md
-  sha256: c959e05aac38544b882f174dea085ff5cf827edd84fcc780525716de48512ea8
+  sha256: 13f32a3b2bc475c05eb1dbe5eaeb03d4020499807e6decc6fd754ce940d03177
 - path: policy/authority.yaml
-  sha256: db71b0c919817ce37ad1a1b7c9f9a9b57efeeee4a4aec2ad8e0de7a4a5cb2dea
+  sha256: 1fbda44ac2f6ee39c9c4127c9866e1a1452a5060c36292a9c83f39b7abd36267
 - path: policy/autonomy.yaml
-  sha256: 632fffda27dbf46e1a81733b29225d7729bda4fc840b3886a1fc088198e1bf35
+  sha256: 612b41e35f60f00e2abc66fc77795bfc64d13732e0cefacf3ec6b5eddaeb82cd
 - path: policy/evidence.yaml
-  sha256: 1c2c29eeb2990e765f8561fc0593b2c9d737016aa44f2b22c7cc537ff3ff805c
+  sha256: ef98c57c1a888a10d1b96c2629e6042235fe41bd111080d4b4aff98887c366b3
 - path: policy/parallelism.yaml
-  sha256: 7f5cce35f8f53ca01498a001c4b92486997848763f741128eedfca83e474a4a8
+  sha256: 12307d767281b912fdec384187bb8ec7ed03a17b1036b4308ac6e6033b07106c
 - path: policy/remote-actions.yaml
-  sha256: 6ec60ea6135ed408e0288917cf73db8ed23b6af2d299903c20e724560a011197
+  sha256: f3cda2fdddcab23a1ab4532256e43a0f39d410ae8da3ae17116ea3006ea1db02
 - path: policy/risk-tiers.yaml
   sha256: 696cd3425280d1c35fe5df21e08665600f5e3d883034195813662dcd2b4acc24
 - path: policy/stop-conditions.yaml
-  sha256: 928e35ff2e76015fea913f86b43fd9f271c67cd7aedbc2f1ce77a52485572561
+  sha256: 235f9b25260c06b7afab9761de59f41ae12155130610fb5199d8e16d0440d67b
 - path: policy/waivers.yaml
-  sha256: 1ad9c11bb1400280b352d17c607c870698bc236159bb78da7006bfb1a0496e9a
+  sha256: 4eae8208329a8f4944d6c67b54c6613bd6ed1c5b6282b03d492e6bd58dfd19da
 - path: receipts/unified-loop-baseline.json
   sha256: 232cf0f351288cc102ea7d2ea90a1e575ccac0c9514f8173f94c7a54e4e8512a
 - path: references/APPROVALS_WAIVERS_AND_HANDOFF.md
@@ -45,7 +45,7 @@ files:
 - path: references/AUTHORITY_AND_RISK.md
   sha256: f81205b91059939a2f70be2f97ec131f0a257f86f3171158e47fdade0def6c7a
 - path: references/AUTONOMY_BRIDGE.md
-  sha256: 888788784ff76f67e4ed0e455229a687be70ca3fa75a8cb82d7eac103855bac6
+  sha256: da1bbefe0f116e70a8a8fb44fa76e45cad2a9ebb75015811e66e39e647099306
 - path: references/BLUEPRINT_MAPPING.md
   sha256: cdc2a94d49820a61cfc32e4b83f5e03b04343cc9c484342e9f6a0708c87c6652
 - path: references/CONTRACTS_AND_SCOPE.md
@@ -57,7 +57,7 @@ files:
 - path: references/REMOTE_ACTIONS.md
   sha256: f5588d14120e9c561a1446a33f7cf1c2b6df155aca0d25228434eaf92526cee7
 - path: references/SCHEDULER_AND_LEASES.md
-  sha256: e42f5aa4018d0bf8bc0cb94f93663afdeb45a7424ca3d19890504867aaeb5df7
+  sha256: 313cee75b734e2b25e39c9e35328193e94f0b459abc4f609ee8301f77930c241
 - path: references/STATE_MACHINE.md
   sha256: 443a9db1d2221713d3a4245fb3cccbf2e24c404871308d62ce52df743b5f6d68
 - path: references/VERIFICATION_AND_RECEIPTS.md

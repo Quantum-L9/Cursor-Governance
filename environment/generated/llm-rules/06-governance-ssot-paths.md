@@ -24,7 +24,7 @@ There is no nested `GlobalCommands/` directory and no cloud-storage fallback.
 | Resolver | `ops/scripts/resolve_governance_paths.sh` |
 | Workspace reference plane | `.cursor-commands` symlink to the clone root |
 | Workspace activation plane | real repository-owned `.cursor/rules/` directory |
-| Auto-sync | guarded fast-forward-only synchronization |
+| Sync | only on request, through `/ff` |
 
 ## Required resolution API
 
