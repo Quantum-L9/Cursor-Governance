@@ -1,0 +1,230 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "l9/capability-utilization-daily/v1",
+  "title": "L9 capability utilization daily counts (l9-state payload) v1",
+  "description": "The StateRecord payload of one repository's capability-utilization counts for one UTC day (object_id \"day.<YYYY-MM-DD>\" in scope l9.capability-utilization/<owner>/<name>). One slot per writer, under a random key that is not a session id; a writer replaces only its own slot with its totals so far, fenced on the record's revision. Counts only: no session id, workspace, subject, obligation key, prompt text or identifier of a person. The record covers only the sessions that reported; a missing record or slot means not measured, never zero. Retention: the period the operator decides for State applies to these records unchanged; until that is decided nothing in Cursor-Governance deletes a record and no retention period is claimed. Written by ops/autonomy/capability_counts_state.py from the Stop hook; it grants no permission. Lane L9-SCU-OPERATIONAL-CONSUMPTION-01 (S8 step 2). Not admitted by l9-state when this file was added: State refuses writes under it until a release admits this ref and digest.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["kind", "grants_permission", "repository", "day", "slots"],
+  "properties": {
+    "kind": {
+      "const": "capability.utilization.daily"
+    },
+    "grants_permission": {
+      "const": false
+    },
+    "repository": {
+      "type": "string",
+      "maxLength": 200,
+      "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$"
+    },
+    "day": {
+      "description": "UTC day, YYYY-MM-DD.",
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+    },
+    "slots": {
+      "description": "Writer key -> that writer's slot. The key is 32 random hex characters kept beside the writer's usage log; it names no session, machine or person.",
+      "type": "object",
+      "maxProperties": 128,
+      "propertyNames": {
+        "pattern": "^[0-9a-f]{32}$"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/slot"
+      }
+    }
+  },
+  "$defs": {
+    "count": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1000000
+    },
+    "maybe": {
+      "type": ["integer", "null"],
+      "minimum": 0,
+      "maximum": 1000000
+    },
+    "decisions": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["deny", "blocked", "released", "satisfied", "unchecked", "deferred", "other"],
+      "properties": {
+        "deny": {
+          "$ref": "#/$defs/count"
+        },
+        "blocked": {
+          "$ref": "#/$defs/count"
+        },
+        "released": {
+          "$ref": "#/$defs/count"
+        },
+        "satisfied": {
+          "$ref": "#/$defs/count"
+        },
+        "unchecked": {
+          "$ref": "#/$defs/count"
+        },
+        "deferred": {
+          "$ref": "#/$defs/count"
+        },
+        "other": {
+          "$ref": "#/$defs/count"
+        }
+      }
+    },
+    "latency": {
+      "description": "Runs of one hook by how long they took: under 100 ms, 100 to under 250, 250 to under 500, 500 to under 1000, 1000 ms and over. Ranges do not overlap, so a reader adds them across slots. A median cannot be added and is not stored.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["lt_100ms", "lt_250ms", "lt_500ms", "lt_1000ms", "ge_1000ms"],
+      "properties": {
+        "lt_100ms": {
+          "$ref": "#/$defs/count"
+        },
+        "lt_250ms": {
+          "$ref": "#/$defs/count"
+        },
+        "lt_500ms": {
+          "$ref": "#/$defs/count"
+        },
+        "lt_1000ms": {
+          "$ref": "#/$defs/count"
+        },
+        "ge_1000ms": {
+          "$ref": "#/$defs/count"
+        }
+      }
+    },
+    "capability": {
+      "description": "One capability's counts for the day. recommended, invoked, consumed and effective are added across slots. declared is what a session could have used and is a maximum: a reader takes the largest value across slots and never adds it. null means not known (a skill call leaves no outcome, so consumed is null for skills), never zero.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["declared", "recommended", "invoked", "consumed", "effective"],
+      "properties": {
+        "declared": {
+          "$ref": "#/$defs/maybe"
+        },
+        "recommended": {
+          "$ref": "#/$defs/count"
+        },
+        "invoked": {
+          "$ref": "#/$defs/count"
+        },
+        "consumed": {
+          "$ref": "#/$defs/maybe"
+        },
+        "effective": {
+          "$ref": "#/$defs/count"
+        }
+      }
+    },
+    "slot": {
+      "description": "One writer's totals so far for the day. A writer replaces its own slot whole, so a repeated write never counts twice.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "capabilities",
+        "enforcement",
+        "organization_reads",
+        "router_outcomes",
+        "hook_latency"
+      ],
+      "properties": {
+        "capabilities": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["vault", "topology", "graph", "skills"],
+          "properties": {
+            "vault": {
+              "$ref": "#/$defs/capability"
+            },
+            "topology": {
+              "$ref": "#/$defs/capability"
+            },
+            "graph": {
+              "$ref": "#/$defs/capability"
+            },
+            "skills": {
+              "$ref": "#/$defs/capability"
+            }
+          }
+        },
+        "enforcement": {
+          "description": "Enforcement decisions by obligation, then by decision. other counts a name outside the listed ones; the name itself is never stored.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["credential_request", "unavailability_claim", "reuse_discovery", "other"],
+          "properties": {
+            "credential_request": {
+              "$ref": "#/$defs/decisions"
+            },
+            "unavailability_claim": {
+              "$ref": "#/$defs/decisions"
+            },
+            "reuse_discovery": {
+              "$ref": "#/$defs/decisions"
+            },
+            "other": {
+              "$ref": "#/$defs/decisions"
+            }
+          }
+        },
+        "organization_reads": {
+          "description": "Reads of the organization's repositories (Topology and the live graph) by who recorded them.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["reader", "transcript", "other"],
+          "properties": {
+            "reader": {
+              "$ref": "#/$defs/count"
+            },
+            "transcript": {
+              "$ref": "#/$defs/count"
+            },
+            "other": {
+              "$ref": "#/$defs/count"
+            }
+          }
+        },
+        "router_outcomes": {
+          "description": "Prompts by how the skill router answered.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["routed", "no_route", "disabled", "degraded", "other"],
+          "properties": {
+            "routed": {
+              "$ref": "#/$defs/count"
+            },
+            "no_route": {
+              "$ref": "#/$defs/count"
+            },
+            "disabled": {
+              "$ref": "#/$defs/count"
+            },
+            "degraded": {
+              "$ref": "#/$defs/count"
+            },
+            "other": {
+              "$ref": "#/$defs/count"
+            }
+          }
+        },
+        "hook_latency": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["capability_utilization_pretool.py", "capability_utilization_stop.py"],
+          "properties": {
+            "capability_utilization_pretool.py": {
+              "$ref": "#/$defs/latency"
+            },
+            "capability_utilization_stop.py": {
+              "$ref": "#/$defs/latency"
+            }
+          }
+        }
+      }
+    }
+  }
+}
