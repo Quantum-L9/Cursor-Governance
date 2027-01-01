@@ -7,7 +7,7 @@ description: Keep structural code graphs, canonical episodic memory (MemoryServi
 | Layer | Tool | Answers |
 |---|---|---|
 | Structural | `code-graph-rag` MCP | Where in code? Who imports it? What is the blast radius? |
-| Organization | Organization reads, below | Who provides or uses it? Empty is not absence. |
+| Organization | Below | Who provides or uses it? Empty is not absence. |
 | Episodic | Canonical memory: `l9-graphite-memory` `MemoryService` (**one authority**; `python -m ops.memory.cli` and the `l9-graphite-memory` MCP server are adapters — ADR-0005/ADR-0030; Graphiti is its downstream projection) | What was decided? Which ADR or operating lesson applies? |
 | Session resume | Canonical continuation record (`ContinuationCapsuleV2`, `python -m ops.memory.cli hydrate`) | Where did the repository session stop? |
 | Interactive write | MCP `l9-graphite-memory`: ordinary / cold `memory.write_agent` (no `phase_lock`); conflict-sensitive `memory.phase_lock` → `memory.write_governed` (ADR-0031) | How does a model record a durable fact mid-session? |
@@ -42,16 +42,16 @@ Repository overlays may add domain-specific structural-graph procedures without 
 
 ## Organization reads (skills inherit; no copies)
 
-Ask before reading widely. Not a precondition: on `CEG_UNAVAILABLE` say so and use `find`.
+Ask before reading widely; not a precondition. On `CEG_UNAVAILABLE` use `find`.
 
 | Need | Ask |
 |---|---|
 | Who provides it | `topology_ceg.py ask KIND` (command, http-route, library-export) |
-| What a change reaches; why several fail alike | `topology_ceg.py dependents OWNER/NAME` |
+| What a change reaches; a shared failure | `topology_ceg.py dependents OWNER/NAME` |
 | Where a name occurs | `topology_query.py find <name>` |
 
-2026-12-31: 69 of 69 citations right; recall is the limit. No answer means "none" or
-"all". Absent: config pins, shell clones, templates, rulesets, most HTTP/MCP servers. It never
-clears an interface change.
+69/69 citations right (2026-12-31); recall is the limit. No answer means "none" or "all" or
+clears an interface change. Only `fact_status: confirmed` is current. Absent: config pins, run-time
+fetches, vendored copies, templates, rulesets, most HTTP/MCP.
 
 <!-- generated-from: rules/97-graph-layer-boundary.mdc; do-not-edit -->

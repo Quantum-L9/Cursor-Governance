@@ -412,10 +412,10 @@ states were removed, and the Organization row now points at the section. The bud
 not raised. The per-question detail stays in this file.
 
 No skill carries the guide. `skills/l9-code-analysis/references/dependency-analysis.md`
-points at the rule as the authority. Its older paragraph on the graph reader is still
-there: open pull request #2502 is editing that paragraph, and removing it here would
-conflict. It goes once #2502 lands, with that pull request's `fact_status` wording moved
-into the rule. The bootloaders of
+points at the rule as the authority and holds no graph-read guidance of its own: its
+older paragraphs were removed once #2502 had merged, and that pull request's
+`fact_status` point is one line of the rule. What each field of an answer means stays
+with the reader's own help. The bootloaders of
 `l9-global-architect`, `l9-coding-agent` and `l9-pr-remediation` and the CTO child
 prompt are unchanged and need no change: they inherit the rule (seam S10 closed, not
 needed).
