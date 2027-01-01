@@ -388,25 +388,6 @@ graph, and the linter fails closed on serialization-only edges:
 Human gates, cross-kind pipeline steps, and genuinely conflicting claims are
 never flagged.
 
-## Background execution
-
-`autonomy.adapters.claude_code.adapter.BACKGROUND_ROLES` runs every
-parallel-safe analytical role in the background: `context_compiler`, `recon`,
-`synthesis`, `verifier`, `reviewer`, `failure_classifier`, `poller`, `sentinel`,
-`evidence_writer`.
-
-Mutation roles (`MUTATION_ROLES`) are foreground by default and background on
-request:
-
-```python
-build_claude_task(deployment, background_mutation_roles=True)
-```
-
-That flag only decides whether one orchestrating session detaches its writers —
-the scheduler already admits non-conflicting mutations concurrently either way.
-Leases, mandatory hooks, heartbeats, claims, and `L9_DIRECT_TOOL_ACCESS=0` /
-`L9_AUTONOMOUS_MERGE=0` are identical in both modes.
-
 ## Editing policies
 
 `autonomy/policy_loader.py` is generated — the JSON under `autonomy/policies`,

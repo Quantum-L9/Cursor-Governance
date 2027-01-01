@@ -155,7 +155,6 @@ class ClaudeCodeProvider:
     def probe(self, context) -> ProviderProbe:
         executable = shutil.which("claude")
         required = [
-            self.repository_root / "autonomy/adapters/claude_code/adapter.py",
             self.repository_root / "autonomy/adapters/conformance.py",
             *(self.repository_root / relative for relative in HOOK_SURFACE_PATHS),
         ]
