@@ -16,6 +16,9 @@ post-publish handoff hook blocks. ``L9_CAPABILITY_STOP_ENFORCE=0`` turns the blo
 off and leaves the recording. Witnessed on the host 2026-12-26 (Claude Code 2.1.358):
 docs/campaigns/L9-SCU-OPERATIONAL-CONSUMPTION-01/EVIDENCE.md.
 
+Last, it hands the day's counts to ``ops/autonomy/capability_counts_state.py``, which
+sends them to State only when its committed switch is on. That switch is off.
+
 An observer: it exits 0 always, skips subagents and Program Execution workers, and
 a missing or broken brain never holds a session's stop.
 """
@@ -23,6 +26,7 @@ a missing or broken brain never holds a session's stop.
 from __future__ import annotations
 
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -51,7 +55,33 @@ def main() -> int:
             f"capability utilization stop: not evaluated ({type(exc).__name__}: {exc})",
             file=sys.stderr,
         )
+        return 0
+    _send_counts(payload)
     return 0
+
+
+def _send_counts(payload: dict) -> None:
+    """Send the day's counts to State. Off unless ``capability_counts_state.ENABLED``.
+
+    After the decision is printed, so it cannot change it. It prints nothing to stdout and
+    never raises. When State does not answer inside the writer's budget it says so in one
+    line and the hook leaves at once, without waiting for the call.
+    """
+    # nosemgrep: l9.baseline.python.broad-except
+    try:
+        import capability_counts_state as counts
+
+        if counts.record(payload) == "slow":
+            print(
+                "capability counts: not written (State did not answer in "
+                f"{counts.BUDGET_SECONDS:g}s; not tried again today)",
+                file=sys.stderr,
+            )
+            sys.stdout.flush()
+            sys.stderr.flush()
+            os._exit(0)
+    except Exception:  # noqa: BLE001
+        pass
 
 
 if __name__ == "__main__":

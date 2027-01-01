@@ -134,7 +134,8 @@ class ClaudeSkillRouterHook(unittest.TestCase):
             self.assertEqual(outcomes, ["routed", "no_route", "disabled", "disabled"])
             for row in rows:
                 if row["event"] == "router_outcome":
-                    self.assertEqual(sorted(row), ["event", "session_id", "status"])
+                    self.assertEqual(sorted(row), ["event", "session_id", "status", "ts"])
+                    self.assertRegex(row["ts"], r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$")
             for prompt in prompts:
                 self.assertNotIn(prompt, log)
 
