@@ -154,21 +154,26 @@ def test_only_halt_runs_without_the_campaign_entrance(monkeypatch: pytest.Monkey
             cli.require_campaign_tunnel(command)
 
 
-def test_an_operator_halts_directly_and_resume_keeps_its_guard(campaign: Campaign) -> None:
-    where = ("--workspace", str(campaign.workspace))
-    code, value = _pec_direct("halt", *where, *_BY)
-    assert (code, value.get("global_halt")) == (0, True), value
-    code, value = _pec_direct("resume", *where, *_BY)
-    assert code == 2 and "not a live campaign front door" in value["error"]
-    assert campaign.run("status")["global_halt"] is True
+@pytest.fixture
+def runner(monkeypatch: pytest.MonkeyPatch) -> Any:
+    """The campaign runner, bound to the peer that the test's grant names."""
+    monkeypatch.setenv("L9_PE_AGENT_REF", "claude-code")
+    monkeypatch.setenv("L9_PE_SURFACE", "claude-code-cli")
+    monkeypatch.delenv("L9_PE_PROVIDER_REF", raising=False)
+    return _load("campaign_halt_runner", _PE_ROOT / "scripts" / "run_campaign.py")
 
 
 def test_work_halt_refused_resume_work(campaign: Campaign) -> None:
+    """One campaign from start to end, with the halt typed as an operator types it."""
+    where = ("--workspace", str(campaign.workspace))
+    written = campaign.workspace / "worktrees/TASK-001/docs/result.txt"
+    source = ("--source", "git:repo-a@HEAD:README.md", "--dest", "docs/result.txt")
     assert campaign.act().allowed
     running = campaign.task("TASK-001")
     assert running[0] == "EXECUTING"
 
-    campaign.halt()
+    code, value = _pec_direct("halt", *where, *_BY)
+    assert (code, value.get("global_halt")) == (0, True), value
     calls: list[tuple[str, dict[str, str]]] = [
         ("Write", {}),
         ("Read", {"file_path": "README.md"}),
@@ -182,115 +187,75 @@ def test_work_halt_refused_resume_work(campaign: Campaign) -> None:
         campaign.request_grant("TASK-001")
     refused = campaign.run("claim", "TASK-002", "--holder", "worker", expect=2)
     assert "global_halt" in refused["error"]
+    for command in (
+        ("write-from-git", "TASK-001", *source),
+        ("run-generator", "TASK-001", "--generator", "0"),
+    ):
+        assert "halted" in campaign.run(*command, expect=2)["error"], command
+    assert not written.exists()
 
+    code, value = _pec_direct("resume", *where, *_BY)
+    assert code == 2 and "not a live campaign front door" in value["error"]
+    assert not campaign.act().allowed
     campaign.resume()
     assert campaign.act().allowed
     assert campaign.task("TASK-001") == running
     assert campaign.request_grant("TASK-001")["lease_id"] == campaign.grant["lease_id"]
+    campaign.run("write-from-git", "TASK-001", *source)
+    assert written.is_file()
 
 
-def test_a_claimed_task_gets_no_grant_and_does_not_start_until_resume(campaign: Campaign) -> None:
+def test_a_claimed_task_waits_for_resume_and_the_runner_does_not_fail_it(
+    campaign: Campaign, runner: Any
+) -> None:
     campaign.prepare_second()
     before = campaign.task("TASK-002")
+    contract = campaign.contracts["TASK-002"]
 
     campaign.halt()
-    with pytest.raises(grant_module.AutonomyGrantError, match="PROGRAM_HALTED"):
-        campaign.request_grant("TASK-002")
+    with pytest.raises(runner.CampaignError, match="halted") as caught:
+        runner._grant_root_authority(campaign.workspace, "TASK-002", contract, trace=None)
+    assert caught.value.error_code == "PROGRAM_HALTED"
     refused = campaign.run("start", "TASK-002", "--actor", "worker", expect=2)
     assert "halted" in refused["error"]
     assert campaign.task("TASK-002") == before
 
     campaign.resume()
-    assert campaign.request_grant("TASK-002")["authorized"]
+    grant = runner._grant_root_authority(campaign.workspace, "TASK-002", contract, trace=None)
+    assert grant["authorized"]
     campaign.run("start", "TASK-002", "--actor", "worker")
 
 
-@pytest.fixture
-def runner(monkeypatch: pytest.MonkeyPatch) -> Any:
-    """The campaign runner, bound to the peer that the test's grant names."""
-    monkeypatch.setenv("L9_PE_AGENT_REF", "claude-code")
-    monkeypatch.setenv("L9_PE_SURFACE", "claude-code-cli")
-    monkeypatch.delenv("L9_PE_PROVIDER_REF", raising=False)
-    return _load("campaign_halt_runner", _PE_ROOT / "scripts" / "run_campaign.py")
-
-
-def test_the_runner_stops_at_a_halt_without_failing_the_task(
-    campaign: Campaign, runner: Any
-) -> None:
+def test_an_expired_lease_goes_the_normal_way_after_resume(campaign: Campaign, runner: Any) -> None:
     campaign.prepare_second()
-    before = campaign.task("TASK-002")
-    campaign.halt()
-    with pytest.raises(runner.CampaignError, match="halted") as caught:
-        runner._grant_root_authority(
-            campaign.workspace, "TASK-002", campaign.contracts["TASK-002"], trace=None
-        )
-    assert caught.value.error_code == "PROGRAM_HALTED"
-    assert campaign.task("TASK-002") == before
-
-    campaign.resume()
-    grant = runner._grant_root_authority(
-        campaign.workspace, "TASK-002", campaign.contracts["TASK-002"], trace=None
-    )
-    assert grant["authorized"]
-
-
-def test_any_other_refused_grant_still_fails_the_task(campaign: Campaign, runner: Any) -> None:
-    campaign.prepare_second()
-    past = (datetime.now(tz=UTC) - timedelta(minutes=1)).isoformat()
-    campaign.sql("UPDATE leases SET expires_at=? WHERE task_id='TASK-002'", past)
-    with pytest.raises(runner.CampaignError, match="PROGRAM_PARENT_EXPIRED"):
-        runner._grant_root_authority(
-            campaign.workspace, "TASK-002", campaign.contracts["TASK-002"], trace=None
-        )
-    state, lease, _attempts = campaign.task("TASK-002")
-    assert (state, lease) == ("FAILED", None)
-
-
-def test_mediated_writes_are_refused_while_halted(campaign: Campaign) -> None:
-    write = (
-        "write-from-git",
-        "TASK-001",
-        "--source",
-        "git:repo-a@HEAD:README.md",
-        "--dest",
-        "docs/result.txt",
-    )
-    campaign.halt()
-    for command in (write, ("run-generator", "TASK-001", "--generator", "0")):
-        assert "halted" in campaign.run(*command, expect=2)["error"], command
-    assert not (campaign.workspace / "worktrees/TASK-001/docs/result.txt").exists()
-
-    campaign.resume()
-    campaign.run(*write)
-    assert (campaign.workspace / "worktrees/TASK-001/docs/result.txt").is_file()
-
-
-@pytest.mark.parametrize(
-    "damage",
-    [
-        "DELETE FROM meta WHERE key='global_halt'",
-        "UPDATE meta SET value='not json' WHERE key='global_halt'",
-        "UPDATE meta SET value='0' WHERE key='global_halt'",
-        "DROP TABLE meta",
-    ],
-)
-def test_an_unreadable_halt_record_refuses(campaign: Campaign, damage: str) -> None:
-    assert campaign.act().allowed
-    campaign.sql(damage)
-    decision = campaign.act()
-    assert (decision.allowed, decision.code) == (False, "PROGRAM_HALT_UNREADABLE"), decision
-    with pytest.raises(grant_module.AutonomyGrantError, match="PROGRAM_HALT_UNREADABLE"):
-        campaign.request_grant("TASK-001")
-
-
-def test_a_lease_that_expired_during_the_halt_goes_the_normal_way(campaign: Campaign) -> None:
     campaign.halt()
     past = (datetime.now(tz=UTC) - timedelta(minutes=1)).isoformat()
-    campaign.sql("UPDATE leases SET expires_at=? WHERE task_id='TASK-001'", past)
+    campaign.sql("UPDATE leases SET expires_at=?", past)
     assert campaign.act().code == "PROGRAM_HALTED"
 
     campaign.resume()
     assert campaign.act().code == "PROGRAM_PARENT_EXPIRED"
+    # Any refusal but the halt still fails the task in the runner.
+    with pytest.raises(runner.CampaignError, match="PROGRAM_PARENT_EXPIRED"):
+        runner._grant_root_authority(
+            campaign.workspace, "TASK-002", campaign.contracts["TASK-002"], trace=None
+        )
+    assert campaign.task("TASK-002")[:2] == ("FAILED", None)
+
+
+def test_an_unreadable_halt_record_refuses(campaign: Campaign) -> None:
+    assert campaign.act().allowed
+    for damage in (
+        "UPDATE meta SET value='not json' WHERE key='global_halt'",
+        "UPDATE meta SET value='0' WHERE key='global_halt'",
+        "DELETE FROM meta WHERE key='global_halt'",
+        "DROP TABLE meta",
+    ):
+        campaign.sql(damage)
+        decision = campaign.act()
+        assert (decision.allowed, decision.code) == (False, "PROGRAM_HALT_UNREADABLE"), damage
+        with pytest.raises(grant_module.AutonomyGrantError, match="PROGRAM_HALT_UNREADABLE"):
+            campaign.request_grant("TASK-001")
 
 
 def test_another_campaign_and_root_go_on(campaign: Campaign, tmp_path: Path) -> None:
