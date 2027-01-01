@@ -13,6 +13,7 @@ import hashlib
 import io
 import json
 import os
+import shlex
 import shutil
 import subprocess
 import sys
@@ -124,6 +125,7 @@ def _git(cwd: Path, *args: str) -> str:
 @pytest.fixture
 def env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Path]:
     core, factory = tmp_path / "core", tmp_path / "factory"
+    github = tmp_path / "github.git"
     (core / "tools" / "l9_release").mkdir(parents=True)
     (core / "tools" / "l9_release" / "__init__.py").write_text("")
     (core / "tools" / "l9_release" / "__main__.py").write_text(FAKE_ENGINE)
@@ -132,6 +134,7 @@ def env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Path]:
         "[user]\n\tname = T\n\temail = t@example.invalid\n"
         f'[url "{core}"]\n\tinsteadOf = https://github.com/{CORE_SLUG}\n'
         f'[url "{factory}"]\n\tinsteadOf = https://github.com/{FACTORY_SLUG}\n'
+        f'[url "{github}"]\n\tinsteadOf = {CONSUMER_URL}\n'
         "[init]\n\tdefaultBranch = main\n[commit]\n\tgpgSign = false\n"
         "[uploadpack]\n\tallowAnySHA1InWant = true\n"
     )
@@ -166,6 +169,7 @@ def env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Path]:
     (workspace / "README.md").write_text("x\n")
     _git(workspace, "add", "-A")
     _git(workspace, "commit", "-q", "-m", "init")
+    _git(tmp_path, "clone", "-q", "--bare", str(workspace), str(github))
 
     state = tmp_path / "gh-state"
     state.mkdir()
@@ -182,6 +186,7 @@ def env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Path]:
     return {
         "core": core,
         "factory": factory,
+        "github": github,
         "pin": pin,
         "workspace": workspace,
         "state": state,
@@ -291,6 +296,121 @@ def test_a_trial_builds_the_commit_the_release_is_made_from(
         assert plan[plan.index("--commit") + 1] == "HEAD"
         assert build[build.index("--commit") + 1] == built
         assert Path(build[build.index("--out") + 1]).parent.name == built
+
+
+# ---------------------------------------------------------------------------
+# The main branch a trial compares with
+# ---------------------------------------------------------------------------
+def _commit(cwd: Path, subject: str) -> str:
+    _git(cwd, "commit", "-q", "--allow-empty", "-m", subject)
+    return _git(cwd, "rev-parse", "HEAD")
+
+
+def _merge_on_github(env: dict[str, Path], tmp_path: Path) -> str:
+    """Someone else's change lands on GitHub's main; the checkout does not know it."""
+    other = tmp_path / "other"
+    _git(tmp_path, "clone", "-q", str(env["github"]), str(other))
+    merged = _commit(other, "merged by someone else")
+    _git(other, "push", "-q", "origin", "main")
+    return merged
+
+
+def _refused_trial(env: dict[str, Path], capsys, code: int) -> str:
+    """The refusal's text; it came before any engine call and moved no branch."""
+    branches = _git(env["workspace"], "for-each-ref")
+    capsys.readouterr()
+    assert _run(env, "--dry-run") == code
+    assert not _engine_calls(env["log"])
+    assert not (env["cache"] / "l9-release").exists()
+    assert _git(env["workspace"], "for-each-ref") == branches
+    return capsys.readouterr().err
+
+
+def _repair(said: str) -> None:
+    subprocess.run(shlex.split(said.rsplit(": ", 1)[1]), check=True, capture_output=True)
+
+
+def test_a_trial_starts_when_its_main_is_the_one_on_github(env: dict[str, Path]) -> None:
+    _git(env["workspace"], "switch", "-q", "-c", "release")
+    _commit(env["workspace"], "bump")
+    started = time.monotonic()
+    l9_release.require_current_main(env["workspace"], "acme/widget")
+    assert time.monotonic() - started < 5
+    assert _run(env, "--dry-run") == 0
+    assert len(_engine_calls(env["log"])) == 2
+
+
+@pytest.mark.parametrize(
+    "main_is", ["checked out here", "checked out elsewhere", "not checked out"]
+)
+def test_a_trial_refuses_an_older_main_and_names_the_repair(
+    env: dict[str, Path], tmp_path: Path, capsys, main_is: str
+) -> None:
+    workspace = env["workspace"]
+    old = _git(workspace, "rev-parse", "main")
+    if main_is != "checked out here":
+        _git(workspace, "switch", "-q", "-c", "release")
+    if main_is == "checked out elsewhere":
+        _git(workspace, "worktree", "add", "-q", str(tmp_path / "a b"), "main")
+    new = _merge_on_github(env, tmp_path)
+    said = _refused_trial(env, capsys, l9_release.EXIT_REFUSED)
+    assert old in said and new in said
+    _repair(said)
+    assert _git(workspace, "rev-parse", "main") == new
+
+
+@pytest.mark.parametrize("main_is", ["ahead", "diverged"])
+def test_a_trial_sends_a_main_with_its_own_commits_to_a_fresh_clone(
+    env: dict[str, Path], tmp_path: Path, capsys, main_is: str
+) -> None:
+    """No pull repairs such a main, and a command that did would throw commits away."""
+    own = _commit(env["workspace"], "only here")
+    if main_is == "diverged":
+        _merge_on_github(env, tmp_path)
+    said = _refused_trial(env, capsys, l9_release.EXIT_REFUSED)
+    assert own in said and _git(env["github"], "rev-parse", "main") in said
+    assert "run the trial in a fresh clone of acme/widget" in said
+    assert "git -C" not in said
+    assert _git(env["workspace"], "rev-parse", "HEAD") == own
+    assert not _git(env["workspace"], "status", "--porcelain")
+
+
+def test_a_trial_refuses_a_checkout_without_main(env: dict[str, Path], capsys) -> None:
+    _git(env["workspace"], "branch", "-m", "main", "release")
+    said = _refused_trial(env, capsys, l9_release.EXIT_REFUSED)
+    assert "missing" in said and _git(env["github"], "rev-parse", "main") in said
+    _repair(said)
+    assert _run(env, "--dry-run") == 0
+
+
+@pytest.mark.parametrize("github", ["unreachable", "without main"])
+def test_a_trial_does_not_guess_a_main_it_cannot_read(
+    env: dict[str, Path], capsys, github: str
+) -> None:
+    if github == "unreachable":
+        shutil.rmtree(env["github"])
+    else:
+        _git(env["github"], "branch", "-m", "main", "trunk")
+    said = _refused_trial(env, capsys, l9_release.EXIT_TRANSPORT)
+    assert "cannot read main of acme/widget" in said
+
+
+def test_a_trial_refuses_a_head_that_lacks_main(
+    env: dict[str, Path], tmp_path: Path, capsys
+) -> None:
+    workspace = env["workspace"]
+    _git(workspace, "switch", "-q", "-c", "release")
+    head = _commit(workspace, "bump")
+    new = _merge_on_github(env, tmp_path)
+    _git(workspace, "fetch", "-q", "origin", "main:main")
+    said = _refused_trial(env, capsys, l9_release.EXIT_REFUSED)
+    assert head in said and new in said and "take main in first" in said
+
+
+def test_only_a_trial_checks_main(env: dict[str, Path]) -> None:
+    shutil.rmtree(env["github"])
+    assert _run(env) == 0
+    assert _run(env, "--dispatch") == 0
 
 
 def test_failed_plan_stops_before_build(env: dict[str, Path], monkeypatch) -> None:
