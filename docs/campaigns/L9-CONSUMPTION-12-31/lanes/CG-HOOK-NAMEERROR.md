@@ -58,8 +58,8 @@ the second load from the campaign thread while the other one was inside `importl
 
 - `plan_memory_prefetch_wrap.py` imports `importlib.util` at the top, before it starts a thread.
 - `state_task.py` keeps the last failure in its receipt as `failure`: type, time, file, line and function
-  of the innermost frame, and `caller`, the last position in this repository when the error arose outside
-  it. It holds no error text, local value, source line or prompt. A file outside the repository keeps only
+  of the innermost frame; `caller`, the last position in this repository when the error arose outside it;
+  and `trace`, the last eight positions. It holds no error text, local value, source line or prompt. A file outside the repository keeps only
   its last two names.
 - The line for the agent names the position for an unexpected error. For an outage or a refusal it is
   unchanged, and so is the output when State answers. It stays one line.

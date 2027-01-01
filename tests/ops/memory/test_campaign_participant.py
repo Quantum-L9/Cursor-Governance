@@ -385,9 +385,20 @@ def test_an_unexpected_error_is_kept_with_its_place(rig: Rig, monkeypatch) -> No
     assert failure["caller"]["file"] == "ops/memory/state_task.py"
     assert f"at {here}:{line}, from ops/memory/state_task.py:" in text and "\n" not in text
     kept = json.dumps(failure)
-    assert set(failure) == {"type", "at", "file", "line", "function", "caller"}
+    assert set(failure) == {"type", "at", "file", "line", "function", "caller", "trace"}
+    assert failure["trace"][-1] == f"{here}:{line} _raise_deep"
     for private in ("value-in-a-local", "private-prompt-words", "is not defined", str(Path.home())):
         assert private not in kept
+
+
+def test_the_kept_trace_is_bounded() -> None:
+    def nest(depth: int) -> None:
+        nest(depth - 1) if depth else _raise_deep("x")
+
+    _value, error = st._within(5, lambda: nest(40))
+    assert error is not None
+    trace = st._failure(error)["trace"]
+    assert len(trace) == st.TRACE_MAX and trace[-1].endswith("_raise_deep")
 
 
 def test_an_outage_keeps_the_place_of_its_cause_and_its_old_line(rig: Rig) -> None:

@@ -38,7 +38,7 @@ new request, so one assignment hydrates once.
 
 A participant's own receipt is one local file per session: the digest, the bounded query,
 State locators and Memory record ids. It holds no State payload and no Memory content. When a
-read failed it also holds ``failure``: the last failure's type, time, file, line and function.
+read failed it also holds ``failure``: the last failure's type, time and code positions.
 
 Usage::
 
@@ -101,6 +101,8 @@ RESUME_SECONDS = 14.0
 #: Fewer words than this in a brief without an OBJECTIVE section is not an objective.
 OBJECTIVE_MIN_WORDS = 8
 TITLE = "L9 campaign memory"
+#: How many positions of a failure's traceback the receipt keeps.
+TRACE_MAX = 8
 RECEIPT_SCHEMA = "cursor.memory-campaign-receipt/v1"
 _ROOT = Path(__file__).resolve().parents[2]
 
@@ -371,6 +373,7 @@ def _failure(error: Exception) -> dict[str, Any]:
     """Where ``error`` was first raised: positions only, never its text, values or source.
 
     ``caller`` is the last position in this repository, when the error arose outside it.
+    ``trace`` holds the last :data:`TRACE_MAX` positions, outermost first.
     """
     cause: BaseException = error
     while cause.__cause__ is not None:
@@ -387,6 +390,8 @@ def _failure(error: Exception) -> dict[str, Any]:
         ours = [frame for frame in frames if Path(frame[0]).is_relative_to(_ROOT / "ops")]
         if ours and ours[-1] != frames[-1]:
             found["caller"] = _place(*ours[-1])
+        places = [_place(*frame) for frame in frames[-TRACE_MAX:]]
+        found["trace"] = [f"{p['file']}:{p['line']} {p['function']}" for p in places]
     return found
 
 
