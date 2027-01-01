@@ -59,3 +59,9 @@ The brief ends here. The rest is the builder's.
 - **Merging.** `_role_merge_reason` answers for swarm children and auditors, in the two places that already answered for swarm children.
 
 An auditor that wants to try a product change clones or copies the repository into its scratchpad and changes it there.
+
+## TESTS
+
+- `tests/ops/autonomy/test_auditor_write_effect.py` holds the rule: every write route, what an auditor needs, the other roles, and merging.
+- `test_git_side_effects_do_not_bind_other_roles` in `test_gate_fx_program_feed.py` lists the roles that git's output options and program settings do not bind. By the operator's decision an auditor is judged by the auditor's write rule, so the auditor leaves that list. Builders and sessions without a role stay in it.
+- `test_a_git_side_effect_is_for_the_auditors_own_clone_only` takes its place for the auditor. It runs every command of the same list twice: refused on the checkout under audit, allowed in the auditor's own clone in its scratchpad.

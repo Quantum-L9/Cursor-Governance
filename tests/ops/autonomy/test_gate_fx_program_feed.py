@@ -255,6 +255,6 @@ def test_a_cto_git_side_effect_inside_scope_is_allowed(audited_repo: Path, name:
     assert decision.allow, f"{name}: {decision.reason}"
 
 
-@pytest.mark.parametrize("role", [session_role.ROLE_CHILD, session_role.ROLE_AUDITOR, None])
+@pytest.mark.parametrize("role", [session_role.ROLE_CHILD, None])
 def test_git_side_effects_do_not_bind_other_roles(audited_repo: Path, role: str | None) -> None:
     assert _bash("git diff --output=ops/x.py", audited_repo, role).allow

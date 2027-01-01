@@ -15,11 +15,13 @@ import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO_ROOT / "ops" / "autonomy"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import coding_agent_binding_gate as gate  # noqa: E402
 import merge_gate  # noqa: E402
 import session_role  # noqa: E402
 from git_guardrails import SCRATCH_ROOT_ENV  # noqa: E402
+from test_gate_fx_program_feed import GIT_SIDE_EFFECT_WRITES  # noqa: E402
 
 PATCH = "diff --git a/{0} b/{0}\n--- a/{0}\n+++ b/{0}\n@@ -1 +1 @@\n-X = 1\n+X = 2\n"
 
@@ -192,6 +194,16 @@ ALLOWED = {
 def test_an_auditor_keeps_its_evidence_and_its_tests(places: Places, name: str) -> None:
     decision = _judge(ALLOWED[name], places)
     assert decision.allow, (name, decision.reason)
+
+
+@pytest.mark.parametrize("name", sorted(GIT_SIDE_EFFECT_WRITES))
+def test_a_git_side_effect_is_for_the_auditors_own_clone_only(places: Places, name: str) -> None:
+    clone = places.scratch / "copy"
+    on_live = _judge(GIT_SIDE_EFFECT_WRITES[name].format(repo=places.live), places)
+    assert not on_live.allow, name
+    assert "auditor" in on_live.reason
+    in_clone = _judge(GIT_SIDE_EFFECT_WRITES[name].format(repo=clone), places, cwd=clone)
+    assert in_clone.allow, (name, in_clone.reason)
 
 
 def test_another_sessions_scratchpad_is_not_the_auditors(places: Places) -> None:
