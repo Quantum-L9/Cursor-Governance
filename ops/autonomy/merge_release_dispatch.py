@@ -435,7 +435,7 @@ _LAW = "6.2.25"
 _SESSION = re.compile(
     r"\bsession_[A-Za-z0-9]{8,}|\bsession\b\W{0,12}[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-", re.I
 )
-_DATE = re.compile(r"\b\d{4}-\d{2}-\d{2}\b")
+_DATE = re.compile(r"\b\d{4}-\d{2}-\d{2}(?!\d)")
 _FENCE = re.compile(r"\s{0,3}(`{3,}|~{3,})")
 _INLINE_QUOTE = re.compile(r'"(?:(?!\n\s*\n)[^"]){2,}"|“[^”]{2,}”')
 _ANNOUNCED = re.compile(r"\bwords?\b[^\n]*\s*$", re.I)
@@ -450,7 +450,7 @@ _HELD = re.compile(r"\bHELD\b")
 _STOPPED = re.compile(
     r"\b(?:held|on[- ]hold|stopped|aborted|rolled[- ]back|roll(?:ed)?[- ]?back to|reverted"
     r"|withdr[ae]wn?|revoked|cancell?ed|rejected|denied|expired|superseded|void(?:ed)?|draft"
-    r"|no approval|requires?"
+    r"|no approval|requires?|(?:still|yet) (?:has|have|needs?) to|(?:has|have) yet to"
     r"|still to come|to come|not yet|pending|awaiting|waiting for|outstanding"
     r"|not (?:approved|released?|given)|to be (?:approved|confirmed|decided|given|signed))\b",
     re.I,
@@ -474,6 +474,15 @@ _MET = re.compile(
 #: Where one condition ends and the next begins. "X, met on <date>" is one.
 _NEXT = re.compile(r"[;\n]|\.\s|\band\b|,(?!\s*(?:met|fulfilled|satisfied)\b)", re.I)
 _GENERAL = re.compile(r"\bgeneral\b(?:\s+\w+){0,3}\s+order\b|6\.2\.28(?!\d)", re.I)
+#: What stands right before or after the words when the record says that it is not under one.
+_NOT_UNDER = re.compile(
+    r"\b(?:not|no|without|outside)(?:\s+(?:stands?|listed|named|covered|given|issued|part|of|in|on"
+    r"|under|by|within|a|an|any|the|this))*\s*$",
+    re.I,
+)
+_NOT_COVERED = re.compile(
+    r"\W*\|\s*(?:no|none|not)\b|\s+(?:does|did|do)\s+not\s+(?:cover|name|include|apply|list)", re.I
+)
 #: A sentence, not a row, that says who named the release under a general order.
 _NAMED_BY = re.compile(
     r"^[^|\n]*(?:\bassignments?\b[^.|\n]*\d{4}-\d{2}-\d{2}|\bsession\b[^.|\n]{0,120}\bnamed\b)",
@@ -541,6 +550,14 @@ def _rows(text: str, *labels: str) -> list[str]:
             if label.strip(" *`:").casefold() in labels:
                 found.append(value.strip(" *`"))
     return found
+
+
+def _under_general_order(text: str) -> bool:
+    """Whether the text says so anywhere, other than to deny it."""
+    return any(
+        not _NOT_UNDER.search(text[: said.start()]) and not _NOT_COVERED.match(text[said.end() :])
+        for said in _GENERAL.finditer(text)
+    )
 
 
 def _names_who_chose(own: str) -> bool:
@@ -645,7 +662,7 @@ def record_gap(text: str, repo: str, version: str, *, in_its_pull: bool = False)
             return f'it says "{said[0]}"'
         if unmet := _open_condition(own):
             return unmet
-    if _GENERAL.search(text) and not _names_who_chose(own):
+    if _under_general_order(text) and not _names_who_chose(own):
         return (
             "it stands under a general order and names neither the assignment nor the session "
             "that named this release"

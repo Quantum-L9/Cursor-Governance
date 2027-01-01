@@ -262,6 +262,7 @@ def test_a_record_without_an_open_condition_stands(added: str) -> None:
         "The release was stopped on 2026-12-31.",
         "| Result | rolled back |",
         "The signature is still to come.",
+        "The operator still has to approve it.",
         "| Open condition | the signature on #9 |",
         "## Open condition\n\nthe signature on #9",
         "## Condition\n\n## Receipt",
@@ -343,6 +344,14 @@ def test_a_sentence_that_talks_about_a_condition_states_none() -> None:
         ("| Order | a general release order |\n| Named by | <the assignment of 2026> |", False),
         ("| Order | a general release order |\n| Named by | to be filled, 2026-12-30 |", False),
         ("| Order | a general release order |\n| Named by | the session that received it |", True),
+        ("This release is not in the general order.", True),
+        ("It does not stand under a general release order.", True),
+        ("It was given without any general order.", True),
+        ("The general order does not name this release.", True),
+        ("| General order | no |", True),
+        ("| General order | yes |", False),
+        ("No host is named in the general order.", False),
+        ("It is not in the first general order. It is in the second general order.", False),
     ],
 )
 def test_under_a_general_order_the_record_says_who_named_the_release(added, stands) -> None:

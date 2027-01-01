@@ -82,10 +82,10 @@ New private records have these rows; the tool compares the first two exactly, wh
 |---|---|
 | Product | `<owner>/<name>` |
 | Version | the exact version |
-| Approval state | `stands`; any other value, also an empty one, refuses. Change it when the release is stopped, withdrawn or rolled back |
+| Approval state | `stands` while the approval stands. Whoever stops, withdraws or rolls back the release changes this row, for example to `stopped on <date>` |
 | Named by | under a general order: the assignment with its date, or the session that named the release |
 
-The row "Approval state" decides. Only the word HELD and a row "Condition" without "met on <date>" refuse beside it.
+The row "Approval state" decides: every value but `stands`, also an empty one, refuses. Only the word HELD and a row "Condition" without "met on <date>" refuse beside it.
 
 A record without that row is an older one, and a pull request has none as a rule: there the text outside the operator's words decides. HELD, stopped, withdrawn, rolled back or still to come refuses, and so does a condition without "met on <date>", written as a row, a heading or a sentence. When such a text is refused although the approval stands, add the row.
 
