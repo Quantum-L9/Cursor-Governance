@@ -123,11 +123,11 @@ CAMPAIGN_SCHEMA_PATH = _ROOT / "governance" / "cto-mode" / "schemas" / "campaign
 CAMPAIGN_REL = Path(".l9") / "cto-mode" / "campaign.json"
 #: cto_campaign.py's local decision ledger, relative to its workspace.
 DECISIONS_REL = Path(".l9") / "cto-mode" / "decisions.json"
-#: How ``cto_campaign.py repo remove|add`` marks its entries in that ledger: the id (after the
+#: How ``cto_campaign.py repo remove|add|home`` marks its entries in that ledger: the id (after the
 #: campaign's decision prefix, before a number) and the key of the one option, whose text is
 #: the repository.
 REPO_CHANGE_ID = "repo-change-"
-REPO_CHANGE_KEYS = {"remove": "repo-removed", "add": "repo-added"}
+REPO_CHANGE_KEYS = {"remove": "repo-removed", "add": "repo-added", "home": "repo-home"}
 #: The commands below that write nothing to the repository they name.
 READING_COMMANDS = frozenset({"records", "check", "expire", "renew"})
 
@@ -2195,7 +2195,7 @@ def set_hold(
 
 
 def _last_repo_change(decisions: Sequence[Any], repo: str) -> Mapping[str, Any] | None:
-    """The ledger's latest ``repo remove|add`` entry for ``repo``, or None."""
+    """The ledger's latest ``repo remove|add|home`` entry for ``repo``, or None."""
     last = None
     for entry in decisions:
         options = entry.get("options") if isinstance(entry, dict) else None
@@ -2228,11 +2228,14 @@ def _local_ledger(workspace: Path, campaign: str) -> tuple[list[Any], list[Any]]
     return list(ledger.get("decisions") or []), list(repos or [])
 
 
-def _state_ledger(campaign: str) -> tuple[list[Any], list[Any]] | None:
+def _state_ledger(
+    campaign: str, *, needs_state: str | None = None
+) -> tuple[list[Any], list[Any]] | None:
     """The same two lists as State has them; None with State off, or no such campaign there.
 
-    State out of reach is None too, and said so: a campaign that removed nothing must go on
-    as before, and this cannot tell the two apart.
+    State out of reach stops a command that needs State anyway (``needs_state`` names it). For
+    any other both lists are empty, and that is said: a campaign that removed nothing must go
+    on as before, and this cannot tell the two apart.
     """
     if not cto_state_backend.switch_on():
         return None
@@ -2243,35 +2246,78 @@ def _state_ledger(campaign: str) -> tuple[list[Any], list[Any]] | None:
             found = choice.store.read(cto_state_backend.campaign_scope(campaign), "campaign")
         except cto_state_backend.StateUnavailable as exc:
             why = str(exc)
+    if why and needs_state:
+        raise ClaimsError(
+            f"STATE_REQUIRED {needs_state}: {why}. Stopped; the registry comment was not written."
+        )
     if why:
         print(
             f"cto_claims: UNKNOWN whether campaign {campaign} removed this repository: State "
-            f"could not be read ({why}). The command goes on and may write to the repository.",
+            f"could not be read ({why}). The command goes on and may write to the repository's "
+            "registry issue, but opens none.",
             file=sys.stderr,
         )
+        return [], []
+    if found is None:
         return None
-    payload = (found or {}).get("payload") or {}
+    payload = found.get("payload") or {}
     return (
         list((payload.get("decisions_record") or {}).get("decisions") or []),
         list((payload.get("campaign_record") or {}).get("repos") or []),
     )
 
 
-def refuse_removed_repo(workspace: Path, *, repo: str, campaign: str) -> None:
+#: The commands that open the registry issue in a repository that has none.
+OPENING_COMMANDS = frozenset({"register", "notice", "gate-change"})
+
+
+def refuse_new_issue(
+    rest: Rest, known: tuple[list[Any], list[Any]] | None, *, repo: str, campaign: str
+) -> None:
+    """Refuse a command that would open an issue where ``campaign`` may not write.
+
+    It may write to the repositories on its list. Elsewhere, or when its list cannot be read,
+    an issue that is already there is used and none is opened. A claim under a name that no
+    ledger knows (``known`` is None) has no list to go by, and is taken as before.
+    """
+    if known is None:
+        return
+    repos = known[1]
+    if any(str(listed).casefold() == repo.casefold() for listed in repos):
+        return
+    if find_registry(rest, repo) is not None:
+        return
+    if repos:
+        raise ClaimsError(
+            f"REPO_NOT_LISTED: {repo} has no registry issue and is not on campaign {campaign} "
+            f"({', '.join(str(r) for r in repos)}); no issue was opened. Its CTO adds it with "
+            f"`cto_campaign.py repo add --repo {repo} --reason <why>`"
+        )
+    raise ClaimsError(
+        f"REPO_LIST_UNKNOWN: {repo} has no registry issue, and the repositories of campaign "
+        f"{campaign} could not be read; no issue was opened. Run this in the campaign's folder "
+        "(the one with .l9/cto-mode/campaign.json), or with State in reach"
+    )
+
+
+def refuse_removed_repo(
+    workspace: Path, *, repo: str, campaign: str, needs_state: str | None = None
+) -> tuple[list[Any], list[Any]] | None:
     """Refuse a write to a repository its CTO took off ``campaign`` (``repo remove``).
 
     The campaign's decision ledger says so: this workspace's, or else State's. A repository on
-    the campaign's list is written to as before, however it got there.
+    the campaign's list is written to as before, however it got there. Returns the decisions
+    and repositories it judged by, or None when neither place knows the campaign.
     """
-    known = _local_ledger(workspace, campaign) or _state_ledger(campaign)
+    known = _local_ledger(workspace, campaign) or _state_ledger(campaign, needs_state=needs_state)
     if known is None:
-        return
+        return None
     decisions, repos = known
     last = _last_repo_change(decisions, repo)
     if last is None or last["options"][0]["key"] != REPO_CHANGE_KEYS["remove"]:
-        return
+        return known
     if any(str(listed).casefold() == repo.casefold() for listed in repos):
-        return
+        return known
     raise ClaimsError(
         f"REPO_REMOVED: {repo} was taken off campaign {campaign} at {last.get('asked_at')} "
         f"({last.get('retracted_reason')}; {last.get('id')}); nothing was written. Its CTO adds "
@@ -2337,6 +2383,88 @@ def read_records(rest: Rest, *, repo: str, campaign: str) -> dict[str, Any]:
 # ---------------------------------------------------------------------------
 # CLI
 # ---------------------------------------------------------------------------
+
+
+# ---------------------------------------------------------------------------
+# the home repository (HOME-REPO)
+#
+# A campaign's decisions, pool and HOLD have one place: its record in its home repository, the
+# first one on its list. Records that an earlier release wrote to the others stay there. They
+# are read while the home record has nothing to say, and a HOLD among them always counts.
+# ---------------------------------------------------------------------------
+
+
+def home_repo(repos: Sequence[Any]) -> str:
+    """The home repository: the first on the campaign's list, which State carries in order."""
+    return str(repos[0])
+
+
+def decision_records(
+    rest: Rest, *, repos: Sequence[str], campaign: str
+) -> dict[str, dict[str, Any]]:
+    """The record the campaign's decisions are read from, by repository.
+
+    That is the home record. Only while it is absent or holds no decision are the others asked
+    for what an earlier release wrote there; one that cannot be read is returned too, because
+    it may hold some.
+    """
+    home = home_repo(repos)
+    record = read_records(rest, repo=home, campaign=campaign)
+    if record["status"] == "unknown" or record["decisions"]:
+        return {home: record}
+    earlier = {
+        repo: found
+        for repo in repos[1:]
+        if (found := read_records(rest, repo=repo, campaign=campaign))["status"] == "unknown"
+        or found["decisions"]
+    }
+    return earlier or {home: record}
+
+
+def hold_state(record: Mapping[str, Any]) -> tuple[str, str]:
+    """One repository's registry record as (state, detail): absent, clear, held or unknown."""
+    status = record.get("status")
+    if status == "absent":
+        return "absent", ""
+    if status != "ok":
+        return "unknown", f"{status} {record.get('reason') or ''}".strip()
+    hold = record.get("hold") or {}
+    return ("held", "") if hold.get("held") else ("clear", "")
+
+
+def hold_verdict(
+    campaign: str, repos: Sequence[str], states: Mapping[str, tuple[str, str]]
+) -> tuple[str, str]:
+    """("held"|"unknown"|"clear", detail) of a campaign from every listed repository's state.
+
+    A HOLD in any of them holds the campaign, and one that cannot be read is unknown. With no
+    record in any, the home record is missing and nothing says that there is no HOLD.
+    """
+    for repo in repos:
+        state, detail = states[repo]
+        if state == "held":
+            return "held", f"{campaign}|{repo}"
+        if state == "unknown":
+            return "unknown", f"{repo}: {detail}".strip()
+    if all(states[repo][0] == "absent" for repo in repos):
+        return "unknown", (
+            f"campaign {campaign} has no registry record in its home repository "
+            f"{home_repo(repos)}; its CTO creates it with `cto_campaign.py decide push`"
+        )
+    return "clear", ""
+
+
+def campaign_hold(rest: Rest, *, repos: Sequence[str], campaign: str) -> dict[str, Any]:
+    """The campaign's HOLD as one record (``status``, ``hold``), for the ready check."""
+    records = {repo: read_records(rest, repo=repo, campaign=campaign) for repo in repos}
+    verdict, detail = hold_verdict(
+        campaign, repos, {repo: hold_state(record) for repo, record in records.items()}
+    )
+    if verdict == "unknown":
+        return {"status": "unknown", "reason": detail, "hold": None}
+    if verdict == "held":
+        return {"status": "ok", "hold": dict(records[detail.partition("|")[2]]["hold"])}
+    return {"status": "ok", "hold": dict(NO_HOLD)}
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -2532,11 +2660,14 @@ def main(argv: Sequence[str] | None = None, rest: Rest | None = None) -> int:
                 "comment and no local claim was written."
             )
         if args.command not in READING_COMMANDS:
-            refuse_removed_repo(
+            known = refuse_removed_repo(
                 (getattr(args, "workspace", None) or Path.cwd()).expanduser().resolve(),
                 repo=args.repo,
                 campaign=args.campaign,
+                needs_state=args.command if choice is not None else None,
             )
+            if args.command in OPENING_COMMANDS:
+                refuse_new_issue(client, known, repo=args.repo, campaign=args.campaign)
         if choice is not None and choice.store is not None:
             try:
                 result = _state_command(args, choice.store)

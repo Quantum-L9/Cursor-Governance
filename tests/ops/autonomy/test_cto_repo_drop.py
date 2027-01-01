@@ -45,6 +45,21 @@ OWNER = "session_cto"
 WHY = "the operator never asked for this repository"
 
 
+def earlier_release_mirrors(ws: Path, rest: Any) -> None:
+    """What ``decide`` wrote before HOME-REPO: the ledger and the pool, to every repository."""
+    document = cto_campaign.load_campaign(ws)
+    for repo in document["repos"]:
+        cto_claims.put_decisions(
+            rest,
+            repo=repo,
+            campaign=document["campaign"],
+            session=document["cto_session"],
+            decisions=cto_campaign.load_decisions(ws)["decisions"],
+            create=True,
+            pool=document["pool"],
+        )
+
+
 @pytest.fixture(scope="module")
 def built(tmp_path_factory: pytest.TempPathFactory) -> tuple[Path, Any]:
     """An owned campaign on two repositories, one decision mirrored to both; built once."""
@@ -55,6 +70,7 @@ def built(tmp_path_factory: pytest.TempPathFactory) -> tuple[Path, Any]:
         patch.setattr(cto_campaign, "registry_rest", lambda: router)
         assert _cli(ws, *argv) == 0
         assert _ask(ws, "D1") == 0
+        earlier_release_mirrors(ws, router)
     return ws, router
 
 
@@ -438,7 +454,7 @@ def test_only_repo_add_brings_it_back(campaign: Path, rest: Any, capsys: Any) ->
     assert _repos(campaign) == [KEEP, DROP]
     assert _ask(campaign, "D2") == 0
     assert _register(rest, DROP) == 0
-    assert len(_writes(rest, DROP)) == len(before) + 2
+    assert len(_writes(rest, DROP)) == len(before) + 1, "the claim; decisions go home"
     assert [change[0] for change in _changes(campaign)] == ["repo-removed", "repo-added"]
     capsys.readouterr()
     assert _cli(campaign, *add) == 1
@@ -469,8 +485,16 @@ def test_add_is_for_the_owner_and_takes_a_repository_name(
 
 
 def test_a_campaign_that_removed_nothing_is_not_judged(campaign: Path, rest: Any) -> None:
-    """A claim in a repository outside the list stays possible, as before this command."""
+    """A claim in a repository outside the list stays possible where its issue exists."""
+    cto_claims.ensure_registry(rest, "o/outside")
     assert _register(rest, "o/outside") == 0
+
+
+def _outside(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A folder without the campaign's files."""
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    monkeypatch.chdir(elsewhere)
 
 
 def test_state_out_of_reach_leaves_a_claims_write_as_it_was(
@@ -482,15 +506,15 @@ def test_state_out_of_reach_leaves_a_claims_write_as_it_was(
     capsys: Any,
 ) -> None:
     """With no ledger here and none from State, the removal is unknown, and that is said."""
-    elsewhere = tmp_path / "elsewhere"
-    elsewhere.mkdir()
-    monkeypatch.chdir(elsewhere)
+    _outside(tmp_path, monkeypatch)
     monkeypatch.setattr(cto_claims, "STATE_PORT_FACTORY", _down)
     assert _claims_cli(rest, "label", KEEP, "--pr", "3") == 0
     warning = capsys.readouterr().err
     assert "UNKNOWN" in warning and "goes on" in warning
 
 
+@pytest.mark.parametrize("breaks", ["at the login", "at the first read"])
+@pytest.mark.parametrize("command", ["register", "release"])
 def test_a_command_that_state_stops_is_not_said_to_go_on(
     campaign: Path,
     rest: Any,
@@ -498,13 +522,21 @@ def test_a_command_that_state_stops_is_not_said_to_go_on(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: Any,
+    command: str,
+    breaks: str,
 ) -> None:
-    monkeypatch.chdir(tmp_path)
-    monkeypatch.setattr(cto_claims, "STATE_PORT_FACTORY", _down)
+    """Outside the campaign's folder, where only State could say whether the repository left."""
+    _outside(tmp_path, monkeypatch)
+    if breaks == "at the login":
+        monkeypatch.setattr(cto_claims, "STATE_PORT_FACTORY", _down)
+    else:
+        monkeypatch.setattr(state, "call", lambda *_a: _down(""))
+    before = _all_writes(rest)
     capsys.readouterr()
-    assert _register(rest, KEEP) == 2
+    assert (_register if command == "register" else _stand_down)(rest, KEEP) == 2
     said = capsys.readouterr()
-    assert "STATE_REQUIRED" in said.out and "goes on" not in said.err
+    assert "STATE_REQUIRED" in said.out and "goes on" not in said.out + said.err
+    assert _all_writes(rest) == before
 
 
 def test_another_campaign_is_not_judged_by_this_ledger(campaign: Path, rest: Any) -> None:

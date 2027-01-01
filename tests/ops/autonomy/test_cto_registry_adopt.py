@@ -130,26 +130,24 @@ def _claim(rest: Any, repo: str, session: str) -> None:
 # ------------------------------------------------------------ first mirror creates
 
 
-def test_first_decision_creates_the_record_on_every_repository(ws: Path, rest: Any) -> None:
+def test_first_decision_creates_the_record_in_the_home_repository(ws: Path, rest: Any) -> None:
     _init(ws)
     assert _ask(ws, "D1") == 0
-    assert cto_campaign.push_ledger(ws) == list(REPOS)
-    local = cto_campaign.load_decisions(ws)["decisions"]
-    for repo in REPOS:
-        doc = _doc(rest, repo)
-        assert doc["cto_session"] == "session_A"
-        assert doc["lanes"] == []
-        assert doc["decisions"] == local
-        jsonschema.validate(doc, SCHEMA)
+    assert cto_campaign.push_ledger(ws) == [REPOS[0]]
+    doc = _doc(rest, REPOS[0])
+    assert doc["cto_session"] == "session_A"
+    assert doc["lanes"] == []
+    assert doc["decisions"] == cto_campaign.load_decisions(ws)["decisions"]
+    jsonschema.validate(doc, SCHEMA)
+    assert len(rest.comments) == 1, "nothing is written to the other repository"
 
 
 def test_created_record_is_not_duplicated_by_later_mirrors(ws: Path, rest: Any) -> None:
     _init(ws)
     assert _ask(ws, "D1") == 0
     assert _ask(ws, "D2") == 0
-    for repo in REPOS:
-        assert [d["id"] for d in _doc(rest, repo)["decisions"]] == ["D1", "D2"]
-    assert len(rest.comments) == len(REPOS)
+    assert [d["id"] for d in _doc(rest, REPOS[0])["decisions"]] == ["D1", "D2"]
+    assert len(rest.comments) == 1
 
 
 def test_mirror_still_refuses_a_record_owned_by_another_session(ws: Path, rest: Any) -> None:
@@ -201,9 +199,8 @@ def test_successor_adopts_each_claim_and_mirrors(ws: Path, rest: Any) -> None:
         assert (entry["from"], entry["to"]) == ("session_A", "session_B") and entry["time"]
         assert [row["lane"] for row in doc["lanes"]] == ["L1"]  # lanes travel with the claim
         jsonschema.validate(doc, SCHEMA)
-    assert cto_campaign.push_ledger(ws) == list(REPOS)
-    for repo in REPOS:
-        assert [d["id"] for d in _doc(rest, repo)["decisions"]] == ["D1", "D2"]
+    assert cto_campaign.push_ledger(ws) == [REPOS[0]]
+    assert [d["id"] for d in _doc(rest, REPOS[0])["decisions"]] == ["D1", "D2"]
 
 
 def test_second_handoff_appends_to_the_history(ws: Path, rest: Any) -> None:

@@ -380,7 +380,7 @@ def _require_owning_cto(document: Mapping[str, Any], action: str) -> str:
 def _repo_change(
     workspace: Path, document: Mapping[str, Any], *, action: str, repo: str, by: str, reason: str
 ) -> dict[str, Any]:
-    """The decision ledger with a ``repo remove|add`` record appended; not saved here.
+    """The decision ledger with a ``repo remove|add|home`` record appended; not saved here.
 
     The ledger is the one place this is kept: State carries it, and ``cto_claims.py`` refuses
     by it. The entry is a tombstone from the start (``retracted``). An answered decision would
@@ -413,6 +413,21 @@ def _repo_change(
     )
     validate(ledger, DECISIONS_SCHEMA)
     return ledger
+
+
+def _save_repo_change(workspace: Path, document: dict[str, Any], ledger: dict[str, Any]) -> None:
+    """Save a repository change: its record first, then the list. Neither stands alone.
+
+    A list that changed without its record would hide the removal from ``cto_claims.py``. So
+    nothing changes when the record cannot be saved, and the record goes when the list cannot.
+    """
+    before = load_decisions(workspace)
+    save_decisions(workspace, ledger)
+    try:
+        save_campaign(workspace, document)
+    except BaseException:
+        save_decisions(workspace, before)
+        raise
 
 
 def _open_tracked_prs(workspace: Path, document: dict[str, Any], repo: str) -> list[str]:
@@ -486,6 +501,13 @@ def remove_repo(workspace: Path, *, repo: str, reason: str) -> dict[str, Any]:
             f"LAST_REPO: {listed[0]} is the only repository of campaign {campaign}; "
             "a campaign has at least one. Nothing was changed"
         )
+    home = _claims().home_repo(document["repos"])
+    if home in listed:
+        raise CampaignError(
+            f"REPO_IS_HOME: {home} is the home repository of campaign {campaign}: its decisions "
+            "and its HOLD are kept there. Name another one first with "
+            f"`cto_campaign.py repo home --repo {kept[0]} --reason <why>`. Nothing was changed"
+        )
     open_prs = _open_tracked_prs(workspace, document, repo)
     if open_prs:
         raise CampaignError(
@@ -501,6 +523,12 @@ def remove_repo(workspace: Path, *, repo: str, reason: str) -> dict[str, Any]:
                 f"REPO_CLAIMS_UNKNOWN: the claims in {spelling} cannot be read "
                 f"({record.get('reason')}). Nothing was changed"
             )
+        if _claims().hold_state(record)[0] == "held":
+            raise CampaignError(
+                f"REPO_HAS_HOLD: a HOLD of campaign {campaign} stands in {spelling}, and would be "
+                "lost with it; release it with `cto_campaign.py release --decision <id>` first. "
+                "Nothing was changed"
+            )
         active |= _active_claims(record, campaign, spelling)
         issue = issue or record.get("registry_issue")
         comment = comment or record.get("comment_id")
@@ -512,10 +540,8 @@ def remove_repo(workspace: Path, *, repo: str, reason: str) -> dict[str, Any]:
     ledger = _repo_change(
         workspace, document, action="remove", repo=listed[0], by=by, reason=reason.strip()
     )
-    # Off the list first: the ledger is mirrored to every repository that is on it.
     document["repos"] = kept
-    save_campaign(workspace, document)
-    save_decisions(workspace, ledger)
+    _save_repo_change(workspace, document, ledger)
     return {
         "campaign": campaign,
         "removed": listed[0],
@@ -544,8 +570,7 @@ def add_repo(workspace: Path, *, repo: str, reason: str) -> dict[str, Any]:
     ledger = _repo_change(
         workspace, document, action="add", repo=repo, by=by, reason=reason.strip()
     )
-    save_campaign(workspace, document)
-    save_decisions(workspace, ledger)
+    _save_repo_change(workspace, document, ledger)
     return {
         "campaign": document["campaign"],
         "added": repo,
@@ -553,6 +578,70 @@ def add_repo(workspace: Path, *, repo: str, reason: str) -> dict[str, Any]:
         "decision": ledger["decisions"][-1]["id"],
         "repos": document["repos"],
     }
+
+
+def set_home_repo(workspace: Path, *, repo: str, reason: str) -> dict[str, Any]:
+    """Make a listed repository the campaign's home: the first on the list.
+
+    The decisions and the pool are mirrored there at once, and a HOLD that stands in any
+    repository on the list is set there too. What the former home holds stays as it is, and
+    its HOLD still counts until it is released.
+    """
+    if not reason.strip():
+        raise CampaignError("--reason states why this repository is the campaign's home")
+    document = load_campaign(workspace)
+    by = _require_owning_cto(document, "name its home repository")
+    campaign, repos = str(document["campaign"]), list(document["repos"])
+    found = next((r for r in repos if r.casefold() == repo.casefold()), None)
+    if found is None:
+        raise CampaignError(
+            f"REPO_NOT_LISTED: {repo} is not on campaign {campaign} ({', '.join(repos)}). "
+            "Nothing was changed"
+        )
+    claims, client = _claims(), registry_rest()
+    holds = {
+        r: claims.hold_state(claims.read_records(client, repo=r, campaign=campaign)) for r in repos
+    }
+    unread = [f"{r}: {detail}" for r, (state, detail) in holds.items() if state == "unknown"]
+    if unread:
+        raise CampaignError(
+            f"CAMPAIGN_HOLD_UNKNOWN: {'; '.join(unread)}. A HOLD must not be lost by this. "
+            "Nothing was changed"
+        )
+    ledger = _repo_change(
+        workspace, document, action="home", repo=found, by=by, reason=reason.strip()
+    )
+    document["repos"] = [found, *(r for r in repos if r != found)]
+    _save_repo_change(workspace, document, ledger)
+    push_ledger(workspace, client)
+    held = any(state == "held" for state, _detail in holds.values())
+    if held:
+        set_campaign_hold(workspace, held=True, decision_id=None)
+    return {
+        "campaign": campaign,
+        "home": found,
+        "former_home": repos[0],
+        "held": held,
+        "reason": reason.strip(),
+        "decision": ledger["decisions"][-1]["id"],
+        "repos": document["repos"],
+    }
+
+
+def home_line(document: Mapping[str, Any]) -> str:
+    """Which repository is the campaign's home, and how another one is named."""
+    repos = document["repos"]
+    line = f"home repository: {_claims().home_repo(repos)}"
+    if len(repos) > 1:
+        line += (
+            f" (the first of {len(repos)} on the list; `repo home --repo <r> --reason <why>` "
+            "names another)"
+        )
+    return line
+
+
+#: Said after ``init``: the launch gate refuses a campaign that has no home record.
+HOME_RECORD_STEP = "before the first launch: `decide push` creates its registry record there"
 
 
 def carry_campaign(
@@ -1233,12 +1322,12 @@ class MirrorError(CampaignError):
 
 
 def push_ledger(workspace: Path, rest: Any | None = None) -> list[str]:
-    """Mirror decisions.json into the campaign's registry record on every repo.
+    """Mirror decisions.json into the campaign's registry record in its home repository.
 
-    A repository with no record for the campaign gets one, owned by this CTO
-    session with no lanes, so the first decision is mirrored before any lane is
-    registered. Raises MirrorError naming every repository whose mirror failed;
-    the local ledger is never rolled back, so the operator's answer is never lost.
+    With no record there yet, it gets one, owned by this CTO session with no lanes, so the
+    first decision is mirrored before any lane is registered. Raises MirrorError when the
+    mirror failed; the local ledger is never rolled back, so the operator's answer is never
+    lost.
     """
     campaign = load_campaign(workspace)
     decisions = load_decisions(workspace)["decisions"]
@@ -1248,30 +1337,24 @@ def push_ledger(workspace: Path, rest: Any | None = None) -> list[str]:
     )
     client = rest or registry_rest()
     claims = _claims()
-    done: list[str] = []
-    failed: list[str] = []
-    for repo in campaign["repos"]:
-        try:
-            claims.put_decisions(
-                client,
-                repo=repo,
-                campaign=campaign["campaign"],
-                session=campaign["cto_session"],
-                decisions=decisions,
-                create=True,
-                pool=campaign.get("pool") or [],
-                obligations=obligations,
-            )
-            done.append(repo)
-        except claims.ClaimsError as exc:
-            failed.append(f"{repo}: {exc}")
-    if failed:
-        raise MirrorError(
-            "ledger written locally; registry mirror FAILED for "
-            + "; ".join(failed)
-            + ". Re-run `decide push` once the record is writable."
+    repo = claims.home_repo(campaign["repos"])
+    try:
+        claims.put_decisions(
+            client,
+            repo=repo,
+            campaign=campaign["campaign"],
+            session=campaign["cto_session"],
+            decisions=decisions,
+            create=True,
+            pool=campaign.get("pool") or [],
+            obligations=obligations,
         )
-    return done
+    except claims.ClaimsError as exc:
+        raise MirrorError(
+            f"ledger written locally; registry mirror FAILED for {repo}: {exc}"
+            ". Re-run `decide push` once the record is writable."
+        ) from exc
+    return [repo]
 
 
 def _mirror_after_write(workspace: Path) -> None:
@@ -1281,12 +1364,14 @@ def _mirror_after_write(workspace: Path) -> None:
 
 
 def remote_records(workspace: Path, rest: Any | None = None) -> dict[str, dict[str, Any]]:
+    """The record the campaign's decisions are read from: the home repository's, or what an
+    earlier release left in the others (``cto_claims.decision_records``)."""
     campaign = load_campaign(workspace)
-    client = rest or registry_rest()
-    return {
-        repo: _claims().read_records(client, repo=repo, campaign=campaign["campaign"])
-        for repo in campaign["repos"]
-    }
+    return dict(
+        _claims().decision_records(
+            rest or registry_rest(), repos=campaign["repos"], campaign=campaign["campaign"]
+        )
+    )
 
 
 def ledger_mismatch(workspace: Path) -> tuple[list[str], dict[str, dict[str, Any]]]:
@@ -1344,8 +1429,17 @@ def set_campaign_hold(workspace: Path, *, held: bool, decision_id: str | None) -
     campaign = load_campaign(workspace)
     client = registry_rest()
     claims = _claims()
+    name, home = campaign["campaign"], claims.home_repo(campaign["repos"])
+    if claims.read_records(client, repo=home, campaign=name)["status"] == "absent":
+        push_ledger(workspace, client)
+    targets = [home]
+    for repo in () if held else campaign["repos"][1:]:
+        # A HOLD that stands outside the home record holds the campaign too, so GO ends it there.
+        record = claims.read_records(client, repo=repo, campaign=name)
+        if claims.hold_state(record)[0] in ("held", "unknown"):
+            targets.append(repo)
     done: list[str] = []
-    for repo in campaign["repos"]:
+    for repo in targets:
         try:
             claims.set_hold(
                 client,
@@ -7961,6 +8055,11 @@ def build_parser() -> argparse.ArgumentParser:
     p_init.add_argument("--campaign", required=True)
     p_init.add_argument("--cto-session", required=True)
     p_init.add_argument("--repo", action="append", required=True, help="owner/name (repeatable)")
+    p_init.add_argument(
+        "--home-repo",
+        dest="home_repo",
+        help="which --repo keeps the campaign's decisions, pool and HOLD (default: the first)",
+    )
     p_init.add_argument("--train", default=None, help="path to train.json (l9.cto-train/v1)")
     p_init.add_argument("--cadence-min", type=int, default=DEFAULT_CADENCE_MIN)
     p_init.add_argument(
@@ -7996,6 +8095,7 @@ def build_parser() -> argparse.ArgumentParser:
     for name, text in (
         ("remove", "take one repository off the campaign; nothing is written to it, now or later"),
         ("add", "put one repository on the campaign, a removed one included"),
+        ("home", "name the listed repository that keeps the decisions, the pool and the HOLD"),
     ):
         p_change = repo_sub.add_parser(name, help=text)
         p_change.add_argument("--repo", required=True, help="owner/name")
@@ -8656,6 +8756,16 @@ def _run_ledger(workspace: Path, args: argparse.Namespace, json_out: bool) -> in
     return 2
 
 
+def _home_first(repos: Sequence[str], home: str | None) -> list[str]:
+    """``init``'s repositories with the one named by ``--home-repo`` first."""
+    if home is None:
+        return list(repos)
+    found = next((r for r in repos if r.casefold() == home.casefold()), None)
+    if found is None:
+        raise CampaignError(f"--home-repo {home} is not one of --repo ({', '.join(repos)})")
+    return [found, *(r for r in repos if r != found)]
+
+
 def _run(args: argparse.Namespace) -> int:
     workspace = args.workspace.expanduser().resolve()
     json_out = bool(getattr(args, "json", False))
@@ -8675,6 +8785,8 @@ def _run(args: argparse.Namespace) -> int:
                 f"initialized {document['campaign']} carrying {carried['campaign']} "
                 f"(from {carried['cto_session']}); no prior claim adopted"
             )
+            print(home_line(document))
+            print(HOME_RECORD_STEP)
         return 0
     if args.command == "merge-bar":
         bars = set_merge_bar(
@@ -8689,6 +8801,18 @@ def _run(args: argparse.Namespace) -> int:
         _emit({"trigger": trigger}) if json_out else print(json.dumps(trigger, sort_keys=True))
         return 0
     if args.command == "repo":
+        if args.repo_command == "home":
+            result = set_home_repo(workspace, repo=args.repo, reason=args.reason)
+            if json_out:
+                _emit(result)
+                return 0
+            print(
+                f"home repository of {result['campaign']}: {result['home']} (before: "
+                f"{result['former_home']}); decisions and pool are mirrored there"
+                + ("; the HOLD is set there too" if result["held"] else "")
+            )
+            print(f"recorded as {result['decision']}")
+            return 0
         if args.repo_command == "add":
             result = add_repo(workspace, repo=args.repo, reason=args.reason)
         else:
@@ -8706,14 +8830,15 @@ def _run(args: argparse.Namespace) -> int:
                 else "it has no open registry issue"
             )
         print("campaign repositories: " + ", ".join(result["repos"]))
-        print(f"recorded as {result['decision']}; `decide push` mirrors it to these")
+        print(home_line(result))
+        print(f"recorded as {result['decision']}; `decide push` mirrors it to the home repository")
         return 0
     if args.command == "init":
         document = init_campaign(
             workspace,
             campaign=args.campaign,
             cto_session=args.cto_session,
-            repos=args.repo,
+            repos=_home_first(args.repo, args.home_repo),
             train=args.train,
             cadence_min=args.cadence_min,
             force=args.force,
@@ -8723,6 +8848,8 @@ def _run(args: argparse.Namespace) -> int:
             _emit({"campaign": document, "path": str(campaign_path(workspace))})
         else:
             print(f"initialized {campaign_path(workspace)}")
+            print(home_line(document))
+            print(HOME_RECORD_STEP)
         return 0
     if args.command == "pool":
         if args.pool_command == "set":
@@ -8923,13 +9050,12 @@ def _run(args: argparse.Namespace) -> int:
         if campaign_path(workspace).exists():
             # M-FR01-003: a CTO HOLD in the registry refuses every ready line of the campaign.
             held_campaign = load_campaign(workspace)
-            hold_repo = (
-                args.repo if args.repo in held_campaign["repos"] else held_campaign["repos"][0]
-            )
 
             def hold_reader() -> dict[str, Any]:
-                return _claims().read_records(
-                    registry_rest(), repo=hold_repo, campaign=held_campaign["campaign"]
+                return _claims().campaign_hold(
+                    registry_rest(),
+                    repos=held_campaign["repos"],
+                    campaign=held_campaign["campaign"],
                 )
 
         auditors = args.auditors or (

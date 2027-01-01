@@ -268,7 +268,7 @@ def test_item7_registry_mirror_carries_pool_and_obligations(ws: Path, rest: Rout
     _ask(ws, "MC-Q", "Merge order?")
     cto_campaign.push_ledger(ws)
     schema = json.loads(cto_claims.CLAIMS_SCHEMA_PATH.read_text(encoding="utf-8"))
-    for repo in (GH, CORE):
+    for repo in (cto_campaign.load_campaign(ws)["repos"][0],):  # the home repository
         (doc,) = [d for d in rest.repos[repo].docs() if d["campaign"] == "MC"]
         jsonschema.validate(doc, schema)
         assert doc["pool"] == [

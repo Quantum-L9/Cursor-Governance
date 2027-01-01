@@ -539,17 +539,6 @@ def _remember(campaign: str, repo: str, state: str, now: float) -> None:
         return
 
 
-def _classify(record: dict[str, Any]) -> tuple[str, str]:
-    """One repository's registry record as (state, detail): absent, clear, held or unknown."""
-    status = record.get("status")
-    if status == "absent":
-        return "absent", ""
-    if status != "ok":
-        return "unknown", f"{status} {record.get('reason') or ''}".strip()
-    hold = record.get("hold") or {}
-    return ("held", "") if hold.get("held") else ("clear", "")
-
-
 def read_hold(
     workspace: Path,
     *,
@@ -562,9 +551,10 @@ def read_hold(
 
     Every repository not answered by a fresh cache entry is read concurrently, each read
     bounded by what is left of ``deadline_s`` (#1667). Answers are then judged in the
-    campaign's repository order, exactly as the sequential reader did, so the first held or
-    unreadable repository decides. A repository with no answer when the deadline passes is
-    unreadable: the caller denies (fail closed), never allows by default.
+    campaign's repository order, the home repository first (``cto_claims.hold_verdict``), so
+    the first held or unreadable repository decides, and a campaign with no record in any of
+    them has no home record: unknown, never clear. A repository with no answer when the
+    deadline passes is unreadable: the caller denies (fail closed), never allows by default.
 
     ``use_cache`` reuses a repository's state read in the last HOLD_CACHE_TTL_S seconds and
     records fresh reads; the hook's own path (``hook_read_hold``) turns it on."""
@@ -595,7 +585,8 @@ def read_hold(
 
         def read(repo: str) -> None:
             try:
-                answer = _classify(cto_claims.read_records(client, repo=repo, campaign=name))
+                record = cto_claims.read_records(client, repo=repo, campaign=name)
+                answer = cto_claims.hold_state(record)
             except Exception as exc:  # noqa: BLE001 - an unreadable hold is a held launch
                 answer = ("unknown", f"{type(exc).__name__}: {exc}"[:300])
             with lock:
@@ -622,14 +613,11 @@ def read_hold(
                     f"deadline: {unread} of {len(repos)} campaign repositories unread after "
                     f"{deadline_s:g}s (first: {repo})",
                 )
-            state, detail = settled[repo]
-            if state == "held":
-                return "held", f"{name}|{repo}"
-            if state == "unknown":
-                return "unknown", f"{repo}: {detail}".strip()
+            if settled[repo][0] in ("held", "unknown"):
+                break  # it decides; a later one that is still unread changes nothing
+        return cto_claims.hold_verdict(name, repos, settled)
     except Exception as exc:  # noqa: BLE001 - an unreadable hold is a held launch
         return "unknown", f"{type(exc).__name__}: {exc}"[:300]
-    return "clear", ""
 
 
 def hook_read_hold(workspace: Path) -> tuple[str, str] | None:
