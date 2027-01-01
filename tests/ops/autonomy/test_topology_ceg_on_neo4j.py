@@ -133,7 +133,12 @@ class Feed:
             monkeypatch.setattr(topology_ceg, name, self._through(getattr(topology_ceg, name)))
 
     def _through(self, whole: Any) -> Any:
-        return lambda *given, **named: whole(*given, lambda: self.graph, **named)
+        def through(*given: Any, **named: Any) -> Any:
+            # ``feed`` passes its own port explicitly; the real graph stands in for it.
+            given = given[:1] + given[2:] if len(given) > 1 and callable(given[1]) else given
+            return whole(*given, lambda: self.graph, **named)
+
+        return through
 
     def _index(self, out: Path) -> dict[str, Any]:
         rows = self.graph.do("packets", str(out.parent / "packets"), *self.packets)
