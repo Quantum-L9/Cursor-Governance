@@ -349,6 +349,36 @@ def test_an_absent_memory_distribution_is_not_proven(tmp_path: Path) -> None:
     assert "absent installed, binding pins 3.4.7" in check.stderr, check.stderr
 
 
+@pytest.mark.parametrize("found", [None, "1.4.0"], ids=["absent", "another-version"])
+def test_a_venv_without_the_pinned_gate_sdk_is_synchronized_again(
+    tmp_path: Path, found: str | None
+) -> None:
+    """`make venv` is the advice for a missing State client, so the cached path must see it."""
+    gov, env = _pinned_gov(tmp_path, installed="3.4.7", pinned="3.4.7")
+    (gov / "pyproject.toml").write_text(
+        '[project]\nname = "fixture"\nversion = "0"\n'
+        'dependencies = [\n    "constellation-node-sdk==1.4.1",\n]\n'
+    )
+    (site,) = (gov / ".venv").glob("lib/python*/site-packages")
+    info = site / "constellation_node_sdk-1.4.1.dist-info"
+    info.mkdir()
+    metadata = "Metadata-Version: 2.1\nName: constellation-node-sdk\nVersion: {}\n"
+    (info / "METADATA").write_text(metadata.format("1.4.1"))
+    assert _run(gov, env).returncode == 0
+    assert _run(gov, env, mode="check").returncode == 0, "control: the pinned SDK is proven"
+    before = len(_syncs(env))
+    if found is None:
+        shutil.rmtree(info)
+    else:
+        (info / "METADATA").write_text(metadata.format(found))
+    check = _run(gov, env, mode="check")
+    assert check.returncode == 1, check.stderr
+    assert f"constellation-node-sdk {found or 'absent'} installed" in check.stderr
+    again = _run(gov, env)
+    assert "cached locked environment" not in again.stderr, again.stderr
+    assert len(_syncs(env)) == before + 1, _syncs(env)
+
+
 # --- STATE-ACTIVATION-01: the State client step runs after every applied sync -----------------
 
 STATE_CLIENT_STUB = """import sys

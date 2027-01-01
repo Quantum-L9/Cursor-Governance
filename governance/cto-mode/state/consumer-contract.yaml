@@ -6,7 +6,7 @@ description: >-
   need state to close the persistence and continuity loop"). Cursor-Governance owns the
   meaning of these record kinds; l9-state owns the mechanics (revisions, digests, fencing,
   journal, cursors, retention). Nothing here adds State semantics: every operation below is
-  an existing l9-state v1.0 action reached through StateClient over Gate and TransportPacket.
+  an existing l9-state v1.0 action reached through the public Gate SDK and TransportPacket.
 authority:
   meaning: Quantum-L9/Cursor-Governance (governance/cto-mode/)
   mechanics: Quantum-L9/l9-state (contracts/STATE_OPERATION_SEMANTICS.yaml, src/l9_state/models.py)
@@ -22,7 +22,7 @@ authority:
     off, so every other surface, Cursor included, keeps the local backend until it is
     provisioned and qualified.
 transport:
-  client: l9_state.client.StateClient
+  client: constellation_node_sdk.GateClient (public, locked in uv.lock)
   route: Gate (constellation_node_sdk GateClient) with TransportPacket payloads only
   forbidden:
     - a direct State URL or a State host in Cursor-Governance configuration
@@ -330,7 +330,7 @@ switch:
   off_behaviour: memory cto-state snapshot, then the local ledger (unchanged)
   on_behaviour: >-
     State only (see backend_authority). No code change is needed to turn it on once State is live: the transport is
-    StateClient over GateClient from the platform's Gate environment (GATE_URL ...).
+    the public Gate SDK's GateClient from the platform's Gate environment (GATE_URL ...).
   qualification: >-
     Not a gate for State qualification (master M-ASN-CG-195): Cursor-Governance asks no
     change of State and blocks no State campaign; activation waits on State's admission of
