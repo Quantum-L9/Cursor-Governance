@@ -1,8 +1,8 @@
 $schema: l9.cursor-rules-manifest/v2
-generated_utc: '2027-01-01T01:22:57Z'
+generated_utc: '2027-01-01T02:59:04Z'
 generator: ops/scripts/generate_rules_manifest.py
 rules_directory: rules
-source_tree_digest: sha256:abb96ce5ec94ebe7b720eaeccd5a582032fb29fdbc36699f6cca6135df66e0cf
+source_tree_digest: sha256:6383775eca1411b10f8d5afc8607dd699606a52481dc8294ec8400ec78aa88d6
 summary:
   total_mdc_files: 68
   always_apply_true: 36
@@ -1530,7 +1530,7 @@ rules:
 - file: 97-graph-layer-boundary.mdc
   id: l9.rule.graph-layer-boundary
   id_source: explicit
-  version: 1.3.0
+  version: 1.4.0
   description: Keep structural code graphs, canonical episodic memory (MemoryService), repository resume state, and static law distinct; interactive write is dual (write_agent + write_governed).
   scope: global
   domain: memory
@@ -1540,8 +1540,8 @@ rules:
   globs: null
   first_heading: Graph Layer Boundary
   has_yaml_frontmatter: true
-  line_count: 53
-  content_digest: sha256:f813f14b6a24334005d9a43b5b769dd83816f37556a1cb5bd4c7df6819c81834
+  line_count: 63
+  content_digest: sha256:d19230ec2dd6bc671f3855fb0a456cef2480345da117a9477844519e2050a9c6
   authority: canonical_global
   context_cost: minimal
   deprecated: false
