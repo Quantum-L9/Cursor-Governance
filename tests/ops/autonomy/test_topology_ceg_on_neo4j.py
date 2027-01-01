@@ -7,7 +7,8 @@ Skipped unless ``L9_CEG_CHECKOUT`` names a checkout with its own ``.venv``: the 
 environment and a Neo4j Enterprise container are not part of this repository, and no pull-request
 check here has them. Remove the skip once a runner holds both. To run it (about one minute)::
 
-    cd CEG && uv sync --frozen --all-groups && uv pip install pytest==9.1.1  # Core supplies pytest
+    (cd CEG && uv sync --frozen --all-groups)
+    uv pip install --python CEG/.venv pytest==9.1.1  # Core supplies pytest there
     L9_CEG_CHECKOUT=CEG .venv/bin/python -m pytest tests/ops/autonomy/test_topology_ceg_on_neo4j.py
 
 ``test_topology_ceg_reconcile.py`` covers the same rules with a fake graph, in every run.

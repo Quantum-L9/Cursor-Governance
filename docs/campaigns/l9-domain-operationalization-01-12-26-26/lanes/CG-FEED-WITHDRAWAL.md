@@ -61,7 +61,7 @@ never retired for being absent. A fact that only an old plain set states stays, 
 
 - 29 units, 30 repositories, 510 relations. No publishing run is open now.
 - **Today's form is byte-identical** (`batches.jsonl`, `manifest.jsonl`) when lowered by CEG `fd66a027` and by main
-  `ef44ac61`. So L9-Ops-MCP can move the CEG pin without changing what the plain form sends.
+  `fe722b28` (with #972). So L9-Ops-MCP can move the CEG pin without changing what the plain form sends.
 - **Staging's set can be rebuilt.** Lowering the packets that were newest at publishing run 52806328722 gives
   `sha256:52f0ecd4a1c02d2e47610752a82382e37be4f906f2e456745389cf2038f23c07`, the digest in the receipts of staging's live
   runs 52838379474 and 52838773133. The first of them created 66 of 510 relations, so the other 444 were already there
@@ -79,7 +79,7 @@ never retired for being absent. A fact that only an old plain set states stays, 
 - `tests/ops/autonomy/test_topology_ceg_reconcile.py`: a fake graph, 2 s, wherever this repository's tests run.
 - `tests/ops/autonomy/test_topology_ceg_on_neo4j.py`: CEG's real lowering, handlers and `l9-ops` pack 0.10.0 on Neo4j,
   45 s. It needs a CEG checkout with its own environment and Docker, which no check of this repository has. It is skipped
-  without `L9_CEG_CHECKOUT` and **runs by hand**; its first lines give the command. Run on CEG `ef44ac61`: 6 passed.
+  without `L9_CEG_CHECKOUT` and **runs by hand**; its first lines give the command. Run on CEG `ef44ac61` and `fe722b28`: 6 passed.
 - Not covered by either: Gate between the feed and CEG, and a live environment.
 
 ## What L9-Ops-MCP #68 needs (next lane)
@@ -89,7 +89,7 @@ never retired for being absent. A fact that only an old plain set states stays, 
 | Need | Value |
 |---|---|
 | Pin of this repository, in both jobs | the merge commit of this pull request |
-| Pin of CEG | `ef44ac615d488d886aad79e5cd5bb8d12bb17a62` or later; it has `--reconcile` |
+| Pin of CEG | `fe722b287ca4de8901251a71404eec6964f87886` or later: it has `--reconcile` and #972 (CTO, 2027-01-01) |
 | New permission | `actions: read`, to fetch the kept run of an earlier workflow run |
 | New inputs by hand | the form (plain or reconciled); for a first use the runs the environment received, or "the graph is empty"; repositories known to be gone |
 | Environment names | `production` there is `prod` here |
@@ -110,7 +110,7 @@ runs again.
 
 **Before the first use**
 
-1. The first live production load runs in today's form and its lowered rows are kept for one day only. Download them, or
-   keep the id of the newest publishing run, from which they are rebuilt as above while Topology's artifacts live.
+1. The first live production load runs in today's form and its lowered rows are kept for one day only. Download them that
+   day. Rebuilding them from Topology's packets works for 7 days at most: staging's expire on 2027-01-06.
 2. The three flags are on in the receiving CEG. That is the operator's decision.
 3. Staging first: `--sent` with the rebuilt set, then a second run that must end and create nothing.
