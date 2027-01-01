@@ -233,8 +233,11 @@ inbox:
     inbox ack moves the checkpoint to the cursor read returned, after the messages are handled.
     Both need the switch on: an inbox lives in State alone, never in a local file.
   read: >-
-    state.events with consumer_ref = the reading session's consumer principal; every event
-    is followed by state.get of its state_ref, because events carry no payload
+    state.events with consumer_ref = the reading session's consumer principal. Events
+    carry no payload, so state.get then reads the inbox before the page's first event (when it
+    has a prior revision) and at its newest event: at most three State calls for a page, however
+    many messages are unread. The messages only the newer one holds are the unread ones. If the
+    newer one lacks an earlier message, the read is refused
   checkpoint: >-
     state.ack of next_cursor after the messages are handled; resume reads from that per-session
     checkpoint as the same consumer principal. coverage resync_required means re-read the

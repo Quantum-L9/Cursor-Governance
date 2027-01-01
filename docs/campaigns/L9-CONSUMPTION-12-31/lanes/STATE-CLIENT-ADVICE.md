@@ -28,3 +28,5 @@ environment. Some texts and one check still describe the package used before.
 4. A note moves the record's `updated_at`. A repeated note changes nothing.
 5. The session hook's header names the time limits the code uses.
 6. The installer, its version entries and its workflow stay as they are.
+7. The consumer contract describes the inbox read as #2565 built it: at most three State calls a
+   page.
