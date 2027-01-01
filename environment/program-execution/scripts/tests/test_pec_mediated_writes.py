@@ -14,13 +14,17 @@ Spec: docs/campaigns/pec-hardening-2026-12/lanes/P1-B.md. Both directions:
 
 from __future__ import annotations
 
+import copy
 import hashlib
 import importlib.util
 import json
 import os
+import shutil
+import signal
 import subprocess
 import sys
 import types
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 from unittest.mock import patch
@@ -185,9 +189,12 @@ GENERATOR_MESSY = (
 )
 
 
-@pytest.fixture
-def started(tmp_path: Path) -> dict[str, Any]:
-    """A started task whose contract declares a git source and two generators."""
+#: The built campaign, once per test process; empty until a build is complete.
+_BUILT: dict[str, Any] = {}
+
+
+def _build_started(tmp_path: Path) -> dict[str, Any]:
+    """A started task whose contract declares a git source and its generators."""
     blueprint = helpers.make_blueprint(tmp_path / "blueprint")
     repo = helpers.make_repo(tmp_path / "repo")
     base = _commit(
@@ -262,7 +269,7 @@ def started(tmp_path: Path) -> dict[str, Any]:
     prepared = helpers.run_cli("prepare", TASK, "--workspace", str(workspace))
     rendered = helpers.run_cli("render-contract", TASK, "--workspace", str(workspace))
     helpers.run_cli("start", TASK, "--workspace", str(workspace), "--actor", "worker")
-    yield {
+    return {
         "repo": repo,
         "workspace": workspace,
         "worktree": Path(prepared["worktree"]),
@@ -270,7 +277,40 @@ def started(tmp_path: Path) -> dict[str, Any]:
         "rendered": rendered,
         "tmp": tmp_path,
     }
-    helpers.cleanup_worktree(repo, workspace, TASK)
+
+
+def _stop_processes_in(root: Path) -> None:
+    """Stop what a test left running in its copy: the next test uses the same path."""
+    for entry in Path("/proc").glob("[0-9]*"):
+        try:
+            if Path(os.readlink(entry / "cwd")).is_relative_to(root):
+                os.kill(int(entry.name), signal.SIGKILL)
+        except OSError:  # it ended by itself, or belongs to somebody else
+            continue
+
+
+@pytest.fixture
+def started(tmp_path_factory: pytest.TempPathFactory) -> Iterator[dict[str, Any]]:
+    """The started task of `_build_started`, as a fresh copy for each test.
+
+    Building it takes seven controller starts, so it is built once and kept in `clean`.
+    Every test gets a whole new copy at the one path it was built at, because git and the
+    campaign record store absolute paths. A failed build is not kept: each test that needs
+    it builds again and fails with the build's own error.
+    """
+    if not _BUILT:
+        home = tmp_path_factory.mktemp("started")
+        built = _build_started(home / "live")
+        shutil.copytree(home / "live", home / "clean", symlinks=True)
+        _BUILT.update(built)
+    live: Path = _BUILT["tmp"]
+    # Removed before the copy, not after the test: a test that was stopped leaves nothing either.
+    if live.exists():
+        shutil.rmtree(live)
+    shutil.copytree(live.with_name("clean"), live, symlinks=True)
+    with patch.dict(os.environ):
+        yield copy.deepcopy(_BUILT)
+    _stop_processes_in(live)
 
 
 def _sha256(path: Path) -> str:

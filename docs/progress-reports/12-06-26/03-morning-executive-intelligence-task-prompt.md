@@ -684,3 +684,13 @@ Each run lands in one fixed, committed place so the Master, the Planner and ever
 * Then rebuild the index: `python3 ops/scripts/intelligence_index.py build`, which rewrites `docs/progress-reports/intelligence-index.json` (`l9.intelligence-index/v1`: date, path, git blob sha, sections and findings per entry). `check` fails when the index is stale.
 
 Readers run `intelligence_index.py latest`. The brief and its index remain advisory evidence: they grant no permission and admit nothing. Contract: `docs/progress-reports/INTELLIGENCE_INDEX.md`.
+
+---
+
+Who delivers (appended 2027-01-01; everything above is unchanged, and this section holds where it differs)
+
+* The session that receives the daily brief writes the delta as its last step: `docs/progress-reports/YYYY-MM-DD/cto-delta.yaml`. A builder then rebuilds the index and opens the pull request.
+* The full brief is not committed. The reader still accepts a committed `executive-brief.md`.
+* Every observed fact names its public source: a pull request, a commit, a run or a file of a public repository. A finding without one says so: `observed_facts: ["Stated by the coordinating session; no public source was checked."]`. Nothing is invented and no number is estimated.
+* The repository is public: no private name, client, session id or quotation of a person.
+* The index and its page are now in `docs/campaigns/Daily Brief Intelligence/`: `intelligence-index.json` and `INTELLIGENCE_INDEX.md`.
