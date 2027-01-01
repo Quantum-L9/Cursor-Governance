@@ -288,6 +288,10 @@ governance MCP image deploys through l9-deploy, to C2 (`.l9/deployment.yaml`).
   is not the live one. The service now decides, and answers a wrong name with its own list.
 
 ### Changed
+- **`pec halt` stops a campaign from any shell, with no setting.** While a campaign is halted, no
+  task is claimed or started, no grant is issued or resumed, and every action that a running task
+  asks for is refused. `pec resume` lifts the halt and keeps its guard; a running task goes on with
+  the same lease, grant and attempt count. Other campaigns and root sessions are not affected.
 - **Campaign authorization: six limits are removed.** `max_files_changed`, `max_lines_changed`,
   `max_runtime_minutes`, `max_tool_failures`, `revoke_on_scope_drift` and
   `revoke_on_policy_conflict` were written into every authorization and never applied. New

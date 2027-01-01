@@ -3478,3 +3478,17 @@ only: no new authority, no SCU invariant cited (L9-SCU-001 is approved, not admi
   machine's sessions only.
 
 Witnesses and limits: `docs/campaigns/L9-SCU-OPERATIONAL-CONSUMPTION-01/EVIDENCE.md`.
+
+<!-- L9_PR_REMEDIATION_PUBLISH_ROUTES_V1 -->
+## An open pull request is advanced by `git push` or by `make pr` (2027-01-01) — supersedes one line of § `/l9-pr-remediation` publish is not `make pr` (2026-08-28)
+
+Append-only. It states what `CANONICAL_LAW.md` already says and grants nothing new.
+
+- **Two routes for a pull request that is already open.** `make precommit-repo`, then
+  `git push` of its branch (§6.2.8 item 2; §6.2.10 (2026-10-04) item 1), or `make pr`,
+  which is always available (§6.2.8 item 3). On both, §6.2.24 decides which files the
+  update may touch.
+- **`/l9-pr-remediation` uses `make pr`.** The procedure is the skill's own
+  (`skills/l9-pr-remediation/references/converge-laws.md`).
+- **Superseded:** only "Do not run `make pr` or `make pr-check` from this skill", and only
+  as far as it names `make pr`. The rest of that section stands.

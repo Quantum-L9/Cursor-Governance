@@ -591,9 +591,9 @@
       "alias": null,
       "class": "always",
       "output": "97-graph-layer-boundary.md",
-      "output_sha256": "e42fabe8637c5a24461bceade605f3b48442eab263cbd9d0fd186155c442d412",
+      "output_sha256": "992257876d346b62eaf443143ac932d349fe86fc4a03515452b110d30e4cbf9b",
       "source": "rules/97-graph-layer-boundary.mdc",
-      "source_sha256": "f813f14b6a24334005d9a43b5b769dd83816f37556a1cb5bd4c7df6819c81834",
+      "source_sha256": "d19230ec2dd6bc671f3855fb0a456cef2480345da117a9477844519e2050a9c6",
       "stem": "97-graph-layer-boundary"
     },
     {
@@ -618,9 +618,9 @@
       "alias": null,
       "class": "always",
       "output": "zz-autonomy-surface-override.md",
-      "output_sha256": "8abefc7fc7a065bc336b9463a8f697b834b380fad4dd65510c03e1ed5d35ae63",
+      "output_sha256": "a95cf86384e00acb9a9074b41cd5ba7c7e0cbd81199b21200914c828aa1452bf",
       "source": "ops/autonomy/surface_profile.yaml",
-      "source_sha256": "c5cfae15f1bb81455ec691d6fec14956eddd92fa6792444e5245a1f57477956f",
+      "source_sha256": "88828b299c9a668a758771a7ca934387a84bc79c40c000d21bbb4dc406699272",
       "stem": "zz-autonomy-surface-override"
     }
   ],
@@ -632,5 +632,5 @@
     "skipped_agent_requested": 14,
     "source_mdc": 68
   },
-  "tree_sha256": "9e7028e6d9691cfa1f9feacae456576bd3306c6ff0a296b783c3d444fc59b6f8"
+  "tree_sha256": "3cabef436e3f710891307f662329d2ac4ea7b56878902304b1de337415eb5c9c"
 }

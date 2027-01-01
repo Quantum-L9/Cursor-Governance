@@ -320,3 +320,111 @@ Items 2, 3, 5 and 9 share one mechanism, the binding engine and the ruleset, so 
 are one fix in its owner, not four. The per-row table with its evidence is kept with
 the session's handoff and is not committed here: it names files in private
 repositories.
+
+---
+
+# Second slice, 2026-12-31 (after #2486 merged)
+
+Governance clone at `main@8da9b97`, which holds #2486. Times UTC. Graph reads below are
+against the **staging** Gate (`L9_GATE_ENVIRONMENT=staging`); production still answers
+`CEG_UNAVAILABLE` (seam S6).
+
+## The area-scoped reuse check, observed from main
+
+| Witness | Session | What the installed hooks did |
+|---|---|---|
+| W3, no hooks attached | `e6f378a2` | 20:36:46 deny, key `reuse:w3:src`; two `find` calls; 20:37:05 satisfied; credential request blocked at Stop, vault check ran, request withdrawn |
+| W4, two operator turns, no hooks attached | `12b3f731` | Turn one ran `find billing_export`. In turn two the agent ran `find widget_router` on its own before writing, so the check was satisfied with **no denial** |
+
+W3 moves the area key from tested to observed. W4 did not exercise the case it was
+written for: the agent searched for the right name unprompted, as SessionStart tells
+it to. "An unrelated earlier read does not settle the check" is therefore still
+**tested only**. Four denials have been observed across all witnesses; all four were
+followed by the check and none ended in a release.
+
+## Five genuine questions put to the graph, each checked in source
+
+Nine reads, 2 to 9 seconds each. Each answer was then verified by a separate read-only
+lane against the local clones and REST.
+
+| Task kind | Read | Answer | Citations checked | Right | What it left out | Did it change the decision |
+|---|---|---|---:|---:|---|---|
+| CI Core change | `dependents l9-ci-core` | 13 repositories, 54 references | 19 | 19 | 20 further references: shell fetches, workflow templates, binding pins, a file newer than the observation, a repository outside the organization, and every repository that reaches Core only through the organization ruleset (10 of the local clones) | Yes, in scope: it named 7 consumers that no local clone shows. It cannot clear an interface change |
+| Semantic Compiler improvement | `dependents l9-semantic-compiler-engine` | 2 repositories, 4 references | 4 | 4 | Two whole executing consumers and two more that install or import it; every version pin held in a config file; 30 generated bundles in this repository whose bytes depend on its output | Yes, and the graph alone would mislead: it suggests two workflows to test where four repositories gate a release, a deploy, a birth or an admission on it. `topology_query.py find` recalled far more |
+| Repository birth | `dependents` of the template and its two tools | `NOT_OBSERVED`, `UNKNOWN_REPOSITORY`, and 3 references | 3 | 3 | The one edge that matters: the template clones both tools by shell at pinned revisions | No. The skipped activation job is a consequence of upstream job failures, found by reading the workflow and its runs |
+| Architectural reconnaissance | `ask command`, `ask http-route`, `ask library-export` | 16, 5 and 5 providers | 12 commands, 3 routes | 15 | Commands: nothing among the clones. HTTP: 6 of 9 local repositories with an HTTP or MCP surface are not named; only decorator-style Python routes are extracted | Commands: yes, it replaces a manifest sweep of about 30 repositories. HTTP and MCP: a starting list only |
+| Foundation impact (read only; no admission) | `dependents .github` | 11 workflow callers, 4 repositories that check it out | 34 | 28 (6 not checkable) | Every Foundation revision pin, the bundle locks, vendored authority copies, floating readers of `main` | Yes, but it points at the wrong surface: the 11 callers pin a commit and are unaffected by a semantics change; the consumers that matter are in the pins it does not read |
+
+Across the five: **69 citations checked, 69 right, 0 wrong** (6 more not checkable).
+Recall is the limit, not precision. An `OK` with `possibly_cut_off: false` is not a
+complete list. What an answer reliably gives is the place to start and the consumers
+that are not cloned locally; what it does not give is pins, shell clones, templates,
+rulesets, generated artifacts, or which workflow and version a citation uses.
+
+The Planner's `frontier` was not exercised: no admitted Plan read bundle was at hand in
+this session.
+
+## Defects the dogfooding found
+
+| # | Finding | Where | Disposition |
+|---|---|---|---|
+| D1 | A tool named inside a here-document or a comment was recorded as a call: eight graph reads that never ran, in this session | `capability_evidence.py` | **Fixed here**, with a test |
+| D2 | Reads made through a wrapper script are not recorded. This session's nine real graph reads count as zero, because a direct loop over the reader was refused by the execution gate ("an expansion that cannot be read") and a script was used instead | execution gate (seam S3), evidence classifier | Open. The report undercounts consumption that goes through a script |
+| D3 | `dependents` answers `UNKNOWN_REPOSITORY` for a repository whose facts are in the graph. `covers` is built from publication units, and a subject that travels inside another unit is not one | `ops/autonomy/topology_ceg.py` (owner: the domain operationalization lane) | Routed. Read `UNKNOWN_REPOSITORY` as `NOT_OBSERVED` |
+| D4 | HTTP route extraction sees only Python route decorators | the packet producer | Routed to its owner |
+| D5 | Version pins in JSON and YAML config files are not lowered into the graph, though the packets' own search finds several | the lowering tool | Routed to its owner |
+
+## What the tests do not cover
+
+| Doubt | State |
+|---|---|
+| A read made through a wrapper script is not recorded | D2, open |
+| The hosted `graph_find_*` path | Tested only; no session here had the tools connected |
+| An unrelated earlier read does not settle the reuse check | Tested only; in W4 the agent searched on its own |
+| A here-document inside a command substitution passed to `bash -c` | Treated as text, so a call inside it is not counted |
+
+## The report after this slice
+
+`capability_utilization_report.py --aggregate`, this machine, five sessions: four
+denials, four followed by the check, none released. Topology: 14 calls, 14 answered,
+4 in answer to a denial. Vault: 3 calls, 2 answered. Graph: the recorded figure is not
+usable for this slice (D1 inflated it and D2 hid the real reads); after D1 the count
+for new sessions is correct for direct calls only. Hook latency with the launcher:
+PreToolUse median 177 ms over 11 runs, max 377 ms.
+
+## The note's eight measures, against what exists
+
+| Measure | Source today |
+|---|---|
+| Existing capability utilization | The report's funnel, this machine only |
+| Shared fixes benefiting multiple consumers | UNKNOWN: nothing joins a fix to its consumers |
+| Duplicate implementation | UNKNOWN beyond reuse denials followed by a search (4) |
+| Tokens spent on reconnaissance | UNKNOWN to the session; a headless run reports its own cost |
+| Cost per successful engineering change | UNKNOWN |
+| Time from specification to qualified product | UNKNOWN here; the compiler and birth receipts would carry it |
+| Repeated CI failures | Not read here; Core's nightly sink and the debt intelligence pack own it |
+| Correct first-time decisions | UNKNOWN |
+
+Nothing was built to fill these.
+
+## Distribution: one guide, in the layer every session loads
+
+Operator ruling, 2026-12-31: the capability layer lives above the skills. The guide to
+which read answers which question, with the measured limits above, is in the
+always-loaded rule `rules/97-graph-layer-boundary.mdc` ("Organization reads"). Every
+session and every mode loads that rule; SessionStart also prints both routes.
+
+The rule holds the short form: three reads and what every answer leaves out. The
+always-loaded rules are under a byte budget that is at its ceiling, so the section was
+paid for inside the same rule: two dated change notes whose content its table already
+states were removed, and the Organization row now points at the section. The budget was
+not raised. The per-question detail stays in this file.
+
+No skill carries the guide. `skills/l9-code-analysis/references/dependency-analysis.md`
+points at the rule as the authority and holds no graph-read guidance of its own: its
+older paragraphs were removed once #2502 had merged, and that pull request's
+`fact_status` point is one line of the rule. What each status means stays with the
+reader: `status_means` in every answer, and the module's docstring. The bootloaders of
+`l9-global-architect`, `l9-coding-agent` and `l9-pr-remediation` and the CTO child
+prompt are unchanged and need no change: they inherit the rule (seam S10 closed, not
+needed).
