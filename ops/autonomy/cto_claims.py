@@ -434,6 +434,51 @@ def parse_body(body: str) -> tuple[dict[str, Any] | None, str | None]:
     return doc, None
 
 
+class NotPrivateError(ClaimsError):
+    """A record was not written, because its repository is not known to be private."""
+
+    def __init__(self, message: str, why: str) -> None:
+        super().__init__(message)
+        self.why = why
+
+
+def not_private(rest: Rest, repo: str) -> str:
+    """Why no record may be written to ``repo``; "" when GitHub says that it is private."""
+    try:
+        answer = rest.get(f"repos/{repo}")
+    except ClaimsError as exc:
+        return f"its visibility could not be read ({exc})"
+    visibility = answer.get("visibility") if isinstance(answer, dict) else None
+    if visibility == "private":
+        return ""
+    return f"it is {visibility}" if visibility else "GitHub did not say whether it is private"
+
+
+def _send(
+    rest: Rest, repo: str, method: str, path: str, body: dict[str, Any], *, hold: bool = False
+) -> Any:
+    """The one place a campaign record is sent to GitHub; it goes to a private repository only.
+
+    ``hold``: a HOLD edits the record it stands in without this check, because State
+    does not keep it yet.
+    """
+    why = "" if hold else not_private(rest, repo)
+    if why:
+        raise NotPrivateError(
+            f"REPO_NOT_PRIVATE: nothing was written to {repo}: {why}. Campaign records go to "
+            "GitHub only in a private repository. "
+            + (
+                "State keeps the campaign's claims, decisions and pool; send anything else to "
+                "the other CTO as a message"
+                if cto_state_backend.switch_on()
+                else f"Switch the State backend on ({cto_state_backend.SWITCH_ENV}=1): it keeps "
+                "the campaign's claims, decisions and pool"
+            ),
+            why,
+        )
+    return rest.send(method, path, body)
+
+
 def find_registry(rest: Rest, repo: str) -> int | None:
     rows = _pages(rest, f"repos/{repo}/issues?labels={REGISTRY_LABEL}&state=open")
     numbers = sorted(
@@ -456,7 +501,9 @@ def ensure_registry(rest: Rest, repo: str) -> int:
         "locks and grant no permission; git, the PR gates and CI remain the "
         "enforcement."
     )
-    created = rest.send(
+    created = _send(
+        rest,
+        repo,
         "POST",
         f"repos/{repo}/issues",
         {"title": REGISTRY_TITLE, "body": body, "labels": [REGISTRY_LABEL]},
@@ -499,14 +546,23 @@ def _require_owner(comment: Comment, session: str) -> dict[str, Any]:
     return comment.doc
 
 
-def _write(rest: Rest, repo: str, issue: int, comment: Comment | None, doc: dict[str, Any]) -> int:
+def _write(
+    rest: Rest,
+    repo: str,
+    issue: int,
+    comment: Comment | None,
+    doc: dict[str, Any],
+    *,
+    hold: bool = False,
+) -> int:
     doc["schema"] = CLAIMS_SCHEMA  # a v1 record is upgraded on its next write
     validate_doc(doc)
     body = {"body": render_body(doc)}
     if comment is not None:
-        rest.send("PATCH", f"repos/{repo}/issues/comments/{comment.id}", body)
+        path = f"repos/{repo}/issues/comments/{comment.id}"
+        _send(rest, repo, "PATCH", path, body, hold=hold)
         return comment.id
-    created = rest.send("POST", f"repos/{repo}/issues/{issue}/comments", body)
+    created = _send(rest, repo, "POST", f"repos/{repo}/issues/{issue}/comments", body)
     if not isinstance(created, dict) or "id" not in created:
         raise ClaimsError("comment creation returned no id")
     return int(created["id"])
@@ -1345,6 +1401,51 @@ def _overlapping(mine: Sequence[str], theirs: Sequence[str]) -> list[str]:
     return sorted({t for t in theirs if any(globs_overlap(m, t) for m in mine)})
 
 
+class _StateClaims:
+    """The lane claims State keeps for one repository, each record read at most once.
+
+    ``choice`` is None with State switched off: then there are none. ``unread`` says what could
+    not be read.
+    """
+
+    def __init__(self, choice: Any, repo: str) -> None:
+        self.unread: list[str] = []
+        self._store = choice.store if choice is not None else None
+        self._claims: dict[tuple[str, str], dict[str, Any]] = {}
+        if choice is not None and choice.unavailable:
+            self.unread.append(f"claims in State unavailable: {choice.line}")
+        found = self._read(
+            cto_state_backend.repo_scope(repo), cto_state_backend.RESERVATIONS_OBJECT
+        )
+        self.reservations: list[dict[str, Any]] = found.get("reservations") or []
+
+    def _read(self, scope: str, object_id: str) -> dict[str, Any]:
+        if self._store is None:
+            return {}
+        try:
+            found = self._store.read(scope, object_id)
+        except cto_state_backend.StateUnavailable as exc:
+            self.unread.append(f"claims in State unavailable: {exc}")
+            self._store = None
+            return {}
+        return (found or {}).get("payload") or {}
+
+    def claim(self, campaign: str, lane: str) -> dict[str, Any]:
+        key = (campaign, lane)
+        if key not in self._claims:
+            payload = self._read(
+                cto_state_backend.campaign_scope(campaign), cto_state_backend.lane_object(lane)
+            )
+            self._claims[key] = payload.get("claim") or {}
+        return self._claims[key]
+
+    def prs_of(self, campaign: str | None) -> set[int]:
+        """The pull requests of ``campaign``'s own claims."""
+        mine = [row["lane"] for row in self.reservations if row["campaign"] == campaign]
+        claims = [self.claim(str(campaign), lane) for lane in mine]
+        return {int(claim["pr"]) for claim in claims if claim.get("pr")}
+
+
 def check(
     rest: Rest,
     *,
@@ -1354,7 +1455,13 @@ def check(
     role: str | None = None,
     open_prs: Callable[[str], list[dict[str, Any]]] | None = None,
     ownership: dict[str, Any] | None = None,
+    state: Any = None,
 ) -> dict[str, Any]:
+    """Who else works on ``paths``: claims in the registry and in State, and open PRs.
+
+    ``state`` is the claims backend when State is switched on (``claims_backend``). What cannot
+    be read makes the answer ``unknown``, never ``clear``.
+    """
     if not paths:
         raise ClaimsError("check needs at least one path")
     mine = [_normalize_glob(p) for p in paths]
@@ -1397,6 +1504,31 @@ def check(
                     }
                 )
 
+    kept = _StateClaims(state, repo)
+    if state is not None:
+        known = {(row["campaign"], row["lane"]) for row in overlaps}
+        for row in kept.reservations:
+            shared = _overlapping(mine, row.get("paths") or [])
+            if row["campaign"] == campaign or not shared:
+                continue
+            if (row["campaign"], row["lane"]) in known:
+                continue
+            claim = kept.claim(row["campaign"], row["lane"])
+            entry = {
+                "source": "claim",
+                "kept_in": "State",
+                "campaign": row["campaign"],
+                "cto_session": row["cto_session"],
+                "lane": row["lane"],
+                "pr": claim.get("pr"),
+                "state": claim.get("state"),
+                "paths": shared,
+                "ownership": _ownership_rows(owners, repo, shared, role),
+            }
+            overlaps.append(entry)
+            if entry["pr"]:
+                pr_owner.setdefault(int(entry["pr"]), (entry, entry))
+
     prs: list[dict[str, Any]] = []
     try:
         prs = (open_prs or _fleet_inventory)(repo)
@@ -1408,7 +1540,7 @@ def check(
         if number in own_prs:
             continue
         shared = sorted({f for f in pr.get("files") or [] if any(glob_matches(m, f) for m in mine)})
-        if not shared:
+        if not shared or number in kept.prs_of(campaign):
             continue
         owned: tuple[dict[str, Any], dict[str, Any]] | None = pr_owner.get(number)
         owner_doc, owner_row = owned if owned is not None else (None, None)
@@ -1426,6 +1558,7 @@ def check(
             }
         )
 
+    unknown.extend(kept.unread)
     status = "unknown" if unknown else ("overlap" if overlaps else "clear")
     return _envelope(
         "check",
@@ -1461,7 +1594,7 @@ def label(rest: Rest, *, repo: str, pr: int, campaign: str, session: str) -> dic
     too_long = [name for name in labels if len(name) > LABEL_MAX]
     if too_long:
         raise ClaimsError(f"label exceeds GitHub's {LABEL_MAX}-character limit: {too_long}")
-    rest.send("POST", f"repos/{repo}/issues/{pr}/labels", {"labels": labels})
+    _send(rest, repo, "POST", f"repos/{repo}/issues/{pr}/labels", {"labels": labels})
     return _envelope("label", repo, pr=pr, labels=labels)
 
 
@@ -1727,6 +1860,16 @@ def _validate_decisions(decisions: Sequence[dict[str, Any]]) -> None:
         raise ClaimsError("decision ids repeat; the mirror holds each ledger entry once")
 
 
+#: An obligation line that quotes the question of an open decision (``transfer-packet``).
+_OBLIGATION_QUESTION = re.compile(r"^(decision \S+ (?:pending|routed to [^:]+)):.*", re.S)
+
+
+def _without_text(entry: Mapping[str, Any]) -> dict[str, Any]:
+    """A decision as an issue shows it while State keeps its text: id, state and date."""
+    date = entry.get("retracted_at") or entry.get("answered_at") or entry.get("asked_at")
+    return {"id": entry["id"], "state": entry["state"], "date": date}
+
+
 def put_decisions(
     rest: Rest,
     *,
@@ -1739,8 +1882,12 @@ def put_decisions(
     now: Callable[[], str] = _now,
     pool: Sequence[dict[str, Any]] | None = None,
     obligations: Sequence[str] | None = None,
+    texts: bool = True,
 ) -> dict[str, Any]:
     """Replace the record's decisions with the ledger's, entry for entry.
+
+    Without ``texts`` (State keeps them) a decision is its id, state and date, and an
+    obligation names a decision without its question.
 
     With ``create`` a campaign that has no record on ``repo`` gets one, owned
     by ``session`` with an empty lane set, so the first decision of a campaign
@@ -1752,6 +1899,9 @@ def put_decisions(
     """
     entries = json.loads(json.dumps(list(decisions)))
     _validate_decisions(entries)
+    if not texts:
+        entries = [_without_text(entry) for entry in entries]
+        obligations = obligations and [_OBLIGATION_QUESTION.sub(r"\1", o) for o in obligations]
     stamp = now()
     if create:
         issue, comment, doc = _own_or_new_doc(rest, repo, campaign, session, base, stamp)
@@ -2190,7 +2340,7 @@ def set_hold(
         }
     doc["hold"] = hold
     doc["updated_at"] = stamp
-    comment_id = _write(rest, repo, issue, comment, doc)
+    comment_id = _write(rest, repo, issue, comment, doc, hold=True)
     return _envelope("hold", repo, issue=issue, comment_id=comment_id, campaign=campaign, hold=hold)
 
 
@@ -2578,7 +2728,12 @@ def main(argv: Sequence[str] | None = None, rest: Rest | None = None) -> int:
             result = read_records(client, repo=args.repo, campaign=args.campaign)
         elif args.command == "check":
             result = check(
-                client, repo=args.repo, paths=args.paths, campaign=args.campaign, role=args.role
+                client,
+                repo=args.repo,
+                paths=args.paths,
+                campaign=args.campaign,
+                role=args.role,
+                state=claims_backend() if cto_state_backend.switch_on() else None,
             )
         elif args.command == "adopt":
             result = adopt(
@@ -2660,15 +2815,18 @@ def main(argv: Sequence[str] | None = None, rest: Rest | None = None) -> int:
 
 
 def _mirror_registry(rest: Rest, args: argparse.Namespace, result: dict[str, Any]) -> None:
-    """Project a State claim change onto the registry comment, the cross-campaign index.
+    """Copy a State claim change to the registry comment of a private repository.
 
-    State holds the fenced claim; ``check`` (and every other campaign's ``check``) finds
-    claims only through the registry comment, because State's consumer has no listing across
-    campaign scopes. So a State ``register`` or ``release`` is mirrored there once State has
-    committed it. A registry failure does not undo the State write: it is reported as
-    ``registry_error`` so the overlap index is never silently stale.
+    State holds the fenced claim and the repository's reservations, which ``check`` reads. The
+    comment is a copy, written once State has committed. ``registry_note`` says that the
+    repository is not private and gets none; a copy that failed is ``registry_error``. Neither
+    undoes the State write.
     """
     if args.command in {"renew", "expire"}:  # neither changes this CTO's own registry comment
+        return
+    why = not_private(rest, args.repo)
+    if why:
+        result["registry_note"] = f"State has the claim; no copy in {args.repo}: {why}"
         return
     try:
         if args.command == "register":

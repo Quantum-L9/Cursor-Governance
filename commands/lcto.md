@@ -385,7 +385,7 @@ root session. It is not implemented and grants no authority.
   decision from `decide pending` until it is answered; a host question tool alone is never
   the ask.
 - **Decision ids.** `init --decision-prefix <P>` gives the campaign its own id space;
-  `decide ask` refuses an id the registry mirror holds; `decide retract --id --reason`
+  `decide ask` refuses an id State (or, with the backend off, the registry mirror) holds; `decide retract --id --reason`
   keeps a tombstone.
 - **Invariant lanes.** A lane that introduces a repo-wide invariant (selection guard, lint
   rule, pin) declares `introduces_invariant` (`pool set --introduces-invariant`,

@@ -37,3 +37,21 @@ Acceptance criteria, each a test:
 - A session with the earlier code and one with this code, in both directions: a HOLD that either sets stops the other, or the lane document names the case where it cannot and says what the CTO does.
 - Rules 3, 5, 6 and 7 hold.
 - Everything runs on fixtures and test doubles.
+
+## Result
+
+`Brief-SHA256` covers the text above this section, without its own line.
+
+The lane is built in two pull requests. **The first one builds rules 1, 2, 7, 8 and 9 for everything except HOLD.** The second one builds rules 3, 4, 5 and 6, and with them HOLD's part of rules 1, 2 and 9. Until then HOLD works as before: it stands in the campaign's registry record, and `hold` changes only the `hold` entry and the record's time. A campaign without such a record cannot be held: the command says so, and its CTO launches nothing and stops each child with a message.
+
+- **One place (rule 1).** `_send` in `cto_claims.py` is the only call that writes to GitHub. It reads the repository first and goes on only when GitHub says `private`. `internal`, `public`, an answer without a visibility and a failed read are refusals (`REPO_NOT_PRIVATE`). `cto_claims.py label` goes through it too.
+- **State first (rule 2).** With the State backend on, `decide` writes State and then the copy; a claim already did. A copy that gets no place or fails is one line, and the command succeeds. `decide push` writes State, and the copies in private repositories.
+- **Text of a decision.** A copy made while State is on holds `id`, `state` and `date`. An open question is named in the record's obligations without its words.
+- **No place in State.** `notice`, `label`, `adopt`, `reclaim`, `adopt-lanes` and the notice of `gate-change` need a private repository. Elsewhere the CTO sends a message. A successor takes a campaign over with `cto_campaign.py adopt`, which State records, and registers its lanes.
+- **Readers.** With State on, `decide show --remote`, `decide restore` and the id check of `decide ask` read State.
+- **`check` (rule 7).** It also reads the path reservations that State keeps per repository, and the claims they belong to. A claim in both places is named once. State without an answer makes the result `unknown`.
+- **State off (rule 8).** In a private repository nothing changes. Elsewhere every record is refused, and the line says to switch State on.
+
+Measured for rule 6 on 2027-01-01 from a cloud session, six times, read-only: importing the client, opening the port and one read took 2.3 to 3.0 seconds; a second read took 0.7. The second pull request gives the HOLD read 5 seconds, inside the gate's 11 and the hook's registered 15.
+
+With one rule taken out at a time, tests of `test_cto_registry_state.py` fail: rule 1: 56, State first: 4, the text of a decision: 1, rule 7: 3.
