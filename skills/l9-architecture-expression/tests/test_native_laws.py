@@ -138,23 +138,29 @@ class TestWitnessedLaw(LawCase):
             self.assertEqual(witness["operations"], ["tally"])
 
     def test_witness_in_name_only(self) -> None:
-        """It is always reported, and it blocks only where nothing had to be followed to say so."""
+        """It is always reported, and it blocks only when it holds no code at all.
+
+        A decorator that only registers does nothing else, and the closed list allows no other.
+        """
         states = ["in_name_only", "not_run"]
-        report = self.qualify(self.witnessed("stub", body="pass"))
+        report = self.qualify(self.witnessed("computes", body="assert len('ab') == 2"))
         self.assert_sound(report, "QUALIFIED_FOR_COMPILATION")
         (item,) = report["for_review"]["witnesses_without_the_product"]
         self.assertEqual(item["witness"], "tally.declines")
         self.assertIn("has a witness in name only", item["detail"])
         self.assertEqual(sorted(self.chain(report).values()), states)
 
-        made = self.witnessed("empty", body="pass")
-        path = made.pack / self.make.SOURCE / "proof" / "witnesses.py"
+        decorated = self.witnessed("decorated", body="pass")
+        written = self.witnessed("written", body="pass")
+        path = written.pack / self.make.SOURCE / "proof" / "witnesses.py"
         text = path.read_text().replace('@witness("tally.declines")\n', "")
         path.write_text(text + '\n\nWITNESSES["tally.declines"] = declines\n')
-        report = self.qualify(made)
-        (finding,) = report["findings"]
-        self.assertEqual(finding["code"], "WITNESS_RUNS_NO_OPERATION")
-        self.assertEqual(sorted(self.chain(report).values()), states)
+        for made in (decorated, written):
+            with self.subTest(made.base.name):
+                report = self.qualify(made)
+                (finding,) = report["findings"]
+                self.assertEqual(finding["code"], "WITNESS_RUNS_NO_OPERATION")
+                self.assertEqual(sorted(self.chain(report).values()), states)
 
     def test_witness_nothing_registers(self) -> None:
         report = self.qualify(self.witnessed("ghost", declines="tally.ghost"))

@@ -33,6 +33,9 @@ import law_chain  # noqa: E402
 T, Q, S = E.T, E.Q, E.S
 CASES, TOPOLOGY = E.CASES, E.TOPOLOGY
 LAW = "TALLY-SUM-001"
+# What is said of a witness that never uses the product, and of one that holds no code besides.
+UNUSED = {"operations": [], "uses_product": False}
+NOTHING: dict[bool, dict[str, Any]] = {True: {"runs_nothing": True}, False: {}}
 HEAD = """\
 {imports}
 WITNESSES = {{}}
@@ -129,11 +132,10 @@ class TestWhatAWitnessShows(unittest.TestCase):
             "the standard library": ("json.dumps({'tally': 1})", "import json"),
             "an unused import": ("assert True", "import disposable_tally"),
         }
+        empty = {"nothing", "a docstring", "the name alone", "an unused import"}
         for why, (body, imports) in cases.items():
             with self.subTest(why):
-                self.assertEqual(
-                    self.shows(body, imports), {"operations": [], "uses_product": False}
-                )
+                self.assertEqual(self.shows(body, imports), {**UNUSED, **NOTHING[why in empty]})
 
     def test_what_cannot_be_followed_is_left_open(self) -> None:
         loop = "[f({}) for f in SURFACES.values()]"
@@ -571,11 +573,12 @@ class TestWhatAWitnessShows(unittest.TestCase):
                 {},
             ),
         }
+        empty = {"nothing", "a constant", "the product in a docstring"}
+        empty.add("the product imported and not used")
         for why, (body, imports, files) in cases.items():
             with self.subTest(why):
-                self.assertEqual(
-                    self.shows(body, imports, **files), {"operations": [], "uses_product": False}
-                )
+                shown = self.shows(body, imports, **files)
+                self.assertEqual(shown, {**UNUSED, **NOTHING[why in empty]})
 
 
 class LawCase(E.ClosureCase):
