@@ -1,10 +1,13 @@
 from __future__ import annotations
 
 import copy
+import json
 import tempfile
 import unittest
 import uuid
 from pathlib import Path
+
+from jsonschema import Draft202012Validator
 
 from autonomy.compiler.graph_compiler import compile_graph
 from autonomy.errors import ContractError, PolicyViolation
@@ -106,6 +109,61 @@ class Wave2RuntimeTests(unittest.TestCase):
         )
         self.assertFalse(decision.allowed)
         self.assertEqual(decision.code, "LEASE_NOT_ACKNOWLEDGED")
+
+    def test_an_older_campaign_document_is_valid_and_decided_the_same(self) -> None:
+        """Six fields are no longer written; a document that still has them changes nothing."""
+        older = copy.deepcopy(self.campaign_payload)
+        older["budgets"].update(
+            max_files_changed=1, max_lines_changed=1, max_runtime_minutes=1, max_tool_failures=0
+        )
+        older["revocation"].update(revoke_on_scope_drift=True, revoke_on_policy_conflict=True)
+        schema = json.loads(
+            (ROOT / "autonomy/schemas/campaign-authorization.schema.json").read_text("utf-8")
+        )
+        seen = []
+        for name, payload in (("older", older), ("current", self.campaign_payload)):
+            Draft202012Validator(schema).validate(payload)
+            compiled = compile_graph(
+                CampaignAuthorization.from_dict(payload),
+                DeploymentManifest.from_dict(self.deployment_payload),
+                self.actions_payload,
+            )
+            runtime = AutonomyRuntime.from_repository(
+                repository_root=ROOT,
+                database_path=Path(self.tempdir.name) / f"{name}.sqlite3",
+                signing_key="test-signing-key",
+            )
+            runtime.bootstrap(
+                campaign_payload=payload,
+                deployment_payload=self.deployment_payload,
+                graph_payload=compiled.to_dict(),
+            )
+            ready = [item.action_id for item in runtime.scheduler.next_actions(self.campaign_id)]
+            lease = runtime.leases.issue(
+                campaign_id=self.campaign_id,
+                action_id="campaign-coordinator",
+                agent_id="coordinator-1",
+            )
+            runtime.leases.acknowledge(
+                lease_id=lease.lease_id,
+                agent_id="coordinator-1",
+                accepted_capabilities=["campaign.inspect", "repository.write_scoped"],
+            )
+            decisions = [
+                runtime.gateway.authorize(
+                    lease_id=lease.lease_id,
+                    agent_id="coordinator-1",
+                    capability=capability,
+                    resource=resource,
+                )
+                for capability, resource in (
+                    ("campaign.inspect", None),
+                    ("repository.write_scoped", "autonomy/README.md"),
+                )
+            ]
+            seen.append((compiled.graph_id, ready, [(d.allowed, d.code) for d in decisions]))
+        self.assertEqual(seen[0], seen[1])
+        self.assertEqual([allowed for allowed, _ in seen[1][2]], [True, False])
 
     def test_base_sha_drift_revokes_lease(self) -> None:
         lease = self.runtime.leases.issue(
