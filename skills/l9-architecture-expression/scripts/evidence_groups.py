@@ -64,8 +64,9 @@ class TestData:
         calls = (
             table(document).get(parts[0]) if parts[0] in ("fixture_cases", "witnesses") else None
         )
-        inside = len(parts) > 2 and isinstance(calls, list)  # a map of calls is refused elsewhere
-        if not inside or not str(table(document).get("schema")).startswith(FIXTURES):
+        # A map of calls is refused elsewhere.
+        fixtures = str(table(document).get("schema")).startswith(FIXTURES)
+        if len(parts) <= 2 or not isinstance(calls, list) or not fixtures:
             return "decision", [], None
         case = table(calls[int(parts[1])])
         key = (path, parts[0], int(parts[1]))
