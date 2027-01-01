@@ -32,7 +32,7 @@ Acceptance criteria:
 
 `Brief-SHA256` covers the text above this section. Compared with main `b4e0e6204afb`.
 
-- All 12 rows of the disposition ledger and all 77 rows of the runtime ledger were compared with main. 15 rows changed their text, none its disposition: CUT-03, CUT-07, CUT-08, DOC-CLASS, GUARD; R11, R14, R15, R17, R21, O07, P10, P33, P34, P35.
+- All 12 rows of the disposition ledger and all 77 rows of the runtime ledger were compared with main. 21 rows changed their text, none its disposition: CUT-03, CUT-04, CUT-05, CUT-07, CUT-08, CUT-10, DOC-CLASS, GUARD; R03, R11, R14, R15, R17, R20, R21, O04, O07, P10, P33, P34, P35.
 - The three follow-ups of #2506 are finished with #2522, the three tests of an earlier wide run with #2513, and the one test of the latest wide run with #2560. Rows and exit report name each with its merge commit and revert point.
 - The latest wide run stands in the exit report with its commit, its counts and what it did not cover.
 - The allowlist holds 14 `required`, 430 `optional-registered`, 744 `historical-or-test`, 4 `stale` and 4 `invalid` references, as GUARD and the exit report say.

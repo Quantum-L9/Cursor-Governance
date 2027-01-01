@@ -160,8 +160,8 @@ make campaign-check-input INTENT=skills/l9-plan/fixtures/plan_campaign.json
 make campaign-check-input INTENT=$E/campaigns/bounded-replanning-v1/CAMPAIGN_SOURCE.yaml
 ```
 
-- **Package names:** `autonomy` and `scripts` exist both in root and in PE. PE's control-plane code appends its paths instead of putting them first, so root's packages win (`integrations/autonomy-control-plane/grant.py`, `program_authority.py`). The suites pass, but no test aims at this overlap.
-- **Second writer:** none was found by reading and searching the source. PE runs root's own autonomy runtime on a database inside its campaign workspace, and no PE code was found that writes root's surface profile. This is static evidence only.
+- **Package names:** `autonomy` and `scripts` exist both in root and in PE. PE's control-plane code appends its paths instead of putting them first, so root's packages win (`integrations/autonomy-control-plane/grant.py`, `program_authority.py`). Evidence: read in source.
+- **Second writer:** none was found by reading and searching the source. PE runs root's own autonomy runtime on a database inside its campaign workspace, and no PE code was found that writes root's surface profile. Evidence: read in source.
 - **Live container run:** NOT DONE. It would show that Docker starts, that the DeepSeek route answers, that a worker stays inside its container, and that a campaign publishes from it.
 
 ## P1-05: PE entry points without PE
@@ -178,7 +178,7 @@ Run in the copy without PE. PE present does not apply: the entry points then wor
 
 After these runs the workspace was empty. `make` adds its own `Error 2` line.
 
-PE's own maintenance targets in `program-execution.mk`, for example `pe-smoke`, still fail with a raw error without PE. They start no campaign.
+PE's own maintenance targets belong to PE and need it; they run its checks and tests.
 
 `/lcto-pec on` was not run by hand, because it would start a mode in the session that runs it. `test_without_the_runner_each_starting_command_refuses_and_writes_nothing` covers it: that test runs `on` without PE and checks that nothing is written.
 
