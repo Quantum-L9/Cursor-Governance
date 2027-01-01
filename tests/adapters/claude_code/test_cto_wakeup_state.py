@@ -199,6 +199,22 @@ def test_a_long_inbox_keeps_its_ack_command_and_counts_what_is_not_shown(monkeyp
     assert lines[-2].startswith(f"INBOX {200 - len(shown)} more unread not shown here")
 
 
+def test_a_cut_resync_keeps_the_number_of_older_messages(monkeypatch, tmp_path):
+    m = _module()
+    older = "INBOX 9 older messages, sent more than 24 hours ago, not shown"
+    _root_printing(
+        m,
+        monkeypatch,
+        tmp_path,
+        "[print(f'DIRECTIVE M-{n:03} ' + 'x' * 90) for n in range(200)]\n"
+        f"print({older!r})\nprint('INBOX coverage=resync: State gave no cursor')",
+    )
+    out = m._run(["inbox", "read", "--session", "s"], 30.0, tmp_path)
+    assert len(out) <= m.MAX_SECTION_CHARS
+    assert out.splitlines()[-1] == older
+    assert out.count("INBOX coverage=resync") == 1
+
+
 def test_a_short_inbox_is_shown_as_printed(monkeypatch, tmp_path):
     m = _module()
     _root_printing(m, monkeypatch, tmp_path, f"print('DIRECTIVE M-1')\nprint({ACK!r})")
