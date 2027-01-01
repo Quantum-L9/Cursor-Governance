@@ -1466,7 +1466,8 @@ def _receipt(binding: Mapping[str, str], view: Mapping[str, Any], delivered: str
     return {"scope": view["scope"], "refs": refs, "delivered": delivered, "at": _now()}
 
 
-CLIENT_MODULE = "l9_state"
+#: What a State call imports: the public Gate SDK, locked in ``uv.lock``.
+CLIENT_MODULE = "constellation_node_sdk"
 
 
 def _client_missing() -> bool:
@@ -1480,18 +1481,14 @@ def _client_missing() -> bool:
 def _client_remedy() -> str:
     """How a session whose container has no State client gets one, or ``""`` when it has.
 
-    Observed 2026-12-26 in two of four spawned sessions: started with Cursor-Governance as
-    their only repository, they could not read the private l9-state release, so SessionStart
-    installed no client and every State call failed. Read access and one installer run fix it.
+    The client is a locked public package, so it is missing only while the governance
+    environment is not built: one locked sync installs it, with no repository access.
     """
     if not _client_missing():
         return ""
-    venv = '"$HOME/.cursor-governance/.venv/bin/python"'
     return (
-        ". The State client is not installed in this container: take read-only access to "
-        "Quantum-L9/l9-state (add_repo, access read; no clone needed), then run "
-        f'{venv} -B "$HOME/.cursor-governance/ops/scripts/install_state_client.py" '
-        f"--interpreter {venv}"
+        ". The State client is not installed in this container: rebuild the locked governance "
+        'environment once: make -C "$HOME/.cursor-governance" venv'
     )
 
 
