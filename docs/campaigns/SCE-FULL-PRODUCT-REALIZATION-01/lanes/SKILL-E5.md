@@ -16,6 +16,7 @@ Scope: `skills/l9-architecture-expression/**` and this file. No merge authority.
 | SX-11, operations with ports | blocked, a later package | | counted and named as not checked. Running the product's code through l9-conformance is that package |
 | SX-11, nested expected values | fixed by not copying | a sibling checker reads `directive.revision` as one key | the compiler's own evaluation reads the path |
 | Points of a blind review | fixed | a difference is one error text for each message | each point is reconciled with its claims or unresolved with the reason |
+| Requirements of a service (SCEF-M201; note of the audit of `4fa3b14d6`) | fixed by quoting the compiler | the service requirements stand under `follows_from_them`, "they need no answer" | a missing declaration is a question, a question of the compiler keeps its owner, and only what a build makes follows |
 
 ## How it works
 
@@ -30,6 +31,8 @@ Scope: `skills/l9-architecture-expression/**` and this file. No merge authority.
   documents and counts.
 - **Blind review.** `validate_expression.py` lists every point, and `blind_review` in the report counts them. A review the pack
   only claims to have is unresolved.
+- **Service.** `scripts/birth_questions.py` sorts the list the strict closure prints for a service. It holds no requirement
+  of its own. `tests/test_native_service_questions.py` shows on the compiler's list that no entry is lost or stands twice.
 
 | Decision | Why |
 |---|---|

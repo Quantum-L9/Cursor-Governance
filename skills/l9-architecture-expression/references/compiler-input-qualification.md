@@ -56,6 +56,15 @@ The compiler does not refuse a pack for lacking what only a birth needs, so nobo
 - `follows_from_them`: artifacts and entry points that are missing because a question is open. They need no answer of their own.
 - `no_strict_birth_for_this_kind`: the compiler has no strict birth for this kind. That is its gap, not a question.
 
+For a service the compiler prints a list of its own, with a verdict for each requirement. The skill only sorts it:
+
+- a missing declaration is one of `questions`; `needed_for` names the requirements that ask for it;
+- what a build would show stands under `follows_from_them`, one line for each thing that is not built;
+- `no_field_settles_them` holds what no declaration answers, in the compiler's words, with `for` as the owner it names. Some of it is for the product or a reviewer, so read it too;
+- `service_requirements` counts all verdicts and repeats which requirements do not apply, and why.
+
+The compiler never says that a service is ready, and neither does this list when nothing in it is missing.
+
 A declared need is not asked again, because the compiler no longer misses it. The questions are no findings and change no `outcome`. `projection_compilation: declared` without an output is asked about here too: name the outputs, or say that none is declared.
 
 ## Source root

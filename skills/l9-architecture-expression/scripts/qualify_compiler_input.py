@@ -226,7 +226,7 @@ def select_compiler(args: argparse.Namespace) -> dict[str, Any] | None:
         "published": published,
         "modified": None if edited is None else bool(edited),
         "modified_paths": edited or [],
-        "source_digest": facts["compiler_source"] or tree_digest(root / "src", caches=False),
+        "source_digest": facts.get("compiler_source") or tree_digest(root / "src", caches=False),
         "version": facts["compiler_version"],
         "authority_revision": facts["authority_revision"],
     }

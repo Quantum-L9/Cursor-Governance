@@ -61,10 +61,13 @@ class TestData:
         """(``decision`` or ``test_data``, the cited laws, why no law explains a test value)."""
         document = self.documents.get(path)
         parts = [p.replace("~1", "/").replace("~0", "~") for p in pointer.split("/")[1:]]
-        inside = len(parts) > 2 and parts[0] in ("fixture_cases", "witnesses")
+        calls = (
+            table(document).get(parts[0]) if parts[0] in ("fixture_cases", "witnesses") else None
+        )
+        inside = len(parts) > 2 and isinstance(calls, list)  # a map of calls is refused elsewhere
         if not inside or not str(table(document).get("schema")).startswith(FIXTURES):
             return "decision", [], None
-        case = document[parts[0]][int(parts[1])]
+        case = table(calls[int(parts[1])])
         key = (path, parts[0], int(parts[1]))
         if key not in self.found:
             self.found[key] = self.cited(case)
