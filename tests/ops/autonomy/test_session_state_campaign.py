@@ -498,6 +498,56 @@ def test_a_container_without_the_state_client_is_told_how_to_get_one(
     assert "UNAVAILABLE" in out and "not installed" not in out
 
 
+REMEDY = "The State client is not installed in this container"
+
+
+@pytest.mark.parametrize(
+    "module, error, told",
+    [
+        ("l9_state_absent_for_this_test", "l9-state client not installed (l9_state)", 1),
+        ("l9_state_absent_for_this_test", "Gate identity not bound: K", 0),
+        ("json", "l9-state client not installed (l9_state)", 0),
+    ],
+    ids=["no-client", "another-reason", "client-landed-since"],
+)
+@pytest.mark.parametrize("campaign", [None, A], ids=["ordinary", "campaign"])
+def test_the_skipped_line_names_the_remedy_once_when_the_client_is_missing(
+    env: dict[str, str],
+    monkeypatch: pytest.MonkeyPatch,
+    module: str,
+    error: str,
+    told: int,
+    campaign: str | None,
+) -> None:
+    """#2487: an ordinary session was told that the client is missing, and not what to do."""
+    monkeypatch.setattr(session_state, "CLIENT_MODULE", module)
+
+    def factory(_tenant: str) -> Any:
+        raise backend.StateUnavailable(error)
+
+    prompt = _brief(campaign) if campaign else "Make the widget durable."
+    event = {"session_id": "s", "hook_event_name": "UserPromptSubmit", "cwd": env["HOME"]}
+    out = session_state.handle({**event, "prompt": prompt}, env=env, port_factory=factory)
+    skipped, *rest = str(out).splitlines()
+    assert skipped.startswith(f"L9 session state: skipped (StateUnavailable: {error})")
+    assert bool(rest) == bool(campaign)
+    if campaign and error.startswith("Gate"):
+        return  # the campaign line asks only whether the client is there, as before
+    assert str(out).count(REMEDY) == told
+    assert skipped.count(REMEDY) == told
+    if not told:
+        assert skipped == f"L9 session state: skipped (StateUnavailable: {error})"
+
+
+def test_with_the_client_present_no_remedy_is_named(
+    port: FakePort, env: dict[str, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(session_state, "CLIENT_MODULE", "json")
+    for session, prompt in (("ordinary", "Make the widget durable."), ("bound", _brief())):
+        out = str(_run(port, env, "UserPromptSubmit", session=session, prompt=prompt))
+        assert out.startswith("L9 session state: l9.session/") and REMEDY not in out
+
+
 def test_an_installed_client_is_used_on_the_very_next_tool_call(
     port: FakePort, env: dict[str, str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
