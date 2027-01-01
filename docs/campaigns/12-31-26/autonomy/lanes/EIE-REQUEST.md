@@ -33,4 +33,5 @@ Acceptance criteria:
 - `converge_request` builds the whole v2 body. The cartridge version is the constant `CARTRIDGE_VERSION`.
 - The status of a reading is `OK` (answered), `PARTIAL` (answered, the run stopped early), `EIE_NOT_SERVED` (no cartridge for the domain), `REFUSED` (with EIE's reason), `FORBIDDEN` (the caller was refused), `EIE_UNAVAILABLE` (not reached) or `EIE_UNREADABLE` (an answer without a known state or without field evidence).
 - Claims are built from `OK` and `PARTIAL` only.
+- A call without observations is refused with `REFUSED` and its reason, before any request.
 - The body was resolved once with EIE's own request resolver in a local checkout: accepted, with 14 targets.

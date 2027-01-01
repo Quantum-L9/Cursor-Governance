@@ -34,7 +34,8 @@ anything else. The reading's ``status`` alone tells the outcomes apart:
 - ``OK``: EIE answered (``completed``); ``PARTIAL``: it answered and the run stopped early
   (``degraded``), so a field it calls unknown may only be unread;
 - ``EIE_NOT_SERVED``: EIE has no cartridge for this domain;
-- ``REFUSED``: EIE refused the request or the run failed; ``detail`` is its reason;
+- ``REFUSED``: EIE refused the request or the run failed; ``detail`` is its reason. A call
+  without observations is refused here, and nothing is sent;
 - ``FORBIDDEN``: Gate or EIE refused the caller;
 - ``EIE_UNAVAILABLE``: not reached (no identity, no client, no answer);
 - ``EIE_UNREADABLE``: an answer without a known state or without field evidence.
@@ -232,6 +233,9 @@ def read_repository(
         "repository_id": repository_id,
         "authority_effect": "none",
     }
+    if not observations:
+        detail = "no observations: a reading needs at least one, so nothing was sent"
+        return {**document, "status": planner_ceg.REFUSED, "detail": detail}
     try:
         answer = open_port().call("converge", converge_request(repository_id, observations))
     except EieActionRefused:

@@ -27,6 +27,14 @@ import strategic_reconcile  # noqa: E402
 REPO_ID = "repo:x/y"
 EARLY = "2026-11-02T03:04:05Z"
 LATE = "2026-12-26T00:58:23Z"
+OBSERVATION = {
+    "field": "provided_capability_count",
+    "value": 3,
+    "source_kind": "l9.observed.topology",
+    "source_ref": "topology:packet-1:batch",
+    "observed_at": LATE,
+    "confidence": 0.9,
+}
 
 
 def _answer() -> dict[str, Any]:
@@ -106,7 +114,7 @@ def _reading(answer: dict[str, Any] | None = None) -> dict[str, Any]:
     port = FakeEiePort(_answer() if answer is None else answer)
     return eie_intelligence.read_repository(
         REPO_ID,
-        [],
+        [OBSERVATION],
         open_port=lambda: port,  # type: ignore[return-value]
     )
 
@@ -116,7 +124,7 @@ def _reading(answer: dict[str, Any] | None = None) -> dict[str, Any]:
 
 def test_only_converge_on_l9_ops_is_sent() -> None:
     port = FakeEiePort(_answer())
-    reading = eie_intelligence.read_repository(REPO_ID, [], open_port=lambda: port)  # type: ignore[return-value]
+    reading = eie_intelligence.read_repository(REPO_ID, [OBSERVATION], open_port=lambda: port)  # type: ignore[return-value]
     assert reading["status"] == planner_ceg.OK
     assert [action for action, _ in port.calls] == ["converge"]
     assert port.calls[0][1]["entity"] == {"id": REPO_ID, "repository_id": REPO_ID}
@@ -136,28 +144,20 @@ def test_failures_are_classified_by_type() -> None:
         def call(self, action: str, payload: dict[str, Any]) -> dict[str, Any]:
             raise planner_ceg.CegFailure("TenantNotAllowedError", "no")
 
-    reading = eie_intelligence.read_repository(REPO_ID, [], open_port=lambda: Refusing())  # type: ignore[return-value]
+    reading = eie_intelligence.read_repository(REPO_ID, [OBSERVATION], open_port=lambda: Refusing())  # type: ignore[return-value]
     assert reading["status"] == planner_ceg.FORBIDDEN
 
     class Down:
         def call(self, action: str, payload: dict[str, Any]) -> dict[str, Any]:
             raise RuntimeError("connection refused")
 
-    reading = eie_intelligence.read_repository(REPO_ID, [], open_port=lambda: Down())  # type: ignore[return-value]
+    reading = eie_intelligence.read_repository(REPO_ID, [OBSERVATION], open_port=lambda: Down())  # type: ignore[return-value]
     assert reading["status"] == eie_intelligence.EIE_UNAVAILABLE
 
 
 def test_the_request_is_the_whole_v2_body() -> None:
-    observation = {
-        "field": "provided_capability_count",
-        "value": 3,
-        "source_kind": "l9.observed.topology",
-        "source_ref": "topology:packet-1:batch",
-        "observed_at": LATE,
-        "confidence": 0.9,
-    }
     port = FakeEiePort(_answer())
-    eie_intelligence.read_repository(REPO_ID, [observation], open_port=lambda: port)
+    eie_intelligence.read_repository(REPO_ID, [OBSERVATION], open_port=lambda: port)
     fields = [
         "revision",
         "packet_id",
@@ -182,7 +182,7 @@ def test_the_request_is_the_whole_v2_body() -> None:
                 "cartridge": {"id": "l9-ops", "version": "0.4.0"},
                 "node": "Repository",
                 "targets": [{"field": name} for name in fields],
-                "observations": [observation],
+                "observations": [OBSERVATION],
                 "entity": {"id": REPO_ID, "repository_id": REPO_ID},
                 "object_type": "repository",
                 "objective": "Establish the observed topology facts of one repository",
@@ -190,6 +190,16 @@ def test_the_request_is_the_whole_v2_body() -> None:
             },
         )
     ]
+
+
+def test_a_call_without_observations_is_refused_before_any_request() -> None:
+    def never() -> Any:
+        raise AssertionError("no port may be opened")
+
+    reading = eie_intelligence.read_repository(REPO_ID, [], open_port=never)
+    assert reading["status"] == planner_ceg.REFUSED
+    assert reading["detail"].startswith("no observations")
+    assert eie_intelligence.eie_items(reading)[0] == []
 
 
 # ── The answer's state comes first ───────────────────────────────────────────
@@ -256,7 +266,7 @@ def test_each_outcome_has_its_own_status() -> None:
             raise ConnectionError("no route")
 
     readings = [
-        eie_intelligence.read_repository(REPO_ID, [], open_port=lambda: Down()),
+        eie_intelligence.read_repository(REPO_ID, [OBSERVATION], open_port=lambda: Down()),
         _reading(_failed("cartridge_not_found: l9-ops")),
         _reading(_failed("invalid_request: targets")),
         _reading(),
