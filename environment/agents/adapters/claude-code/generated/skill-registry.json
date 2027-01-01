@@ -1,5 +1,5 @@
 {
-  "generation_id": "d38bbf7fd257f1b4584578a4dc4777a8d2c275c39f2246bfcd4a11a9999c5bf7",
+  "generation_id": "bc26ae2a02d43248336ff74579ced436ecb89d75c91205a2fa189e8999216ea6",
   "generator": "ops/scripts/build_claude_skill_registry.py",
   "regenerate": "make claude-skill-registry",
   "routing": {
@@ -1158,7 +1158,7 @@
       "path": "skills/l9-bounded-autonomy",
       "reason": "parallel Tasks and background PR-poll under an explicit authorization packet \u2014 high blast radius, explicit only",
       "skill_md": "skills/l9-bounded-autonomy/SKILL.md",
-      "skill_sha256": "06436f8670b00e97d901180f4ce4cdd3720b9cfa13c2b47f92cb3d7f97abc4ca",
+      "skill_sha256": "2be3d9520ed2fdefc456249d4fc67e95e5204362ec5f7f64539561eb553fa49b",
       "user_invocable": true,
       "when_to_use": ""
     },
@@ -1236,7 +1236,7 @@
       "path": "skills/l9-code-maintenance",
       "reason": "lint-fix/migrate/consolidate/refactor sweeps with code-mutating executors; use --dry-run CLI before mutate",
       "skill_md": "skills/l9-code-maintenance/SKILL.md",
-      "skill_sha256": "7d8a6df6508647863fcf48037cdc60b10a49a302c04b8e8538b2bcbbf52c8ba2",
+      "skill_sha256": "f9ade3f0594a3243f7a26f7488733462ff872c744f308650fcb00cd562ed8e05",
       "user_invocable": true,
       "when_to_use": ""
     },
@@ -1585,7 +1585,7 @@
       "invocation": "explicit_only",
       "name": "l9-pr-remediation",
       "path": "skills/l9-pr-remediation",
-      "reason": "Diagnose remains hint-routeable. Invoking /l9-pr-remediation Converge remediates all open PRs via make precommit-repo then git push, subscribes/owns them through required checks, then merges oldest-first and stack-safe (squash only when unstacked) \u2014 each PR only under human authorization bound to its exact head; the operator typing /l9-pr-remediation is that authorization for the repo's open PRs (CANONICAL_LAW \u00a76.2.15), an agent's own Skill call never is. The board verdict (merge/fix/wait/leftover) comes from ops/autonomy/pr_board.py on required-check identity, never from an ownership class or a bare check conclusion; leftover requires a declaration. Above-paygrade HUMAN / unfixable required CI / ENVIRONMENT after best-effort opens a GitHub issue and launches l9-issue-remediation via cursor-subagents; do not ask the human to unblock. Mission is open_prs=0. Do not hand the watch back to the human. make pr is not the remediator publish path. Campaigns/make pr stay no-merge. Force-push and admin-merge stay forbidden.",
+      "reason": "Diagnose remains hint-routeable. Invoking /l9-pr-remediation Converge remediates all open PRs via make precommit-repo then git push, subscribes/owns them through required checks, then merges oldest-first and stack-safe (squash only when unstacked). While ops/config/merge-authority.json says disabled (as shipped), a merge outside Quantum-L9/.github needs the operator's request, in chat or by their own /l9-pr-remediation; an agent's own call is not one (\u00a76.2.16 item 2). Into Quantum-L9/.github, a green pull request is then queued with no instruction naming it (\u00a76.2.26 item 2). In any other mode, the authorization rules of that mode decide instead. In every mode, a listed path of Quantum-L9/.github needs the operator's recorded instruction (\u00a76.2.26), and a merge that starts a release needs the operator's instruction to release that product, which also covers its version pull request (CANONICAL_LAW \u00a76.2.25 items 3 and 9). In strict mode, a merge needs human authorization bound to the PR's exact head; the operator typing /l9-pr-remediation is that authorization for the repo's open PRs (\u00a76.2.15). The board verdict (merge/fix/wait/leftover) comes from ops/autonomy/pr_board.py on required-check identity, never from an ownership class or a bare check conclusion; leftover requires a declaration. Above-paygrade HUMAN / unfixable required CI / ENVIRONMENT after best-effort opens a GitHub issue and launches l9-issue-remediation via cursor-subagents; do not ask the human to unblock. Mission is open_prs=0. Do not hand the watch back to the human. make pr is not the remediator publish path. Campaigns/make pr stay no-merge. Force-push and admin-merge stay forbidden.",
       "skill_md": "skills/l9-pr-remediation/SKILL.md",
       "skill_sha256": "3326aedbd58e3d8b2120e648eb427f7dd9e65ff1a3fa31fb9450823a4476d0d1",
       "user_invocable": true,
@@ -1827,6 +1827,6 @@
     }
   ],
   "source": "skills/AUTONOMY_MANIFEST.yaml",
-  "source_manifest_sha256": "1fe2f875683f9ab2c4b9215f6dd1765d1f7318603b6cbf4b419848923d296273",
-  "source_skill_corpus_sha256": "6b3b86bae9bf198dbe897c60ba3cdfb0d9ba2d2c45391aba1d5ed90b2c322c61"
+  "source_manifest_sha256": "d1ea104e218781db7857c551b698e36abd7e37379b674f4c8983bc8546b6dd8e",
+  "source_skill_corpus_sha256": "d69f0036d90f0783fceee2cd98bd3a3b29cc25759905e5a948c788263e7f8cc9"
 }

@@ -57,7 +57,7 @@ nothing an audit finding holds. Run it from a clone of the target repository (or
   the first green PR. Zero unresolved `reviewThreads` (any author, paginated)
   immediately before each merge.
 
-When `ops/config/merge-authority.json` says `strict`, a merge also needs human
+When `ops/config/merge-authority.json` says `strict` (a missing or unknown value reads as `strict`), a merge also needs human
 authorization for the PR's current head: the records that count, who
 transcribes them and the MERGE_PENDING end state are in
 [merge-authority-strict.md](merge-authority-strict.md), loaded only in that mode.
@@ -116,7 +116,7 @@ Never land a PR by merging it into the default branch locally, and do **not**
 check out `main` in the remediation worktree and `make pr` from there —
 `make pr` refuses `main`/`master`.
 
-Remediation publish is the `publish_cycle.py` receipt's `make pr` (in footprint) or `PR_STACK=auto PR_REMEDIATE=0 make pr` (scope expansion), never from `main`.
+Remediation publish is the `publish_cycle.py` receipt's `make pr` (on the PR itself) or `PR_STACK=auto PR_REMEDIATE=0 make pr` (only when the fix conflicts with another open PR, CANONICAL_LAW §6.2.24), never from `main`.
 
 ## Merge queue (base rules carry `merge_queue`)
 
@@ -172,5 +172,5 @@ the enqueue to its head. A base without the rule keeps `--run`.
 - Merge before FIRST_MERGE_GATE
 - Squash/rebase a head that is the base of another open PR
 - `gh pr update-branch` after squash-merging a parent
-- An update to an existing PR of a fix that touches a file outside its footprint (`publish_cycle.py` routes it to a stacked PR via `make pr` — ADR-0052)
+- An update to an existing PR of a fix that conflicts with another open PR (`publish_cycle.py` routes it to a stacked PR via `make pr` — CANONICAL_LAW §6.2.24, ADR-0060)
 - Publish from the default branch (`make pr` refuses `main`/`master`)
