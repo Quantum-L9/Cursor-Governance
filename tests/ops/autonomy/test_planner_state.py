@@ -519,10 +519,11 @@ def test_an_unconfigured_gate_identity_is_state_unavailable() -> None:
 def test_the_module_works_with_the_state_client_not_installed(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """``l9_state`` absent: importable, and the live port reports unavailable, cleanly."""
-    for name in [m for m in sys.modules if m == "l9_state" or m.startswith("l9_state.")]:
+    """The Gate SDK absent: importable, and the live port reports unavailable, cleanly."""
+    sdk = "constellation_node_sdk"
+    for name in [m for m in sys.modules if m == sdk or m.startswith(f"{sdk}.")]:
         monkeypatch.delitem(sys.modules, name)
-    monkeypatch.setitem(sys.modules, "l9_state", None)  # import l9_state -> ImportError
+    monkeypatch.setitem(sys.modules, sdk, None)  # importing it -> ImportError
     backend._shared_port.cache_clear()
     alias = "_planner_state_no_client"
     spec = importlib.util.spec_from_file_location(

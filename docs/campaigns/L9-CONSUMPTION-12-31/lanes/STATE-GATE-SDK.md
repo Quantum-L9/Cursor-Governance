@@ -13,7 +13,7 @@ package a State call needs.
 - `ops/autonomy/cto_state_backend.py`
 - `ops/autonomy/session_state.py`
 - `ops/scripts/emit_claude_readiness.py`
-- `tests/ops/autonomy/test_cto_state_backend.py`, `test_planner_state.py`,
+- `tests/ops/autonomy/test_cto_state_backend.py`, `test_session_state.py`, `test_planner_state.py`,
   `test_session_state_campaign.py`
 - `tests/ops/scripts/test_emit_claude_readiness.py`
 - this file
@@ -40,5 +40,7 @@ package a State call needs.
 
 - Each shape is compared, field by field, with the published schemas pinned in
   `tests/ops/autonomy/fixtures/l9_state_contract`.
+- With the locked client present, a State that refuses or fails is named as such; the advice to rebuild
+  the environment does not appear.
 - One test per error: unreachable, timeout, refusal, server error, untrusted answer, not a packet,
   an empty answer, another shape, half a problem, a commit without its revision, a missing identity.
