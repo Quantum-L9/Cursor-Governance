@@ -83,6 +83,10 @@ import ledger_history  # noqa: E402 - sibling module, pure stdlib
 SWITCH_ENV = "L9_CTO_STATE_BACKEND"
 TENANT_ENV = "L9_CTO_STATE_TENANT"
 DEFAULT_TENANT = "quantum-l9"
+#: Whether a live port names its caller by the node name ``state-binding.json`` gives the surface
+#: it signs for. Off: the tenant is the caller too. A committed decision, never an environment
+#: variable: a checkpoint and a claim belong to the name that made them.
+OWN_NAME = False
 MEMORY_REMOTE_ENV = "L9_MEMORY_REMOTE_URL"
 _ON = frozenset({"1", "on", "true", "yes"})
 CONTRACT_VERSION = "1.0"
@@ -552,11 +556,19 @@ def gate_client_overrides(
     return _signed_overrides(identity, surface, bind)
 
 
+_NO_NODE_NAME = (
+    "this caller has no node name in ops/config/state-binding.json gate_identity; "
+    "State was not asked"
+)
+
+
 def _signed_overrides(
     identity: Mapping[str, Any],
     surface: Mapping[str, Any],
     bind: Callable[[str], str | None] | None,
 ) -> dict[str, Any]:
+    if OWN_NAME and not surface.get("node"):
+        raise StateUnavailable(_NO_NODE_NAME)
     if bind is None:
         secrets_dir = str(_ROOT / "ops" / "secrets")
         if secrets_dir not in sys.path:
@@ -609,17 +621,24 @@ class GateStatePort:
         except ImportError as exc:
             raise StateUnavailable(f"l9-state client not installed ({exc.name})") from exc
         try:
-            self._gate = GateClient(get_gate_client_config_from_env(**gate_client_overrides()))
+            overrides = gate_client_overrides()
+            # A platform that supplies GATE_URL is not in the binding: it has no name there.
+            if OWN_NAME and not overrides.get("local_node"):
+                raise StateUnavailable(_NO_NODE_NAME)
+            self._gate = GateClient(get_gate_client_config_from_env(**overrides))
         except StateUnavailable:
             raise
         except Exception as exc:  # noqa: BLE001 - a Gate configuration gap is reported as unavailable
             raise StateUnavailable(f"Gate client not configured: {exc}") from exc
-        self._tenant = tenant
-        # The principal State records and authorizes for this caller: the SDK turns a
-        # string tenant into tenant.actor == tenant, which Gate binds to the verified key
-        # (R8). State admits an inbox read or ack only as this principal
+        # The principal State records and authorizes for this caller is tenant.actor, which
+        # Gate binds to the verified key (R8). The SDK turns a string tenant into an actor of
+        # the same name. State admits an inbox read or ack only as this principal
         # (consumer_ref == caller principal_ref), so readers default to it.
-        self.principal = tenant
+        self.principal: str = overrides["local_node"] if OWN_NAME else tenant
+        self._tenant: str | dict[str, str] = tenant
+        if OWN_NAME:
+            callers = dict.fromkeys(("actor", "on_behalf_of", "originator"), self.principal)
+            self._tenant = {**callers, "org_id": tenant}
 
     def call(self, action: str, request: dict[str, Any]) -> dict[str, Any]:
         asked, answered = self._shapes[action]
