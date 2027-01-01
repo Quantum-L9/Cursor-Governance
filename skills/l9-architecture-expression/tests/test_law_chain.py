@@ -13,6 +13,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from typing import Any
+from unittest import mock
 
 TESTS = Path(__file__).resolve().parent
 
@@ -62,7 +63,8 @@ class TestWhatAWitnessShows(unittest.TestCase):
         with tempfile.TemporaryDirectory() as scratch:
             proof = Path(scratch, "proof")
             for name, text in {"suite": HEAD.format(imports=imports, body=body), **files}.items():
-                path = proof / f"{name.replace('__', '/')}.py"
+                folders = name.replace("____init__", "/INIT").replace("__", "/")
+                path = proof / f"{folders.replace('INIT', '__init__')}.py"
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text(text)
             repository = {
@@ -300,6 +302,149 @@ class TestWhatAWitnessShows(unittest.TestCase):
             with self.subTest(why):
                 self.assertIsNone(self.shows(body, imports, **files)["uses_product"])
 
+    def test_only_code_on_the_short_list_is_called_certain(self) -> None:
+        """Each of these could run the product, and no rule about it was written for its form."""
+        helper = "def ask():\n    return 1\n"
+        cases = {
+            "a class whose body holds a table": ("assert P.t", "class P:\n    t = {}", {}),
+            "a decorated function": (
+                "ask()",
+                "from functools import cache\n@cache\ndef ask():\n    return 1",
+                {},
+            ),
+            "a default that can change": ("ask()", "def ask(seen=[]):\n    return seen", {}),
+            "an attribute set in another function": (
+                "helpers.ask()",
+                "import helpers",
+                {"helpers": helper, "wiring": "import helpers\ndef f(x):\n    helpers.ask = x\n"},
+            ),
+            "an attribute of a class set through the name self": (
+                "ask()",
+                "from helpers import ask",
+                {"helpers": helper + "def fill(self, x):\n    self.ask = x\n"},
+            ),
+            "the table behind a module": (
+                "helpers.ask()",
+                "import helpers",
+                {"helpers": helper, "w": "import helpers\nhelpers.__dict__.update(ask=1)\n"},
+            ),
+            "the table of all modules": (
+                "helpers.ask()",
+                "import helpers",
+                {"helpers": helper, "w": "import sys\ndef f(m):\n    sys.modules['helpers'] = m\n"},
+            ),
+            "a patch at import": (
+                "helpers.ask()",
+                "import helpers\nfrom unittest.mock import patch\npatch('helpers.ask').start()",
+                {"helpers": helper},
+            ),
+            "a name that an import of everything may replace": (
+                "ask()",
+                f"{helper}from helpers import *",
+                {"helpers": "x = 1\n"},
+            ),
+            "a metaclass": ("assert P", "class P(metaclass=type):\n    pass", {}),
+            "a dunder": ("assert ().__class__.__base__", "", {}),
+            "another witness": ("WITNESSES['other']()", "", {}),
+            "text that is run": ("eval('1')", "", {}),
+            "a context": ("with open('x'):\n        pass", "", {}),
+            "a module inside a module": ("json.codecs.open('x')", "import json", {}),
+            "a table spread into the witnesses": (
+                "ask()",
+                f"{helper}more = {{}}\nWITNESSES = {{**more}}",
+                {},
+            ),
+            "registered in a loop": (
+                "ask()",
+                f"{helper}WITNESSES = {{}}\nfor n in 'w':\n    WITNESSES[n] = ask",
+                {},
+            ),
+            "registered by a call": (
+                "ask()",
+                f"{helper}def add(n, f):\n    WITNESSES[n] = f\nadd('w', ask)",
+                {},
+            ),
+            "a getter that is given a name": (
+                "attrgetter('__globals__')(ask)",
+                f"from operator import attrgetter\n{helper}",
+                {},
+            ),
+            "a built-in name that is also an argument": (
+                "open('x', 'w')\n    f = lambda open: open",
+                "",
+                {},
+            ),
+            "a relative import of another suite module": (
+                "ask()",
+                "from support import ask",
+                {
+                    "support____init__": "from .tools import ask\n",
+                    "support__tools": "import subprocess\ndef ask():\n    subprocess.run(['x'])\n",
+                    "tools": helper,
+                },
+            ),
+            "a file and a folder of one name": (
+                "ask()",
+                "from support import ask",
+                {"support____init__": "from os import system as ask\n", "support": helper},
+            ),
+            "a file that cannot be read": (
+                "assert ask()",
+                "from helpers import ask",
+                {"helpers": "("},
+            ),
+        }
+        for why, (body, imports, files) in cases.items():
+            with self.subTest(why):
+                shown = self.shows(body, imports, **files)
+                self.assertIsNone(shown["uses_product"])
+                self.assertTrue(shown["not_certain"])
+
+    def test_empty_witnesses_of_every_listed_form_are_found(self) -> None:
+        cases = {
+            # The first ten are the auditor's.
+            "nothing": ("pass", "", {}),
+            "a constant": ("assert 1", "", {}),
+            "a computing module": ("assert math.pi > 3", "import math", {}),
+            "the product in a docstring": ("'''disposable_tally'''", "", {}),
+            "a helper": ("assert f(1)", "def f(x):\n    return x", {}),
+            "something printed": ("print('hi')", "", {}),
+            "the time": ("assert datetime.now()", "from datetime import datetime", {}),
+            "a lambda": ("assert (lambda y: y)(1)", "", {}),
+            "a constant of its module": ("assert LIMIT == 3", "LIMIT = 3", {}),
+            "the product imported and not used": ("assert True", "import disposable_tally", {}),
+            "plain values": ("assert {'a': [1, 2]}['a'][0] == 1", "", {}),
+            "a table of its own": ("seen = {}\n    seen['a'] = 1\n    assert seen", "", {}),
+            "a loop over calls of a helper": (
+                "assert all(even(n) for n in range(0, 9, 2)), 'odd'",
+                "from support.numbers import even",
+                {
+                    "support____init__": "",
+                    "support__numbers": "import math\ndef even(n):\n    return math.fmod(n, 2) == 0\n",
+                },
+            ),
+            "a helper that is named with its module": (
+                "assert helpers.twice(2) == 4",
+                "import helpers",
+                {"helpers": "def twice(n: 'int') -> int:\n    return n * 2\n"},
+            ),
+            "a class that keeps what it is given": (
+                "assert Box(3).held == 3",
+                "class Box:\n    kind = 'box'\n    def __init__(self, held):\n        self.held = held",
+                {},
+            ),
+            "an error of its own": (
+                "if False:\n        raise Wrong('no')",
+                "class Wrong(ValueError):\n    pass",
+                {},
+            ),
+        }
+        for why, (body, imports, files) in cases.items():
+            with self.subTest(why):
+                self.assertEqual(
+                    self.shows(body, imports, **files), {"operations": [], "uses_product": False}
+                )
+
 
 class LawCase(E.ClosureCase):
     def laws(self, made: Any) -> Any:
@@ -342,6 +487,32 @@ class TestFixtureCases(LawCase):
             lambda d: d["interface_surface"]["harness_controls"].append({"control_ref": "x/clock"}),
         )
         self.assertEqual(self.findings(made), [])
+
+    def test_what_is_not_certain_is_reviewed_and_never_repaired(self) -> None:
+        for shown, codes, listed in (
+            ({"uses_product": None, "not_certain": "it is decorated"}, set(), 1),
+            (
+                {"uses_product": False},
+                {"WITNESS_RUNS_NO_OPERATION", "OPERATION_WITHOUT_ACCEPTANCE_CASE"},
+                0,
+            ),
+        ):
+            with self.subTest(shown):
+                made = self.specimen()
+
+                def suite(cases: dict[str, Any]) -> None:
+                    laws = [law["law_ref"] for law in cases["law_index"]]
+                    cases["fixture_cases"] = []
+                    cases["witnesses"] = [{"id": "w", "cites": laws}]
+
+                pack = self.opened(made.edit(CASES, suite))
+                review = Q.fidelity.Review()
+                found = {"operations": [], **shown}
+                with mock.patch.object(law_chain.Suite, "shows", lambda *_, f=found: f):
+                    findings = Q.fidelity.check_behavior(pack, review)
+                self.assertEqual({f.code for f in findings}, codes)
+                topic = review.items["witnesses_not_followed_to_the_end"]
+                self.assertEqual([item["witness"] for item in topic], ["w"] * listed)
 
     def test_law_nobody_witnesses(self) -> None:
         made = self.case(lambda c: c.update(source_law_refs=["TALLY-REJECT-001"]))

@@ -54,8 +54,8 @@ The report gains `composition` and `law_chain`. No field changed.
   one and that of another pack do not.
 - **AC-6.** Eight packs that consume nothing, four sound and four broken, get the same outcome, findings, states and
   review lists from `main`'s scripts and from these.
-- **AC-7.** No assertion changed, and the auditors' tests are unchanged. The 21 tests of `test_law_chain.py` that run in
-  pull-request CI take less than two seconds. All 60 native tests pass on compiler main `6d60871`; they do not run in CI.
+- **AC-7.** No assertion changed, and the auditors' tests are unchanged. The 25 tests of `test_law_chain.py` that run in
+  pull-request CI take less than two seconds. All 60 native tests pass on compiler main `c0f6413`; they do not run in CI.
 
 ## After the audit of `f1d7ef94`
 
@@ -66,6 +66,33 @@ The report gains `composition` and `law_chain`. No field changed.
 | F2512-3 | Only `compose` asks for a package, and only when the compiler reports a capability without a provider. `integrate` is an open question of the Foundation and blocks nothing |
 | F2512-4 | `requirements` prints the refusal of a given package and exits with an error |
 | (c) | A case that runs an unknown operation is reported once, by the compiler's refusal |
+
+## After the audit of `5f109bbfc` (F2512-5)
+
+The check accused sound witnesses whose suite keeps state in a class or on a function. Naming more ways to hide a call
+was the wrong direction, because there is always one more. The rule is turned round: `closed_code.py` holds a closed
+list, and `uses_product: false` is said only when everything the witness reaches is on it.
+
+| On the list | Not on it, for example |
+|---|---|
+| a function without decorator, with fixed defaults, made of assignments, expressions, `if`, `for`, `while`, `assert`, `raise`, `return`, `pass` and functions of the same kind | `with`, `try`, `yield`, `await`, `match`, `del`, an import or a class inside a function |
+| a class without decorator or keyword, whose bases are on the list and whose body holds such functions and fixed values | a class whose body holds a table, a metaclass, a class that registers what it decorates |
+| a name bound once in its module, to one of these, to a fixed value, or by an import of one from the same suite | a second binding, a table at module level, `import *`, a module used as a whole |
+| a few built-in functions, the exceptions, and public functions of a few computing modules of the standard library | `getattr`, `type`, `open`, `eval`, `__names__`, `subprocess`, every other module |
+| a witness registered under a written name, or by a decorator on the list | a registration in a loop, under a condition or by a call |
+
+Three things make every witness of a suite uncertain, wherever they stand in it: an attribute set on anything but `self`
+in a method, a call made at import that is no decorator on the list, and a table other than the witnesses filled at
+import. This settles the audit's three open points: a class whose body can change, a decorated function, and an
+attribute set elsewhere are all *not certain*.
+
+**What is no longer claimed.** A witness that certainly has nothing to do with the product, but uses one form off the
+list, was reported as empty and is now only listed for review, under `witnesses_not_followed_to_the_end`, with the
+reason. So an empty witness in a suite that uses, say, a `pytest` fixture is not found by this check; a reader has to
+look. The law stays `not_run` and is never called witnessed. The ten empty witnesses of the audit are still reported.
+
+**What is assumed.** The suite's modules are what their files say: nobody outside the suite replaces them, and Python's
+own modules are Python's.
 
 **Postponed by the operator, NOT RUN:** the frozen packs, and any build of a real product.
 

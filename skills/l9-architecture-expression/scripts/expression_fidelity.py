@@ -516,6 +516,7 @@ class Review:
             "references_no_ledger_registers": [],
             "operations_with_one_case": [],
             "operations_no_witness_shows": [],
+            "witnesses_not_followed_to_the_end": [],
             "meaning_a_consumed_package_already_offers": [],
             "relations_the_foundation_leaves_open": [],
             "other_names": [],
@@ -1023,8 +1024,16 @@ def check_behavior(pack: Pack, review: Review) -> list[Finding]:
     ]
     laws = pack.laws()
     exercised += [set(w["operations"]) for w in laws.witnesses.values() if "uses_product" in w]
-    # Code that uses the product and names no operation may run any of them.
-    unseen = [w for w in laws.witnesses.values() if w.get("uses_product") and not w["operations"]]
+    # Code that names no operation may still run any of them, unless it certainly runs none.
+    unseen = [
+        w
+        for w in laws.witnesses.values()
+        if w.get("uses_product", False) is not False and not w["operations"]
+    ]
+    for witness in laws.witnesses.values():
+        if "not_certain" in witness:
+            item = {k: witness[k] for k in ("witness", "laws", "not_certain")}
+            review.add("witnesses_not_followed_to_the_end", item)
     for code, path, detail in laws.problems():
         repair = "let the witness run a declared operation, or take the law's claim to it back"
         fail(code, detail, path, None, repair)
