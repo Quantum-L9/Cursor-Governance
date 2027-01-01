@@ -55,7 +55,8 @@ class Server:
     async def packets(self, root: str, day: int, load: dict[str, Any]) -> list[dict[str, Any]]:
         from tests.unit.test_reconcile_topology_packets import packet
 
-        return [packet(Path(root), name, day=day, **options) for name, options in load.items()]
+        # A packet may name a day of its own: repositories do not publish together.
+        return [packet(Path(root), name, **{"day": day, **how}) for name, how in load.items()]
 
     async def stored(self) -> dict[str, Any]:
         """The graph by content. ``_withdrawn_at`` is the clock of the write, not content."""

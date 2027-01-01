@@ -11,6 +11,10 @@ check here has them. Remove the skip once a runner holds both. To run it (about 
     uv pip install --python CEG/.venv pytest==9.1.1  # Core supplies pytest there
     L9_CEG_CHECKOUT=CEG .venv/bin/python -m pytest tests/ops/autonomy/test_topology_ceg_on_neo4j.py
 
+The pack is the checkout's own design pack. Put another revision in its place to prove that one:
+on 0.8.0, which production runs, the three tests that read a fact's status or a row's age fail,
+because that pack declares neither.
+
 ``test_topology_ceg_reconcile.py`` covers the same rules with a fake graph, in every run.
 """
 
@@ -222,6 +226,88 @@ def test_three_runs_end_the_older_sets_and_keep_every_answer(feed: Feed, graph: 
     again = feed.again(run)
     assert (again["status"], again["withdrawn"]) == ("OK", 0)
     assert graph.do("stored") == settled
+
+
+@pytest.mark.parametrize("flags", [False, True])
+def test_a_plain_run_sent_again_is_whole_and_creates_nothing(
+    feed: Feed, graph: Graph, flags: bool
+) -> None:
+    """Every row of both loads is accounted for by CEG's own counts, in both forms of its answer."""
+    graph.do("flags", flags)
+    first, run = feed(10, load(10))
+    settled = graph.do("stored")
+    again = topology_ceg.send(run, live=True)
+    assert (first["status"], again["status"]) == ("OK", "OK"), (first, again)
+    assert (first["created"], again["not_applied"]) == (len(graph.live()), {})
+    assert first["accepted_rows"] == sum(first["rows"].values())
+    for part in again["accepted"]:
+        assert part["synced_count"] == part["rows"], part
+        if part["entity_type"] in topology_ceg.RELATIONS:
+            assert (part["created_count"], part["replayed_count"]) == (0, part["rows"]), part
+        else:
+            assert part.get("stale_count", 0) == 0, part
+    assert graph.do("stored") == settled
+
+
+def test_a_node_row_that_ceg_does_not_store_makes_the_run_red(feed: Feed, graph: Graph) -> None:
+    """CEG says ``success`` both times; only its counts tell."""
+    _, first = feed(10, load(10), empty_graph=True)
+    _, second = feed(11, load(11), previous=first)
+    settled = graph.do("stored")
+    older = feed.again(first)
+    assert (older["status"], older["next"]) == ("INCOMPLETE", topology_ceg.LOWER_AGAIN)
+    nodes = [p for p in lines(first, "batches") if p["entity_type"] not in topology_ceg.RELATIONS]
+    assert [(lost["entity_type"], lost["reasons"]) for lost in older["not_stored"]] == [
+        (payload["entity_type"], {topology_ceg.OLDER: len(payload["batch"])}) for payload in nodes
+    ]
+    said = json.loads((first / topology_ceg.OLDER_FILE).read_text("utf-8"))
+    ids = topology_ceg.NODE_IDS
+    assert {row["id"] for row in said["rows"]} == {
+        row[ids[payload["entity_type"]]] for payload in nodes for row in payload["batch"]
+    }
+    assert graph.do("stored") == settled
+    assert feed.again(second)["status"] == "OK"
+
+
+def test_a_shared_capability_that_the_newer_packet_drops_is_named(feed: Feed, graph: Graph) -> None:
+    """The known false alarm: the newest evidence of all, and still one row older than stored.
+
+    Both provide the command. Alpha publishes again without it, so its row takes beta's time."""
+    beta = {"provides": [CMD], "day": 10, "seed": "beta"}
+    for seed in range(20):  # the row takes the time of the first packet by digest: make it alpha's
+        both = {ALPHA: {"provides": [CMD, ROUTE], "seed": f"alpha-{seed}"}, BETA: beta}
+        _, run = feed(11, both, live=False, empty_graph=True)
+        if (
+            command_row(run)["sync_version"]
+            > command_row(run, "provides", BETA)["evidence_version"]
+        ):
+            break
+    assert feed.again(run)["status"] == "OK"
+    without = {ALPHA: {"provides": [ROUTE], "seed": "alpha"}, BETA: beta}
+    document, later = feed(12, without, previous=run)
+    assert (document["status"], document["stopped_at"]) == ("INCOMPLETE", "send"), document
+    assert [lost["reasons"] for lost in document["not_stored"]] == [{topology_ceg.OLDER: 1}]
+    # The relations are right all the same: alpha's is ended, and every one of this run holds.
+    assert set(graph.live()) == evidence(later)
+    told = topology_ceg.ask("command", lambda: graph)
+    assert [(r["repository_id"], r["fact_status"]) for r in told["providers"]] == [
+        (BETA, "confirmed")
+    ]
+    assert [row["repository_id"] for row in told["retired"]] == [ALPHA]
+    said = json.loads((later / topology_ceg.OLDER_FILE).read_text("utf-8"))
+    assert [row["id"] for row in said["rows"]] == [CMD]
+    assert CMD not in json.dumps(document)
+
+
+def command_row(run: Path, entity: str = "capabilities", source: str | None = None) -> Any:
+    """The row of the command capability in a run, or the relation by which ``source`` has it."""
+    return next(
+        row
+        for payload in lines(run, "batches")
+        if payload["entity_type"] == entity
+        for row in payload["batch"]
+        if CMD in (row.get("capability_id"), row.get("to_id")) and row.get("from_id") == source
+    )
 
 
 def test_an_interrupted_run_is_repaired_by_sending_it_again(feed: Feed, graph: Graph) -> None:

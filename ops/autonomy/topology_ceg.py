@@ -53,10 +53,27 @@ domain the answer is an error, and ``topology_query.py find`` is the way.
 **Only what the lowering recorded.** Every batch must match its digest in the manifest, and the
 manifest must name this tenant. A mismatch is refused before a client exists.
 
-**Order and failure.** Batches go in the manifest's order, nodes before edges. The first batch
+**Order and failure.** Batches go in the manifest's order, nodes before edges. The first request
 that fails stops the run, because later rows name nodes that may be missing. CEG refuses to write
 one ``evidence_ref`` twice, so sending the same run again creates nothing. That is why a
 stopped run is simply sent again.
+
+**Every row is accounted for.** CEG answers ``success`` for a batch of which it stored only a part,
+so the status alone accepts nothing. Each batch's counts must add up to the rows sent, and a count
+that is not there is a failure like any other. Repositories, capabilities and references: every row
+is stored, new or as it was; one that CEG rejects, that names no stored node, that loses a taxonomy
+link or that no count covers is not. Relations: each evidence is created or replayed, or its own
+outcome says that it holds. A row that is answered and not stored does not stop the run: the rest
+is sent, so that all that can hold does and all that can end does, and the run is ``INCOMPLETE``.
+``not_stored`` lists each batch it was in with the counts and the reasons, ``not_applied`` counts
+the outcomes of relations that do not hold, and ``accepted`` has every batch taken whole. A
+property that the pack does not declare is dropped by CEG and listed there; its row is stored.
+
+**Older than what is stored** is a reason of its own: such a row is not lost. CEG only counts them,
+so after the last request the rows of that batch are sent again in halves, which writes nothing
+new, and ``older.json`` in the run directory names them; no output does. It means that this run is
+not the newest evidence, or that a capability which two repositories provide is no longer in the
+newer one's packet: its row then takes the older packet's time, and the relations are right.
 
 **What ``verify`` proves.** Presence of this run's providers, by name. One that comes back
 unconfirmed or retired is a defect like a missing one: this run states it. One without a status is
@@ -191,6 +208,19 @@ LOWERED, SENDING, COMPLETE = "lowered", "sending", "complete"
 #: CEG's per-row outcomes that say: this row holds now (``ceg.relationship_withdrawal_ack.v1``).
 ASSERTED = frozenset({"created", "replayed", "version_advanced", "reinstated"})
 ENDED = frozenset({"withdrawn", "withdrawal_not_newer"})
+#: Where a run directory names the rows that are older than what is stored.
+OLDER_FILE = "older.json"
+#: Requests that one run spends on finding them.
+MAX_LOOKUPS = 100
+NODE_IDS = dict(zip(ENTITIES[:3], ("repository_id", "capability_id", "reference_id"), strict=True))
+#: Why a row does not count as stored. Fixed texts: the feed prints them.
+OLDER = "older than what is stored"
+UNMATCHED = "incomplete, and naming no stored node"
+REJECTED = "rejected by validation"
+UNLINKED = "stored without a taxonomy link"
+LINKS_NOT_KNOWN = "stored, but the graph could not check their taxonomy links"
+UNACCOUNTED = "not accounted for: the answer's counts do not add up to the rows sent"
+NOT_HELD = "the graph did not apply every relation of this run: not_applied counts the outcomes"
 SEND_AGAIN = (
     "send that run again, whole, with `send --run DIR --reconcile ENV --live`, then lower the next"
 )
@@ -356,6 +386,150 @@ def _outcomes(answer: Mapping[str, Any], sent: int) -> dict[str, int]:
     return dict(counted)
 
 
+def _count(answer: Mapping[str, Any], name: str, absent: int | None = None) -> int:
+    """One count of an answer. Without ``absent`` it has to be there: no count is no acceptance."""
+    value = answer.get(name, absent)
+    if not isinstance(value, int) or isinstance(value, bool) or value < 0:
+        raise planner_ceg.CegFailure("UNEXPECTED_ANSWER", f"an answer without a usable {name}")
+    return value
+
+
+def _node_reasons(answer: Mapping[str, Any], sent: int) -> dict[str, int]:
+    """Why rows of a node batch are not stored as sent, counted. Empty: all of them are.
+
+    CEG counts a row that named no node as synced too, so it is never added a second time. In its
+    two-writer form a refused row stands in ``rows`` only, where stale rows are repeated.
+    """
+    named: dict[str, int] = defaultdict(int)
+    try:
+        for row in answer.get("rows", ()):
+            named[_word(row["outcome"])] += 1
+        unlinked = answer.get("taxonomy_unlinked", {})
+        links = sum(_count(unlinked, edge) for edge in unlinked)
+    except (KeyError, TypeError, AttributeError, ValueError) as exc:
+        raise planner_ceg.CegFailure("UNEXPECTED_ANSWER", "unreadable row outcomes") from exc
+    stale = max(_count(answer, "stale_count", 0), named.pop("stale", 0))
+    rejected, unmatched = (_count(answer, f"{name}_count", 0) for name in ("rejected", "unmatched"))
+    counted = _count(answer, "synced_count") + stale + rejected + named["refused"]
+    reasons = {OLDER: stale, REJECTED: rejected, UNMATCHED: unmatched, UNLINKED: links}
+    reasons[LINKS_NOT_KNOWN] = sent if answer.get("taxonomy_unlinked_unavailable") else 0
+    reasons |= {f"answered with {outcome}": count for outcome, count in named.items()}
+    if counted not in (sent, sent - unmatched):  # an update-only endpoint leaves those out
+        reasons[UNACCOUNTED] = abs(sent - counted)
+    return {reason: count for reason, count in reasons.items() if count}
+
+
+def _accounted(entity: str, part: Sequence[Mapping[str, Any]], answer: Any) -> dict[str, Any]:
+    """The receipt of one batch. ``reasons`` is in it when not every row of it is stored.
+
+    A relation batch with row outcomes has none for them: whether an outcome says that the row
+    holds is for ``_Tally`` to judge, because a withdrawal holds by other outcomes.
+    """
+    status = answer.get("status")
+    if status != "success" and (entity in RELATIONS or status != "all_rejected"):
+        raise planner_ceg.CegFailure("UNEXPECTED_ANSWER", str(status))
+    entry: dict[str, Any] = {"entity_type": entity, "rows": len(part)}
+    entry["synced_count"] = _count(answer, "synced_count")
+    if entity not in RELATIONS:
+        for name in ("stale_count", "unmatched_count", "rejected_count", "undeclared_properties"):
+            if name in answer:
+                entry[name] = answer[name]
+        reasons = _node_reasons(answer, len(part))
+    else:
+        missing = abs(len(part) - entry["synced_count"])
+        for name in ("created_count", "replayed_count"):
+            entry[name] = _count(answer, name, 0 if "relationship_rows" in answer else None)
+        if "relationship_rows" not in answer:  # one evidence is one relation, however often sent
+            evidence = {row.get("evidence_ref") for row in part}
+            held = entry["created_count"] + entry["replayed_count"]
+            missing = missing or abs(len(evidence) - held)
+        reasons = {UNACCOUNTED: missing} if missing else {}
+    return {**entry, "reasons": reasons} if reasons else entry
+
+
+def _older_rows(
+    port: planner_ceg.CegPort,
+    entity: str,
+    part: Sequence[dict[str, Any]],
+    older: int,
+    lookups: Iterator[int],
+) -> list[dict[str, Any]]:
+    """The rows of one batch that CEG counted as older. It names none, so halves are sent again:
+    a row that is stored is the same row, and an older one is still not written. A lookup that
+    fails, or one too many, leaves the rest unnamed: the run is red either way."""
+    found: list[dict[str, Any]] = []
+    open_halves = [(list(part), older)]
+    while open_halves:
+        rows, count = open_halves.pop()
+        if count >= len(rows):
+            found += rows
+            continue
+        half = len(rows) // 2
+        for piece in (rows[half:], rows[:half]):
+            if next(lookups, None) is None:
+                return found
+            try:
+                answer = port.call("sync", {"entity_type": entity, "batch": piece})
+                inside = _count(answer, "stale_count", 0)
+            except Exception:  # noqa: BLE001 - only the names are lost, and that is counted
+                return found
+            if inside:
+                open_halves.append((piece, inside))
+    return found
+
+
+class _Tally:
+    """What CEG's answers say of the rows of one run that do not hold."""
+
+    def __init__(self) -> None:
+        self.not_applied: dict[str, int] = defaultdict(int)
+        self.not_stored: list[dict[str, Any]] = []
+        self._older: list[tuple[str, Sequence[dict[str, Any]], int]] = []
+
+    def take(
+        self, entity: str, part: Sequence[dict[str, Any]], answer: Any, held: frozenset[str]
+    ) -> tuple[dict[str, Any], dict[str, int]]:
+        """The receipt of one batch and its row outcomes, none when CEG sent none."""
+        entry = _accounted(entity, part, answer)
+        outcomes = _outcomes(answer, len(part)) if "relationship_rows" in answer else {}
+        for outcome, count in outcomes.items():
+            if outcome not in held:
+                self.not_applied[outcome] += count
+        if "reasons" in entry:
+            self.not_stored.append(entry)
+            if older := entry["reasons"].get(OLDER):
+                self._older.append((entity, part, older))
+        return entry, outcomes
+
+    def found(self) -> dict[str, Any]:
+        """The counts, for every receipt: one that ends early also says what it met before."""
+        said: dict[str, Any] = {"not_applied": dict(self.not_applied)}
+        return said | ({"not_stored": self.not_stored} if self.not_stored else {})
+
+    def ended(self, directory: Path, port: planner_ceg.CegPort, relations: str) -> dict[str, Any]:
+        """The end of a run that was sent to its last row; ``OK`` only when every row holds."""
+        if not self.not_applied and not self.not_stored:
+            return {**self.found(), "status": planner_ceg.OK}
+        said = [relations] if self.not_applied else []
+        for entry in self.not_stored:
+            reasons = ", ".join(f"{count} {reason}" for reason, count in entry["reasons"].items())
+            said.append(f"{entry['entity_type']}: of {entry['rows']} rows {reasons}")
+        if self._older:
+            lookups = iter(range(MAX_LOOKUPS))
+            rows = [
+                {"entity_type": entity, "id": row.get(NODE_IDS[entity])}
+                | {"sync_version": row.get("sync_version")}
+                for entity, part, older in self._older
+                for row in _older_rows(port, entity, part, older, lookups)
+            ]
+            count = sum(older for _, _, older in self._older)
+            named = {"reason": OLDER, "count": count, "rows": rows}
+            (directory / OLDER_FILE).write_text(json.dumps(named, indent=2) + "\n", "utf-8")
+            said.append(f"{OLDER_FILE} in the run directory names {len(rows)} of these {count}")
+        incomplete = {"status": planner_ceg.INCOMPLETE, "detail": "; ".join(said)}
+        return {**self.found(), **incomplete}
+
+
 def _parts(
     payloads: Sequence[Mapping[str, Any]], held: frozenset[str]
 ) -> Iterator[tuple[str, list[dict[str, Any]], frozenset[str]]]:
@@ -400,45 +574,38 @@ def send_reconciled(
     }
     if not live:
         return {**receipt, "status": planner_ceg.DRY_RUN}
-    refused: dict[str, int] = defaultdict(int)
-    entity = "client"
+    tally, entity = _Tally(), "client"
     try:
         port = open_port()
+        (directory / OLDER_FILE).unlink(missing_ok=True)
         # Written before the first request: from here on the graph may hold part of this run.
         _write_state(directory, {**state, "state": SENDING})
         receipt["state"] = SENDING
         for entity, part, held in (*_parts(batches, ASSERTED), *_parts(withdrawals, ENDED)):
             answer = port.call("sync", {"entity_type": entity, "batch": part})
-            if answer.get("status") != "success":
-                raise planner_ceg.CegFailure("UNEXPECTED_ANSWER", str(answer.get("status")))
-            counts = _outcomes(answer, len(part)) if entity in RELATIONS else None
-            for outcome, count in (counts or {}).items():
-                if outcome not in held:
-                    refused[outcome] += count
+            if entity in RELATIONS:
+                _outcomes(answer, len(part))  # with withdrawals on, CEG always sends them
+            accepted, counts = tally.take(entity, part, answer, held)
             if held is ENDED:
-                receipt["withdrawn"] += (counts or {}).get("withdrawn", 0)
+                receipt["withdrawn"] += counts.get("withdrawn", 0)
                 continue
-            accepted = {"entity_type": entity, "rows": len(part)}
-            if counts is not None:
+            if entity in RELATIONS:
                 accepted["created_count"] = counts.get("created", 0)
                 accepted["replayed_count"] = counts.get("replayed", 0)
-            receipt["accepted"].append(accepted)
+            if "reasons" not in accepted:
+                receipt["accepted"].append(accepted)
     except planner_ceg.CegActionRefused:
         raise
     except Exception as exc:  # noqa: BLE001 - every failure is classified and reported
         outcome, detail = planner_ceg.classify(exc)
         failed = {"status": outcome, "detail": f"{entity}: {detail}", "next": SEND_AGAIN}
-        return {**receipt, "not_applied": dict(refused), **failed}
-    if refused:
-        return {
-            **receipt,
-            "not_applied": dict(refused),
-            "status": planner_ceg.INCOMPLETE,
-            "detail": NOT_APPLIED,
-            "next": LOWER_AGAIN,
-        }
+        return {**receipt, **tally.found(), **failed}
+    ended = tally.ended(directory, port, NOT_APPLIED)
+    if ended["status"] != planner_ceg.OK:
+        lost = any(set(entry["reasons"]) - {OLDER} for entry in tally.not_stored)
+        return {**receipt, **ended, "next": SEND_AGAIN if lost else LOWER_AGAIN}
     _write_state(directory, {**state, "state": COMPLETE})
-    return {**receipt, "state": COMPLETE, "status": planner_ceg.OK}
+    return {**receipt, **ended, "state": COMPLETE}
 
 
 def send(
@@ -458,28 +625,26 @@ def send(
         "source": identity,
         "rows": dict(rows),
         "accepted": [],
+        "not_applied": {},
         "authority_effect": "none",
     }
     if not live:
         return {**receipt, "status": planner_ceg.DRY_RUN}
-    entity = "client"
+    tally, entity = _Tally(), "client"
     try:
         port = open_port()
-        for payload in payloads:
-            entity, batch = payload["entity_type"], payload["batch"]
-            for at in range(0, len(batch), planner_ceg.MAX_BATCH):
-                part = batch[at : at + planner_ceg.MAX_BATCH]
-                answer = port.call("sync", {"entity_type": entity, "batch": part})
-                if answer.get("status") != "success":
-                    raise planner_ceg.CegFailure("UNEXPECTED_ANSWER", str(answer.get("status")))
-                counts = {k: answer[k] for k in ("created_count", "replayed_count") if k in answer}
-                receipt["accepted"].append({"entity_type": entity, "rows": len(part), **counts})
+        (directory / OLDER_FILE).unlink(missing_ok=True)
+        for entity, part, held in _parts(payloads, ASSERTED):
+            answer = port.call("sync", {"entity_type": entity, "batch": part})
+            accepted, _ = tally.take(entity, part, answer, held)
+            if "reasons" not in accepted:
+                receipt["accepted"].append(accepted)
     except planner_ceg.CegActionRefused:
         raise
     except Exception as exc:  # noqa: BLE001 - every failure is classified and reported
         outcome, detail = planner_ceg.classify(exc)
-        return {**receipt, "status": outcome, "detail": f"{entity}: {detail}"}
-    return {**receipt, "status": planner_ceg.OK}
+        return {**receipt, **tally.found(), "status": outcome, "detail": f"{entity}: {detail}"}
+    return {**receipt, **tally.ended(directory, port, NOT_HELD)}
 
 
 def expected_providers(payloads: list[dict[str, Any]]) -> dict[str, set[str]]:
@@ -1379,11 +1544,14 @@ def feed(
             sent = send(run, live=live)
         else:
             sent = send_reconciled(run, reconcile.environment, live=live)
-            kept = ("withdrawals", "withdrawn", "not_applied", "state")
+            kept = ("withdrawals", "withdrawn", "state")
             document |= {name: sent[name] for name in kept}
             if "next" in sent:
                 document["next"] = sent["next"]
         document["rows"] = sent["rows"]
+        document["not_applied"] = sent["not_applied"]
+        if "not_stored" in sent:
+            document["not_stored"] = sent["not_stored"]
         document["created"] = sum(part.get("created_count", 0) for part in sent["accepted"])
         document["accepted_rows"] = sum(part["rows"] for part in sent["accepted"])
         status = sent["status"]
