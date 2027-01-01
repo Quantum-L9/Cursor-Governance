@@ -477,6 +477,64 @@ def test_the_planner_frontier_is_a_graph_read_and_not_reuse_discovery(repo, tmp_
     assert ce.pretool_decision(_write(repo / "ops" / "widget.py", path))[0] == "deny"
 
 
+def test_text_that_names_a_tool_without_running_it_is_not_a_call(tmp_path):
+    body = "print('run topology_ceg.py ask KIND and planner_ceg.py frontier')"
+    written = f"python3 - <<'EOF'\n{body}\nEOF\n"
+    assert ce.classify_command(written) == []
+    after = written + f"{GRAPH} ask command"
+    assert [(c["action"], c["subject"]) for c in ce.classify_command(after)] == [("ask", "command")]
+    path = _transcript(
+        tmp_path,
+        _assistant(_bash("t1", "grep -c x notes.md  # see topology_ceg.py dependents OWNER/NAME")),
+        _result("t1", "3"),
+        _assistant(_bash("t2", f"{GRAPH} dependents example-org/widget-lib")),
+        _result("t2", json.dumps({"status": "OK"})),
+    )
+    calls = ce.transcript_calls(path, SESSION)
+    assert [(c["subject"], c["outcome"]) for c in calls] == [
+        ("example-org/widget-lib", "succeeded")
+    ]
+
+
+@pytest.mark.parametrize(
+    "first_line",
+    [
+        'grep -c a <<< "abc"',
+        "cat <<<abc",
+        "x=$((1 << n))",
+        'grep "<<EOF" notes.md',
+        "echo '<<EOF'",
+    ],
+)
+def test_what_only_looks_like_a_here_document_hides_no_later_call(first_line):
+    command = f"{first_line}\n{GRAPH} ask command\npython3 capability_bind.py --check SONAR_TOKEN"
+    found = [(c["capability"], c["action"]) for c in ce.classify_command(command)]
+    assert found == [("graph", "ask"), ("vault", "check")]
+
+
+def test_a_here_document_that_never_closes_is_kept():
+    command = f"cat <<EOF\n{GRAPH} ask command\n"
+    assert [(c["action"]) for c in ce.classify_command(command)] == ["ask"]
+
+
+def test_a_here_document_fed_to_a_shell_runs_and_is_kept():
+    for shell in ("bash", "sh -e", "zsh", "/bin/bash -s"):
+        command = f"{shell} <<'EOF'\n{GRAPH} dependents example-org/widget-lib\nEOF"
+        assert [c["action"] for c in ce.classify_command(command)] == ["dependents"], shell
+    piped = f"cat <<EOF | bash\n{GRAPH} dependents example-org/widget-lib\nEOF"
+    assert [c["action"] for c in ce.classify_command(piped)] == ["dependents"]
+    text = f"python3 - <<'EOF'\nprint('{GRAPH} dependents example-org/widget-lib')\nEOF"
+    assert ce.classify_command(text) == []
+
+
+def test_several_here_documents_on_one_line_close_in_order():
+    command = (
+        f"cat <<ONE <<-'TWO'\n{GRAPH} ask command\nONE\n\t{GRAPH} ask workflow\n\tTWO\n"
+        f"{GRAPH} ask http-route"
+    )
+    assert [c["subject"] for c in ce.classify_command(command)] == ["http-route"]
+
+
 def _mcp(tool_id, name, **tool_input):
     return {"type": "tool_use", "id": tool_id, "name": name, "input": tool_input}
 

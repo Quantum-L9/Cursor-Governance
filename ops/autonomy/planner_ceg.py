@@ -90,7 +90,7 @@ FRONTIER_SCHEMA = "l9.planner-ceg-frontier/v1"
 
 TENANT = "l9-ops"
 #: The only CEG actions this module may send.
-ACTIONS = frozenset({"match", "sync"})
+ACTIONS = frozenset({"match", "outcomes", "sync"})
 DIRECTION = "strategic_frontier"
 #: The dimensions of that direction. The first is a function of the Plan alone, which is what
 #: lets a read prove that the Plan's relations are in the graph as admitted.

@@ -42,24 +42,12 @@ Load when mapping module wiring, import graphs, blast radius, or architecture be
 
 ## Evidence Rules
 
+- Across repositories, the always-loaded rule `97-graph-layer-boundary` ("Organization reads") is the guide to which
+  read answers which question and what each leaves out. It is the authority; add nothing on that here. What each
+  status in an answer means is in that answer's `status_means` and in the docstring of `ops/autonomy/topology_ceg.py`.
 - Cite `__manifest__.py` depends, import statements, or wiring scripts — do not invent edges.
 - For PlasticOS: run `python3 scripts/check_module_wiring.py` and `python3 ci/check_circular_deps.py` when available.
 - For cross-repo graphs: prefer `l9-code-graph-rag-mcp` importers/impact tools when indexed.
-- Across repositories, cloned or not: `python3 "$HOME/.cursor-governance/ops/scripts/topology_query.py" find <name>`
-  (`--kind symbol|import|package|workflow|document`) searches the published Topology Packets. For impact, get
-  the packet with `bundle <owner/name>` and run `cli impact` or `cli change-impact` on it. Cite the commit each
-  answer names, confirm the hit in the source, and treat `UNDETERMINED` or unresolved as unknown.
-  No hit means none in the repositories it lists as searched, never that the thing does not exist.
-- What refers to a repository of the organization, before you change it: `find <repository name>`, as above. Once CEG
-  serves the `l9-ops` domain, use
-  `$HOME/.cursor-governance/.venv/bin/python "$HOME/.cursor-governance/ops/autonomy/topology_ceg.py" dependents OWNER/NAME`.
-  It names each dependent, the kind, the file and line, and the revision. `checked_out` lists checkouts whose use is
-  not established: read those lines. Each row has a `fact_status`. `confirmed`: the newest packet applied states it.
-  `unconfirmed`, listed apart: only an earlier packet did, which does not show that it ended, so check the line.
-  `retired`, listed apart: withdrawn on the evidence it names, so not a dependent. `not_known`: the graph sent no
-  status, so do not take it for confirmed. `ask KIND` gives its providers the same statuses. `NOT_OBSERVED` is not "none". The list is complete for no repository outside
-  `covers`, and it holds no shell clone, template or organization ruleset: search GitHub for those before a breaking
-  change.
 
 ## Output Skeleton
 

@@ -67,6 +67,7 @@ def _bind_program_parent(
     task_id = str(contract["task_id"])
     database = _state_db(workspace)
     try:
+        database.set_meta("global_halt", False)  # as `pec bootstrap` records it
         database.upsert_task(
             {
                 "id": task_id,
