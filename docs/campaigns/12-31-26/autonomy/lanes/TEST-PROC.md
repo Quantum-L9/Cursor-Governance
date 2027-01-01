@@ -91,6 +91,8 @@ the count is 0 after it even on the unfixed tree. Count right before it, or in a
   0.001 s for 1,000 tests.
 - Limit of that: a test that loads a copy under a new name and unloads another module in the same
   step leaves the number unchanged, so its reader is closed only after a later test changes it.
+  A copy registered through `monkeypatch`, or never registered in `sys.modules`, is not found by
+  the fixture.
 - Collected ids are identical before and after the move: 21,947 with Program Execution, its own
   `conftest.py` files included, and 19,188 in a temporary copy without it. The collection errors of
   these mixed-root commands are the same before and after too (1 and 26).
