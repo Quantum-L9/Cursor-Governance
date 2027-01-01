@@ -203,6 +203,8 @@ governance MCP image deploys through l9-deploy, to C2 (`.l9/deployment.yaml`).
   task is claimed or started, no grant is issued or resumed, and every action that a running task
   asks for is refused. `pec resume` lifts the halt and keeps its guard; a running task goes on with
   the same lease, grant and attempt count. Other campaigns and root sessions are not affected.
+- A halt that arrives while the campaign runner prepares several tasks leaves the prepared ones as
+  they are: they keep lease, grant and attempt count, and go on after `pec resume`.
 - **Campaign authorization: six limits are removed.** `max_files_changed`, `max_lines_changed`,
   `max_runtime_minutes`, `max_tool_failures`, `revoke_on_scope_drift` and
   `revoke_on_policy_conflict` were written into every authorization and never applied. New
