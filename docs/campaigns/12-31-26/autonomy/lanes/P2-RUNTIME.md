@@ -105,8 +105,8 @@ Enforced in `autonomy/runtime/capability_gateway.py:104-130`, with the verifier 
 | 1 | details with the CTO | O04 | |
 | 2 | details with the CTO | P34 P35 | |
 | 3 | Decide on token admission: keep the documented route, or retire it. Retiring also changes `skills/l9-bounded-autonomy/SKILL.md:46-50`, `environment/agents/cursor-subagents/README.md:61-64`, `commands/gmp.md:174` and rule 77 | R11 R03 | one question, then medium |
-| 4 | Retire root's unused adapter parts, in this order: search the other repositories once; root removes R14 to R16 with their commands in `autonomy/README.md:268-270`; root gives Claude Code another bootstrap carrier that `validate_executable_peers.py` accepts; PE drops its presence check; root removes the R17 file | R14 to R17 | small to medium |
-| 5 | Correct `autonomy/README.md`: its commands exit with "disabled" | R21 | very small |
+| 4 | Retire root's unused adapter parts, in this order: R15 is done with #2525; R16 stays, because the `l9-cto` developer pack names it for reuse; search the other repositories once for R14 and R17; root removes the two disabled commands of R14 from the rendered task; root gives Claude Code another bootstrap carrier that `validate_executable_peers.py` accepts; PE drops its presence check; root removes the R17 file | R14 R15 R17 | small to medium |
+| 5 | Done with #2525: `autonomy/README.md` no longer shows commands that exit with "disabled" | R21 | done |
 | 6 | Ask the operator whether the Controller package was ever given out | P36 | one question |
 
 Nothing in PE is proposed for removal. Its unused parts (P13 to P16, P26) stay where they are. The only suggestion is a sentence in PE's own README files that they are not connected, if PE's owner wants it.
