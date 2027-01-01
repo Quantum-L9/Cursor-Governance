@@ -2719,7 +2719,7 @@
     },
     {
       "path": "tests/hardening/test_campaign_halt.py",
-      "sha256": "ab19148f9d968e17a47e67dbe6867c544fb6977d66cf36f240ea534e20ffe242"
+      "sha256": "cc52d7d8b1b014aa5c10adf7f21b122a1ef7b1e62d3316d2ae7b144223668a6f"
     },
     {
       "path": "tests/hardening/test_concurrent_worktree_isolation.py",
