@@ -10,6 +10,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from typing import Any
+from unittest import mock
 
 TESTS = Path(__file__).resolve().parent
 
@@ -252,6 +253,52 @@ class TestChanges(unittest.TestCase):
         self.assertEqual(proven(once), set())
         self.assertEqual(proven(once, once), {("/steps/1", "guard removed")})
         self.assertEqual(proven(once, self.guard("lt", a, b)), set())
+
+    def test_what_was_not_asked_is_never_called_noticed(self) -> None:
+        class Judge:
+            """A compiler whose every call answers ``said``, and that builds unless ``refuses``."""
+
+            said, refuses = True, False
+            behavior = mock.Mock(callable_parameters=lambda document: ["request"])
+
+            def operation(self, document: dict[str, Any]) -> dict[str, Any]:
+                return document
+
+            def first_valid(self, made: list[dict[str, Any]]) -> dict[str, Any]:
+                if self.refuses:
+                    raise ValueError("it breaks a rule")
+                return made[0]
+
+            def steps(self, case: dict[str, Any]) -> list[dict[str, Any]]:
+                return [{"operation": "one"}]
+
+            def holds(self, case: Any, operations: dict[str, Any], form: str) -> bool:
+                return self.said or operations["one"] is document
+
+        document = {**self.document(self.guard("le", 1, 2)), "ports": []}
+        judge, cases = Judge(), [{"id": "c"}]
+
+        def asked(contracts: dict[str, Any], cases: list[dict[str, Any]]) -> dict[str, Any]:
+            return weaker.asked(judge, contracts, cases)
+
+        judge.said = False
+        found = asked({"one": document}, cases)
+        (row,) = found["operations"]
+        self.assertEqual(row["noticed"], row["changes"])
+        self.assertTrue(found["every_change_was_noticed"])
+        with mock.patch.object(weaker, "MAX_TEXT", 1):
+            found = asked({"one": document}, cases)
+        (row,) = found["operations"]
+        self.assertEqual((row["noticed"], row["not_asked"]), (1, row["changes"] - 1))
+        self.assertFalse(found["every_change_was_noticed"])
+        judge.refuses = True
+        found = asked({"one": document}, cases)
+        (row,) = found["operations"]
+        self.assertEqual(len(row["not_built"]), row["changes"])
+        self.assertFalse(found["every_change_was_noticed"])
+        judge.refuses = False
+        for contracts, given in (({}, []), ({"one": None}, cases), ({"one": document}, [])):
+            self.assertFalse(asked(contracts, given)["every_change_was_noticed"])
 
 
 if __name__ == "__main__":

@@ -15,6 +15,8 @@ The capture validator proves that a pack is faithful to its donor. It does not r
 
 `outcome` is `QUALIFIED_FOR_COMPILATION` only when the first four hold. `EXPRESSION_ONLY` is the good result for a pack with no product to compile: a concept, or a governed workflow that belongs to no product. `REPAIR_REQUIRED` exits 2. `BLOCKED_ON_OWNER` and `NOT_RUN` exit 3.
 
+Run `qualify` with `--out report.json --readable`. The file holds the whole report. Beside it stands `report.rows.jsonl` with every exact row of `values_absent_from_their_evidence`, each with the name of its group. Printed is the part a person reads; it does not grow with the number of test calls. Every group says how to find its rows.
+
 The report is a contract: other products read its fields. Adding a field is safe. Renaming one, or changing what a value means, needs a new version in `schema`.
 
 ## Inputs
@@ -149,7 +151,7 @@ An identifier of another product resolves only when its package attests it. A la
 | `passed`, `failed` | the receipt of a run on this pack says so, for a witness that uses the product |
 | `passed_unseen` | they passed, and of none can be seen whether it uses the product |
 
-A fixture case states its operation. A function of the product's own suite (`repository_structure.conformance_witnesses`) is read, never run: an operation counts when its name appears in code that also uses the product. `uses_product` is `false` only when everything the witness reaches is of a short, closed list of forms that `closed_code.py` states and follows to their end: plain functions and classes, names bound once, fixed values, and functions that only compute. Everything else is `null`, with the first thing it stopped at under `not_certain`. Reading source cannot prove this for every suite, so a witness in which no use of the product was found is listed under `witnesses_without_the_product` with the reason, and blocks nothing. The one exception is a witness that holds no code at all. Code that picks its operation at run time is reported under `operations_no_witness_shows`. A receipt lists under `ran_without_the_product` the witnesses it proves nothing with.
+A fixture case states its operation. A function of the product's own suite (`repository_structure.conformance_witnesses`) is read, never run: an operation counts when its name appears in code that also uses the product. `uses_product` is `false` only when everything the witness reaches is of a short, closed list of forms that `closed_code.py` states and follows to their end: plain functions and classes, names bound once, fixed values, and functions that only compute. Everything else is `null`, with the first thing it stopped at under `not_certain`. Reading source cannot prove this for every suite, so a witness in which no use of the product was found is listed under `witnesses_without_the_product` with the reason, and blocks nothing. The one exception is a witness that holds no code at all. Code that picks its operation at run time is reported under `operations_no_witness_shows`. A witness under a decorator that only registers counts as one without code when it holds none. A receipt lists under `ran_without_the_product` the witnesses it proves nothing with.
 
 | Finding | Repair |
 |---|---|
@@ -196,7 +198,10 @@ Coin internal names freely. A name consumers will type or cite is different: use
 | `intent_nothing_executes` | is it really true that nothing should execute this? |
 | `capabilities_and_their_operations` | do these operations do all that the claim says, verb by verb? |
 | `empty_declarations` | was "none" decided, or is it missing? |
-| `values_absent_from_their_evidence` | do the claim's words mean this value? |
+| `values_to_compare_with_their_claims` | do the claim's words mean these values? One group for each claim and file. Read a `decision` group first, and one with a `why` before all others: it holds values of test calls that no cited law explains. `test_data` is explained, by name only, by the laws it lists |
+| `values_absent_from_their_evidence` | the same values one by one, for a program |
+| `blind_review_points_unresolved` | what did the blind reviewer see that no claim carries, and what does a claim say that they did not see? |
+| `weaker_rules_no_call_notices` | should a test call exist that fails when this rule is weaker? See below |
 | `open_questions` | is it right that this does not block? |
 | `exclusions`, `other_names` | is a legal value here one that somebody chose? |
 | `references_no_ledger_registers` | does its owner know this reference? |
@@ -205,6 +210,21 @@ Coin internal names freely. A name consumers will type or cite is different: use
 | `witnesses_without_the_product` | does this witness really run the product? No use of it was found. If you find none either, its law has a witness in name only |
 | `meaning_a_consumed_package_already_offers` | is this new, or is it stated a second time? |
 | `relations_the_foundation_leaves_open` | does the integrated product have to be given as a package? Its owner is the Foundation |
+
+## Would the test calls notice a weaker rule?
+
+`weakened_rules` answers this for each operation that a behavior contract without a port states. The contract is changed in one place: a limit moves by one, a guard or a part of a condition goes, a path ends in another outcome, a written value of an answer differs, however deep it stands. The compiler generates the operation from the changed contract, and the pack's own calls are asked again. What they expect comes from the pack alone. How an operation behaves and when an expectation is met, the compiler's code decides.
+
+| Part | Meaning |
+|---|---|
+| `not_noticed` | every call still passes. This is no defect: a reader decides whether a call is missing |
+| `no_difference` | the same, and the text of the contract proves that no call could notice. `proof` says how |
+| `not_built` | the changed contract breaks a rule of its schema, so nobody was asked |
+| `not_asked` | the bound of one run was reached: 8 million characters of changed contracts, or 400,000 calls. That is about 20 seconds |
+| `state: void` | the unchanged contract already fails the pack's calls, or no call asks it. Nothing is said about its rules |
+| `not_checked` | the operation has a port, reads more than its request, or has no behavior contract. Only the product's own code could answer, and this skill never runs it |
+
+`every_change_was_noticed` is true only when none of these holds anything but `no_difference`. What a call reads depends on the product's own entry point. Two forms are tried, the value beside the outcome and spread into it, and `answers_read_as` names the one in which the unchanged contract passes.
 
 ## Finding owners
 
@@ -235,6 +255,7 @@ Stop as soon as a repair would need a decision the donor does not contain.
 - The compiler does not resolve many references: `contracts.*`, `boundary` and `requirements` refs, pattern and law refs beyond the required set. This stage looks them up in the pinned ledgers and in the pack. Those findings carry `basis: authority`, not `native`.
 - A `{ref, digest}` that the authority resolves to one product file (`product_file_resolution`) is compared with that file's bytes: `REFERENCE_DIGEST_MISMATCH` when they differ, `UNRESOLVED_REFERENCE` when not exactly one authoritative source declares the ref or its file is absent. A digest anywhere an identifier belongs is an unresolved reference, even when a pack file has it.
 - What another product declares is looked up only in the compiled packages that were given. Anything else of it is reported as unresolved.
+- A test value counts as explained when its case cites only laws the pack declares, and a contract or such a law names its field. Names are compared, not meanings.
 - An operation name in a witness's code shows that the witness mentions it, not that it is really called or checked.
 - A namespace that no ledger registers, global capabilities today, cannot be looked up by anyone. Such refs are listed for review and do not fail the pack. A misspelled namespace looks the same, so read them.
 - Tracing proves that a claim points at a value, not that its words mean it. One broad claim could be linked to every value; `values_absent_from_their_evidence` shows where that may have happened.

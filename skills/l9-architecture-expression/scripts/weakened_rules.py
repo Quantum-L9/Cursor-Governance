@@ -24,7 +24,8 @@ from typing import Any
 # A comparison whose limit moves by one, and an equality turned around.
 MOVED = {"lt": "le", "le": "lt", "gt": "ge", "ge": "gt", "eq": "ne", "ne": "eq"}
 EDGES = ("lt", "le", "gt", "ge")
-MAX_CHANGES = 4_000  # contracts generated in one run
+# The bound of one run. A contract costs by its length, so characters are counted and not contracts.
+MAX_TEXT = 8_000_000
 MAX_RUNS = 400_000  # cases asked in one run
 REQUEST_ONLY = ["request"]
 # A case reads what the product's own entry point gives back, and that code is not run here. It hands
@@ -257,7 +258,7 @@ def asked(compiler: Any, contracts: dict[str, Any], cases: list[dict[str, Any]])
             found["not_checked"].append({"operation": surface, "reason": reason})
         else:
             operations[surface] = compiler.operation(document)
-    left = {"changes": MAX_CHANGES, "runs": MAX_RUNS}
+    left = {"text": MAX_TEXT, "runs": MAX_RUNS}
     for surface in operations:
         document = contracts[surface]
         own = [c for c in cases if surface in uses(compiler, c)]
@@ -267,13 +268,17 @@ def asked(compiler: Any, contracts: dict[str, Any], cases: list[dict[str, Any]])
         if mixed:
             row["cases_not_used"] = sorted(c["id"] for c in mixed)
         found["operations"].append(row)
-    found["every_change_was_noticed"] = not found["not_checked"] and all(
-        row["state"] == "checked"
-        and not row["not_noticed"]
-        and not row["not_built"]
-        and not row["not_asked"]
-        and not row.get("cases_not_used")
-        for row in found["operations"]
+    found["every_change_was_noticed"] = (
+        bool(operations)
+        and not found["not_checked"]
+        and all(
+            row["state"] == "checked"
+            and not row["not_noticed"]
+            and not row["not_built"]
+            and not row["not_asked"]
+            and not row.get("cases_not_used")
+            for row in found["operations"]
+        )
     )
     return found
 
@@ -304,16 +309,17 @@ def weakened(
         return {**row, "state": "void", "reason": reason, "cases_that_fail": wrong[:20]}
     row.update(state="checked", answers_read_as=form, changes=0, noticed=0)
     row.update(not_noticed=[], no_difference=[], not_built=[], not_asked=0)
+    size = len(text(document))
     for place, what, made, proof in changes(document):
         row["changes"] += 1
         shown = {"pointer": place, "change": what}
         if proof:
             row["no_difference"].append({**shown, "proof": proof})
             continue
-        if left["changes"] <= 0 or left["runs"] <= 0:
+        if left["text"] <= 0 or left["runs"] <= 0:
             row["not_asked"] += 1
             continue
-        left["changes"] -= 1
+        left["text"] -= size
         try:
             changed = {**operations, surface: compiler.operation(compiler.first_valid(made))}
         except Exception as exc:  # whatever refuses it, this change says nothing about the cases
