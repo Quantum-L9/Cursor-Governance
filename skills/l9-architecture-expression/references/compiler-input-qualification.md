@@ -33,6 +33,29 @@ Python needs PyYAML and jsonschema, which the compiler itself requires. Without 
 
 `requirements` is the place to start writing. Besides the schemas it prints `product_gates`, each native gate quoted from the compiler's source with the values and helpers it reads, `compiler_notes`, what the compiler documents about each surface an author writes (fixtures, harness, call surfaces, packaging, workflow), and `worked_examples`, the asked kind first: source roots the compiler's own tests compile, and, in the source distribution of this skill, a command that writes a small complete pack of that kind. Copy shapes from those examples, never decisions.
 
+| Part of the output | What it answers |
+|---|---|
+| `required_by_the_compiler` (with `--kind`) | which fields this compiler refuses to do without. It leaves one field at a time out of a complete example of the kind and asks the compiler again. This takes about 20 seconds. `limits` says what the list cannot show |
+| `contracts` | the grammar of `l9.behavior-contract/v1` and `l9.structural-requirements-ir/v1`, each rule with one sentence per known way to break it, and small examples with typical mistakes |
+| `required_by_the_compiler.birth` | what the birth of such a product will ask, as questions |
+| `capture_canonical` | the `canonical` block for `capture.yaml`, with the digests this stage compares |
+
+`--target-binding` asks about another target. The skill can write a complete example of a `node`, of a `dependency`, and of a dependency whose operations are generated from behavior contracts, which is the one asked about when the target generates them. `worked_examples` gives the command for each. Write the matching one to a new directory and read it before you start: it is a whole pack with capture record, contracts and acceptance. The last one also shows a port its consumer supplies, and functions of the product's own suite as acceptance, because a declarative case cannot supply a port. For another kind pass `--example <source root>` with one the compiler accepts, for example an existing product; without it the list is not made, and the output says so.
+
+`check-contract <file>` gives the compiler's verdict on one behavior or structural contract, with the rule, the place and the line. It needs no pack. An accepted behavior contract comes back with the entry for `contracts.behavior`. A structural contract comes back with its own digest, once everything else in it is right, and with a `note` when it leaves something under `unresolved`: for the request of a generated action of a node the compiler refuses that.
+
+An example is printed only after the selected compiler confirmed it, and a mistake only when that compiler names the stated rule for it. `examples_not_confirmed` names the rest.
+
+## What a birth still needs
+
+The compiler does not refuse a pack for lacking what only a birth needs, so nobody noticed until the end. `birth` in the report, and in the output of `requirements`, asks for it early:
+
+- `questions`: each open need once, with its place, the compiler's own sentence, and `for`: `architecture` for the user or GAR, `foundation` for a need no product can decide. None carries an answer or a proposal.
+- `follows_from_them`: artifacts and entry points that are missing because a question is open. They need no answer of their own.
+- `no_strict_birth_for_this_kind`: the compiler has no strict birth for this kind. That is its gap, not a question.
+
+A declared need is not asked again, because the compiler no longer misses it. The questions are no findings and change no `outcome`. `projection_compilation: declared` without an output is asked about here too: name the outputs, or say that none is declared.
+
 ## Source root
 
 Put the native roots together in one directory of the pack, under their native names: `product-topology.yaml`, `repository-spec.yaml`, `workflow-spec.yaml`. A product needs all three; the compiler refuses it otherwise, so a product with no elaborate process still states how one request moves through it. One pack holds one source root. Every other file the compiler should read is declared in the RepositorySpec under `source_surfaces.authoritative`, with a `coordinate` when something refers to it. List all of them in `capture.yaml`. Any other YAML or JSON file outside `sources/` that the capture does not list is a finding too, unless the baseline holds the same bytes at the same place. The tool finds compiler inputs on disk as well, so an unlisted one is a finding.
@@ -52,6 +75,8 @@ Express what was decided where the compiler can act on it. `requirements` prints
 | Public operation and its effect | ProductTopology `interfaces`, `effects` |
 | Typed inputs, outputs and problems | one product-owned contract file per coordinate |
 | Behavioral rule | the product's invariant catalog, cited as a law by the fixtures |
+| What one operation does in every case | a behavior contract, `l9.behavior-contract/v1`, named by the operation's `behavior_contract_ref` and by `contracts.behavior`. A target that generates behavior needs it |
+| What a contract requires of a value's structure | a structural contract, `l9.structural-requirements-ir/v1`, beside the contract it states |
 | States, transitions, guards, pre- and postconditions | WorkflowSpec `state_machine`, `passes`, `transitions`, `preconditions` |
 | Failure and recovery | WorkflowSpec `failure_semantics`, `recovery`; each failure signal needs a transition |
 | Port and adapter obligations | ProductTopology `ports`, `adapters` |
