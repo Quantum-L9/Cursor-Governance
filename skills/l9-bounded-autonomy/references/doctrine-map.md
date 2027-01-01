@@ -55,7 +55,7 @@ SessionStart / skill-router hooks are **fail-open** (context/telemetry).
 | `waiting_external_preserves_declared_locks` | Poll owns `pr:<n>` until join/hand-back |
 | `require_join_barrier` | All Tasks terminal + evidence before merge-ready claim |
 | `autonomous_merge: false` | No standing random merges; an L4 program/plan Build launch is not merge authority (§6.2.12) — merge needs a per-PR human authorization (§6.2.13–§6.2.15) |
-| `concurrency_budget` 4 / 2 | Max 4 Tasks; max 2 `mutation: true` |
+| `concurrency_budget` | The execution profile's `max_parallel` in total and `max_mutation_lanes` for `mutation: true` (`rules/07-max-velocity-research.mdc`); the host's own launch limit still applies |
 
 ## Dual-surface rule
 
