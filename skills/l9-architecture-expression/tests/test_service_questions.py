@@ -42,6 +42,7 @@ class TestServiceQuestions(unittest.TestCase):
     def found(self, *entries: dict[str, Any], **birth: Any) -> dict[str, Any]:
         own = [e for e in entries if str(e["requirement"]).startswith("package.")]
         service = {
+            "schema": "l9.semantic-compiler.service-requirements/v1",
             "requirements": [e for e in entries if e not in own],
             "birth_requirements_of_this_compiler": own,
             "not_applicable": [{"requirements": ["receipt_support"], "reason": "no effect"}],
@@ -121,7 +122,14 @@ class TestServiceQuestions(unittest.TestCase):
         self.assertEqual(found["no_strict_birth_for_this_kind"], ["no rule says when"])
 
     def test_another_kind_has_no_such_list(self) -> None:
-        found = open_questions({"requirements": {}, "refusals": []})
+        need = {"code": "service_requirement_missing", "field": "x", "detail": "y"}
+        for given in (None, True, {"schema": "l9.birth-ready/v1", "requirements": [MODEL]}):
+            with self.subTest(given=given):
+                birth = {"requirements": {}, "refusals": [need], "service": given}
+                self.no_list(open_questions(birth))
+
+    def no_list(self, found: dict[str, Any]) -> None:
+        self.assertEqual(found["follows_from_them"], [{"field": "x", "compiler_says": "y"}])
         self.assertNotIn("service_requirements", found)
         self.assertNotIn("no_field_settles_them", found)
 

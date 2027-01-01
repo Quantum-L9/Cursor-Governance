@@ -341,7 +341,7 @@ def product(root: Path, checks: Checks, args: argparse.Namespace) -> None:
         checks.weakened = weaker_rules(
             documents["topology"],
             root,
-            built.files["fixture-ir.json"],
+            built.files.get("fixture-ir.json"),
             authority_schema(
                 args.authority_root,
                 compiler._CANONICAL_AUTHORITY_REVISION,
@@ -400,13 +400,17 @@ def own_source() -> str | None:
 
 
 def weaker_rules(
-    topology: Any, root: Path, lowered: bytes, rules: dict[str, Any] | None
+    topology: Any, root: Path, lowered: bytes | None, rules: dict[str, Any] | None
 ) -> dict[str, Any]:
     """Which weaker rules the pack's own test calls would not notice. No finding, so no row."""
     interfaces = topology.get("interfaces") or {}
     public = [*mappings(interfaces.get("actions"))]
     public += mappings(interfaces.get("public_programmatic_surfaces"))
     contracts: dict[str, Any] = {str(entry.get("id")): None for entry in public if "id" in entry}
+    if lowered is None:
+        return {
+            "not_answered": "the product asks for no final conformance, so no test call is built"
+        }
     if rules is None:
         return {"not_answered": "the authority holds no schema of a behavior contract at this pin"}
     try:
@@ -434,7 +438,7 @@ def birth(
         close(strict=True)
     except compiler_error as exc:
         said = plain(getattr(exc, "diagnostics", None) or {})
-        facts["service"] = said.get("birth_ready")  # only of a service, and only from its compiler
+        facts["service"] = said.get("birth_ready")  # for a service, its list of requirements
         alone = {k: said[k] for k in ("field", "remedy") if k in said}
         facts["refusals"] = said.get("refusals") or [{**alone, "detail": str(exc)}]
     except Exception as exc:  # as in Checks.run: the compiler gives some input no typed error

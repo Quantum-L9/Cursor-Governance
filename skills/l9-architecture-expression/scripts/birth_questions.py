@@ -40,7 +40,9 @@ WORDED = {
 OTHER_OWNER = {"repository.role": "foundation"}
 # A strict closure this compiler does not have for the kind is no question to anybody's product.
 NOT_DEFINED = "birth_ready_not_defined_for_product_kind"
-# For a service the compiler prints its own list of requirements, and repeats it in its refusals.
+# For a service the compiler prints its own list of requirements, and repeats it in its refusals. Under
+# the same name another kind can get a mere ``true``, so the list is known by its schema.
+SERVICE_LIST = "l9.semantic-compiler.service-requirements/"
 OF_A_SERVICE = ("service_requirement_", "service_birth_requirement_")
 # What a build makes. It is absent because something above is open, and no declaration supplies it.
 MADE_BY_A_BUILD = {"product-build", "package-build", "unresolved", "packaging"}
@@ -51,7 +53,10 @@ def open_questions(birth: dict[str, Any]) -> dict[str, Any]:
     """The open needs of one product, from the requirements and the refusals the compiler gave."""
     requirements = birth.get("requirements") or {}
     refused = [r for r in birth.get("refusals") or [] if isinstance(r, dict)]
-    service = birth.get("service") or {}
+    listing = birth.get("service")
+    service: dict[str, Any] = listing if isinstance(listing, dict) else {}
+    if not str(service.get("schema")).startswith(SERVICE_LIST):
+        service = {}
     asked: dict[str, dict[str, Any]] = {}
     follows: list[dict[str, Any]] = []
     undefined = []

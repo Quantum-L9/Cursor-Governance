@@ -234,6 +234,14 @@ class TestWeakerRules(WeakerCase):
         self.assertTrue(all("port" in row["reason"] for row in found["not_checked"]))
         self.assertFalse(found["every_change_was_noticed"])
 
+    def test_without_final_conformance_nothing_is_answered(self) -> None:
+        # Regression: the compiler builds no test call then, and the whole report was lost.
+        made = self.make.node(self.base / "off", self.revision, Path(N.AUTHORITY))
+        made.files[C.TOPOLOGY]["conformance"]["final_conformance_required"] = False
+        report = self.qualify(made.write())
+        self.assertIn("ACCEPTANCE_NOT_REQUIRED", {f["code"] for f in report["findings"]})
+        self.assertEqual(list(report["weakened_rules"]), ["not_answered"])
+
 
 if __name__ == "__main__":
     unittest.main()
