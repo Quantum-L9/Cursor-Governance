@@ -49,3 +49,6 @@ Run the targeted tests, commit your own paths, then in two separate calls: `pyth
 
 ## REPORT
 Report the mode JSON if you re-bind it, then blockers, questions, publication and completion only.
+
+## BUILDER NOTES (after the brief; the digest covers the brief only)
+GitHub reports a skipped job as "Success", so a skipped proof does not hold up a Dependabot pull request; this check is not a required one, and the proof runs after the merge.
