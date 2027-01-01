@@ -2690,7 +2690,7 @@ def main(argv: Sequence[str] | None = None, rest: Rest | None = None) -> int:
             if unread:
                 result["registry_error"] = unread
             elif no_issue:
-                # The claim has its place in State; only the index other campaigns read is missing.
+                # The claim has its place in State.
                 result["registry_note"] = no_issue
                 print(f"cto_claims: {no_issue}. The claim is recorded in State.", file=sys.stderr)
             else:
