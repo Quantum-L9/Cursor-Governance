@@ -51,6 +51,21 @@ class TestBirthQuestions(unittest.TestCase):
             self.assertTrue(question["question"].endswith("?"), field)
             self.assertTrue(question["compiler_says"], field)
 
+    def test_an_answer_the_compiler_does_not_know_is_asked_about_where_it_stands(self) -> None:
+        """Audit F2530-1. ``artifact_forms: [wheel]`` in the topology sends its author elsewhere.
+
+        The compiler reads the field from the ProductTopology only, and names that file only while
+        nothing is declared. Moved to the RepositorySpec, the answer counts as not given.
+        """
+        for said in (
+            "declares wheel, which names no declared ecosystem",
+            "holds a non-string entry",
+        ):
+            with self.subTest(said):
+                field = "distribution.artifact_forms"
+                asked = self.asked(unknown(field, f"{field} {said}"))
+                self.assertEqual(asked[field]["artifact"], "product-topology.yaml")
+
     def test_a_question_carries_no_answer(self) -> None:
         for question in self.asked(VALIDATE, FORMS, MISSION).values():
             keys = {"field", "artifact", "pointer", "question", "for", "compiler_says"}
