@@ -43,3 +43,7 @@ Run the targeted tests, commit your own paths, then in two separate calls: `pyth
 
 ## REPORT
 Report the mode JSON if you re-bind it, then blockers, questions, publication and completion only.
+
+# Amendment to the brief above
+
+The coordinator added `environment/program-execution/adapters/claude-code/provider.py` to the write paths, for the file check that R17 names and nothing else. `Brief-SHA256` covers the brief as it was issued. The result stands in `P2-RUNTIME.md` and the ledger.

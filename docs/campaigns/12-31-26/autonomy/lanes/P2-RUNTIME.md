@@ -65,7 +65,7 @@ Report the mode JSON if you re-bind it, then blockers, questions, publication an
 | Row | Missing | Owner |
 |---|---|---|
 | P07 | nothing in this campaign: grants are out of it | none here |
-| P34 | the result of the lane PEC-HALT, which is running | the CTO of this campaign |
+| P34 | the result of the lane PEC-HALT (#2539), which is running | the CTO of this campaign |
 | P36 | one answer: was the Controller package ever given out? | the operator |
 | P20 | follows P36 | the operator |
 
