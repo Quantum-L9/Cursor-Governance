@@ -199,6 +199,13 @@ governance MCP image deploys through l9-deploy, to C2 (`.l9/deployment.yaml`).
   is not the live one. The service now decides, and answers a wrong name with its own list.
 
 ### Changed
+- **Campaign authorization: six limits are removed.** `max_files_changed`, `max_lines_changed`,
+  `max_runtime_minutes`, `max_tool_failures`, `revoke_on_scope_drift` and
+  `revoke_on_policy_conflict` were written into every authorization and never applied. New
+  documents leave them out; an older document that has them stays valid. What is allowed or
+  refused does not change.
+- Seven policy files of the Program Execution Controller (`policy/`, all but `risk-tiers.yaml`)
+  say that they are descriptions. The rules in force are the ones in the Controller's code.
 - Telemetry reaches three decisions through that read: an incident's triage, the hour after a
   release, and a `/lcto` sweep. It is evidence and authorizes nothing.
 - **`l9-pr-remediation` 6.3.0: CI runs are never duplicated.** A pull request that is only

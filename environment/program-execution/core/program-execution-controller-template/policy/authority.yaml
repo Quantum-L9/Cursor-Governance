@@ -1,3 +1,4 @@
+# This file is a description. The rules in force are the ones in the Controller's code, scripts/pec/.
 schema: program-execution-controller.authority-policy.v2
 schema_version: 2.0.0
 authority_order:
