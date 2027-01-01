@@ -14,7 +14,8 @@ Default config is the bundled branch_protection.example.yaml. `--apply` enacts l
 (GITHUB_TOKEN/GH_TOKEN) is set AND a concrete owner/repo/branch was resolved; otherwise it stays dry-run.
 
 Branch protection has no GitHub MCP tool (REST only). Native per-PR auto-merge IS an MCP tool:
-mcp__github__enable_pr_auto_merge — call it from the orchestrator merge step once protection is in place.
+mcp__github__enable_pr_auto_merge. It is unavailable: CANONICAL_LAW §6.2.17 item 2 denies turning on
+auto-merge, so do not call it.
 """
 
 import argparse

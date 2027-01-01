@@ -1,5 +1,5 @@
 {
-  "generation_id": "31dafdf458bfede9bde7e4e3d1b33c960b9f01e0e54e73e42997ebcf39b1c472",
+  "generation_id": "96468efccd5d860b4b4f4a6e8d0146f1665aa7a6be0056f7124f80cd9d440a26",
   "generator": "ops/scripts/build_claude_skill_registry.py",
   "regenerate": "make claude-skill-registry",
   "routing": {
@@ -75,7 +75,7 @@
           "hand-back",
           "handback"
         ],
-        "note": "The operator typing /l9-pr-remediation is merge authority for the repo's open-PR snapshot, each PR once pr_board.py says merge at its live head (CANONICAL_LAW \u00a76.2.15); an agent's own Skill call is not. Only the parent agent transcribes (authorize_merge.py --operator-instruction); merge workers never do and run only stack_safe_merge.py. Converge otherwise stops at MERGE_PENDING unless human authorization covers that PR at its current head (CANONICAL_LAW \u00a76.2.13, \u00a76.2.14): the operator's merge instruction in their own words in this session's chat (recorded by the prompt hook, transcribed with authorize_merge.py --operator-instruction), an APPROVED review on that head, or the exact line authorize merge owner/name#n@sha, from a human with write access. The PR author may be that human, protected paths included. Never ask the operator to repeat a recorded chat instruction or to post a GitHub comment. The agent then runs stack_safe_merge.py and does not approve, post that line, or write a local grant. Subscribe/own every open PR through required checks; do not hand the watch back to the human. The per-PR board verdict comes from ops/autonomy/pr_board.py (required-check identity from branch protection plus rulesets, conflicted paths); an ownership class is the edit axis and never parks a PR; leftover requires --human-decision or --unfixable-check; above-paygrade leftovers open a GitHub issue and launch l9-issue-remediation \u2014 do not ask the human to unblock; mission is open_prs=0. Verify with make precommit-repo; publish with git push of the already-open PR branch. Do not run the campaign publication ceremony or its gate-only diagnosis. Campaigns/make pr stay no-merge. Force-push and admin-merge remain forbidden.\n",
+        "note": "The merge authorization rules in this note apply in strict mode; ops/config/merge-authority.json says which mode is on (CANONICAL_LAW \u00a76.2.16). The operator typing /l9-pr-remediation is merge authority for the repo's open-PR snapshot, each PR once pr_board.py says merge at its live head (CANONICAL_LAW \u00a76.2.15); an agent's own Skill call is not. Only the parent agent transcribes (authorize_merge.py --operator-instruction); merge workers never do and run only stack_safe_merge.py. Converge otherwise stops at MERGE_PENDING unless human authorization covers that PR at its current head (CANONICAL_LAW \u00a76.2.13, \u00a76.2.14): the operator's merge instruction in their own words in this session's chat (recorded by the prompt hook, transcribed with authorize_merge.py --operator-instruction), an APPROVED review on that head, or the exact line authorize merge owner/name#n@sha, from a human with write access. The PR author may be that human, protected paths included. Never ask the operator to repeat a recorded chat instruction or to post a GitHub comment. The agent then runs stack_safe_merge.py and does not approve, post that line, or write a local grant. Subscribe/own every open PR through required checks; do not hand the watch back to the human. The per-PR board verdict comes from ops/autonomy/pr_board.py (required-check identity from branch protection plus rulesets, conflicted paths); an ownership class is the edit axis and never parks a PR; leftover requires --human-decision or --unfixable-check; above-paygrade leftovers open a GitHub issue and launch l9-issue-remediation \u2014 do not ask the human to unblock; mission is open_prs=0. Verify with make precommit-repo; publish with git push of the already-open PR branch. Do not run the campaign publication ceremony or its gate-only diagnosis. Campaigns/make pr stay no-merge. Force-push and admin-merge remain forbidden.\n",
         "positive_signals": [
           "remediate the pr",
           "remediate until green",
@@ -1509,7 +1509,7 @@
       "path": "skills/l9-pipeline-orchestrator",
       "reason": "drives fresh sessions per contract, applies GitHub branch protection, and gates auto-merge with no human tap \u2014 high blast radius; merge authority is a human authorization bound to PR and head (\u00a76.2.12\u2013\u00a76.2.15), never this pack; disable-model-invocation",
       "skill_md": "skills/l9-pipeline-orchestrator/SKILL.md",
-      "skill_sha256": "d5815ace89572a9e71c1800a6af8a9b8d641b157ec1ab909bf469adf9003119e",
+      "skill_sha256": "d47821742fc10276fa76da4f9ac8fa1cbce13522d1bf81077d9f365bd0bb26f1",
       "user_invocable": true,
       "when_to_use": ""
     },
@@ -1827,6 +1827,6 @@
     }
   ],
   "source": "skills/AUTONOMY_MANIFEST.yaml",
-  "source_manifest_sha256": "1fe2f875683f9ab2c4b9215f6dd1765d1f7318603b6cbf4b419848923d296273",
-  "source_skill_corpus_sha256": "6d3b9bf4d8167b24b8086e01378892e2e51914206ac545e45f0eaefc255cc262"
+  "source_manifest_sha256": "76214ab3fe32b97219d74b8d0465d6ccdee76c7ec146a271edca5c9aaeaa374f",
+  "source_skill_corpus_sha256": "4c22918ca33e1b48541cdcda029116b9632dc4fe47a8649862e301bec201b253"
 }
