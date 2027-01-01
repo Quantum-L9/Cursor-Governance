@@ -467,6 +467,25 @@ def test_declared_generator_outputs_are_attributed(started: dict[str, Any]) -> N
     ]
 
 
+def test_a_generated_file_changed_after_its_generator_ran_is_stale(
+    started: dict[str, Any],
+) -> None:
+    code, record = pec(
+        "run-generator", TASK, "--workspace", str(started["workspace"]), "--generator", "0"
+    )
+    assert code == 0, record
+    (started["worktree"] / "gen/out.txt").write_text("changed by hand\n", encoding="utf-8")
+    _code, attributions = pec("attributions", TASK, "--workspace", str(started["workspace"]))
+    assert attributions["attributed"] == []
+    assert attributions["stale"] == [
+        {
+            "path": "gen/out.txt",
+            "writer": "python3 tools/gen_ok.py",
+            "reason": "changed since generated",
+        }
+    ]
+
+
 def test_generator_output_outside_its_patterns_is_refused_naming_the_command(
     started: dict[str, Any],
 ) -> None:
@@ -995,6 +1014,59 @@ def test_a_generated_generator_inherits_its_producers_mediation_needs(
             _unit(campaign, started, baseline), trace=None, workspace=started["workspace"]
         )
     assert "gen/chained.txt" in str(refused.value)
+
+
+def _write_next_script(started: dict[str, Any], source: str) -> bytes:
+    """Write gen/next.py, the script of generator 6, from git; its bytes."""
+    code, receipt = pec(
+        "write-from-git",
+        TASK,
+        "--workspace",
+        str(started["workspace"]),
+        "--source",
+        f"git:repo-a@{started['base']}:{source}",
+        "--dest",
+        "gen/next.py",
+    )
+    assert code == 0, receipt
+    return (started["worktree"] / "gen/next.py").read_bytes()
+
+
+def _next_script_record(started: dict[str, Any]) -> dict[str, Any]:
+    """What a run of generator 6 records about its script."""
+    code, record = pec(
+        "run-generator", TASK, "--workspace", str(started["workspace"]), "--generator", "6"
+    )
+    assert code == 0, record
+    return record["script"]
+
+
+def test_a_script_changed_by_hand_after_its_mediated_write_is_a_worktree_change(
+    started: dict[str, Any],
+) -> None:
+    written = _write_next_script(started, "tools/gen_ok.py")
+    changed = written + b"# changed by hand\n"
+    (started["worktree"] / "gen/next.py").write_bytes(changed)
+    assert _next_script_record(started) == {
+        "path": "gen/next.py",
+        "provenance": "worktree_change",
+        "sha256": hashlib.sha256(changed).hexdigest(),
+    }
+
+
+def test_a_script_put_back_to_an_earlier_mediated_write_is_a_mediated_write(
+    started: dict[str, Any],
+) -> None:
+    """The record follows the content: any mediated write of these bytes attributes them."""
+    first = _write_next_script(started, "tools/gen_ok.py")
+    assert _write_next_script(started, "tools/gen_loud.py") != first
+    (started["worktree"] / "gen/next.py").write_bytes(first)
+    assert _next_script_record(started) == {
+        "path": "gen/next.py",
+        "provenance": "mediated_write",
+        "sha256": hashlib.sha256(first).hexdigest(),
+        "requires_mediation": [],
+    }
 
 
 def test_a_generator_deleting_a_clean_tracked_file_is_attributed(
