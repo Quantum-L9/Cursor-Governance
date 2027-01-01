@@ -274,6 +274,11 @@ def _file_at(repo: str, path: str, ref: str) -> str | None:
     return base64.b64decode(str(document.get("content") or "")).decode("utf-8")
 
 
+def _pull_facts(repo: str, pr: str) -> dict[str, Any]:
+    """The pull request as it is now: its base, its number of changed files, its test merge."""
+    return _gh_rest_json(f"repos/{repo}/pulls/{pr}")
+
+
 def _changed_files(repo: str, pr: str, count: int | None) -> list[str]:
     """Every path the pull request changes, renames under both names, proven complete."""
     return merge_authority_switch.changed_files(repo, pr, expected=count)
@@ -334,7 +339,6 @@ def merge_starts_release(
     repo: str,
     pr: str,
     head: str,
-    pull: dict[str, Any] | None = None,
     *,
     planner: Planner | None = None,
 ) -> Answer:
@@ -346,7 +350,7 @@ def merge_starts_release(
     if gate := l9_release.receipt_gate(repo):
         return Answer(False, gate)
     try:
-        pull = pull or _gh_rest_json(f"repos/{repo}/pulls/{pr}")
+        pull = _pull_facts(repo, pr)
         target = pull["base"]
         base = str(target["ref"])
         default = str((target.get("repo") or {}).get("default_branch") or "")

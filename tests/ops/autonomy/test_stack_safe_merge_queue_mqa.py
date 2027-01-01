@@ -201,7 +201,6 @@ def _merged_pull(monkeypatch) -> None:
         if urllib.parse.urlsplit(path).path == f"repos/{REPO}/pulls/{PR}":
             return {
                 "head": {"sha": A},
-                "base": {"ref": "main"},
                 "merged": True,
                 "state": "closed",
                 "merge_commit_sha": MERGE_COMMIT,

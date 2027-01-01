@@ -77,7 +77,7 @@ The tool says that a record exists and what it covers. The place of the private 
 
 ## What changes for whom
 
-- **An ordinary merge** makes two more reads, the changed files and the declaration, and no other call. A merge into a branch that is not the default, and a repository with its own release receipt, make none.
+- **An ordinary merge** makes three more reads, the pull request, its changed files and the declaration, and no other call. A merge into a branch that is not the default makes the first one only; a base with a merge queue and a repository with its own release receipt make none.
 - **A pull request that touches the version file or the changelog** also runs the engine before the merge, as `after_merge` does afterwards.
 - **A read that fails** now refuses the merge when nobody can tell whether it starts a release. The message names the reason.
 - **Unchanged:** bases with a merge queue, `--queue`, `--train`, `--batch`, `after_merge`, and releases that existing automation starts.
@@ -86,7 +86,7 @@ The tool says that a record exists and what it covers. The place of the private 
 
 - New: `tests/ops/autonomy/test_merge_release_approval.py`, 53 cases in about 17 seconds in one process. On main aad3a837 the cases about a release, an unknown answer and an order fail; the ordinary merge, the other branch, the changelog without a version and the queue pass there too.
 - `test_an_ordinary_merge_makes_the_calls_it_always_made` compares every `gh` call with and without the new step.
-- `conftest.py` stands in for the two new reads as it already did for the engine, and one fixture in `test_stack_safe_merge_queue_mqa.py` gained the base branch its pull request has. No assertion changed.
+- `conftest.py` stands in for the three new reads as it already did for the engine. No other existing test file changed.
 - No release, deploy, tag or merge was started. The records in the tests are made up.
 - The skill `l9-release-publication` gets no sentence: it is at its length limit, and the refusal says what to do.
 

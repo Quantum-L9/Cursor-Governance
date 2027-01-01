@@ -2,7 +2,7 @@
 
 CANONICAL_LAW 6.2.25 item 9: such a merge happens only under the operator's instruction for
 that release. The tool looks for the record the law names and asks nobody. An ordinary merge
-meets two reads and no engine.
+meets three reads and no engine.
 
 Seam: the fake ``gh`` of test_stack_safe_merge_strict_rules.py, which logs every call, and a
 planner that answers by commit. Every repository, version, person and record here is made up.
@@ -13,6 +13,7 @@ from __future__ import annotations
 import base64
 import json
 import sys
+from collections import Counter
 from pathlib import Path
 from typing import Any
 
@@ -29,6 +30,7 @@ import test_stack_safe_merge_strict_rules as g34  # noqa: E402
 from test_dotgithub_queue import _record, _store  # noqa: E402
 
 #: The real reads. conftest.py replaces them in every other test of this directory.
+PULL_FACTS = getattr(mrd, "_pull_facts", None)
 CHANGED_FILES = getattr(mrd, "_changed_files", None)
 DECLARED = getattr(mrd, "_declaration", None)
 
@@ -89,6 +91,7 @@ class World:
         self.planned: list[str] = []
         self.dispatched: list[str] = []
         self.store = _store(monkeypatch, tmp_path)
+        monkeypatch.setattr(mrd, "_pull_facts", PULL_FACTS, raising=False)
         monkeypatch.setattr(mrd, "_changed_files", CHANGED_FILES, raising=False)
         monkeypatch.setattr(mrd, "_declaration", DECLARED, raising=False)
         monkeypatch.setattr(mrd, "live_plan", self._plan)
@@ -304,7 +307,7 @@ def _reads(calls: list[list[str]]) -> list[str]:
 
 @pytest.mark.parametrize("declares", [True, False], ids=["declares-a-release", "declares-none"])
 def test_an_ordinary_merge_makes_the_calls_it_always_made(world: World, declares: bool) -> None:
-    """Two reads are new, the changed files and the declaration. All else is as it was."""
+    """Three reads are new: the pull request, its files and the declaration. No other call."""
     world.change("ops/tool.py", "docs/notes.md")
     world.plans |= {g34.MERGE_COMMIT: (0, OLD, "")}
     if not declares:
@@ -312,15 +315,20 @@ def test_an_ordinary_merge_makes_the_calls_it_always_made(world: World, declares
         world.plans[g34.MERGE_COMMIT] = (0, {"configured": "false"}, "")
     code, calls, output = world.run()
     assert code == 0, output
-    new = [c for c in _reads(calls) if FILES in c or DECLARATION in c]
-    assert len(new) <= 2
 
     world.planned.clear()
+    world.monkeypatch.setattr(
+        mrd, "_pull_facts", lambda *a: {"base": {"ref": "main"}}, raising=False
+    )
     world.monkeypatch.setattr(mrd, "_changed_files", lambda *a: [], raising=False)
     world.monkeypatch.setattr(mrd, "_declaration", lambda *a: None, raising=False)
     code, before, output = world.run()
     assert code == 0, output
-    assert [c for c in _reads(calls) if c not in new] == _reads(before)
+    assert not Counter(_reads(before)) - Counter(_reads(calls))
+    new = Counter(_reads(calls)) - Counter(_reads(before))
+    assert new.total() <= 3
+    assert all(f"pulls/{PR}" in read or DECLARATION in read for read in new), new
+    assert not [c for c in calls if {"PUT", "PATCH", "POST", "DELETE"} & set(c) and c not in before]
     assert world.planned == [g34.MERGE_COMMIT]  # after_merge's own plan, and no other
     assert world.dispatched == []
 
@@ -332,7 +340,7 @@ def test_a_change_to_the_changelog_alone_asks_the_engine_and_merges(world: World
     assert world.dispatched == []
 
 
-def test_a_merge_into_another_branch_reads_nothing_more(world: World) -> None:
+def test_a_merge_into_another_branch_is_not_asked(world: World) -> None:
     world.pull["base"]["repo"]["default_branch"] = "trunk"
     code, calls, output = world.run()
     assert code == 0, output

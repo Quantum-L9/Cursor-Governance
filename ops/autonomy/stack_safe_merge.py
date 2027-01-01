@@ -2413,7 +2413,7 @@ def protected_path_refusal(repo: str, pr: str, head: str) -> dict[str, Any] | No
 
 
 def release_refusal(
-    repo: str, pr: str, head: str, pull: dict[str, Any] | None
+    repo: str, pr: str, head: str
 ) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
     """``(refusal, approval)`` for a merge that starts a release (CANONICAL_LAW 6.2.25 item 9).
 
@@ -2423,7 +2423,7 @@ def release_refusal(
     if _probe_file_entry(repo, str(pr)) is not None:
         return None, None  # offline (tests): nothing is read or released
     try:
-        answer = merge_release_dispatch.merge_starts_release(repo, str(pr), head, pull)
+        answer = merge_release_dispatch.merge_starts_release(repo, str(pr), head)
         if not answer.starts:
             return None, None
         version, what = answer.version, f"this merge starts the release of {repo} {answer.version}"
@@ -3565,13 +3565,8 @@ def main(argv: list[str] | None = None) -> int:
             )
             return MERGE_PENDING_EXIT
         live_read = False
-        run_pull: dict[str, Any] | None = None
         try:
-            if _probe_file_entry(args.repo, str(args.pr)) is None:
-                run_pull = _pull(args.repo, args.pr)
-                run_base = str((run_pull.get("base") or {}).get("ref") or "")
-            else:
-                run_base = pr_base(args.repo, args.pr)
+            run_base = pr_base(args.repo, args.pr)
             on_queue = queue_rule(args.repo, run_base, args.pr) is not None
             live_read = True
         except RuntimeError:
@@ -3599,7 +3594,7 @@ def main(argv: list[str] | None = None) -> int:
             outcomes = run_queue(args.repo, [(str(args.pr), bound_sha)])
             return _report_queue(args.repo, outcomes)
         # A merge that starts a release needs its recorded approval, before anything changes.
-        unapproved, approval = release_refusal(args.repo, args.pr, bound_sha, run_pull)
+        unapproved, approval = release_refusal(args.repo, args.pr, bound_sha)
         if unapproved is not None:
             print(
                 json.dumps({**unapproved, "method": selection["method"]}, indent=2, sort_keys=True)
