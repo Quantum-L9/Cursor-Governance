@@ -304,6 +304,8 @@ def test_a_hanging_state_returns_within_the_budget(repo: Path) -> None:
 
 def test_the_hook_with_state_unreachable_exits_0_with_one_line_in_time(repo: Path) -> None:
     env = dict(os.environ, L9_SESSION_STATE="1", GATE_URL="http://127.0.0.1:9")
+    # The normal time budget is under test; a cloud session has a longer one on purpose.
+    env.pop("CLAUDE_CODE_REMOTE", None)
     started = time.monotonic()
     done = subprocess.run(
         [sys.executable, str(HOOK)],
