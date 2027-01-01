@@ -104,21 +104,17 @@
     "budgets": {
       "type": "object",
       "additionalProperties": false,
-      "required": [
-        "max_files_changed",
-        "max_lines_changed",
-        "max_mutation_agents",
-        "max_read_agents",
-        "max_poll_agents",
-        "max_runtime_minutes",
-        "max_tool_failures"
-      ],
+      "required": ["max_mutation_agents", "max_read_agents", "max_poll_agents"],
       "properties": {
         "max_files_changed": {
+          "deprecated": true,
+          "description": "No longer written and not read. Accepted so that an older document stays valid.",
           "type": "integer",
           "minimum": 1
         },
         "max_lines_changed": {
+          "deprecated": true,
+          "description": "No longer written and not read. Accepted so that an older document stays valid.",
           "type": "integer",
           "minimum": 1
         },
@@ -135,10 +131,14 @@
           "minimum": 0
         },
         "max_runtime_minutes": {
+          "deprecated": true,
+          "description": "No longer written and not read. Accepted so that an older document stays valid.",
           "type": "integer",
           "minimum": 1
         },
         "max_tool_failures": {
+          "deprecated": true,
+          "description": "No longer written and not read. Accepted so that an older document stays valid.",
           "type": "integer",
           "minimum": 0
         }
@@ -188,21 +188,20 @@
     "revocation": {
       "type": "object",
       "additionalProperties": false,
-      "required": [
-        "kill_switch_file",
-        "revoke_on_scope_drift",
-        "revoke_on_policy_conflict",
-        "revoke_on_base_sha_drift"
-      ],
+      "required": ["kill_switch_file", "revoke_on_base_sha_drift"],
       "properties": {
         "kill_switch_file": {
           "type": "string",
           "minLength": 1
         },
         "revoke_on_scope_drift": {
+          "deprecated": true,
+          "description": "No longer written and not read. Accepted so that an older document stays valid.",
           "const": true
         },
         "revoke_on_policy_conflict": {
+          "deprecated": true,
+          "description": "No longer written and not read. Accepted so that an older document stays valid.",
           "const": true
         },
         "revoke_on_base_sha_drift": {

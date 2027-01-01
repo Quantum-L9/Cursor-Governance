@@ -2,7 +2,7 @@
   "schema": "l9.root_pe_boundary_allowlist/v1",
   "description": "References from root to Program Execution that test_root_pe_boundary.py allows. Counts are maxima and only fall. A removed reference is reported there, not failed; the closing lane prunes it.",
   "classes": {
-    "required": "Root loads, reads or must find Program Execution, branches on its worker or mode by name, or does its work inside L4, publication or root autonomy, even if that step skips when it is absent.",
+    "required": "Root loads, reads or must find Program Execution, or does its work inside L4, publication or root autonomy, even if that step skips when it is absent.",
     "optional-registered": "A declared optional consumer, a feature or check that says so when Program Execution is absent, or a filter or label that then changes nothing.",
     "historical-or-test": "A test, fixture, archive or dated record.",
     "stale": "No live consumer, or superseded by later law.",
@@ -12,9 +12,9 @@
     {
       "file": ".claude/hooks/session_start_claude_governance.sh",
       "kind": "shell",
-      "class": "required",
+      "class": "optional-registered",
       "cut_set_item": 6,
-      "reason": "SessionStart branches on Program Execution worker variables and worktree paths.",
+      "reason": "A filter: a worker's own worktree skips the bootstrap. Works without Program Execution: path by test_without_the_runner_session_start_still_leaves_a_worker_alone, variables by the run in lanes/P1-REST.md.",
       "refs": {
         "*/.l9/programs/*/worktrees/TASK-*": 1,
         "L9_PE_WORKER": 1,
@@ -152,9 +152,9 @@
     {
       "file": "environment/agents/adapters/claude-code/hooks/session_start_claude_governance.sh",
       "kind": "shell",
-      "class": "required",
+      "class": "optional-registered",
       "cut_set_item": 6,
-      "reason": "SessionStart branches on Program Execution worker variables and worktree paths.",
+      "reason": "A filter: a worker's own worktree skips the bootstrap. Works without Program Execution: path by test_without_the_runner_session_start_still_leaves_a_worker_alone, variables by the run in lanes/P1-REST.md.",
       "refs": {
         "*/.l9/programs/*/worktrees/TASK-*": 1,
         "L9_PE_WORKER": 1,
@@ -252,9 +252,10 @@
       "kind": "config",
       "class": "optional-registered",
       "cut_set_item": 8,
-      "reason": "The optional consumer registration and the modules and generators it declares; root autonomy stays valid without the entry.",
+      "reason": "The optional consumer registration and the modules and generators it declares; root autonomy stays valid without the entry. The two consumed_by lines of other entries are documentation: no code reads that field.",
       "refs": {
         "environment/program-execution/MANIFEST.json": 1,
+        "environment/program-execution/container/pec_container.py": 1,
         "environment/program-execution/container/pec_fill.py": 1,
         "environment/program-execution/core": 2,
         "environment/program-execution/core/MANIFEST.yaml": 1,
@@ -321,9 +322,9 @@
     {
       "file": "governance/cto-mode/MODE.yaml",
       "kind": "config",
-      "class": "required",
+      "class": "optional-registered",
       "cut_set_item": 3,
-      "reason": "The ordinary /lcto contract names the /lcto-pec mode and its pec-fill command.",
+      "reason": "The ordinary /lcto contract names the optional /lcto-pec mode and its pec-fill command. Without Program Execution /lcto is unchanged: test_without_the_runner_lcto_and_its_launches_are_unchanged; pec-fill says it is unavailable: test_without_program_execution_root_works_and_says_what_is_missing.",
       "refs": {
         "/lcto-pec": 4,
         "commands/lcto-pec.md": 1,
@@ -335,9 +336,9 @@
     {
       "file": "governance/lcto-pec-mode/MODE.yaml",
       "kind": "config",
-      "class": "required",
+      "class": "optional-registered",
       "cut_set_item": 3,
-      "reason": "Root-owned contract of the /lcto-pec mode; cto_mode.py loads and compares its Program Execution paths.",
+      "reason": "Root-owned contract of the optional /lcto-pec mode; its Program Execution paths are compared as text, never opened. Without Program Execution every start refuses: test_without_the_runner_each_starting_command_refuses_and_writes_nothing; off and status work: test_without_the_runner_off_and_status_still_work.",
       "refs": {
         ".l9/lcto-pec-mode/session.json": 1,
         "/.l9/lcto-pec-mode/session.json": 1,
@@ -351,6 +352,7 @@
         "environment/program-execution/": 1,
         "environment/program-execution/container/pec-container.yaml": 2,
         "environment/program-execution/container/pec_container.py": 1,
+        "environment/program-execution/container/pec_fill.py": 1,
         "environment/program-execution/peer_execution/inference_route.py": 2,
         "environment/program-execution/registry/EXECUTION_CONCURRENCY_POLICY.yaml": 3,
         "environment/program-execution/registry/EXECUTION_PROFILE_REGISTRY.yaml": 2,
@@ -361,7 +363,6 @@
         "lcto-pec": 8,
         "lcto-pec.": 1,
         "lcto_pec_mode_consumer_contract": 1,
-        "ops/autonomy/pec_fill.py": 1,
         "ops/make/program-execution.mk": 3,
         "pec-container": 4,
         "pec-fill": 3
@@ -370,9 +371,9 @@
     {
       "file": "ops/autonomy/capability_evidence.py",
       "kind": "path-literal",
-      "class": "required",
+      "class": "optional-registered",
       "cut_set_item": 6,
-      "reason": "Capability checks branch on Program Execution worker variables.",
+      "reason": "A filter: capability checks leave a worker alone. Works without Program Execution: path by test_without_the_runner_capability_evidence_still_knows_a_worker, variables by the run in lanes/P1-REST.md.",
       "refs": {
         "L9_PE_WORKER": 1,
         "L9_PROGRAM_TASK_ID": 1
@@ -405,9 +406,9 @@
     {
       "file": "ops/autonomy/cto_mode.py",
       "kind": "hashed-input",
-      "class": "required",
+      "class": "optional-registered",
       "cut_set_item": 3,
-      "reason": "Implements /lcto-pec and pins Program Execution runner, config and registry paths.",
+      "reason": "Hashes the root-owned contract of the optional /lcto-pec mode. Without Program Execution every start refuses: test_without_the_runner_each_starting_command_refuses_and_writes_nothing; off and status work: test_without_the_runner_off_and_status_still_work.",
       "refs": {
         "/governance/lcto-pec-mode/MODE.yaml": 1
       }
@@ -415,9 +416,9 @@
     {
       "file": "ops/autonomy/cto_mode.py",
       "kind": "path-joined",
-      "class": "required",
+      "class": "optional-registered",
       "cut_set_item": 3,
-      "reason": "Implements /lcto-pec and pins Program Execution runner, config and registry paths.",
+      "reason": "Receipt and contract paths of the optional /lcto-pec mode. Without Program Execution a receipt still restricts: test_without_the_runner_a_receipt_holder_keeps_every_restriction; off and status work: test_without_the_runner_off_and_status_still_work.",
       "refs": {
         ".l9/lcto-pec-mode/session.json": 1,
         "/.l9/lcto-pec-mode/session.json": 1,
@@ -428,9 +429,9 @@
     {
       "file": "ops/autonomy/cto_mode.py",
       "kind": "path-literal",
-      "class": "required",
+      "class": "optional-registered",
       "cut_set_item": 3,
-      "reason": "Implements /lcto-pec and pins Program Execution runner, config and registry paths.",
+      "reason": "Implements the optional /lcto-pec mode; its Program Execution paths are compared with the contract as text. Without Program Execution every start refuses: test_without_the_runner_each_starting_command_refuses_and_writes_nothing; off and status work: test_without_the_runner_off_and_status_still_work.",
       "refs": {
         "/lcto-pec": 2,
         "L9_PE_INFERENCE_ROUTE": 1,
@@ -462,9 +463,9 @@
     {
       "file": "ops/autonomy/session_debt.py",
       "kind": "path-literal",
-      "class": "required",
+      "class": "optional-registered",
       "cut_set_item": 3,
-      "reason": "Branches on or reports the /lcto-pec mode by name.",
+      "reason": "A label: the end-session brief reports the /lcto-pec mode by name. test_lcto_pec_session_gets_the_cto_protocol_brief passes in a copy without Program Execution (lanes/P1-REST.md).",
       "refs": {
         "/lcto-pec": 2,
         "/lcto-pec.": 1,
@@ -475,9 +476,9 @@
     {
       "file": "ops/autonomy/session_role.py",
       "kind": "path-literal",
-      "class": "required",
+      "class": "optional-registered",
       "cut_set_item": 3,
-      "reason": "Branches on or reports the /lcto-pec mode by name.",
+      "reason": "A label: the mode name returned for a session that holds the /lcto-pec receipt. test_lcto_pec_session_gets_the_cto_protocol_brief passes in a copy without Program Execution (lanes/P1-REST.md).",
       "refs": {
         "lcto-pec": 1
       }
@@ -521,9 +522,9 @@
     {
       "file": "ops/autonomy/swarm_role_gate.py",
       "kind": "path-joined",
-      "class": "required",
+      "class": "optional-registered",
       "cut_set_item": 3,
-      "reason": "Launch gate branches on the /lcto-pec receipt and names the Program Execution runner.",
+      "reason": "Launch gate restricts a session that holds the /lcto-pec receipt. Without Program Execution it decides the same: test_without_the_runner_the_role_gate_decides_the_same.",
       "refs": {
         ".l9/lcto-pec-mode/session.json": 1,
         "/.l9/lcto-pec-mode/session.json": 2,
@@ -533,9 +534,9 @@
     {
       "file": "ops/autonomy/swarm_role_gate.py",
       "kind": "path-literal",
-      "class": "required",
+      "class": "optional-registered",
       "cut_set_item": 3,
-      "reason": "Launch gate branches on the /lcto-pec receipt and names the Program Execution runner.",
+      "reason": "The refusal text of that restriction names the optional mode and its runner. Without Program Execution it is the same: test_without_the_runner_the_role_gate_decides_the_same.",
       "refs": {
         "/lcto-pec": 1,
         "governance/lcto-pec-mode/MODE.yaml": 1,
@@ -626,9 +627,9 @@
     {
       "file": "ops/hooks/plan_kernel_gate.py",
       "kind": "path-literal",
-      "class": "required",
+      "class": "optional-registered",
       "cut_set_item": 6,
-      "reason": "Hook recognises a run_campaign.py command by name.",
+      "reason": "Recognises a campaign command by name; without Program Execution it says it is not installed: test_a_campaign_is_refused_without_naming_a_repair.",
       "refs": {
         "S*run_campaign": 1
       }
@@ -1995,7 +1996,7 @@
       "class": "historical-or-test",
       "cut_set_item": "none",
       "reason": "Test or fixture that names Program Execution; not production behaviour.",
-      "max": 8
+      "max": 7
     },
     {
       "file": "tests/ops/autonomy/test_lcto_pec_mode.py",
@@ -2003,7 +2004,7 @@
       "class": "historical-or-test",
       "cut_set_item": "none",
       "reason": "Test or fixture that names Program Execution; not production behaviour.",
-      "max": 38
+      "max": 36
     },
     {
       "file": "tests/ops/autonomy/test_lcto_pec_mode_audit.py",
@@ -2099,6 +2100,14 @@
       "class": "historical-or-test",
       "cut_set_item": "none",
       "reason": "Test or fixture that names Program Execution; not production behaviour.",
+      "max": 1
+    },
+    {
+      "file": "tests/ops/autonomy/test_root_guards_without_consumer_audit.py",
+      "kind": "process",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Audit test F2503-2 sets the worker flag to prove that it alone never waives the session-debt gate.",
       "max": 1
     },
     {

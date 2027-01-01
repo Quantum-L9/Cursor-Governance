@@ -819,6 +819,9 @@ LCTO_PEC_CAP_SOURCE = (
     "campaign_host.max_concurrent_containers"
 )
 LCTO_PEC_IDLE_FINDING = "IDLE_CAPACITY"
+#: The extension point (consumer_registry.py) of the container runner this mode's workers are.
+LCTO_PEC_RUNNER_POINT = "container-runner"
+LCTO_PEC_RUNNER_UNAVAILABLE = "LCTO_PEC_RUNNER_UNAVAILABLE"
 _SEND_TOOL_NAMES = ("send_message", "SendMessage")
 #: A credential VALUE shape (``NAME=value``, a bearer or an ``sk-`` key) never appears in
 #: the contract or its rendered prompt; only the credential NAME does.
@@ -826,6 +829,21 @@ SECRET_VALUE = re.compile(
     r"(?:DEEPSEEK_API_KEY|ANTHROPIC_AUTH_TOKEN|ANTHROPIC_API_KEY)\s*[:=]\s*\S"
     r"|\bsk-[A-Za-z0-9_-]{8,}|\bBearer\s+[A-Za-z0-9._-]{8,}"
 )
+
+
+def lcto_pec_runner_refusal() -> str | None:
+    """Why no /lcto-pec sub-CTO may start here, or None when its container runner is present.
+
+    Asked only before a launch, its prompt or ``on``. Never by ``off``, ``status`` or the worker
+    restriction: a missing runner must not widen what a receipt holder may do.
+    """
+    import consumer_registry  # noqa: PLC0415 - only /lcto-pec asks
+
+    try:
+        consumer_registry.provider_path(LCTO_PEC_RUNNER_POINT)
+    except consumer_registry.ProviderUnavailable as exc:
+        return f"{LCTO_PEC_RUNNER_UNAVAILABLE}: {exc}"
+    return None
 
 
 def load_lcto_pec_contract(path: Path | None = None) -> dict[str, Any]:
@@ -1788,6 +1806,9 @@ class CtoMode(ProjectionMode):
             return _refuse("LCTO_PEC_HAND_WRITTEN_BRIEF")
         if lcto_pec_receipt(args.workspace.resolve(), args.session_id) is not None:
             return _refuse("LCTO_PEC_SUB_CTO_LAUNCHES_NO_SESSION")
+        unavailable = lcto_pec_runner_refusal()
+        if unavailable:
+            return _refuse(unavailable)
         refused, preflight = self._preflight("launch-spec", args)
         if refused is not None:
             return refused
@@ -1809,6 +1830,9 @@ class CtoMode(ProjectionMode):
 
     def _print_lcto_pec_prompt(self, args: argparse.Namespace) -> int:
         """Plain text on stdout: the /lcto-pec sub-CTO launch system prompt, verbatim."""
+        unavailable = lcto_pec_runner_refusal()
+        if unavailable:
+            return _refuse(unavailable)
         refused, _ = self._preflight("child-prompt", args)
         if refused is not None:
             return refused
@@ -1833,6 +1857,9 @@ class CtoMode(ProjectionMode):
             return self._print_launch_spec(parser, args)
         if args.command == "child-prompt":
             return self._print_lcto_pec_prompt(args)
+        unavailable = lcto_pec_runner_refusal() if args.command == "on" else None
+        if unavailable:
+            return _refuse(unavailable)
         workspace = args.workspace.resolve()
         try:
             contract = load_lcto_pec_contract()

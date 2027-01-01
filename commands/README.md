@@ -13,7 +13,7 @@ Retired command files are deleted; git history keeps them (`reports/archive-reti
 ## Projection binding commands
 
 Every session is already bound to the operating plane
-(`l9.projection/cursor-governance-operating-plane@2`) by SessionStart, with no command
+(`l9.projection/cursor-governance-operating-plane@3`) by SessionStart, with no command
 (`governance/host-bindings/README.md`). These three commands add projections for the
 current session only, by hand:
 

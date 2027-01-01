@@ -98,7 +98,7 @@ def test_every_tracked_python_file_belongs_to_exactly_one_shard() -> None:
     (count,) = {shards.parse(suite["shard"])[1] for suite in _shard_suites()}
     files = [path for path in _tracked_python_files() if shards.is_shardable(path)]
     assert len(files) > 1000
-    owners = Counter()
+    owners: Counter[int] = Counter()
     for path in files:
         kept = [i for i in range(1, count + 1) if not shards.excludes(path, f"{i}/{count}")]
         assert len(kept) == 1, (path, kept)
@@ -436,7 +436,12 @@ def test_the_runner_reports_an_absent_consumer_and_runs_the_rest(
     runner = _runner()
     monkeypatch.setattr(runner, "REPO_ROOT", tmp_path)
     ran: list[str] = []
-    monkeypatch.setattr(runner, "run_suite", lambda suite, *a, **k: ran.append(suite["id"]) or 0)
+
+    def run_suite(suite: dict, *_args: object, **_options: object) -> int:
+        ran.append(suite["id"])
+        return 0
+
+    monkeypatch.setattr(runner, "run_suite", run_suite)
     suites = _registry()["suites"]
     optional = [suite["id"] for suite in _consumer_suites()]
     others = [suite["id"] for suite in suites if suite["id"] not in optional]

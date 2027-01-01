@@ -166,6 +166,7 @@ Operator decision D-3, 2026-12-18, quoted: "a and also drop strategic value" (a 
      `parent_session_id`.
      `cto_claims.py check` before assigning a lane, then `register`; `label` each lane PR.
      An `ownership.yaml` mismatch is a question to that owner.
+     `cto_campaign.py repo remove --repo <owner/name> --reason …` takes a repository off.
    - **Decisions:** `cto_campaign.py decide ask` records each operator question and prints
      numbered options to send in chat (`--id` must start with a letter, then only letters,
      digits, `_`, `.` or `-` — `D15`, not `15` — and carry the campaign's `decision_prefix`); `decide answer` records the reply; `decide pending`
@@ -399,11 +400,11 @@ root session. It is not implemented and grants no authority.
   inline, or as `path@sha` once committed and pushed; never a container-local path. A
   session with no cross-session messaging sends `CTO-CHUNK <id> <i>/<n> sha256=<hex>`
   blocks, reassembled with `cto_campaign.py digest --chunks`.
-- **Runtime evidence.** Once per sweep, before realigning, read Command Center `actions`
-  (MCP `command_center_read`, or `make cc-read VIEW=actions`). A `service_down`,
-  `alert_firing`, `deployment_failed` or `release_worse` row about a repository in scope is
-  a lane candidate: record it, with the row's link, before assigning it. It authorizes
-  nothing. Unavailable is UNKNOWN and does not hold the sweep up.
+- **Runtime evidence.** Every `tick` reads Command Center and prints its next actions as
+  `RUNTIME` lines (stderr). A `service_down`, `alert_firing`, `deployment_failed`,
+  `release_worse` or `workflow_failing` row about a repository in scope is a lane candidate:
+  record it, with the row's link, before assigning it. It authorizes nothing. `OLD` means the
+  snapshot is stale; UNKNOWN does not hold the sweep up.
 - **Tick.** `tick --children … --events …` also prints POOL needs_action and
   status_category per pool session and every UNANSWERED CTO-QUESTION with its age.
 

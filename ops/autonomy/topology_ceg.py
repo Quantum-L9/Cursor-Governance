@@ -17,11 +17,13 @@ the one Gate client for that tenant. It adds no client, store, mapping or graph 
         Ask CEG which repositories provide each capability kind, and compare with DIR.
     topology_ceg.py ask KIND
         Ask CEG which repositories provide KIND (``command``, ``http-route``, ``library-export``),
-        best first. An empty answer means the graph holds none, not that none exists.
+        best first, each with its status. Those whose every such fact was retired on evidence are
+        listed apart. An empty answer means the graph holds none, not that none exists.
     topology_ceg.py dependents OWNER/NAME
         Ask CEG what refers to that repository, with the kind, the file and line, the revision and
         the time. ``dependents``: a package it takes, a workflow or action it runs, a checkout whose
         code it runs. ``checked_out``: a checkout whose use Topology does not state; read the line.
+        ``unconfirmed``: a reference the newest packet applied does not state.
 
     topology_ceg.py feed --ceg CHECKOUT --work DIR [--live]
         One whole refresh for a scheduled job: index, lower with that checkout of
@@ -29,9 +31,22 @@ the one Gate client for that tenant. It adds no client, store, mapping or graph 
         no repository, file or message. ``STALE`` means that the newest publication is older than
         ``MAX_AGE_HOURS``; the rows are sent all the same.
 
+    topology_ceg.py feed ... --reconcile ENV (--previous DIR | --sent DIR ... | --empty-graph)
+    topology_ceg.py send --run DIR --reconcile ENV [--live]
+        The same, and it ends what earlier runs left in the graph of ENV (``staging``, ``prod``).
+        See "Ending earlier runs". Without ``--reconcile`` nothing is ended and nothing changes.
+
+**The status of a fact.** ``confirmed``: the newest packet applied states it. ``unconfirmed``: an
+earlier packet stated it, the newest one does not, and nothing qualified retired it; that does not
+show that it ended. ``retired``: withdrawn by a qualified retirement, which the answer names; it is
+never offered. ``not_known``: CEG sent no status, as l9-ops 0.8.0 does; it is never taken for
+``confirmed``. A row has its best fact's status. ``retired`` is null when CEG sent no such list.
+``fact_status_gaps`` names what CEG could not read: that list, or the id of a candidate, whose row
+then has ``status_gap``.
+
 **What ``dependents`` claims.** What Topology observed, never that a list is complete. An empty
-answer is ``NOT_OBSERVED``, or ``UNKNOWN_REPOSITORY`` when no published packet is of that
-repository. A reference the newest packet no longer states is listed apart.
+answer is ``NOT_OBSERVED``, or ``UNKNOWN_REPOSITORY`` when no published packet describes that
+repository and CEG, asked for it by name and for providers, does not name it either.
 ``possibly_cut_off`` is true when CEG returned as many rows as were asked for. Until CEG serves the
 domain the answer is an error, and ``topology_query.py find`` is the way.
 
@@ -43,9 +58,32 @@ that fails stops the run, because later rows name nodes that may be missing. CEG
 one ``evidence_ref`` twice, so sending the same run again creates nothing. That is why a
 stopped run is simply sent again.
 
-**What ``verify`` proves.** Presence of this run's providers, by name. A repository CEG returns
-that this run does not name is listed, not failed: a packet states no retirement, so an earlier
-run's fact may still be stored. It does not read back properties or dependency edges.
+**What ``verify`` proves.** Presence of this run's providers, by name. One that comes back
+unconfirmed or retired is a defect like a missing one: this run states it. One without a status is
+counted, not failed. A repository CEG returns that this run does not name is listed, not failed: an
+earlier run's fact may still be stored. It does not read back properties or dependency edges.
+
+**Ending earlier runs.** Each packet adds its own relations, so without this the graph grows with
+every run. ``--reconcile`` lowers with the owner's own ``--reconcile``. Which evidence ends is
+decided there and only there; this module sends the withdrawals after the batches and keeps what the
+next run needs. CEG must have ``RELATIONSHIP_WITHDRAWAL_ENABLED``,
+``WITHDRAWN_EDGES_EXCLUDED_ENABLED`` and ``SYNC_STALE_ROW_GUARD_ENABLED`` on; off, it refuses the
+rows.
+
+* The run directory is what to keep, whole, one per environment. ``reconcile.json`` in it names the
+  environment, binds every file by digest and holds ``state``: ``lowered``, ``sending``, then
+  ``complete`` once CEG has accepted the last withdrawal. Keep it before sending and again after.
+* ``--previous`` takes the newest kept run and refuses one that is missing, changed, of the other
+  environment or not ``complete``. A run that is not complete is sent again, whole, first.
+* ``--sent`` names every run the graph already holds, when there is no kept run to follow: each
+  one sent before ``--reconcile`` was used, or after a kept run was lost. Name all of them; one left
+  out stays live. ``--empty-graph`` says that there is none. Neither is ever assumed.
+* Before anything is sent the run is refused when a publishing run failed after it had stored
+  packets and no later one published those units, or when a repository of the earlier run is
+  missing. ``absent.json`` in the work directory names the missing ones, the output only counts
+  them; ``--absent OWNER/NAME`` says that one is known to be gone. Its facts stay as they are.
+* A withdrawal that CEG does not apply (``withdrawal_evidence_not_found``, another owner, a newer
+  version) leaves the run not complete, and the receipt counts it.
 
 **Who signs.** ``send`` signs as the feed, whose key only the sending workflow holds. ``verify``,
 ``ask`` and ``dependents`` only read, and sign as ``l9-ops-session``, which Gate allows ``match``
@@ -64,10 +102,14 @@ import argparse
 import hashlib
 import json
 import os
+import re
+import shutil
 import subprocess
 import sys
 from collections import defaultdict
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterator, Mapping, Sequence
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -86,15 +128,37 @@ ASK_SCHEMA = "l9.topology-ceg-ask/v1"
 DEPENDENTS_SCHEMA = "l9.topology-ceg-dependents/v1"
 FEED_SCHEMA = "l9.topology-ceg-feed/v1"
 RUN_SCHEMA = "l9-ops.topology-lower/v1"
+RECONCILE_SCHEMA = "l9.topology-ceg-reconcile/v1"
 DIRECTION = "capability_providers"
 DEPENDENTS_DIRECTION = "repository_references"
 #: The kind that shows presence, not use (Topology's owner, 2026-12-30).
 CHECKOUT_ONLY = "checkout_only"
+#: The edge from a reference to the repository that declares it.
+DECLARED_IN = "DECLARED_IN"
+#: The edge from a reference to the repository it names.
+REFERS_TO = "REFERS_TO"
+REFERENCE_PREFIX = "reference:"
 #: Asked for by name: CEG's default is 10, and an answer cut there looks complete.
 MAX_REFERENCES = 200
+#: The kinds asked for when no packet describes a repository: does CEG name it as a provider?
+PROVIDER_KINDS = ("command", "http-route", "library-export")
 NOT_OBSERVED = "NOT_OBSERVED"
 UNKNOWN_REPOSITORY = "UNKNOWN_REPOSITORY"
 STALE = "STALE"
+CONFIRMED, UNCONFIRMED, RETIRED = "confirmed", "unconfirmed", "retired"
+NOT_KNOWN = "not_known"
+#: What a status says, given with every answer that holds one.
+STATUS_MEANS = {
+    CONFIRMED: "stated by the newest packet applied, as of the row's revision and observed_at",
+    UNCONFIRMED: "observed earlier and not stated by the newest packet applied, without a qualified"
+    " retirement; this does not show that it ended",
+    RETIRED: "withdrawn by a qualified retirement: `withdrawn.version` is the publication time of"
+    " the observation that showed the end, in seconds since 1970, and `withdrawn.at` is when CEG"
+    " recorded it; do not use it",
+    NOT_KNOWN: "status not known: the graph sent none; do not take it for confirmed",
+}
+#: Said of a row that CEG names in `fact_status_gaps`.
+STATUS_GAP = "the graph could not read the status of this row: ask again"
 #: Topology publishes several times a day; two days without a publication is a stopped feed.
 MAX_AGE_HOURS = 48
 #: The entity types the lowering emits. Anything else is not Topology evidence.
@@ -106,6 +170,33 @@ ENTITIES = (
     "depends-on",
     "reference-declared-in",
     "reference-to",
+)
+
+#: The entity types of relations: what a withdrawal can name and CEG acknowledges row by row.
+RELATIONS = ENTITIES[3:]
+#: The Gates a kept run can belong to, as ``L9_GATE_ENVIRONMENT`` spells them.
+ENVIRONMENTS = ("staging", "prod")
+#: What a later run needs of this one, and what sends this one again.
+KEPT_FILES = ("manifest", "batches", "withdrawals", "accepted", "reconciliation")
+STATE_FILE = "reconcile.json"
+LOWERED, SENDING, COMPLETE = "lowered", "sending", "complete"
+#: CEG's per-row outcomes that say: this row holds now (``ceg.relationship_withdrawal_ack.v1``).
+ASSERTED = frozenset({"created", "replayed", "version_advanced", "reinstated"})
+ENDED = frozenset({"withdrawn", "withdrawal_not_newer"})
+SEND_AGAIN = (
+    "send that run again, whole, with `send --run DIR --reconcile ENV --live`, then lower the next"
+)
+NOT_APPLIED = (
+    "the graph is not in the state the earlier runs say: it did not apply every row, so this run"
+    " is not complete"
+)
+LOWER_AGAIN = (
+    "lower again with --sent for every run this environment really received, this one included"
+)
+NAME_THE_EARLIER = (
+    "name what the graph holds: --previous with the newest kept run, or --sent once for every run"
+    " sent to this environment, or --empty-graph when it holds none; a missing run is never taken"
+    " for a first one"
 )
 
 
@@ -124,6 +215,10 @@ class RunRefused(ValueError):
     """The lowered run is not what its manifest describes. Nothing was sent."""
 
 
+class EntryRefused(RunRefused):
+    """A reconciled run may not start. The text is fixed: it names no repository and no file."""
+
+
 def _digest(value: Any) -> str:
     data = json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     return f"sha256:{hashlib.sha256(data.encode('utf-8')).hexdigest()}"
@@ -139,8 +234,18 @@ def _lines(path: Path) -> list[dict[str, Any]]:
     return [row for row in rows if set(row) != {"_l9_meta"}]
 
 
-def load_run(directory: Path) -> tuple[dict[str, Any], list[dict[str, Any]]]:
-    """``(identity, payloads)`` of one lowered run, each batch checked against the manifest."""
+def _in_order(entities: list[Any]) -> bool:
+    return all(entity in ENTITIES for entity in entities) and entities == sorted(
+        entities, key=ENTITIES.index
+    )
+
+
+def load_run(
+    directory: Path, *, reconciled: bool = False
+) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    """``(identity, payloads)`` of one lowered run, each batch checked against the manifest.
+
+    A ``reconciled`` run ends with the repositories again: that row makes its packet current."""
     manifest, payloads = _lines(directory / "manifest.jsonl"), _lines(directory / "batches.jsonl")
     head, tail = (manifest[0], manifest[-1]) if manifest else ({}, {})
     if head.get("schema") != RUN_SCHEMA or head.get("tenant") != planner_ceg.TENANT:
@@ -149,9 +254,10 @@ def load_run(directory: Path) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     found = [(p.get("entity_type"), _digest(p)) for p in payloads]
     if not payloads or recorded != found:
         raise RunRefused("the batches are not the ones the manifest records")
-    if [entity for entity, _ in found] != sorted(
-        (entity for entity, _ in found), key=lambda e: ENTITIES.index(e) if e in ENTITIES else -1
-    ) or any(entity not in ENTITIES for entity, _ in found):
+    entities = [entity for entity, _ in found]
+    while reconciled and len(entities) > 1 and entities[-1] == ENTITIES[0]:
+        entities.pop()
+    if not _in_order(entities):
         raise RunRefused(f"the batches are not {', '.join(ENTITIES)} in that order")
     identity = {
         "content_sha256": tail.get("content_sha256"),
@@ -163,6 +269,168 @@ def load_run(directory: Path) -> tuple[dict[str, Any], list[dict[str, Any]]]:
         ),
     }
     return identity, payloads
+
+
+def _file_digest(path: Path) -> str:
+    try:
+        return f"sha256:{hashlib.sha256(path.read_bytes()).hexdigest()}"
+    except OSError as exc:
+        raise EntryRefused(f"{path.name} of a kept run is missing; {NAME_THE_EARLIER}") from exc
+
+
+def _write_state(directory: Path, state: Mapping[str, Any]) -> None:
+    """Whole or not at all: half a state file would read as a lost run."""
+    scratch = directory / f"{STATE_FILE}.tmp"
+    scratch.write_text(json.dumps(state, indent=2, sort_keys=True) + "\n", "utf-8")
+    scratch.replace(directory / STATE_FILE)
+
+
+def _begin(directory: Path, environment: str) -> None:
+    """Bind a run that was just lowered to its environment and its files."""
+    files = {name: _file_digest(directory / f"{name}.jsonl") for name in KEPT_FILES}
+    state = {
+        "schema": RECONCILE_SCHEMA,
+        "environment": environment,
+        "state": LOWERED,
+        "files": files,
+    }
+    _write_state(directory, state)
+
+
+def _kept(directory: Path, environment: str) -> dict[str, Any]:
+    """The state of a kept run, once its files and its environment are the ones it names."""
+    try:
+        state = json.loads((directory / STATE_FILE).read_text("utf-8"))
+        named = (state["schema"], state["environment"], state["state"], dict(state["files"]))
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        raise EntryRefused(f"no kept run with a readable {STATE_FILE}; {NAME_THE_EARLIER}") from exc
+    if named[0] != RECONCILE_SCHEMA or named[2] not in (LOWERED, SENDING, COMPLETE):
+        raise EntryRefused(f"{STATE_FILE} is not a {RECONCILE_SCHEMA}; {NAME_THE_EARLIER}")
+    if named[1] != environment:
+        raise EntryRefused("the kept run belongs to another environment; name this one's own")
+    if named[3] != {name: _file_digest(directory / f"{name}.jsonl") for name in KEPT_FILES}:
+        raise EntryRefused("the kept run's files are not the ones it was lowered with; restore it")
+    return dict(state)
+
+
+def _reconciled(directory: Path) -> bool:
+    return (directory / STATE_FILE).is_file()
+
+
+def _withdrawals(directory: Path) -> list[dict[str, Any]]:
+    payloads = _lines(directory / "withdrawals.jsonl")
+    try:
+        sound = all(
+            payload["entity_type"] in RELATIONS
+            and payload["batch"]
+            and all(row["op"] == "withdraw" for row in payload["batch"])
+            for payload in payloads
+        )
+    except (KeyError, TypeError) as exc:
+        raise RunRefused("the withdrawals are malformed") from exc
+    if not sound:
+        raise RunRefused("withdrawals.jsonl holds a row that is not a withdrawal of a relation")
+    return payloads
+
+
+def _outcomes(answer: Mapping[str, Any], sent: int) -> dict[str, int]:
+    """CEG's per-row outcomes of one relation batch, counted. One for every row, or no answer."""
+    counted: dict[str, int] = defaultdict(int)
+    try:
+        for row in answer["relationship_rows"]:
+            counted[_word(row["outcome"])] += 1
+    except (KeyError, TypeError, ValueError) as exc:
+        raise planner_ceg.CegFailure(
+            "UNEXPECTED_ANSWER", "a relation batch without its row outcomes"
+        ) from exc
+    if sum(counted.values()) != sent:
+        raise planner_ceg.CegFailure("UNEXPECTED_ANSWER", "not one outcome for every row")
+    return dict(counted)
+
+
+def _parts(
+    payloads: Sequence[Mapping[str, Any]], held: frozenset[str]
+) -> Iterator[tuple[str, list[dict[str, Any]], frozenset[str]]]:
+    """The batches within the client's bound, in order, with the outcomes that say "it holds"."""
+    for payload in payloads:
+        batch = payload["batch"]
+        for at in range(0, len(batch), planner_ceg.MAX_BATCH):
+            yield payload["entity_type"], batch[at : at + planner_ceg.MAX_BATCH], held
+
+
+def send_reconciled(
+    directory: Path,
+    environment: str,
+    open_port: Callable[[], planner_ceg.CegPort] = feed_port,
+    *,
+    live: bool = False,
+) -> dict[str, Any]:
+    """Send one reconciled run: its batches, then its withdrawals, then mark it complete.
+
+    Sending it again in full is always right and changes nothing that already holds. A row that
+    CEG answers but does not apply does not stop the run, so that all that can end does; the run
+    is then not complete.
+    """
+    state = _kept(directory, environment)
+    identity, batches = load_run(directory, reconciled=True)
+    withdrawals = _withdrawals(directory)
+    rows: dict[str, int] = defaultdict(int)
+    for payload in batches:
+        rows[payload["entity_type"]] += len(payload["batch"])
+    receipt: dict[str, Any] = {
+        "schema": SEND_SCHEMA,
+        "tenant": planner_ceg.TENANT,
+        "environment": environment,
+        "source": identity,
+        "rows": dict(rows),
+        "withdrawals": sum(len(payload["batch"]) for payload in withdrawals),
+        "accepted": [],
+        "withdrawn": 0,
+        "not_applied": {},
+        "state": state["state"],
+        "authority_effect": "none",
+    }
+    if not live:
+        return {**receipt, "status": planner_ceg.DRY_RUN}
+    refused: dict[str, int] = defaultdict(int)
+    entity = "client"
+    try:
+        port = open_port()
+        # Written before the first request: from here on the graph may hold part of this run.
+        _write_state(directory, {**state, "state": SENDING})
+        receipt["state"] = SENDING
+        for entity, part, held in (*_parts(batches, ASSERTED), *_parts(withdrawals, ENDED)):
+            answer = port.call("sync", {"entity_type": entity, "batch": part})
+            if answer.get("status") != "success":
+                raise planner_ceg.CegFailure("UNEXPECTED_ANSWER", str(answer.get("status")))
+            counts = _outcomes(answer, len(part)) if entity in RELATIONS else None
+            for outcome, count in (counts or {}).items():
+                if outcome not in held:
+                    refused[outcome] += count
+            if held is ENDED:
+                receipt["withdrawn"] += (counts or {}).get("withdrawn", 0)
+                continue
+            accepted = {"entity_type": entity, "rows": len(part)}
+            if counts is not None:
+                accepted["created_count"] = counts.get("created", 0)
+                accepted["replayed_count"] = counts.get("replayed", 0)
+            receipt["accepted"].append(accepted)
+    except planner_ceg.CegActionRefused:
+        raise
+    except Exception as exc:  # noqa: BLE001 - every failure is classified and reported
+        outcome, detail = planner_ceg.classify(exc)
+        failed = {"status": outcome, "detail": f"{entity}: {detail}", "next": SEND_AGAIN}
+        return {**receipt, "not_applied": dict(refused), **failed}
+    if refused:
+        return {
+            **receipt,
+            "not_applied": dict(refused),
+            "status": planner_ceg.INCOMPLETE,
+            "detail": NOT_APPLIED,
+            "next": LOWER_AGAIN,
+        }
+    _write_state(directory, {**state, "state": COMPLETE})
+    return {**receipt, "state": COMPLETE, "status": planner_ceg.OK}
 
 
 def send(
@@ -227,7 +495,7 @@ def verify(
     directory: Path, open_port: Callable[[], planner_ceg.CegPort] = session_port
 ) -> dict[str, Any]:
     """Compare CEG's answer per capability kind with the providers this run names."""
-    identity, payloads = load_run(directory)
+    identity, payloads = load_run(directory, reconciled=_reconciled(directory))
     document: dict[str, Any] = {
         "schema": VERIFY_SCHEMA,
         "tenant": planner_ceg.TENANT,
@@ -247,13 +515,24 @@ def verify(
                     "top_n": planner_ceg.MAX_NODES,
                 },
             )
+            answer = _checked(answer)
             found = _repositories(answer)
-            document["kinds"][kind] = {
-                "present": len(expected & found),
-                "missing": sorted(expected - found),
-                "not_in_this_run": sorted(found - expected),
+            retired = {row["repository_id"] for row in _retired(answer, "repository_id") or ()}
+            offered = {name: _status(row) for name, row in found.items() if _status(row) != RETIRED}
+            by_status = {
+                status: {name for name, given in offered.items() if given == status}
+                for status in (UNCONFIRMED, NOT_KNOWN)
             }
-            complete = complete and expected <= found
+            sound = set(offered) - by_status[UNCONFIRMED]
+            document["kinds"][kind] = {
+                "present": len(expected & sound),
+                "missing": sorted(expected - set(offered) - retired),
+                "unconfirmed": sorted(expected & by_status[UNCONFIRMED]),
+                "retired": sorted(expected & retired),
+                "status_not_known": len(expected & by_status[NOT_KNOWN]),
+                "not_in_this_run": sorted(set(offered) - expected),
+            }
+            complete = complete and expected <= sound
     except planner_ceg.CegActionRefused:
         raise
     except Exception as exc:  # noqa: BLE001 - every failure is classified and reported
@@ -264,6 +543,10 @@ def verify(
 
 PROVIDERS_LIMIT = (
     "a repository that has stopped providing this kind may still be named:"
+    " confirm it at the revision you use"
+)
+STATUS_LIMIT = (
+    "a status says what the packets state, not what the source holds now:"
     " confirm it at the revision you use"
 )
 
@@ -286,33 +569,245 @@ def ask(kind: str, open_port: Callable[[], planner_ceg.CegPort] = session_port) 
                 "top_n": planner_ceg.MAX_NODES,
             },
         )
-        _repositories(answer)
+        answer = _checked(answer)
+        gaps = _gaps(answer, planner_ceg.REPOSITORY_PREFIX)
+        providers = [
+            {
+                "repository_id": name,
+                "score": row.get("score"),
+                "dimension_scores": _known_scores(row),
+                "revision": row["candidate"].get("revision"),
+                "observed_at": row["candidate"].get("observed_at"),
+                **_fact_status(row),
+                **_status_gap(row["candidate"]["repository_id"], gaps),
+            }
+            for name, row in _repositories(answer).items()
+            if _status(row) != RETIRED
+        ]
+        retired, retired_cut_off = _retired(answer, "repository_id"), _retired_cut_off(answer)
     except planner_ceg.CegActionRefused:
         raise
     except Exception as exc:  # noqa: BLE001 - every failure is classified and reported
         outcome, detail = planner_ceg.classify(exc)
         return {**document, "status": outcome, "detail": detail}
-    document["providers"] = [
-        {
-            "repository_id": row["candidate"]["repository_id"],
-            "score": row.get("score"),
-            "dimension_scores": row.get("dimension_scores"),
-            "revision": row["candidate"].get("revision"),
-            "observed_at": row["candidate"].get("observed_at"),
-        }
-        for row in answer["candidates"]
-    ]
-    return {**document, "status": planner_ceg.OK, "limits": PROVIDERS_LIMIT}
+    given = {row["fact_status"] for row in providers}
+    unstated = NOT_KNOWN in given or (not given and retired is None)
+    return {
+        **document,
+        "providers": providers,
+        "retired": retired,
+        "retired_possibly_cut_off": retired_cut_off,
+        "fact_status_gaps": gaps,
+        "status_means": _means([*providers, *(retired or ())]),
+        "status": planner_ceg.OK,
+        "limits": PROVIDERS_LIMIT if unstated else STATUS_LIMIT,
+    }
 
 
-def _repositories(answer: Mapping[str, Any]) -> set[str]:
+def _malformed(what: object) -> planner_ceg.CegFailure:
+    return planner_ceg.CegFailure("UNEXPECTED_ANSWER", f"malformed answer: {what}")
+
+
+def _repositories(answer: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
+    """The rows CEG returned, by repository, in its order."""
     try:
-        returned = [str(row["candidate"]["repository_id"]) for row in answer["candidates"]]
+        rows = answer["candidates"]
+        returned = {str(row["candidate"]["repository_id"]): row for row in rows}
     except (KeyError, TypeError) as exc:
-        raise planner_ceg.CegFailure("UNEXPECTED_ANSWER", f"malformed answer: {exc!r}") from exc
-    if len(returned) != len(set(returned)):
+        raise _malformed(repr(exc)) from exc
+    if len(returned) != len(rows):
         raise planner_ceg.CegFailure("UNEXPECTED_ANSWER", "one repository was returned twice")
-    return set(returned)
+    return returned
+
+
+def _plain(kind: type) -> Callable[[Any], Any]:
+    """A check for exactly this type. A nested value could carry anything through."""
+
+    def check(value: Any) -> Any:
+        if type(value) is not kind:
+            raise TypeError("not a plain value")
+        return value
+
+    return check
+
+
+def _word(value: Any) -> str:
+    """An id, a code or a time: text without a space, so never a sentence."""
+    text = str(_plain(str)(value))
+    if text and not re.fullmatch(r"\S+", text):
+        raise ValueError("not an id, a code or a time")
+    return text
+
+
+def _number(value: Any) -> Any:
+    if value is not None and type(value) not in (int, float):
+        raise TypeError("not a number")
+    return value
+
+
+#: Every field of a candidate that is read, with its check. No other field goes past `_checked`.
+#: Only a path may hold a space.
+_CANDIDATE: dict[str, Callable[[Any], Any]] = {
+    "repository_id": _word,
+    "reference_id": _word,
+    "declaring_repository_id": _word,
+    "reference_kind": _word,
+    "source_path": _plain(str),
+    "source_line": _plain(int),
+    "revision": _word,
+    "observed_at": _word,
+}
+_SCORES = {"dimension_scores": _number, "dimension_known": _plain(bool)}
+
+
+def _checked_row(row: Mapping[str, Any]) -> dict[str, Any]:
+    if row.get("eligible", True) is not True:
+        raise ValueError("a row that CEG marks as not eligible")
+    record = row["candidate"]
+    named: dict[str, Any] = {"fact_status": row.get("fact_status")}  # `_fact_status` checks it
+    named["candidate"] = {
+        key: None if record[key] is None else check(record[key])
+        for key, check in _CANDIDATE.items()
+        if key in record
+    }
+    if "score" in row:
+        named["score"] = _number(row["score"])
+    for key, check in _SCORES.items():
+        if row.get(key) is not None:
+            named[key] = {_word(name): check(value) for name, value in row[key].items()}
+    return named
+
+
+def _checked(answer: Mapping[str, Any]) -> dict[str, Any]:
+    """The answer rebuilt from named fields, each checked. Nothing else of it is kept (F-69-3)."""
+    listed = answer.get("retired_candidates")
+    try:
+        named = {
+            "candidates": [_checked_row(row) for row in answer["candidates"]],
+            "fact_status_gaps": answer.get("fact_status_gaps"),  # `_gaps` checks it
+        }
+        if listed is not None:
+            rows = [_checked_row(row) for row in listed["rows"]]
+            named["retired_candidates"] = {"rows": rows, "truncated": listed.get("truncated")}
+    except (AttributeError, KeyError, TypeError, ValueError) as exc:
+        raise _malformed(repr(exc)) from exc
+    return named
+
+
+def _fact(fact: Mapping[str, Any]) -> dict[str, Any]:
+    """One fact, from its named fields and plain values only."""
+    named: dict[str, Any] = {key: _word(fact[key]) for key in ("type", "status", "evidence_ref")}
+    named["object"] = {key: _word(fact["object"][key]) for key in ("label", "id")}
+    if named["status"] == RETIRED:
+        withdrawn = fact["withdrawn"]
+        named["withdrawn"] = {
+            "version": _plain(int)(withdrawn["version"]),
+            "reason": _word(withdrawn["reason"]),
+            "at": _word(withdrawn["at"]),
+        }
+    return named
+
+
+def _fact_status(row: Mapping[str, Any]) -> dict[str, Any]:
+    """A row's status, the facts it rests on and whether that list is cut, as CEG gave them."""
+    given = row.get("fact_status")
+    if given is None:
+        return {"fact_status": NOT_KNOWN}
+    try:
+        status, cut = given["status"], given["truncated"]
+        facts = [_fact(fact) for fact in given["facts"]]
+        stated = {status, *(fact["status"] for fact in facts)}
+        unnamed = [f for f in facts if f["status"] == RETIRED and not f["withdrawn"]["reason"]]
+    except (KeyError, TypeError, ValueError) as exc:
+        raise _malformed(repr(exc)) from exc
+    if unnamed or (status == RETIRED and not facts):
+        raise _malformed("a retirement that names no observation")
+    if not cut and _contradicts(status, facts):
+        raise _malformed("a status that its own facts contradict")
+    if not stated <= {CONFIRMED, UNCONFIRMED, RETIRED} or not isinstance(cut, bool):
+        raise _malformed("a fact_status that is not one of the contract's")
+    return {"fact_status": status, "facts": facts, "facts_truncated": cut}
+
+
+def _contradicts(status: str, facts: Sequence[Mapping[str, Any]]) -> bool:
+    """Whether a whole list of facts gives another status. The best fact decides; for a reference
+    its ``DECLARED_IN`` does, and a reference is retired as a whole or not at all."""
+    declared = [fact for fact in facts if fact["type"] == DECLARED_IN]
+    deciding = {fact["status"] for fact in declared or facts}
+    best = next((one for one in (CONFIRMED, UNCONFIRMED, RETIRED) if one in deciding), None)
+    split = bool(declared) and len({fact["status"] == RETIRED for fact in facts}) > 1
+    return best != status or split
+
+
+def _status(row: Mapping[str, Any]) -> str:
+    return str(_fact_status(row)["fact_status"])
+
+
+def _retired(answer: Mapping[str, Any], key: str) -> list[dict[str, Any]] | None:
+    """What CEG lists as retired, with the evidence; None when it sent no such list."""
+    listed = answer.get("retired_candidates")
+    try:
+        # A retired row among the candidates is moved here: it is never offered.
+        moved = [row for row in answer["candidates"] if _status(row) == RETIRED]
+        if listed is None and not moved:
+            return None
+        rows = [*(listed["rows"] if listed is not None else ()), *moved]
+        found = [{key: str(row["candidate"][key]), **_fact_status(row)} for row in rows]
+        names = [row[key] for row in found]
+        offered = {
+            str(row["candidate"][key]) for row in answer["candidates"] if _status(row) != RETIRED
+        }
+    except (KeyError, TypeError) as exc:
+        raise _malformed(repr(exc)) from exc
+    if any(row["fact_status"] != RETIRED for row in found):
+        raise _malformed("a retired candidate whose status is not retired")
+    if len(names) != len(set(names)) or offered & set(names):
+        raise _malformed("one candidate is both offered and retired, or retired twice")
+    return sorted(found, key=lambda row: row[key])
+
+
+def _retired_cut_off(answer: Mapping[str, Any]) -> bool | None:
+    listed = answer.get("retired_candidates")
+    if listed is None:
+        return None
+    if not isinstance(listed, Mapping) or not isinstance(listed.get("truncated"), bool):
+        raise _malformed("retired_candidates without truncated")
+    return bool(listed["truncated"])
+
+
+def _gaps(answer: Mapping[str, Any], prefix: str) -> list[str]:
+    """What CEG says it could not read: the list of retired candidates, or a candidate's id."""
+    gaps = answer.get("fact_status_gaps")
+    if gaps is None:
+        return []
+    if not isinstance(gaps, list) or not all(
+        isinstance(gap, str)
+        and re.fullmatch(r"\S+", gap)
+        and (gap == "retired_candidates" or gap.startswith(prefix))
+        for gap in gaps
+    ):
+        raise _malformed("fact_status_gaps names something else")
+    return gaps
+
+
+def _status_gap(name: str | None, gaps: Sequence[str]) -> dict[str, str]:
+    """What a row says of itself when CEG names it among what it could not read."""
+    return {"status_gap": STATUS_GAP} if name in gaps else {}
+
+
+def _means(rows: Sequence[Mapping[str, Any]]) -> dict[str, str]:
+    """The meaning of every status that one of the rows or one of its facts shows."""
+    shown = {row["fact_status"] for row in rows}
+    shown |= {fact["status"] for row in rows for fact in row.get("facts", ())}
+    return {status: text for status, text in STATUS_MEANS.items() if status in shown}
+
+
+def _known_scores(row: Mapping[str, Any]) -> dict[str, Any] | None:
+    """The dimension scores, null where CEG says that it does not know one and sends 0.0."""
+    scores, known = row.get("dimension_scores"), row.get("dimension_known") or {}
+    if scores is None:
+        return None
+    return {name: None if known.get(name) is False else score for name, score in scores.items()}
 
 
 COVERS = (
@@ -333,60 +828,145 @@ def dependents(
         "repository": repository,
         "authority_effect": "none",
     }
+    asked_for = dict(document)
     query = {
         "query": {"repository_id": planner_ceg.REPOSITORY_PREFIX + repository},
         "match_direction": DEPENDENTS_DIRECTION,
         "top_n": MAX_REFERENCES,
     }
     try:
-        answer = open_port().call("match", query)
-        groups = _references(answer)
+        port = open_port()
+        answer = _checked(port.call("match", query))
+        asked = planner_ceg.REPOSITORY_PREFIX + repository
+        groups = _references(answer, asked)
+        retired = _retired_references(answer, asked)
+        retired_cut_off, gaps = _retired_cut_off(answer), _gaps(answer, REFERENCE_PREFIX)
     except planner_ceg.CegActionRefused:
         raise
     except Exception as exc:  # noqa: BLE001 - every failure is classified and reported
         outcome, detail = planner_ceg.classify(exc)
         return {**document, "status": outcome, "detail": detail}
     rows = len(answer["candidates"])
+    shown = [row for group in groups.values() for of in group.values() for row in of]
     document |= {
         **groups,
+        "retired": retired,
+        "retired_possibly_cut_off": retired_cut_off,
+        "fact_status_gaps": gaps,
+        "status_means": _means([*shown, *(retired or ())]),
         "possibly_cut_off": rows >= MAX_REFERENCES,
     }
+    rows += len(retired or ())  # a retired reference was observed: the answer is not empty
     # A list of dependents reads as complete, so each answer names the repositories it covers.
+    units, unread = None, ""
     try:
-        units = {str(unit) for unit in published()}
+        units = _described(published())
+        document["covers"] = {"repositories": sorted(units), "detail": COVERS}
     except topology_query.TopologyQueryError as exc:
         unread = f"which repositories are published is unknown: {exc}"
         document["covers"] = {"repositories": None, "detail": unread}
-        if rows:
-            return {**document, "status": planner_ceg.OK}
-        detail = f"nothing observed; {unread}"
-        return {**document, "status": NOT_OBSERVED, "detail": detail}
-    document["covers"] = {"repositories": sorted(units), "detail": COVERS}
     if rows:
         return {**document, "status": planner_ceg.OK}
+    if gaps:
+        detail = (
+            "nothing observed, but CEG could not read all it holds about this repository: ask again"
+        )
+        return {**document, "status": NOT_OBSERVED, "detail": detail}
+    if units is None:
+        return {**document, "status": NOT_OBSERVED, "detail": f"nothing observed; {unread}"}
     # CEG answers the same for a repository nothing depends on and one it does not hold.
     if repository in units:
         return {**document, "status": NOT_OBSERVED, "detail": "nothing observed; not proof of none"}
+    try:
+        named = _named_as_provider(port, repository)
+    except planner_ceg.CegActionRefused:
+        raise
+    except Exception as exc:  # noqa: BLE001 - every failure is classified and reported
+        outcome, why = planner_ceg.classify(exc)
+        detail = (
+            f"nothing refers to it, but whether CEG holds this repository was not answered: {why}"
+        )
+        return {**asked_for, "status": outcome, "detail": detail}
+    if named is not False:
+        holds = (
+            "CEG names this repository as a provider" if named else "its list of providers is cut"
+        )
+        detail = (
+            f"nothing observed; not proof of none: no published packet describes it, but {holds}"
+        )
+        return {**document, "status": NOT_OBSERVED, "detail": detail}
     near = sorted(unit for unit in units if unit.casefold() == repository.casefold())
-    detail = "no published packet is of this repository" + (f"; try {near[0]}" if near else "")
+    detail = (
+        "no published packet is of this repository, and CEG does not name it: asked what refers to"
+        f" it and who provides {', '.join(PROVIDER_KINDS)}"
+    ) + (f"; try {near[0]}" if near else "")
     return {**document, "status": UNKNOWN_REPOSITORY, "detail": detail}
 
 
-def _references(answer: Mapping[str, Any]) -> dict[str, dict[str, list[dict[str, Any]]]]:
+def _described(units: Mapping[str, Any]) -> set[str]:
+    """Every repository the published packets describe. A packet is filed under one unit and may
+    describe several repositories, so the unit names alone are not that list."""
+    inputs = (name for one in units.values() for name in getattr(one, "sources", {}).values())
+    return {str(unit) for unit in units} | {n for n in inputs if topology_query.UNIT.fullmatch(n)}
+
+
+def _named_as_provider(port: planner_ceg.CegPort, repository: str) -> bool | None:
+    """Whether CEG names the repository as a provider, now or retired; None when an answer is cut.
+    CEG keeps what earlier publications stated, so it may hold one that no packet read describes."""
+    asked, whole = planner_ceg.REPOSITORY_PREFIX + repository, True
+    for kind in PROVIDER_KINDS:
+        query = {"query": {"capability_kind": kind}, "match_direction": DIRECTION}
+        answer = _checked(port.call("match", {**query, "top_n": planner_ceg.MAX_NODES}))
+        gaps = _gaps(answer, planner_ceg.REPOSITORY_PREFIX)
+        retired = {row["repository_id"] for row in _retired(answer, "repository_id") or ()}
+        offered = _repositories(answer)
+        if asked in retired | set(offered) | set(gaps):
+            return True
+        cut = len(offered) >= planner_ceg.MAX_NODES or _retired_cut_off(answer)
+        whole = whole and not cut and "retired_candidates" not in gaps
+    return False if whole else None
+
+
+def _refers_to_asked(row: Mapping[str, Any], asked: str) -> dict[str, Any]:
+    """A reference's status. Refused when its own field or its facts name another repository than
+    the one asked, or another one as declaring it."""
+    record, fact_status = row["candidate"], _fact_status(row)
+    expected = {REFERS_TO: asked, DECLARED_IN: record.get("declaring_repository_id")}
+    wrong = record.get("repository_id", asked) != asked
+    for fact in fact_status.get("facts", ()):
+        named = expected.get(fact["type"])
+        wrong = wrong or (named is not None and fact["object"]["id"] != named)
+    if wrong:
+        raise _malformed("a reference to another repository")
+    return fact_status
+
+
+def _references(
+    answer: Mapping[str, Any], asked: str
+) -> dict[str, dict[str, list[dict[str, Any]]]]:
     """References by what they show, then by declaring repository, in file and line order."""
     groups: dict[str, dict[str, list[dict[str, Any]]]] = {
-        name: defaultdict(list) for name in ("dependents", "checked_out", "no_longer_stated")
+        name: defaultdict(list) for name in ("dependents", "checked_out", UNCONFIRMED)
     }
+    gaps = _gaps(answer, REFERENCE_PREFIX)
     try:
         for row in answer["candidates"]:
-            record = row["candidate"]
+            record, fact = row["candidate"], _refers_to_asked(row, asked)
             kind, line = record["reference_kind"], record.get("source_line")
+            current = (_known_scores(row) or {}).get("current_statement")
+            if fact["fact_status"] == RETIRED:
+                continue
+            # A measured 0 is a statement by itself; one not known or not sent is null here.
+            if current is not None and not current:
+                fact["fact_status"] = UNCONFIRMED
             group = "checked_out" if kind == CHECKOUT_ONLY else "dependents"
-            if not row["dimension_scores"]["current_statement"]:
-                group = "no_longer_stated"
+            if fact["fact_status"] == UNCONFIRMED:
+                group = UNCONFIRMED
             declaring = str(record["declaring_repository_id"])
             groups[group][declaring.removeprefix(planner_ceg.REPOSITORY_PREFIX)].append(
                 {
+                    **fact,
+                    **_status_gap(record.get("reference_id"), gaps),
                     "kind": kind,
                     "at": record["source_path"] + ("" if line is None else f":{line}"),
                     "revision": record["revision"],
@@ -394,8 +974,19 @@ def _references(answer: Mapping[str, Any]) -> dict[str, dict[str, list[dict[str,
                 }
             )
     except (KeyError, TypeError) as exc:
-        raise planner_ceg.CegFailure("UNEXPECTED_ANSWER", f"malformed answer: {exc!r}") from exc
+        raise _malformed(repr(exc)) from exc
     return {name: _by_place(rows) for name, rows in groups.items()}
+
+
+def _retired_references(answer: Mapping[str, Any], asked: str) -> list[dict[str, Any]] | None:
+    """The retired references, each with the repository that declared it when a fact names it."""
+    retired = _retired(answer, "reference_id")
+    for row in (answer.get("retired_candidates") or {}).get("rows", ()):
+        _refers_to_asked(row, asked)
+    for row in retired or ():
+        declared = [fact["object"]["id"] for fact in row["facts"] if fact["type"] == DECLARED_IN]
+        row["declared_in"] = declared[0] if declared else None
+    return retired
 
 
 def _by_place(groups: Mapping[str, list[dict[str, Any]]]) -> dict[str, list[dict[str, Any]]]:
@@ -432,15 +1023,171 @@ def write_index(out: Path) -> dict[str, Any]:
     }
 
 
-def lower(ceg: Path, work: Path, bundle_root: str) -> Path:
+def lower(ceg: Path, work: Path, bundle_root: str, options: Sequence[str] = ()) -> Path:
     """Run the owner's lowering tool from ``ceg`` over ``work``'s index; its output directory."""
     out = work / "run"
     command = [sys.executable, str(ceg / "tools" / "lower_topology_packets.py")]
     command += ["--root", str(work), "--index", str(work / "index.jsonl")]
     command += ["--bundle-root", bundle_root, "--out", str(out), "--evidence-tag", "feed"]
+    command += options
     done = subprocess.run(command, cwd=ceg, capture_output=True, text=True, check=False)
     if done.returncode:
         raise RunRefused("the lowering refused the packets")
+    return out
+
+
+def _repositories_of(directory: Path) -> set[str]:
+    """The repositories a run's packets describe, as its manifest lists them."""
+    try:
+        head = _lines(directory / "manifest.jsonl")[0]
+        return {row["repository_id"] for unit in head["inputs"] for row in unit["repositories"]}
+    except (IndexError, KeyError, TypeError) as exc:
+        raise RunRefused("a manifest does not list its repositories") from exc
+
+
+def _joined(runs: Sequence[Path], out: Path) -> None:
+    """Every named run as one earlier run for the owner's ``--previous``: a union, no judgement.
+
+    The tool takes one earlier run, and each of these left its relations in the graph. Evidence is
+    kept once. Of a repository the newest row is kept, so no observation is taken for older than it
+    was. The tool reads these rows as evidence of no known coverage: it ends what is stated again
+    and never retires one of them for being absent.
+    """
+    repositories: dict[str, dict[str, Any]] = {}
+    references: dict[str, dict[str, Any]] = {}
+    relations: dict[str, dict[str, dict[str, Any]]] = {entity: {} for entity in RELATIONS}
+    for run in runs:
+        for payload in load_run(run, reconciled=_reconciled(run))[1]:
+            entity = payload["entity_type"]
+            for row in payload["batch"]:
+                if entity == "repositories" and "observed_at" in row:
+                    held = repositories.setdefault(row["repository_id"], row)
+                    if _moment(row) > _moment(held):
+                        repositories[row["repository_id"]] = row
+                elif entity == "references":
+                    references[row["reference_id"]] = row
+                elif entity in RELATIONS:
+                    same = relations[entity].setdefault(row["evidence_ref"], row)
+                    if (same["from_id"], same["to_id"]) != (row["from_id"], row["to_id"]):
+                        raise RunRefused("two runs name one evidence for different relations")
+    payloads = [
+        {"entity_type": entity, "batch": [rows[key] for key in sorted(rows)]}
+        for entity, rows in (
+            ("repositories", repositories),
+            ("references", references),
+            *relations.items(),
+        )
+        if rows
+    ]
+    # The tool skips the first line of every file it reads: that is where its own header stands.
+    lines = [{"_l9_meta": {}}, *payloads]
+    (out / "batches.jsonl").write_text("".join(json.dumps(row) + "\n" for row in lines), "utf-8")
+
+
+def _moment(row: Mapping[str, Any]) -> datetime:
+    return datetime.fromisoformat(row["observed_at"])
+
+
+def _unpublished() -> list[int]:
+    """Publishing runs that failed after they had stored a unit's packet or record, and whose unit
+    no later successful run published.
+
+    ``topology_query.resolve`` does not say so: such a unit answers with the failed run's packet
+    when its record was stored, and with an older one when only the packet was.
+    """
+    runs = topology_query._publishing_runs()  # newest first
+    with ThreadPoolExecutor(8) as pool:
+        artifacts = list(pool.map(lambda run: topology_query._artifacts(int(run["id"])), runs))
+    settled: set[str] = set()
+    open_runs = []
+    for run, stored in zip(runs, artifacts, strict=True):
+        recorded = set(topology_query._newest(stored, topology_query.RECORD_ARTIFACT))
+        if run.get("conclusion") == "success":
+            settled |= recorded
+            continue
+        units = recorded | set(topology_query._newest(stored, topology_query.PACKET_ARTIFACT))
+        if units - settled:
+            open_runs.append(int(run["id"]))
+    return open_runs
+
+
+@dataclass(frozen=True)
+class Reconcile:
+    """The opt-in of ``feed``: which environment, and what its graph already holds."""
+
+    environment: str
+    previous: Path | None = None
+    sent: tuple[Path, ...] = ()
+    empty_graph: bool = False
+    absent: tuple[str, ...] = ()
+
+    def earlier_runs(self, out: Path) -> tuple[Path, ...]:
+        """The earlier runs, each checked. Exactly one way to name them, and none is assumed."""
+        if self.environment not in ENVIRONMENTS:
+            raise EntryRefused(f"--reconcile takes one of {', '.join(ENVIRONMENTS)}")
+        if sum((self.previous is not None, bool(self.sent), self.empty_graph)) != 1:
+            raise EntryRefused(NAME_THE_EARLIER)
+        runs = tuple(run.resolve() for run in (self.previous, *self.sent) if run is not None)
+        if out.resolve() in runs:
+            raise EntryRefused("an earlier run lies where this one is written: keep it elsewhere")
+        if _reconciled(out) and _state_word(out) == SENDING:
+            raise EntryRefused(f"the work directory holds a run that was interrupted; {SEND_AGAIN}")
+        if self.previous is not None and _kept(runs[0], self.environment)["state"] != COMPLETE:
+            raise EntryRefused(f"the earlier run was not sent to its end; {SEND_AGAIN}")
+        if self.sent and not all((run / "batches.jsonl").is_file() for run in runs):
+            raise EntryRefused(f"a run named with --sent is missing; {NAME_THE_EARLIER}")
+        for run in self.sent:
+            if _reconciled(run):
+                _kept(run, self.environment)
+        return runs
+
+    def missing(self, earlier: Sequence[Path], run: Path) -> list[str]:
+        """Repositories an earlier run described and this one does not, unless named as gone."""
+        known = {planner_ceg.REPOSITORY_PREFIX + name for name in self.absent}
+        before = {name for directory in earlier for name in _repositories_of(directory)}
+        return sorted(before - _repositories_of(run) - known)
+
+
+def _state_word(directory: Path) -> Any:
+    try:
+        return json.loads((directory / STATE_FILE).read_text("utf-8"))["state"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def _lower_reconciled(
+    ceg: Path, work: Path, bundle_root: str, how: Reconcile, earlier: Sequence[Path]
+) -> Path:
+    """Lower against the earlier runs and refuse a run from which a repository is missing."""
+    out = work / "run"
+    (out / STATE_FILE).unlink(missing_ok=True)  # no old state may stand beside new rows
+    options = ["--reconcile"]
+    if earlier:
+        joined = work / "earlier"
+        joined.mkdir(exist_ok=True)
+        for name in ("accepted", "batches"):
+            (joined / f"{name}.jsonl").unlink(missing_ok=True)
+        options += ["--previous", str(joined)]
+        if how.previous is not None:
+            shutil.copyfile(earlier[0] / "accepted.jsonl", joined / "accepted.jsonl")
+            options.append("--previous-complete")
+        else:
+            try:
+                _joined(earlier, joined)
+            except (KeyError, TypeError) as exc:  # no traceback: it would name what it read
+                raise RunRefused("a run named with --sent is malformed") from exc
+    lower(ceg, work, bundle_root, options)
+    missing = how.missing(earlier, out)
+    names = work / "absent.json"
+    names.unlink(missing_ok=True)
+    if missing:
+        names.write_text(json.dumps(missing, indent=2) + "\n", "utf-8")
+        raise EntryRefused(
+            f"{len(missing)} repositories of the earlier run are missing from this one; absent.json"
+            " in the work directory names them: publish them again, or say with --absent OWNER/NAME"
+            " that one is gone"
+        )
+    _begin(out, how.environment)
     return out
 
 
@@ -450,6 +1197,7 @@ def feed(
     *,
     live: bool = False,
     now: Callable[[], datetime] = lambda: datetime.now(tz=UTC),
+    reconcile: Reconcile | None = None,
 ) -> dict[str, Any]:
     """One refresh. The document names no repository, file or error text: a job log may be read
     by more people than the packets are."""
@@ -462,10 +1210,31 @@ def feed(
     work.mkdir(parents=True, exist_ok=True)
     step = "index"
     try:
+        if reconcile is not None:
+            step = "earlier run"
+            document["environment"] = reconcile.environment
+            earlier = reconcile.earlier_runs(work / "run")
+            step = "index"
         index = write_index(work / "index.jsonl")
-        step = "lower"
-        run = lower(ceg.resolve(), work, index["bundle_root"])
-        identity, _ = load_run(run)
+        if reconcile is None:
+            step = "lower"
+            run = lower(ceg.resolve(), work, index["bundle_root"])
+            identity, _ = load_run(run)
+        else:
+            step = "publications"
+            if failed := _unpublished():
+                document["failed_publishing_runs"] = failed
+                raise EntryRefused(
+                    "a publishing run failed after it had stored packets, and no later run"
+                    " published those units: publish them again first"
+                )
+            step = "lower"
+            run = _lower_reconciled(ceg.resolve(), work, index["bundle_root"], reconcile, earlier)
+            identity, _ = load_run(run, reconciled=True)
+            outcomes = [row["outcome"] for row in _lines(run / "reconciliation.jsonl")]
+            document["facts"] = {
+                name: outcomes.count(name) for name in ("superseded", "retired", "unconfirmed")
+            }
         times = [entry.split(" ", 1)[1] for entry in identity["publications"]]
         moments = sorted(datetime.fromisoformat(value) for value in times)
         oldest, newest = moments[0], moments[-1]
@@ -478,7 +1247,14 @@ def feed(
             "age_hours": age,
         }
         step = "send"
-        sent = send(run, live=live)
+        if reconcile is None:
+            sent = send(run, live=live)
+        else:
+            sent = send_reconciled(run, reconcile.environment, live=live)
+            kept = ("withdrawals", "withdrawn", "not_applied", "state")
+            document |= {name: sent[name] for name in kept}
+            if "next" in sent:
+                document["next"] = sent["next"]
         document["rows"] = sent["rows"]
         document["created"] = sum(part.get("created_count", 0) for part in sent["accepted"])
         document["accepted_rows"] = sum(part["rows"] for part in sent["accepted"])
@@ -489,7 +1265,14 @@ def feed(
             kinds = checked["kinds"].values()
             document["verified"] = sum(kind["present"] for kind in kinds)
             document["missing"] = sum(len(kind["missing"]) for kind in kinds)
+            document["not_confirmed"] = sum(
+                len(kind["unconfirmed"]) + len(kind["retired"]) for kind in kinds
+            )
+            document["status_not_known"] = sum(kind["status_not_known"] for kind in kinds)
             status = checked["status"]
+    except EntryRefused as exc:  # its text is fixed and names nothing private
+        refused = {"status": planner_ceg.REFUSED, "stopped_at": step, "detail": str(exc)}
+        return {**document, **refused}
     except (RunRefused, planner_ceg.CegActionRefused, planner_ceg.backend.StateUnavailable):
         return {**document, "status": planner_ceg.REFUSED, "stopped_at": step}
     except (topology_query.TopologyQueryError, OSError):
@@ -512,6 +1295,26 @@ _EXIT = {
 }
 
 
+def _reconcile_option(args: argparse.Namespace) -> Reconcile | None:
+    earlier = (args.previous, args.sent, args.empty_graph, args.absent)
+    if args.reconcile is None:
+        if any(earlier):
+            raise RunRefused("--previous, --sent, --empty-graph and --absent need --reconcile ENV")
+        return None
+    return Reconcile(
+        args.reconcile, args.previous, tuple(args.sent), args.empty_graph, tuple(args.absent)
+    )
+
+
+def _same_gate(environment: str, gate: str) -> None:
+    """The run's environment must be the Gate's. A process with its own ``GATE_URL`` says so."""
+    if gate != "GATE_URL" and gate != environment:
+        raise RunRefused(
+            f"--reconcile {environment}, but this process speaks to {gate}:"
+            f" set {planner_ceg.backend.GATE_ENVIRONMENT_ENV}={environment}"
+        )
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="topology_ceg.py", allow_abbrev=False)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -525,6 +1328,9 @@ def main(argv: list[str] | None = None) -> int:
         command.add_argument("--run", type=Path, required=True, help="the lowering's --out")
         if name == "send":
             command.add_argument("--live", action="store_true", help="send; default: dry run")
+            command.add_argument(
+                "--reconcile", metavar="ENV", help="a run lowered with --reconcile for ENV"
+            )
     question = sub.add_parser("ask", help="ask CEG which repositories provide a capability kind")
     question.add_argument("kind")
     asked = sub.add_parser("dependents", help="what refers to a repository, as CEG holds it")
@@ -533,6 +1339,17 @@ def main(argv: list[str] | None = None) -> int:
     refresh.add_argument("--ceg", type=Path, required=True, help="a CEG checkout")
     refresh.add_argument("--work", type=Path, required=True, help="a private working directory")
     refresh.add_argument("--live", action="store_true", help="send; default: dry run")
+    refresh.add_argument(
+        "--reconcile", metavar="ENV", help="also end what earlier runs left in ENV: staging or prod"
+    )
+    refresh.add_argument("--previous", type=Path, help="the newest kept run of ENV, complete")
+    refresh.add_argument(
+        "--sent", type=Path, action="append", default=[], help="a run ENV received; repeat for each"
+    )
+    refresh.add_argument("--empty-graph", action="store_true", help="ENV received no run yet")
+    refresh.add_argument(
+        "--absent", action="append", default=[], metavar="OWNER/NAME", help="known to be gone"
+    )
     args = parser.parse_args(argv)
     try:
         # Read first: a word that names no Gate stops before anything is sent.
@@ -540,9 +1357,16 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "index":
             result = write_index(args.out)
         elif args.command == "send":
-            result = send(args.run, live=args.live)
+            if args.reconcile is None:
+                result = send(args.run, live=args.live)
+            else:
+                _same_gate(args.reconcile, gate)
+                result = send_reconciled(args.run, args.reconcile, live=args.live)
         elif args.command == "feed":
-            result = feed(args.ceg, args.work, live=args.live)
+            how = _reconcile_option(args)
+            if how is not None:
+                _same_gate(how.environment, gate)
+            result = feed(args.ceg, args.work, live=args.live, reconcile=how)
         elif args.command == "ask":
             result = ask(args.kind)
         elif args.command == "dependents":

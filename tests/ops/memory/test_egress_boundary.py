@@ -6,6 +6,7 @@ import importlib.util
 import json
 import subprocess
 import sys
+from collections.abc import Callable, Iterable
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -299,10 +300,12 @@ def test_lane_violation_fails_even_without_enforce(tmp_path: Path, capsys) -> No
     assert scanner.report([], [], enforce=False, as_json=True) == 0
 
 
-def test_agent_lane_callers_are_declared_in_the_envelope_registry() -> None:
+def test_agent_lane_callers_are_declared_in_the_envelope_registry(
+    installed_only: Callable[[Iterable[str]], list[str]],
+) -> None:
     declared = scanner.load_agent_lane_callers()
     assert AGENT_PATH in declared
-    for relative in declared:
+    for relative in installed_only(declared):
         assert (ROOT / relative).is_file(), relative
 
 

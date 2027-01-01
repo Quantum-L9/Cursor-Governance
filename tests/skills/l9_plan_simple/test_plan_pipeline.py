@@ -348,6 +348,7 @@ def test_v8_pipeline_clears_only_a_matching_latch() -> None:
         _clear(hold)
 
 
+@pytest.mark.optional_consumer
 def test_v6_renderer_default_stays_program_execution() -> None:
     proc = subprocess.run(
         [PY, str(RENDERER), str(FIXTURE)],

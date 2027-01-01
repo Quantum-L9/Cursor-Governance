@@ -34,6 +34,9 @@ Commands:
                             record a CTO handoff: campaign.json's cto_session moves
                             from S to N and adopted_from records S, so N can then
                             take each registry claim over with `cto_claims.py adopt`
+  repo remove|add --repo R --reason TEXT
+                            take a repository off this campaign, or put it (back) on; only
+                            the owning CTO may, and neither writes to the repository
 
 Everything here is advisory. It never merges, pushes or publishes, holds no
 lock (rules/96 E7/E8/E10), and every JSON output carries
@@ -60,6 +63,7 @@ import shlex
 import stat
 import subprocess
 import sys
+import threading
 import time
 from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
@@ -354,6 +358,200 @@ def bind_checkin(
     document["checkin"]["trigger"] = trigger
     save_campaign(workspace, document)
     return trigger
+
+
+def _require_owning_cto(document: Mapping[str, Any], action: str) -> str:
+    """This session's id when it runs the campaign; refused otherwise, unknown included."""
+    import session_role  # noqa: PLC0415 - sibling module
+
+    owner = str(document["cto_session"])
+    ids = (session_role.remote_session_id(), session_role.current_session_id())
+    callers = [caller for caller in ids if caller]
+    if not any(same_session_id(caller, owner) for caller in callers):
+        raise CampaignError(
+            f"NOT_CAMPAIGN_OWNER: campaign {document['campaign']} is run by {owner}, and this "
+            f"session is {callers[0] if callers else 'unknown'}; only its CTO may {action}. "
+            "Nothing was changed"
+        )
+    return callers[0]
+
+
+def _repo_change(
+    workspace: Path, document: Mapping[str, Any], *, action: str, repo: str, by: str, reason: str
+) -> dict[str, Any]:
+    """The decision ledger with a ``repo remove|add`` record appended; not saved here.
+
+    The ledger is the one place this is kept: State carries it, and ``cto_claims.py`` refuses
+    by it. The entry is a tombstone from the start (``retracted``). An answered decision would
+    go into briefs and memory as the operator's own words, and nobody could release a hold,
+    answer or supersede with this one.
+    """
+    claims = _claims()
+    ledger = load_decisions(workspace)
+    prefix = str(document.get("decision_prefix") or "")
+    taken = {d["id"] for d in ledger["decisions"]}
+    number = 1
+    while f"{prefix}{claims.REPO_CHANGE_ID}{number}" in taken:
+        number += 1
+    at = now_iso()
+    ledger["decisions"].append(
+        {
+            "id": f"{prefix}{claims.REPO_CHANGE_ID}{number}",
+            "asked_at": at,
+            "question": f"Repository change {number}, recorded by the CTO: {action} {repo}",
+            "options": [{"key": claims.REPO_CHANGE_KEYS[action], "text": repo}],
+            "recommended": None,
+            "state": "retracted",
+            "answer": None,
+            "answered_at": None,
+            "supersedes": None,
+            "note": f"by {by}",
+            "retracted_at": at,
+            "retracted_reason": reason,
+        }
+    )
+    validate(ledger, DECISIONS_SCHEMA)
+    return ledger
+
+
+def _open_tracked_prs(workspace: Path, document: dict[str, Any], repo: str) -> list[str]:
+    """The campaign's PRs in ``repo`` not proven closed; an unreadable one is an error."""
+    train, _ = load_train(workspace, document)
+    found: list[str] = []
+    for pr_repo, number in campaign_prs(document, train):
+        if pr_repo.casefold() != repo.casefold():
+            continue
+        state = str(fetch_pull(pr_repo, number)["state"])
+        if state not in ("merged", "closed"):
+            found.append(f"#{number} ({state})")
+    return found
+
+
+def _active_claims(record: Mapping[str, Any], campaign: str, repo: str) -> set[str]:
+    """This campaign's lanes that still claim ``repo``.
+
+    Switch off, the registry comment decides. Switch on, State does: every reservation in the
+    repository, and every lane the comment shows live unless State has it released (an expired
+    lane stays live in the comment, which only the lane's own CTO edits).
+    """
+    claims = _claims()
+    lanes = {
+        str(lane["lane"]) for lane in record["lanes"] or [] if lane["state"] in claims.LIVE_STATES
+    }
+    if not cto_state_backend.switch_on():
+        return lanes
+    choice = cto_state_backend.resolve_backend(port_factory=STATE_PORT_FACTORY)
+    try:
+        store = choice.require()
+        for lane in sorted(lanes):
+            held = store.read(
+                cto_state_backend.campaign_scope(campaign), cto_state_backend.lane_object(lane)
+            )
+            claim = ((held or {}).get("payload") or {}).get("claim") or {}
+            if claim.get("state") == "released":
+                lanes.discard(lane)
+        found = store.read(
+            cto_state_backend.repo_scope(repo), cto_state_backend.RESERVATIONS_OBJECT
+        )
+    except cto_state_backend.StateUnavailable as exc:
+        raise CampaignError(_state_required("repo", exc)) from exc
+    rows = ((found or {}).get("payload") or {}).get("reservations") or []
+    lanes.update(str(row["lane"]) for row in rows if row.get("campaign") == campaign)
+    return lanes
+
+
+def remove_repo(workspace: Path, *, repo: str, reason: str) -> dict[str, Any]:
+    """Take ``repo`` off this campaign; afterwards no campaign tool writes to it.
+
+    GitHub is only read here: the repository keeps every record it has, and the result names
+    its registry issue. Refused, with nothing changed, when anything about the repository's
+    pull requests or claims is open or cannot be read.
+    """
+    if not reason.strip():
+        raise CampaignError("--reason states why the repository leaves the campaign")
+    document = load_campaign(workspace)
+    by = _require_owning_cto(document, "remove a repository")
+    campaign = str(document["campaign"])
+    # GitHub ignores case, so every spelling on the list is the one repository.
+    listed = [r for r in document["repos"] if r.casefold() == repo.casefold()]
+    kept = [r for r in document["repos"] if r not in listed]
+    if not listed:
+        raise CampaignError(
+            f"REPO_NOT_LISTED: {repo} is not on campaign {campaign} "
+            f"({', '.join(document['repos'])}). Nothing was changed"
+        )
+    if not kept:
+        raise CampaignError(
+            f"LAST_REPO: {listed[0]} is the only repository of campaign {campaign}; "
+            "a campaign has at least one. Nothing was changed"
+        )
+    open_prs = _open_tracked_prs(workspace, document, repo)
+    if open_prs:
+        raise CampaignError(
+            f"REPO_HAS_OPEN_PR: {listed[0]} still has {', '.join(open_prs)}; merge or close each "
+            "first. Nothing was changed"
+        )
+    active: set[str] = set()
+    issue = comment = None
+    for spelling in listed:
+        record = _claims().read_records(registry_rest(), repo=spelling, campaign=campaign)
+        if record["status"] == "unknown":
+            raise CampaignError(
+                f"REPO_CLAIMS_UNKNOWN: the claims in {spelling} cannot be read "
+                f"({record.get('reason')}). Nothing was changed"
+            )
+        active |= _active_claims(record, campaign, spelling)
+        issue = issue or record.get("registry_issue")
+        comment = comment or record.get("comment_id")
+    if active:
+        raise CampaignError(
+            f"REPO_HAS_ACTIVE_CLAIM: lane(s) {', '.join(sorted(active))} still claim {listed[0]}; "
+            "release each with `cto_claims.py release` first. Nothing was changed"
+        )
+    ledger = _repo_change(
+        workspace, document, action="remove", repo=listed[0], by=by, reason=reason.strip()
+    )
+    # Off the list first: the ledger is mirrored to every repository that is on it.
+    document["repos"] = kept
+    save_campaign(workspace, document)
+    save_decisions(workspace, ledger)
+    return {
+        "campaign": campaign,
+        "removed": listed[0],
+        "reason": reason.strip(),
+        "decision": ledger["decisions"][-1]["id"],
+        "repos": kept,
+        "registry_issue": issue,
+        "registry_issue_url": f"https://github.com/{listed[0]}/issues/{issue}" if issue else None,
+        "registry_comment": comment,
+    }
+
+
+def add_repo(workspace: Path, *, repo: str, reason: str) -> dict[str, Any]:
+    """Put ``repo`` on this campaign: the one step that brings a removed repository back."""
+    if not reason.strip():
+        raise CampaignError("--reason states why the repository joins the campaign")
+    document = load_campaign(workspace)
+    by = _require_owning_cto(document, "add a repository")
+    if any(r.casefold() == repo.casefold() for r in document["repos"]):
+        raise CampaignError(
+            f"REPO_ALREADY_LISTED: {repo} is on campaign {document['campaign']}. "
+            "Nothing was changed"
+        )
+    document["repos"] = [*document["repos"], repo]
+    validate(document, CAMPAIGN_SCHEMA)
+    ledger = _repo_change(
+        workspace, document, action="add", repo=repo, by=by, reason=reason.strip()
+    )
+    save_campaign(workspace, document)
+    save_decisions(workspace, ledger)
+    return {
+        "campaign": document["campaign"],
+        "added": repo,
+        "reason": reason.strip(),
+        "decision": ledger["decisions"][-1]["id"],
+        "repos": document["repos"],
+    }
 
 
 def carry_campaign(
@@ -3182,6 +3380,7 @@ def tick(
     pec_cap: int | None = None,
     pec_open_prs: Callable[[str], Any] | None = None,
     tree: Any = None,
+    runtime_reader: Callable[[], Any] | None = None,
 ) -> dict[str, Any]:
     campaign = load_campaign(workspace)
     # Parsed before anything is observed or written: a bad matrix changes no state.
@@ -3480,6 +3679,12 @@ def tick(
         # not be determined (MODE.yaml transport.claude-code.cto_wakeup).
         "stoppable": pending == [] and not ledger_keeps_checkin(workspace),
         "liveness": liveness,
+        # Advisory, and never part of the digest, the findings or ``stoppable``.
+        "runtime_evidence": (
+            runtime_evidence_lines(campaign["repos"], runtime_reader)
+            if runtime_reader is not None
+            else ["RUNTIME-EVIDENCE NOT_EVALUATED"]
+        ),
         "sweep_lines": sweep,
         "last_checkin": last_checkin,
         "last_checkin_utc": previous_tick,
@@ -4651,6 +4856,97 @@ def governance_clone_lines(root: Path | None = None) -> list[str]:
         f"GOVERNANCE_CLONE_BEHIND {where} is {count} commit(s) behind origin/main; "
         "CTO tooling runs that older code (catch up with /ff)"
     ]
+
+
+#: Longest a tick waits for Command Center, token binding included, and the most rows it prints.
+RUNTIME_EVIDENCE_TIMEOUT_S = 10.0
+RUNTIME_EVIDENCE_MAX_ROWS = 40
+
+
+def read_runtime_snapshot() -> Any:
+    """Command Center's whole ``now`` snapshot, through the repository's existing reader."""
+    import strategic_reconcile  # noqa: PLC0415 - sibling module, loaded only by a live tick
+
+    return strategic_reconcile.command_center_snapshot("now")
+
+
+def _one_line(value: Any, limit: int = 200) -> str:
+    return " ".join(str(value or "").split())[:limit]
+
+
+def runtime_evidence_lines(
+    repos: Sequence[str],
+    reader: Callable[[], Any],
+    timeout_s: float = RUNTIME_EVIDENCE_TIMEOUT_S,
+) -> list[str]:
+    """What Command Center lists as next actions for ``repos``. Advisory; never raises.
+
+    Out of reach, slow or malformed is one UNKNOWN line. The read runs in a daemon thread,
+    because a socket timeout does not bound the token binding before it.
+    """
+    answer: dict[str, Any] = {}
+
+    def run() -> None:
+        # nosemgrep: l9.baseline.python.broad-except -- an unreadable board is reported UNKNOWN
+        try:
+            answer["lines"] = _runtime_rows(reader(), repos)
+        except Exception as exc:  # noqa: BLE001 - reported as unknown
+            answer["error"] = _one_line(f"{exc.__class__.__name__}: {exc}")
+
+    worker = threading.Thread(target=run, name="runtime-evidence", daemon=True)
+    worker.start()
+    worker.join(timeout_s)
+    if "lines" in answer:
+        return list(answer["lines"])
+    why = answer.get("error") or f"no answer within {timeout_s:g} s"
+    return [f"RUNTIME-EVIDENCE UNKNOWN {why}"]
+
+
+def _runtime_rows(document: Any, repos: Sequence[str]) -> list[str]:
+    if "snapshot" not in document and document.get("reason"):
+        raise ValueError(str(document["reason"]))  # none published: the service says why
+    snapshot, fresh = document["snapshot"], document["freshness"]
+    actions = next(o for o in snapshot["views"]["actions"] if o["metric_id"] == "actions.next")
+    # A partly collected board still holds rows; the incomplete-coverage line below says so.
+    if actions["state"] not in ("available", "partial"):
+        raise ValueError(f"next actions are {actions['state']}")
+    # A row about a service may carry the bare repository name instead of owner/name.
+    mine = {name for repo in repos for name in (repo.casefold(), repo.casefold().split("/")[-1])}
+    rows = actions["detail"]["rows"]
+    own = [row for row in rows if str(row["repository"]).casefold() in mine]
+    others = Counter(str(row["kind"]) for row in rows if row not in own)
+    head = (
+        f"RUNTIME-EVIDENCE {snapshot['digest']} age_hours={fresh['age_hours']} "
+        f"rows={len(own)} (advisory, authorizes nothing)"
+    )
+    # Command Center judges its own age; an old snapshot is still shown, marked on every row.
+    mark = "OLD " if fresh["stale"] else ""
+    if mark:
+        head += f" OLD: {_one_line('; '.join(map(str, fresh['reasons'])))}"
+    lines = [head]
+    lines += [
+        (
+            f"RUNTIME {mark}{_one_line(row['kind'])} {_one_line(row['repository'])} "
+            + (f"#{row['pr']} " if row.get("pr") else "")
+            + f"{_one_line(row['problem'])} {_one_line(row.get('url'), 400)}"
+        ).rstrip()
+        for row in own[:RUNTIME_EVIDENCE_MAX_ROWS]  # the board's order: most urgent first
+    ]
+    if len(own) > RUNTIME_EVIDENCE_MAX_ROWS:
+        lines.append(f"RUNTIME {len(own) - RUNTIME_EVIDENCE_MAX_ROWS} more row(s) left out")
+    collected = {str(repo).casefold() for repo in snapshot["fleet"]["in_scope"]}
+    lines += [
+        f"RUNTIME UNKNOWN {repo}: Command Center does not collect it"
+        for repo in repos
+        if repo.casefold() not in collected
+    ]
+    complete = (actions.get("coverage") or {}).get("complete") is True
+    if actions["state"] == "partial" or not complete:
+        lines.append("RUNTIME UNKNOWN the board's coverage is incomplete; rows may be missing")
+    if others:
+        counts = ", ".join(f"{_one_line(kind)}={n}" for kind, n in sorted(others.items()))
+        lines.append(f"RUNTIME other repositories: {counts}")
+    return lines
 
 
 def superseded_lines(workspace: Path) -> list[str]:
@@ -7679,6 +7975,17 @@ def build_parser() -> argparse.ArgumentParser:
     p_bind.add_argument("--schedule")
     p_bind.add_argument("--json", action="store_true")
 
+    p_repo = sub.add_parser("repo", help="the repositories this campaign writes to")
+    repo_sub = p_repo.add_subparsers(dest="repo_command", required=True)
+    for name, text in (
+        ("remove", "take one repository off the campaign; nothing is written to it, now or later"),
+        ("add", "put one repository on the campaign, a removed one included"),
+    ):
+        p_change = repo_sub.add_parser(name, help=text)
+        p_change.add_argument("--repo", required=True, help="owner/name")
+        p_change.add_argument("--reason", required=True)
+        p_change.add_argument("--json", action="store_true")
+
     p_pool = sub.add_parser("pool", help="agent pool")
     pool_sub = p_pool.add_subparsers(dest="pool_command", required=True)
     p_pset = pool_sub.add_parser("set", help="upsert one pool agent")
@@ -8365,6 +8672,26 @@ def _run(args: argparse.Namespace) -> int:
         )
         _emit({"trigger": trigger}) if json_out else print(json.dumps(trigger, sort_keys=True))
         return 0
+    if args.command == "repo":
+        if args.repo_command == "add":
+            result = add_repo(workspace, repo=args.repo, reason=args.reason)
+        else:
+            result = remove_repo(workspace, repo=args.repo, reason=args.reason)
+        if json_out:
+            _emit(result)
+            return 0
+        if args.repo_command == "add":
+            print(f"added {result['added']} to {result['campaign']}")
+        else:
+            print(f"removed {result['removed']} from {result['campaign']}; nothing written there")
+            print(
+                f"its registry issue stays as it is: {result['registry_issue_url']}"
+                if result["registry_issue_url"]
+                else "it has no open registry issue"
+            )
+        print("campaign repositories: " + ", ".join(result["repos"]))
+        print(f"recorded as {result['decision']}; `decide push` mirrors it to these")
+        return 0
     if args.command == "init":
         document = init_campaign(
             workspace,
@@ -8466,6 +8793,7 @@ def _run(args: argparse.Namespace) -> int:
             auditors=args.auditors,
             pec_queue=args.pec_queue,
             tree=_read_json(args.tree) if args.tree else None,
+            runtime_reader=read_runtime_snapshot,
         )
         snap = memory_snapshot(workspace, "tick", observations=result["observations"])
         result["memory_snapshot"] = snap
@@ -8477,6 +8805,8 @@ def _run(args: argparse.Namespace) -> int:
             return 0
         _report_snapshot(snap)
         print("\n".join(state_report["lines"]), file=sys.stderr)
+        # Every tick, so on stderr: stdout stays empty when the campaign has not changed.
+        print("\n".join(result["runtime_evidence"]), file=sys.stderr)
         if result["lines"]:
             print("\n".join(result["lines"]))
             print(result["reminder"])

@@ -4,7 +4,7 @@
 # SSOT: the local GitHub clone at $HOME/.cursor-governance, and ONLY that clone.
 # Dropbox is NOT a fallback and is NOT consulted. The clone is created once via
 # `git clone https://github.com/Quantum-L9/Cursor-Governance.git ~/.cursor-governance`
-# and kept fast-forward-synced every session start by governance_sync.sh. If the
+# and caught up only on request, through /ff; session start never updates it. If the
 # clone is missing, the fix is to (re-)clone it — never to read from Dropbox.
 #
 # Layout: repo-root layout only. skills/ commands/ rules/ ops/ + CANONICAL_LAW.md

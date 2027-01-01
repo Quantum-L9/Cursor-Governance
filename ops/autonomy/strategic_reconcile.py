@@ -541,6 +541,7 @@ PERSISTABLE_EVIDENCE_SCHEMA_ID = "l9.planner-evidence-record/v1"
 MERGED_PR = "merged_pull_request"
 STATE_REVISION = "state_revision"
 CEG_FRONTIER = "ceg_strategic_frontier"
+EIE_FIELD_EVIDENCE = "eie_field_evidence"
 INTEL_BRIEF = "executive_intelligence_brief"
 CC_SNAPSHOT = "command_center_snapshot"
 CC_OBSERVATION = "command_center_observation"
@@ -986,6 +987,18 @@ def _intel_reader() -> Any:
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
+
+
+def _eie_items(reading: Any) -> tuple[list[dict[str, Any]], list[dict[str, str]]]:
+    """One claim per known field of an ``eie_intelligence.py`` reading, via that module.
+
+    Imported lazily: ``eie_intelligence`` builds items through this module's
+    ``_item``, so a top-level import here would be a cycle. EIE evidence is
+    intelligence to check -- hypothesized, never a rung.
+    """
+    import eie_intelligence  # noqa: PLC0415
+
+    return eie_intelligence.eie_items(reading)
 
 
 def _intel_items(index_path: Path | None) -> tuple[list[dict[str, Any]], list[dict[str, str]]]:
@@ -1437,6 +1450,7 @@ def evidence_bundle(
     triggers: Sequence[tuple[str, Any]] = (),
     state: Any = None,
     ceg: Any = None,
+    eie: Any = None,
     cc_snapshots: Sequence[tuple[str, Any]] = (),
     intel: bool = True,
     intel_index: Path | None = None,
@@ -1473,6 +1487,12 @@ def evidence_bundle(
         not_supplied.append(CEG_FRONTIER)
     else:
         found, missing = _ceg_items(ceg)
+        items += found
+        unavailable += missing
+    if eie is None:
+        not_supplied.append(EIE_FIELD_EVIDENCE)
+    else:
+        found, missing = _eie_items(eie)
         items += found
         unavailable += missing
     if intel:

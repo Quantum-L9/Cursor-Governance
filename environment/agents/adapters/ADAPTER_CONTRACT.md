@@ -49,14 +49,19 @@ signed agent assertion (ADR-0031) plus `USER_ID` / `L9_MEMORY_AGENT_ID` /
 
 ## Publish path
 
-`PR_REMEDIATE=0 make pr` is the only sanctioned way any surface reaches GitHub.
+`PR_REMEDIATE=0 make pr` is the only sanctioned first publication on every surface
+(a CTO swarm child uses `PR_REMEDIATE=1`, `rules/48-make-pr-remediation.mdc`).
 It runs the Makefile checkers, then pushes and opens the PR through
 `ops/scripts/open_pr_after_gate.sh`.
 
-This is **mechanically enforced**, not a convention. `ops/autonomy/local_execution_gate.py`
-denies raw `git push`, `gh pr create`, `gh pr edit`, `make push`, and the MCP
-`create_pull_request` / `push_files` tools — on every surface, through the
-Claude PreToolUse hook and the Cursor `beforeShellExecution` hook alike.
+This is **mechanically enforced**, not a convention, through the Claude PreToolUse
+hook and the Cursor `beforeShellExecution` hook alike:
+
+- `ops/autonomy/local_execution_gate.py` denies `make push` and the MCP
+  `create_pull_request` / `push_files` tools at every phase.
+- `ops/autonomy/first_publication_gate.py` denies a raw `git push` of a branch with no
+  open PR, and `gh pr create` (CANONICAL_LAW §6.2.8). A push that advances an open PR is
+  allowed within the limits of §6.2.24, and `gh pr edit` publishes nothing.
 
 L4 and the publish path are different questions and are enforced separately:
 
@@ -65,12 +70,12 @@ L4 and the publish path are different questions and are enforced separately:
 | *When* may this workspace reach a remote at all? | L4 release receipt |
 | *How* must it reach GitHub when it may? | publish-path enforcement |
 
-Being `release_authorized` therefore does **not** permit a raw push — that would
+Being `release_authorized` therefore does **not** permit a raw first push — that would
 skip the checkers the receipt was granted on the strength of.
 
 `ops/scripts/bootstrap_agent_environment.sh` proves the rule is live on each
-surface at startup: it feeds the gate a raw `git push` and requires a deny, and
-`make pr` and requires an allow. A surface where that cannot be proven is
+surface at startup: it feeds the gate `make push` and requires the path-rule deny, and
+`make pr` and requires that the path rule does not deny it. A surface where that cannot be proven is
 reported DEGRADED rather than assumed safe.
 
 Breakglass is human/ops only: `L9_PUBLISH_PATH_OVERRIDE=<reason>`. It must never
