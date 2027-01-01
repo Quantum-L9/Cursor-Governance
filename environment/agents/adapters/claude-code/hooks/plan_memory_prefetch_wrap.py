@@ -34,6 +34,11 @@ event unchanged.
 
 from __future__ import annotations
 
+# Here, before main() starts its second thread, and not where it is used. Python's importlib is
+# not safe to import for the first time on two threads at once: the later one can load a second,
+# uninitialised copy of it, and every lazy import after that fails with
+# "NameError: name 'sys' is not defined" (seen 2026-12-31).
+import importlib.util
 import json
 import os
 import subprocess
@@ -73,8 +78,6 @@ def _workspace(raw: str) -> str:
 
 def _routed_to_planning(prompt: str, root: Path) -> bool:
     """Whether the canonical skill router routes this prompt to a planning skill."""
-    import importlib.util
-
     path = root / ROUTER_REL
     spec = importlib.util.spec_from_file_location("l9_route_prompt_for_prefetch", path)
     if spec is None or spec.loader is None:
