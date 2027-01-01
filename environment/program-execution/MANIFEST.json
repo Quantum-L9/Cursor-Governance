@@ -1599,7 +1599,7 @@
     },
     {
       "path": "integrations/autonomy-control-plane/contract_mapper.py",
-      "sha256": "0b3f851370fe10bcbda59cae0b58b15e4f72df47d30819e54bd3932052de8fdf"
+      "sha256": "2fa3c0cf9e8a49e1fc6e40880c4c45aa293c1f49b1b51f0640f833b194a034e3"
     },
     {
       "path": "integrations/autonomy-control-plane/grant.py",
@@ -1611,7 +1611,7 @@
     },
     {
       "path": "integrations/autonomy-control-plane/tests/test_bridge.py",
-      "sha256": "830282724345d8661b204bc63a56d8e2d94944e1e7fd8a5d4a12511413f4cc1a"
+      "sha256": "a26e6820371fcaeee69d9ff106823a615c20a1f7196a9d0f9637c8baa4dbdb7d"
     },
     {
       "path": "integrations/autonomy-control-plane/worker_effect_hook.py",

@@ -28,7 +28,7 @@ Each mutating Task Card SHOULD set `autonomy_action_id` to a stable ID (e.g. `pe
 
 - Cursor `/autonomy` Task prompts (declared locks, isolation)
 - Claude `cli.py` action graph (when on Claude surface)
-- Controller lease claims (one writer per repository)
+- Controller lease claims (at most one active lease per task; tasks of one repository may hold leases at the same time)
 
 ## Dual-surface rule
 
@@ -42,4 +42,4 @@ Phase 0 names `.l9/autonomy/revoke` and operator action `touch_revoke_and_runtim
 
 ## Rail invariants (unchanged)
 
-Exact SHA, one-writer-per-repo, narrow-never-widen, independent verification, human merge, local `make pr` before push/PR.
+Exact SHA, one active lease per task, narrow-never-widen, independent verification, human merge, local `make pr` before push/PR.

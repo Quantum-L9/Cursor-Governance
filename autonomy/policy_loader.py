@@ -927,21 +927,15 @@ _EXAMPLES: dict[str, Any] = json.loads(
       "repository": "Quantum-L9/Cursor-Governance"
     },
     "budgets": {
-      "max_files_changed": 80,
-      "max_lines_changed": 6000,
       "max_mutation_agents": 128,
       "max_poll_agents": 64,
-      "max_read_agents": 450,
-      "max_runtime_minutes": 720,
-      "max_tool_failures": 8
+      "max_read_agents": 450
     },
     "campaign_id": "autonomy-w7-mothball-2026-08-02",
     "objective": "Execute W7 M0-M6 with enforceable subagent deployment and human-only merge.",
     "revocation": {
       "kill_switch_file": ".l9/autonomy/revoke",
-      "revoke_on_base_sha_drift": true,
-      "revoke_on_policy_conflict": true,
-      "revoke_on_scope_drift": true
+      "revoke_on_base_sha_drift": true
     },
     "schema_version": "1.0.0",
     "scope": {
