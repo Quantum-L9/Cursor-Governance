@@ -213,9 +213,9 @@
       "alias": null,
       "class": "always",
       "output": "48-make-pr-remediation.md",
-      "output_sha256": "5d2fb1f1d1326fa7a330e530bd50a68b66d8f126117b26d44055683a1bd22329",
+      "output_sha256": "b1545e2964408c4e2c93f26b86d7db6d3097277621d6ad486ccd0c16b015f2b3",
       "source": "rules/48-make-pr-remediation.mdc",
-      "source_sha256": "3d7acd5b8fc5f36544d8a4b7900f40bbc5c270f0a4fc19afec570473fd1833b7",
+      "source_sha256": "4ddcad186882729ac3f9d1b521cd3ddb9e89a64e8d07e27eca55d81b8fa9dfd9",
       "stem": "48-make-pr-remediation"
     },
     {
@@ -618,9 +618,9 @@
       "alias": null,
       "class": "always",
       "output": "zz-autonomy-surface-override.md",
-      "output_sha256": "6d23780025f65a7a6294b69a714ead5d8e79a31481a088ad5f4796a04d13a165",
+      "output_sha256": "3e7eb581f458709f37fad5622e9512e528c3e9cfd653505c11e12b9ce4f83e9b",
       "source": "ops/autonomy/surface_profile.yaml",
-      "source_sha256": "f077bf2362e40b08f5c36a64b1a204f49e93230cc5ab338a3d31b4532c6ad289",
+      "source_sha256": "79fdbef05efbfea07e2a2cee25beae3d7fdb7946a353ac867618a9d7909aa0ca",
       "stem": "zz-autonomy-surface-override"
     }
   ],
@@ -632,5 +632,5 @@
     "skipped_agent_requested": 14,
     "source_mdc": 68
   },
-  "tree_sha256": "e976c038f9e6c0497d651a3342f3e23f4c5eaab44cde2ad14ce139991ff0b39c"
+  "tree_sha256": "8e9267f642a268cf4928f155e71b3499439d71acbd66ce2acb5b4a9a0833869c"
 }

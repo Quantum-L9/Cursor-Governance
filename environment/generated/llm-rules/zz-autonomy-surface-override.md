@@ -16,16 +16,16 @@ AND `L9_AUTONOMY_ENABLED=true`:
    checkers once, then push + PR; remediates=1). Campaign/make-pr end
    state is green + merge-ready. `PR_REMEDIATE=0` is opt-out only.
    Invoking `/l9-pr-remediation` then remediates all open PRs in the
-   target repo and merges each ready one. Outside `Quantum-L9/.github`, a
-   merge needs the operator's request, in chat or by their own
-   `/l9-pr-remediation`; an agent's own call is not one (CANONICAL_LAW §6.2.16
-   item 2). A merge that starts a release needs the operator's own instruction
-   for it (§6.2.25 item 9). Into `Quantum-L9/.github`, a green PR is queued with
-   no instruction naming it, except on the listed paths, which need the
-   operator's recorded instruction (§6.2.26). Unless
-   `ops/config/merge-authority.json` says `disabled` (as shipped it does),
-   each merge also needs the human authorization under "Post-push" below,
-   else MERGE_PENDING. Do **not** merge from the campaign path.
+   target repo and merges each ready one. Outside `Quantum-L9/.github`, a merge
+   needs the operator's request, in chat or by their own `/l9-pr-remediation`;
+   an agent's own call is not one (§6.2.16 item 2). Into `Quantum-L9/.github`,
+   a green pull request is queued with no instruction naming it, except on the
+   listed paths, which need the operator's recorded instruction (§6.2.26). A
+   merge that starts a release needs the operator's own instruction for it
+   (CANONICAL_LAW §6.2.25 item 9). Unless `ops/config/merge-authority.json`
+   says `disabled` (as shipped it does), the human authorization under
+   "Post-push" below is needed as well, else MERGE_PENDING. Do **not** merge
+   from the campaign path.
 2a. Campaign first publish is `make pr` (`l9 pr` / `make -C "$GOV" pr
    WS="$PWD"`). That is a PATH rule for opening a PR, not a remediator
    deny. `/l9-pr-remediation` publishes an already-open PR with
@@ -74,10 +74,11 @@ AND `L9_AUTONOMY_ENABLED=true`:
   `L9_GIT_SWITCH_AUTHORIZED` / `L9_GIT_RESET_AUTHORIZED` /
   `L9_WORKTREE_ISOLATION=0`.
 - Post-push (all surfaces after L4 release): `PR_REMEDIATE=0 make pr` /
-  `l9 pr` to a green merge-ready PR. A merge needs the operator's request,
-  never an agent's own call (item 2, with its `.github` exception). Unless the switch says `disabled`, merge
-  only under a human authorization bound to the repo, PR and exact head
-  (§6.2.13): a GitHub record, or the operator's recorded prompt instruction
+  `l9 pr` to a green merge-ready PR. Outside `Quantum-L9/.github`, a
+  merge needs the operator's request, never an agent's own call (item 2).
+  Unless the switch says `disabled`, merge only under a human authorization
+  bound to the repo, PR and exact head (§6.2.13): a GitHub record, or the
+  operator's recorded prompt instruction
   or typed `/l9-pr-remediation` (§6.2.15) transcribed by the parent agent
   with `authorize_merge.py --operator-instruction`, with the PR
   green + mergeable; remediation stops at MERGE_PENDING until that record

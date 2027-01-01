@@ -1,5 +1,5 @@
 {
-  "generation_id": "aded80275558fb569493e09df7b29a7b958d966d67d4cb1fa9378d9f7ae2c7bd",
+  "generation_id": "6b5f49d9cba18bfea7a8cc56d238fdbcc5118ed3c3b041236022266b5d87013a",
   "generator": "ops/scripts/build_claude_skill_registry.py",
   "regenerate": "make claude-skill-registry",
   "routing": {
@@ -1585,7 +1585,7 @@
       "invocation": "explicit_only",
       "name": "l9-pr-remediation",
       "path": "skills/l9-pr-remediation",
-      "reason": "Diagnose remains hint-routeable. Invoking /l9-pr-remediation Converge remediates all open PRs via make precommit-repo then git push, subscribes/owns them through required checks, then merges oldest-first and stack-safe (squash only when unstacked) \u2014 outside Quantum-L9/.github only when the operator asked for it, in chat or by typing /l9-pr-remediation; an agent's own Skill call never is that request (CANONICAL_LAW \u00a76.2.16 item 2). A merge that starts a release needs the operator's own instruction for it (\u00a76.2.25 item 9). Into Quantum-L9/.github, a green pull request is queued with no instruction naming it, except on the listed paths, which need the operator's recorded instruction (\u00a76.2.26). Unless ops/config/merge-authority.json says disabled (as shipped it does), each PR also needs human authorization bound to its exact head; the operator typing /l9-pr-remediation is that authorization for the repo's open PRs (\u00a76.2.15). The board verdict (merge/fix/wait/leftover) comes from ops/autonomy/pr_board.py on required-check identity, never from an ownership class or a bare check conclusion; leftover requires a declaration. Above-paygrade HUMAN / unfixable required CI / ENVIRONMENT after best-effort opens a GitHub issue and launches l9-issue-remediation via cursor-subagents; do not ask the human to unblock. Mission is open_prs=0. Do not hand the watch back to the human. make pr is not the remediator publish path. Campaigns/make pr stay no-merge. Force-push and admin-merge stay forbidden.",
+      "reason": "Diagnose remains hint-routeable. Invoking /l9-pr-remediation Converge remediates all open PRs via make precommit-repo then git push, subscribes/owns them through required checks, then merges oldest-first and stack-safe (squash only when unstacked). Outside Quantum-L9/.github, a merge needs the operator's request, in chat or by their own /l9-pr-remediation; an agent's own call is not one (\u00a76.2.16 item 2). Into Quantum-L9/.github, a green pull request is queued with no instruction naming it, except on the listed paths, which need the operator's recorded instruction (\u00a76.2.26). A merge that starts a release needs the operator's own instruction for it (CANONICAL_LAW \u00a76.2.25 item 9). Unless ops/config/merge-authority.json says disabled (as shipped it does), human authorization bound to the PR's exact head is needed as well; the operator typing /l9-pr-remediation is that authorization for the repo's open PRs (\u00a76.2.15). The board verdict (merge/fix/wait/leftover) comes from ops/autonomy/pr_board.py on required-check identity, never from an ownership class or a bare check conclusion; leftover requires a declaration. Above-paygrade HUMAN / unfixable required CI / ENVIRONMENT after best-effort opens a GitHub issue and launches l9-issue-remediation via cursor-subagents; do not ask the human to unblock. Mission is open_prs=0. Do not hand the watch back to the human. make pr is not the remediator publish path. Campaigns/make pr stay no-merge. Force-push and admin-merge stay forbidden.",
       "skill_md": "skills/l9-pr-remediation/SKILL.md",
       "skill_sha256": "3326aedbd58e3d8b2120e648eb427f7dd9e65ff1a3fa31fb9450823a4476d0d1",
       "user_invocable": true,
@@ -1827,6 +1827,6 @@
     }
   ],
   "source": "skills/AUTONOMY_MANIFEST.yaml",
-  "source_manifest_sha256": "ef6cb86104370fc495707100b89369efe3d0a0c6143ee5923b83a360aef0fdca",
+  "source_manifest_sha256": "c1c8e0dd8cac676c8de42b304616e13fbdf9a692626ed84a28bc4400f7c36542",
   "source_skill_corpus_sha256": "4dd503ecf078481d059e337d0be820f9dbb0de92d4c64d4ab0ced3ee1cb25abf"
 }
