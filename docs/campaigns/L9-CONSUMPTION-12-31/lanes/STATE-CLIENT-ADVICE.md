@@ -12,6 +12,7 @@ environment. Some texts and one check still describe the package used before.
 - `governance/cto-mode/MODE.yaml`, `governance/cto-mode/state/consumer-contract.yaml`
 - `ops/scripts/ensure_uv_environment.sh`
 - `ops/autonomy/session_state.py`
+- `environment/agents/adapters/claude-code/hooks/session_state_hook.py` (header text only)
 - `ops/config/state-binding.json` (description only)
 - `tests/ops/autonomy/fixtures/l9_state_contract/`
 - `tests/ops/autonomy/test_cto_state_backend.py`, `test_launch_state_client_fallback.py`,
@@ -25,4 +26,5 @@ environment. Some texts and one check still describe the package used before.
 2. That rebuild works: an environment without the pinned Gate SDK is never reported as complete.
 3. The shapes of `state.operation.inspect` are compared with their published schemas.
 4. A note moves the record's `updated_at`. A repeated note changes nothing.
-5. The installer, its version entries and its workflow stay as they are.
+5. The session hook's header names the time limits the code uses.
+6. The installer, its version entries and its workflow stay as they are.

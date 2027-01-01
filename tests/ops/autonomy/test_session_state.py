@@ -646,6 +646,7 @@ def test_note_fills_only_the_continuation_fields(held: FakePort, capsys: Any) ->
         "decisions": [DECISION],
         "unfinished_work": ["a b"],
         "next_action": "n",
+        "updated_at": after["updated_at"],
     }
     assert after["grants_permission"] is False
 
@@ -660,6 +661,19 @@ def test_a_repeated_note_writes_nothing(held: FakePort, capsys: Any) -> None:
         assert _cli(held, "note", "--decision", DECISION, "--decision", DECISION) == 0
     assert held.payload("sess-1")["decisions"] == [DECISION]
     assert _writes(held) == ["state.transition"]
+    assert "rev 2 already says this" in capsys.readouterr().out
+
+
+def test_a_note_moves_the_records_time(
+    held: FakePort, capsys: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A successor reads ``updated_at``; a note used to leave it at the last hook run."""
+    monkeypatch.setattr(session_state, "_now", lambda: "2099-01-01T00:00:00Z")
+    assert _cli(held, "note", "--next", "n") == 0
+    assert held.payload("sess-1")["updated_at"] == "2099-01-01T00:00:00Z"
+    monkeypatch.setattr(session_state, "_now", lambda: "2099-01-01T00:05:00Z")
+    assert _cli(held, "note", "--next", "n") == 0
+    assert held.payload("sess-1")["updated_at"] == "2099-01-01T00:00:00Z", "nothing changed"
     assert "rev 2 already says this" in capsys.readouterr().out
 
 
