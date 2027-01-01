@@ -1855,6 +1855,17 @@
       "max": 4
     },
     {
+      "file": "tests/ops/autonomy/test_capability_counts_state.py",
+      "kind": "path-literal",
+      "class": "historical-or-test",
+      "cut_set_item": "none",
+      "reason": "Test data: the test clears and sets the worker variables, because the writer under test skips a worker.",
+      "refs": {
+        "L9_PE_WORKER": 2,
+        "L9_PROGRAM_TASK_ID": 1
+      }
+    },
+    {
       "file": "tests/ops/autonomy/test_capability_evidence.py",
       "kind": "path-literal",
       "class": "historical-or-test",
