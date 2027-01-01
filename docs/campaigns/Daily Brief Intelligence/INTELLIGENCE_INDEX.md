@@ -69,8 +69,8 @@ python3 ops/scripts/intelligence_index.py latest   # the newest date's entries a
 ```
 
 `check` is the freshness gate for the committed index. `tests/ops/scripts/test_intelligence_index.py`
-covers the builder and reader on fixtures; repository tests do not read `docs/`, so they do not
-check this repository's own index.
+covers the builder and reader on fixtures, and the entries of 2026-12-11, 2026-12-17 and 2027-01-01
+in the committed index. It does not compare the index with its sources: run `check` for that.
 
 ## Not done here
 

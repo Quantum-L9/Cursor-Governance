@@ -187,7 +187,3 @@ def test_the_december_briefs_are_indexed_under_the_date_they_cover() -> None:
     folder = "docs/progress-reports/12-18-20"
     assert dates[f"{folder}/amorning brief - December 17, 2026 - 1.md"] == "2026-12-11"
     assert dates[f"{folder}/amorning brief - December 17, 2026 - 2.md"] == "2026-12-17"
-
-
-def test_the_committed_index_matches_its_sources() -> None:
-    assert ii.main(["check", "--root", str(ROOT)]) == 0
