@@ -486,6 +486,72 @@ def test_who_takes_a_lane_back_keeps_its_next_step(
     assert run.work()["next_action"] == "a new one", "stated after the claim"
 
 
+@pytest.mark.parametrize("container", ["the same", "replaced"])
+def test_finished_work_stays_finished_and_unwritten_work_arrives(
+    run: Sessions, clock: type[Clock], container: str
+) -> None:
+    run.prompt("s1", BRIEF)
+    run.cli("s1", "note", "--unfinished", "write the test", "--unfinished", "ask for review")
+    run.cli("s1", "note", "--blocker", "C2 disk; owner infra")
+    run.stop("s1")
+    pass_time(clock, 61)
+    run.prompt("s2", BRIEF)
+    run.cli("s2", "note", "--done", "write the test", "--done", "C2 disk; owner infra")
+    run.cli("s2", "note", "--unfinished", "from the second")
+    assert run.cli("s1", "note", "--unfinished", "never reached the lane") == 1
+    run.hook("s2", "SessionEnd", reason="other")
+    if container == "replaced":
+        run.replace_container("s1")
+        run.hook("s1", "SessionStart", source="resume")
+    else:
+        run.prompt("s1")
+    held = run.work()
+    assert held["session"] == "s1"
+    assert held["unfinished_work"] == [
+        "ask for review",
+        "from the second",
+        "never reached the lane",
+    ]
+    assert held["blockers"] == []
+
+
+def test_an_unknown_list_loses_no_entry(run: Sessions, clock: type[Clock]) -> None:
+    """The list could not be kept before the container went away: added again, never lost."""
+    run.prompt("s1", BRIEF)
+    run.cli("s1", "note", "--unfinished", "write the test")
+    key = (session_state.scope("s1"), session_state.BINDING_OBJECT)
+    record = run.state.records[key]["payload"]
+    kept = [h for h in record["holds"] if "wrote" not in h]
+    assert len(kept) < len(record["holds"])
+    store = backend.CtoStateStore(run.state)
+    assert store.put(*key, "session", {**record, "holds": kept}, label="x").committed
+    pass_time(clock, 61)
+    run.prompt("s2", BRIEF)
+    run.hook("s2", "SessionEnd", reason="other")
+    run.replace_container("s1")
+    run.hook("s1", "SessionStart", source="resume")
+    assert run.work()["unfinished_work"] == ["write the test"]
+
+
+def test_the_list_waits_when_the_hook_has_little_time(
+    run: Sessions, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run.prompt("s1", BRIEF)
+    run.cli("s1", "note", "--unfinished", "one")
+    before = run.kept("s1")["holds"]
+    run.state.calls.clear()
+    monkeypatch.setattr(session_state, "CLAIM_ROOM_SECONDS", 60.0)
+    run.stop("s1", "BLOCKER: the disk is full")
+    assert run.work()["blockers"] == ["[auto] the disk is full"], "the lane itself is written"
+    assert run.kept("s1")["holds"] == before
+    monkeypatch.setattr(session_state, "CLAIM_ROOM_SECONDS", 2.0)
+    run.stop("s1", "BLOCKER: the disk is full")
+    assert run.kept("s1")["holds"] != before, "the next hook keeps it"
+    run.state.calls.clear()
+    run.stop("s1", "BLOCKER: the disk is full")
+    assert len(run.state.calls) <= 2, "and then an unchanged session costs nothing more"
+
+
 @pytest.mark.parametrize("waits_for", ["its own lapsed claim", "another session's claim"])
 def test_a_silent_state_is_waited_for_once_by_a_prompt(
     run: Sessions, clock: type[Clock], monkeypatch: pytest.MonkeyPatch, waits_for: str
@@ -699,6 +765,23 @@ def test_no_claim_is_asked_for_when_the_hook_has_no_time_left(run: Sessions) -> 
 #: A State call from a cloud session, and opening the port (measured 2026-12-25,
 #: ``session_state.BUDGET_SECONDS``).
 CALL_SECONDS, OPEN_SECONDS = 0.7, 2.5
+
+
+def test_the_longest_stop_fits_its_budget_at_the_measured_call_time(
+    run: Sessions, clock: type[Clock]
+) -> None:
+    """Another session worked there meanwhile: claimed, taken over, written and kept."""
+    run.prompt("s1", BRIEF)
+    run.cli("s1", "note", "--unfinished", "one")
+    pass_time(clock, 61)
+    run.prompt("s2", BRIEF)
+    run.cli("s2", "note", "--unfinished", "two")
+    pass_time(clock, 61)
+    run.state.calls.clear()
+    run.stop("s1", "BLOCKER: the disk is full")
+    assert run.work()["session"] == "s1" and run.work()["unfinished_work"] == ["one", "two"]
+    spent = OPEN_SECONDS + len(run.state.calls) * CALL_SECONDS
+    assert spent < session_state.HYDRATION_BUDGET_SECONDS, len(run.state.calls)
 
 
 def _stop_after_a_lapse(run: Sessions, clock: type[Clock]) -> None:

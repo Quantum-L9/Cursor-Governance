@@ -1259,6 +1259,20 @@ def _next_step(own: object, lane: Mapping[str, Any], *, returning: bool | None) 
     return left or stated
 
 
+#: The lists whose entries are open until somebody finishes them, and the decisions.
+_ENTRY_KEYS = ("unfinished_work", "holds", "blockers", "decisions")
+
+
+def _entry_id(key: str, entry: Any) -> str:
+    said = json.dumps([key, entry], sort_keys=True, default=str)
+    return hashlib.sha256(said.encode()).hexdigest()[:12]
+
+
+def _entry_ids(payload: Mapping[str, Any]) -> list[str]:
+    """Every entry of a record's lists by a short digest, in a stable order."""
+    return sorted({_entry_id(key, e) for key in _ENTRY_KEYS for e in payload.get(key) or []})
+
+
 def _take_over(
     store: Any,
     session_id: str,
@@ -1266,17 +1280,20 @@ def _take_over(
     own: Mapping[str, Any],
     *,
     returning: bool | None = None,
+    wrote: Sequence[str] = (),
 ) -> dict[str, Any]:
     """The joining session's record with its predecessor's open work in it.
 
     Written to State before the work record is, so nothing the predecessor left is replaced by
     a successor that has not taken it over. ``[auto]`` entries are the predecessor's machine
     speaking: they arrive as plain claims to check, and this session's own give way to them.
+    An entry among ``wrote`` (:func:`_entry_ids`) reached the lane before: when it is no longer
+    there somebody finished it, and it is not added again.
     """
     left = (work or {}).get("payload")
     if not isinstance(left, dict) or left.get("session") == session_id:
         return dict(own)
-    keys = ("unfinished_work", *_LATEST, "decisions")
+    keys = _ENTRY_KEYS
     if not (returning or left.get("next_action") or any(left.get(key) for key in keys)):
         return dict(own)
     auto = session_continuation.AUTO
@@ -1290,7 +1307,9 @@ def _take_over(
             mine = [
                 e
                 for e in held.get(key) or []
-                if e not in theirs and not (isinstance(e, str) and e.startswith(auto))
+                if e not in theirs
+                and not (isinstance(e, str) and e.startswith(auto))
+                and _entry_id(key, e) not in wrote
             ]
             if theirs or mine or key in held:
                 merged[key] = [*theirs, *mine][-MAX_NOTES:]
@@ -1335,16 +1354,20 @@ def save_binding(
     binding: Mapping[str, str],
     own: Mapping[str, Any],
     claim: Mapping[str, Any] | None = None,
+    wrote: Sequence[str] = (),
 ) -> None:
     """Keep the binding in State, in the words :func:`binding_of` reads (admitted schema).
 
     The claim on the lane is kept with it, in ``holds``: a replaced container goes on with it,
-    and a session that is refused the lane reads there until when it is held.
+    and a session that is refused the lane reads there until when it is held. So is ``wrote``,
+    the entries this session last wrote to the lane.
     """
-    holds = []
+    holds: list[dict[str, Any]] = []
     if claim:
         parts = {k: claim[k] for k in ("claim_id", "fencing_token", "expires_at")}
-        holds = [{"claim": _place(binding), **parts}]
+        holds.append({"claim": _place(binding), **parts})
+    if wrote:
+        holds.append({"wrote": _place(binding), "entries": list(wrote)})
     said = f"Campaign: {binding['campaign']}"
     if binding.get("lane"):
         said += f"\nLane: {binding['lane']}"
@@ -1393,6 +1416,8 @@ def recover_binding(store: Any, session_id: str, env: Mapping[str, str]) -> dict
                 claim |= {"place": place, "scope": _backend().campaign_scope(binding["campaign"])}
                 claim |= {"object": work_object(binding["lane"]), "recovered": True}
                 changes |= {CLAIM_KEY: claim}
+            elif isinstance(entry, dict) and entry.get("wrote") == place:
+                changes |= {WROTE_KEY: {"place": place, "entries": entry.get("entries") or []}}
     write_marker(session_id, env, **changes)
     return binding
 
@@ -1415,7 +1440,8 @@ def _joining(
         except Superseded:
             return dict(own)
         returning = read_marker(session_id, env).get(JOINED_KEY) == _place(binding)
-        return _take_over(store, session_id, view["work"], own, returning=returning)
+        wrote = _wrote(session_id, env, _place(binding))
+        return _take_over(store, session_id, view["work"], own, returning=returning, wrote=wrote)
     if _closed(view) or read_marker(session_id, env).get(JOINED_KEY) == _place(binding):
         return dict(own)
     return _take_over(store, session_id, view["work"], own)
@@ -1427,11 +1453,12 @@ def _joined(
     env: Mapping[str, str],
     binding: Mapping[str, str],
     own: Mapping[str, Any],
+    deadline: float | None = None,
 ) -> str:
     """Record that this session takes part; what could not be made durable, as a line to say."""
     place = _place(binding)
     write_marker(session_id, env, **{PROJECTED_KEY: _material(own, binding), JOINED_KEY: place})
-    return _keep_binding(store, session_id, env, binding, own)
+    return _keep_binding(store, session_id, env, binding, own, deadline)
 
 
 def _keep_binding(
@@ -1440,16 +1467,25 @@ def _keep_binding(
     env: Mapping[str, str],
     binding: Mapping[str, str],
     own: Mapping[str, Any],
+    deadline: float | None = None,
 ) -> str:
-    """Keep the binding and the claim in State when they changed; what failed, as a line."""
+    """Keep the binding, the claim and what was written to the lane in State when one of them
+    changed; what failed, as a line. A list that alone changed waits for the next hook when this
+    one has little time left: without it an entry is added again, never lost."""
     place = _place(binding)
     claim = _at_place(session_id, env, CLAIM_KEY, place)
+    wrote = _wrote(session_id, env, place)
     kept = f"{place} {claim['claim_id']} {claim['expires_at']}" if claim else f"{place} "
-    if binding.get("lane") and read_marker(session_id, env).get(KEPT_KEY) == kept:
-        return ""
+    listed = hashlib.sha256(json.dumps(wrote).encode()).hexdigest()[:12] if wrote else ""
+    marker = read_marker(session_id, env)
+    if binding.get("lane") and marker.get(KEPT_KEY) == kept:
+        if marker.get(LISTED_KEY) == listed:
+            return ""
+        if deadline is not None and time.monotonic() + CLAIM_ROOM_SECONDS > deadline:
+            return ""
     try:
-        save_binding(store, binding, own, claim)
-        write_marker(session_id, env, **{KEPT_KEY: kept})
+        save_binding(store, binding, own, claim, wrote)
+        write_marker(session_id, env, **{KEPT_KEY: kept, LISTED_KEY: listed})
     except Exception as exc:  # noqa: BLE001 - the work is checkpointed; only its recovery is not
         return (
             f"  this binding is not durable yet ({type(exc).__name__}: {_clip(exc)}): a new "
@@ -1485,6 +1521,10 @@ PROMPT_TRIED_KEY = "lane_prompt_tried"
 CLAIM_KEY = "claim"
 HELD_KEY = "held"
 KEPT_KEY = "kept"
+#: Marker keys: the entries this session last wrote to its lane, and which list of them the
+#: session's own State record was last given.
+WROTE_KEY = "wrote"
+LISTED_KEY = "listed"
 #: ``end_reason`` of a work record whose session handed the lane to another one.
 HANDED_PREFIX = "handed to "
 _CLAIM_LOST = frozenset({"CLAIM_REQUIRED", "CLAIM_STALE_FENCE", "CLAIM_NOT_FOUND", "CLAIM_EXPIRED"})
@@ -1520,6 +1560,11 @@ def _at_place(session_id: str, env: Mapping[str, str], key: str, place: str) -> 
     """The marker's ``CLAIM_KEY`` or ``HELD_KEY`` entry when it is about ``place``, else ``{}``."""
     found = read_marker(session_id, env).get(key)
     return dict(found) if isinstance(found, dict) and found.get("place") == place else {}
+
+
+def _wrote(session_id: str, env: Mapping[str, str], place: str) -> list[str]:
+    """The entries this session last wrote to ``place``; none when that is not known."""
+    return [str(e) for e in _at_place(session_id, env, WROTE_KEY, place).get("entries") or []]
 
 
 def _steady(claim: Mapping[str, Any]) -> bool:
@@ -1759,6 +1804,10 @@ def _claim_lane(
     )
 
 
+def _written(place: str, payload: Mapping[str, Any]) -> dict[str, Any]:
+    return {WROTE_KEY: {"place": place, "entries": _entry_ids(payload)}}
+
+
 def _advance(
     store: Any,
     session_id: str,
@@ -1800,6 +1849,7 @@ def _advance(
                 scope_ref, object_id, KIND, payload, label=label, expect_absent=True
             )
             if outcome.status == "committed":
+                write_marker(session_id, env, **_written(place, payload))
                 _claim_lane(store, session_id, env, binding, payload, **ways)
                 return "committed", _ref({"state_ref": outcome.state_ref}), record, ""
         else:
@@ -1807,15 +1857,20 @@ def _advance(
             claim = _claim_lane(store, session_id, env, binding, previous, **ways)
             writer = str(previous.get("session") or "")
             returning = read_marker(session_id, env).get(JOINED_KEY) == place
-            record = _take_over(store, session_id, current, record, returning=returning)
+            wrote = _wrote(session_id, env, place)
+            record = _take_over(
+                store, session_id, current, record, returning=returning, wrote=wrote
+            )
             payload = work_record(previous, record)
             came_from = writer if writer != session_id else ""
             if {**payload, "updated_at": previous.get("updated_at")} == previous:
+                write_marker(session_id, env, **_written(place, payload))
                 return "unchanged", _ref(current), record, came_from
             outcome = store.put(
                 scope_ref, object_id, KIND, payload, label=label, claim=claim, current=current
             )
             if outcome.status in {"committed", "unchanged"}:
+                write_marker(session_id, env, **_written(place, payload))
                 return outcome.status, _ref({"state_ref": outcome.state_ref}), record, came_from
         if outcome.status != "conflict":
             codes = ",".join(outcome.reason_codes) or outcome.status
@@ -1848,7 +1903,7 @@ def _give_way(
     )
     if not str(read_marker(session_id, env).get(KEPT_KEY) or "").startswith(f"{place} "):
         try:
-            save_binding(store, binding, own)
+            save_binding(store, binding, own, None, _wrote(session_id, env, place))
             write_marker(session_id, env, **{JOINED_KEY: place, KEPT_KEY: f"{place} "})
         except Exception:  # noqa: BLE001 - asked for again with the lane
             return line
@@ -1902,7 +1957,7 @@ def _lane_checkpoint(
             claim = _renewed(store, session_id, env, binding, claim)
             faulted = _not_renewed_line(claim) if claim.get("expires_at") == ends else ""
         if claim:
-            said = _joined(store, session_id, env, binding, own)
+            said = _joined(store, session_id, env, binding, own, deadline)
             return [line for line in (faulted, said) if line]
     if push and not (claim and _remaining(claim["expires_at"])):
         if claim:
@@ -1929,7 +1984,7 @@ def _lane_checkpoint(
         return lines
     if event_name == "SessionEnd":
         lines.append(_let_go(store, session_id, env))
-    lines.append(_joined(store, session_id, env, binding, own))
+    lines.append(_joined(store, session_id, env, binding, own, deadline))
     if came_from and prompt:
         lines = [*render(binding, view, session_id, env), *lines]
     elif came_from:
@@ -2141,7 +2196,7 @@ def _join_lane(
             f"{_place(binding)} is assumed. This session writes nothing there until State grants "
             "one; its other work goes on"
         ]
-    said = "" if status == "closed" else _joined(store, session_id, env, binding, own)
+    said = "" if status == "closed" else _joined(store, session_id, env, binding, own, deadline)
     lines = [
         f"  participation recorded: {work_object(binding['lane'])} "
         f"rev {(ref or {}).get('revision')} ({status})"

@@ -43,10 +43,11 @@ Acceptance criteria, each a test:
 
 - **Where the claim is kept.** In `holds` of the session's own binding record (scope `l9.session/<session>`, object `campaign`): `claim`, `claim_id`, `fencing_token`, `expires_at`. The admitted schema takes any item there, and its bytes are unchanged. State's answer to a refused claim names neither the holder nor the end, so the holder is read from the lane's work record and the end from that session's binding record.
 - **One rule.** On `work.<lane>` the claim alone decides who writes. `SUPERSEDED` now means that another session holds the lane, and the last writer only says whom to name. A session that takes the lane claims it first, then takes the open work over, then writes. The record `work`, for a session without a lane, keeps its rule: the last writer has it.
-- **Renewal.** Due when less than half of the hour is left, decided from the local marker. After a Bash call it waits at most 6 seconds (the hook is registered for 15) and is tried again after 10 minutes at the earliest. It extends only a claim still held; otherwise one line says so, and the turn's end asks for the lane again.
+- **Renewal.** Due when less than half of the hour is left, decided from the local marker. After a Bash call it waits at most 6 seconds (the hook is registered for 15) and is tried again after 10 minutes at the earliest. It extends only a claim still held; otherwise one line says so, and the turn's end asks for the lane again. Only the answers that mean a loss (`CLAIM_STALE_FENCE`, `CLAIM_NOT_FOUND`, `CLAIM_EXPIRED`, `CLAIM_HOLDER_MISMATCH`) end it; after any other one the claim stays until its noted end. A prompt renews in the same way.
+- **Taking a lane back.** The lane's own record wins: its next step stays, "nothing is left" included, until the session states a new one. `wrote` in the same `holds` lists, as short digests, the entries this session last wrote to the lane. One of them that is no longer there was finished by somebody and is not added again. One that never reached the lane is added. When the list is not known, the entry is added: nothing is lost, and a finished one may come back.
 - **Handoff.** `session_state.py handoff --to <session>` writes `handed to <session>` as the record's `end_reason` and releases the claim. For one hour only the named session takes the lane by waking; after that any session bound to it does.
 - **Refused.** The session gets one line with the holder, the end of the claim and "restart this session to claim". The hooks exit 0. The command `note` prints the line and exits 1, and the session's own record has the note. `bind` takes no live claim.
-- **Budgets.** A prompt or a session start that joins a campaign may use 24 seconds instead of 13 (registered: 30 and 45). Stop and SessionEnd keep 13 of 15. A claim is not asked for with less than 2 seconds left.
+- **Budgets.** A prompt that names a lane, or a session start with one, may use 24 seconds instead of 13 (registered: 30 and 45). A later prompt that has to claim again may use 13; when State did not answer, the next prompts do not ask for 10 minutes. Without a lane a prompt keeps its 13 seconds. Stop and SessionEnd keep 13 of 15. A claim is not asked for with less than 2 seconds left.
 - **An open question** is a last message that ends with a question mark. Lines that start with `CTO-...:` after it do not count.
 
 State calls per hook, counted with the in-process double:
@@ -59,15 +60,17 @@ State calls per hook, counted with the in-process double:
 | Session start, resumed | 6 | 5 |
 | Prompt or Bash call, no renewal due | 0 | 0 |
 | Bash call, renewal due | 0 | 3 |
-| Prompt, renewal due | 0 | 5 |
+| Prompt, renewal due | 0 | 3 |
 | Prompt, lane held by another session | 0 | 3 |
 | Turn's end, unchanged | 2 | 2 |
 | Turn's end, changed | 6 | 6 |
+| Turn's end, changed, with the list of entries | 6 | 8 |
 | Turn's end, renewal due | 2 | 5 |
 | Turn's end, claim lapsed | 2 | 9 |
+| Turn's end, lane taken back from another session | 2 | 12 |
 | Session end | 6 | 9 |
 
-A turn's end needs the 9 calls only after a lapse: no turn's end, wake-up or Bash call renewed the claim within its hour. Estimated, not timed live: with the 0.7 seconds per call and 2.5 seconds to open the port that `session_state.py` states as measured on 2026-12-25, it takes about 8.8 seconds of the 13 it may use. If State hangs at any of the 9 calls, the hook still ends at its budget; a test does this for each call.
+A turn's end needs 9 calls or more only after a lapse: no turn's end, wake-up or Bash call renewed the claim within its hour. Estimated, not timed live: with the 0.7 seconds per call and 2.5 seconds to open the port that `session_state.py` states as measured on 2026-12-25, 9 calls take about 8.8 seconds and the longest turn's end about 10.9 of the 13 it may use. If State hangs at any of the 9 calls, the hook still ends at its budget; a test does this for each call.
 
 Sessions with the code before this change:
 
