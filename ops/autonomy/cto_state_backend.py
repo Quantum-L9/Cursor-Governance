@@ -885,10 +885,15 @@ class CtoStateStore:
     ) -> tuple[list[dict[str, Any]], str | None, str]:
         """New inbox messages since ``consumer_ref``'s durable checkpoint.
 
-        Returns ``(messages, next_cursor, coverage)``. Each event is followed by ``state.get``
-        of its revision (events carry no payload); the messages are those added since the
-        event's prior revision. Ack ``next_cursor`` with :meth:`ack` once they are handled.
-        ``coverage == "resync_required"`` returns the whole inbox (cold resume).
+        Returns ``(messages, next_cursor, coverage)``. Ack ``next_cursor`` with :meth:`ack` once
+        the messages are handled; reading acknowledges nothing. ``coverage`` is State's own
+        answer: ``bounded`` means more events follow this page. On ``resync_required`` it is
+        ``resync`` and the whole inbox is returned (cold resume).
+
+        At most three State calls, however many messages are unread. Events carry no payload and
+        :meth:`deliver` only ever appends, so the inbox before the page's first event and the
+        inbox at its newest event name every new message, in order. An inbox that lost a message
+        in between is refused, because those two reads could not name what came and went.
         """
         scope = inbox_scope(session)
         page = self._observe(
@@ -905,26 +910,27 @@ class CtoStateStore:
         if page["coverage"] == "resync_required":
             current = self.read(scope, "inbox")
             return list((current or {}).get("payload", {}).get("messages") or []), None, "resync"
-        seen: set[str] = set()
-        fresh: list[dict[str, Any]] = []
-        for event in page["events"]:
-            ref = event["state_ref"]
-            prior = event.get("prior_revision")
-            before = (
-                {
-                    m.get("id")
-                    for m in (self._at(scope, ref["object_id"], prior) or {}).get("messages", [])
-                }
+        fresh: dict[Any, dict[str, Any]] = {}
+        if page["events"]:
+            first, newest = page["events"][0], page["events"][-1]["state_ref"]
+            prior = first.get("prior_revision")
+            older = (
+                self._at(scope, first["state_ref"]["object_id"], prior)
                 if prior is not None
-                else set()
+                else None
             )
-            for message in (self._at(scope, ref["object_id"], ref["revision"]) or {}).get(
-                "messages", []
-            ):
-                if message.get("id") not in before and message.get("id") not in seen:
-                    seen.add(str(message.get("id")))
-                    fresh.append(dict(message))
-        return fresh, page.get("next_cursor"), str(page["coverage"])
+            latest = self._at(scope, newest["object_id"], newest["revision"])
+            before = {m.get("id") for m in (older or {}).get("messages", [])}
+            after = [dict(m) for m in (latest or {}).get("messages", [])]
+            if latest is None or not before <= {m.get("id") for m in after}:
+                raise StateUnavailable(
+                    f"{scope}: revision {newest['revision']} no longer holds every message of "
+                    "the revisions before it, so the unread ones cannot be named"
+                )
+            for message in after:
+                if message.get("id") not in before:
+                    fresh.setdefault(message.get("id"), message)
+        return list(fresh.values()), page.get("next_cursor"), str(page["coverage"])
 
     def _at(self, scope: str, object_id: str, revision: int) -> dict[str, Any] | None:
         result = self._observe(

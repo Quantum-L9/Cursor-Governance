@@ -10,6 +10,7 @@ import importlib.util
 import json
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -165,3 +166,62 @@ def test_state_is_read_from_the_cto_workspace(tmp_path, monkeypatch):
     for cmd in seen:
         assert cmd[1] == str(m.ROOT / "ops" / "autonomy" / "cto_campaign.py")
         assert cmd[cmd.index("--workspace") + 1] == str(ws)
+
+
+# INBOX-READ: the inbox section keeps its ack command, and a slow State costs one line.
+
+ACK = "INBOX after handling them: cto_campaign.py inbox ack --session s --cursor c9"
+
+
+def _root_printing(m, monkeypatch, tmp_path, body: str) -> None:
+    """Point the hook at a folder whose ``cto_campaign.py`` runs ``body``."""
+    script = tmp_path / "ops" / "autonomy" / "cto_campaign.py"
+    script.parent.mkdir(parents=True)
+    script.write_text(f"import sys, time\n{body}\n", encoding="utf-8")
+    monkeypatch.setattr(m, "ROOT", tmp_path)
+
+
+def test_a_long_inbox_keeps_its_ack_command_and_counts_what_is_not_shown(monkeypatch, tmp_path):
+    m = _module()
+    _root_printing(
+        m,
+        monkeypatch,
+        tmp_path,
+        f"[print(f'DIRECTIVE M-{{n:03}} ' + 'x' * 90) for n in range(200)]\nprint({ACK!r})",
+    )
+    out = m._run(["inbox", "read", "--session", "s"], 30.0, tmp_path)
+    lines = out.splitlines()
+    shown = [line for line in lines if line.startswith("DIRECTIVE")]
+    assert len(out) <= m.MAX_SECTION_CHARS
+    assert lines[-1] == ACK
+    assert shown and [line.split()[1] for line in shown] == [f"M-{n:03}" for n in range(len(shown))]
+    assert all(line.endswith("x" * 90) for line in shown)  # whole lines only
+    assert lines[-2].startswith(f"INBOX {200 - len(shown)} more unread not shown here")
+
+
+def test_a_short_inbox_is_shown_as_printed(monkeypatch, tmp_path):
+    m = _module()
+    _root_printing(m, monkeypatch, tmp_path, f"print('DIRECTIVE M-1')\nprint({ACK!r})")
+    out = m._run(["inbox", "read", "--session", "s"], 30.0, tmp_path)
+    assert out == f"DIRECTIVE M-1\n{ACK}"
+
+
+def test_a_slow_state_ends_in_the_budget_with_one_inbox_line(monkeypatch, tmp_path):
+    m = _module()
+    _root_printing(m, monkeypatch, tmp_path, "time.sleep(60)")
+    started = time.monotonic()
+    text = m.state_context("session_cto", budget=1.5, workspace=tmp_path)
+    assert time.monotonic() - started < 15
+    assert "## inbox\n(unavailable: TimeoutExpired)\n\n## ledger pending" in text
+
+
+def test_an_unreachable_state_is_one_inbox_line(monkeypatch, tmp_path):
+    m = _module()
+    _root_printing(
+        m,
+        monkeypatch,
+        tmp_path,
+        "print('first', file=sys.stderr)\nsys.exit('STATE_REQUIRED: State is unreachable')",
+    )
+    text = m.state_context("session_cto", workspace=tmp_path)
+    assert "## inbox\nSTATE_REQUIRED: State is unreachable\n\n## ledger pending" in text
