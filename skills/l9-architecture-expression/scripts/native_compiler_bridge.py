@@ -41,6 +41,7 @@ from functools import partial
 from pathlib import Path
 from typing import Any
 
+import weakened_rules
 import yaml
 
 LOCK = "semantics.lock.yaml"
@@ -130,6 +131,7 @@ class Checks:
         self.reads: Reads | None = None
         self.binding: str | None = None
         self.birth: dict[str, Any] | None = None
+        self.weakened: dict[str, Any] | None = None
 
     def add(self, check: str, status: str, **facts: Any) -> None:
         self.rows.append({"check": check, "status": status, **plain(facts)})
@@ -336,6 +338,16 @@ def product(root: Path, checks: Checks, args: argparse.Namespace) -> None:
     built = checks.run("conformance_closure", close)
     if built is not None and not args.twin:
         checks.birth = birth(documents["repository"], built, close, checks.compiler_error)
+        checks.weakened = weaker_rules(
+            documents["topology"],
+            root,
+            built.files.get("fixture-ir.json"),
+            authority_schema(
+                args.authority_root,
+                compiler._CANONICAL_AUTHORITY_REVISION,
+                "behavior_contract.schema.yaml",
+            ),
+        )
     if built is not None:
         checks.rows[-1]["requirements"] = plain(built.requirements)
         # What a conformance receipt of these laws, cases and witnesses names by digest.
@@ -379,6 +391,41 @@ def product(root: Path, checks: Checks, args: argparse.Namespace) -> None:
         )
 
 
+def own_source() -> str | None:
+    """The digest the compiler itself prints for its source, where it has one."""
+    name = "l9_semantic_compiler.engine.source_identity"
+    if importlib.util.find_spec(name) is None:
+        return None
+    return str(importlib.import_module(name).compiler_source_digest())
+
+
+def weaker_rules(
+    topology: Any, root: Path, lowered: bytes | None, rules: dict[str, Any] | None
+) -> dict[str, Any]:
+    """Which weaker rules the pack's own test calls would not notice. No finding, so no row."""
+    interfaces = topology.get("interfaces") or {}
+    public = [*mappings(interfaces.get("actions"))]
+    public += mappings(interfaces.get("public_programmatic_surfaces"))
+    contracts: dict[str, Any] = {str(entry.get("id")): None for entry in public if "id" in entry}
+    if lowered is None:
+        return {
+            "not_answered": "the product asks for no final conformance, so no test call is built"
+        }
+    if rules is None:
+        return {"not_answered": "the authority holds no schema of a behavior contract at this pin"}
+    try:
+        for path in sorted(root.rglob("*.yaml")):
+            document = yaml.safe_load(path.read_bytes())
+            if isinstance(document, dict) and document.get("schema") == BEHAVIOR:
+                operation = str((document.get("operation") or {}).get("ref"))
+                if operation in contracts:
+                    contracts[operation] = document
+        cases = json.loads(lowered).get("fixture_cases") or []
+        return weakened_rules.asked(weakened_rules.Compiler(rules), contracts, cases)
+    except Exception as exc:  # a compiler without these passes answers nothing, and that is said
+        return {"not_answered": f"{type(exc).__name__}: {exc}"}
+
+
 def birth(
     repository: Any, built: Any, close: Callable[..., Any], compiler_error: type[Exception]
 ) -> dict[str, Any]:
@@ -391,6 +438,7 @@ def birth(
         close(strict=True)
     except compiler_error as exc:
         said = plain(getattr(exc, "diagnostics", None) or {})
+        facts["service"] = said.get("birth_ready")  # for a service, its list of requirements
         alone = {k: said[k] for k in ("field", "remedy") if k in said}
         facts["refusals"] = said.get("refusals") or [{**alone, "detail": str(exc)}]
     except Exception as exc:  # as in Checks.run: the compiler gives some input no typed error
@@ -1008,6 +1056,7 @@ def main() -> int:
     compiler = importlib.import_module("l9_semantic_compiler.product.compiler")
     facts: dict[str, Any] = {
         "compiler_version": compiler.SemanticCompiler.version,
+        "compiler_source": own_source(),
         "authority_revision": compiler._CANONICAL_AUTHORITY_REVISION,
         "loaded_from": str(Path(str(compiler.__file__)).resolve().parents[2]),
     }
@@ -1040,6 +1089,7 @@ def main() -> int:
     facts.update(checks=checks.rows, stand_ins=checks.stand_ins, unread=checks.unread)
     facts["sections_not_covered"] = checks.sections
     facts["birth"] = checks.birth
+    facts["weakened_rules"] = checks.weakened
     if checks.packages is not None:
         facts["packages"] = checks.packages.facts
         facts["required_capabilities"] = checks.packages.required

@@ -40,16 +40,30 @@ WORDED = {
 OTHER_OWNER = {"repository.role": "foundation"}
 # A strict closure this compiler does not have for the kind is no question to anybody's product.
 NOT_DEFINED = "birth_ready_not_defined_for_product_kind"
+# For a service the compiler prints its own list of requirements, and repeats it in its refusals. Under
+# the same name another kind can get a mere ``true``, so the list is known by its schema.
+SERVICE_LIST = "l9.semantic-compiler.service-requirements/"
+OF_A_SERVICE = ("service_requirement_", "service_birth_requirement_")
+# What a build makes. It is absent because something above is open, and no declaration supplies it.
+MADE_BY_A_BUILD = {"product-build", "package-build", "unresolved", "packaging"}
+MADE_FOR_THE_BIRTH = {"package.birth_artifact", "package.distribution", "product.manifest"}
 
 
 def open_questions(birth: dict[str, Any]) -> dict[str, Any]:
     """The open needs of one product, from the requirements and the refusals the compiler gave."""
     requirements = birth.get("requirements") or {}
     refused = [r for r in birth.get("refusals") or [] if isinstance(r, dict)]
+    listing = birth.get("service")
+    service: dict[str, Any] = listing if isinstance(listing, dict) else {}
+    if not str(service.get("schema")).startswith(SERVICE_LIST):
+        service = {}
     asked: dict[str, dict[str, Any]] = {}
-    follows, undefined = [], []
+    follows: list[dict[str, Any]] = []
+    undefined = []
     for need in [*stated(requirements), *refused]:
         code, field = str(need.get("code") or ""), str(need.get("field") or "")
+        if service and code.startswith(OF_A_SERVICE):
+            continue  # its list says the same, with the requirement and the owner of each
         if code == NOT_DEFINED:
             undefined.append(said(need))
         elif code and not code.endswith((".unknown", "unresolved")):
@@ -61,16 +75,69 @@ def open_questions(birth: dict[str, Any]) -> dict[str, Any]:
                 question["compiler_says"].append(said(need))
             if need.get("blocks") and need["blocks"] not in question["needed_for"]:
                 question["needed_for"].append(need["blocks"])
+    listed = of_a_service(service, asked, follows) if service else {}
     found: dict[str, Any] = {
         "asked": True,
         "questions": [asked[field] for field in sorted(asked)],
         "follows_from_them": follows,
+        **listed,
     }
     if undefined:
         found["no_strict_birth_for_this_kind"] = undefined
     if birth.get("not_answered"):
         found["not_answered"] = birth["not_answered"]
     return found
+
+
+def of_a_service(
+    service: dict[str, Any], asked: dict[str, dict[str, Any]], follows: list[dict[str, Any]]
+) -> dict[str, Any]:
+    """Sort the compiler's list for a service: a declaration that is missing is a question by its
+    field, what no field settles keeps the compiler's own question and the owner it names, and what
+    a build would show follows. What is fulfilled is only counted."""
+    counts = {"fulfilled": 0, "missing": 0, "not_decidable": 0}
+    settled_elsewhere: list[dict[str, Any]] = []
+    held: dict[tuple[str, str], dict[str, Any]] = {}
+    for group in ("requirements", "birth_requirements_of_this_compiler"):
+        for entry in service.get(group) or []:
+            name, verdict, owner = entry["requirement"], entry["verdict"], entry.get("owner")
+            counts[verdict] = counts.get(verdict, 0) + 1
+            fields = str(entry.get("field") or "")
+            if verdict == "fulfilled":
+                continue
+            if verdict != "missing" or name == "package.unresolved_realization":
+                question = entry.get("question") or f"{fields}: {said(entry)}"
+                row = {"requirement": name, "question": question, "for": owner}
+                settled_elsewhere.append(row)
+            elif name in MADE_FOR_THE_BIRTH or made_by_a_build(fields):
+                key = (fields, said(entry))
+                if key not in held:
+                    held[key] = {"field": fields, "compiler_says": key[1], "needed_for": []}
+                    follows.append(held[key])
+                held[key]["needed_for"].append(name)
+            else:
+                for field in fields.split(", "):
+                    question = asked.setdefault(field, question_for(field))
+                    if group == "requirements" and field.startswith("deployment."):
+                        question["artifact"] = TOPOLOGY  # the rules of a service read it there
+                    if owner not in (None, "the product"):
+                        question["for"] = OTHER_OWNER.get(field, owner)
+                    if said(entry) not in question["compiler_says"]:
+                        question["compiler_says"].append(said(entry))
+                    if name not in question["needed_for"]:
+                        question["needed_for"].append(name)
+    return {
+        "no_field_settles_them": settled_elsewhere,
+        "service_requirements": {
+            "counts": counts,
+            "not_applicable": service.get("not_applicable") or [],
+        },
+    }
+
+
+def made_by_a_build(field: str) -> bool:
+    gate = field.startswith(("resolved_manifest_gate.", "resolved_manifest_gate:"))
+    return gate or field in MADE_BY_A_BUILD or "/" in field
 
 
 def stated(requirements: dict[str, Any]) -> Iterator[dict[str, Any]]:
