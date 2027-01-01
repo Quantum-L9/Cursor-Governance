@@ -2,7 +2,7 @@ Campaign: CG-AUTONOMY-DISENTANGLE-CONVERGE-01
 Lane: REGISTRY-STATE
 Brief-Kind: builder
 Repository: Quantum-L9/Cursor-Governance
-Brief-SHA256: d611f6fe45538d698a1dca8e29040850f303c1d0be60570c380a9bb08ddaf173
+Brief-SHA256: 566c4567b339e8834a4c4a8d74f3b6ce2fa10ab122ed09126c57449b0b3c58ef
 
 # REGISTRY-STATE: campaign records live in State, and a registry issue only in a private repository
 
@@ -21,7 +21,7 @@ Brief-SHA256: d611f6fe45538d698a1dca8e29040850f303c1d0be60570c380a9bb08ddaf173
 Spec file: `docs/campaigns/12-31-26/autonomy/lanes/REGISTRY-STATE.md`.
 
 1. Every write to a registry issue, the opening of one included, goes through one place. It reads the repository's visibility first and writes only when the answer is private. Public, or no answer, is a refusal with a line that says so and what to do.
-2. With the State backend on, claims, decisions, pool and HOLD are written to State, and the command succeeds without a registry issue. An entry that State has no place for is refused in a repository that is not private.
+2. With the State backend on, claims, decisions, pool and HOLD are written to State, and the command succeeds without a registry issue. An entry that State has no place for is refused in a repository that is not private. The text of a decision is kept only in State; a registry issue gets its id, state and date.
 3. HOLD is its own object `hold` in the campaign's scope, under the admitted session-aggregate schema, in its list `holds`. No schema file changes. `hold` and `release` write State first and fail loudly when that write fails.
 4. The launch gate and the ready check read HOLD from State and from every registry record that exists. Either place that says HOLD holds. "Not found" in State means never held only when State answered so.
 5. State without an answer is a refusal that names State as the reason. The one launch that the present rule allows while State gives no answer stays, and only when the last known HOLD answer is of the same age limit and says "not held".
