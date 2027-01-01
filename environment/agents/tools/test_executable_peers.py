@@ -19,6 +19,8 @@ broken. Also gates that governed readers no longer consume agent_registry.execut
 from __future__ import annotations
 
 import importlib.util
+import json
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -105,6 +107,27 @@ class ExecutablePeerContractTests(unittest.TestCase):
         errors: list[str] = []
         module._check_carriers(model, errors)
         self.assertTrue(any("[E14]" in e and "bootstrap carrier" in e for e in errors), errors)
+
+    def test_a_registered_session_start_command_carries_bootstrap(self) -> None:
+        module = _load()
+        registration = (
+            REPO_ROOT / "environment/agents/adapters/claude-code" / module.HOOK_REGISTRATION
+        )
+        self.assertTrue(module._registers_session_start(registration))
+        command = {"type": "command", "command": "start.sh"}
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / module.HOOK_REGISTRATION
+            self.assertFalse(module._registers_session_start(path))
+            for hooks, carries in (
+                ({"SessionStart": [{"hooks": [command]}]}, True),
+                ({"SessionStart": []}, False),
+                ({"SessionStart": [{"hooks": [{"type": "command"}]}]}, False),
+                ({"Stop": [{"hooks": [command]}]}, False),
+            ):
+                path.write_text(json.dumps({"hooks": hooks}), encoding="utf-8")
+                self.assertIs(module._registers_session_start(path), carries, hooks)
+            path.write_text("not json", encoding="utf-8")
+            self.assertFalse(module._registers_session_start(path))
 
     def test_e15_duplicate_peer_binding(self) -> None:
         module = _load()

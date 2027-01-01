@@ -451,6 +451,21 @@
       "prompt": "Write an ADR for who consumes the events api",
       "expected_primary": "l9-architecture-decision-records",
       "expected_supporting": ["l9-structured-reasoning"]
+    },
+    {
+      "prompt": "/coding-agent Make a plan to resume capability work from state and resume the existing Strategic Capability Utilization operational consumption campaign across ordinary Claude Code sessions",
+      "expected_primary": null,
+      "forbidden": ["l9-claude-code-deepseek"]
+    },
+    {
+      "prompt": "hydrate l9-graphiti-memory decisions",
+      "expected_primary": "l9-graphiti-memory",
+      "expected_supporting": ["l9-structured-reasoning"]
+    },
+    {
+      "prompt": "Use l9-code-analysis to map the import graph of the hydration module",
+      "expected_primary": "l9-code-analysis",
+      "expected_supporting": ["l9-structured-reasoning"]
     }
   ]
 }

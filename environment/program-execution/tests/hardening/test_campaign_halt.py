@@ -226,6 +226,77 @@ def test_a_claimed_task_waits_for_resume_and_the_runner_does_not_fail_it(
     campaign.run("start", "TASK-002", "--actor", "worker")
 
 
+def _prepare_batch(
+    campaign: Campaign, runner: Any, monkeypatch: pytest.MonkeyPatch, second: Any
+) -> Any:
+    """The runner's batch loop over TASK-001, already prepared, and then `second`."""
+    unit = {"task_id": "TASK-001", "already_submitted": False, "grant": campaign.grant}
+    monkeypatch.setattr(runner, "enforce_fan_in_barrier", lambda *_args, **_kw: set())
+    monkeypatch.setattr(runner, "scope_disjoint_lineage_limit", lambda: 1)
+    monkeypatch.setattr(runner, "_plan_peer_task_batch", lambda *_args: ["TASK-001", "TASK-002"])
+    monkeypatch.setattr(
+        runner,
+        "_prepare_peer_unit",
+        lambda _workspace, task, *, trace: unit if task["id"] == "TASK-001" else second(),
+    )
+    with pytest.raises(runner.CampaignError) as caught:
+        runner._default_execute_peer(campaign.workspace, "halt", hooks=None, live_prs=False)
+    return caught.value
+
+
+def test_a_halt_while_a_batch_is_prepared_keeps_the_prepared_tasks(
+    campaign: Campaign, runner: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def refused(command: Any) -> tuple[Any, Any]:
+        """(error, TASK-002 before it) when the halt arrives just before `command`."""
+        before = campaign.task("TASK-002")
+
+        def second() -> Any:
+            campaign.halt()
+            return command()
+
+        return _prepare_batch(campaign, runner, monkeypatch, second), before
+
+    def pec(*args: str) -> Any:
+        return lambda: runner.pec_cmd(campaign.workspace, *args)
+
+    def grant() -> Any:
+        return runner._grant_root_authority(
+            campaign.workspace, "TASK-002", campaign.contracts["TASK-002"], trace=None
+        )
+
+    running = campaign.task("TASK-001")
+    steps = (
+        (pec("claim", "TASK-002", "--holder", "make-campaign"), campaign.prepare_second),
+        (grant, lambda: None),
+        (pec("start", "TASK-002", "--actor", "make-campaign"), lambda: None),
+    )
+    for command, after_resume in steps:
+        error, before = refused(command)
+        assert error.error_code == "PROGRAM_HALTED", error
+        assert "PROGRAM_HALTED: the campaign at" in str(error)
+        assert campaign.task("TASK-001") == running
+        assert campaign.task("TASK-002") == before
+        assert grant_module.grant_lease_status(campaign.grant) == "ACTIVE"
+        campaign.resume()
+        assert campaign.act().allowed
+        after_resume()
+
+
+def test_any_other_refusal_in_a_batch_still_fails_the_prepared_tasks(
+    campaign: Campaign, runner: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    error = _prepare_batch(
+        campaign,
+        runner,
+        monkeypatch,
+        lambda: runner.pec_cmd(campaign.workspace, "start", "TASK-002", "--actor", "make-campaign"),
+    )
+    assert error.error_code == "PEC_START_FAILED"
+    assert campaign.task("TASK-001")[:2] == ("FAILED", None)
+    assert grant_module.grant_lease_status(campaign.grant) == "REVOKED"
+
+
 def test_an_expired_lease_goes_the_normal_way_after_resume(campaign: Campaign, runner: Any) -> None:
     campaign.prepare_second()
     campaign.halt()

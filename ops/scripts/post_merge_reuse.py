@@ -62,6 +62,11 @@ DIFFERS_ON_A_PULL_REQUEST: dict[str, dict[str, str]] = {
         "Decide whether the proof can run (GH_TOKEN present, else fail; Dependabot fails as "
         "declared NOT_RUN)": "a pull request without the credential fails it",
     },
+    "state-client-install": {
+        "Decide (not run only for a Dependabot pull request without the credential)": (
+            "when it says not run, the proof job is skipped, and a skipped job is not proven"
+        ),
+    },
 }
 TESTED = re.compile(r"Tested revision ([0-9a-f]{40})")
 Api = Callable[[str], Any]

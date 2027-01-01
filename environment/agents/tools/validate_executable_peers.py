@@ -17,6 +17,8 @@ BOOTSTRAP_GLOBS = (
     "gemini-block.md",
     "bootstrap.template.md",
 )
+#: A host that starts a session through registered hooks names them here.
+HOOK_REGISTRATION = "settings.template.json"
 
 
 def _load_yaml(path: Path) -> dict[str, Any]:
@@ -134,16 +136,27 @@ def _check_autonomy(model: ExecutablePeerModel, errors: list[str]) -> None:
             errors.append(f"[E13] {key}: autonomy provider mismatch")
 
 
+def _registers_session_start(path: Path) -> bool:
+    """True when the hook registration at ``path`` runs a command at SessionStart."""
+    try:
+        groups = json.loads(path.read_text(encoding="utf-8"))["hooks"]["SessionStart"]
+        return any(hook.get("command") for group in groups for hook in group["hooks"])
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return False
+
+
 def _has_bootstrap_carrier(model: ExecutablePeerModel, adapter: str) -> bool:
     """True when the adapter carries session bootstrap by some mechanical means.
 
-    A surface either ships a bootstrap document under environment/agents/adapters/,
-    or it is rendered by a root-autonomy surface renderer. Root autonomy names its
-    renderer packages as Python modules, so the kebab adapter id is normalized to
-    the module spelling (claude-code -> autonomy/adapters/claude_code/adapter.py).
+    A surface ships a bootstrap document under environment/agents/adapters/, registers a
+    SessionStart command there, or is rendered by a root-autonomy surface renderer. Root
+    autonomy names its renderer packages as Python modules, so a kebab adapter id is
+    normalized to the module spelling.
     """
     surface_root = model.agents_root / "adapters" / adapter
     if any((surface_root / name).is_file() for name in BOOTSTRAP_GLOBS):
+        return True
+    if _registers_session_start(surface_root / HOOK_REGISTRATION):
         return True
     module_name = adapter.replace("-", "_")
     root_adapter = model.repo_root / "autonomy/adapters" / module_name / "adapter.py"

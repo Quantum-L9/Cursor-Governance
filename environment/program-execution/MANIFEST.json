@@ -135,7 +135,7 @@
     },
     {
       "path": "adapters/claude-code/provider.py",
-      "sha256": "db20c052cfb745a7cc987bf97f353d9c58c269273556f705d0d87ce51549e77f"
+      "sha256": "5729afd135a733edd9653287197c2be65a04c4ab4e4a06d203112b4bb0240804"
     },
     {
       "path": "adapters/claude-code/stream_parser.py",
@@ -2275,7 +2275,7 @@
     },
     {
       "path": "scripts/run_campaign.py",
-      "sha256": "bc9a67e0f5df7e8ba5e8d962cbc55a7205164ef4a204039712b181fda7535471"
+      "sha256": "7154944a6c21377068847718db2f3a3513687a0781c6db60edfc94d3a76e7f85"
     },
     {
       "path": "scripts/run_conformance.py",
@@ -2719,7 +2719,7 @@
     },
     {
       "path": "tests/hardening/test_campaign_halt.py",
-      "sha256": "cc52d7d8b1b014aa5c10adf7f21b122a1ef7b1e62d3316d2ae7b144223668a6f"
+      "sha256": "28412e53e931773f6820476293a21ef3e98dc257b561a2b36e3ccdf62778c909"
     },
     {
       "path": "tests/hardening/test_concurrent_worktree_isolation.py",
