@@ -1236,6 +1236,11 @@ def required(args: argparse.Namespace, ledgers: Authority) -> dict[str, Any]:
         f"work to somebody; qualify calls {', '.join(sorted(WORKFLOW_DEFECTS))} a defect. A gate "
         "is quoted under product_gates."
     )
+    if generates and not args.example and example not in BUILT_WITH_BEHAVIOR.values():
+        found["limits"] += (
+            " This example generates no action, so the list does not say that the request of each "
+            "generated action needs a structural contract with nothing under unresolved."
+        )
     return found
 
 

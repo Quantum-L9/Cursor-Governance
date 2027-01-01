@@ -32,6 +32,7 @@ C = load("l9_native_closure_tests", TESTS / "test_native_closure.py")
 N = C.N
 TOPOLOGY, REPOSITORY = N.TOPOLOGY, N.REPOSITORY
 sys.path.insert(0, str(TESTS.parent / "scripts"))
+import birth_questions  # noqa: E402
 import native_requirements as native  # noqa: E402
 import qualify_compiler_input as qualifier  # noqa: E402
 
@@ -91,6 +92,9 @@ class TestContractsBeforeWriting(RequirementsCase):
         for example in shown:
             code, verdict = self.check(example["document"])
             self.assertEqual((code, verdict["violations"]), (0, []), example["name"])
+            left = bool(yaml.safe_load(example["document"]).get("unresolved"))
+            structural = verdict["schema"] == native.bridge.STRUCTURE
+            self.assertEqual("note" in verdict, left and structural, example["name"])
             for mistake in example["mistakes"]:
                 with self.subTest(mistake["id"]):
                     code, verdict = self.check(native.mistaken(example["document"], mistake))
@@ -132,6 +136,14 @@ class TestContractsBeforeWriting(RequirementsCase):
         self.assertEqual((code, verdict["accepted"]), (2, False))
         code, verdict = self.check("a: b\n")
         self.assertEqual((code, verdict["outcome"]), (3, "NOT_RUN"))
+
+    def test_the_sections_that_name_the_topology_are_those_of_its_schema(self) -> None:
+        schemas = self.requirements["schemas"]
+        owned = {name: set(schemas[name]["properties"]) - {"schema"} for name in schemas}
+        topology = next(v for v in owned.values() if "distribution" in v)
+        repository = next(v for v in owned.values() if "repository_structure" in v)
+        self.assertEqual(birth_questions.IN_TOPOLOGY, topology)
+        self.assertFalse(birth_questions.IN_TOPOLOGY & repository)
 
     def test_the_canonical_block_is_accepted_as_printed(self) -> None:
         made = self.specimen("node")

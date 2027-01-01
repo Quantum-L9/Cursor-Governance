@@ -10,6 +10,7 @@ from typing import Any
 SKILL = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SKILL / "scripts"))
 
+import birth_questions  # noqa: E402
 import expression_fidelity as fidelity  # noqa: E402
 import native_requirements as native  # noqa: E402
 import qualify_compiler_input as qualifier  # noqa: E402
@@ -65,6 +66,19 @@ class TestBirthQuestions(unittest.TestCase):
                 field = "distribution.artifact_forms"
                 asked = self.asked(unknown(field, f"{field} {said}"))
                 self.assertEqual(asked[field]["artifact"], "product-topology.yaml")
+
+    def test_the_field_names_the_file_whatever_the_compiler_says(self) -> None:
+        for field in set(birth_questions.WORDED) | {"repository.role", "packaging.requires_python"}:
+            section = field.partition(".")[0]
+            file = "product-topology.yaml" if section in ("conformance", "distribution") else None
+            for said in (
+                "the ProductTopology lacks it",
+                "the RepositorySpec lacks it",
+                "it is odd",
+            ):
+                with self.subTest(field=field, said=said):
+                    asked = self.asked(unknown(field, said))[field]
+                    self.assertEqual(asked["artifact"], file or "repository-spec.yaml")
 
     def test_a_question_carries_no_answer(self) -> None:
         for question in self.asked(VALIDATE, FORMS, MISSION).values():

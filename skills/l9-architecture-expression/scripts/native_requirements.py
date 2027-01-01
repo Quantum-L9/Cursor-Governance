@@ -126,10 +126,16 @@ class Judge:
                 {**row, "follows_from": first} for row in broken if row["rule"] == digest
             ]
             return {"violations": broken}
-        return {
+        facts = {
             "violations": broken,
             "structural_requirements_digest": judge.structural_requirements_digest(document),
         }
+        if not broken and document.get("unresolved"):
+            facts["note"] = (
+                "the document leaves requirements under unresolved, and the compiler refuses such "
+                "a contract for the request of a generated action of a node"
+            )
+        return facts
 
 
 def mistaken(text: str, mistake: dict[str, Any]) -> str:

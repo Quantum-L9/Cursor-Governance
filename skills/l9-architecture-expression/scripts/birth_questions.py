@@ -14,6 +14,14 @@ from collections.abc import Iterator
 from typing import Any
 
 TOPOLOGY, REPOSITORY = "product-topology.yaml", "repository-spec.yaml"
+# The sections of a ProductTopology. A RepositorySpec has none of them, so the field names its file.
+IN_TOPOLOGY = frozenset(
+    "adapters admission architecture bindings boundary build capabilities communication "
+    "compatibility configuration conformance consumption contracts deployment distribution effects "
+    "failure governance identity interfaces lifecycle observability operations ports product "
+    "provenance providers purpose receipts recovery relationships requirements runtime security "
+    "state technology unknowns".split()
+)
 # The compiler's sentence states what is missing. For these its author also gets a plain question.
 WORDED = {
     "commands.validate": "Which command validates this repository?",
@@ -23,6 +31,8 @@ WORDED = {
     "projection_compilation.outputs": "Which outputs are compiled for this repository? If none is, "
     "it must not say that they are declared.",
     "conformance.profile_refs": "Which admitted fixture profile proves each required class?",
+    "packaging.dependency_lock": "Is the lock file that the compiler names beside the "
+    "RepositorySpec? A tool writes it, and no decision is missing.",
     "conformance.final_conformance_required": "Must this product pass a final conformance proof?",
 }
 # No product decides these: the need is recorded with the owner RC-6 names.
@@ -45,7 +55,7 @@ def open_questions(birth: dict[str, Any]) -> dict[str, Any]:
             # An artifact or an entrypoint that is absent because a question above is open.
             follows.append({"field": field, "compiler_says": said(need)})
         else:
-            question = asked.setdefault(field, question_for(field, need))
+            question = asked.setdefault(field, question_for(field))
             if said(need) not in question["compiler_says"]:
                 question["compiler_says"].append(said(need))
             if need.get("blocks") and need["blocks"] not in question["needed_for"]:
@@ -74,11 +84,11 @@ def stated(requirements: dict[str, Any]) -> Iterator[dict[str, Any]]:
     yield from (conformance.get("birth_package") or {}).get("unknowns") or []
 
 
-def question_for(field: str, need: dict[str, Any]) -> dict[str, Any]:
-    in_topology = field.startswith("conformance.") or "ProductTopology" in said(need)
+def question_for(field: str) -> dict[str, Any]:
+    section = field.partition(".")[0].partition("[")[0]
     return {
         "field": field,
-        "artifact": TOPOLOGY if in_topology else REPOSITORY,
+        "artifact": TOPOLOGY if section in IN_TOPOLOGY else REPOSITORY,
         "pointer": "/" + field.replace(".", "/"),
         "question": WORDED.get(field) or f"What is decided for {field}?",
         "for": OTHER_OWNER.get(field, "architecture"),
