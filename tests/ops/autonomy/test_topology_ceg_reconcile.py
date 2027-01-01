@@ -92,6 +92,7 @@ class FakeCeg:
         self.fail_at: int | None = None
         self.outcome: str | None = None
         self.silent = False
+        self.said_of_repositories: dict[str, Any] = {}
 
     def call(self, action: str, payload: dict[str, Any]) -> dict[str, Any]:
         if action == "match":
@@ -100,7 +101,9 @@ class FakeCeg:
         if len(self.calls) == self.fail_at:
             raise TimeoutError
         self.calls.append(payload)
-        answer: dict[str, Any] = {"status": "success"}
+        answer: dict[str, Any] = {"status": "success", "synced_count": len(payload["batch"])}
+        if payload["entity_type"] == "repositories":
+            answer |= self.said_of_repositories
         if payload["entity_type"] == "provides" and not self.silent:
             answer["relationship_rows"] = [{"outcome": self._row(r)} for r in payload["batch"]]
         return answer
@@ -270,6 +273,23 @@ def test_an_answer_without_its_row_outcomes_is_no_acceptance(feed: Feed) -> None
     feed.ceg.silent = True
     document, run = feed("one", empty_graph=True)
     assert document["status"] != "OK" and state(run) == "sending"
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        {"synced_count": 1, "stale_count": 1},
+        {"unmatched_count": 1},  # CEG counts such a row as synced as well
+        {"synced_count": 0, "stale_count": 0},
+        {"synced_count": None},
+    ],
+)
+def test_a_node_row_that_is_not_stored_leaves_the_run_open(
+    feed: Feed, said: dict[str, Any]
+) -> None:
+    feed.ceg.said_of_repositories = said
+    document, run = feed("one", empty_graph=True)
+    assert document["status"] not in ("OK", "DRY_RUN") and state(run) == "sending"
 
 
 # ------------------------------------------------------------------ the earlier run
