@@ -3645,10 +3645,11 @@ not named here stands.
    `release-approvals/<repository>-<version>.md`. The authorization is there before the
    release starts. The receipt of the finished, stopped or rolled-back release is added to
    it. This supersedes the place that §6.2.27 items 2 and 3 name. What the record holds and
-   "no private record, no release" stay, and so does §6.2.27 item 4 on private repositories.
-   Under a general order the record also names the assignment that named the release. An
-   agent writes it from the operator's recorded words. No approval of a single release is
-   asked of the operator. Records written before this date keep their place.
+   "no private record, no release" stay. Under a general order this place holds for every
+   release, also of a private repository; without one, §6.2.27 item 4 stays for private
+   repositories. Under a general order the record also names the assignment that named the
+   release. An agent writes it from the operator's recorded words. No approval of a single
+   release is asked of the operator. Records written before this date keep their place.
 6. **Unchanged.** Freezes, exclusions and paused projects. Limits the operator sets. The
    trial and every other gate of §6.2.25 item 7. Secrets and servers. §6.2.25 item 5: the
    host is the declared one. §6.2.25 item 9: a general order to merge starts no release.

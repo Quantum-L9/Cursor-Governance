@@ -256,16 +256,16 @@ If `docker_sandbox.py ensure` fails, or Docker is unavailable on the surface, re
    - Record the operator's words, their date and this session before that merge or
      `DISPATCH=1` (CANONICAL_LAW §6.2.25 item 2, §6.2.27, §6.2.28). Read the
      repository's visibility first: `gh api repos/<owner>/<name> --jq .visibility`.
-     - `private`: in the version's pull request, in its description or a comment.
-     - Anything else: in the private `Quantum-L9/l9-state`, as
-       `release-approvals/<repository>-<version>.md`. The pull request then says only
-       "approved by the operator on <date>, record kept privately". When the private record
-       cannot be written, stop.
+     - `private`: in the version's pull request, in its description or a comment; under a
+       general order as below.
+     - Anything else, and every release under a general order: in the private
+       `Quantum-L9/l9-state`, as `release-approvals/<repository>-<version>.md`. The pull
+       request then says only "approved by the operator on <date>, record kept privately".
+       When the private record cannot be written, stop.
      - You write the record: the operator's recorded words, date, session and any event,
        repository, version, host, and under a general order the assignment that named it.
      - The private record counts once its pull request is merged to `main` there. Read it
-       back and compare: `gh api repos/<owner>/<name>/contents/<path> -H 'Accept:
-       application/vnd.github.raw'`. Absent or for another version: do not release.
+       back (`gh api repos/<owner>/<name>/contents/<path>`): wrong or absent, no release.
    - Try a bump at its pull request's head, with `main` merged in when the trial starts.
      Try a bump that is already on `main` at `main`'s tip. Any later commit to the pull
      request needs a new trial.
