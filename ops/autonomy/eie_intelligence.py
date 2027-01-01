@@ -28,9 +28,19 @@ over the port; ``strategic_reconcile.evidence_bundle(..., eie=...)`` consumes
 it in-process like the CEG frontier reading. Nothing here writes to EIE, to
 CEG, or to Memory: ``authority_effect`` is ``none``.
 
-Outcomes stay apart, classified by exception type via ``planner_ceg.classify``
-semantics: ``FORBIDDEN`` (Gate/EIE refused the caller), ``REFUSED`` (EIE
-refused the request), ``EIE_UNAVAILABLE`` (no identity, no client, no answer).
+**State first.** EIE reports a refusal inside an ordinary answer, so ``state`` is read before
+anything else. The reading's ``status`` alone tells the outcomes apart:
+
+- ``OK``: EIE answered (``completed``); ``PARTIAL``: it answered and the run stopped early
+  (``degraded``), so a field it calls unknown may only be unread;
+- ``EIE_NOT_SERVED``: EIE has no cartridge for this domain;
+- ``REFUSED``: EIE refused the request or the run failed; ``detail`` is its reason. A call
+  without observations is refused here, and nothing is sent;
+- ``FORBIDDEN``: Gate or EIE refused the caller;
+- ``EIE_UNAVAILABLE``: not reached (no identity, no client, no answer);
+- ``EIE_UNREADABLE``: an answer without a known state or without field evidence.
+
+A call that raised is classified by exception type, as ``planner_ceg.classify`` does.
 """
 
 from __future__ import annotations
@@ -60,7 +70,37 @@ TENANT = "l9-ops"
 ACTIONS = frozenset({"converge"})
 CALLER = "l9-ops-eie-reader"
 EIE_UNAVAILABLE = "EIE_UNAVAILABLE"
+EIE_NOT_SERVED = "EIE_NOT_SERVED"
+EIE_UNREADABLE = "EIE_UNREADABLE"
 OK = planner_ceg.OK
+PARTIAL = planner_ceg.PARTIAL
+#: The state of a run that was carried out -> the reading's status. ``failed`` is no answer.
+_ANSWERED = {"completed": OK, "degraded": PARTIAL}
+
+REQUEST_CONTRACT = "eie.converge.request/v2"
+#: EIE refuses a request that names another version than the cartridge it loaded.
+CARTRIDGE_VERSION = "0.4.0"
+NODE = "Repository"
+OBJECT_TYPE = "repository"
+OBJECTIVE = "Establish the observed topology facts of one repository"
+MAX_PASSES = 1
+#: What a run establishes about one repository.
+TARGETS = (
+    "revision",
+    "packet_id",
+    "provided_capability_count",
+    "provided_capability_kinds",
+    "repository_dependency_count",
+    "repository_dependent_count",
+    "provides_capabilities",
+    "has_observed_dependents",
+    "has_observed_dependencies",
+    "provides_command_capability",
+    "provides_http_route_capability",
+    "provides_library_export_capability",
+    "has_multi_kind_capability_surface",
+    "is_dependency_integration_point",
+)
 FAILURE_PACKET = planner_ceg.FAILURE_PACKET
 
 #: The evidence kinds this module emits into a reconcile bundle.
@@ -146,6 +186,34 @@ def classify(exc: BaseException) -> tuple[str, str]:
     return EIE_UNAVAILABLE, f"{type(exc).__name__}: {exc}"
 
 
+def converge_request(repository_id: str, observations: list[dict[str, Any]]) -> dict[str, Any]:
+    """The whole ``eie.converge.request/v2`` body for one repository."""
+    return {
+        "contract": REQUEST_CONTRACT,
+        "cartridge": {"id": TENANT, "version": CARTRIDGE_VERSION},
+        "node": NODE,
+        "targets": [{"field": name} for name in TARGETS],
+        "observations": observations,
+        "entity": {"id": repository_id, "repository_id": repository_id},
+        "object_type": OBJECT_TYPE,
+        "objective": OBJECTIVE,
+        "max_passes": MAX_PASSES,
+    }
+
+
+def _outcome(answer: Any) -> tuple[str, str | None]:
+    """``(status, detail)`` of an answer, from its ``state`` alone."""
+    state = answer.get("state") if isinstance(answer, Mapping) else None
+    reason = answer.get("failure_reason") if isinstance(answer, Mapping) else None
+    detail = str(reason)[: planner_ceg.MAX_TEXT] if reason else None
+    if state == "failed":
+        served = not str(reason or "").startswith("cartridge_not_found")
+        return (planner_ceg.REFUSED if served else EIE_NOT_SERVED), detail or "no reason given"
+    if state in _ANSWERED:
+        return _ANSWERED[state], detail
+    return EIE_UNREADABLE, "the answer carries no state this reader knows"
+
+
 def read_repository(
     repository_id: str,
     observations: list[dict[str, Any]],
@@ -165,26 +233,31 @@ def read_repository(
         "repository_id": repository_id,
         "authority_effect": "none",
     }
-    payload = {
-        "entity": {"repository_id": repository_id},
-        "observations": observations,
-    }
+    if not observations:
+        detail = "no observations: a reading needs at least one, so nothing was sent"
+        return {**document, "status": planner_ceg.REFUSED, "detail": detail}
     try:
-        answer = open_port().call("converge", payload)
+        answer = open_port().call("converge", converge_request(repository_id, observations))
     except EieActionRefused:
         raise
     except Exception as exc:  # noqa: BLE001 - every failure is classified and reported
         outcome, detail = classify(exc)
         return {**document, "status": outcome, "detail": detail}
-    evidence = answer.get("field_evidence") if isinstance(answer, dict) else None
-    if not isinstance(evidence, dict) or not evidence:
-        return {**document, "status": EIE_UNAVAILABLE, "detail": "no field_evidence in answer"}
+    status, detail = _outcome(answer)
+    if detail is not None:
+        document["detail"] = detail
+    if status not in _ANSWERED.values():
+        return {**document, "status": status}
+    evidence = answer.get("field_evidence")
+    # A run that stopped early may have established nothing yet; a completed one may not.
+    if not isinstance(evidence, dict) or not (evidence or status == PARTIAL):
+        return {**document, "status": EIE_UNREADABLE, "detail": "no field_evidence in answer"}
     # Seal the answer itself (repository + evidence), recomputable from the
     # reading alone -- the same pattern as planner_ceg's frontier digest.
     sealed = {"repository_id": repository_id, "field_evidence": evidence}
     return {
         **document,
-        "status": OK,
+        "status": status,
         "fields": answer.get("fields") or {},
         "field_evidence": evidence,
         "reading_digest": semantic_digest(sealed),
@@ -230,15 +303,15 @@ def eie_items(reading: Any) -> tuple[list[dict[str, Any]], list[dict[str, str]]]
     """One hypothesized claim per known field of one sealed EIE reading.
 
     Mirrors ``strategic_reconcile._ceg_items``: a reading that is not this
-    schema, not ``OK``, or whose digest does not recompute yields no items
-    and one typed unavailable reason. ``unknown`` fields yield nothing --
+    schema, not an answer (``OK`` or ``PARTIAL``), or whose digest does not recompute
+    yields no items and one typed unavailable reason. ``unknown`` fields yield nothing --
     EIE abstained, and abstention is not evidence of absence.
     """
     if not isinstance(reading, dict) or reading.get("schema") != READING_SCHEMA:
         return [], [{"kind": EIE_FIELD, "reason": f"NOT_AN_EIE_READING: {READING_SCHEMA}"}]
     repository_id = reading.get("repository_id")
     evidence = reading.get("field_evidence")
-    if reading.get("status") != OK or not isinstance(evidence, dict):
+    if reading.get("status") not in _ANSWERED.values() or not isinstance(evidence, dict):
         return [], [
             {
                 "kind": EIE_FIELD,
