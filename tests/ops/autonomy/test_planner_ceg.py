@@ -376,8 +376,8 @@ def test_no_identity_is_unavailable_and_the_plan_is_still_named() -> None:
 # --------------------------------------------------------------------------- the live port
 
 
-@pytest.mark.parametrize("action", ["admin", "outcomes", "resolve", "subgraph", "state.get"])
-def test_the_live_port_sends_match_and_sync_only(action: str) -> None:
+@pytest.mark.parametrize("action", ["admin", "resolve", "subgraph", "state.get"])
+def test_the_live_port_sends_match_outcomes_and_sync_only(action: str) -> None:
     port = object.__new__(planner_ceg.GateCegPort)  # no identity: a send would fail otherwise
     with pytest.raises(planner_ceg.CegActionRefused, match="PLANNER_CEG_BOUNDED"):
         port.call(action, {})

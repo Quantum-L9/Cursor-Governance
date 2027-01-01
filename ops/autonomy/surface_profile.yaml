@@ -568,7 +568,8 @@ llm_rules_override: |
      every mode, a listed path of `Quantum-L9/.github` needs the operator's
      recorded instruction (§6.2.26), and a merge that starts a release needs the
      operator's instruction to release that product, which also covers its version
-     pull request (CANONICAL_LAW §6.2.25 items 3 and 9). Do **not** merge from the
+     pull request (CANONICAL_LAW §6.2.25 items 3 and 9), or their general order to
+     release, for a release named under it (§6.2.28). Do **not** merge from the
      campaign path.
   2a. Campaign first publish is `make pr` (`l9 pr` / `make -C "$GOV" pr
      WS="$PWD"`). That is a PATH rule for opening a PR, not a remediator
