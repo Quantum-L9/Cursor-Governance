@@ -27,11 +27,10 @@ def load(name: str, path: Path) -> Any:
     return module
 
 
-N = load("l9_native_qualification_tests", TESTS / "test_native_qualification.py")
 if TYPE_CHECKING:
-    from test_native_qualification import TestNativeQualification
-else:
-    TestNativeQualification = N.TestNativeQualification
+    import test_native_qualification as N
+else:  # the module, not its test class: a loader runs every test class it finds here
+    N = load("l9_native_qualification_tests", TESTS / "test_native_qualification.py")
 TOPOLOGY, REPOSITORY, CASES = N.TOPOLOGY, N.REPOSITORY, N.CASES
 BEHAVIOR, BEHAVIOR_REF = "behavior/tally.yaml", "disposable.tally.behavior/tally@1"
 REQUEST, RESULT = (f"urn:disposable:tally:Tally{part}:1.0" for part in ("Request", "Result"))
@@ -100,7 +99,7 @@ def behavior() -> dict[str, Any]:
 @unittest.skipUnless(
     N.COMPILER and N.AUTHORITY, "set L9_SEMANTIC_COMPILER_SRC and L9_AUTHORITY_ROOT to run"
 )
-class NativeClosureCase(TestNativeQualification):
+class NativeClosureCase(N.TestNativeQualification):
     """The helpers of the native suite, without running its tests a second time."""
 
     judges_behavior: bool
