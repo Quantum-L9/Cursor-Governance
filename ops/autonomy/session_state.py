@@ -76,8 +76,16 @@ work. Any session, in any mode or none, takes part in a campaign once it is boun
   ``work.<lane>`` (``work`` with no lane) in scope ``l9.cto.campaign/<campaign>``. It is the
   same admitted session aggregate, filed under the campaign instead of the session, so no
   schema changes; ``session`` names the last participant. A replacement session bound to the
-  same campaign and lane is handed that record and carries its open work on. From then on the
-  earlier session writes nothing there (``SUPERSEDED``) unless it is bound again explicitly.
+  same campaign and lane is handed that record and carries its open work on.
+* *One session at a time* (WORK-CLAIM): a session bound to a lane holds State's claim on
+  ``work.<lane>`` for an hour, and its writes there carry the claim's fence. The claim is renewed
+  at a turn's end, a wake-up or a Bash call once half of it is used, never by a timer, and is
+  kept in ``holds`` of the session's own binding record, so a replaced container goes on with
+  it. It is released at SessionEnd, when the session moves to another lane, and by
+  ``session_state.py handoff --to <session>``; otherwise it lapses, and the first session bound
+  to the lane that wakes claims it. Any other session is told who holds the lane and until when
+  (``SUPERSEDED``) and writes nothing there. A live claim is never taken. Without a lane there is
+  no claim: the record ``work`` stays with whoever wrote it last, unless bound again explicitly.
 
 **A session bound to no campaign** (L9-UNIVERSAL-AGENT-MEMORY-01) continues through its own
 record. Stop and SessionEnd add what is left to do as far as facts show it, marked ``[auto]``
@@ -111,7 +119,7 @@ import sys
 import threading
 import time
 from collections.abc import Callable, Mapping, Sequence
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -920,7 +928,14 @@ class Unregistered(ContinuityRefused):
 
 
 class Superseded(ContinuityRefused):
-    """Another session took this lane over; this one no longer writes its work record."""
+    """Another session has this lane; this one does not write its work record.
+
+    ``held`` is what the marker keeps about it: the place, the session and until when.
+    """
+
+    def __init__(self, message: str, held: Mapping[str, Any] | None = None) -> None:
+        super().__init__(message)
+        self.held = dict(held) if held else None
 
 
 def valid_campaign_id(text: str) -> bool:
@@ -1229,20 +1244,57 @@ def work_record(
     return record
 
 
+def _next_step(own: object, lane: Mapping[str, Any], *, returning: bool | None) -> str:
+    """The next step of a session that takes work over.
+
+    ``returning`` is None without a lane: the session's own stated step goes first. On a lane the
+    lane's record does, and its "nothing is left" counts too for a session that was there before.
+    """
+    stated = session_continuation.stated_next(own)
+    left = str(lane.get("next_action") or "").removeprefix(session_continuation.AUTO)
+    if returning is None:
+        return stated or left
+    if returning and "next_action" in lane:
+        return left
+    return left or stated
+
+
+#: The lists whose entries are open until somebody finishes them, and the decisions.
+_ENTRY_KEYS = ("unfinished_work", "holds", "blockers", "decisions")
+
+
+def _entry_id(key: str, entry: Any) -> str:
+    said = json.dumps([key, entry], sort_keys=True, default=str)
+    return hashlib.sha256(said.encode()).hexdigest()[:12]
+
+
+def _entry_ids(payload: Mapping[str, Any]) -> list[str]:
+    """Every entry of a record's lists by a short digest, in a stable order."""
+    return sorted({_entry_id(key, e) for key in _ENTRY_KEYS for e in payload.get(key) or []})
+
+
 def _take_over(
-    store: Any, session_id: str, work: Mapping[str, Any] | None, own: Mapping[str, Any]
+    store: Any,
+    session_id: str,
+    work: Mapping[str, Any] | None,
+    own: Mapping[str, Any],
+    *,
+    returning: bool | None = None,
+    wrote: Sequence[str] = (),
 ) -> dict[str, Any]:
     """The joining session's record with its predecessor's open work in it.
 
     Written to State before the work record is, so nothing the predecessor left is replaced by
     a successor that has not taken it over. ``[auto]`` entries are the predecessor's machine
     speaking: they arrive as plain claims to check, and this session's own give way to them.
+    An entry among ``wrote`` (:func:`_entry_ids`) reached the lane before: when it is no longer
+    there somebody finished it, and it is not added again.
     """
     left = (work or {}).get("payload")
     if not isinstance(left, dict) or left.get("session") == session_id:
         return dict(own)
-    keys = ("unfinished_work", *_LATEST, "decisions")
-    if not (left.get("next_action") or any(left.get(key) for key in keys)):
+    keys = _ENTRY_KEYS
+    if not (returning or left.get("next_action") or any(left.get(key) for key in keys)):
         return dict(own)
     auto = session_continuation.AUTO
     for _attempt in range(2):
@@ -1255,13 +1307,13 @@ def _take_over(
             mine = [
                 e
                 for e in held.get(key) or []
-                if e not in theirs and not (isinstance(e, str) and e.startswith(auto))
+                if e not in theirs
+                and not (isinstance(e, str) and e.startswith(auto))
+                and _entry_id(key, e) not in wrote
             ]
             if theirs or mine or key in held:
                 merged[key] = [*theirs, *mine][-MAX_NOTES:]
-        upcoming = session_continuation.stated_next(held.get("next_action")) or str(
-            left.get("next_action") or ""
-        ).removeprefix(auto)
+        upcoming = _next_step(held.get("next_action"), left, returning=returning)
         if upcoming or "next_action" in held:
             merged["next_action"] = upcoming
         if merged == held:
@@ -1297,19 +1349,38 @@ def _place(binding: Mapping[str, str]) -> str:
     return f"{binding['campaign']}/{work_object(binding.get('lane') or '')}"
 
 
-def save_binding(store: Any, binding: Mapping[str, str], own: Mapping[str, Any]) -> None:
-    """Keep the binding in State, in the words :func:`binding_of` reads (admitted schema)."""
+def save_binding(
+    store: Any,
+    binding: Mapping[str, str],
+    own: Mapping[str, Any],
+    claim: Mapping[str, Any] | None = None,
+    wrote: Sequence[str] = (),
+) -> None:
+    """Keep the binding in State, in the words :func:`binding_of` reads (admitted schema).
+
+    The claim on the lane is kept with it, in ``holds``: a replaced container goes on with it,
+    and a session that is refused the lane reads there until when it is held. So is ``wrote``,
+    the entries this session last wrote to the lane.
+    """
+    holds: list[dict[str, Any]] = []
+    if claim:
+        parts = {k: claim[k] for k in ("claim_id", "fencing_token", "expires_at")}
+        holds.append({"claim": _place(binding), **parts})
+    if wrote:
+        holds.append({"wrote": _place(binding), "entries": list(wrote)})
     said = f"Campaign: {binding['campaign']}"
     if binding.get("lane"):
         said += f"\nLane: {binding['lane']}"
     current = store.read(scope(str(own["session"])), BINDING_OBJECT)
-    if ((current or {}).get("payload") or {}).get("objective") == said:
+    kept = (current or {}).get("payload") or {}
+    if kept.get("objective") == said and (kept.get("holds") or []) == holds:
         return
     record = {
         "kind": "l9.session",
         "grants_permission": False,
         **{k: str(own.get(k) or "") for k in ("session", "actor", "surface")},
         **{k: [] for k in ("repositories", "owned_prs", "holds", "blockers", "pushes")},
+        "holds": holds,
         "objective": said,
         "started_at": str(binding.get("bound_at") or _now()),
         "updated_at": _now(),
@@ -1321,6 +1392,7 @@ def save_binding(store: Any, binding: Mapping[str, str], own: Mapping[str, Any])
         record,
         label="session.bind",
         current=current,
+        expect_absent=current is None,
     )
     if outcome.status not in {"committed", "unchanged"}:
         raise ContinuityRefused(f"State did not keep the binding ({outcome.status})")
@@ -1335,8 +1407,17 @@ def recover_binding(store: Any, session_id: str, env: Mapping[str, str]) -> dict
     binding = None
     if named and str((payload or {}).get("session") or "") == session_id:
         binding = {**named, "source": "recovered from State", "bound_at": _now()}
-        # It took part before: if another session has the lane now, this one does not retake it.
-        changes |= {BINDING_KEY: binding, JOINED_KEY: _place(binding)}
+        # It took part before, and goes on with the claim it held if that still lives.
+        place = _place(binding)
+        changes |= {BINDING_KEY: binding, JOINED_KEY: place}
+        for entry in (payload or {}).get("holds") or []:
+            if isinstance(entry, dict) and entry.get("claim") == place and entry.get("claim_id"):
+                claim = {k: entry.get(k) for k in ("claim_id", "fencing_token", "expires_at")}
+                claim |= {"place": place, "scope": _backend().campaign_scope(binding["campaign"])}
+                claim |= {"object": work_object(binding["lane"]), "recovered": True}
+                changes |= {CLAIM_KEY: claim}
+            elif isinstance(entry, dict) and entry.get("wrote") == place:
+                changes |= {WROTE_KEY: {"place": place, "entries": entry.get("entries") or []}}
     write_marker(session_id, env, **changes)
     return binding
 
@@ -1350,6 +1431,17 @@ def _joining(
     own: Mapping[str, Any],
 ) -> dict[str, Any]:
     """The record to checkpoint: the session's, with the lane's open work when it joins now."""
+    if binding.get("lane"):
+        work = (view["work"] or {}).get("payload")
+        if _closed(view) or not work:
+            return dict(own)
+        try:
+            _claim_lane(store, session_id, env, binding, work)
+        except Superseded:
+            return dict(own)
+        returning = read_marker(session_id, env).get(JOINED_KEY) == _place(binding)
+        wrote = _wrote(session_id, env, _place(binding))
+        return _take_over(store, session_id, view["work"], own, returning=returning, wrote=wrote)
     if _closed(view) or read_marker(session_id, env).get(JOINED_KEY) == _place(binding):
         return dict(own)
     return _take_over(store, session_id, view["work"], own)
@@ -1361,19 +1453,596 @@ def _joined(
     env: Mapping[str, str],
     binding: Mapping[str, str],
     own: Mapping[str, Any],
+    deadline: float | None = None,
 ) -> str:
     """Record that this session takes part; what could not be made durable, as a line to say."""
-    write_marker(
-        session_id, env, **{PROJECTED_KEY: _material(own, binding), JOINED_KEY: _place(binding)}
-    )
+    place = _place(binding)
+    write_marker(session_id, env, **{PROJECTED_KEY: _material(own, binding), JOINED_KEY: place})
+    return _keep_binding(store, session_id, env, binding, own, deadline)
+
+
+def _keep_binding(
+    store: Any,
+    session_id: str,
+    env: Mapping[str, str],
+    binding: Mapping[str, str],
+    own: Mapping[str, Any],
+    deadline: float | None = None,
+) -> str:
+    """Keep the binding, the claim and what was written to the lane in State when one of them
+    changed; what failed, as a line. A list that alone changed waits for the next hook when this
+    one has little time left: without it an entry is added again, never lost."""
+    place = _place(binding)
+    claim = _at_place(session_id, env, CLAIM_KEY, place)
+    wrote = _wrote(session_id, env, place)
+    kept = f"{place} {claim['claim_id']} {claim['expires_at']}" if claim else f"{place} "
+    listed = hashlib.sha256(json.dumps(wrote).encode()).hexdigest()[:12] if wrote else ""
+    marker = read_marker(session_id, env)
+    if binding.get("lane") and marker.get(KEPT_KEY) == kept:
+        if marker.get(LISTED_KEY) == listed:
+            return ""
+        if deadline is not None and time.monotonic() + CLAIM_ROOM_SECONDS > deadline:
+            return ""
     try:
-        save_binding(store, binding, own)
+        save_binding(store, binding, own, claim, wrote)
+        write_marker(session_id, env, **{KEPT_KEY: kept, LISTED_KEY: listed})
     except Exception as exc:  # noqa: BLE001 - the work is checkpointed; only its recovery is not
         return (
             f"  this binding is not durable yet ({type(exc).__name__}: {_clip(exc)}): a new "
             f"container would need {bind_command(binding['campaign'], binding.get('lane') or '')}"
         )
     return ""
+
+
+# --------------------------------------------------------------------------- the lane's claim
+#
+# WORK-CLAIM: one session at a time carries a lane on. State's claim on ``work.<lane>`` is the
+# one rule that decides who writes there; who wrote last only says whom to name. A session
+# without a lane claims nothing, and its record ``work`` keeps the last-writer rule.
+
+#: One hour, State's maximum, as for a CTO lane (``cto_claims.CLAIM_TTL_SECONDS``).
+CLAIM_SECONDS = 3600
+#: A claim is renewed once half of it is used, so an unchanged session costs no State call.
+RENEW_BELOW_SECONDS = CLAIM_SECONDS / 2
+#: A claim State grants after the hook has gone is one nobody can use: none is asked for with
+#: less than this left of the hook's budget.
+CLAIM_ROOM_SECONDS = 2.0
+#: What a renewal may delay a tool call by: opening the port takes about 2 s and its three calls
+#: about 2 s more. The hook is registered for 15 s.
+RENEW_LIMIT_SECONDS = 6.0
+#: A tool call asks for a renewal at most this often, whatever came of the last one.
+RENEW_RETRY_SECONDS = 600.0
+RENEW_TRIED_KEY = "renewal_tried"
+#: When a prompt last asked State for the lane and got no answer: the next ones wait as long as
+#: after a failed renewal before they ask again.
+PROMPT_TRIED_KEY = "lane_prompt_tried"
+#: Marker keys: the claim this session holds, who holds the lane instead, and which binding and
+#: claim the session's own State record was last given.
+CLAIM_KEY = "claim"
+HELD_KEY = "held"
+KEPT_KEY = "kept"
+#: Marker keys: the entries this session last wrote to its lane, and which list of them the
+#: session's own State record was last given.
+WROTE_KEY = "wrote"
+LISTED_KEY = "listed"
+#: ``end_reason`` of a work record whose session handed the lane to another one.
+HANDED_PREFIX = "handed to "
+_CLAIM_LOST = frozenset({"CLAIM_REQUIRED", "CLAIM_STALE_FENCE", "CLAIM_NOT_FOUND", "CLAIM_EXPIRED"})
+#: The answers to a renewal that mean the claim is not this session's any more.
+_CLAIM_NOT_OURS = _CLAIM_LOST | {"CLAIM_HOLDER_MISMATCH"}
+
+
+def _remaining(until: object) -> float:
+    """Seconds until an ISO time; 0 when it passed or cannot be read."""
+    try:
+        end = datetime.fromisoformat(str(until))
+        return max(0.0, (end - datetime.now(tz=UTC)).total_seconds())
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def _seconds(when: object) -> str:
+    try:
+        return datetime.fromisoformat(str(when)).astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    except (TypeError, ValueError):
+        return ""
+
+
+def _in_an_hour(since: object = None) -> str:
+    try:
+        start = datetime.fromisoformat(str(since)) if since else datetime.now(tz=UTC)
+        return (start + timedelta(seconds=CLAIM_SECONDS)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    except (TypeError, ValueError, OverflowError):
+        return ""
+
+
+def _at_place(session_id: str, env: Mapping[str, str], key: str, place: str) -> dict[str, Any]:
+    """The marker's ``CLAIM_KEY`` or ``HELD_KEY`` entry when it is about ``place``, else ``{}``."""
+    found = read_marker(session_id, env).get(key)
+    return dict(found) if isinstance(found, dict) and found.get("place") == place else {}
+
+
+def _wrote(session_id: str, env: Mapping[str, str], place: str) -> list[str]:
+    """The entries this session last wrote to ``place``; none when that is not known."""
+    return [str(e) for e in _at_place(session_id, env, WROTE_KEY, place).get("entries") or []]
+
+
+def _steady(claim: Mapping[str, Any]) -> bool:
+    """Whether a held claim needs no State call yet."""
+    return not claim.get("recovered") and _remaining(claim.get("expires_at")) > RENEW_BELOW_SECONDS
+
+
+def _prompt_asks(session_id: str, env: Mapping[str, str]) -> bool:
+    """Whether a prompt that says nothing about the campaign asks State about the lane."""
+    binding = bound(session_id, env)
+    if binding is None or not binding["lane"]:
+        return False
+    tried = float(read_marker(session_id, env).get(PROMPT_TRIED_KEY) or 0)
+    if time.time() - tried < RENEW_RETRY_SECONDS:
+        return False
+    held = _at_place(session_id, env, HELD_KEY, _place(binding))
+    if held:
+        return not held.get("closed") and not (held.get("handed") and _remaining(held["until"]))
+    return not _steady(_at_place(session_id, env, CLAIM_KEY, _place(binding)))
+
+
+def _kept_claim(store: Any, session_id: str, place: str, *, live: bool = True) -> dict[str, Any]:
+    """The claim on ``place`` in a session's own State record, or ``{}``. ``live``: not expired."""
+    found = store.read(scope(session_id), BINDING_OBJECT)
+    for entry in ((found or {}).get("payload") or {}).get("holds") or []:
+        if isinstance(entry, dict) and entry.get("claim") == place and entry.get("claim_id"):
+            return dict(entry) if not live or _remaining(entry.get("expires_at")) else {}
+    return {}
+
+
+def _remember(
+    session_id: str, env: Mapping[str, str], binding: Mapping[str, str], receipt: Mapping[str, Any]
+) -> dict[str, Any]:
+    """Keep a granted or renewed claim in the marker at once; :func:`_joined` keeps it in State."""
+    backend = _backend()
+    claim = {
+        "place": _place(binding),
+        "scope": backend.campaign_scope(binding["campaign"]),
+        "object": work_object(binding.get("lane") or ""),
+        "claim_id": str(receipt["claim_id"]),
+        "fencing_token": int(receipt["fencing_token"]),
+        # Whole seconds, rounded down: never later than what State granted.
+        "expires_at": _seconds(receipt.get("expires_at")) or _in_an_hour(),
+    }
+    write_marker(session_id, env, **{CLAIM_KEY: claim, HELD_KEY: None, SUPERSEDED_KEY: None})
+    return claim
+
+
+def _renewed(
+    store: Any,
+    session_id: str,
+    env: Mapping[str, str],
+    binding: Mapping[str, str],
+    claim: Mapping[str, Any],
+) -> dict[str, Any]:
+    """``claim`` for another hour, or ``{}`` when State says it is no longer this session's.
+
+    Any other answer (a fault of State's own database, for one) leaves the claim as it was,
+    until its noted end: what comes back has the old ``expires_at``.
+    """
+    outcome = store.renew(claim["scope"], claim["object"], claim, ttl_seconds=CLAIM_SECONDS)
+    if outcome.committed:
+        return _remember(session_id, env, binding, {**claim, **outcome.detail})
+    if _CLAIM_NOT_OURS & set(outcome.reason_codes):
+        write_marker(session_id, env, **{CLAIM_KEY: None})
+        return {}
+    if not _remaining(claim.get("expires_at")):
+        codes = ",".join(outcome.reason_codes) or outcome.status
+        raise _backend().StateUnavailable(f"State answered the renewal with {codes}")
+    write_marker(session_id, env, **{CLAIM_KEY: dict(claim), RENEW_TRIED_KEY: time.time()})
+    return dict(claim)
+
+
+def _not_renewed_line(claim: Mapping[str, Any]) -> str:
+    return (
+        f"L9 session state: claim on {claim['place']} not renewed (State answered with a fault); "
+        f"it stays this session's until {claim['expires_at']}"
+    )
+
+
+def _let_go(store: Any, session_id: str, env: Mapping[str, str]) -> str:
+    """Release the claim this session holds, if any; what could not be done, as a line to say."""
+    claim = read_marker(session_id, env).get(CLAIM_KEY)
+    write_marker(session_id, env, **{CLAIM_KEY: None})
+    if not isinstance(claim, dict) or not _remaining(claim.get("expires_at")):
+        return ""
+    try:
+        outcome = store.release(claim["scope"], claim["object"], claim)
+        why = "" if outcome.committed else ",".join(outcome.reason_codes) or outcome.status
+    except Exception as exc:  # noqa: BLE001 - the lapse ends it as well
+        why = type(exc).__name__
+    if not why:
+        return ""
+    return (
+        f"  the claim on {claim['place']} was not released ({why}); it lapses at "
+        f"{claim['expires_at']}"
+    )
+
+
+def _held_line(place: str, who: str, until: str) -> str:
+    return (
+        f"{who} holds {place} until {until or 'an hour from now at most'}. This session may read "
+        "it and writes nothing there; its own record is kept and its other work goes on. Once the "
+        "lane is free, the next prompt takes it, or restart this session to claim"
+    )
+
+
+def _lost_line(place: str) -> str:
+    return (
+        f"{CONTINUITY}: REFUSED (this session's claim on {place} lapsed or went to another "
+        "session, and a tool call does not take it back; the turn's end asks for the lane again)"
+    )
+
+
+def _renew_on_tool_call(
+    session_id: str, env: Mapping[str, str], port_factory: Callable[[str], Any] | None
+) -> str | None:
+    """Extend the claim of a turn that runs longer than half of it; what to say, or ``None``.
+
+    The marker alone decides whether that is due, so any other tool call costs no State call.
+    It extends only what this session still holds, and never delays the command past
+    ``RENEW_LIMIT_SECONDS``.
+    """
+    binding = bound(session_id, env)
+    if binding is None or not binding["lane"]:
+        return None
+    place = _place(binding)
+    claim = _at_place(session_id, env, CLAIM_KEY, place)
+    if not claim or _steady(claim):
+        return None
+    if not _remaining(claim["expires_at"]):
+        write_marker(session_id, env, **{CLAIM_KEY: None})
+        return _lost_line(place)
+    if time.time() - float(read_marker(session_id, env).get(RENEW_TRIED_KEY) or 0) < (
+        RENEW_RETRY_SECONDS
+    ):
+        return None
+    write_marker(session_id, env, **{RENEW_TRIED_KEY: time.time()})
+    said: list[str] = []
+
+    def run() -> None:
+        try:
+            backend = _backend()
+            tenant = str(env.get(backend.TENANT_ENV) or backend.DEFAULT_TENANT).strip()
+            port = (port_factory or backend.GateStatePort)(tenant or "quantum-l9")
+            store = backend.CtoStateStore(port)
+            renewed = _renewed(store, session_id, env, binding, claim)
+            if not renewed:
+                said.append(_lost_line(place))
+                return
+            if renewed["expires_at"] == claim["expires_at"]:
+                said.append(_not_renewed_line(renewed))
+                return
+            actor, surface = identity(env)
+            own = {"session": session_id, "actor": actor, "surface": surface}
+            said.append(_keep_binding(store, session_id, env, binding, own))
+        except Exception as exc:  # noqa: BLE001 - a renewal never fails the command
+            said.append(f"L9 session state: claim not renewed ({type(exc).__name__}: {_clip(exc)})")
+
+    worker = threading.Thread(target=run, name="l9-session-claim", daemon=True)
+    worker.start()
+    worker.join(RENEW_LIMIT_SECONDS)
+    if said:
+        return said[0] or None
+    return f"L9 session state: claim not renewed (no answer within {RENEW_LIMIT_SECONDS:g}s)"
+
+
+def _claim_lane(
+    store: Any,
+    session_id: str,
+    env: Mapping[str, str],
+    binding: Mapping[str, str],
+    work: Mapping[str, Any],
+    *,
+    renew: bool = False,
+    explicit: bool = False,
+    extend_only: bool = False,
+    deadline: float | None = None,
+) -> dict[str, Any]:
+    """This session's claim on its lane: the one it holds, renewed when due, or a new one.
+
+    :class:`Superseded` when another session has the lane. ``explicit``: the ``bind`` command,
+    which takes a lane handed to somebody who has not come for it. ``extend_only``: a tool call,
+    which takes no new claim. No way takes a live one.
+    """
+    backend = _backend()
+    place = _place(binding)
+    claim = _at_place(session_id, env, CLAIM_KEY, place)
+    if claim and _remaining(claim["expires_at"]):
+        if not claim.get("recovered") and (not renew or _steady(claim)):
+            return claim
+        claim = _renewed(store, session_id, env, binding, claim)
+        if claim:
+            return claim
+    if extend_only:
+        raise ContinuityRefused(f"this session's claim on {place} lapsed or went to another one")
+    named = str(work.get("end_reason") or "")
+    if named.startswith(HANDED_PREFIX) and not explicit:
+        heir, until = named.removeprefix(HANDED_PREFIX), _in_an_hour(work.get("ended_at"))
+        if heir not in _own_ids(session_id, env) and _remaining(until):
+            raise Superseded(
+                _held_line(place, f"session {_clip(heir, 80)}, to whom it was handed over,", until),
+                {"place": place, "session": heir, "until": until},
+            )
+    scope_ref = backend.campaign_scope(binding["campaign"])
+    object_id = work_object(binding.get("lane") or "")
+    for _attempt in range(2):
+        if deadline is not None and time.monotonic() + CLAIM_ROOM_SECONDS > deadline:
+            raise backend.StateUnavailable("no time was left in this hook to claim the lane")
+        outcome = store.claim(scope_ref, object_id, ttl_seconds=CLAIM_SECONDS)
+        if outcome.committed:
+            return _remember(session_id, env, binding, outcome.detail)
+        if "REVISION_CONFLICT" not in outcome.reason_codes:
+            break
+    if "CLAIM_ACTIVE" not in outcome.reason_codes:
+        codes = ",".join(outcome.reason_codes) or outcome.status
+        raise ContinuityRefused(f"State answered the claim on {place} with {codes}")
+    # Another hook of this session may have claimed beside this one, or another container did.
+    mine = _at_place(session_id, env, CLAIM_KEY, place)
+    if mine and _remaining(mine["expires_at"]):
+        return mine
+    # Its noted end may be older than a renewal that could not be noted.
+    kept = _kept_claim(store, session_id, place, live=False)
+    if kept:
+        kept |= {"place": place, "scope": scope_ref, "object": object_id}
+        claim = _renewed(store, session_id, env, binding, kept)
+        if claim:
+            return claim
+    writer = str(work.get("session") or "")
+    other = "" if writer == session_id else writer
+    until = str(_kept_claim(store, other, place).get("expires_at") or "") if other else ""
+    who = f"session {_clip(other, 80)}" if until else "another session"
+    if other and not until:
+        who += f" (the last one to write it was {_clip(other, 80)})"
+    raise Superseded(
+        _held_line(place, who, until), {"place": place, "session": other, "until": until}
+    )
+
+
+def _written(place: str, payload: Mapping[str, Any]) -> dict[str, Any]:
+    return {WROTE_KEY: {"place": place, "entries": _entry_ids(payload)}}
+
+
+def _advance(
+    store: Any,
+    session_id: str,
+    env: Mapping[str, str],
+    binding: Mapping[str, str],
+    own: Mapping[str, Any],
+    *,
+    label: str,
+    view: Mapping[str, Any] | None = None,
+    renew: bool = False,
+    explicit: bool = False,
+    extend_only: bool = False,
+    deadline: float | None = None,
+) -> tuple[str, dict[str, Any] | None, dict[str, Any], str]:
+    """Checkpoint a lane under its claim. (status, state ref, own record, whom it came from).
+
+    Claimed first, then the predecessor's open work is taken over, then the record is written
+    with the claim's fence. A record that is not there yet is created and then claimed.
+    """
+    scope_ref = _backend().campaign_scope(binding["campaign"])
+    object_id = work_object(binding.get("lane") or "")
+    place = _place(binding)
+    record = dict(own)
+    if not _at_place(session_id, env, CLAIM_KEY, place):
+        _let_go(store, session_id, env)
+    ways: dict[str, Any] = {"renew": renew, "explicit": explicit, "deadline": deadline}
+    ways["extend_only"] = extend_only
+    for _attempt in range(3):
+        seen = view if view is not None else campaign_view(store, binding)
+        view = None
+        current = seen["work"]
+        if _closed(seen):
+            _let_go(store, session_id, env)
+            write_marker(session_id, env, **{HELD_KEY: {"place": place, "closed": True}})
+            return "closed", _ref(current), record, ""
+        if current is None:
+            payload = work_record(None, record)
+            outcome = store.put(
+                scope_ref, object_id, KIND, payload, label=label, expect_absent=True
+            )
+            if outcome.status == "committed":
+                write_marker(session_id, env, **_written(place, payload))
+                _claim_lane(store, session_id, env, binding, payload, **ways)
+                return "committed", _ref({"state_ref": outcome.state_ref}), record, ""
+        else:
+            previous = current["payload"]
+            claim = _claim_lane(store, session_id, env, binding, previous, **ways)
+            writer = str(previous.get("session") or "")
+            returning = read_marker(session_id, env).get(JOINED_KEY) == place
+            wrote = _wrote(session_id, env, place)
+            record = _take_over(
+                store, session_id, current, record, returning=returning, wrote=wrote
+            )
+            payload = work_record(previous, record)
+            came_from = writer if writer != session_id else ""
+            if {**payload, "updated_at": previous.get("updated_at")} == previous:
+                write_marker(session_id, env, **_written(place, payload))
+                return "unchanged", _ref(current), record, came_from
+            outcome = store.put(
+                scope_ref, object_id, KIND, payload, label=label, claim=claim, current=current
+            )
+            if outcome.status in {"committed", "unchanged"}:
+                write_marker(session_id, env, **_written(place, payload))
+                return outcome.status, _ref({"state_ref": outcome.state_ref}), record, came_from
+        if outcome.status != "conflict":
+            codes = ",".join(outcome.reason_codes) or outcome.status
+            raise ContinuityRefused(f"State answered {outcome.status}: {codes}")
+        if _CLAIM_LOST & set(outcome.reason_codes):
+            write_marker(session_id, env, **{CLAIM_KEY: None})
+    raise ContinuityRefused(f"{scope_ref}/{object_id} changed three times while writing")
+
+
+def _give_way(
+    store: Any,
+    session_id: str,
+    env: Mapping[str, str],
+    binding: Mapping[str, str],
+    own: Mapping[str, Any],
+    exc: Superseded,
+) -> str:
+    """Remember who has the lane; the line to say. The binding itself stays and is kept."""
+    line = _superseded(exc)
+    place = _place(binding)
+    write_marker(
+        session_id,
+        env,
+        **{
+            PROJECTED_KEY: None,
+            SUPERSEDED_KEY: line,
+            HELD_KEY: exc.held,
+            CLAIM_KEY: None,
+        },
+    )
+    if not str(read_marker(session_id, env).get(KEPT_KEY) or "").startswith(f"{place} "):
+        try:
+            save_binding(store, binding, own, None, _wrote(session_id, env, place))
+            write_marker(session_id, env, **{JOINED_KEY: place, KEPT_KEY: f"{place} "})
+        except Exception:  # noqa: BLE001 - asked for again with the lane
+            return line
+    return line
+
+
+def _still_held(store: Any, held: Mapping[str, Any], *, ask: bool) -> dict[str, Any]:
+    """``held`` while the other session has the lane, its end brought up to date, else ``{}``.
+
+    A turn's end waits for the end it knows; a prompt (``ask``) reads the holder's own record,
+    one call, because a session that ended or handed the lane over did not wait for it.
+    """
+    if not held or held.get("closed"):
+        return {}
+    if held.get("handed") or not ask:
+        return dict(held) if _remaining(held.get("until")) else {}
+    holder = str(held.get("session") or "")
+    kept = _kept_claim(store, holder, str(held["place"])) if holder else {}
+    return {**held, "until": kept["expires_at"]} if kept else {}
+
+
+def _lane_checkpoint(
+    event_name: str,
+    store: Any,
+    session_id: str,
+    env: Mapping[str, str],
+    binding: Mapping[str, str],
+    own: Mapping[str, Any],
+    deadline: float | None,
+) -> list[str]:
+    """A turn's end, a push, a session's end, or a prompt that names no campaign, on a lane."""
+    place = _place(binding)
+    prompt = event_name == "UserPromptSubmit"
+    wakes = prompt or event_name == "Stop"
+    # A push is written at once under a claim that lives; without one the turn's end writes it.
+    push = event_name == "PostToolUse"
+    marker = read_marker(session_id, env)
+    same = marker.get(PROJECTED_KEY) == _material(own, binding)
+    held = _still_held(store, _at_place(session_id, env, HELD_KEY, place), ask=prompt)
+    if held:
+        who = f"session {_clip(held.get('session'), 80)}"
+        line = _superseded(Superseded(_held_line(place, who, str(held.get("until") or ""))))
+        # A turn's end says it once for what it could not write, a prompt always.
+        told = {} if prompt else {PROJECTED_KEY: _material(own, binding)}
+        write_marker(session_id, env, **{HELD_KEY: held, SUPERSEDED_KEY: line, **told})
+        return [line] if prompt or not same else []
+    claim = _at_place(session_id, env, CLAIM_KEY, place)
+    if same and claim and _remaining(claim["expires_at"]):
+        ends, faulted = claim["expires_at"], ""
+        if not _steady(claim) and wakes:
+            claim = _renewed(store, session_id, env, binding, claim)
+            faulted = _not_renewed_line(claim) if claim.get("expires_at") == ends else ""
+        if claim:
+            said = _joined(store, session_id, env, binding, own, deadline)
+            return [line for line in (faulted, said) if line]
+    if push and not (claim and _remaining(claim["expires_at"])):
+        if claim:
+            write_marker(session_id, env, **{CLAIM_KEY: None})
+        return [_lost_line(place)] if claim else []
+    view = campaign_view(store, binding)
+    status, ref, own, came_from = _advance(
+        store,
+        session_id,
+        env,
+        binding,
+        own,
+        label=f"work.{event_name}",
+        view=view,
+        renew=wakes or push,
+        extend_only=push,
+        deadline=deadline,
+    )
+    lines = [
+        f"{CONTINUITY}: {place} rev {(ref or {}).get('revision')} checkpoint {status}",
+    ]
+    if status == "closed":
+        write_marker(session_id, env, **{PROJECTED_KEY: _material(own, binding)})
+        return lines
+    if event_name == "SessionEnd":
+        lines.append(_let_go(store, session_id, env))
+    lines.append(_joined(store, session_id, env, binding, own, deadline))
+    if came_from and prompt:
+        lines = [*render(binding, view, session_id, env), *lines]
+    elif came_from:
+        # A turn's end is not shown to the agent: the next prompt hands it what it took over.
+        write_marker(session_id, env, **{RECEIPT_KEY: None})
+    return [line for line in lines if line]
+
+
+def handoff(
+    session_id: str,
+    to: str,
+    *,
+    env: Mapping[str, str] | None = None,
+    port_factory: Callable[[str], Any] | None = None,
+) -> list[str]:
+    """Hand this session's lane to the session ``to``: say so in its record, release the claim.
+
+    For an hour only the named session claims it by waking; after that any session bound to the
+    lane does. Raises on every failure, with the lane still this session's.
+    """
+    source = os.environ if env is None else env
+    heir = _recordable(to, "--to")[: 200 - len(HANDED_PREFIX)]
+    if heir in _own_ids(session_id, source):
+        raise NoteRefused("--to names this session")
+    store = _store_for(session_id, source, port_factory)
+    binding = _resolve(bound(session_id, source), None, "")
+    if not binding["lane"]:
+        raise NoteRefused("this session is bound to no lane, so it holds nothing to hand over")
+    place = _place(binding)
+    own = _existing(store, session_id)[1]
+    _status, _at, own, _from = _advance(store, session_id, source, binding, own, label="work.note")
+    if _status == "closed":
+        raise NoteRefused(f"{place} is not handed over: the campaign is closed")
+    ended = _now()
+    current = campaign_view(store, binding)["work"]
+    payload = {
+        **work_record(current["payload"], own),
+        "ended_at": ended,
+        "end_reason": f"{HANDED_PREFIX}{heir}",
+    }
+    outcome = store.put(
+        current["state_ref"]["scope_ref"],
+        current["state_ref"]["object_id"],
+        KIND,
+        payload,
+        label="work.handoff",
+        claim=_at_place(session_id, source, CLAIM_KEY, place),
+        current=current,
+    )
+    if outcome.status not in {"committed", "unchanged"}:
+        codes = ",".join(outcome.reason_codes) or outcome.status
+        raise NoteRefused(f"{place} was not handed over: State answered {codes}")
+    said = [_let_go(store, session_id, source), _joined(store, session_id, source, binding, own)]
+    until = _in_an_hour(ended)
+    line = _superseded(Superseded(_held_line(place, f"session {heir}", until)))
+    held = {"place": place, "session": heir, "until": until, "handed": True}
+    write_marker(session_id, source, **{HELD_KEY: held, SUPERSEDED_KEY: line})
+    return [f"{CONTINUITY}: {place} handed to session {heir}", *(s for s in said if s)]
 
 
 def _material(session_payload: Mapping[str, Any], binding: Mapping[str, str]) -> str:
@@ -1393,7 +2062,9 @@ def checkpoint(
     view: Mapping[str, Any] | None = None,
     joined: bool = False,
 ) -> tuple[str, dict[str, Any] | None]:
-    """Write the session's progression to its campaign's work record. (status, state ref).
+    """Write the session's progression to its campaign's record ``work``. (status, state ref).
+
+    For a session with no lane; a lane is written under its claim (:func:`_advance`).
 
     ``committed``, ``unchanged`` or ``closed`` (a closed campaign takes no checkpoint); any
     other answer raises. A conflict is re-read and re-derived once, never forced. ``joined``:
@@ -1492,6 +2163,47 @@ def _client_remedy() -> str:
     )
 
 
+def _join_lane(
+    event_name: str,
+    store: Any,
+    session_id: str,
+    env: Mapping[str, str],
+    binding: Mapping[str, str],
+    own: Mapping[str, Any],
+    view: Mapping[str, Any],
+    deadline: float | None,
+) -> list[str]:
+    """Claim and checkpoint the lane that was just read; what to say below what was read."""
+    try:
+        status, ref, own, _from = _advance(
+            store,
+            session_id,
+            env,
+            binding,
+            own,
+            label=f"work.{event_name}",
+            view=view,
+            renew=True,
+            deadline=deadline,
+        )
+    except Superseded as exc:
+        return [_give_way(store, session_id, env, binding, own, exc)]
+    except ContinuityRefused:
+        raise
+    except Exception as exc:  # noqa: BLE001 - what was read stays read; no claim is assumed
+        return [
+            f"{CONTINUITY}: UNAVAILABLE ({type(exc).__name__}: {_clip(exc)}); no claim on "
+            f"{_place(binding)} is assumed. This session writes nothing there until State grants "
+            "one; its other work goes on"
+        ]
+    said = "" if status == "closed" else _joined(store, session_id, env, binding, own, deadline)
+    lines = [
+        f"  participation recorded: {work_object(binding['lane'])} "
+        f"rev {(ref or {}).get('revision')} ({status})"
+    ]
+    return lines + ([said] if said else [])
+
+
 def _continuity(
     event: Mapping[str, Any],
     *,
@@ -1501,6 +2213,7 @@ def _continuity(
     named: Mapping[str, str] | None,
     problem: str | None,
     retry: bool = False,
+    deadline: float | None = None,
 ) -> list[str]:
     """The campaign part of one hook run: bind, hydrate into the agent's context, checkpoint.
 
@@ -1520,9 +2233,22 @@ def _continuity(
         binding = _resolve(held, named, "the launch prompt")
         if store is None:
             raise _backend().StateUnavailable("State was not reached")
-        if not delivers:
+        lane = binding.get("lane") or ""
+        asks_lane = bool(
+            lane
+            and event_name == "UserPromptSubmit"
+            and not named
+            and read_marker(session_id, env).get(RECEIPT_KEY)
+        )
+        if not delivers or asks_lane:
             if session_payload is None:
                 return [f"{CONTINUITY}: checkpoint skipped (the session record was not written)"]
+            if lane:
+                lines = _lane_checkpoint(
+                    event_name, store, session_id, env, binding, session_payload, deadline
+                )
+                write_marker(session_id, env, **{PROMPT_TRIED_KEY: None})
+                return lines
             digest = _material(session_payload, binding)
             if read_marker(session_id, env).get(PROJECTED_KEY) == digest:
                 return []
@@ -1560,6 +2286,10 @@ def _continuity(
             },
         )
         lines = render(binding, view, session_id, env)
+        if session_payload is not None and lane:
+            return lines + _join_lane(
+                event_name, store, session_id, env, binding, session_payload, view, deadline
+            )
         if session_payload is not None:
             joined = read_marker(session_id, env).get(JOINED_KEY) == _place(binding)
             try:
@@ -1581,6 +2311,9 @@ def _continuity(
         return lines
     except Superseded as exc:
         # An idle stop does not ask again, and the next prompt says it where the agent reads.
+        if binding.get("lane"):
+            write_marker(session_id, env, **{PROMPT_TRIED_KEY: None})
+            return [_give_way(store, session_id, env, binding, session_payload or {}, exc)]
         digest, line = _material(session_payload or {}, binding), _superseded(exc)
         write_marker(session_id, env, **{PROJECTED_KEY: digest, SUPERSEDED_KEY: line})
         return [line]
@@ -1693,7 +2426,10 @@ def handle(
     if budget is None:
         budget = COLD_START_BUDGET_SECONDS if cold else BUDGET_SECONDS
         if campaign_work and not cold and event_name != "PostToolUse":
-            budget = HYDRATION_BUDGET_SECONDS
+            # Joining a lane also claims it and takes its open work over: up to six calls more.
+            joins = event_name == "SessionStart" or event_name == "UserPromptSubmit" and named
+            joins = joins and bool((named or bound(session_id, source) or {}).get("lane"))
+            budget = CONTINUE_BUDGET_SECONDS if joins else HYDRATION_BUDGET_SECONDS
     if event_name == "UserPromptSubmit":
         marker = read_marker(session_id, source)
         waiting = bool(marker.get(BINDING_KEY)) and not marker.get(RECEIPT_KEY)
@@ -1708,12 +2444,25 @@ def handle(
             if asks and default_budget:
                 budget = CONTINUE_BUDGET_SECONDS
         known = marker.get("committed") and marker.get("objective")
-        if known and not (named or waiting or asks or unstated or marker.get(UNRECOVERED_KEY)):
-            # A prompt that states no usable binding costs no State call; it is still said.
-            if problem:
-                return _continuity(
-                    event, env=source, store=None, session_payload=None, named=None, problem=problem
-                )[0]
+        lane_asks = _prompt_asks(session_id, source)
+        others = named or waiting or asks or unstated or marker.get(UNRECOVERED_KEY)
+        # A prompt that states no usable binding costs no State call; it is still said.
+        told = ""
+        if known and problem and not others:
+            told = _continuity(
+                event, env=source, store=None, session_payload=None, named=None, problem=problem
+            )[0]
+        if known and lane_asks and not others:
+            binding = bound(session_id, source) or {}
+            claim = _at_place(session_id, source, CLAIM_KEY, _place(binding))
+            if claim and _remaining(claim.get("expires_at")):
+                # Only the renewal is due: as after a Bash call, with its limit and its pause.
+                renewal = _renew_on_tool_call(session_id, source, port_factory)
+                return "\n".join(line for line in (renewal, told) if line) or None
+            write_marker(session_id, source, **{PROMPT_TRIED_KEY: time.time()})
+        if known and not (others or lane_asks):
+            if told:
+                return told
             return str(marker[SUPERSEDED_KEY]) if marker.get(SUPERSEDED_KEY) else None
     if event_name == "PostToolUse":
         note_work_dir(event, source)
@@ -1726,7 +2475,10 @@ def handle(
         if push is None:
             pending = _pending(session_id, source)
             if pending is None or not _due(pending, event):
-                return None
+                try:
+                    return _renew_on_tool_call(session_id, source, port_factory)
+                except Exception:  # noqa: BLE001 - a renewal never fails the tool call
+                    return None
             named = {"campaign": str(pending["campaign"]), "lane": str(pending.get("lane") or "")}
             retry, campaign_work, budget = True, True, max(budget, HYDRATION_BUDGET_SECONDS)
     elif event_name in {"Stop", "SessionEnd"}:
@@ -1786,6 +2538,7 @@ def handle(
                 named=wanted,
                 problem=problem,
                 retry=retry,
+                deadline=started + budget,
             )
             # The skipped line may name the remedy already; one hook output says it once.
             result.extend(line.replace(remedy, "") if remedy else line for line in lines)
@@ -2008,9 +2761,16 @@ def _checkpoint_line(
     target = _place(binding)
     joined = read_marker(session_id, env).get(JOINED_KEY) == target
     try:
-        status, ref = checkpoint(store, binding, payload, label="work.note", joined=joined)
+        if binding.get("lane"):
+            status, ref, payload, _from = _advance(
+                store, session_id, env, binding, payload, label="work.note"
+            )
+        else:
+            status, ref = checkpoint(store, binding, payload, label="work.note", joined=joined)
     except Exception as exc:  # noqa: BLE001 - any failure fails the command, by name
-        if isinstance(exc, Superseded):
+        if isinstance(exc, Superseded) and binding.get("lane"):
+            _give_way(store, session_id, env, binding, payload, exc)
+        elif isinstance(exc, Superseded):
             write_marker(session_id, env, **{SUPERSEDED_KEY: _superseded(exc)})
         raise NoteRefused(
             f"the session record was {verb}, but the campaign checkpoint {target} was NOT "
@@ -2055,12 +2815,32 @@ def bind(
     view = campaign_view(store, binding)
     settled: dict[str, Any] = {PENDING_KEY: None, UNSTATED_KEY: None, UNRECOVERED_KEY: None}
     if campaign is not None:
-        # An explicit bind takes the lane, back from a later participant too; hydrate does not.
-        settled |= {JOINED_KEY: None, SUPERSEDED_KEY: None}
+        # An explicit bind asks for the lane again, and takes back the record of a campaign with
+        # no lane from a later participant; hydrate does neither.
+        settled |= {JOINED_KEY: None, SUPERSEDED_KEY: None, HELD_KEY: None}
     receipt = _receipt(binding, view, "command")
     write_marker(session_id, source, **{BINDING_KEY: binding, RECEIPT_KEY: receipt, **settled})
     lines = render(binding, view, session_id, source)
-    payload = _joining(store, session_id, source, binding, view, payload)
+    if binding["lane"]:
+        # Another session may have the lane: this one is bound all the same, and told.
+        try:
+            own = payload
+            _status, _at, own, _from = _advance(
+                store,
+                session_id,
+                source,
+                binding,
+                own,
+                label="work.bind",
+                view=view,
+                explicit=campaign is not None,
+            )
+            payload = own
+        except Superseded as exc:
+            return [*lines, _give_way(store, session_id, source, binding, payload, exc)]
+    else:
+        _let_go(store, session_id, source)
+        payload = _joining(store, session_id, source, binding, view, payload)
     lines.append("  " + _checkpoint_line(store, session_id, source, binding, payload, "read"))
     if campaign is not None:
         lines.append(f"  lessons and rulings for this work: {MEMORY_COMMAND} {session_id})")
@@ -2131,6 +2911,13 @@ def readiness(
     verdict["memory"] = _memory_status(session_id, binding)
     if _closed(view):
         return answer("CLOSED", "the campaign is closed and takes no checkpoint")
+    if binding["lane"]:
+        verdict["claimed_until"] = _at_place(session_id, source, CLAIM_KEY, _place(binding)).get(
+            "expires_at"
+        )
+        if _at_place(session_id, source, HELD_KEY, _place(binding)):
+            why = str(marker.get(SUPERSEDED_KEY) or "another session holds this lane")
+            return answer("SUPERSEDED", why, "wait for that session's end, handoff or lapse")
     if work.get("session") != session_id:
         if marker.get(JOINED_KEY) != _place(binding) or not work:
             why = "nothing of this session is in the work record"
@@ -2244,6 +3031,14 @@ def main(
     binding.add_argument(
         "--rebind", action="store_true", help="leave the campaign this session is bound to"
     )
+    handing = commands.add_parser(
+        "handoff",
+        help="hand this session's lane to another session: names it in the lane's work record and "
+        "releases the claim. Note what is left to do first",
+    )
+    handing.add_argument(
+        "--to", required=True, metavar="SESSION", help="the id of the session that goes on"
+    )
     hydrating = commands.add_parser(
         "hydrate", help="print the current State of the campaign this session is bound to"
     )
@@ -2252,7 +3047,7 @@ def main(
         help="JSON verdict: is this session bound, hydrated and checkpointed; exit 0 when it is "
         "or when it is in no campaign, 1 otherwise. Changes nothing, grants nothing",
     )
-    for command in (noting, showing, binding, hydrating, readying):
+    for command in (noting, showing, binding, handing, hydrating, readying):
         command.add_argument(
             "--session",
             default=str(source.get(SESSION_ID_ENV) or ""),
@@ -2270,6 +3065,9 @@ def main(
             verdict = readiness(args.session, env=source, port_factory=port_factory)
             print(json.dumps(verdict, indent=2, sort_keys=True))
             return 0 if verdict["ready"] else 1
+        elif args.command == "handoff":
+            lines = handoff(args.session, args.to, env=source, port_factory=port_factory)
+            print("\n".join(lines))
         elif args.command in {"bind", "hydrate"}:
             lines = bind(
                 args.session,
@@ -2296,7 +3094,7 @@ def main(
             if args.done:
                 print(session_continuation.LESSON_REMINDER)
     except Exception as exc:  # noqa: BLE001 - every failure is one line and a non-zero exit
-        text = " ".join(str(exc).split())[:300]
+        text = " ".join(str(exc).split())[:700]
         print(
             f"L9 session state: {args.command} failed ({type(exc).__name__}: {text})",
             file=sys.stderr,

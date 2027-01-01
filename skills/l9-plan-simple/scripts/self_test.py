@@ -4,9 +4,13 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import subprocess
 import sys
+import tempfile
+from collections.abc import Iterator
+from contextlib import chdir, contextmanager
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -21,6 +25,7 @@ if str(SCRIPTS) not in sys.path:
 from generate_plan_section_receipt import build_receipt  # noqa: E402
 from validate_plan_section_receipt import check_receipt  # noqa: E402
 
+EVIDENCE = PLAN_PASS.relative_to(REPO).as_posix()
 GAR_SCRIPTS = REPO / "skills" / "l9-global-architect" / "scripts"
 if str(GAR_SCRIPTS) not in sys.path:
     sys.path.insert(0, str(GAR_SCRIPTS))
@@ -37,8 +42,10 @@ INVOKED = [
 ]
 
 
-def _run(cmd: list[str], cwd: Path) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(cmd, cwd=cwd, text=True, capture_output=True)
+def _run(
+    cmd: list[str], cwd: Path, env: dict[str, str] | None = None
+) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(cmd, cwd=cwd, text=True, capture_output=True, env=env)
 
 
 def _skill_validation_scripts() -> list[str]:
@@ -52,6 +59,30 @@ def _skill_validation_scripts() -> list[str]:
     )
 
 
+@contextmanager
+def _working_folder() -> Iterator[Path]:
+    """A small git repository in a temporary directory, with the evidence file the run names.
+
+    The tools read only under their working directory and want a git work tree as the
+    workspace, so the checks run from here. An inherited ``GIT_*`` variable could name another
+    repository, so git runs here without them.
+    """
+    with tempfile.TemporaryDirectory(prefix="l9-plan-simple-self-test-") as tmp:
+        hold = Path(tmp).resolve()
+        evidence = hold / EVIDENCE
+        evidence.parent.mkdir(parents=True)
+        evidence.write_bytes(PLAN_PASS.read_bytes())
+        settings = ("user.name=t", "user.email=t@example.invalid", "commit.gpgsign=false")
+        git = ["git", *(part for item in settings for part in ("-c", item))]
+        env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+        for step in (["init", "-q"], ["add", "--", EVIDENCE], ["commit", "-q", "-m", "base"]):
+            proc = _run([*git, *step], cwd=hold, env=env)
+            if proc.returncode != 0:
+                raise RuntimeError(f"git {step[0]} failed: {proc.stderr or proc.stdout}")
+        with chdir(hold):
+            yield hold
+
+
 def _render(src: Path, dest: Path, mode: str = "cursor-build") -> None:
     proc = _run(
         [
@@ -62,7 +93,7 @@ def _render(src: Path, dest: Path, mode: str = "cursor-build") -> None:
             "--workspace",
             ".",
         ],
-        cwd=REPO,
+        cwd=src.parent,
     )
     if proc.returncode != 0:
         raise RuntimeError(f"render failed: {proc.stderr or proc.stdout}")
@@ -96,16 +127,13 @@ def main() -> int:
         print("\n".join(errors), file=sys.stderr)
         return 1
 
-    hold = ROOT / "fixtures" / "_self_test"
-    hold.mkdir(parents=True, exist_ok=True)
-    live_json = hold / "plan_pass.json"
-    live_md = hold / "pass.plan.md"
-    live_receipt = hold / "pass.receipt.json"
-    fail_md = hold / "fail.plan.md"
-    fail_receipt = hold / "fail.receipt.json"
-    gar_run = hold / "gar-run.json"
-    extra: tuple[Path, ...] = ()
-    try:
+    with _working_folder() as hold:
+        live_json = hold / "plan_pass.json"
+        live_md = hold / "pass.plan.md"
+        live_receipt = hold / "pass.receipt.json"
+        fail_md = hold / "fail.plan.md"
+        fail_receipt = hold / "fail.receipt.json"
+        gar_run = hold / "gar-run.json"
         bound = json.loads(PLAN_PASS.read_text(encoding="utf-8"))
         bound["success_criteria"] = ["self_test.py PASS"]
         live_json.write_text(json.dumps(bound, indent=2) + "\n", encoding="utf-8")
@@ -114,7 +142,7 @@ def main() -> int:
             gar_run,
             governing_cause="self-test proves the receipt names a real GAR run file",
             intervention="one pipeline writer",
-            evidence_paths=["skills/l9-plan/fixtures/plan_pass.json"],
+            evidence_paths=[EVIDENCE],
             run_id="self-test",
         )
         receipt = build_receipt(
@@ -156,7 +184,6 @@ def main() -> int:
         # Embedded handoff: same receipt shape, judged against its own mode.
         emb_md = hold / "embedded.plan.md"
         emb_receipt = hold / "embedded.receipt.json"
-        extra = (emb_md, emb_receipt)
         _render(live_json, emb_md, mode="embedded")
         emb_built = build_receipt(
             live_json, emb_md, gar_invoked=True, gar_run_id="self-test", gar_run=gar_run
@@ -171,19 +198,12 @@ def main() -> int:
         if not re.search(r"(?m)^status:\s*current\s*$", emb_text):
             errors.append("embedded projection missing status: current")
         pe_md = hold / "pe.plan.md"
-        extra = (emb_md, emb_receipt, pe_md)
         _render(live_json, pe_md, mode="pe-campaign")
         pe_text = pe_md.read_text(encoding="utf-8")
         if not re.search(r"(?m)^status:\s*current\s*$", pe_text):
             errors.append("pe-campaign projection missing status: current")
         if re.search(r"(?m)^status:\s*harvested\s*$", pe_text):
             errors.append("pe-campaign must not use harvested as a status")
-    finally:
-        for path in (live_json, live_md, live_receipt, fail_md, fail_receipt, gar_run, *extra):
-            if path.exists():
-                path.unlink()
-        if hold.exists() and not any(hold.iterdir()):
-            hold.rmdir()
 
     if errors:
         print("FAIL: l9-plan-simple self_test", file=sys.stderr)

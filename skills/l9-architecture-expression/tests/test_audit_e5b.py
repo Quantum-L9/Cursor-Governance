@@ -66,6 +66,20 @@ class TestWhatIsNotTriedIsNamed(unittest.TestCase):
         tried = any(o["class"] != classes[o["id"]] for made in self.made for o in made["outcomes"])
         self.assertTrue(tried or "class" in self.named, weaker.NEVER_CHANGED)
 
+    def test_the_members_of_a_digested_value_are_tried_or_named(self) -> None:
+        """F2562-2: a member added to what a digest is taken of is another contract too."""
+        digested = {"op": "digest", "canonicalization": "rfc8785", "encoding": "bare"}
+        value = {**digested, "of": {"record": {"count": COUNT}}}
+        made = contract()
+        made["steps"] = [{"derive": {"name": "key", "sort": "digest", "value": value}}]
+        tried = any(
+            set(other["steps"][0]["derive"]["value"]["of"]["record"]) != {"count"}
+            for *_, several, _ in weaker.changes(made)
+            for other in several
+        )
+        members = [entry for entry in weaker.NEVER_CHANGED if "member" in entry]
+        self.assertTrue(tried or any("digest" in entry for entry in members), members)
+
 
 if __name__ == "__main__":
     unittest.main()

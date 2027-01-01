@@ -11,6 +11,7 @@ import importlib.util
 import json
 import os
 import sys
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -52,6 +53,7 @@ def log_recommendation(payload: dict[str, Any], recommendation: dict[str, Any]) 
         log_dir.mkdir(parents=True, exist_ok=True)
         event = {
             "event": "router_recommendation",
+            "ts": datetime.now(tz=UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
             "session_id": payload.get("session_id", ""),
             "workspace": payload.get("cwd", ""),
             "route_id": recommendation["route_id"],
@@ -69,6 +71,8 @@ def log_recommendation(payload: dict[str, Any], recommendation: dict[str, Any]) 
 def log_outcome(payload: dict[str, Any], status: str) -> None:
     """One counts-only row a prompt: how the router answered. Never the prompt's text.
 
+    It carries the UTC time, like every other usage row, so it can be counted by day.
+
     Statuses are the receipt's own (``ops/skill_routing/receipt.py``): ``routed``,
     ``no_route``, ``disabled``, ``degraded``. Without this row only recommendations are
     logged, so the share of prompts that got no route cannot be counted.
@@ -80,6 +84,7 @@ def log_outcome(payload: dict[str, Any], status: str) -> None:
         log_dir.mkdir(parents=True, exist_ok=True)
         event = {
             "event": "router_outcome",
+            "ts": datetime.now(tz=UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
             "session_id": payload.get("session_id", ""),
             "status": status,
         }

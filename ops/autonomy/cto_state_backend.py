@@ -32,9 +32,10 @@ schema (pinned for tests under ``tests/ops/autonomy/fixtures/l9_state_contract``
   forced: the next tick re-reads and re-derives.
 - A lane's builder holds ``state.claim`` on its lane; its transitions carry ``claim_id`` and
   ``fencing_token``, and a stale holder is refused ``CLAIM_STALE_FENCE`` by State.
-- An inbox is read with ``state.events`` as the reading session's own consumer principal; each
-  event is followed by ``state.get`` (events carry no payload) and the page is acknowledged
-  with ``state.ack``. A read with no cursor resumes from that consumer's durable checkpoint.
+- An inbox is read with ``state.events`` as the reading session's own consumer principal.
+  Events carry no payload, so at most two ``state.get`` follow for the whole page: the inbox
+  before its first event and the inbox at its newest. The page is acknowledged with
+  ``state.ack``. A read with no cursor resumes from that consumer's durable checkpoint.
 
 **Never silent, and fail closed when on.** :func:`resolve_backend` names the backend in use and
 why each earlier one was skipped, and ``cto_campaign.py tick`` prints it every tick
@@ -83,6 +84,10 @@ import ledger_history  # noqa: E402 - sibling module, pure stdlib
 SWITCH_ENV = "L9_CTO_STATE_BACKEND"
 TENANT_ENV = "L9_CTO_STATE_TENANT"
 DEFAULT_TENANT = "quantum-l9"
+#: Whether a live port names its caller by the node name ``state-binding.json`` gives the surface
+#: it signs for. Off: the tenant is the caller too. A committed decision, never an environment
+#: variable: a checkpoint and a claim belong to the name that made them.
+OWN_NAME = False
 MEMORY_REMOTE_ENV = "L9_MEMORY_REMOTE_URL"
 _ON = frozenset({"1", "on", "true", "yes"})
 CONTRACT_VERSION = "1.0"
@@ -552,11 +557,19 @@ def gate_client_overrides(
     return _signed_overrides(identity, surface, bind)
 
 
+_NO_NODE_NAME = (
+    "this caller has no node name in ops/config/state-binding.json gate_identity; "
+    "State was not asked"
+)
+
+
 def _signed_overrides(
     identity: Mapping[str, Any],
     surface: Mapping[str, Any],
     bind: Callable[[str], str | None] | None,
 ) -> dict[str, Any]:
+    if OWN_NAME and not surface.get("node"):
+        raise StateUnavailable(_NO_NODE_NAME)
     if bind is None:
         secrets_dir = str(_ROOT / "ops" / "secrets")
         if secrets_dir not in sys.path:
@@ -609,17 +622,24 @@ class GateStatePort:
         except ImportError as exc:
             raise StateUnavailable(f"l9-state client not installed ({exc.name})") from exc
         try:
-            self._gate = GateClient(get_gate_client_config_from_env(**gate_client_overrides()))
+            overrides = gate_client_overrides()
+            # A platform that supplies GATE_URL is not in the binding: it has no name there.
+            if OWN_NAME and not overrides.get("local_node"):
+                raise StateUnavailable(_NO_NODE_NAME)
+            self._gate = GateClient(get_gate_client_config_from_env(**overrides))
         except StateUnavailable:
             raise
         except Exception as exc:  # noqa: BLE001 - a Gate configuration gap is reported as unavailable
             raise StateUnavailable(f"Gate client not configured: {exc}") from exc
-        self._tenant = tenant
-        # The principal State records and authorizes for this caller: the SDK turns a
-        # string tenant into tenant.actor == tenant, which Gate binds to the verified key
-        # (R8). State admits an inbox read or ack only as this principal
+        # The principal State records and authorizes for this caller is tenant.actor, which
+        # Gate binds to the verified key (R8). The SDK turns a string tenant into an actor of
+        # the same name. State admits an inbox read or ack only as this principal
         # (consumer_ref == caller principal_ref), so readers default to it.
-        self.principal = tenant
+        self.principal: str = overrides["local_node"] if OWN_NAME else tenant
+        self._tenant: str | dict[str, str] = tenant
+        if OWN_NAME:
+            callers = dict.fromkeys(("actor", "on_behalf_of", "originator"), self.principal)
+            self._tenant = {**callers, "org_id": tenant}
 
     def call(self, action: str, request: dict[str, Any]) -> dict[str, Any]:
         asked, answered = self._shapes[action]
@@ -664,6 +684,30 @@ def _outcome(payload: Mapping[str, Any]) -> Outcome:
         payload.get("state_ref"),
         dict(payload),
     )
+
+
+def _at_or_after(event: Mapping[str, Any], since: datetime) -> bool:
+    return datetime.fromisoformat(str(event["committed_at"]).replace("Z", "+00:00")) >= since
+
+
+@dataclass(frozen=True)
+class InboxPage:
+    """One inbox read. ``first``: the page starts at the inbox's beginning (or is a resync)."""
+
+    messages: list[dict[str, Any]]
+    next_cursor: str | None
+    coverage: str
+    first: bool
+
+
+@dataclass
+class ScopeWrites:
+    """The writes of one scope since a time; ``gap`` says what State did not show, if anything."""
+
+    scope: str
+    writers: dict[str, int] = field(default_factory=dict)
+    objects: list[str] = field(default_factory=list)
+    gap: str | None = None
 
 
 class CtoStateStore:
@@ -885,46 +929,104 @@ class CtoStateStore:
     ) -> tuple[list[dict[str, Any]], str | None, str]:
         """New inbox messages since ``consumer_ref``'s durable checkpoint.
 
-        Returns ``(messages, next_cursor, coverage)``. Each event is followed by ``state.get``
-        of its revision (events carry no payload); the messages are those added since the
-        event's prior revision. Ack ``next_cursor`` with :meth:`ack` once they are handled.
-        ``coverage == "resync_required"`` returns the whole inbox (cold resume).
+        Returns ``(messages, next_cursor, coverage)``. Ack ``next_cursor`` with :meth:`ack` once
+        the messages are handled; reading acknowledges nothing. ``coverage`` is State's own
+        answer: ``bounded`` means more events follow this page. On ``resync_required`` it is
+        ``resync`` and the whole inbox is returned (cold resume).
+
+        At most three State calls, however many messages are unread. Events carry no payload and
+        :meth:`deliver` only ever appends, so the inbox before the page's first event and the
+        inbox at its newest event name every new message, in order. An inbox that lost a message
+        in between is refused, because those two reads could not name what came and went.
         """
-        scope = inbox_scope(session)
-        page = self._observe(
-            "state.events",
-            {
-                "contract_version": CONTRACT_VERSION,
-                "scope_ref": scope,
-                "consumer_ref": consumer_ref,
-                "limit": limit,
-            },
-        )
+        page = self.inbox_page(session, consumer_ref, limit=limit)
+        return page.messages, page.next_cursor, page.coverage
+
+    def _events(
+        self, scope: str, consumer_ref: str, limit: int, cursor: str | None = None
+    ) -> dict[str, Any]:
+        request = {
+            "contract_version": CONTRACT_VERSION,
+            "scope_ref": scope,
+            "consumer_ref": consumer_ref,
+            "limit": limit,
+        }
+        page = self._observe("state.events", {**request, "cursor": cursor} if cursor else request)
         if page.get("status") == "failed":
             raise StateUnavailable(f"state.events {scope}: {page.get('code')}")
+        return page
+
+    def inbox_page(self, session: str, consumer_ref: str, *, limit: int = 200) -> InboxPage:
+        """:meth:`read_inbox`, and whether the page starts at the inbox's beginning.
+
+        Such a page needs no read of an earlier inbox. With :data:`OWN_NAME` on, that call
+        fetches a second page of events when the first is not complete.
+        """
+        scope = inbox_scope(session)
+        page = self._events(scope, consumer_ref, limit)
         if page["coverage"] == "resync_required":
             current = self.read(scope, "inbox")
-            return list((current or {}).get("payload", {}).get("messages") or []), None, "resync"
-        seen: set[str] = set()
-        fresh: list[dict[str, Any]] = []
-        for event in page["events"]:
-            ref = event["state_ref"]
-            prior = event.get("prior_revision")
-            before = (
-                {
-                    m.get("id")
-                    for m in (self._at(scope, ref["object_id"], prior) or {}).get("messages", [])
-                }
+            whole = list((current or {}).get("payload", {}).get("messages") or [])
+            return InboxPage(whole, None, "resync", first=True)
+        starts = bool(page["events"]) and page["events"][0].get("prior_revision") is None
+        if OWN_NAME and starts and page["coverage"] == "bounded":
+            second = self._events(scope, consumer_ref, limit, page["next_cursor"])
+            if second["events"]:  # a resync answer has none: the first page stands, not complete
+                page = {**second, "events": [*page["events"], *second["events"]]}
+        fresh: dict[Any, dict[str, Any]] = {}
+        if page["events"]:
+            first, newest = page["events"][0], page["events"][-1]["state_ref"]
+            prior = first.get("prior_revision")
+            older = (
+                self._at(scope, first["state_ref"]["object_id"], prior)
                 if prior is not None
-                else set()
+                else None
             )
-            for message in (self._at(scope, ref["object_id"], ref["revision"]) or {}).get(
-                "messages", []
-            ):
-                if message.get("id") not in before and message.get("id") not in seen:
-                    seen.add(str(message.get("id")))
-                    fresh.append(dict(message))
-        return fresh, page.get("next_cursor"), str(page["coverage"])
+            latest = self._at(scope, newest["object_id"], newest["revision"])
+            before = {m.get("id") for m in (older or {}).get("messages", [])}
+            after = [dict(m) for m in (latest or {}).get("messages", [])]
+            if latest is None or not before <= {m.get("id") for m in after}:
+                raise StateUnavailable(
+                    f"{scope}: revision {newest['revision']} no longer holds every message of "
+                    "the revisions before it, so the unread ones cannot be named"
+                )
+            for message in after:
+                if message.get("id") not in before:
+                    fresh.setdefault(message.get("id"), message)
+        return InboxPage(
+            list(fresh.values()), page.get("next_cursor"), str(page["coverage"]), first=starts
+        )
+
+    def writes_since(self, scope: str, since: datetime, *, pages: int = 25) -> ScopeWrites:
+        """Who wrote to ``scope`` since ``since``, from the caller and time of each event.
+
+        Reads only. State starts at this caller's own checkpoint when it has one, and may have
+        dropped its oldest events; ``gap`` then says that earlier writes may be missing.
+        """
+        found = ScopeWrites(scope)
+        cursor: str | None = None
+        for number in range(pages):
+            page = self._events(scope, self.principal or DEFAULT_TENANT, 200, cursor)
+            if page["coverage"] == "resync_required":
+                found.gap = f"State shows events only from number {page['retained_from_seq']}"
+                return found
+            events = page["events"]
+            if number == 0:
+                begin = events[0] if events else None
+                if begin is None and page["high_water_seq"]:
+                    found.gap = "this caller acknowledged every event, so State shows none"
+                elif begin and begin["journal_seq"] > 1 and _at_or_after(begin, since):
+                    found.gap = f"State shows events only from number {begin['journal_seq']}"
+            for event in events:
+                found.objects.append(str(event["state_ref"]["object_id"]))
+                if _at_or_after(event, since):
+                    name = str(event["principal_ref"])
+                    found.writers[name] = found.writers.get(name, 0) + 1
+            cursor = page.get("next_cursor")
+            if page["coverage"] == "complete":
+                return found
+        found.gap = f"more than {pages} pages of events; the newest are missing"
+        return found
 
     def _at(self, scope: str, object_id: str, revision: int) -> dict[str, Any] | None:
         result = self._observe(

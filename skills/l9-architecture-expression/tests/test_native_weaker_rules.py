@@ -9,7 +9,7 @@ import importlib.util
 import sys
 import unittest
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 TESTS = Path(__file__).resolve().parent
 
@@ -107,7 +107,7 @@ def case(ident: str, law: str, request: Any, **wanted: Any) -> dict[str, Any]:
 SUM, REJECT = "TALLY-SUM-001", "TALLY-REJECT-001"
 
 
-def asks(book: Any, count: int, limit: int) -> dict[str, Any]:
+def asks(book: str, count: int | str, limit: int) -> dict[str, Any]:
     return {"book": book, "count": count, "limit": limit}
 
 
@@ -139,7 +139,13 @@ ALL = [
 ]
 
 
-class WeakerCase(C.NativeClosureCase):
+if TYPE_CHECKING:
+    from test_native_closure import NativeClosureCase
+else:
+    NativeClosureCase = C.NativeClosureCase
+
+
+class WeakerCase(NativeClosureCase):
     def asked(self, cases: list[dict[str, Any]], change: Any = None) -> dict[str, Any]:
         def document(made: dict[str, Any]) -> None:
             rules(made)
