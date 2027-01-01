@@ -11,7 +11,6 @@ Brief-SHA256: 8d2707f92b81a08a54bb721a1957f728640f4677674f75ca972667eca95d5220
 
 ## WRITE PATHS
 - `environment/agents/adapters/claude-code/tests/test_capability_utilization_hooks.py`
-- `filetree.md`, only the lines of the two removed paths; if a generator owns the file, run the generator instead
 - `docs/campaigns/12-31-26/autonomy/lanes/TEST-STOP-CWD.md` (this spec)
 
 ## SPEC
@@ -19,7 +18,6 @@ Commit this brief as `docs/campaigns/12-31-26/autonomy/lanes/TEST-STOP-CWD.md`, 
 
 1. In `test_stop_block_shape`, the payload gets `"cwd": str(self.home)`, with a short comment why. No assertion changes, and the hook does not change.
 2. Look at the other tests of that file for the same gap and repair them the same way, if there are any.
-3. Remove the two lines from `filetree.md` once RUNTIME-REST is on main.
 
 Acceptance criteria:
 - From an empty folder with a fresh `.l9/pr/pr-summary.json`, the test file fails before the change and passes after it.
@@ -41,3 +39,7 @@ Run the targeted tests, commit your own paths, then in two separate calls: `pyth
 
 ## REPORT
 Report the mode JSON if you re-bind it, then blockers, questions, publication and completion only.
+
+# Amendment to the brief above
+
+The coordinator struck item 3 and the write path `filetree.md`: a generator owns that list, and it is regenerated separately. `Brief-SHA256` covers the brief as it was issued.
