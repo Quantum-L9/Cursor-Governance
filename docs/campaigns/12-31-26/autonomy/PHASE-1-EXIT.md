@@ -13,10 +13,10 @@ Measured on main `2bb87689881c99318b1e0d4e41d0e222ba183f4b`, unless a line names
 | P1-03 `/lcto` and lanes | **holds** | Every check passes in both states. Autonomous container fill is a PE feature; without PE it says so and launches nothing. |
 | P1-04 PE installed | **holds in part** | All PE suites pass. Missing: no container was run, "no second writer" was checked by reading only, and two package names exist on both sides. |
 | P1-05 PE entry points without PE | **holds** | Each refuses in one line, exits nonzero and starts nothing. |
-| P1-06 root CI and manifests | **holds in part** | Validators and root CI tests pass without PE. The widest run has one failure, the same with PE, and #2560 repairs it. Missing: without PE, root-file protection ran only on an incomplete copy. |
+| P1-06 root CI and manifests | **holds in part** | Validators and root CI tests pass without PE. The latest wide run has one failure, the same with PE, and #2560 repairs it. Missing: without PE, root-file protection ran only on an incomplete copy. |
 | P1-07 ledger | **holds** | Every seam has a disposition, its proof and its revert point. No PE file was removed. |
 
-**The widest run has no failure that depends on PE.** On main `181246691` one test failed in both states; #2560 repairs it. The run was not repeated after that; see [the full suite](#full-root-suite-without-pe).
+**The latest wide run has no failure that depends on PE.** On main `181246691` one test failed in both states; #2560 repairs it. The run was not repeated after that; see [the full suite](#full-root-suite-without-pe).
 
 ## How the two states were made
 
@@ -207,7 +207,7 @@ $PY -m pytest -q $T/test_lcto_pec_multi_sub_cto.py tests/ops/scripts/test_makefi
 | Root tests that read the whole tree, group C: suite registry, shards, fast selection, make graph | 145 pass | 132 pass, 4 skipped, 9 fail because the copy is incomplete | unit test |
 | Root-file protection | exit 0 | exit 1 with one finding: `.mcp.json` is not in the copy. No finding names PE | run in a worktree; run in a copy |
 
-**The 11 failures in the copy** look for things it does not have: auditor-written tests such as `tests/ops/memory`, files under `reports/`, a GitHub origin, and at least 1,000 Python files. In auditor 2's complete copy the changed test files pass without PE (10,844 and 512 passed at `f6ed78f4`). The unchanged ones are in the widest run, which has no failure there.
+**The 11 failures in the copy** look for things it does not have: auditor-written tests such as `tests/ops/memory`, files under `reports/`, a GitHub origin, and at least 1,000 Python files. In auditor 2's complete copy the changed test files pass without PE (10,844 and 512 passed at `f6ed78f4`). The unchanged ones are in the earlier wide run, which has no failure there.
 
 **Skipped tests** test PE itself. #2503 marks them `optional_consumer`, and they are skipped only when the PE folder and its manifest entry are both gone.
 
@@ -255,14 +255,14 @@ git diff --diff-filter=D --name-only bec7bf96 -- environment/program-execution  
 
 ## Full root suite without PE
 
-The widest run was made on main `181246691`, in both states:
+The latest wide run was made on main `181246691`, in both states:
 
 | State | Passed | Skipped | Failed |
 |---|---|---|---|
 | PE absent | 18,807 | 186 | 1 |
 | PE present | 19,284 | 11 | 1, the same test |
 
-The test is `test_the_hook_with_state_unreachable_exits_0_with_one_line_in_time` in `tests/ops/autonomy/test_session_state.py`. It took a time budget from the environment of the run. #2560 (merge `b4e0e6204afb`, revert point `94d9db5ff8ed`) lets it set the normal budget itself. The widest run was not repeated after that.
+The test is `test_the_hook_with_state_unreachable_exits_0_with_one_line_in_time` in `tests/ops/autonomy/test_session_state.py`. It took a time budget from the environment of the run. #2560 (merge `b4e0e6204afb`, revert point `94d9db5ff8ed`) lets it set the normal budget itself. The latest wide run was not repeated after that.
 
 **Not covered by this run:** `tests/campaigns`, `tests/commands`, `tests/contracts`, `tests/org_policy`, `tests/scripts`, `tests/tools`, and the single test files directly under `tests/`.
 
@@ -272,7 +272,7 @@ Auditor 2's earlier runs without PE, made for #2503:
 |---|---|---|---|---|
 | `f6ed78f4`, the audited head of #2503 | all of `tests/ops/autonomy` and `autonomy/tests` | 10,844 | 99 | 0 |
 | `f6ed78f4` | the other changed test files, `tests/environment` and the make tests | 512 | 75 | 0 |
-| `ff3ff23b` plus auditor 2's patch | wide run | 19,106 | 180 | 3 |
+| `ff3ff23b` plus auditor 2's patch | an earlier wide run | 19,106 | 180 | 3 |
 
 The three failures were in `ops/scripts/tests/test_fixture_wrapper_reentry_guard.py` and also happened with PE. Tests left git processes behind. #2513 (merge `246d2d0a6c28`, revert point `bf9d76d314d0`) closes those processes after each test.
 
