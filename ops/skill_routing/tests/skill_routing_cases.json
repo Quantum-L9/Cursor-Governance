@@ -451,6 +451,21 @@
       "prompt": "Write an ADR for who consumes the events api",
       "expected_primary": "l9-architecture-decision-records",
       "expected_supporting": ["l9-structured-reasoning"]
+    },
+    {
+      "prompt": "/coding-agent Make a plan to resume capability work from state and resume the existing Strategic Capability Utilization operational consumption campaign across ordinary Claude Code sessions",
+      "expected_primary": null,
+      "forbidden": ["l9-claude-code-deepseek"]
+    },
+    {
+      "prompt": "The capability layer lives above the skills. Move the guide on which read answers which question, with its limits, out of l9-code-analysis and into the shared layer every session already gets. Skills inherit it and carry no copy.",
+      "expected_primary": null,
+      "forbidden": ["l9-code-analysis"]
+    },
+    {
+      "prompt": "Use l9-code-analysis to map the import graph of the hydration module",
+      "expected_primary": "l9-code-analysis",
+      "expected_supporting": ["l9-structured-reasoning"]
     }
   ]
 }
