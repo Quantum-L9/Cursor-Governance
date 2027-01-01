@@ -75,8 +75,9 @@ Tracked files under `rules/`, `commands/`, `skills/`, `governance/`, `kernels/`,
 | `README.md:131`, `commands/governance-backup.md:59` | session end runs the backup | §5.1 (2026-09-13) |
 | `rules/75-bounded-session-autonomy.mdc:25` | a Claude runtime under the Claude adapter | AGENTS.md 2026-10-06 item 5: root `autonomy/` |
 | `skills/l9-bounded-autonomy/SKILL.md:28`, `environment/agents/PEER_EXECUTION.md:72`, `environment/agents/cursor-subagents/README.md:47` | only the operator invokes Program Execution | law of 2026-12-08 (`PROGRAM_EXECUTION_INVOCATION_UNRESTRICTED_V1`) |
-| `skills/l9-bounded-autonomy/SKILL.md:35`, `:63`, `:68`, its `references/doctrine-map.md:20`, `:48` and `references/join-and-merge-gate.md:3`, `:31` | a merge always needs a human authorization per head | §6.2.16: checked only in `strict`; `ops/config/merge-authority.json` ships `disabled`. One note at the top of each page; the strict text stays |
+| `skills/l9-bounded-autonomy/SKILL.md:35`, `:63`, `:68`, its `references/doctrine-map.md:20`, `:48` and `references/join-and-merge-gate.md:3`, `:31` | a merge always needs a human authorization per head | §6.2.16: a merge needs the operator's request in every mode (item 2); the authorization per head is checked unless `ops/config/merge-authority.json` says `disabled`, as it does as shipped (item 1). One note at the top of each page; the strict text stays |
 | `docs/CLAUDE_SURFACE_PARITY.md:34`, `skills/l9-issue-remediation/references/handoff-to-pr-remediation.md:81`, `skills/AUTONOMY_MANIFEST.yaml:100`, `skills/l9-pr-remediation/expertise_model.yaml:25` and its line in `skill_intelligence_report.yaml`, `environment/agents/adapters/claude-code/web/environment.env.example:120`, `ops/autonomy/surface_profile.yaml:24`, `:562`, `:610` | the same | the same |
+| `ops/autonomy/surface_profile.yaml:52` (comment) and `:532` (session-start text), `skills/l9-pr-remediation/references/converge-laws.md:15`, `merge-advise.md:60`, `run-contract.md:130` | the authorization rules apply only when the switch says `strict` | §6.2.16 item 1: a missing, unreadable or unknown value reads as `strict` |
 | `docs/CLAUDE_SURFACE_PARITY.md:32` | this adapter still runs tree kernels in `make pr` | AGENTS.md 2026-10-06 |
 | `ops/autonomy/surface_profile.yaml:12` (comment) | Cursor asks before it publishes | law of 2026-12-06, item 4 |
 | `ops/autonomy/surface_profile.yaml:596` | L4 denies `git push` and `gh pr create` until release | §6.2.4, §6.2.8 |
@@ -125,7 +126,7 @@ Each changed file was compared with main: shell files without their comment line
 
 ## Reserved actions
 
-None of these tests was changed. All pass on this branch: 1,224 tests in the files below, `tests/ops/autonomy/` where no folder is given.
+None of these tests was changed. All pass on this branch: 1,214 tests in the files below, `tests/ops/autonomy/` where no folder is given.
 
 | Action | Tests |
 |---|---|

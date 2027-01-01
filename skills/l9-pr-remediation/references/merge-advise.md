@@ -57,7 +57,7 @@ nothing an audit finding holds. Run it from a clone of the target repository (or
   the first green PR. Zero unresolved `reviewThreads` (any author, paginated)
   immediately before each merge.
 
-When `ops/config/merge-authority.json` says `strict`, a merge also needs human
+When `ops/config/merge-authority.json` says `strict` (a missing or unknown value reads as `strict`), a merge also needs human
 authorization for the PR's current head: the records that count, who
 transcribes them and the MERGE_PENDING end state are in
 [merge-authority-strict.md](merge-authority-strict.md), loaded only in that mode.

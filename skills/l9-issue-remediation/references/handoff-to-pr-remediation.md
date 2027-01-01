@@ -78,10 +78,13 @@ closure.
 
 1. Load **`l9-pr-remediation`** Converge (`skills/l9-pr-remediation/SKILL.md`)
    for each owning repo that has open PRs this run created.
-2. It remediates, then merges each ready PR with `stack_safe_merge.py`, under its own
-   merge rule: `ops/config/merge-authority.json` decides whether a human authorization
-   bound to that PR and head is checked (CANONICAL_LAW §6.2.16; as shipped it is not).
-   This skill does not merge.
+2. It remediates, then merges each ready PR with `stack_safe_merge.py`. A merge needs the
+   operator's request, in chat or by their own `/l9-pr-remediation`; an agent's own call is
+   not one (CANONICAL_LAW §6.2.16 item 2). A merge that starts a release (§6.2.25 item 9)
+   and listed paths of `Quantum-L9/.github` (§6.2.26) need the operator's own instruction
+   for it. Unless `ops/config/merge-authority.json` says `disabled` (as shipped it does),
+   each merge also needs the human authorization bound to that PR and head. This skill
+   does not merge.
 3. Do not run a second CI babysit loop inside this skill.
 4. Breadcrumb law for issues must already be satisfied (memory + comments +
    close-if-evidence-qualifies + conditional session-ref).

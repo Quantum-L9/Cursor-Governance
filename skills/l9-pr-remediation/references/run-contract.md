@@ -127,7 +127,7 @@ FIRST_MERGE_GATE forbids any merge until:
 - overlap matrix known
 - stack parents known (`P_stack`)
 - the PR is in `merge_now` (oldest safe green prefix; later remediations do not hold it)
-- when `ops/config/merge-authority.json` says `strict`: the authorization condition in [merge-authority-strict.md](merge-authority-strict.md)
+- when `ops/config/merge-authority.json` says `strict` (a missing or unknown value reads as `strict`): the authorization condition in [merge-authority-strict.md](merge-authority-strict.md)
 - expected merge effect on remaining PRs known
 - merge strategy selected (squash if unstacked; `--merge` or children-first if stacked)
 

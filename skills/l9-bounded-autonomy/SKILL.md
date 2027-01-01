@@ -31,8 +31,8 @@ Map ADR-0001 onto Cursor through root autonomy: fan out non-dependent work and d
 > says `"enforcement": "disabled"` (the shipped value), merge authorization is not checked:
 > when the operator asks for a merge or invokes `/l9-pr-remediation`, a ready PR is merged with
 > `stack_safe_merge.py --run`, with no grant and no MERGE_PENDING. What this skill says about
-> human authorization, grants and `authorize_merge.py` applies only when the switch says
-> `strict`. Two merges still need the operator's own instruction: one that starts a release
+> human authorization, grants and `authorize_merge.py` applies unless the switch says
+> `disabled`. Two merges still need the operator's own instruction: one that starts a release
 > (§6.2.25 item 9) and one that changes a listed path of `Quantum-L9/.github` (§6.2.26).
 > Force-push, `--admin` and hard reset stay denied either way.
 
