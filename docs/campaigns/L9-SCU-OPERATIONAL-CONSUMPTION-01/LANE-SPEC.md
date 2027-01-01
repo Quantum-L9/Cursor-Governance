@@ -76,3 +76,28 @@ and its reconciler, the skill router and registry, `capability_bind.py`,
 | S7 | New. Owner: environment. An ordinary session started without `Quantum-L9/l9-state` cannot install the State client, so its State hooks skip. The remedy is `session_state.py` `_client_remedy`; the installer now prints the refusal. |
 | S8 | New. Owner: `Quantum-L9/l9-command-center`. The collector reads GitHub and State and no machine-local file. `capability_utilization_report.py --aggregate` prints the counts-only document (`l9.capability-utilization-aggregate/v1`); nothing publishes it where the collector can read it. Until then adoption across machines is UNKNOWN. |
 | S9 | New. Owner: skill routing (`ops/skill_routing/route_prompt.py`, `skills/l9-claude-code-deepseek`). The description fallback scores one phrase three ways: "Claude Code session" gave 5 + 3 + 3 + 6 = 17 and forced `l9-claude-code-deepseek` on a campaign prompt. Counting the phrase once still leaves 9 against a threshold of 8, and `test_description_fallback` pins that one trigram routes. Repro: `ops/skill_routing/resolve.py --prompt "... across ordinary Claude Code sessions"`. |
+
+## Seams added by the second slice
+
+| Seam | Owner | What is missing |
+|---|---|---|
+| S10 | Closed 2026-12-31, not needed | Operator ruling: the capability layer lives above the skills. The guide is in the always-loaded rule `rules/97-graph-layer-boundary.mdc`; skills inherit it and carry no pointer or copy |
+| S11 | Domain operationalization lane (`ops/autonomy/topology_ceg.py`) | `UNKNOWN_REPOSITORY` for a subject carried inside another publication unit (finding D3) |
+| S12 | Packet producer and lowering tool | Non-decorator HTTP and MCP surfaces, and config-file version pins, are not in the graph (D4, D5) |
+| S3, restated | `ops/autonomy/local_execution_gate.py` | A loop over a reader with a shell variable is refused, which pushes a session to a wrapper script that the evidence classifier cannot see (D2) |
+
+L9-Ops-MCP #59 (release) and #68 (production feed) are open and held by their owner;
+production reads wait on them and on S6.
+
+## Where later intelligence would be read (prepared, nothing built)
+
+| Factory stage | Consumer that exists in this repository | Reads today | Would read later |
+|---|---|---|---|
+| Strategic planning | Planner mode, `ops/autonomy/planner_ceg.py` | `frontier` over the admitted Plan | Ranked intervention opportunities |
+| Architecture, specification | `l9-global-architect`, `l9-architecture-expression` | The organization reads, through the always-loaded rule | Provider and reuse candidates, missing primitives |
+| Foundation admission | `l9-projection-admission` | Nothing from the graph | Consumers of a changed semantic, once pins are lowered (S12) |
+| Compilation, birth | `skills/l9-architecture-expression/scripts/native_compiler_bridge.py`, the birth runner in its own repository | Pinned compiler only | Known blockers, realization readiness |
+| Coding | Coding Agent mode, `ops/autonomy/capability_evidence.py` | `dependents`, `ask`, `find`, measured | High-leverage interventions, existing repairs |
+| CI | The defense pack reader at SessionStart | The active pack | Failure correlation across a shared surface |
+| PR remediation | `l9-pr-remediation` signals ingest | PR checks and threads | Shared dependency surface, repair history |
+| Deployment, production | Command Center reader (`l9-command-center` MCP) | Services, deployments, failing workflows | Runtime dependencies, consumption (S8) |
