@@ -2350,6 +2350,7 @@ def start_task(
         task = db.task(task_id)
         if task is None:
             raise ControllerError(f"unknown task: {task_id}")
+        _require_not_halted(db, task_id)
         state = str(task["runtime_state"] or "")
         if state == "VERIFYING":
             # verify() is synchronous. VERIFYING after a crashed or abandoned
@@ -5098,6 +5099,15 @@ def complete_task(
         db.close()
 
 
+def _require_not_halted(db: StateDB, task_id: str) -> None:
+    """Refuse to start a task, or to write for it, unless its campaign is not halted."""
+    if db.get_meta("global_halt", None) is not False:
+        raise ControllerError(
+            f"{task_id}: the campaign is halted; nothing runs until `pec resume`",
+            error_code="PROGRAM_HALTED",
+        )
+
+
 def set_halt(workspace: Path, halted: bool, reason: str, actor: str) -> dict[str, Any]:
     db, ledger = open_runtime(workspace)
     try:
@@ -5555,6 +5565,7 @@ def write_from_git(
         )
     db, ledger = open_runtime(workspace)
     try:
+        _require_not_halted(db, task_id)
         attempt, lease, contract, worktree = _mediated_context(db, task_id)
         rel = _scoped_dest(contract, dest)
         checkout = _source_checkout(contract, worktree, repository_id, source_checkout)
@@ -6025,6 +6036,7 @@ def run_generator(workspace: Path, task_id: str, *, index: int) -> dict[str, Any
 
     db, ledger = open_runtime(workspace)
     try:
+        _require_not_halted(db, task_id)
         attempt, lease, contract, worktree = _mediated_context(db, task_id)
         generators = [item for item in contract.get("generators") or [] if isinstance(item, dict)]
         if not 0 <= index < len(generators):

@@ -409,6 +409,8 @@ def parser() -> argparse.ArgumentParser:
     return p
 
 
+#: Commands that only the campaign entrance runs. `halt` is not one of them: the
+#: stop of a campaign works from any shell.
 _TUNNEL_COMMANDS = frozenset(
     {
         "bootstrap",
@@ -434,7 +436,6 @@ _TUNNEL_COMMANDS = frozenset(
         "set-decision",
         "set-unknown",
         "evaluate-gate",
-        "halt",
         "resume",
         "export-handoff",
         "close",
