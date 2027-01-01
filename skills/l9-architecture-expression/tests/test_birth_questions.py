@@ -80,6 +80,20 @@ class TestBirthQuestions(unittest.TestCase):
                     asked = self.asked(unknown(field, said))[field]
                     self.assertEqual(asked["artifact"], file or "repository-spec.yaml")
 
+    def test_the_deployment_block_is_asked_about_in_the_repository_spec(self) -> None:
+        """Audit F2530-2. Both files have a section of this name, and the compiler reads this one.
+
+        ``node_deploy.py`` takes the ``l9.node-deployment/v1`` block from the RepositorySpec only.
+        """
+        said = (
+            "the RepositorySpec declares no deployment (l9.node-deployment/v1) block, so owner_team "
+            "and secrets_project_slug are undetermined"
+        )
+        for field in ("deployment", "deployment.owner_team"):
+            with self.subTest(field):
+                asked = self.asked(unknown(field, said))
+                self.assertEqual(asked[field]["artifact"], "repository-spec.yaml")
+
     def test_a_question_carries_no_answer(self) -> None:
         for question in self.asked(VALIDATE, FORMS, MISSION).values():
             keys = {"field", "artifact", "pointer", "question", "for", "compiler_says"}
