@@ -134,6 +134,7 @@ class Qualification:
         self.closure: Closure | None = None
         self.composition: dict[str, Any] | None = None
         self.birth: dict[str, Any] = {"asked": False, "questions": []}
+        self.weakened: dict[str, Any] | None = None
         self.bound_files: dict[str, str] = {}
 
     def add(self, code: str, stage: str, owner: str, detail: str, **more: Any) -> None:
@@ -495,6 +496,11 @@ def judge_native(
     )
     if facts.get("birth"):
         result.birth = open_questions(facts["birth"])
+    result.weakened = facts.get("weakened_rules")
+    for row in table(result.weakened).get("operations") or []:
+        for change in row.get("not_noticed") or []:
+            item = {"operation": row["operation"], **change}
+            result.review.add("weaker_rules_no_call_notices", item)
     Attribution(result, pack, facts["checks"], args.described["gate_rules"]).run()
     result.findings = said_once(result.findings)
     if result.closure:
@@ -1077,6 +1083,7 @@ def qualify(args: argparse.Namespace) -> dict[str, Any]:
         "for_review": {topic: items for topic, items in result.review.items.items() if items},
         "awaiting_realization": result.pending,
         "birth": result.birth,
+        "weakened_rules": result.weakened,
         "executable_closure": executed,
         "composition": result.composition,
         "law_chain": chain if chain["laws"] else None,

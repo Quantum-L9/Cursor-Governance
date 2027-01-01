@@ -41,7 +41,9 @@ from functools import partial
 from pathlib import Path
 from typing import Any
 
+import weakened_rules
 import yaml
+from declared_symbols import table
 
 LOCK = "semantics.lock.yaml"
 BEHAVIOR, STRUCTURE = "l9.behavior-contract/v1", "l9.structural-requirements-ir/v1"
@@ -130,6 +132,7 @@ class Checks:
         self.reads: Reads | None = None
         self.binding: str | None = None
         self.birth: dict[str, Any] | None = None
+        self.weakened: dict[str, Any] | None = None
 
     def add(self, check: str, status: str, **facts: Any) -> None:
         self.rows.append({"check": check, "status": status, **plain(facts)})
@@ -336,6 +339,7 @@ def product(root: Path, checks: Checks, args: argparse.Namespace) -> None:
     built = checks.run("conformance_closure", close)
     if built is not None and not args.twin:
         checks.birth = birth(documents["repository"], built, close, checks.compiler_error)
+        checks.weakened = weaker_rules(documents["topology"], root, built.files["fixture-ir.json"])
     if built is not None:
         checks.rows[-1]["requirements"] = plain(built.requirements)
         # What a conformance receipt of these laws, cases and witnesses names by digest.
@@ -377,6 +381,27 @@ def product(root: Path, checks: Checks, args: argparse.Namespace) -> None:
         checks.run(
             "package_build", lambda: compiler.compile_package(build, implementation, **lowering)
         )
+
+
+def weaker_rules(topology: Any, root: Path, lowered: bytes) -> dict[str, Any]:
+    """Which weaker rules the pack's own test calls would not notice. No finding, so no row."""
+    interfaces = table(topology, "interfaces")
+    public = [
+        *(interfaces.get("actions") or []),
+        *(interfaces.get("public_programmatic_surfaces") or []),
+    ]
+    contracts: dict[str, Any] = {str(entry.get("id")): None for entry in public}
+    for path in sorted(root.rglob("*.yaml")):
+        document = yaml.safe_load(path.read_bytes())
+        if isinstance(document, dict) and document.get("schema") == BEHAVIOR:
+            operation = str(table(document, "operation").get("ref"))
+            if operation in contracts:
+                contracts[operation] = document
+    cases = json.loads(lowered).get("fixture_cases") or []
+    try:
+        return weakened_rules.asked(weakened_rules.Compiler(), contracts, cases)
+    except Exception as exc:  # a compiler without these passes answers nothing, and that is said
+        return {"not_answered": f"{type(exc).__name__}: {exc}"}
 
 
 def birth(
@@ -1040,6 +1065,7 @@ def main() -> int:
     facts.update(checks=checks.rows, stand_ins=checks.stand_ins, unread=checks.unread)
     facts["sections_not_covered"] = checks.sections
     facts["birth"] = checks.birth
+    facts["weakened_rules"] = checks.weakened
     if checks.packages is not None:
         facts["packages"] = checks.packages.facts
         facts["required_capabilities"] = checks.packages.required
