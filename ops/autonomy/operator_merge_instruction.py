@@ -2786,6 +2786,42 @@ def find_instruction(
     return dict(latest_authorization)
 
 
+#: An order to release or deploy: the verb where an instruction puts it. "the release pull
+#: request" and "it deploys on merge" are not orders.
+_RELEASE_ORDER = re.compile(
+    r"(?:^|[,(]|\b(?:and|then|please|also|now|yes)\b)\s*(?:(?:please|then|also|now)\s+)?"
+    r"(?:release|deploy|ship|publish)\b"
+    r"(?!\s+(?:pr|prs|pull|branch|notes?|commit|candidate|trial|workflow|is|was|has|will)\b)",
+    re.I,
+)
+_NO_RELEASE = re.compile(
+    r"\b(?:don'?t|do\s+not|never|not|without|no)\b[^.;]*\b(?:release|deploy|ship|publish)", re.I
+)
+_VERSION = re.compile(r"(?<![\w.])v?(\d+\.\d+\.\d+)(?![\w.]*\d)")
+
+
+def orders_release(entry: dict[str, Any], version: str) -> bool:
+    """Whether a recorded instruction orders the release or deploy of ``version``.
+
+    CANONICAL_LAW 6.2.25 item 9: a general order to merge is not enough. So the receipt has
+    to name this one pull request, and its text has to order a release or a deploy. A text
+    that names other versions only is an order for those.
+    """
+    if entry.get("scope") != SCOPE_PR or entry.get("source") == SOURCE_SKILL:
+        return False
+    text = str(entry.get("excerpt") or "")
+    named = _VERSION.findall(text)
+    if (named and version not in named) or _NO_RELEASE.search(text):
+        return False
+    return any(
+        _RELEASE_ORDER.search(clause)
+        for sentence in _sentences(text)
+        if not _is_question(sentence)
+        for clause, presented in _clauses(sentence)
+        if not presented
+    )
+
+
 def fleet_instruction(
     repo: str,
     pr: str | int | None = None,

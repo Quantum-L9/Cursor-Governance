@@ -256,6 +256,8 @@ If `docker_sandbox.py ensure` fails, or Docker is unavailable on the surface, re
        `release-approvals/<repository>-<version>.md`. The pull request then says only
        "approved by the operator on <date>, record kept privately". When the private record
        cannot be written, stop.
+     - `stack_safe_merge.py --run` reads this record before a merge that starts the
+       release, and refuses the merge when it finds none that covers the version.
    - Try a bump at its pull request's head, with `main` merged in when the trial starts.
      Try a bump that is already on `main` at `main`'s tip. Any later commit to the pull
      request needs a new trial.

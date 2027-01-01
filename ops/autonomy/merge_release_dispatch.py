@@ -38,6 +38,13 @@ Gaps, by design: a merge made outside ``stack_safe_merge.py --run`` (the GitHub
 UI, the merge queue path ``--queue``, a binding-engine auto-merge) is not seen
 here. Recovery is ``l9 release DISPATCH=1`` from a checkout of that repository.
 
+Before the merge, ``--run`` asks the same question (:func:`merge_starts_release`), because
+CANONICAL_LAW 6.2.25 item 9 lets such a merge happen only under the operator's instruction
+for that release. Two reads settle an ordinary pull request: its changed files and the
+base's ``.l9/release.json``. The engine runs only when the pull request changes a file the
+declaration names, or the declaration. Where the merge would start a release,
+:func:`recorded_approval` looks for the approval the law asks for.
+
 Offline (tests): with ``L9_STACK_PROBE_FILE`` set, the PR's probe entry supplies
 ``release_plan`` (the plan JSON; or ``{"exit": n}`` for a refused or failed
 plan), ``release_plan_before`` (the same for the commit the merge was made on;
@@ -48,14 +55,18 @@ entry without ``release_plan`` is skipped. Nothing is fetched or dispatched.
 
 from __future__ import annotations
 
+import base64
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
+import tomllib
+import urllib.parse
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 _HERE = Path(__file__).resolve().parent
 _SCRIPTS = _HERE.parent / "scripts"
@@ -65,7 +76,12 @@ if str(_SCRIPTS) not in sys.path:
     sys.path.insert(0, str(_SCRIPTS))
 
 import l9_release  # noqa: E402
-from merge_gate import _probe_file_entry  # noqa: E402
+import merge_authority_switch  # noqa: E402
+import operator_merge_instruction as omi  # noqa: E402
+from merge_gate import _gh_rest_json, _probe_file_entry  # noqa: E402
+
+#: A repository's release declaration. It names the version file and the changelog.
+DECLARATION = ".l9/release.json"
 
 DISPATCHED = "dispatched"
 SKIPPED = "skipped"
@@ -188,13 +204,28 @@ def _was_waiting(code: int, before: dict[str, Any] | None, plan: dict[str, Any])
     return before.get("exact_tag") == plan.get("exact_tag")
 
 
+class Answer(NamedTuple):
+    """Whether a merge starts a release, why, and the version it would release."""
+
+    starts: bool
+    reason: str
+    version: str = ""
+
+
+class Undetermined(RuntimeError):
+    """Nobody can say whether a merge starts a release. ``version`` is the one the head
+    carries, when that could be read."""
+
+    def __init__(self, message: str, version: str = "") -> None:
+        super().__init__(message)
+        self.version = version
+
+
+Planner = Callable[[str, str, dict[str, str]], tuple[int, dict[str, Any] | None, str]]
+
+
 def would_release(
-    repo: str,
-    head: str,
-    base: str,
-    *,
-    planner: Callable[[str, str, dict[str, str]], tuple[int, dict[str, Any] | None, str]]
-    | None = None,
+    repo: str, head: str, base: str, *, planner: Planner | None = None
 ) -> tuple[bool, str]:
     """Whether merging ``head`` into ``base`` would bring a version that starts a release.
 
@@ -202,8 +233,14 @@ def would_release(
     batch can leave that pull request to the operator (CANONICAL_LAW 6.2.25 item 9). Reads
     only. Raises when the engine gives no decision: unknown is not "no release".
     """
+    answer = release_answer(repo, head, base, planner=planner)
+    return answer.starts, answer.reason
+
+
+def release_answer(repo: str, head: str, base: str, *, planner: Planner | None = None) -> Answer:
+    """:func:`would_release` with the version. ``--run`` and ``--batch`` both ask it."""
     if gate := l9_release.receipt_gate(repo):
-        return False, gate
+        return Answer(False, gate)
     pin = l9_release.released_pin(l9_release.load_pin())
     ask = planner or live_plan
     code, plan, output = ask(repo, head, pin)
@@ -211,11 +248,277 @@ def would_release(
         raise RuntimeError(f"release plan failed (exit {code}){_said(output)}")
     release, reason = decide(code, plan)
     if not release or plan is None:
-        return False, reason + (_said(output) if code != 0 else "")
+        return Answer(False, reason + (_said(output) if code != 0 else ""))
     code, before, _ = ask(repo, base, pin)
     if _was_waiting(code, before, plan):
-        return False, f"{plan['exact_tag']} was already waiting for its release"
-    return True, reason
+        return Answer(False, f"{plan['exact_tag']} was already waiting for its release")
+    version = str(plan.get("version") or plan.get("exact_tag") or "").removeprefix("v")
+    return Answer(True, reason, version)
+
+
+def _absent(exc: Exception) -> bool:
+    return "HTTP 404" in str(exc)
+
+
+def _file_at(repo: str, path: str, ref: str) -> str | None:
+    """The text of ``path`` at ``ref``, or None when there is no such file. Raises otherwise."""
+    where = f"repos/{repo}/contents/{urllib.parse.quote(path)}?ref={urllib.parse.quote(ref)}"
+    try:
+        document = _gh_rest_json(where)
+    except RuntimeError as exc:
+        if _absent(exc):
+            return None
+        raise
+    if not isinstance(document, dict) or document.get("encoding") != "base64":
+        raise RuntimeError(f"{path} of {repo} at {ref} is not a readable file")
+    return base64.b64decode(str(document.get("content") or "")).decode("utf-8")
+
+
+def _changed_files(repo: str, pr: str, count: int | None) -> list[str]:
+    """Every path the pull request changes, renames under both names, proven complete."""
+    return merge_authority_switch.changed_files(repo, pr, expected=count)
+
+
+def _declaration(repo: str, ref: str) -> dict[str, Any] | None:
+    """``.l9/release.json`` at ``ref``; None when the repository declares no release there."""
+    text = _file_at(repo, DECLARATION, ref)
+    if text is None:
+        return None
+    document = json.loads(text)
+    if not isinstance(document, dict):
+        raise RuntimeError(f"{DECLARATION} of {repo} at {ref} is not a JSON object")
+    return document
+
+
+def declared_paths(declaration: dict[str, Any]) -> frozenset[str]:
+    """The files that decide a release, as the declaration names them: itself, the file with
+    the version, and the changelog with its dated section (6.2.25 item 9)."""
+    named = (declaration.get("version_authority"), declaration.get("changelog"))
+    return frozenset({DECLARATION, *(str(path) for path in named if path)})
+
+
+def _head_version(repo: str, head: str) -> str:
+    """The version ``head`` carries in the file its declaration names; empty when unreadable."""
+    try:
+        path = str((_declaration(repo, head) or {}).get("version_authority") or "")
+        text = _file_at(repo, path, head) if path else None
+        if text is None:
+            return ""
+        if path.endswith(".toml"):
+            return str(tomllib.loads(text)["project"]["version"])
+        return str(json.loads(text)["version"])
+    except (RuntimeError, ValueError, KeyError, TypeError):
+        return ""
+
+
+def _merged_tree(repo: str, head: str, base: str, pull: dict[str, Any]) -> str:
+    """A commit with the tree the merge will have: ``head`` itself when it contains ``base``,
+    else GitHub's test merge of exactly this head and this base."""
+    where = f"repos/{repo}/compare/{urllib.parse.quote(base, safe='/')}...{head}"
+    behind = (_gh_rest_json(where) or {}).get("behind_by")
+    if behind == 0:
+        return head
+    test = str(pull.get("merge_commit_sha") or "")
+    if behind and test:
+        tip = _gh_rest_json(f"repos/{repo}/commits/{urllib.parse.quote(base, safe='')}")["sha"]
+        parents = [p["sha"] for p in _gh_rest_json(f"repos/{repo}/commits/{test}")["parents"]]
+        if parents == [tip, head]:
+            return test
+    raise RuntimeError(
+        f"the head is behind {base} and GitHub holds no test merge of both as they are now; "
+        "merge the base into it, or try again"
+    )
+
+
+def merge_starts_release(
+    repo: str,
+    pr: str,
+    head: str,
+    pull: dict[str, Any] | None = None,
+    *,
+    planner: Planner | None = None,
+) -> Answer:
+    """Whether merging pull request ``pr`` at ``head`` starts a release, asked before the merge.
+
+    An ordinary pull request is settled by its changed files and the base's declaration, so
+    it meets no engine. Raises :class:`Undetermined` when that, or the engine, gives no answer.
+    """
+    if gate := l9_release.receipt_gate(repo):
+        return Answer(False, gate)
+    try:
+        pull = pull or _gh_rest_json(f"repos/{repo}/pulls/{pr}")
+        target = pull["base"]
+        base = str(target["ref"])
+        default = str((target.get("repo") or {}).get("default_branch") or "")
+        if default and base != default:
+            return Answer(False, f"merges into {base}; a release is made from {default}")
+        changed = _changed_files(repo, pr, pull.get("changed_files"))
+        if DECLARATION not in changed:
+            declaration = _declaration(repo, base)
+            if declaration is None:
+                return Answer(False, f"repository declares no release ({DECLARATION} absent)")
+            if not declared_paths(declaration).intersection(changed):
+                return Answer(False, "changes nothing that decides a release")
+        return release_answer(repo, _merged_tree(repo, head, base, pull), base, planner=planner)
+    except Exception as exc:  # noqa: BLE001 - unknown is not "no release"
+        said = " ".join(str(exc).split()) or type(exc).__name__
+        raise Undetermined(said, _head_version(repo, head)) from exc
+
+
+# --- the recorded approval of a release (CANONICAL_LAW 6.2.25 and 6.2.27) ---------------
+#
+# Two records count, the two the law already knows; nothing here adds one or writes one:
+#
+# * the operator's own instruction, recorded by the host prompt hook, when it names this
+#   pull request and orders a release or deploy;
+# * the release approval the law asks for: in a private repository it stands in the
+#   version's pull request (6.2.25 item 2), in any other, and where the visibility cannot
+#   be read, it is the private record of 6.2.27 item 2.
+#
+# An answer says that a record exists and what it covers.
+
+_PAGE = 100
+_LAW = "6.2.25"
+_SESSION = re.compile(
+    r"\bsession_[A-Za-z0-9]{8,}|\bsession\b\W{0,12}[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-", re.I
+)
+_DATE = re.compile(r"\b\d{4}-\d{2}-\d{2}\b")
+_WORDS = re.compile(r'"[^"]{2,}"|“[^”]{2,}”')
+_HELD = re.compile(r"\bHELD\b")
+#: A table row of the record that states a condition of the approval, and how it says "met".
+_CONDITION = re.compile(r"^\|\s*\**conditions?\**\s*\|(?P<state>.*?)\|?\s*$", re.I | re.M)
+_NO_CONDITION = re.compile(r"^\W*none\b", re.I)
+_MET = re.compile(
+    r"(?<!\bbe )(?<!\bnot )(?<!\bnot yet )\b(?:met|fulfilled|satisfied)\b"
+    r"[^|]{0,40}?\d{4}-\d{2}-\d{2}",
+    re.I,
+)
+
+
+def approval_record(repo: str, version: str) -> tuple[str, str]:
+    """``(repository, path)`` of the private record, as 6.2.27 item 2 names it."""
+    return "Quantum-L9/l9-wip", f"release-approvals/{repo.rpartition('/')[2]}-{version}.md"
+
+
+def _names(text: str, version: str) -> bool:
+    return bool(re.search(rf"(?<![\w.])v?{re.escape(version)}(?![\w-]|\.\d)", text))
+
+
+def record_gap(text: str, repo: str, version: str) -> str:
+    """What keeps a private record from covering ``repo`` at ``version``; empty when nothing."""
+    parts = {
+        "the repository": repo.casefold() in text.casefold(),
+        "the version": _names(text, version),
+        "the operator's words in quotation marks": bool(_WORDS.search(text)),
+        "the date": bool(_DATE.search(text)),
+        "the session": bool(_SESSION.search(text)),
+    }
+    if missing := [name for name, there in parts.items() if not there]:
+        return "it does not hold " + ", ".join(missing)
+    for row in _CONDITION.finditer(text):
+        state = row["state"]
+        if not _NO_CONDITION.match(state) and not _MET.search(state):
+            return 'its "Condition" row does not say "met on <date>"'
+    return ""
+
+
+def _approves(text: str, version: str) -> bool:
+    """Whether one text of a private repository's pull request is the record of 6.2.25 item 2."""
+    return bool(
+        _LAW in text and _names(text, version) and _SESSION.search(text) and not _HELD.search(text)
+    )
+
+
+def _is_private(repo: str) -> bool:
+    """Only an answer that says so; a repository nobody can classify counts as public."""
+    try:
+        return (_gh_rest_json(f"repos/{repo}") or {}).get("visibility") == "private"
+    except (RuntimeError, AttributeError):
+        return False
+
+
+def _pull_texts(repo: str, pr: str) -> list[tuple[str, str]]:
+    """``(where, text)``: the description and each comment of one pull request, bots left out."""
+    texts = [("the description", str(_gh_rest_json(f"repos/{repo}/pulls/{pr}").get("body") or ""))]
+    page = 1
+    while True:
+        batch = _gh_rest_json(f"repos/{repo}/issues/{pr}/comments?per_page={_PAGE}&page={page}")
+        texts += [
+            (f"comment {item.get('id')}", str(item.get("body") or ""))
+            for item in batch
+            if (item.get("user") or {}).get("type") != "Bot"
+        ]
+        if len(batch) < _PAGE:
+            return texts
+        page += 1
+
+
+def _instruction(repo: str, pr: str, version: str, store: Path) -> tuple[dict | None, str]:
+    looked = f"the operator's recorded instruction to release or deploy {repo}#{pr}"
+    verdict = omi.instruction_verdict(repo, pr, path=store)
+    entry = verdict.get("instruction")
+    if not verdict.get("authorized") or not isinstance(entry, dict):
+        return None, f"{looked} ({verdict.get('reason')})"
+    if not omi.orders_release(entry, version):
+        return None, f"{looked} (the recorded one orders no release of it)"
+    receipt = omi.receipt_verdict(entry)
+    if not receipt.get("ok"):
+        return None, f"{looked} (the recorded one does not count: {receipt.get('reason')})"
+    return {"kind": "operator_instruction", "id": entry.get("id")}, ""
+
+
+def _law_record(repo: str, pr: str, version: str) -> tuple[dict | None, str]:
+    if _is_private(repo):
+        looked = f"the approval of {version} in the description or one comment of {repo}#{pr}"
+        try:
+            for where, text in _pull_texts(repo, pr):
+                if _approves(text, version):
+                    return {"kind": "pull_request_record", "where": where}, ""
+        except (RuntimeError, AttributeError, TypeError) as exc:
+            return None, f"{looked} (not readable: {exc})"
+        return None, f"{looked} (none there)"
+    store, path = approval_record(repo, version)
+    looked = f"the private record {path} in {store}"
+    try:
+        record = _file_at(store, path, "main")
+    except (RuntimeError, ValueError) as exc:
+        return None, f"{looked} (not readable: {exc})"
+    if record is None:
+        return None, f"{looked} (not there, or {store} is not attached to this session)"
+    if gap := record_gap(record, repo, version):
+        return None, f"{looked} ({gap})"
+    return {"kind": "private_record", "where": f"{store}:{path}"}, ""
+
+
+def recorded_approval(
+    repo: str, pr: str, version: str, *, store: Path
+) -> tuple[dict[str, Any] | None, list[str]]:
+    """``(approval, looked_for)``: the record that covers ``repo`` at ``version``, or None and
+    each record that was looked for with why it does not."""
+    if not version:
+        return None, ["nothing: the version this head carries could not be read"]
+    missing = []
+    for approval, why in (
+        _instruction(repo, pr, version, store),
+        _law_record(repo, pr, version),
+    ):
+        if approval is not None:
+            return {**approval, "covers": f"{repo} {version}"}, []
+        missing.append(why)
+    return None, missing
+
+
+def approval_remedy(repo: str, version: str) -> str:
+    """How the approval is recorded, in the law's own terms."""
+    store, path = approval_record(repo, version or "<version>")
+    return (
+        "The operator's order for this release is recorded before the merge (CANONICAL_LAW "
+        f"6.2.25 item 2, 6.2.27): for a public repository as {path} in the private {store}, "
+        "with the repository, the version, the operator's words, the date and the session; "
+        "for a private one in the version's pull request, in one text that names 6.2.25, the "
+        "version and the session. Attach the repository that holds the record when this "
+        "session cannot read it"
+    )
 
 
 def _probe_outcome(
