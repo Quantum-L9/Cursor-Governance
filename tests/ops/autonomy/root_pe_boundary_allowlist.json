@@ -2,7 +2,7 @@
   "schema": "l9.root_pe_boundary_allowlist/v1",
   "description": "References from root to Program Execution that test_root_pe_boundary.py allows. Counts are maxima and only fall. A removed reference is reported there, not failed; the closing lane prunes it.",
   "classes": {
-    "required": "Root loads, reads or must find Program Execution, branches on its worker or mode by name, or does its work inside L4, publication or root autonomy, even if that step skips when it is absent.",
+    "required": "Root loads, reads or must find Program Execution, or does its work inside L4, publication or root autonomy, even if that step skips when it is absent.",
     "optional-registered": "A declared optional consumer, a feature or check that says so when Program Execution is absent, or a filter or label that then changes nothing.",
     "historical-or-test": "A test, fixture, archive or dated record.",
     "stale": "No live consumer, or superseded by later law.",
@@ -338,7 +338,7 @@
       "kind": "config",
       "class": "optional-registered",
       "cut_set_item": 3,
-      "reason": "Root-owned contract of the optional /lcto-pec mode; its Program Execution paths are compared as text, never opened. Without Program Execution every start refuses: test_without_the_runner_each_starting_command_refuses_and_writes_nothing.",
+      "reason": "Root-owned contract of the optional /lcto-pec mode; its Program Execution paths are compared as text, never opened. Without Program Execution every start refuses: test_without_the_runner_each_starting_command_refuses_and_writes_nothing; off and status work: test_without_the_runner_off_and_status_still_work.",
       "refs": {
         ".l9/lcto-pec-mode/session.json": 1,
         "/.l9/lcto-pec-mode/session.json": 1,
@@ -408,7 +408,7 @@
       "kind": "hashed-input",
       "class": "optional-registered",
       "cut_set_item": 3,
-      "reason": "Hashes the root-owned contract of the optional /lcto-pec mode. Without Program Execution every start refuses: test_without_the_runner_each_starting_command_refuses_and_writes_nothing.",
+      "reason": "Hashes the root-owned contract of the optional /lcto-pec mode. Without Program Execution every start refuses: test_without_the_runner_each_starting_command_refuses_and_writes_nothing; off and status work: test_without_the_runner_off_and_status_still_work.",
       "refs": {
         "/governance/lcto-pec-mode/MODE.yaml": 1
       }
@@ -431,7 +431,7 @@
       "kind": "path-literal",
       "class": "optional-registered",
       "cut_set_item": 3,
-      "reason": "Implements the optional /lcto-pec mode; its Program Execution paths are compared with the contract as text. Without Program Execution every start refuses: test_without_the_runner_each_starting_command_refuses_and_writes_nothing.",
+      "reason": "Implements the optional /lcto-pec mode; its Program Execution paths are compared with the contract as text. Without Program Execution every start refuses: test_without_the_runner_each_starting_command_refuses_and_writes_nothing; off and status work: test_without_the_runner_off_and_status_still_work.",
       "refs": {
         "/lcto-pec": 2,
         "L9_PE_INFERENCE_ROUTE": 1,
@@ -1996,7 +1996,7 @@
       "class": "historical-or-test",
       "cut_set_item": "none",
       "reason": "Test or fixture that names Program Execution; not production behaviour.",
-      "max": 8
+      "max": 7
     },
     {
       "file": "tests/ops/autonomy/test_lcto_pec_mode.py",
@@ -2004,7 +2004,7 @@
       "class": "historical-or-test",
       "cut_set_item": "none",
       "reason": "Test or fixture that names Program Execution; not production behaviour.",
-      "max": 38
+      "max": 36
     },
     {
       "file": "tests/ops/autonomy/test_lcto_pec_mode_audit.py",

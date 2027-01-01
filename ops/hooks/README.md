@@ -22,7 +22,7 @@ SessionStart bootstrap and shell gates.
 default projections; no skill or command is involved.
 
 - `governance/host-bindings/cursor.yaml` holds the binding: the operating plane
-  (`l9.projection/cursor-governance-operating-plane@2`) as the required base, plus the
+  (`l9.projection/cursor-governance-operating-plane@3`) as the required base, plus the
   canonical Cursor domain set.
 - The hook runs `ops/autonomy/host_binding.py --host cursor --format markdown`, which
   checks the binding with the verifiers that already exist and adds no checking of its

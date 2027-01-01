@@ -1062,7 +1062,7 @@ emit_authority_checkout() {
 
 # --- Default projection binding (automatic) ---------------------------------
 # Every Claude Code session is bound automatically to the admitted operating plane
-# (l9.projection/cursor-governance-operating-plane@2) plus the coding-agent execution
+# (l9.projection/cursor-governance-operating-plane@3) plus the coding-agent execution
 # projection through ops/autonomy/host_binding.py and governance/host-bindings/claude-code.yaml;
 # Cursor renders its own binding as markdown. No skill or command is involved; the contract's
 # session_start.manual_bindings are the manual bindings. BOUND only when the consumer adapter reports CURRENT in admitted mode;
