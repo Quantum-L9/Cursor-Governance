@@ -68,6 +68,10 @@ never retired for being absent. A fact that only an old plain set states stays, 
   from the same packets. Two earlier live runs of that evening (52823364433, 52824640635) fit that.
 - UNKNOWN: whether staging also holds a set that was sent by hand. Count its live relations before the first use: 510 if
   not.
+- **Real sets on a local Neo4j:** staging's rebuilt set, then the newest packets. In today's form 989 relations are live;
+  with `--sent` 527 are, after 462 withdrawals, all applied. Providers with order, score and status, and the dependents of
+  all 30 repositories, are equal in both. Sent again: 0 created, 0 ended. Of the 527, 510 are the newest set and 17 belong
+  to 16 facts that only the older set states: they stay, `unconfirmed`, and such a remainder can grow slowly.
 - The kept run directory is 1.1 MB.
 
 ## Tests and where they run
