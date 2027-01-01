@@ -373,6 +373,7 @@ this session.
 | D3 | `dependents` answers `UNKNOWN_REPOSITORY` for a repository whose facts are in the graph. `covers` is built from publication units, and a subject that travels inside another unit is not one | `ops/autonomy/topology_ceg.py` (owner: the domain operationalization lane) | Routed. Read `UNKNOWN_REPOSITORY` as `NOT_OBSERVED` |
 | D4 | HTTP route extraction sees only Python route decorators | the packet producer | Routed to its owner |
 | D5 | Version pins in JSON and YAML config files are not lowered into the graph, though the packets' own search finds several | the lowering tool | Routed to its owner |
+| D6 | A real graph read whose output is piped into another command is not counted: the status document is cut off, the outcome reads unknown, and the filter from #2501 drops it. Found 2027-01-01 while counting by hand: 2 such reads in this session | `capability_evidence.py` | Open, by decision: no repair before the S8 design is read. It undercounts and never blocks |
 
 ## What the tests do not cover
 
@@ -428,3 +429,15 @@ reader: `status_means` in every answer, and the module's docstring. The bootload
 `l9-global-architect`, `l9-coding-agent` and `l9-pr-remediation` and the CTO child
 prompt are unchanged and need no change: they inherit the rule (seam S10 closed, not
 needed).
+
+## A count by hand, 2027-01-01
+
+Scope: this machine, four sessions since 2026-12-31, from the usage log as recorded at
+the time. A recount with the classifier now on main was **not measured**: it needs the
+host transcripts, and a gate refuses any interpreter read of them.
+
+Of 50 recorded discovery rows (`find`, `ask`, `dependents`), 24 were real calls and 26
+were only mentions, nearly all from documentation this session wrote through
+here-documents. Nine further real graph reads went through a wrapper script and are in
+no record (D2). The fix for mentions is on main with #2501; its effect in an ordinary
+session after release has not been observed yet.
