@@ -4903,11 +4903,15 @@ def runtime_evidence_lines(
 
 
 def _runtime_rows(document: Any, repos: Sequence[str]) -> list[str]:
+    if "snapshot" not in document and document.get("reason"):
+        raise ValueError(str(document["reason"]))  # none published: the service says why
     snapshot, fresh = document["snapshot"], document["freshness"]
     actions = next(o for o in snapshot["views"]["actions"] if o["metric_id"] == "actions.next")
-    if actions["state"] != "available":
+    # A partly collected board still holds rows; the incomplete-coverage line below says so.
+    if actions["state"] not in ("available", "partial"):
         raise ValueError(f"next actions are {actions['state']}")
-    mine = {repo.casefold() for repo in repos}
+    # A row about a service may carry the bare repository name instead of owner/name.
+    mine = {name for repo in repos for name in (repo.casefold(), repo.casefold().split("/")[-1])}
     rows = actions["detail"]["rows"]
     own = [row for row in rows if str(row["repository"]).casefold() in mine]
     others = Counter(str(row["kind"]) for row in rows if row not in own)
@@ -4921,9 +4925,11 @@ def _runtime_rows(document: Any, repos: Sequence[str]) -> list[str]:
         head += f" OLD: {_one_line('; '.join(map(str, fresh['reasons'])))}"
     lines = [head]
     lines += [
-        f"RUNTIME {mark}{_one_line(row['kind'])} {_one_line(row['repository'])} "
-        + (f"#{row['pr']} " if row.get("pr") else "")
-        + f"{_one_line(row['problem'])} {_one_line(row['url'], 400)}"
+        (
+            f"RUNTIME {mark}{_one_line(row['kind'])} {_one_line(row['repository'])} "
+            + (f"#{row['pr']} " if row.get("pr") else "")
+            + f"{_one_line(row['problem'])} {_one_line(row.get('url'), 400)}"
+        ).rstrip()
         for row in own[:RUNTIME_EVIDENCE_MAX_ROWS]  # the board's order: most urgent first
     ]
     if len(own) > RUNTIME_EVIDENCE_MAX_ROWS:
@@ -4934,7 +4940,8 @@ def _runtime_rows(document: Any, repos: Sequence[str]) -> list[str]:
         for repo in repos
         if repo.casefold() not in collected
     ]
-    if (actions.get("coverage") or {}).get("complete") is not True:
+    complete = (actions.get("coverage") or {}).get("complete") is True
+    if actions["state"] == "partial" or not complete:
         lines.append("RUNTIME UNKNOWN the board's coverage is incomplete; rows may be missing")
     if others:
         counts = ", ".join(f"{_one_line(kind)}={n}" for kind, n in sorted(others.items()))

@@ -188,3 +188,43 @@ def test_rows_change_no_decision_of_the_tick(ws: Path) -> None:
         for moment in ("ticked_at", "last_checkin", "last_checkin_utc"):
             result.pop(moment)
     assert with_rows == without
+
+
+@pytest.mark.parametrize("state", ["unavailable", "not_applicable"])
+def test_a_board_in_any_other_state_is_unknown(state: str) -> None:
+    board = copy.deepcopy(BOARD)
+    board["snapshot"]["views"]["actions"][0]["state"] = state
+    (line,) = cto_campaign.runtime_evidence_lines([MINE], lambda: board)
+    assert line == f"RUNTIME-EVIDENCE UNKNOWN ValueError: next actions are {state}"
+
+
+def test_without_a_snapshot_the_service_says_why() -> None:
+    answer = {"state": "unavailable", "reason": "no valid snapshot published for this window yet"}
+    (line,) = cto_campaign.runtime_evidence_lines([MINE], lambda: answer)
+    assert line.startswith("RUNTIME-EVIDENCE UNKNOWN ") and answer["reason"] in line
+
+
+def test_a_row_naming_the_bare_repository_is_the_campaigns_own() -> None:
+    board = _document(_row("service_down", "website-bot"), _row("service_down", "l9-ci-core"))
+    lines = cto_campaign.runtime_evidence_lines([MINE], lambda: board)
+    assert any(line.startswith("RUNTIME service_down website-bot ") for line in lines)
+    assert lines[-1] == "RUNTIME other repositories: service_down=1"
+
+
+def test_a_row_without_a_link_does_not_hide_the_others() -> None:
+    bare = {k: v for k, v in _row("lane_idle", MINE).items() if k != "url"}
+    lines = cto_campaign.runtime_evidence_lines(
+        [MINE], lambda: _document(_row("service_down", MINE), bare)
+    )
+    assert any(line.startswith(f"RUNTIME service_down {MINE} ") for line in lines)
+    assert any(line.startswith(f"RUNTIME lane_idle {MINE} ") for line in lines)
+
+
+def test_a_partly_collected_board_still_shows_its_rows_and_says_so() -> None:
+    board = copy.deepcopy(BOARD)
+    board["snapshot"]["views"]["actions"][0].update(
+        state="partial", coverage={"complete": False}, reason="not read in full"
+    )
+    lines = cto_campaign.runtime_evidence_lines([MINE], lambda: board)
+    assert any(line.startswith(f"RUNTIME workflow_failing {MINE} ") for line in lines)
+    assert any("coverage is incomplete" in line for line in lines)
