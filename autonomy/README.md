@@ -16,37 +16,32 @@ machine-readable contracts.
 - Role cardinality is validated before execution.
 - Action graphs must be acyclic and dependency-complete.
 
-## Compile the W7 graph
+## Compile and lint the W7 graph
 
-Replace the example base SHA first:
+Compiling and linting are Python calls; there is no command line for them. Run
+the Python blocks of this file from the repository root, in order: together they
+are one script.
 
-```bash
-python - <<'PY'
-import json
-from pathlib import Path
-path = Path("autonomy/examples/w7-campaign.json")
-data = json.loads(path.read_text())
-data["base_state"]["commit_sha"] = "YOUR_RESOLVED_BASE_SHA"
-path.write_text(json.dumps(data, indent=2) + "\n")
-PY
-```
+```python
+from autonomy.compiler.graph_compiler import compile_graph
+from autonomy.models import CampaignAuthorization, DeploymentManifest
+from autonomy.policy_loader import load_example, load_policy
+from autonomy.validation.graph_linter import GraphLinter
 
-Compile:
+campaign = load_example("w7-campaign.json")
+campaign["base_state"]["commit_sha"] = "abc1234"  # your resolved base SHA
+deployment = load_example("w7-deployment.json")
+actions = load_example("w7-actions.json")
 
-```bash
-python -m autonomy.compiler.graph_compiler \
-  --campaign autonomy/examples/w7-campaign.json \
-  --deployment autonomy/examples/w7-deployment.json \
-  --actions autonomy/examples/w7-actions.json \
-  --output .l9/autonomy/w7-compiled-graph.json
-```
+manifest = DeploymentManifest.from_dict(deployment)
+graph = compile_graph(CampaignAuthorization.from_dict(campaign), manifest, actions).to_dict()
 
-Validate:
-
-```bash
-python -m autonomy.validation.graph_linter \
-  --graph .l9/autonomy/w7-compiled-graph.json \
-  --deployment autonomy/examples/w7-deployment.json
+GraphLinter(
+    deployment=manifest,
+    role_policy=load_policy("role-capabilities"),
+    pipeline_policy=load_policy("pipeline-invariants"),
+    resource_policy=load_policy("resource-classes"),
+).assert_valid(graph)
 ```
 
 Run tests:
@@ -87,133 +82,90 @@ Wave 2 installs the runtime that enforces the Wave 1 graph.
 - Runtime decisions are appended to a hash-linked receipt chain.
 - Optional HMAC receipt signatures use `L9_AUTONOMY_RECEIPT_KEY`.
 
-## Compile the graph
+## Use the runtime
 
-```bash
-python -m autonomy.compiler.graph_compiler \
-  --campaign autonomy/examples/w7-campaign.json \
-  --deployment autonomy/examples/w7-deployment.json \
-  --actions autonomy/examples/w7-actions.json \
-  --output .l9/autonomy/w7-compiled-graph.json
-```
+The runtime is a Python API, `AutonomyRuntime`; there is no command line for it.
+Program Execution drives it this way for its tasks. The example continues the
+one above and keeps its database in a temporary folder.
 
-## Bootstrap the runtime
+```python
+import tempfile
+from pathlib import Path
 
-```bash
-python -m autonomy.runtime.cli \
-  --root . \
-  bootstrap \
-  --campaign autonomy/examples/w7-campaign.json \
-  --deployment autonomy/examples/w7-deployment.json \
-  --graph .l9/autonomy/w7-compiled-graph.json
-```
+from autonomy.runtime.engine import AutonomyRuntime
 
-## Inspect ready work
+runtime = AutonomyRuntime.from_repository(
+    repository_root=".",
+    database_path=Path(tempfile.mkdtemp()) / "runtime.sqlite3",
+)
+runtime.bootstrap(
+    campaign_payload=campaign,
+    deployment_payload=deployment,
+    graph_payload=graph,
+)
+campaign_id = campaign["campaign_id"]
 
-```bash
-python -m autonomy.runtime.cli \
-  --root . \
-  ready \
-  --campaign-id autonomy-w7-mothball-2026-08-02
-```
+# Ready work
+runtime.scheduler.refresh_readiness(campaign_id)
 
-## Issue a lease
+# Issue and acknowledge a lease
+lease = runtime.leases.issue(
+    campaign_id=campaign_id,
+    action_id="campaign-coordinator",
+    agent_id="cursor-agent-001",
+)
+runtime.leases.acknowledge(
+    lease_id=lease.lease_id,
+    agent_id="cursor-agent-001",
+    accepted_capabilities=["campaign.inspect", "graph.inspect", "status.inspect"],
+)
 
-```bash
-python -m autonomy.runtime.cli \
-  --root . \
-  lease \
-  --campaign-id autonomy-w7-mothball-2026-08-02 \
-  --action-id campaign-coordinator \
-  --agent-id cursor-agent-001
-```
+# Authorize one tool call: read `allowed` and `code` of the decision
+decision = runtime.gateway.authorize(
+    lease_id=lease.lease_id,
+    agent_id="cursor-agent-001",
+    capability="campaign.inspect",
+)
+assert decision.allowed, decision.code
 
-## Acknowledge the lease
-
-```bash
-python -m autonomy.runtime.cli \
-  --root . \
-  ack \
-  --lease-id LEASE_ID \
-  --agent-id cursor-agent-001 \
-  --capability campaign.inspect \
-  --capability graph.inspect \
-  --capability scheduler.request \
-  --capability status.inspect
-```
-
-## Authorize a tool call
-
-```bash
-python -m autonomy.runtime.cli \
-  --root . \
-  authorize \
-  --lease-id LEASE_ID \
-  --agent-id cursor-agent-001 \
-  --capability campaign.inspect
-```
-
-A denied authorization exits non-zero.
-
-## Heartbeat
-
-```bash
-python -m autonomy.runtime.cli \
-  --root . \
-  heartbeat \
-  --lease-id LEASE_ID \
-  --agent-id cursor-agent-001 \
-  --base-sha YOUR_RESOLVED_BASE_SHA \
-  --status running \
-  --progress-json '{"completed_units":3,"total_units":8}'
+# Heartbeat
+runtime.leases.heartbeat(
+    lease_id=lease.lease_id,
+    agent_id="cursor-agent-001",
+    observed_base_sha="abc1234",
+    status="running",
+    progress={"completed_units": 3, "total_units": 8},
+)
 ```
 
 ## Submit a typed artifact
 
-```bash
-python -m autonomy.runtime.cli \
-  --root . \
-  submit \
-  --lease-id LEASE_ID \
-  --agent-id cursor-agent-001 \
-  --artifact path/to/artifact.json
+`artifacts.submit` takes the envelope as a mapping:
+
+```python
+runtime.artifacts.submit(
+    lease_id=lease.lease_id,
+    agent_id="cursor-agent-001",
+    artifact={
+        "artifact_id": "artifact-unique-id",
+        "kind": "CampaignStatus",
+        "campaign_id": campaign_id,
+        "graph_id": graph["graph_id"],
+        "action_id": "campaign-coordinator",
+        "lease_id": lease.lease_id,
+        "producer_agent_id": "cursor-agent-001",
+        "base_sha": "abc1234",
+        "input_artifacts": [],
+        "payload": {"campaign_id": campaign_id, "state": "EXECUTING"},
+    },
+)
 ```
 
-The artifact envelope must match:
+## Sweep stale leases and verify the receipts
 
-```json
-{
-  "artifact_id": "artifact-unique-id",
-  "kind": "CampaignStatus",
-  "campaign_id": "autonomy-w7-mothball-2026-08-02",
-  "graph_id": "compiled-graph-id",
-  "action_id": "campaign-coordinator",
-  "lease_id": "lease-id",
-  "producer_agent_id": "cursor-agent-001",
-  "base_sha": "resolved-base-sha",
-  "input_artifacts": [],
-  "payload": {
-    "campaign_id": "autonomy-w7-mothball-2026-08-02",
-    "state": "EXECUTING"
-  }
-}
-```
-
-## Sweep stale leases
-
-```bash
-python -m autonomy.runtime.cli \
-  --root . \
-  sweep
-```
-
-## Verify receipt integrity
-
-```bash
-python -m autonomy.runtime.cli \
-  --root . \
-  verify-receipts \
-  --campaign-id autonomy-w7-mothball-2026-08-02
+```python
+runtime.leases.sweep()
+assert runtime.receipts.verify(campaign_id) == []
 ```
 
 ## Runtime database
@@ -255,24 +207,35 @@ A peer surface may not start autonomous work unless:
 9. required verifier and reviewer dependencies complete;
 10. human authorization and merge gates remain outside autonomy.
 
+Points 3 and 5 describe launches through `AdapterOrchestrator.request_agent()` and
+`acknowledge_agent()`. Program Execution's `grant.py` issues and acknowledges its
+leases directly, with `leases.issue()` and `leases.acknowledge()`, as the example in
+Wave 2 does.
+
 ## Supported adapter control surface
 
-The legacy `autonomy.validation.doctor` and `autonomy.wave3_cli` file-path CLIs
-are retired stubs. Use `AdapterConformance.run()` in-process or the JSON-line
-bridge below. Registration and deployment must resolve canonical peer bindings;
-provider reachability is checked by Program Execution readiness.
+Use `AdapterConformance.run()` in-process or the JSON-line bridge below.
+Registration and deployment must resolve canonical peer bindings; provider
+reachability is checked by Program Execution readiness.
 
-## JSON-line bridge and tool hooks
+## JSON-line bridge
 
 ```bash
 python -m autonomy.adapters.bridge --root .
-python -m autonomy.adapters.tool_hook --phase pre
-python -m autonomy.adapters.heartbeat_hook
 ```
 
-The pre-tool hook requires `L9_ADAPTER_SESSION_ID`, `L9_CAMPAIGN_ID`,
-`L9_ACTION_ID`, `L9_AGENT_ID`, `L9_LEASE_ID`, and `L9_BASE_SHA`. Unknown tools
-fail closed.
+It lets a host that is not written in Python use the adapter operations (register,
+request and acknowledge an agent, authorize a tool, heartbeat, submit an
+artifact, status, sweep). It reads one JSON object per line from standard input,
+answers each with one line, and ends with the input. No host uses it today.
+
+## Tool and heartbeat calls
+
+`autonomy.adapters.tool_hook` is a library: call `pre_tool_use()` and
+`post_tool_use()`. Give `pre_tool_use()` the session, lease and agent as arguments,
+all three. If one is missing, `L9_ADAPTER_SESSION_ID`, `L9_LEASE_ID` and
+`L9_AGENT_ID` must all be set, otherwise the call is refused. For a heartbeat call
+`AdapterOrchestrator.heartbeat()`.
 
 ## Production rule
 
@@ -282,8 +245,8 @@ Do not expose direct repository mutation tools alongside the mediated adapter.
 peer task → canonical peer binding → adapter session → runtime lease → capability gateway → tool
 ```
 
-A direct side channel around the gateway is a deployment defect and must block
-campaign start.
+A direct side channel around the gateway is a deployment defect. The conformance
+check requires the adapter configuration to declare `direct_tool_access: false`.
 
 ---
 
