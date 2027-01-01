@@ -141,7 +141,12 @@ class Feed:
             monkeypatch.setattr(topology_ceg, name, self._through(whole))
 
     def _through(self, whole: Any) -> Any:
-        return lambda *given, **named: whole(*given, lambda: self.ceg, **named)
+        def through(*given: Any, **named: Any) -> Any:
+            # ``feed`` passes its own port explicitly; the fake stands in for it.
+            given = given[:1] + given[2:] if len(given) > 1 and callable(given[1]) else given
+            return whole(*given, lambda: self.ceg, **named)
+
+        return through
 
     def _lower(self, _ceg: Path, work: Path, _root: str, options: Any = ()) -> Path:
         self.options = list(options)

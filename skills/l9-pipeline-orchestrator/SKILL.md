@@ -70,6 +70,8 @@ STAGE 2  Claude Code     Routine fires a FRESH session per contract, self-advanc
   (`ops/secrets/capability_bind.py --check GITHUB_TOKEN`; skill `l9-secrets`) and/or
   the GitHub MCP tools (`enable_pr_auto_merge`, `merge_pull_request`). A binding is the
   credential, not merge authority; never ask for or paste a token.
+- **Unavailable:** turning on GitHub auto-merge (`enable_pr_auto_merge`) is denied by
+  CANONICAL_LAW §6.2.17 item 2. Do not call it.
 
 ## Validation
 Not complete unless: `make_state.py` builds an ordered state from an emitted set; `advance.py`

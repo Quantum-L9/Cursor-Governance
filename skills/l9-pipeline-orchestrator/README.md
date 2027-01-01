@@ -89,7 +89,11 @@ Setup (in any repo — no repo/branch required up front):
 4. python verify_branch_protection.py branch_protection.example.yaml <(gh api repos/OWNER/REPO/branches/BRANCH/protection)
 ```
 
-### Native auto-merge (the merge just fires when GitHub says all gates pass)
+### Native auto-merge (the merge just fires when GitHub says all gates pass) — UNAVAILABLE
+> **Unavailable.** Turning on GitHub auto-merge is denied by CANONICAL_LAW §6.2.17 item 2. Do not
+> call the tool named below. The same goes for every other mention of native auto-merge on this
+> page, and `allow_auto_merge` only prepares it. The text stays as a record.
+
 Per PR, the orchestrator merge-step calls the GitHub MCP tool
 `mcp__github__enable_pr_auto_merge(owner, repo, pullNumber, mergeMethod)`. GitHub then merges the
 PR **the instant** branch protection is satisfied (checks green + conversations resolved + agent
