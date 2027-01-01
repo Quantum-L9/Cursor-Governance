@@ -9,7 +9,7 @@ description: "Auditor mode — opt-in binding of the auditor execution projectio
 Turns on auditor mode for this session: the canonical semantics of an independent audit,
 bound from the admitted `Quantum-L9/.github` projections. Run it before any audit. It is never
 always on and invokes no skill. The operating plane
-(`l9.projection/cursor-governance-operating-plane@2`) is not part of it: SessionStart binds
+(`l9.projection/cursor-governance-operating-plane@3`) is not part of it: SessionStart binds
 that in every session. Contract: `governance/auditor-mode/MODE.yaml`.
 
 ## Bound projections (all required)

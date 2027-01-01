@@ -64,7 +64,7 @@ for discovery → governance decision.
 
 1. User pattern / scope / explicit `--dry-run`.
 2. Executor DAGs under `workflows/` (via `.cursor-commands` symlink).
-3. PlasticOS: `make push` never raw git push; executors commit locally only (NO PUSH).
+3. PlasticOS: publish with `make pr`, never with `make push` or a raw first `git push`; executors commit locally only (NO PUSH).
 
 ## Validation
 

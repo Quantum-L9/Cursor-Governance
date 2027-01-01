@@ -75,6 +75,16 @@ class CapabilityUtilizationHookTests(unittest.TestCase):
             return []
         return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
 
+    def _stop_payload(self, transcript: str) -> dict:
+        # The host always sends ``cwd``. Without it the hook reads the folder the tests
+        # run from, and a fresh publication receipt there changes its answer.
+        return {
+            "hook_event_name": "Stop",
+            "session_id": SESSION,
+            "transcript_path": transcript,
+            "cwd": str(self.home),
+        }
+
     def test_credential_request_is_denied_on_the_real_inventory(self) -> None:
         result = _run(
             "capability_utilization_pretool.py",
@@ -145,7 +155,7 @@ class CapabilityUtilizationHookTests(unittest.TestCase):
             _result("t1", "Quantum-L9/x @ abc: 2 match(es)\nsearched: Quantum-L9/x"),
             {"type": "assistant", "sessionId": SESSION, "message": {"content": [text]}},
         )
-        payload = {"hook_event_name": "Stop", "session_id": SESSION, "transcript_path": transcript}
+        payload = self._stop_payload(transcript)
         result = _run(
             "capability_utilization_stop.py", payload, self.home, L9_CAPABILITY_STOP_ENFORCE="0"
         )
@@ -173,7 +183,7 @@ class CapabilityUtilizationHookTests(unittest.TestCase):
                 "message": {"content": [{"type": "text", "text": "Nothing observed."}]},
             },
         )
-        payload = {"hook_event_name": "Stop", "session_id": SESSION, "transcript_path": transcript}
+        payload = self._stop_payload(transcript)
         result = _run("capability_utilization_stop.py", payload, self.home)
         self.assertEqual((result.returncode, result.stdout), (0, ""), result.stderr)
         self.assertEqual(
@@ -188,7 +198,7 @@ class CapabilityUtilizationHookTests(unittest.TestCase):
             {"type": "user", "sessionId": SESSION, "message": {"content": "go"}},
             {"type": "assistant", "sessionId": SESSION, "message": {"content": [text]}},
         )
-        payload = {"hook_event_name": "Stop", "session_id": SESSION, "transcript_path": transcript}
+        payload = self._stop_payload(transcript)
         result = _run("capability_utilization_stop.py", payload, self.home)
         decision = json.loads(result.stdout)
         self.assertEqual(decision["decision"], "block")

@@ -22,7 +22,7 @@ setup.bootstrap chain. Activation is the standing wiring:
 
 - [`governance/host-bindings/cursor.yaml`](../../../../governance/host-bindings/cursor.yaml)
   holds the binding: the operating plane
-  (`l9.projection/cursor-governance-operating-plane@2`) as the required base, plus the
+  (`l9.projection/cursor-governance-operating-plane@3`) as the required base, plus the
   canonical Cursor domain set (`l9.domain-consumer-binding/cursor@1`).
 - `ops/autonomy/host_binding.py` checks it using the verifiers that already exist; it
   adds no checking of its own.

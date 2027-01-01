@@ -9,7 +9,7 @@ description: "Coding-agent mode — opt-in binding of the coding-agent execution
 Turns on coding-agent mode for this session: the canonical execution semantics for bounded
 code changes, bound from the admitted `Quantum-L9/.github` projection. It does not invoke or
 require the `l9-coding-agent` skill. It is never always on. The operating plane
-(`l9.projection/cursor-governance-operating-plane@2`) is not part of it: SessionStart binds
+(`l9.projection/cursor-governance-operating-plane@3`) is not part of it: SessionStart binds
 that in every session. Contract: `governance/coding-agent-mode/MODE.yaml`.
 
 ## Bound projections (all required)

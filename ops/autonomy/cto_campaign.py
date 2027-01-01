@@ -82,6 +82,7 @@ import cto_integrate  # noqa: E402 - sibling module (combined proof receipts)
 import cto_memory_snapshot  # noqa: E402 - sibling module (MEM-CTO-SNAPSHOT)
 import cto_state_backend  # noqa: E402 - sibling module (CTO-STATE-BACKEND)
 import lane_graph  # noqa: E402 - sibling module, pure stdlib
+import ledger_history  # noqa: E402 - sibling module, pure stdlib
 import operator_time  # noqa: E402 - sibling module (A2: operator-facing time)
 
 CAMPAIGN_SCHEMA = "l9.cto-campaign/v1"
@@ -5824,7 +5825,9 @@ def _write_back_offline(
             raise  # the outcome is unknown: still pending, so the next command asks State again
         for launch in unwritten:
             settle(launch, "conflict", str(exc))
-        return cto_state_backend.read_ledger(store, campaign)
+        return cto_state_backend.read_ledger(
+            store, campaign, cache=_ledger_history_cache(workspace)
+        )
     _write_ledger_ref(workspace, document, _state_head(campaign, written))
     for launch in unwritten:
         settle(launch, "synced", f"written to State as r{written['revision']}")
@@ -5832,13 +5835,28 @@ def _write_back_offline(
             f"OFFLINE_LAUNCH_SYNCED {launch['item']} [{launch['send']}]: "
             f"State r{written['revision']} records it"
         )
-    return cto_state_backend.read_ledger(store, campaign)
+    return cto_state_backend.read_ledger(store, campaign, cache=_ledger_history_cache(workspace))
 
 
 def _state_unreachable(exc: BaseException) -> bool:
     """Whether a ledger failure means State gave no answer (never: an answer it rejected)."""
     cause = exc.__cause__
     return isinstance(cause, cto_state_backend.StateUnavailable) and cause.unreachable
+
+
+def _ledger_history_cache(workspace: Path) -> Path:
+    return state_dir(workspace) / "ledger-history"
+
+
+#: Notices already printed by this process: one command reads the ledger more than once.
+_SIZE_NOTICES: set[str] = set()
+
+
+def _ledger_size_notice(found: Mapping[str, Any]) -> None:
+    notice = ledger_history.size_notice(found.get("record") or found["payload"])
+    if notice and notice not in _SIZE_NOTICES:
+        _SIZE_NOTICES.add(notice)
+        print(notice, file=sys.stderr)
 
 
 def _read_state_ledger(
@@ -5848,7 +5866,7 @@ def _read_state_ledger(
     store = _ledger_store()
     name = campaign or str(load_campaign(workspace)["campaign"])
     try:
-        found = cto_state_backend.read_ledger(store, name)
+        found = cto_state_backend.read_ledger(store, name, cache=_ledger_history_cache(workspace))
         if found is None:
             cto_state_backend.drop_ledger_copy(workspace)
         elif not isinstance(found.get("payload"), dict):
@@ -5857,6 +5875,10 @@ def _read_state_ledger(
         found = _sync_offline_launches(workspace, store, name, found)
         if found is not None:
             cto_state_backend.save_ledger_copy(workspace, name, found)
+            _ledger_size_notice(found)
+    except ledger_history.LedgerHistoryError as exc:  # State answered, and not with a whole ledger
+        cto_state_backend.drop_ledger_copy(workspace)
+        raise LedgerError(str(exc)) from exc
     except cto_state_backend.StateUnavailable as exc:
         if not exc.unreachable:  # State answered: what it said before no longer stands in for it
             cto_state_backend.drop_ledger_copy(workspace)
@@ -5888,6 +5910,7 @@ def _write_state_ledger(
 
     def observed(found: Mapping[str, Any]) -> None:
         cto_state_backend.save_ledger_copy(workspace, str(document["campaign"]), found)
+        _ledger_size_notice(found)
 
     try:
         return cto_state_backend.write_ledger(
@@ -6021,14 +6044,7 @@ def ledger_migrate(workspace: Path, session_id: str | None = None) -> dict[str, 
         }
 
 
-def _item_markdown(item: dict[str, Any]) -> str:
-    return (
-        f"# {item['id']}\n\n"
-        f"- kind: {item['kind']}\n"
-        f"- state: {item['state']}\n"
-        f"- request: {item['request']}\n"
-        f"- source_quote: {item['source_quote']}\n"
-    )
+_item_markdown = ledger_history.item_markdown
 
 
 def _commit_ledger(

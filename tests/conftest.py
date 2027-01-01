@@ -11,15 +11,22 @@ from __future__ import annotations
 
 import sys
 from collections.abc import Iterator
+from typing import TypedDict
 
 import pytest
 
 ADMISSION_EVIDENCE = "/skills/l9-coding-agent/scripts/admission_evidence.py"
 
+
+class _Loaded(TypedDict):
+    count: int
+    names: list[str]
+
+
 #: The names the module is loaded under, and how many modules were loaded when they were looked
 #: up. A full look after every test would cost about 6 s over ``tests/``; comparing the count
 #: costs nothing.
-_LOADED: dict[str, object] = {"count": 0, "names": []}
+_LOADED: _Loaded = {"count": 0, "names": []}
 
 
 @pytest.fixture(autouse=True)

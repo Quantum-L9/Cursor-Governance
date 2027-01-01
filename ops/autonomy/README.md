@@ -23,7 +23,7 @@ permission, and none depends on a skill.
 - `governance/host-bindings/<host>.yaml` holds the binding (`cursor`, `claude-code`).
 - `host_binding.py` checks it with the verifiers that already exist; it adds no checking
   of its own. The operating plane
-  (`l9.projection/cursor-governance-operating-plane@2`) is checked by its consumer adapter,
+  (`l9.projection/cursor-governance-operating-plane@3`) is checked by its consumer adapter,
   `ops/scripts/operating_plane_v2_projection.py`, in admitted mode; each domain by the
   verifier its binding names.
   - It reports `BOUND` only when the operating plane is `CURRENT` and every active

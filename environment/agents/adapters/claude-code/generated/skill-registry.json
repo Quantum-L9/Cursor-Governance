@@ -1,5 +1,5 @@
 {
-  "generation_id": "d38bbf7fd257f1b4584578a4dc4777a8d2c275c39f2246bfcd4a11a9999c5bf7",
+  "generation_id": "7909bd415cc57ef5cc4b96e0bc04247b68f34560bf3bf68f2207e364d2246573",
   "generator": "ops/scripts/build_claude_skill_registry.py",
   "regenerate": "make claude-skill-registry",
   "routing": {
@@ -75,7 +75,7 @@
           "hand-back",
           "handback"
         ],
-        "note": "The operator typing /l9-pr-remediation is merge authority for the repo's open-PR snapshot, each PR once pr_board.py says merge at its live head (CANONICAL_LAW \u00a76.2.15); an agent's own Skill call is not. Only the parent agent transcribes (authorize_merge.py --operator-instruction); merge workers never do and run only stack_safe_merge.py. Converge otherwise stops at MERGE_PENDING unless human authorization covers that PR at its current head (CANONICAL_LAW \u00a76.2.13, \u00a76.2.14): the operator's merge instruction in their own words in this session's chat (recorded by the prompt hook, transcribed with authorize_merge.py --operator-instruction), an APPROVED review on that head, or the exact line authorize merge owner/name#n@sha, from a human with write access. The PR author may be that human, protected paths included. Never ask the operator to repeat a recorded chat instruction or to post a GitHub comment. The agent then runs stack_safe_merge.py and does not approve, post that line, or write a local grant. Subscribe/own every open PR through required checks; do not hand the watch back to the human. The per-PR board verdict comes from ops/autonomy/pr_board.py (required-check identity from branch protection plus rulesets, conflicted paths); an ownership class is the edit axis and never parks a PR; leftover requires --human-decision or --unfixable-check; above-paygrade leftovers open a GitHub issue and launch l9-issue-remediation \u2014 do not ask the human to unblock; mission is open_prs=0. Verify with make precommit-repo; publish with git push of the already-open PR branch. Do not run the campaign publication ceremony or its gate-only diagnosis. Campaigns/make pr stay no-merge. Force-push and admin-merge remain forbidden.\n",
+        "note": "While ops/config/merge-authority.json says disabled (as shipped), a merge outside Quantum-L9/.github needs the operator's request, in chat or by their own /l9-pr-remediation; an agent's own call is not one (\u00a76.2.16 item 2). Into Quantum-L9/.github, a green pull request is then queued with no instruction naming it (\u00a76.2.26 item 2). In any other mode, the authorization rules of that mode decide instead. In every mode, a listed path of Quantum-L9/.github needs the operator's recorded instruction (\u00a76.2.26), and a merge that starts a release needs the operator's instruction to release that product, which also covers its version pull request (CANONICAL_LAW \u00a76.2.25 items 3 and 9), or their general order to release, for a release named under it (\u00a76.2.28). What this note says next about merge authorization is the rule of strict mode. The operator typing /l9-pr-remediation is merge authority for the repo's open-PR snapshot, each PR once pr_board.py says merge at its live head (CANONICAL_LAW \u00a76.2.15); an agent's own Skill call is not. Only the parent agent transcribes (authorize_merge.py --operator-instruction); merge workers never do and run only stack_safe_merge.py. Converge otherwise stops at MERGE_PENDING unless human authorization covers that PR at its current head (CANONICAL_LAW \u00a76.2.13, \u00a76.2.14): the operator's merge instruction in their own words in this session's chat (recorded by the prompt hook, transcribed with authorize_merge.py --operator-instruction), an APPROVED review on that head, or the exact line authorize merge owner/name#n@sha, from a human with write access. The PR author may be that human, protected paths included. Never ask the operator to repeat a recorded chat instruction or to post a GitHub comment. The agent then runs stack_safe_merge.py and does not approve, post that line, or write a local grant. Subscribe/own every open PR through required checks; do not hand the watch back to the human. The per-PR board verdict comes from ops/autonomy/pr_board.py (required-check identity from branch protection plus rulesets, conflicted paths); an ownership class is the edit axis and never parks a PR; leftover requires --human-decision or --unfixable-check; above-paygrade leftovers open a GitHub issue and launch l9-issue-remediation \u2014 do not ask the human to unblock; mission is open_prs=0. Publish with make pr, as the skill does; git push of an already open pull request, after make precommit-repo, is allowed too (CANONICAL_LAW \u00a76.2.8). Do not run the gate-only diagnosis. Campaigns/make pr stay no-merge. Force-push and admin-merge remain forbidden.\n",
         "positive_signals": [
           "remediate the pr",
           "remediate until green",
@@ -1106,7 +1106,7 @@
       "path": "skills/l9-architecture-expression",
       "reason": "",
       "skill_md": "skills/l9-architecture-expression/SKILL.md",
-      "skill_sha256": "3effe85b925b6aedc4a299392d7ea5d05a3860918e0dcf919bab8ff9e293b0b2",
+      "skill_sha256": "4bec6f3bbe37d534070ccb8ca930c25502c971cab2efdac1a9f0cd8ef6ed2ebc",
       "user_invocable": true,
       "when_to_use": "a converged architecture or chat must become traceable L9 semantic candidates, or a ProductTopology, RepositorySpec or WorkflowSpec must be written from accepted decisions and qualified as Semantic Compiler input \u2014 it writes candidate files only and mutates no repository or remote"
     },
@@ -1158,7 +1158,7 @@
       "path": "skills/l9-bounded-autonomy",
       "reason": "parallel Tasks and background PR-poll under an explicit authorization packet \u2014 high blast radius, explicit only",
       "skill_md": "skills/l9-bounded-autonomy/SKILL.md",
-      "skill_sha256": "06436f8670b00e97d901180f4ce4cdd3720b9cfa13c2b47f92cb3d7f97abc4ca",
+      "skill_sha256": "a0de4e34b76c0415515429d5ebfb8e7bfacc0610442f3e6b3fc8a83318116976",
       "user_invocable": true,
       "when_to_use": ""
     },
@@ -1236,7 +1236,7 @@
       "path": "skills/l9-code-maintenance",
       "reason": "lint-fix/migrate/consolidate/refactor sweeps with code-mutating executors; use --dry-run CLI before mutate",
       "skill_md": "skills/l9-code-maintenance/SKILL.md",
-      "skill_sha256": "7d8a6df6508647863fcf48037cdc60b10a49a302c04b8e8538b2bcbbf52c8ba2",
+      "skill_sha256": "2fbf9a192f1d0f08840838ebfb327c64d0da689321aeb5def45a43d2a153a288",
       "user_invocable": true,
       "when_to_use": ""
     },
@@ -1509,7 +1509,7 @@
       "path": "skills/l9-pipeline-orchestrator",
       "reason": "drives fresh sessions per contract, applies GitHub branch protection, and gates auto-merge with no human tap \u2014 high blast radius; merge authority is a human authorization bound to PR and head (\u00a76.2.12\u2013\u00a76.2.15), never this pack; disable-model-invocation",
       "skill_md": "skills/l9-pipeline-orchestrator/SKILL.md",
-      "skill_sha256": "d5815ace89572a9e71c1800a6af8a9b8d641b157ec1ab909bf469adf9003119e",
+      "skill_sha256": "d47821742fc10276fa76da4f9ac8fa1cbce13522d1bf81077d9f365bd0bb26f1",
       "user_invocable": true,
       "when_to_use": ""
     },
@@ -1585,7 +1585,7 @@
       "invocation": "explicit_only",
       "name": "l9-pr-remediation",
       "path": "skills/l9-pr-remediation",
-      "reason": "Diagnose remains hint-routeable. Invoking /l9-pr-remediation Converge remediates all open PRs via make precommit-repo then git push, subscribes/owns them through required checks, then merges oldest-first and stack-safe (squash only when unstacked) \u2014 each PR only under human authorization bound to its exact head; the operator typing /l9-pr-remediation is that authorization for the repo's open PRs (CANONICAL_LAW \u00a76.2.15), an agent's own Skill call never is. The board verdict (merge/fix/wait/leftover) comes from ops/autonomy/pr_board.py on required-check identity, never from an ownership class or a bare check conclusion; leftover requires a declaration. Above-paygrade HUMAN / unfixable required CI / ENVIRONMENT after best-effort opens a GitHub issue and launches l9-issue-remediation via cursor-subagents; do not ask the human to unblock. Mission is open_prs=0. Do not hand the watch back to the human. make pr is not the remediator publish path. Campaigns/make pr stay no-merge. Force-push and admin-merge stay forbidden.",
+      "reason": "Diagnose remains hint-routeable. Invoking /l9-pr-remediation Converge remediates all open PRs via make precommit-repo then git push, subscribes/owns them through required checks, then merges oldest-first and stack-safe (squash only when unstacked). While ops/config/merge-authority.json says disabled (as shipped), a merge outside Quantum-L9/.github needs the operator's request, in chat or by their own /l9-pr-remediation; an agent's own call is not one (\u00a76.2.16 item 2). Into Quantum-L9/.github, a green pull request is then queued with no instruction naming it (\u00a76.2.26 item 2). In any other mode, the authorization rules of that mode decide instead. In every mode, a listed path of Quantum-L9/.github needs the operator's recorded instruction (\u00a76.2.26), and a merge that starts a release needs the operator's instruction to release that product, which also covers its version pull request (CANONICAL_LAW \u00a76.2.25 items 3 and 9), or their general order to release, for a release named under it (\u00a76.2.28). In strict mode, a merge needs human authorization bound to the PR's exact head; the operator typing /l9-pr-remediation is that authorization for the repo's open PRs (\u00a76.2.15). The board verdict (merge/fix/wait/leftover) comes from ops/autonomy/pr_board.py on required-check identity, never from an ownership class or a bare check conclusion; leftover requires a declaration. Above-paygrade HUMAN / unfixable required CI / ENVIRONMENT after best-effort opens a GitHub issue and launches l9-issue-remediation via cursor-subagents; do not ask the human to unblock. Mission is open_prs=0. Do not hand the watch back to the human. Publish with make pr, as the skill does; git push of an already open pull request, after make precommit-repo, is allowed too (CANONICAL_LAW \u00a76.2.8). Campaigns/make pr stay no-merge. Force-push and admin-merge stay forbidden.",
       "skill_md": "skills/l9-pr-remediation/SKILL.md",
       "skill_sha256": "3326aedbd58e3d8b2120e648eb427f7dd9e65ff1a3fa31fb9450823a4476d0d1",
       "user_invocable": true,
@@ -1639,7 +1639,7 @@
       "path": "skills/l9-release-publication",
       "reason": "releases an L9 repository through Core's release runner via make release and proves it runs on the host it declares \u2014 checks the preconditions (enrolled by .l9/release.json, merged to main, the declared host), passes a mandatory DRY_RUN=1 trial in a Python 3.12 container, then DISPATCH=1, verifies the tag and Release and reads the deploy with DEPLOY_RESULT, routing a non-enrolled or receipt-gated repository to its own workflow; never tags, creates a Release or runs a host command itself; irreversible, so explicit only, hint_allowed so a release or deploy prompt surfaces Read/attach; disable-model-invocation",
       "skill_md": "skills/l9-release-publication/SKILL.md",
-      "skill_sha256": "2cda403d7a925d3e2650517d5a6fdb902c8d612379198d94fc3bd9284f402075",
+      "skill_sha256": "85bc58fbb100f1876f118a3e346597258a6a4501c684b9225d7e8a81825783a4",
       "user_invocable": true,
       "when_to_use": ""
     },
@@ -1827,6 +1827,6 @@
     }
   ],
   "source": "skills/AUTONOMY_MANIFEST.yaml",
-  "source_manifest_sha256": "1fe2f875683f9ab2c4b9215f6dd1765d1f7318603b6cbf4b419848923d296273",
-  "source_skill_corpus_sha256": "6b3b86bae9bf198dbe897c60ba3cdfb0d9ba2d2c45391aba1d5ed90b2c322c61"
+  "source_manifest_sha256": "f58e062b2a64417a11ddae81c927e701745aa0dd3d3d21797f5e98f6e78d88ef",
+  "source_skill_corpus_sha256": "ab56b3ed2f8ac7b4535ff369c353b738fa966ee0ade02116e032854860a31a1d"
 }

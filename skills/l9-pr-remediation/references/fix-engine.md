@@ -34,7 +34,7 @@ Apply fixes for classified **codebase** findings. Independent clusters run concu
   ([fleet-waves.md](fleet-waves.md)). Serialize only on a claim conflict the
   planner reports. Inside one lane, independent clusters are one batch and
   one commit. No campaign, no admission token.
-- When a fix would require changes outside the PR's file scope, mark as deferred.
+- A fix that needs a file outside the PR's file scope still lands on that PR; only a conflict with another open PR routes it to a stacked PR (CANONICAL_LAW §6.2.24).
 - NEVER push partial fixes — all or nothing per cycle for the codebase batch.
 
 ## Lesson Recall (before inventing a fix)

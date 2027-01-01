@@ -1,20 +1,14 @@
-"""Compile-time and adapter-level guards for wide (swarm) execution.
+"""Compile-time guards for wide (swarm) execution.
 
 The scheduler can only saturate what the compiler emits, so these tests pin the
-graph-width metrics, the fail-closed lints that keep independent work from being
-compiled into a chain or into the wrong resource pool, and the adapter's
-background-execution surface.
+graph-width metrics and the fail-closed lints that keep independent work from being
+compiled into a chain or into the wrong resource pool.
 """
 
 from __future__ import annotations
 
 import unittest
 
-from autonomy.adapters.claude_code.adapter import (
-    BACKGROUND_ROLES,
-    MUTATION_ROLES,
-    build_claude_task,
-)
 from autonomy.compiler.graph_compiler import compile_graph
 from autonomy.errors import GraphValidationError
 from autonomy.models import CampaignAuthorization, DeploymentManifest
@@ -200,70 +194,6 @@ class ResourceClassLintTests(unittest.TestCase):
         }
         missing = expected - used
         self.assertSetEqual(set(), missing, msg=f"missing required resource classes: {missing}")
-
-
-class BackgroundRoleTests(unittest.TestCase):
-    def deployment(self, role: str) -> dict:
-        return {
-            "agent_contract": {
-                "campaign_id": "campaign",
-                "graph_id": "graph",
-                "action_id": "action",
-                "agent_id": "agent",
-                "lease_id": "lease",
-                "capability_id": "capability",
-                "base_sha": "abc1234",
-                "role": role,
-                "objective": "objective",
-                "completion": {
-                    "artifact_kind": "ReconReport",
-                    "required_fields": ["base_sha"],
-                },
-            },
-            "lease": {"lease_id": "lease"},
-        }
-
-    def test_every_parallel_safe_analytical_role_runs_in_background(self) -> None:
-        expected = {
-            "context_compiler",
-            "recon",
-            "synthesis",
-            "verifier",
-            "reviewer",
-            "failure_classifier",
-            "poller",
-            "sentinel",
-            "evidence_writer",
-        }
-        self.assertEqual(set(BACKGROUND_ROLES), expected)
-        for role in expected:
-            self.assertTrue(
-                build_claude_task(self.deployment(role))["run_in_background"],
-                msg=f"{role} must not be serialized in the foreground",
-            )
-
-    def test_mutation_roles_stay_in_the_foreground_by_default(self) -> None:
-        for role in MUTATION_ROLES:
-            self.assertFalse(build_claude_task(self.deployment(role))["run_in_background"])
-
-    def test_mutation_background_execution_is_opt_in(self) -> None:
-        for role in MUTATION_ROLES:
-            task = build_claude_task(
-                self.deployment(role),
-                background_mutation_roles=True,
-            )
-            self.assertTrue(task["run_in_background"])
-            # Detaching the task must not relax any enforcement surface.
-            self.assertEqual(task["environment"]["L9_DIRECT_TOOL_ACCESS"], "0")
-            self.assertEqual(task["environment"]["L9_AUTONOMOUS_MERGE"], "0")
-            self.assertTrue(task["hooks"]["pre_tool_use"]["fail_closed"])
-
-    def test_background_execution_never_relaxes_enforcement(self) -> None:
-        task = build_claude_task(self.deployment("recon"))
-        self.assertEqual(task["environment"]["L9_DIRECT_TOOL_ACCESS"], "0")
-        self.assertEqual(task["environment"]["L9_AUTONOMOUS_MERGE"], "0")
-        self.assertTrue(task["hooks"]["pre_tool_use"]["fail_closed"])
-        self.assertTrue(task["hooks"]["post_tool_use"]["required"])
 
 
 if __name__ == "__main__":

@@ -43,8 +43,8 @@ This host (Cursor-Governance / Makefile capability graph):
 
 - commit: `scripts/publish_cycle.py` (the one commit of the cycle + `.l9/pr/cycle-{pr}.json`)
 - verify: the `make pr` gate (changed-file hooks + ruff, once, at publish)
-- kernels (optional): `make improve`
-- publish: `authorize-release`, then the receipt's `make pr` (updates the open PR when every touched file is already in it)
+- L4 wrapper (optional; runs no kernel): `make improve`
+- publish: `authorize-release`, then the receipt's `make pr` (updates the open PR)
 - publish_conflict: `PR_STACK=auto PR_REMEDIATE=0 make pr` (stacked child remediation PR) only when the publish gate names another open PR the fix conflicts with; a conflict-free out-of-footprint fix publishes with `make pr` on the PR itself
 - catch-up: `skills/l9-pr-remediation/scripts/catch_up.py --repo {owner}/{repo}` (only where GitHub requires an up-to-date head; update-branch pinned to the live head, parent before child; `--pr {n}` limits it; `--dry-run` reads only; receipt `.l9/pr/catch-up.json`)
 - conflicted catch-up publish (cycle 0): `make -C "$HOME/.cursor-governance" pr WS={worktree}` after `authorize-release`, so the current governance footprint gate judges the merge (it counts only a merge's conflict-resolution hunks as authored)
@@ -127,7 +127,7 @@ FIRST_MERGE_GATE forbids any merge until:
 - overlap matrix known
 - stack parents known (`P_stack`)
 - the PR is in `merge_now` (oldest safe green prefix; later remediations do not hold it)
-- when `ops/config/merge-authority.json` says `strict`: the authorization condition in [merge-authority-strict.md](merge-authority-strict.md)
+- when `ops/config/merge-authority.json` says `strict` (a missing or unknown value reads as `strict`): the authorization condition in [merge-authority-strict.md](merge-authority-strict.md)
 - expected merge effect on remaining PRs known
 - merge strategy selected (squash if unstacked; `--merge` or children-first if stacked)
 

@@ -1,0 +1,6 @@
+schema: disposable.lending/invariants@1
+revision: disposable.lending/invariants@1
+invariants:
+- {id: LEND-LIMIT-001, statement: A loan over the member's limit is refused and nothing is written., verification_class: fixture_replay}
+- {id: LEND-ONCE-001, statement: The same loan recorded twice is written once., verification_class: fixture_replay}
+- {id: LEND-HONEST-001, statement: A commit nobody can confirm is undecided until it is read back., verification_class: fixture_replay}

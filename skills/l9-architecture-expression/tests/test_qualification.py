@@ -117,6 +117,9 @@ class Authority:
 
 
 class QualificationCase(unittest.TestCase):
+    shared: tempfile.TemporaryDirectory[str]
+    authority: Authority
+
     @classmethod
     def setUpClass(cls) -> None:
         cls.shared = tempfile.TemporaryDirectory()
