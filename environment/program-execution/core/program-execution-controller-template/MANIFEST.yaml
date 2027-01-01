@@ -7,7 +7,7 @@ files:
 - path: CHANGELOG.md
   sha256: 75d0dcee919bcac97b5085f66d8918baafe9e13e8cd45275bc55b4fd02974347
 - path: CONTROLLER.yaml
-  sha256: 47f7a1cad192f3753578f25317966815b227eb57c62b034604f2e6611a67d17d
+  sha256: 84af1e17cd529271273c7c19e3c34deaad2d9840e42994662ef409623f391942
 - path: DESIGN_RATIONALE.md
   sha256: 67eafa779bb9294b2bee546b2b65a5b1aa22d2f86ae093a7fa38cb8f393c9aa9
 - path: INSTANTIATION_GUIDE.md
@@ -17,19 +17,19 @@ files:
 - path: RUNBOOK.md
   sha256: cd5b801f743b3ecfe95bbb591568526bae1e69236b8e035d6a84f5744432a735
 - path: SECURITY.md
-  sha256: 1bb8ae37d783ba450dbaafb779dfdcae5c2ac474ff72cbcdf1b08c5398fc4f2e
+  sha256: ecdfa6c6d32ae28f62e8f288ffc6397b5cecdf31623084bd923d56a27437616e
 - path: TEMPLATE_VARIABLES.yaml
   sha256: a5dcbe7ae8ad7a7082e82ad7e5179933d29da6581bebcf38917ac68a09dc47d0
 - path: VALIDATION.md
-  sha256: c959e05aac38544b882f174dea085ff5cf827edd84fcc780525716de48512ea8
+  sha256: 13f32a3b2bc475c05eb1dbe5eaeb03d4020499807e6decc6fd754ce940d03177
 - path: policy/authority.yaml
   sha256: 1fbda44ac2f6ee39c9c4127c9866e1a1452a5060c36292a9c83f39b7abd36267
 - path: policy/autonomy.yaml
-  sha256: aa032eee55ced3ea9181fc47c04fde4dc0ed4c0fa10ceafa5df1decc116065f8
+  sha256: 612b41e35f60f00e2abc66fc77795bfc64d13732e0cefacf3ec6b5eddaeb82cd
 - path: policy/evidence.yaml
   sha256: ef98c57c1a888a10d1b96c2629e6042235fe41bd111080d4b4aff98887c366b3
 - path: policy/parallelism.yaml
-  sha256: 1f5a398f7d933c59a9391e049d610fd1084ccb725540097d21fa4b534790267b
+  sha256: 12307d767281b912fdec384187bb8ec7ed03a17b1036b4308ac6e6033b07106c
 - path: policy/remote-actions.yaml
   sha256: f3cda2fdddcab23a1ab4532256e43a0f39d410ae8da3ae17116ea3006ea1db02
 - path: policy/risk-tiers.yaml
@@ -57,7 +57,7 @@ files:
 - path: references/REMOTE_ACTIONS.md
   sha256: f5588d14120e9c561a1446a33f7cf1c2b6df155aca0d25228434eaf92526cee7
 - path: references/SCHEDULER_AND_LEASES.md
-  sha256: e42f5aa4018d0bf8bc0cb94f93663afdeb45a7424ca3d19890504867aaeb5df7
+  sha256: 313cee75b734e2b25e39c9e35328193e94f0b459abc4f609ee8301f77930c241
 - path: references/STATE_MACHINE.md
   sha256: 443a9db1d2221713d3a4245fb3cccbf2e24c404871308d62ce52df743b5f6d68
 - path: references/VERIFICATION_AND_RECEIPTS.md
