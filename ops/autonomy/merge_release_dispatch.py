@@ -40,10 +40,10 @@ here. Recovery is ``l9 release DISPATCH=1`` from a checkout of that repository.
 
 Before the merge, ``--run`` asks the same question (:func:`merge_starts_release`), because
 CANONICAL_LAW 6.2.25 item 9 lets such a merge happen only under the operator's instruction
-for that release. Two reads settle an ordinary pull request: its changed files and the
-base's ``.l9/release.json``. The engine runs only when the pull request changes a file the
-declaration names, or the declaration. Where the merge would start a release,
-:func:`recorded_approval` looks for the approval the law asks for.
+for that release. The base's ``.l9/release.json`` and the changed files settle an ordinary
+pull request. The engine runs only when the pull request changes a file the declaration
+names, or the declaration. Where the merge would start a release, :func:`recorded_approval`
+looks for the record the law asks for.
 
 Offline (tests): with ``L9_STACK_PROBE_FILE`` set, the PR's probe entry supplies
 ``release_plan`` (the plan JSON; or ``{"exit": n}`` for a refused or failed
@@ -77,7 +77,6 @@ if str(_SCRIPTS) not in sys.path:
 
 import l9_release  # noqa: E402
 import merge_authority_switch  # noqa: E402
-import operator_merge_instruction as omi  # noqa: E402
 from merge_gate import _gh_rest_json, _probe_file_entry  # noqa: E402
 
 #: A repository's release declaration. It names the version file and the changelog.
@@ -140,12 +139,55 @@ def _checkout(repo: str, sha: str, into: Path) -> None:
             )
 
 
+def _checkout_merge(url: str, head: str, base: str, into: Path) -> None:
+    """A checkout of the merge of ``head`` into the branch ``base``, made here and now.
+
+    No merge driver runs, as on GitHub. Nothing is pushed. Raises when the two conflict.
+    """
+
+    def git(*step: str) -> str:
+        proc = l9_release._git(into, *step)
+        if proc.returncode != 0:
+            said = (proc.stderr or proc.stdout).strip()
+            raise RuntimeError(f"cannot merge {head[:12]} into {base} here: {said}")
+        return proc.stdout.strip()
+
+    git("init", "--quiet")
+    git("remote", "add", "origin", url)
+    git("fetch", "--quiet", "--filter=blob:none", "origin", f"refs/heads/{base}:refs/l9/base", head)
+    merge = l9_release._git(
+        into, "merge-tree", "--write-tree", "--name-only", "--no-messages", "refs/l9/base", head
+    )
+    tree, *paths = merge.stdout.split("\n\n")[0].split("\n")
+    if merge.returncode == 1:
+        raise RuntimeError(f"it conflicts with {base} in {', '.join(p for p in paths if p)}")
+    if merge.returncode != 0:
+        raise RuntimeError(f"cannot merge {head[:12]} into {base} here: {merge.stderr.strip()}")
+    who = ("-c", "user.name=l9-release", "-c", "user.email=l9-release@localhost")
+    commit = git(*who, "commit-tree", tree, "-p", "refs/l9/base", "-p", head, "-m", "merge")
+    git("checkout", "--quiet", "--detach", commit)
+
+
 def live_plan(repo: str, sha: str, pin: dict[str, str]) -> tuple[int, dict[str, Any] | None, str]:
     """Run the ``plan`` of ``pin``'s Core on ``repo`` at ``sha``: (exit code, plan JSON, output)."""
+    return _plan(repo, pin, lambda workspace: _checkout(repo, sha, workspace))
+
+
+def merged_plan(
+    repo: str, head: str, base: str, pin: dict[str, str]
+) -> tuple[int, dict[str, Any] | None, str]:
+    """:func:`live_plan` on the tree that merging ``head`` into the branch ``base`` makes."""
+    url = f"https://github.com/{repo}"
+    return _plan(repo, pin, lambda workspace: _checkout_merge(url, head, base, workspace))
+
+
+def _plan(
+    repo: str, pin: dict[str, str], checkout: Callable[[Path], None]
+) -> tuple[int, dict[str, Any] | None, str]:
     core = l9_release.materialize_core(pin)
     with tempfile.TemporaryDirectory(prefix="l9-merge-release-") as scratch:
         workspace = Path(scratch)
-        _checkout(repo, sha, workspace)
+        checkout(workspace)
         argv = [
             sys.executable,
             "-m",
@@ -237,13 +279,19 @@ def would_release(
     return answer.starts, answer.reason
 
 
-def release_answer(repo: str, head: str, base: str, *, planner: Planner | None = None) -> Answer:
-    """:func:`would_release` with the version. ``--run`` and ``--batch`` both ask it."""
+def release_answer(
+    repo: str, head: str, base: str, *, planner: Planner | None = None, behind: bool = False
+) -> Answer:
+    """:func:`would_release` with the version. ``--run`` and ``--batch`` both ask it.
+
+    ``behind`` says that ``base`` has commits ``head`` lacks. Then the version can stand on one
+    side and its changelog section on the other, so the engine is asked about the merge.
+    """
     if gate := l9_release.receipt_gate(repo):
         return Answer(False, gate)
     pin = l9_release.released_pin(l9_release.load_pin())
     ask = planner or live_plan
-    code, plan, output = ask(repo, head, pin)
+    code, plan, output = merged_plan(repo, head, base, pin) if behind else ask(repo, head, pin)
     if code not in (0, _PLAN_REFUSED):
         raise RuntimeError(f"release plan failed (exit {code}){_said(output)}")
     release, reason = decide(code, plan)
@@ -275,7 +323,7 @@ def _file_at(repo: str, path: str, ref: str) -> str | None:
 
 
 def _pull_facts(repo: str, pr: str) -> dict[str, Any]:
-    """The pull request as it is now: its base, its number of changed files, its test merge."""
+    """The pull request as it is now: its base and its number of changed files."""
     return _gh_rest_json(f"repos/{repo}/pulls/{pr}")
 
 
@@ -316,23 +364,13 @@ def _head_version(repo: str, head: str) -> str:
         return ""
 
 
-def _merged_tree(repo: str, head: str, base: str, pull: dict[str, Any]) -> str:
-    """A commit with the tree the merge will have: ``head`` itself when it contains ``base``,
-    else GitHub's test merge of exactly this head and this base."""
+def _is_behind(repo: str, head: str, base: str) -> bool:
+    """Whether the branch ``base`` has commits that ``head`` lacks. Raises when unreadable."""
     where = f"repos/{repo}/compare/{urllib.parse.quote(base, safe='/')}...{head}"
     behind = (_gh_rest_json(where) or {}).get("behind_by")
-    if behind == 0:
-        return head
-    test = str(pull.get("merge_commit_sha") or "")
-    if behind and test:
-        tip = _gh_rest_json(f"repos/{repo}/commits/{urllib.parse.quote(base, safe='')}")["sha"]
-        parents = [p["sha"] for p in _gh_rest_json(f"repos/{repo}/commits/{test}")["parents"]]
-        if parents == [tip, head]:
-            return test
-    raise RuntimeError(
-        f"the head is behind {base} and GitHub holds no test merge of both as they are now; "
-        "merge the base into it, or try again"
-    )
+    if not isinstance(behind, int):
+        raise RuntimeError(f"cannot tell whether the head is behind {base}")
+    return behind > 0
 
 
 def merge_starts_release(
@@ -344,8 +382,9 @@ def merge_starts_release(
 ) -> Answer:
     """Whether merging pull request ``pr`` at ``head`` starts a release, asked before the merge.
 
-    An ordinary pull request is settled by its changed files and the base's declaration, so
-    it meets no engine. Raises :class:`Undetermined` when that, or the engine, gives no answer.
+    A repository that declares no release, at the base or at the head, is settled by that.
+    Any other ordinary pull request is settled by its changed files too, so it meets no
+    engine. Raises :class:`Undetermined` when these, or the engine, give no answer.
     """
     if gate := l9_release.receipt_gate(repo):
         return Answer(False, gate)
@@ -356,14 +395,16 @@ def merge_starts_release(
         default = str((target.get("repo") or {}).get("default_branch") or "")
         if default and base != default:
             return Answer(False, f"merges into {base}; a release is made from {default}")
-        changed = _changed_files(repo, pr, pull.get("changed_files"))
-        if DECLARATION not in changed:
-            declaration = _declaration(repo, base)
-            if declaration is None:
+        declaration = _declaration(repo, base)
+        if declaration is None:
+            if _declaration(repo, head) is None:
                 return Answer(False, f"repository declares no release ({DECLARATION} absent)")
-            if not declared_paths(declaration).intersection(changed):
-                return Answer(False, "changes nothing that decides a release")
-        return release_answer(repo, _merged_tree(repo, head, base, pull), base, planner=planner)
+        elif not declared_paths(declaration).intersection(
+            _changed_files(repo, pr, pull.get("changed_files"))
+        ):
+            return Answer(False, "changes nothing that decides a release")
+        behind = _is_behind(repo, head, base)
+        return release_answer(repo, head, base, planner=planner, behind=behind)
     except Exception as exc:  # noqa: BLE001 - unknown is not "no release"
         said = " ".join(str(exc).split()) or type(exc).__name__
         raise Undetermined(said, _head_version(repo, head)) from exc
@@ -371,14 +412,11 @@ def merge_starts_release(
 
 # --- the recorded approval of a release (CANONICAL_LAW 6.2.25, 6.2.27, 6.2.28) ---------------
 #
-# Two records count, the two the law already knows; nothing here adds one or writes one:
-#
-# * the operator's own instruction, recorded by the host prompt hook, when it names this
-#   pull request and orders a release or deploy;
-# * the release approval the law asks for: the private record of 6.2.28 item 5, or, in a
-#   private repository, a text in the version's pull request (6.2.25 item 2).
-#
-# An answer says that a record exists and what it covers.
+# One record counts, the one the law asks for; nothing here writes one. It is the private
+# record of 6.2.28 item 5 or, in a private repository without a general order, a text in the
+# version's pull request (6.2.25 item 2). Both hold the same parts: the product and its exact
+# version, the operator's words as a quotation, their date and the session. What a record says
+# outside those words decides whether the approval stands.
 
 _PAGE = 100
 _LAW = "6.2.25"
@@ -386,17 +424,39 @@ _SESSION = re.compile(
     r"\bsession_[A-Za-z0-9]{8,}|\bsession\b\W{0,12}[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-", re.I
 )
 _DATE = re.compile(r"\b\d{4}-\d{2}-\d{2}\b")
-#: The operator's words as a record quotes them: in quotation marks, a code block or a quote.
-_WORDS = re.compile(
-    r'"[^"]{2,}"|“[^”]{2,}”|^(?P<fence>`{3,}|~{3,})[^\n]*\n\s*(?!(?P=fence))\S|^>[ \t]*\S', re.M
+_FENCE = re.compile(r"\s{0,3}(`{3,}|~{3,})")
+_INLINE_QUOTE = re.compile(r'"(?:(?!\n\s*\n)[^"]){2,}"|“[^”]{2,}”')
+_ANNOUNCED = re.compile(r"\bwords?\b[^\n]*\s*$", re.I)
+#: A last line that is only a link, or that names the session that wrote the text.
+_FOOTER = re.compile(
+    r"\W*(?:claude-session:\W*)?(?:\[[^\]]*\]\()?https?://\S+\W*$"
+    r"|[-*_\s]*$|.*(?<![a-z])generated (?:with|by)\b",
+    re.I,
 )
+_HEADING = re.compile(r"(#{1,6})\s")
 _HELD = re.compile(r"\bHELD\b")
-#: A table row of the record that states a condition of the approval, and how it says "met".
-_CONDITION = re.compile(r"^\|\s*\**conditions?\**\s*\|(?P<state>.*?)\|?\s*$", re.I | re.M)
-_NO_CONDITION = re.compile(r"^\W*none\b", re.I)
+_STOPPED = re.compile(
+    r"\b(?:held|on[- ]hold|stopped|rolled[- ]back|withdrawn|revoked|cancell?ed|rejected|denied"
+    r"|still to come|to come|not yet|pending|awaiting|waiting for|outstanding"
+    r"|not (?:approved|released?|given)|to be (?:approved|confirmed|decided|given|signed))\b",
+    re.I,
+)
+_CONDITION = re.compile(r"\bcondition(?:s|al|ally)?\b", re.I)
+_NO_CONDITION = re.compile(r"\b(?:no|without(?: any)?)(?: \w+)? conditions?\b", re.I)
+_IF = re.compile(
+    r"\b(?:only (?:if|when|after|once)|provided|subject to|unless|until|as soon as|once(?! only))"
+    r"\b",
+    re.I,
+)
+_OPEN = re.compile(r"\b(?:open|not|no|must|be|until|unless|still|yet|unmet)\b", re.I)
 _MET = re.compile(
-    r"(?<!\bbe )(?<!\bnot )(?<!\bnot yet )\b(?:met|fulfilled|satisfied)\b"
-    r"[^|]{0,40}?\d{4}-\d{2}-\d{2}",
+    r"\b(?:met|fulfilled|satisfied)\b(?: \w+){0,2} \(?\d{4}-\d{2}-\d{2}(?:T[\d:]+Z?)?\W*$", re.I
+)
+#: Where one condition ends and the next begins. "X, met on <date>" is one.
+_NEXT = re.compile(r"[;\n]|\.\s|\band\b|,(?!\s*(?:met|fulfilled|satisfied)\b)", re.I)
+_GENERAL = re.compile(r"\bgeneral\b(?:\s+\w+){0,3}\s+order\b|6\.2\.28(?!\d)", re.I)
+_NAMED_BY = re.compile(
+    r"\bassign(?:ment)?s?\b|\bsession\b[^.\n]{0,120}\bnamed\b|\bnamed by\b[^\n]{0,60}\bsession\b",
     re.I,
 )
 
@@ -410,29 +470,130 @@ def _names(text: str, version: str) -> bool:
     return bool(re.search(rf"(?<![\w.])v?{re.escape(version)}(?![\w-]|\.\d)", text))
 
 
-def record_gap(text: str, repo: str, version: str) -> str:
-    """What keeps a private record from covering ``repo`` at ``version``; empty when nothing."""
-    parts = {
-        "the repository": repo.casefold() in text.casefold(),
-        "the version": _names(text, version),
-        "the operator's words as a quotation": bool(_WORDS.search(text)),
-        "the date": bool(_DATE.search(text)),
-        "the session": bool(_SESSION.search(text)),
-    }
-    if missing := [name for name, there in parts.items() if not there]:
-        return "it does not hold " + ", ".join(missing)
-    for row in _CONDITION.finditer(text):
-        state = row["state"]
-        if not _NO_CONDITION.match(state) and not _MET.search(state):
-            return 'its "Condition" row does not say "met on <date>"'
+def _quotations(text: str) -> list[tuple[int, int]]:
+    """Where ``text`` quotes something: closed code blocks, block quotes, quotation marks."""
+    found: list[tuple[int, int]] = []
+    lines = text.splitlines(keepends=True)
+    starts = [0]
+    for line in lines:
+        starts.append(starts[-1] + len(line))
+    at = 0
+    while at < len(lines):
+        end = at + 1
+        if fence := _FENCE.match(lines[at]):
+            while end < len(lines) and not lines[end].strip().startswith(fence[1]):
+                end += 1
+            inside = "".join(lines[at + 1 : end]).strip()
+            if end < len(lines):
+                end += 1
+                if inside:
+                    found.append((starts[at], starts[end]))
+            else:
+                end = at + 1  # never closed: a line like any other
+        elif lines[at].lstrip().startswith(">"):
+            while end < len(lines) and lines[end].lstrip().startswith(">"):
+                end += 1
+            if "".join(lines[at:end]).strip("> \t\n"):
+                found.append((starts[at], starts[end]))
+        at = end
+    found += [
+        match.span()
+        for match in _INLINE_QUOTE.finditer(text)
+        if not any(start <= match.start() < end for start, end in found)
+    ]
+    return sorted(found)
+
+
+def _own_text(text: str) -> tuple[str, bool]:
+    """``(what the record says itself, whether it quotes the operator)``.
+
+    The operator's words are the quotation that is announced as such, else the first one.
+    Every other quotation stays in the record's own text.
+    """
+    quotes = _quotations(text)
+    if not quotes:
+        return text, False
+    start, end = next((q for q in quotes if _ANNOUNCED.search(text[: q[0]])), quotes[0])
+    return f"{text[:start]}\n{text[end:]}", True
+
+
+def _settled(state: str) -> bool:
+    """Whether a condition's state says nothing but "none", or "met on <date>" for each part."""
+    state = state.strip(" \t\n:*|.-–—")
+    if state.casefold() == "none":
+        return True
+    parts = [part for part in _NEXT.split(state) if part.strip(" \t*|-–—")]
+    return bool(parts) and all(_MET.search(p) and not _OPEN.search(p) for p in parts)
+
+
+def _open_condition(own: str) -> str:
+    """What is wrong with the first condition that is not met; empty when there is none."""
+    lines = own.splitlines()
+    for number, line in enumerate(lines):
+        word = None if _NO_CONDITION.search(line) else _CONDITION.search(line)
+        if word is None:
+            if _IF.search(line) and not _settled(line):
+                return 'a condition outside the operator\'s words does not say "met on <date>"'
+            continue
+        before, state = line[: word.start()], line[word.end() :]
+        if _HEADING.match(line):
+            rest = lines[number + 1 :]
+            until = next((n for n, text in enumerate(rest) if _HEADING.match(text)), len(rest))
+            state = "\n".join([state, *rest[:until]])
+        if _OPEN.search(before) or not _settled(state):
+            where = "row" if line.lstrip().startswith("|") else "text"
+            return f'its "Condition" {where} does not say "met on <date>"'
     return ""
 
 
-def _approves(text: str, version: str) -> bool:
-    """Whether one text of a private repository's pull request is the record of 6.2.25 item 2."""
-    return bool(
-        _LAW in text and _names(text, version) and _SESSION.search(text) and not _HELD.search(text)
-    )
+def _without_footer(text: str) -> str:
+    lines = text.rstrip().splitlines()
+    while lines and _FOOTER.match(lines[-1]):
+        lines.pop()
+    return "\n".join(lines)
+
+
+def record_gap(text: str, repo: str, version: str, *, in_its_pull: bool = False) -> str:
+    """What keeps a record from covering ``repo`` at ``version``; empty when nothing.
+
+    ``in_its_pull``: the text stands in the pull request of that repository, which names it.
+    """
+    text = _without_footer(text)
+    own, quoted = _own_text(text)
+    parts = {
+        "the repository": in_its_pull or repo.casefold() in own.casefold(),
+        "the version": _names(own, version),
+        "the operator's words as a quotation": quoted,
+        "the date": bool(_DATE.search(own)),
+        "the session": bool(_SESSION.search(own)),
+    }
+    if missing := [name for name, there in parts.items() if not there]:
+        return "it does not hold " + ", ".join(missing)
+    if _HELD.search(text):
+        return "it says HELD"
+    if said := _STOPPED.search(own):
+        return f'it says "{said[0]}"'
+    if unmet := _open_condition(own):
+        return unmet
+    if _GENERAL.search(text) and not _NAMED_BY.search(own):
+        return (
+            "it stands under a general order and names neither the assignment nor the session "
+            "that named this release"
+        )
+    return ""
+
+
+def _sections(text: str) -> list[str]:
+    """``text`` by heading, each with its deeper headings; the whole when it has none."""
+    lines = text.splitlines()
+    heads = [(n, len(h[1])) for n, line in enumerate(lines) if (h := _HEADING.match(line))]
+    if not heads:
+        return [text]
+    found = ["\n".join(lines[: heads[0][0]])]
+    for start, level in heads:
+        end = next((n for n, depth in heads if n > start and depth <= level), len(lines))
+        found.append("\n".join(lines[start:end]))
+    return found
 
 
 def _is_private(repo: str) -> bool:
@@ -459,31 +620,26 @@ def _pull_texts(repo: str, pr: str) -> list[tuple[str, str]]:
         page += 1
 
 
-def _instruction(repo: str, pr: str, version: str, store: Path) -> tuple[dict | None, str]:
-    looked = f"the operator's recorded instruction to release or deploy {repo}#{pr}"
-    verdict = omi.instruction_verdict(repo, pr, path=store)
-    entry = verdict.get("instruction")
-    if not verdict.get("authorized") or not isinstance(entry, dict):
-        return None, f"{looked} ({verdict.get('reason')})"
-    if not omi.orders_release(entry, version):
-        return None, f"{looked} (the recorded one orders no release of it)"
-    receipt = omi.receipt_verdict(entry)
-    if not receipt.get("ok"):
-        return None, f"{looked} (the recorded one does not count: {receipt.get('reason')})"
-    return {"kind": "operator_instruction", "id": entry.get("id")}, ""
-
-
 def _pull_record(repo: str, pr: str, version: str) -> tuple[dict | None, str]:
     looked = f"the approval of {version} in the description or one comment of {repo}#{pr}"
     if not _is_private(repo):
         return None, f"{looked} (not looked for: the repository is not known to be private)"
+    approval, gap = None, ""
     try:
         for where, text in _pull_texts(repo, pr):
-            if _approves(text, version):
-                return {"kind": "pull_request_record", "where": where}, ""
+            if _HELD.search(text):
+                approval, gap = None, ": one says HELD"
+                continue
+            for section in _sections(_without_footer(text)):
+                if _LAW not in section or not _names(section, version):
+                    continue
+                if not (why := record_gap(section, repo, version, in_its_pull=True)):
+                    approval, gap = {"kind": "pull_request_record", "where": where}, ""
+                    break
+                gap = f": {why}"
     except (RuntimeError, AttributeError, TypeError) as exc:
         return None, f"{looked} (not readable: {exc})"
-    return None, f"{looked} (none there)"
+    return approval, "" if approval else f"{looked} (none there{gap})"
 
 
 def _private_record(repo: str, version: str) -> tuple[dict | None, str]:
@@ -500,19 +656,17 @@ def _private_record(repo: str, version: str) -> tuple[dict | None, str]:
     return {"kind": "private_record", "where": f"{store}:{path}"}, ""
 
 
-def recorded_approval(
-    repo: str, pr: str, version: str, *, store: Path
-) -> tuple[dict[str, Any] | None, list[str]]:
+def recorded_approval(repo: str, pr: str, version: str) -> tuple[dict[str, Any] | None, list[str]]:
     """``(approval, looked_for)``: the record that covers ``repo`` at ``version``, or None and
     each record that was looked for with why it does not."""
     if not version:
         return None, ["nothing: the version this head carries could not be read"]
     missing = []
-    for approval, why in (
-        _instruction(repo, pr, version, store),
-        _pull_record(repo, pr, version),
-        _private_record(repo, version),
+    for look in (
+        lambda: _private_record(repo, version),
+        lambda: _pull_record(repo, pr, version),
     ):
+        approval, why = look()
         if approval is not None:
             return {**approval, "covers": f"{repo} {version}"}, []
         missing.append(why)
@@ -524,11 +678,13 @@ def approval_remedy(repo: str, version: str) -> str:
     store, path = approval_record(repo, version or "<version>")
     return (
         "The operator's order for this release is recorded before the merge (CANONICAL_LAW "
-        f"6.2.25 item 2, 6.2.28 item 5) as {path} in the private {store}, with the repository, "
-        "the version, the operator's words, the date and the session. Without a general order "
-        "the record of a private repository stands in the version's pull request, in one text "
-        "that names 6.2.25, the version and the session. Attach the repository that holds the "
-        "record when this session cannot read it"
+        f"6.2.25 item 2, 6.2.28 item 5) as {path} in the private {store}: the repository, the "
+        "version, the operator's words as a quotation, the date and the session, under a "
+        "general order also the assignment, or that the receiving session named the release, "
+        'and for a condition "met on <date>". Without a general order the record of a private '
+        "repository stands in the version's pull request, in one text that names 6.2.25 and "
+        "holds the same parts. Attach the repository that holds the record when this session "
+        "cannot read it"
     )
 
 

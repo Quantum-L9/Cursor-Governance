@@ -2431,9 +2431,7 @@ def release_refusal(
         version = exc.version
         what = f"whether this merge starts a release of {repo} {version or ''}".rstrip()
         what += f" is unknown ({exc})"
-    approval, missing = merge_release_dispatch.recorded_approval(
-        repo, str(pr), version, store=_instruction_store_path()
-    )
+    approval, missing = merge_release_dispatch.recorded_approval(repo, str(pr), version)
     if approval is not None:
         return None, approval
     return (

@@ -49,44 +49,50 @@ Run the targeted tests, commit your own paths, then in two separate calls: `pyth
 ## REPORT
 Report the mode JSON if you re-bind it, then blockers, questions, publication and completion only.
 
-# Result (builder, 2027-01-01, main aad3a837)
+# Result (builder, 2027-01-01)
 
-`stack_safe_merge.py --run` now asks before the merge whether it starts a release. If it does, the merge needs a recorded approval of that repository and version; the tool looks for it and asks nobody.
+`stack_safe_merge.py --run` now asks before the merge whether it starts a release. If it does, the merge needs the recorded approval of that repository and version; the tool looks for it and asks nobody.
+
+Point 3 of the brief is narrower now, by agreement with the coordinator: the release approval recorded as the law says is the only authority. The host's record of an instruction is not one (6.2.27 item 3: no private record, no release).
 
 ## What decides
 
 | Step | Where | What it does |
 |---|---|---|
-| Ordinary or not | `merge_release_dispatch.merge_starts_release` | Reads the changed files and the base's `.l9/release.json`. Only the declaration itself and the two files it names, the version file and the changelog, go further |
+| Ordinary or not | `merge_release_dispatch.merge_starts_release` | Reads the base's `.l9/release.json`, and the head's when the base has none. With neither, the merge is ordinary. Otherwise the changed files decide: only the declaration and the two files it names, the version file and the changelog, go further |
 | Starts a release | `merge_release_dispatch.release_answer` | The engine's answer. `--run` asks it, and `--batch` asks it through `would_release` |
-| Approval | `merge_release_dispatch.recorded_approval` | Looks for one of the two records the law knows |
+| Approval | `merge_release_dispatch.recorded_approval` | Looks for the record of this repository and version |
 
 The order in `--run`: authorization, branch rules, checks, precondition and queue as before, then this, then the first change (a retargeted child, then the merge).
 
-A head that is behind its base is judged by GitHub's test merge of exactly this head and base, because the version can stand on one side and its changelog section on the other.
+A head that is behind its base is judged by the merge of the two, because the version can stand on one side and its changelog section on the other. The tool makes that merge itself in a temporary folder, from the head and the base as they are then. GitHub's test merge is not used: it is not renewed when the base moves. A conflict is a refusal that names the files.
 
-## The records that count
+## The record that counts
 
-| Record | Counts when |
+| Place | When |
 |---|---|
-| The operator's instruction, recorded by the host's prompt hook | it names this one pull request and orders a release or deploy; a version it names is this one |
-| Private record of 6.2.28 item 5 in `Quantum-L9/l9-state`, for any repository | it holds the repository, the exact version, the operator's words as a quotation, the date and the session, and every "Condition" row says "none" or "met on <date>" |
-| The version's pull request, 6.2.25 item 2: only a repository known to be private | the description or one comment holds 6.2.25, the version and a session id, and does not say HELD |
+| The private record of 6.2.28 item 5, in `Quantum-L9/l9-state` | any repository |
+| A text in the version's pull request that names 6.2.25 (item 2 there) | a repository known to be private, without a general order |
 
-The tool says that a record exists and what it covers. The place of the private record stands in one function, `approval_record`. The record alone is read, never the order behind it.
+Both hold the product and its exact version, the operator's words as a quotation (quotation marks, code block or block quote), the date and the session. The private record under a general order also names the assignment, or says that the receiving session named the release. In a pull request these parts stand together in one comment or one section of the description, a link at the end of the text is not the session, and the latest word counts.
+
+A record that says HELD, stopped, rolled back or still to come refuses, and so does a condition without "met on <date>", written as a row, a heading or a sentence.
+
+The tool names the record it found and what it covers. The place of the private record stands in one function, `approval_record`.
 
 ## What changes for whom
 
-- **An ordinary merge** makes three more reads, the pull request, its changed files and the declaration, and no other call. A merge into a branch that is not the default makes the first one only; a base with a merge queue and a repository with its own release receipt make none.
+- **An ordinary merge** makes three more reads: the pull request, the declaration, and the changed files or, where the base declares no release, the head's declaration. It makes no other call. A merge into a branch that is not the default makes the first one only; a base with a merge queue and a repository with its own release receipt make none.
 - **A pull request that touches the version file or the changelog** also runs the engine before the merge, as `after_merge` does afterwards.
 - **A read that fails** now refuses the merge when nobody can tell whether it starts a release. The message names the reason.
 - **Unchanged:** bases with a merge queue, `--queue`, `--train`, `--batch`, `after_merge`, and releases that existing automation starts.
 
 ## Tests
 
-- New: `tests/ops/autonomy/test_merge_release_approval.py`, 53 cases in about 17 seconds in one process. On main aad3a837 the cases about a release, an unknown answer and an order fail; the ordinary merge, the other branch, the changelog without a version and the queue pass there too.
+- New: `tests/ops/autonomy/test_merge_release_approval.py`, and the auditor's `test_merge_release_record_audit.py`.
 - `test_an_ordinary_merge_makes_the_calls_it_always_made` compares every `gh` call with and without the new step.
-- `conftest.py` stands in for the three new reads as it already did for the engine. No other existing test file changed.
+- `test_the_merge_is_built_from_the_head_and_the_base_as_it_is_now` makes a real merge and a real conflict from a local repository.
+- `conftest.py` stands in for the new reads as it already did for the engine. No other existing test file changed.
 - No release, deploy, tag or merge was started. The records in the tests are made up.
 - The skill `l9-release-publication` gets no sentence: it is at its length limit, and the refusal says what to do.
 
