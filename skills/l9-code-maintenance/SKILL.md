@@ -64,7 +64,7 @@ for discovery → governance decision.
 
 1. User pattern / scope / explicit `--dry-run`.
 2. Executor DAGs under `workflows/` (via `.cursor-commands` symlink).
-3. PlasticOS: publish with `make pr`. `make push` is denied at every phase (CANONICAL_LAW §6.2.4). A first publication goes through `make pr`, not a raw push; executors commit locally only (NO PUSH).
+3. PlasticOS: publish with `make pr`, never with `make push` or a raw first `git push`; executors commit locally only (NO PUSH).
 
 ## Validation
 
