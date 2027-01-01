@@ -101,3 +101,48 @@ production reads wait on them and on S6.
 | CI | The defense pack reader at SessionStart | The active pack | Failure correlation across a shared surface |
 | PR remediation | `l9-pr-remediation` signals ingest | PR checks and threads | Shared dependency surface, repair history |
 | Deployment, production | Command Center reader (`l9-command-center` MCP) | Services, deployments, failing workflows | Runtime dependencies, consumption (S8) |
+
+## S8 design proposal: counts that reach Command Center (2027-01-01, nothing built)
+
+From the Command Center builder's reading of the collector and State, and this lane's
+reading of the hooks. Facts this repository can check were checked on main `cd755b40`:
+the session and lane State schemas are closed (`additionalProperties: false`), and the
+router's receipt has four statuses.
+
+**Proposal.** One State record per repository and day, under a new schema, holding one
+slot per writer. Counts only.
+
+| Part | Design | Why |
+|---|---|---|
+| Place | State, read by the collector through Gate | The collector already reads State and no machine-local file |
+| Schema | A new schema ref in `governance/cto-mode/state/schemas/`. No admitted type fits: the session and lane schemas are closed, `holds` and `blockers` are read by successors as real holds, and State's generic type holds one integer | A schema file cannot be edited in place; a new ref needs an l9-state release after 0.1.4 |
+| Grain | One record a repository a day; a writer replaces only its own slot with its totals so far, under a random key that is not a session id | A repeated write never counts twice; two sessions writing at once do not overwrite each other |
+| Concurrency | State refuses a write on an old revision; the writer reads again and retries | Existing behaviour of the State backend |
+| Size | A packet is at most 262,144 bytes. At about 2 KB a slot that is about 100 writers a day; a busier repository needs parts | One growing record nearly hit the limit on 2026-12-31 |
+| Content | Per capability: recommended, invoked, consumed, effective. Enforcement by kind. Hook latency as counts per time range, because medians cannot be added. `declared` is a maximum, not a sum. Router outcomes: routed, no_route, disabled, degraded | No session id, workspace, subject, key or prompt text |
+| Writer | The Stop hook that already harvests, once a stop, fail-soft: when State cannot be reached nothing is written and nothing is blocked | No new hook, no new client |
+| Reader | Metrics `agents.capability_use`, `agents.enforcement`, `agents.hook_latency`, each with the limit "only sessions that reported". Until the record exists they stay under "not measured", never zero | Owner: `l9-command-center` |
+
+**Before anything is written, the hooks must count two things they do not count today.**
+
+1. Prompts that got no route. The Claude router logs recommendations only, and the
+   Cursor router keeps only the last receipt of a conversation, so a wrong-route rate
+   cannot be computed. A counts-only row per router outcome, without prompt text.
+2. A real graph read whose output is piped into another command. The reader's status
+   document is cut off, the call is recorded with an unknown outcome, and the filter
+   added in #2501 then drops it (EVIDENCE.md D6). Together with reads made through a
+   wrapper script (D2), the graph count is a floor, not a total. The sound repair is for
+   the reader to leave its own counts-only record of each read, so that neither the
+   command text nor its output has to be parsed.
+
+**Order and owners.**
+
+| Step | Owner | Needs |
+|---|---|---|
+| 1. Counts in the hooks (router outcomes; the reader's own record) | Cursor-Governance | Nothing external |
+| 2. The schema file and the writer in the Stop hook | Cursor-Governance | Step 1 |
+| 3. Admission of the schema | l9-state, next version | The operator's word for the release |
+| 4. The three metrics and the agents view | l9-command-center, version after 0.5.1 | Step 3; the operator's word for the release |
+
+**Not proposed.** Per-session records that the collector sums: it reads records by name
+and cannot list them. Writing into `holds` or `blockers`. Any prompt text or identifier.
