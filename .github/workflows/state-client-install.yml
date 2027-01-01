@@ -20,8 +20,10 @@
 #      VCS origin and match its bound wheel's RECORD; an absent environment
 #      FAILS, never skips
 #
-# A run without GH_TOKEN (a Dependabot pull_request reads only the Dependabot
-# secret store) fails with that reason named: it is never reported as a pass.
+# A run without GH_TOKEN fails with that reason named. The one exception is a
+# Dependabot pull_request, which reads only the Dependabot secret store: there the
+# proof job is skipped and the run's summary says that it was not run. A skipped
+# proof job proves nothing, and post-merge.yml does not reuse such a run.
 name: State Client Install Proof
 
 on:
@@ -48,8 +50,36 @@ env:
   UV_VERSION: "0.13.8"
 
 jobs:
+  decide:
+    name: Decide whether the State client proof can run
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    outputs:
+      proof: ${{ steps.credential.outputs.proof }}
+    steps:
+      - name: Decide (not run only for a Dependabot pull request without the credential)
+        id: credential
+        env:
+          # A boolean only: the secret value never enters this step.
+          HAS_GH_TOKEN: ${{ secrets.GH_TOKEN != '' && 'true' || 'false' }}
+          ACTOR: ${{ github.actor }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          proof=run
+          if [ "${HAS_GH_TOKEN}" = "false" ] && [ "${EVENT_NAME}" = "pull_request" ] \
+            && [ "${ACTOR}" = "dependabot[bot]" ]; then
+            proof=not_run
+            echo "The State client install proof was not run, because GitHub gives a Dependabot pull request no GH_TOKEN to read the private Quantum-L9/l9-state with, so this run proves nothing about that install." >> "$GITHUB_STEP_SUMMARY"
+          fi
+          echo "proof=${proof}" >> "$GITHUB_OUTPUT"
+
   proof:
     name: State client and Gate SDK install
+    needs: decide
+    # Any other answer, none included, runs the job, which then judges the credential itself.
+    if: ${{ !cancelled() && needs.decide.outputs.proof != 'not_run' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -170,7 +200,46 @@ jobs:
             tag="$(jq -er '.state.release.tag' "${BINDING}")"
             asset="$(jq -er '.state.release.asset' "${BINDING}")"
             expected="$(jq -er '.state.wheel_sha256' "${BINDING}")"
-            gh release download "${tag}" --repo "${repository}" --pattern "${asset}" --dir "${dist}"
+            waited=false
+            # gh says "release not found" for more than one cause, so its text is dropped and
+            # the release is looked up. Only the status and two numbers of that answer are read.
+            until gh release download "${tag}" --repo "${repository}" --pattern "${asset}" \
+              --dir "${dist}" --clobber 2>/dev/null; do
+              head="$(gh api --include "repos/${repository}/releases/tags/${tag}" 2>/dev/null \
+                | tr -d '\r' | sed '/^$/,$d' || true)"
+              number() {
+                printf '%s\n' "${head}" | tr '[:upper:]' '[:lower:]' \
+                  | sed -nE "s/^$1: *([0-9]+)\$/\1/p" | head -n 1
+              }
+              status="$(printf '%s\n' "${head}" | sed -nE '1s/^HTTP[^ ]* ([0-9]{3}).*/\1/p')"
+              remaining="$(number x-ratelimit-remaining)"
+              reset="$(number x-ratelimit-reset)"
+              reset_at=unknown
+              if [ -n "${reset}" ]; then reset_at="$(date -u -d "@${reset}" +%Y-%m-%dT%H:%M:%SZ)"; fi
+              facts="release lookup: HTTP ${status:-unknown}, ${remaining:-unknown} requests left this hour, reset at ${reset_at}"
+              case "${status}:${remaining}" in
+                403:0 | 429:0)
+                  if [ "${waited}" = "false" ] && [ -n "${reset}" ]; then
+                    left=$((reset - $(date +%s)))
+                    if [ "${left}" -lt 300 ]; then
+                      if [ "${left}" -lt 0 ]; then left=0; fi
+                      echo "::notice::the hourly request limit is used up; waiting once for its reset (${facts})"
+                      waited=true
+                      sleep $((left + 5))
+                      continue
+                    fi
+                  fi
+                  echo "::error::the hourly request limit is used up, so ${asset} could not be fetched (${facts})"
+                  ;;
+                404:*)
+                  echo "::error::release ${tag} is absent from ${repository}, or this credential cannot read it (${facts})"
+                  ;;
+                *)
+                  echo "::error::${asset} could not be fetched from release ${tag} of ${repository} (${facts})"
+                  ;;
+              esac
+              exit 1
+            done
             actual="$(sha256sum "${dist}/${asset}" | cut -d' ' -f1)"
             if [ "${actual}" != "${expected}" ]; then
               echo "::error::${asset} sha256 ${actual} is not the bound ${expected}"
