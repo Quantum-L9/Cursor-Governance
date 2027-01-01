@@ -45,20 +45,29 @@ Run the targeted tests, commit your own paths, then in two separate calls: `pyth
 ## REPORT
 Report the mode JSON if you re-bind it, then blockers, questions, publication and completion only.
 
-# Result (builder, 2026-12-31, main 246d2d0a)
+# Result (builder, 2026-12-31, main 246d2d0a; the open rows again on 2027-01-01, main da3def72, lane RUNTIME-REST)
 
 **Nothing needs to be merged or extracted.** The table is [RUNTIME-LEDGER.tsv](../RUNTIME-LEDGER.tsv): 77 mechanisms, one row and one disposition each. Row ids below (R root `autonomy/`, O other root, P Program Execution) refer to it. Where a cell says so, the details are with the CTO. The hash in the header is that of the brief as issued; its text above is shortened by one word.
 
 | Disposition | Rows | Count |
 |---|---|---|
-| PRESERVE | R01 R02 R04 R06 R07 R08 R09 R10 R12 R13 R16 R18 R19 R20 R22, O01 O02 O03 O05 to O15, P11 P24 P25 P32 | 33 |
-| ISOLATE (stays in PE, root does not use it) | P01 P02 P03 P04 P06 P08 P09 P10 P12 to P19 P21 P22 P23 P26 to P29 P31 P37 to P40 | 28 |
-| BLOCKED | R03 R11, P07 P20 P33 to P36 | 8 |
-| RETIRE_WITH_PROOF (root only) | R14 R15 R17 R21 | 4 |
-| ALREADY_SATISFIED | R05 P05 | 2 |
+| PRESERVE | R01 R02 R03 R04 R06 to R13 R16 R18 R19 R20 R22, O01 O02 O03 O05 to O15, P11 P24 P25 P32 | 35 |
+| ISOLATE (stays in PE, root does not use it) | P01 P02 P03 P04 P06 P08 P09 P10 P12 to P19 P21 P22 P23 P26 to P29 P31 P33 P37 to P40 | 29 |
+| BLOCKED | P07 P20 P34 P36 | 4 |
+| RETIRE_WITH_PROOF (root only; all four done) | R14 R15 R17 R21 | 4 |
+| ALREADY_SATISFIED | R05 P05 P35 | 3 |
 | REBIND | O04 | 1 |
 | INVALID | P30 | 1 |
 | CONVERGE, EXTRACT_WITH_PROOF | none | 0 |
+
+## What is still blocked
+
+| Row | Missing | Owner |
+|---|---|---|
+| P07 | nothing in this campaign: grants are out of it | none here |
+| P34 | the result of the lane PEC-HALT, which is running | the CTO of this campaign |
+| P36 | one answer: was the Controller package ever given out? | the operator |
+| P20 | follows P36 | the operator |
 
 ## Who uses what
 
@@ -91,7 +100,7 @@ Enforced in `autonomy/runtime/capability_gateway.py:104-130`, with the verifier 
 
 ## Is the Controller used outside this repository?
 
-**UNKNOWN, so nothing is extracted** (P36, and with it P20, P21 and P33).
+**UNKNOWN, so nothing is extracted** (P36, and with it P20 and P21).
 
 - The topology release finds `program-execution-controller` in this repository only. It searched 29 repositories.
 - GitHub code search over the organization finds `CONTROLLER.yaml`, `scripts/pec.py` and the policy schema names in this repository only. One other hit, in `l9-observability-core`, is a campaign document that cites a path here.
@@ -103,10 +112,10 @@ Enforced in `autonomy/runtime/capability_gateway.py:104-130`, with the verifier 
 | # | Proposal | Rows | Size |
 |---|---|---|---|
 | 1 | details with the CTO | O04 | |
-| 2 | details with the CTO | P34 P35 | |
-| 3 | Decide on token admission: keep the documented route, or retire it. Retiring also changes `skills/l9-bounded-autonomy/SKILL.md:46-50`, `environment/agents/cursor-subagents/README.md:61-64`, `commands/gmp.md:174` and rule 77 | R11 R03 | one question, then medium |
-| 4 | Retire root's unused adapter parts, in this order: R15 is done with #2525; R16 stays, because the `l9-cto` developer pack names it for reuse; search the other repositories once for R14 and R17; root removes the two disabled commands of R14 from the rendered task; root gives Claude Code another bootstrap carrier that `validate_executable_peers.py` accepts; PE drops its presence check; root removes the R17 file | R14 R15 R17 | small to medium |
-| 5 | Done with #2525: `autonomy/README.md` no longer shows commands that exit with "disabled" | R21 | done |
+| 2 | details with the CTO; the part of P35 is done with #2524 | P34 P35 | |
+| 3 | Closed: token admission stays. Rule 77 names the route and the instructions still give it, so keeping it needs no decision; retiring it would be a new one of the operator | R11 R03 | none |
+| 4 | Done: R15 with #2525, R14 and R17 with RUNTIME-REST. R16 stays, because the `l9-cto` developer pack names it for reuse | R14 R15 R17 | done |
+| 5 | Done: the README with #2525, the six files with RUNTIME-REST | R21 | done |
 | 6 | Ask the operator whether the Controller package was ever given out | P36 | one question |
 
 Nothing in PE is proposed for removal. Its unused parts (P13 to P16, P26) stay where they are. The only suggestion is a sentence in PE's own README files that they are not connected, if PE's owner wants it.
@@ -136,10 +145,11 @@ Run from the root of the repository. `T` stands for `':!**/tests/**' ':!**/test_
 | E14 | `cmp environment/program-execution/core/program-execution-controller-template/scripts/pec/validation_ceiling.py environment/program-execution/peer_execution/validation_command.py; git grep -nE 'def (digest_object\|canonical_json\|normalize_path)' -- '*.py' T` | the identical pair, and the digest forms |
 | E15 | `git grep -nE 'from \.(attempts\|gates\|exec_env\|ledger\|state\|dispatch\|validation_ceiling) ' -- environment/program-execution/core` | users of the Controller's modules |
 | E16 | `python -m pytest -q tests/ops/autonomy/test_cto_lane_ownership.py tests/ops/autonomy/test_lane_graph.py tests/ops/autonomy/test_cto_claims_state.py` | 5, 20 and 36 pass |
-| E17 | `python -m autonomy.adapters.tool_hook --phase pre; python -m autonomy.compiler.graph_compiler --help` | both exit with "disabled" |
+| E17 | `python -m autonomy.adapters.tool_hook --phase pre; python -m autonomy.compiler.graph_compiler --help` | both exit with "disabled", also after RUNTIME-REST |
 | E18 | `python ops/autonomy/session_state.py show` in a campaign session | this campaign's records in State, written today |
 | E20 | `git grep -n 'repo_write_lock' -- '*.sh' T` | users of the write lock |
-| E21 | `python environment/agents/tools/validate_executable_peers.py`; `sed -n '14,19p;137,150p' environment/agents/tools/validate_executable_peers.py` | the validator passes today, and why it needs the R17 file |
+| E21 | `python environment/agents/tools/validate_executable_peers.py`; `sed -n '14,19p;137,150p' environment/agents/tools/validate_executable_peers.py` | the validator passes; at main 246d2d0a it needed the R17 file, since RUNTIME-REST it does not |
+| E22 | `gh api -X GET search/code -f q='<name> org:Quantum-L9'` for `build_claude_task`, `claude_task_json`, `PipelineSimulator`, `GoldenTraceValidator`, `"autonomy.adapters.claude_code"`, `"autonomy.runtime.cli"`, `"wave3_cli"`, `"autonomy.cli"`, `"autonomy/validation"`; the same names in `~/.claude/settings.json`, `.claude/settings.json`, `ops/hooks` and the adapters' host templates; `python ops/scripts/topology_query.py find build_claude_task` | no caller outside this repository and no registration. Two documents elsewhere contain a name: the l9-cto pack (R21) and a lane record in l9-ci-core about another package called `autonomy` |
 
 **Dynamic loads.** E5 and E6 search for the file name as text, so they also find a load by path and a name in a configuration file. Loads that build the name while running were checked with `git grep -nE 'import_module\(|runpy\.|__import__\(|spec_from_file_location\(' -- '*.py' T`: each takes a fixed path or a name from its own package, and none reaches a module marked TESTS. `workflows/runner.py:459` runs what a workflow definition names; no workflow names one of them. A path put together from parts is not found by such a search: `validate_executable_peers.py` builds the R17 path from the peer's name. Searching for the folder names as quoted strings (`git grep -nE '"(autonomy|autonomy/[a-z_/]*|peer_execution|peer_execution/autonomy|mission)/?"' -- '*.py' T`) shows no second case for the rows marked TESTS or TEXT.
 
