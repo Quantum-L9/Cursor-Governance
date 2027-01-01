@@ -68,3 +68,4 @@ The brief ends here. The rest is the builder's.
 - `LEGACY_SOURCES` now has the daily brief of 2026-12-17 and a weekly brief from the same folder. The weekly one covers the week up to 2026-12-11, so it is listed under that date.
 - The delivery rule stands in the contract text, in `INTELLIGENCE_INDEX.md` and at the top of the script.
 - The tests read the committed index. They judge the entries up to 2027-01-01, so a later delta does not break them.
+- No changelog line: the change adds documents only.
