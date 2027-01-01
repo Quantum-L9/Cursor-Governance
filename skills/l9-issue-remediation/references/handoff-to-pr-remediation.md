@@ -78,15 +78,16 @@ closure.
 
 1. Load **`l9-pr-remediation`** Converge (`skills/l9-pr-remediation/SKILL.md`)
    for each owning repo that has open PRs this run created.
-2. It remediates, then merges each ready PR with `stack_safe_merge.py`. Outside
-   `Quantum-L9/.github`, a merge needs the operator's request, in chat or by their own
+2. It remediates, then merges each ready PR with `stack_safe_merge.py`. While
+   `ops/config/merge-authority.json` says `disabled` (as shipped), a merge outside
+   `Quantum-L9/.github` needs the operator's request, in chat or by their own
    `/l9-pr-remediation`; an agent's own call is not one (§6.2.16 item 2). Into
-   `Quantum-L9/.github`, a green pull request is queued with no instruction naming it,
-   except on the listed paths, which need the operator's recorded instruction (§6.2.26).
-   A merge that starts a release needs the operator's own instruction for it
-   (CANONICAL_LAW §6.2.25 item 9). Unless `ops/config/merge-authority.json` says
-   `disabled` (as shipped it does), the human authorization bound to that PR and head is
-   needed as well. This skill does not merge.
+   `Quantum-L9/.github`, a green pull request is then queued with no instruction naming it
+   (§6.2.26 item 2). In any other mode, the authorization rules of that mode decide
+   instead. In every mode, a listed path of `Quantum-L9/.github` needs the operator's
+   recorded instruction (§6.2.26), and a merge that starts a release needs the operator's
+   instruction to release that product, which also covers its version pull request
+   (CANONICAL_LAW §6.2.25 items 3 and 9). This skill does not merge.
 3. Do not run a second CI babysit loop inside this skill.
 4. Breadcrumb law for issues must already be satisfied (memory + comments +
    close-if-evidence-qualifies + conditional session-ref).
