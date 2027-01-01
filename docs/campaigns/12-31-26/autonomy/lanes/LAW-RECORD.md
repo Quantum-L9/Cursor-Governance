@@ -45,3 +45,5 @@ Run the targeted tests, commit your own paths, then in two separate calls: `pyth
 
 ## REPORT
 Report the mode JSON if you re-bind it, then blockers, questions, publication and completion only.
+
+Points 3 and 4 of this brief were made exact in the audit; section 6.2.28 items 3 and 4 are the valid text.
