@@ -591,9 +591,9 @@
       "alias": null,
       "class": "always",
       "output": "97-graph-layer-boundary.md",
-      "output_sha256": "2f93746a1b8fb25c184ca1a076cf6b298c93c59666ae6c572a307384acc5b600",
+      "output_sha256": "992257876d346b62eaf443143ac932d349fe86fc4a03515452b110d30e4cbf9b",
       "source": "rules/97-graph-layer-boundary.mdc",
-      "source_sha256": "b4d1527dcb154039e6067c76b8ce5dcb2d2b0174f27a98198dd1663ee23c5e9e",
+      "source_sha256": "d19230ec2dd6bc671f3855fb0a456cef2480345da117a9477844519e2050a9c6",
       "stem": "97-graph-layer-boundary"
     },
     {
@@ -632,5 +632,5 @@
     "skipped_agent_requested": 14,
     "source_mdc": 68
   },
-  "tree_sha256": "a9eb8c57d9eae83d7ec88e3fd8fc2bf375196676c9448e150e434a448744286e"
+  "tree_sha256": "a502a9fdb15cc3d9335139fa4a98bd4ab6d926fb37c1695d2aede1000e13123f"
 }

@@ -58,6 +58,6 @@ Ask before reading widely; not a precondition. On `CEG_UNAVAILABLE` use `find`.
 | What a change reaches; a shared failure | `topology_ceg.py dependents OWNER/NAME` |
 | Where a name occurs | `topology_query.py find <name>` |
 
-69/69 citations right (2026-12-31); recall is the limit. No answer means "none" or "all" or
-clears an interface change. Only `fact_status: confirmed` is current. Absent: config pins, run-time
+69/69 citations right (2026-12-31); recall is the limit. Never read it as "none", "all" or
+interface clearance. Only `fact_status: confirmed` is current. Absent: config pins, run-time
 fetches, vendored copies, templates, rulesets, most HTTP/MCP.

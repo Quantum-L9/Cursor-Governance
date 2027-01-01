@@ -1,8 +1,8 @@
 $schema: l9.cursor-rules-manifest/v2
-generated_utc: '2027-01-01T02:53:45Z'
+generated_utc: '2027-01-01T02:59:04Z'
 generator: ops/scripts/generate_rules_manifest.py
 rules_directory: rules
-source_tree_digest: sha256:269b14b70b1e50f8576190d39f3bada362dc3cb88fc24ceda682bc3005a30d1d
+source_tree_digest: sha256:6383775eca1411b10f8d5afc8607dd699606a52481dc8294ec8400ec78aa88d6
 summary:
   total_mdc_files: 68
   always_apply_true: 36
@@ -1541,7 +1541,7 @@ rules:
   first_heading: Graph Layer Boundary
   has_yaml_frontmatter: true
   line_count: 63
-  content_digest: sha256:b4d1527dcb154039e6067c76b8ce5dcb2d2b0174f27a98198dd1663ee23c5e9e
+  content_digest: sha256:d19230ec2dd6bc671f3855fb0a456cef2480345da117a9477844519e2050a9c6
   authority: canonical_global
   context_cost: minimal
   deprecated: false

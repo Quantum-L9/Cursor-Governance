@@ -374,6 +374,15 @@ this session.
 | D4 | HTTP route extraction sees only Python route decorators | the packet producer | Routed to its owner |
 | D5 | Version pins in JSON and YAML config files are not lowered into the graph, though the packets' own search finds several | the lowering tool | Routed to its owner |
 
+## What the tests do not cover
+
+| Doubt | State |
+|---|---|
+| A read made through a wrapper script is not recorded | D2, open |
+| The hosted `graph_find_*` path | Tested only; no session here had the tools connected |
+| An unrelated earlier read does not settle the reuse check | Tested only; in W4 the agent searched on its own |
+| A here-document inside a command substitution passed to `bash -c` | Treated as text, so a call inside it is not counted |
+
 ## The report after this slice
 
 `capability_utilization_report.py --aggregate`, this machine, five sessions: four
@@ -414,8 +423,8 @@ not raised. The per-question detail stays in this file.
 No skill carries the guide. `skills/l9-code-analysis/references/dependency-analysis.md`
 points at the rule as the authority and holds no graph-read guidance of its own: its
 older paragraphs were removed once #2502 had merged, and that pull request's
-`fact_status` point is one line of the rule. What each field of an answer means stays
-with the reader's own help. The bootloaders of
+`fact_status` point is one line of the rule. What each status means stays with the
+reader: `status_means` in every answer, and the module's docstring. The bootloaders of
 `l9-global-architect`, `l9-coding-agent` and `l9-pr-remediation` and the CTO child
 prompt are unchanged and need no change: they inherit the rule (seam S10 closed, not
 needed).

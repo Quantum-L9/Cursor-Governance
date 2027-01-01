@@ -44,7 +44,7 @@ Load when mapping module wiring, import graphs, blast radius, or architecture be
 
 - Across repositories, the always-loaded rule `97-graph-layer-boundary` ("Organization reads") is the guide to which
   read answers which question and what each leaves out. It is the authority; add nothing on that here. What each
-  field of an answer means is in the reader's own `--help`.
+  status in an answer means is in that answer's `status_means` and in the docstring of `ops/autonomy/topology_ceg.py`.
 - Cite `__manifest__.py` depends, import statements, or wiring scripts — do not invent edges.
 - For PlasticOS: run `python3 scripts/check_module_wiring.py` and `python3 ci/check_circular_deps.py` when available.
 - For cross-repo graphs: prefer `l9-code-graph-rag-mcp` importers/impact tools when indexed.
