@@ -149,6 +149,21 @@ def test_a_declined_approval_stops_a_committed_intent(ws: Path) -> None:
     assert denied and "authorization is declined" in denied
 
 
+def test_an_open_decision_does_not_hold_an_approved_dispatch_that_needs_none(ws: Path) -> None:
+    """A blocker reaches what depends on it: approved, independent work goes out meanwhile."""
+    cto_campaign.decide_ask(
+        ws,
+        decision_id="C1-9",
+        question="Approve the production deploy?",
+        options=["A:yes", "B:no"],
+        recommended="A",
+        supersedes=None,
+    )
+    item = _approved(ws)
+    assert _assign(ws, item, "M-1", "session_a") is None
+    assert [decision["id"] for decision in cto_campaign.pending(ws)] == ["C1-9"]
+
+
 def test_the_recipient_and_the_coordinator_must_match(ws: Path) -> None:
     item = _approved(ws)
     wrong = _assign(ws, item, "M-1", "session_other")
