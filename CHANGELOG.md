@@ -39,9 +39,11 @@ the current admitted domains.
   auditor's evidence bundle can be carried to a commit unchanged (#2464).
 - A launched CTO starts with its registration command (#2494). The owning CTO can take a
   repository off its campaign (#2500).
-- `skills/l9-architecture-expression` 1.6.0 reports accepted intent that nothing executes, follows
+- `skills/l9-architecture-expression` 1.7.0 reports accepted intent that nothing executes, follows
   a law to the witness that runs it, and qualifies a pack with the compiled packages it consumes
-  (#2504, #2512).
+  (#2504, #2512). Before anything is written, `requirements` lists every field the selected
+  compiler needs, with examples it has just confirmed and the questions that are still open, and
+  `check-contract` judges one draft contract by itself (#2530).
 
 ### Changed
 - **The global architect and architect mode use `gar@3`** (#2472). Listing a design's obligations
