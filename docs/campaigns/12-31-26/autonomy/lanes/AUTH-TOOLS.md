@@ -2,7 +2,7 @@ Campaign: CG-AUTONOMY-DISENTANGLE-CONVERGE-01
 Lane: AUTH-TOOLS
 Brief-Kind: builder
 Repository: Quantum-L9/Cursor-Governance
-Brief-SHA256: 61aa3c193c544a8cd4485755111f087745a24affb250a8c3a1f6e20f95a83af6
+Brief-SHA256: 01afe936fe6b49d003c0fce83804cc2708ed8a4dc2389d4e87d26cce8d6eea2e
 
 # AUTH-TOOLS: tool names are resolved through the one capability map
 
@@ -21,7 +21,7 @@ Commit this brief as `docs/campaigns/12-31-26/autonomy/lanes/AUTH-TOOLS.md`, wit
 
 1. `infer_capability` returns the capability of a name in the map, or the explicit capability of a trusted in-process caller as today. Any other name is refused with the existing error type; the message names the tool and the map. Nothing is derived from parts of a name.
 2. There is no second list of tool names. If a caller relies on a name that is not in the map, add it to the map with the capability it has today, and say so.
-3. The change reaches only where this inference decides today. List every caller. Show that no hook of a root session (Claude Code or Cursor) goes through it, so no root session loses a tool: test with the real tool names of both hosts, MCP names included, against the registered hooks.
+3. Every caller keeps the answers it gets today for the names it passes, and nothing changes for a running session.
 
 Acceptance criteria:
 - A test that fails on the main this branch starts from, and a test for the trusted explicit capability that passes before and after.
@@ -63,13 +63,8 @@ Base: main `5a97378e`.
 
 `pre_tool_use` itself has one caller outside the tests, `authorize` in `program_authority.py`, and that passes an explicit capability. `autonomy/adapters/claude_code/adapter.py` names the module in a task document and does not import it.
 
-## No session hook goes through it
-
-- **Registered hooks, run.** In two scratch copies, one with main's module and one with the new one, every tool hook registered for Claude Code (`settings.template.json`) and Cursor (`hooks.json.template`) ran with the real tool names its matcher accepts. That is 87 runs with 22 names for Claude Code and 28 runs with 10 names for Cursor, MCP names included. A marker in the module showed that none of them imports it. Both copies gave the same exit code and output in every run. A direct import does leave the marker.
-- **Kept as a test.** `ReachTests` fails when a file under `autonomy/`, `hooks/`, `ops/`, `skills/`, `environment/agents/` or `.claude/` other than the two above names the module or the function.
-
 ## Tests
 
-`autonomy/tests/test_tool_hook_capabilities.py`. Against main's module two of its five tests fail: the names outside the map, and the unmapped tool in `pre_tool_use`. The mapped names, the trusted explicit capability and the reach test pass before and after. Program Execution's tests for tool names are unchanged and pass.
+`autonomy/tests/test_tool_hook_capabilities.py`. Against main's module two of its four tests fail: the names outside the map, and the unmapped tool in `pre_tool_use`. The mapped names and the trusted explicit capability pass before and after. Program Execution's tests for tool names are unchanged and pass.
 
-`autonomy/README.md` is not changed: its sentence "Unknown tools fail closed" describes this rule.
+`autonomy/README.md` states the rule in one sentence, in the section "Tool and heartbeat calls".

@@ -234,8 +234,9 @@ answers each with one line, and ends with the input. No host uses it today.
 `autonomy.adapters.tool_hook` is a library: call `pre_tool_use()` and
 `post_tool_use()`. Give `pre_tool_use()` the session, lease and agent as arguments,
 all three. If one is missing, `L9_ADAPTER_SESSION_ID`, `L9_LEASE_ID` and
-`L9_AGENT_ID` must all be set, otherwise the call is refused. For a heartbeat call
-`AdapterOrchestrator.heartbeat()`.
+`L9_AGENT_ID` must all be set, otherwise the call is refused. When the call names no
+capability, the tool name must be in `TOOL_CAPABILITY_MAP`; any other name is refused.
+For a heartbeat call `AdapterOrchestrator.heartbeat()`.
 
 ## Production rule
 
