@@ -9,8 +9,8 @@ metadata:
   tags: [l9, release, tag, publication, github, versioning, release-runner]
   owner: igor_beylin
   status: active
-  version: "3.0.1"
-  updated: "2026-12-30"
+  version: "3.1.0"
+  updated: "2027-01-01"
   license: Proprietary
 ---
 
@@ -62,12 +62,12 @@ Explicit invocation only, because publishing is irreversible. Use it when:
 - the operator names a repository and asks to cut, ship, publish, deploy or verify a
   release, or asks whether a release runs on its host;
 - a CTO ASSIGN delegates a release that relays the operator's order for a named
-  repository.
+  repository, or names the repository under the operator's general order (Authority 1).
 
 Do not use it for:
 
 - drafting release notes;
-- deploying to a host the repository does not declare, or rolling a host back;
+- deploying to a host the repository does not declare, or a rollback outside Rollback;
 - consumer rebinds (`skills/l9-memory-consumer-rebind`);
 - npm or PyPI registry publication;
 - any request to push, move, delete or recreate a tag, including a major tag.
@@ -78,7 +78,12 @@ Do not use it for:
    be deployed, directly or in a CTO ASSIGN that quotes the operator's words and their
    date (CANONICAL_LAW §6.2.25 item 1). It is the only publication authority. It covers
    that one release until it is verified, the repeats under Repeating safely included.
-   Another repository or host needs a new instruction.
+   Another repository or host needs a new instruction, except under **a general order**:
+   one the operator typed, not limited to one product (CANONICAL_LAW §6.2.28). It covers the
+   qualified releases in its scope that the master CTO named in a CTO ASSIGN (product,
+   version, host, the operator's words and date), or, without a master, the session that
+   received it. Nobody else adds one. It ends with its stated window or set, when the
+   operator ends it, or 24 hours after its start (none stated: after it was typed).
 2. Core's release engine and runner at the revision releases run at.
 3. The repository's `.l9/release.json` (Core schema
    `tools/l9_release/release.schema.json`, `l9.release/v1`), its version authority and
@@ -249,13 +254,18 @@ If `docker_sandbox.py ensure` fails, or Docker is unavailable on the surface, re
    - No `DISPATCH=1`, and no merge of a version bump, without a passing trial of that
      version: the merge may start the release (step 5).
    - Record the operator's words, their date and this session before that merge or
-     `DISPATCH=1` (CANONICAL_LAW §6.2.25 item 2, §6.2.27). Read the repository's visibility
-     first: `gh api repos/<owner>/<name> --jq .visibility`.
+     `DISPATCH=1` (CANONICAL_LAW §6.2.25 item 2, §6.2.27, §6.2.28). Read the
+     repository's visibility first: `gh api repos/<owner>/<name> --jq .visibility`.
      - `private`: in the version's pull request, in its description or a comment.
-     - Anything else: in the private `Quantum-L9/l9-wip`, as
+     - Anything else: in the private `Quantum-L9/l9-state`, as
        `release-approvals/<repository>-<version>.md`. The pull request then says only
        "approved by the operator on <date>, record kept privately". When the private record
        cannot be written, stop.
+     - You write the record: the operator's recorded words, date, session and any event,
+       repository, version, host, and under a general order the assignment that named it.
+     - The private record counts once its pull request is merged to `main` there. Read it
+       back and compare: `gh api repos/<owner>/<name>/contents/<path> -H 'Accept:
+       application/vnd.github.raw'`. Absent or for another version: do not release.
    - Try a bump at its pull request's head, with `main` merged in when the trial starts.
      Try a bump that is already on `main` at `main`'s tip. Any later commit to the pull
      request needs a new trial.
@@ -320,17 +330,17 @@ If `docker_sandbox.py ensure` fails, or Docker is unavailable on the surface, re
    - `DEPLOY NOT VERIFIED` names what failed and the run. A later deploy of the same
      product counts too, and so does a later rollback unless its title names another
      deploy: the host may no longer run this release. Go to Repeating safely.
-   - This skill runs no host command and sends no deploy request of its own.
+   - This skill runs no host command. Rollback aside, it sends no deploy request of its own.
    - **How it behaves is a second question.** From one hour after the deploy, for 24
      hours, Command Center compares the release's first hour with the hour before it:
      `make -C "$GOV" cc-read VIEW=health METRIC=infra.observability REPOSITORY=<owner/name>`,
      field `since_deploy`. `worse`: read `METRIC=infra.traces` for the failed requests of
      that version, report both, and repair the cause in a pull request; a rollback is the
-     operator's decision. `not measured`, or no answer: say so. It is never "no worse".
-     Neither answer changes `DEPLOY_VERIFIED`, and nothing waits for it.
+     operator's decision (Rollback). `not measured`, or no answer: say so. It is never "no
+     worse". Neither answer changes `DEPLOY_VERIFIED`, and nothing waits for it.
 9. **Close out.** Report the trial output, the run URL, the tag, the Release URL and the
    commit, and for a deploy its host, version, image and run. If there is a release
-   issue, close it with the same facts.
+   issue, close it with the same facts. Add them to step 4's record, also after a stop.
 
 ## Repeating safely
 
@@ -356,6 +366,20 @@ not answer, a timeout, a lost runner. A limit the operator set, such as "once on
   nobody has shown what the host runs. Put that first in the report. A deploy that was
   refused before it changed anything, for example because another one held the host's
   lock, prints neither line too: the run says so.
+
+## Rollback
+
+A rollback needs the operator's own instruction, or a general order that includes rollback
+and still runs (CANONICAL_LAW §6.2.28 item 4). Under such an order, do not ask:
+
+1. **Demonstrate the regression**: on the new release, not on the one before. Step 8's
+   `worse` is a reason to look, not the proof.
+2. **Show that it is safe** from both releases' migrations and stored formats. If the older
+   one cannot read stored data the newer one changed, or you cannot tell, stop and report.
+3. **Deploy the last release verified on that host** again, only as l9-deploy's
+   `docs/runbooks/rollback.md` says. Its `Rollback` workflow leads to `previous_release` in
+   the newest deployment receipt; for another release the runbook names the route.
+4. **Report and record** (step 4) host, versions, evidence, run and receipt, failed or not.
 
 ## Legacy repository workflows
 
@@ -399,7 +423,7 @@ workflow, stop and report that it cannot release yet.
   missing dated changelog section.
 - A trial run that did not exit 0, or none for the version being released (step 4).
 - Docker or the sandbox image unavailable: **BLOCKED**, with no host-Python fallback.
-- No operator order for this repository: no dispatch.
+- No operator order that covers this repository (Authority 1): no dispatch.
 - A job GitHub holds for an approval: a human step; report it.
 - A failed run whose cause is not a passing one, or that failed twice for the same
   cause: report its run URL and failing job (Repeating safely).

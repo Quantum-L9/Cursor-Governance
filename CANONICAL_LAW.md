@@ -3614,3 +3614,43 @@ message and the session it was given in are such information.
    public repository. Pull requests merged before this date are not part of this section.
 
 SSOT: this section; `skills/l9-release-publication/SKILL.md` step 4.
+
+<!-- GENERAL_RELEASE_ORDER_V1 -->
+## 6.2.28 A general release order, its rollbacks and the place of release records (2027-01-01) — operator decision; amends §6.2.25 items 1, 3 and 4 for such an order, and supersedes the place that §6.2.27 items 2 and 3 name
+
+Append-only. Operator decision, 2027-01-01 (ledger L-75). Every part of §6.2.25 and §6.2.27
+not named here stands.
+
+1. **A general order.** When the operator types an order to release that is not limited to
+   one product, it approves every release that is qualified and inside the scope the order
+   states. Each goes to the host that its own `.l9/deployment.yaml` declares, or to none when
+   the product declares none. This amends §6.2.25 items 1, 3 and 4 only where they ask for a
+   named product and host, one release and one pull request.
+2. **Each release is named.** Under such an order the master CTO names each product, version
+   and host in a CTO ASSIGN that quotes the operator's words and their date. Without a
+   master, the session that received the order names them. Nobody else adds a product. A
+   product that was not named is not covered.
+3. **It ends.** The order, rollback included, covers the window or the set of releases it
+   states. It ends when those are verified or reported as stopped, or when the operator ends
+   it. It ends at the latest 24 hours after the start it states, or after it was typed when
+   it states none. It is no standing authority.
+4. **Rollback.** Under a general order that includes rollback, an agent rolls back a
+   regression that it has demonstrated, without asking, when that is safe. It deploys the
+   last release that was verified on that host again, through `Quantum-L9/l9-deploy`. It is
+   not safe when the newer release changed stored data in a way the older one cannot read, or
+   when that cannot be determined: then the agent stops and reports. This amends §6.2.25
+   item 4 only for such an order. Every other rollback still needs its own instruction.
+5. **Records.** The authorization and the execution receipt of a release stand in one file,
+   in the private repository `Quantum-L9/l9-state` as
+   `release-approvals/<repository>-<version>.md`. The authorization is there before the
+   release starts. The receipt of the finished, stopped or rolled-back release is added to
+   it. This supersedes the place that §6.2.27 items 2 and 3 name. What the record holds and
+   "no private record, no release" stay, and so does §6.2.27 item 4 on private repositories.
+   Under a general order the record also names the assignment that named the release. An
+   agent writes it from the operator's recorded words. No approval of a single release is
+   asked of the operator. Records written before this date keep their place.
+6. **Unchanged.** Freezes, exclusions and paused projects. Limits the operator sets. The
+   trial and every other gate of §6.2.25 item 7. Secrets and servers. §6.2.25 item 5: the
+   host is the declared one. §6.2.25 item 9: a general order to merge starts no release.
+
+SSOT: this section; `skills/l9-release-publication/SKILL.md` step 4.
