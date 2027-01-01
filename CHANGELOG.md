@@ -5,6 +5,12 @@ All notable changes to this repo are documented here. Format loosely follows
 file existed (2026-07-19) are not reconstructed — see `git log` for that
 history instead of trusting a backfilled entry here.
 
+## [Unreleased]
+
+### Changed
+- A halt that arrives while the campaign runner prepares several tasks leaves the prepared ones as
+  they are: they keep lease, grant and attempt count, and go on after `pec resume`.
+
 ## [5.3.0] - 2027-01-01
 
 Agents can ask L9's own graph what provides or uses a repository before they change it. Root
