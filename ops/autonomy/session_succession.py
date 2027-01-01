@@ -34,7 +34,7 @@ import argparse
 import json
 import os
 import sys
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -156,6 +156,87 @@ def _recent_ids(store: Any, now: datetime) -> list[str]:
     with ThreadPoolExecutor(max_workers=PARALLEL_READS) as pool:
         days = list(pool.map(lambda scope: _day_ids(store, scope), scopes))
     return list(dict.fromkeys(session_id for day in days for session_id in day))
+
+
+# --------------------------------------------------------------------------- who writes
+
+
+def count_writers(
+    store: Any, since: datetime, campaigns: Sequence[str] = (), *, now: datetime | None = None
+) -> dict[str, Any]:
+    """Writes in State since ``since`` per caller name, over the records that can be found.
+
+    State has no action that lists its records. These are found: the daily indexes since then,
+    every session they name, each given campaign and the inboxes of that campaign's sessions.
+    Nothing is written or acknowledged.
+    """
+    import cto_state_backend as backend  # noqa: PLC0415
+    import session_state  # noqa: PLC0415
+
+    def one(scope: str) -> Any:
+        try:
+            return store.writes_since(scope, since)
+        except backend.StateUnavailable as exc:
+            return backend.ScopeWrites(scope, gap=f"not read: {exc}")
+
+    def several(scopes: list[str]) -> list[Any]:
+        with ThreadPoolExecutor(max_workers=PARALLEL_READS) as pool:
+            return list(pool.map(one, scopes))
+
+    gaps: dict[str, str] = {}
+    sessions: list[str] = []
+    for name in campaigns:
+        try:
+            record, _decisions = backend.restore_ledger(store, name)
+        except backend.StateUnavailable as exc:
+            gaps[f"inboxes of campaign {name}"] = f"not read: {exc}"
+            continue
+        sessions += [
+            record.get("cto_session"),
+            *(e.get("session") for e in record.get("pool") or []),
+        ]
+    days = ((now or datetime.now(tz=UTC)).date() - since.astimezone(UTC).date()).days
+    indexes = several([index_scope(since + timedelta(days=n)) for n in range(days + 1)])
+    indexed = dict.fromkeys(session_id for index in indexes for session_id in index.objects)
+    found = indexes + several(
+        [
+            *(session_state.scope(session_id) for session_id in indexed),
+            *(backend.campaign_scope(name) for name in campaigns),
+            *(backend.inbox_scope(s) for s in dict.fromkeys(filter(None, sessions))),
+        ]
+    )
+    writers: dict[str, int] = {}
+    for record in found:
+        for name, count in record.writers.items():
+            writers[name] = writers.get(name, 0) + count
+        if record.gap:
+            gaps[record.scope] = record.gap
+    return {
+        "since": since.isoformat(),
+        "writers": dict(sorted(writers.items())),
+        "records": {record.scope: record.writers for record in found},
+        "not_complete": gaps,
+        "sessions_started_from": since.astimezone(UTC).date().isoformat(),
+    }
+
+
+def writer_lines(count: Mapping[str, Any]) -> list[str]:
+    """:func:`count_writers` as text."""
+    gaps = count["not_complete"]
+    return [
+        f"Writes in State since {count['since']}, per caller name:",
+        *(f"  {name}: {number}" for name, number in count["writers"].items()),
+        *([] if count["writers"] else ["  none seen"]),
+        "This counts writes only. Reads are not counted.",
+        f"Sessions that started before {count['sessions_started_from']} (UTC) are not covered.",
+        f"Not complete, {len(gaps)} gap(s):" if gaps else "Every covered record was complete.",
+        *(f"  {where}: {why}" for where, why in gaps.items()),
+        f"Covered {len(count['records'])} record(s):",
+        *(
+            f"  {scope}: " + (", ".join(f"{n} {c}" for n, c in sorted(by.items())) or "no writes")
+            for scope, by in count["records"].items()
+        ),
+    ]
 
 
 # --------------------------------------------------------------------------- candidates

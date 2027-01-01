@@ -33,3 +33,11 @@ Acceptance criteria:
 - On: a first read with 50 messages, five of them from the last 24 hours, shows five, names 45 older ones, and leaves the checkpoint where it was.
 - The count works on a record with both names, and on an answer that State cuts off.
 - Everything runs on test doubles and in-process handlers.
+
+## Result
+
+- The switch is the constant `OWN_NAME` in `ops/autonomy/cto_state_backend.py`, and it is `False`. Off, the requests and the inbox are as before.
+- On, the port sends the organization and, as the three caller fields, the node name that the binding gives the signing surface. A caller without one stops with an error before any request. This is also so when a platform supplies its own `GATE_URL`, because the binding is not used then.
+- On, a page that starts at the inbox's beginning shows the messages of the last 24 hours. The same holds after a resync. One line gives the number of older messages and the command that reads them (`inbox read --all`). The line with the `inbox ack` command says that it also acknowledges that number of older messages.
+- On, such a page takes a second page of events when the first is not complete, so it covers up to 400 events in three calls. Beyond that it says that it is not complete.
+- `cto_campaign.py state-writers --since TIME [--campaign ID]` counts the writes per caller name. It covers the daily session indexes since that day, the sessions they name, the given campaigns and the inboxes of those campaigns' sessions. It lists every record it covered, says that reads are not counted, that sessions started earlier are not covered, and where an answer was not complete.

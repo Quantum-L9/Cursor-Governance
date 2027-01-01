@@ -686,6 +686,30 @@ def _outcome(payload: Mapping[str, Any]) -> Outcome:
     )
 
 
+def _at_or_after(event: Mapping[str, Any], since: datetime) -> bool:
+    return datetime.fromisoformat(str(event["committed_at"]).replace("Z", "+00:00")) >= since
+
+
+@dataclass(frozen=True)
+class InboxPage:
+    """One inbox read. ``first``: the page starts at the inbox's beginning (or is a resync)."""
+
+    messages: list[dict[str, Any]]
+    next_cursor: str | None
+    coverage: str
+    first: bool
+
+
+@dataclass
+class ScopeWrites:
+    """The writes of one scope since a time; ``gap`` says what State did not show, if anything."""
+
+    scope: str
+    writers: dict[str, int] = field(default_factory=dict)
+    objects: list[str] = field(default_factory=list)
+    gap: str | None = None
+
+
 class CtoStateStore:
     """Cursor-Governance's CTO record kinds over a :class:`StatePort`."""
 
@@ -915,21 +939,40 @@ class CtoStateStore:
         inbox at its newest event name every new message, in order. An inbox that lost a message
         in between is refused, because those two reads could not name what came and went.
         """
-        scope = inbox_scope(session)
-        page = self._observe(
-            "state.events",
-            {
-                "contract_version": CONTRACT_VERSION,
-                "scope_ref": scope,
-                "consumer_ref": consumer_ref,
-                "limit": limit,
-            },
-        )
+        page = self.inbox_page(session, consumer_ref, limit=limit)
+        return page.messages, page.next_cursor, page.coverage
+
+    def _events(
+        self, scope: str, consumer_ref: str, limit: int, cursor: str | None = None
+    ) -> dict[str, Any]:
+        request = {
+            "contract_version": CONTRACT_VERSION,
+            "scope_ref": scope,
+            "consumer_ref": consumer_ref,
+            "limit": limit,
+        }
+        page = self._observe("state.events", {**request, "cursor": cursor} if cursor else request)
         if page.get("status") == "failed":
             raise StateUnavailable(f"state.events {scope}: {page.get('code')}")
+        return page
+
+    def inbox_page(self, session: str, consumer_ref: str, *, limit: int = 200) -> InboxPage:
+        """:meth:`read_inbox`, and whether the page starts at the inbox's beginning.
+
+        Such a page needs no read of an earlier inbox. With :data:`OWN_NAME` on, that call
+        fetches a second page of events when the first is not complete.
+        """
+        scope = inbox_scope(session)
+        page = self._events(scope, consumer_ref, limit)
         if page["coverage"] == "resync_required":
             current = self.read(scope, "inbox")
-            return list((current or {}).get("payload", {}).get("messages") or []), None, "resync"
+            whole = list((current or {}).get("payload", {}).get("messages") or [])
+            return InboxPage(whole, None, "resync", first=True)
+        starts = bool(page["events"]) and page["events"][0].get("prior_revision") is None
+        if OWN_NAME and starts and page["coverage"] == "bounded":
+            second = self._events(scope, consumer_ref, limit, page["next_cursor"])
+            if second["events"]:  # a resync answer has none: the first page stands, not complete
+                page = {**second, "events": [*page["events"], *second["events"]]}
         fresh: dict[Any, dict[str, Any]] = {}
         if page["events"]:
             first, newest = page["events"][0], page["events"][-1]["state_ref"]
@@ -950,7 +993,40 @@ class CtoStateStore:
             for message in after:
                 if message.get("id") not in before:
                     fresh.setdefault(message.get("id"), message)
-        return list(fresh.values()), page.get("next_cursor"), str(page["coverage"])
+        return InboxPage(
+            list(fresh.values()), page.get("next_cursor"), str(page["coverage"]), first=starts
+        )
+
+    def writes_since(self, scope: str, since: datetime, *, pages: int = 25) -> ScopeWrites:
+        """Who wrote to ``scope`` since ``since``, from the caller and time of each event.
+
+        Reads only. State starts at this caller's own checkpoint when it has one, and may have
+        dropped its oldest events; ``gap`` then says that earlier writes may be missing.
+        """
+        found = ScopeWrites(scope)
+        cursor: str | None = None
+        for number in range(pages):
+            page = self._events(scope, self.principal or DEFAULT_TENANT, 200, cursor)
+            if page["coverage"] == "resync_required":
+                found.gap = f"State shows events only from number {page['retained_from_seq']}"
+                return found
+            events = page["events"]
+            if number == 0:
+                begin = events[0] if events else None
+                if begin is None and page["high_water_seq"]:
+                    found.gap = "this caller acknowledged every event, so State shows none"
+                elif begin and begin["journal_seq"] > 1 and _at_or_after(begin, since):
+                    found.gap = f"State shows events only from number {begin['journal_seq']}"
+            for event in events:
+                found.objects.append(str(event["state_ref"]["object_id"]))
+                if _at_or_after(event, since):
+                    name = str(event["principal_ref"])
+                    found.writers[name] = found.writers.get(name, 0) + 1
+            cursor = page.get("next_cursor")
+            if page["coverage"] == "complete":
+                return found
+        found.gap = f"more than {pages} pages of events; the newest are missing"
+        return found
 
     def _at(self, scope: str, object_id: str, revision: int) -> dict[str, Any] | None:
         result = self._observe(
