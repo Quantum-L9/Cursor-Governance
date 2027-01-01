@@ -5,6 +5,12 @@ All notable changes to this repo are documented here. Format loosely follows
 file existed (2026-07-19) are not reconstructed — see `git log` for that
 history instead of trusting a backfilled entry here.
 
+## [Unreleased]
+
+### Changed
+- `make release DRY_RUN=1` stops before its first phase, and names the repair, when the
+  checkout's local `main` is not the `main` on GitHub or the head does not contain it.
+
 ## [5.3.0] - 2027-01-01
 
 Agents can ask L9's own graph what provides or uses a repository before they change it. Root

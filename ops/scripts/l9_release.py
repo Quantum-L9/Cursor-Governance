@@ -34,6 +34,7 @@ import io
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -261,6 +262,49 @@ def origin_slug(workspace: Path) -> str:
     if match is None:
         raise Refused(EXIT_REFUSED, f"origin {url!r} of {workspace} is not a GitHub repository")
     return match.group("slug")
+
+
+def require_current_main(workspace: Path, slug: str) -> None:
+    """Refuse a trial whose checkout does not hold GitHub's ``main``, or is not based on it.
+
+    The trial tests a clone of the checkout, and in that clone ``origin/main`` is the
+    checkout's own local ``main``. Tests that compare with main then measure against
+    whatever that branch holds. Nothing is changed here: the refusal names the repair.
+    """
+    ref = "refs/heads/main"
+    read = _git(workspace, "ls-remote", f"https://github.com/{slug}", ref)
+    tips = {
+        name: commit
+        for commit, _, name in (line.partition("\t") for line in read.stdout.splitlines())
+    }
+    github = tips.get(ref, "") if read.returncode == 0 else ""
+    if not _SHA.match(github):
+        why = read.stderr.strip() or "GitHub names no such branch"
+        raise Refused(
+            EXIT_TRANSPORT, f"cannot read main of {slug} ({why}); the trial did not start"
+        )
+    local = _git(workspace, "rev-parse", "--verify", "--quiet", ref).stdout.strip()
+    if local != github:
+        holder = _git(workspace, "for-each-ref", "--format=%(worktreepath)", ref).stdout.strip()
+        # git does not fetch into a branch that is checked out.
+        repair = (
+            ["git", "-C", holder, "pull", "--ff-only", "origin", "main"]
+            if holder
+            else ["git", "-C", str(workspace), "fetch", "origin", "main:main"]
+        )
+        raise Refused(
+            EXIT_REFUSED,
+            f"the trial compares with the local main of {workspace}, which is "
+            f"{local or 'missing'}; main on GitHub is {github}. Repair it, then start the "
+            f"trial again: {shlex.join(repair)}",
+        )
+    head = _git(workspace, "rev-parse", "HEAD").stdout.strip()
+    if _git(workspace, "merge-base", "--is-ancestor", github, "HEAD").returncode != 0:
+        raise Refused(
+            EXIT_REFUSED,
+            f"the head under trial {head} does not contain main {github}: take main in "
+            "first, then start the trial again",
+        )
 
 
 def cache_root() -> Path:
@@ -830,6 +874,8 @@ def execute(
         run = dispatch(pin, slug)
         print(f"l9 release: dispatched {pin['runner_workflow']} for {slug}: {run['html_url']}")
         return wait_for_run(pin, run) if wait_run else EXIT_OK
+    if dry_run:
+        require_current_main(workspace, slug)
     pin = released_pin(pin)
     core = materialize_core(pin)
     code, commit = plan_release(core, pin, workspace, slug)
