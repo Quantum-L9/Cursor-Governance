@@ -48,7 +48,7 @@ class TestRulesInAnAnswer(unittest.TestCase):
         }
 
     def test_a_limit_in_an_answer_is_moved_too(self) -> None:
-        limit = {"op": "le", "args": [COUNT, LIMIT]}
+        limit: dict[str, Any] = {"op": "le", "args": [COUNT, LIMIT]}
         pick = {"op": "ite", "args": [limit, {"const": 1}, {"const": 2}]}
         for why, answer in {
             "a member": {"record": {"allowed": limit}},
