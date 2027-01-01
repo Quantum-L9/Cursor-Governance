@@ -207,6 +207,31 @@ def test_description_fallback(router):
     assert got["supporting"] == ["l9-structured-reasoning"]
 
 
+def test_one_phrase_alone_is_one_piece_of_evidence(router):
+    """A lone trigram does not route: its own words are not counted a second time.
+
+    "claude code session" once scored as a trigram, as the two bigrams inside it and as
+    three unigrams, and forced a skill on a campaign prompt (2026-12-31). A further shared
+    word outside the phrase is the second piece, which the fallback test above carries.
+    """
+    assert (
+        router.route_prompt("the telemetry ingestion pipelines again", synthetic_registry()) is None
+    )
+    skill = {"name": "l9-x", "when_to_use": "telemetry ingestion pipelines rebuilt daily"}
+    assert router.score_description_match("telemetry ingestion pipelines", skill) == 5
+    assert router.score_description_match("telemetry ingestion pipelines daily", skill) > 8
+
+
+def test_an_identifier_mentioned_without_any_other_signal_still_scores(router):
+    """Kept on purpose: the scorer cannot tell a topic from an edit target.
+
+    "hydrate l9-graphiti-memory decisions" must route and "move the guide out of
+    l9-code-analysis" should not, and both are an identifier with no other signal.
+    """
+    skill = {"name": "l9-describe-only", "when_to_use": "telemetry"}
+    assert router.score_description_match("notes about l9-describe-only", skill) >= 12
+
+
 def test_one_primary_only(router):
     got = router.route_prompt("alpha task and beta task", synthetic_registry())
     assert got is not None
