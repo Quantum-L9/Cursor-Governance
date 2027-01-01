@@ -78,11 +78,12 @@ closure.
 
 1. Load **`l9-pr-remediation`** Converge (`skills/l9-pr-remediation/SKILL.md`)
    for each owning repo that has open PRs this run created.
-2. It remediates, then merges each ready PR with `stack_safe_merge.py`. A merge needs the
-   operator's request, in chat or by their own `/l9-pr-remediation`; an agent's own call is
-   not one (CANONICAL_LAW §6.2.16 item 2). A merge that starts a release (§6.2.25 item 9)
-   and listed paths of `Quantum-L9/.github` (§6.2.26) need the operator's own instruction
-   for it. Unless `ops/config/merge-authority.json` says `disabled` (as shipped it does),
+2. It remediates, then merges each ready PR with `stack_safe_merge.py`. Outside
+   `Quantum-L9/.github`, a merge needs the operator's request, in chat or by their own
+   `/l9-pr-remediation`; an agent's own call is not one (CANONICAL_LAW §6.2.16 item 2). A
+   merge that starts a release needs the operator's own instruction for it (§6.2.25 item 9).
+   Into `Quantum-L9/.github`, a green PR is queued with no instruction naming it, except on
+   the listed paths, which need the operator's recorded instruction (§6.2.26). Unless `ops/config/merge-authority.json` says `disabled` (as shipped it does),
    each merge also needs the human authorization bound to that PR and head. This skill
    does not merge.
 3. Do not run a second CI babysit loop inside this skill.
