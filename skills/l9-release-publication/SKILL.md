@@ -484,7 +484,7 @@ make -C "$GOV" release WS="$WS" DEPLOY_RESULT=<tag> WAIT=1
 Notes on the trial command:
 
 - Fresh checkout: `git clone https://github.com/<owner/name> "$WS"`, then for an open bump
-  `git -C "$WS" switch <branch>`. An older one: run the named repair; if git refuses it, clone.
+  `git -C "$WS" switch <branch>`. For an older one, do what the refusal says.
 - Both trees and the checkout's git directory are mounted at their real absolute paths, so
   a git worktree works too.
 - `--network host` and the proxy variables reach a host-side HTTPS proxy. The sandbox's

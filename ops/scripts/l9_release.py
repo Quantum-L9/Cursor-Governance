@@ -272,7 +272,8 @@ def require_current_main(workspace: Path, slug: str) -> None:
     whatever that branch holds. Nothing is changed here: the refusal names the repair.
     """
     ref = "refs/heads/main"
-    read = _git(workspace, "ls-remote", f"https://github.com/{slug}", ref)
+    url = f"https://github.com/{slug}"
+    read = _git(workspace, "ls-remote", url, ref)
     tips = {
         name: commit
         for commit, _, name in (line.partition("\t") for line in read.stdout.splitlines())
@@ -284,6 +285,20 @@ def require_current_main(workspace: Path, slug: str) -> None:
             EXIT_TRANSPORT, f"cannot read main of {slug} ({why}); the trial did not start"
         )
     local = _git(workspace, "rev-parse", "--verify", "--quiet", ref).stdout.strip()
+    if local and local != github:
+        # Only the commits are read, to compare the two: no branch and no ref moves.
+        got = _git(workspace, "fetch", "--quiet", "--no-tags", "--no-write-fetch-head", url, ref)
+        if got.returncode != 0:
+            raise Refused(
+                EXIT_TRANSPORT,
+                f"cannot read main of {slug} ({got.stderr.strip()}); the trial did not start",
+            )
+        if _git(workspace, "merge-base", "--is-ancestor", local, github).returncode != 0:
+            raise Refused(
+                EXIT_REFUSED,
+                f"the local main of {workspace}, {local}, has commits of its own that main on "
+                f"GitHub, {github}, does not have: run the trial in a fresh clone of {slug}",
+            )
     if local != github:
         holder = _git(workspace, "for-each-ref", "--format=%(worktreepath)", ref).stdout.strip()
         # git does not fetch into a branch that is checked out.

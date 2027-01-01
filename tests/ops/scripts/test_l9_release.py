@@ -359,6 +359,22 @@ def test_a_trial_refuses_an_older_main_and_names_the_repair(
     assert _git(workspace, "rev-parse", "main") == new
 
 
+@pytest.mark.parametrize("main_is", ["ahead", "diverged"])
+def test_a_trial_sends_a_main_with_its_own_commits_to_a_fresh_clone(
+    env: dict[str, Path], tmp_path: Path, capsys, main_is: str
+) -> None:
+    """No pull repairs such a main, and a command that did would throw commits away."""
+    own = _commit(env["workspace"], "only here")
+    if main_is == "diverged":
+        _merge_on_github(env, tmp_path)
+    said = _refused_trial(env, capsys, l9_release.EXIT_REFUSED)
+    assert own in said and _git(env["github"], "rev-parse", "main") in said
+    assert "run the trial in a fresh clone of acme/widget" in said
+    assert "git -C" not in said
+    assert _git(env["workspace"], "rev-parse", "HEAD") == own
+    assert not _git(env["workspace"], "status", "--porcelain")
+
+
 def test_a_trial_refuses_a_checkout_without_main(env: dict[str, Path], capsys) -> None:
     _git(env["workspace"], "branch", "-m", "main", "release")
     said = _refused_trial(env, capsys, l9_release.EXIT_REFUSED)
