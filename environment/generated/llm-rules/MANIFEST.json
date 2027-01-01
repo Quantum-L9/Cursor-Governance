@@ -60,9 +60,9 @@
       "alias": null,
       "class": "always",
       "output": "06-governance-ssot-paths.md",
-      "output_sha256": "63be8be7c8b265c3b68561b3267221b8aabd1a8a44a8225f9371e934cf7092cd",
+      "output_sha256": "5296f4fab15ae74c7efc8bc0dda6baaebf004cdb1e61134d06b4278a091193bc",
       "source": "rules/06-governance-ssot-paths.mdc",
-      "source_sha256": "46c180a26c519723a224ce96af0a41c685e1541834eea5c2b0d7aff75b773c73",
+      "source_sha256": "58fffb5233434be1ad07a32f373d822ade7451b0d847ca46e36b9ca7c2c651cd",
       "stem": "06-governance-ssot-paths"
     },
     {
@@ -186,9 +186,9 @@
       "alias": null,
       "class": "always",
       "output": "45-pre-action-verification.md",
-      "output_sha256": "03e21deaba75b465f72ea5b218f573d1b79fa6a964c58f787919a97f8994353f",
+      "output_sha256": "ec12c8898458722b349839678f9ec9856b5307dab526f4270e8f10d2202373f5",
       "source": "rules/45-pre-action-verification.mdc",
-      "source_sha256": "e32523417471aeea99b7a34bff0abfa8b4849c2f910166e32c4207e808660763",
+      "source_sha256": "e7aeba61571f7f660a3c46a206ba973fdc2866da0723829c485feb0175a080bd",
       "stem": "45-pre-action-verification"
     },
     {
@@ -632,5 +632,5 @@
     "skipped_agent_requested": 14,
     "source_mdc": 68
   },
-  "tree_sha256": "2cc6a1e117432d2fd686118f8c6c6c1b70bf16b64421510f66e305b172790146"
+  "tree_sha256": "66b32e43a09a8d4abdc8bd1467fadce190d5597cc5253137554e8dd3b5d04cfe"
 }

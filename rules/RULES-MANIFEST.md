@@ -1,6 +1,6 @@
 # Cursor governance rules manifest
 
-Generated: `2026-12-31T23:41:07Z`. Source: `rules/*.mdc`.
+Generated: `2027-01-01T00:17:12Z`. Source: `rules/*.mdc`.
 
 ## Counts
 
@@ -24,7 +24,7 @@ Generated: `2026-12-31T23:41:07Z`. Source: `rules/*.mdc`.
 | `03-graphiti-memory.mdc` | `l9.rule.graphiti.memory` | global | memory | always | 140 | `1491b404c7cd` |
 | `04-cursor-redis-session.mdc` | `l9.rule.04.cursor.redis.session` | global | memory | agent_requested | 72 | `97752a5553dd` |
 | `05-ask-mode.mdc` | `l9.rule.05.ask.mode` | global | governance | always | 65 | `bab10ed1adf9` |
-| `06-governance-ssot-paths.mdc` | `l9.rule.governance-ssot-paths` | global | git | always | 56 | `46c180a26c51` |
+| `06-governance-ssot-paths.mdc` | `l9.rule.governance-ssot-paths` | global | git | always | 56 | `58fffb523343` |
 | `07-max-velocity-research.mdc` | `l9.rule.07.max.velocity.research` | global | governance | always | 48 | `6ea31975c138` |
 | `08-vps-ops.mdc` | `l9.rule.08.vps.ops` | global | git | agent_requested | 192 | `8ca195f6994d` |
 | `09-execute-as-instructed.mdc` | `l9.rule.09.execute.as.instructed` | global | general | always | 77 | `816d17326501` |
@@ -38,7 +38,7 @@ Generated: `2026-12-31T23:41:07Z`. Source: `rules/*.mdc`.
 | `42-no-abandoned-work.mdc` | `l9.rule.42.no.abandoned.work` | global | git | always | 119 | `037b3e195576` |
 | `43-lang-postgresql.mdc` | `l9.rule.43.lang.postgresql` | global | security | agent_requested | 54 | `3a3ff21bfdec` |
 | `44-recursive-execution-kernel.mdc` | `l9.rule.recursive-execution-kernel` | global | execution | agent_requested | 39 | `4c064ea19ce3` |
-| `45-pre-action-verification.mdc` | `l9.rule.pre-action-verification` | global | general | always | 114 | `e32523417471` |
+| `45-pre-action-verification.mdc` | `l9.rule.pre-action-verification` | global | general | always | 114 | `e7aeba61571f` |
 | `46-kernel-pack-new-branch.mdc` | `l9.rule.46.kernel.pack.new.branch` | global | general | agent_requested | 36 | `a56bd2ccf980` |
 | `47-agent-pattern-activation.mdc` | `l9.rule.47.agent.pattern.activation` | global | memory | agent_requested | 116 | `058301b4286b` |
 | `48-make-pr-remediation.mdc` | `l9.rule.48.make.pr.remediation` | global | general | always | 276 | `3d7acd5b8fc5` |
