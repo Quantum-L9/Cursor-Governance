@@ -119,7 +119,7 @@ and dispatches that one repository only when the plan says it is declared
 when the commit the merge was made on did not have that version waiting: the
 merge brought the version, or what the engine needs to release it (its dated
 changelog section, a valid `.l9/release.json`). Before such a merge it looks for the
-recorded approval of that version (CANONICAL_LAW §6.2.25, §6.2.27) and merges only when
+recorded approval of that version (CANONICAL_LAW §6.2.25, §6.2.28) and merges only when
 one covers it. An undeclared repository, an
 already-tagged head, or a version that is not ahead of the latest release is not
 dispatched, nor is a pull request that was merged before this call. A plan that

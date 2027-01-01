@@ -365,7 +365,7 @@ def merge_starts_release(
         raise Undetermined(said, _head_version(repo, head)) from exc
 
 
-# --- the recorded approval of a release (CANONICAL_LAW 6.2.25 and 6.2.27) ---------------
+# --- the recorded approval of a release (CANONICAL_LAW 6.2.25, 6.2.27, 6.2.28) ---------------
 #
 # Two records count, the two the law already knows; nothing here adds one or writes one:
 #
@@ -373,12 +373,12 @@ def merge_starts_release(
 #   pull request and orders a release or deploy;
 # * the release approval the law asks for: in a private repository it stands in the
 #   version's pull request (6.2.25 item 2), in any other, and where the visibility cannot
-#   be read, it is the private record of 6.2.27 item 2.
+#   be read, it is the private record of 6.2.27 and 6.2.28.
 #
 # An answer says that a record exists and what it covers.
 
 _PAGE = 100
-_LAW = "6.2.25"
+_LAW = re.compile(r"6\.2\.2[58](?!\d)")
 _SESSION = re.compile(
     r"\bsession_[A-Za-z0-9]{8,}|\bsession\b\W{0,12}[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-", re.I
 )
@@ -396,8 +396,8 @@ _MET = re.compile(
 
 
 def approval_record(repo: str, version: str) -> tuple[str, str]:
-    """``(repository, path)`` of the private record, as 6.2.27 item 2 names it."""
-    return "Quantum-L9/l9-wip", f"release-approvals/{repo.rpartition('/')[2]}-{version}.md"
+    """``(repository, path)`` of the private record, as 6.2.28 item 5 names it."""
+    return "Quantum-L9/l9-state", f"release-approvals/{repo.rpartition('/')[2]}-{version}.md"
 
 
 def _names(text: str, version: str) -> bool:
@@ -425,7 +425,10 @@ def record_gap(text: str, repo: str, version: str) -> str:
 def _approves(text: str, version: str) -> bool:
     """Whether one text of a private repository's pull request is the record of 6.2.25 item 2."""
     return bool(
-        _LAW in text and _names(text, version) and _SESSION.search(text) and not _HELD.search(text)
+        _LAW.search(text)
+        and _names(text, version)
+        and _SESSION.search(text)
+        and not _HELD.search(text)
     )
 
 
@@ -513,11 +516,11 @@ def approval_remedy(repo: str, version: str) -> str:
     store, path = approval_record(repo, version or "<version>")
     return (
         "The operator's order for this release is recorded before the merge (CANONICAL_LAW "
-        f"6.2.25 item 2, 6.2.27): for a public repository as {path} in the private {store}, "
+        f"6.2.25 item 2, 6.2.28 item 5): for a public repository as {path} in the private {store}, "
         "with the repository, the version, the operator's words, the date and the session; "
-        "for a private one in the version's pull request, in one text that names 6.2.25, the "
-        "version and the session. Attach the repository that holds the record when this "
-        "session cannot read it"
+        "for a private one in the version's pull request, in one text that names 6.2.25 or "
+        "6.2.28, the version and the session. Attach the repository that holds the record when "
+        "this session cannot read it"
     )
 
 

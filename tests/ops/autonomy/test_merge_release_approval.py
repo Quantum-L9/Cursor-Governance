@@ -38,7 +38,7 @@ TEST_MERGE = "d" * 40
 RUN = "https://github.com/o/r/actions/runs/1"
 FILES = f"repos/{SLUG}/pulls/{PR}/files"
 DECLARATION = f"repos/{SLUG}/contents/.l9/release.json"
-RECORD = f"repos/Quantum-L9/l9-wip/contents/release-approvals/Fixture-Repo-{VERSION}.md"
+RECORD = f"repos/Quantum-L9/l9-state/contents/release-approvals/Fixture-Repo-{VERSION}.md"
 COMMENTS = f"repos/{SLUG}/issues/{PR}/comments"
 
 NEW = {"create_tag": "true", "version": VERSION, "exact_tag": f"v{VERSION}"}
@@ -377,3 +377,11 @@ def test_orders_release(text: str, orders: bool) -> None:
 def test_an_order_for_many_pull_requests_orders_no_release(entry: dict[str, str]) -> None:
     given = {"scope": "pr", "excerpt": "merge them all and release them", **entry}
     assert omi.orders_release(given, VERSION) is False
+
+
+def test_a_record_under_a_general_order_covers_the_named_release(world: World) -> None:
+    """6.2.28: in the private record, and in a private repository's own pull request."""
+    world.routes[RECORD] = _file(APPROVAL + "| Assignment | names this release |\n")
+    world.merges()
+    world.private(COMMENT.replace("6.2.25", "6.2.28"))
+    world.merges()
