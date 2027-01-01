@@ -76,14 +76,32 @@ def write_run(directory: Path, payloads: list[dict[str, Any]] | None = None, **h
 
 
 class FakeCeg:
-    def __init__(self, fail: dict[str, Exception] | None = None) -> None:
+    def __init__(
+        self,
+        fail: dict[str, Exception] | None = None,
+        *,
+        coordinates: bool = True,
+        fail_outcomes: bool = False,
+    ) -> None:
         self.nodes: dict[str, dict[str, Any]] = {}
         self.edges: dict[str, dict[str, Any]] = {}
         self.fail = fail or {}
+        self.coordinates = coordinates
+        self.fail_outcomes = fail_outcomes
+        self.outcome_records: dict[str, dict[str, Any]] = {}
         self.calls: list[tuple[str, dict[str, Any]]] = []
 
     def call(self, action: str, payload: dict[str, Any]) -> dict[str, Any]:
         self.calls.append((action, copy.deepcopy(payload)))
+        if action == "outcomes":
+            if self.fail_outcomes:
+                raise planner_ceg.CegFailure("ExecutionError", "outcomes refused")
+            prior = self.outcome_records.get(payload["outcome_id"])
+            if prior is not None:
+                assert prior["match_id"] == payload["match_id"], "replay changed match_id"
+                return {"status": "recorded", "replayed": True}
+            self.outcome_records[payload["outcome_id"]] = payload
+            return {"status": "recorded"}
         if action == "match":
             kind = payload["query"]["capability_kind"]
             found = {
@@ -91,7 +109,31 @@ class FakeCeg:
                 for edge in self.edges.values()
                 if self.nodes[edge["to_id"]].get("capability_kind") == kind
             }
-            return {"candidates": [{"candidate": {"repository_id": r}} for r in sorted(found)]}
+            rows = [
+                {
+                    "candidate": {"repository_id": r},
+                    "score": 0.5,
+                    "dimension_scores": {"capability_breadth": 0.5, "observed_dependents": 0.25},
+                }
+                for r in sorted(found)
+            ]
+            answer: dict[str, Any] = {"candidates": rows}
+            if self.coordinates:
+                answer.update(
+                    {
+                        "match_id": f"q-{kind}",
+                        "query_id": f"q-{kind}",
+                        "evaluation": {
+                            "evaluation_id": f"ev-{kind}",
+                            "spec_digest": "sha256:spec",
+                        },
+                        "scoring_meta": {
+                            "weights_used": {"capability_breadth": 0.5, "observed_dependents": 0.5}
+                        },
+                        "total_candidates": len(rows),
+                    }
+                )
+            return answer
         entity, rows = payload["entity_type"], payload["batch"]
         if entity in self.fail:
             raise self.fail[entity]
@@ -130,6 +172,63 @@ def test_a_live_send_arrives_verifies_and_replays_to_nothing(tmp_path: Path) -> 
     }
     again = topology_ceg.send(run, lambda: ceg, live=True)
     assert sum(a.get("created_count", 0) for a in again["accepted"]) == 0
+
+
+def test_verify_emits_outcomes_bound_to_the_match_coordinates(tmp_path: Path) -> None:
+    run, ceg = write_run(tmp_path), FakeCeg()
+    topology_ceg.send(run, lambda: ceg, live=True)
+    del ceg.edges["e1"]  # one provider of one kind now missing from the graph
+    out = topology_ceg.verify(run, lambda: ceg, emit_outcomes=True)
+    assert out["status"] == "INCOMPLETE"  # correctness is still verify's word
+    emitted = ceg.outcome_records
+    assert out["outcomes"]["emitted"] == len(emitted) >= 3
+    assert out["outcomes"]["failed"] == 0
+    # every verdict: the missing provider failed, the present ones succeeded
+    by_repo = {row["candidate_id"]: row["outcome"] for row in emitted.values()}
+    assert by_repo[A] == "failure"  # e1 was A's edge (see batches())
+    assert by_repo[B] == "success"
+    for row in emitted.values():
+        assert row["match_id"].startswith("q-")
+        assert row["evaluation_id"].startswith("ev-")
+        assert row["fingerprint"]["match_direction"] == "capability_providers"
+        if row["outcome"] == "success":
+            assert row["fingerprint"]["dimension_scores"] == {
+                "capability_breadth": 0.5,
+                "observed_dependents": 0.25,
+            }
+            assert row["fingerprint"]["dimension_weights"]["capability_breadth"] == 0.5
+        else:
+            assert "dimension_scores" not in row["fingerprint"]
+        assert "/" not in row["outcome_id"]  # producer key charset
+    # a re-run of the same verification records nothing new
+    topology_ceg.verify(run, lambda: ceg, emit_outcomes=True)
+    assert len(ceg.outcome_records) == len(emitted)
+
+
+def test_verify_without_coordinates_emits_nothing_and_says_so(tmp_path: Path) -> None:
+    run, ceg = write_run(tmp_path), FakeCeg(coordinates=False)
+    topology_ceg.send(run, lambda: ceg, live=True)
+    out = topology_ceg.verify(run, lambda: ceg, emit_outcomes=True)
+    assert out["status"] == "OK"
+    assert out["outcomes"] == {"emitted": 0, "failed": 0, "kinds_without_coordinates": 2}
+    assert ceg.outcome_records == {}
+
+
+def test_failed_emission_never_masks_a_correctness_verdict(tmp_path: Path) -> None:
+    run, ceg = write_run(tmp_path), FakeCeg(fail_outcomes=True)
+    topology_ceg.send(run, lambda: ceg, live=True)
+    out = topology_ceg.verify(run, lambda: ceg, emit_outcomes=True)
+    assert out["status"] == "OK"
+    assert out["outcomes"]["emitted"] == 0
+    assert out["outcomes"]["failed"] >= 3
+
+
+def test_verify_readonly_by_default_sends_no_outcomes(tmp_path: Path) -> None:
+    run, ceg = write_run(tmp_path), FakeCeg()
+    topology_ceg.send(run, lambda: ceg, live=True)
+    out = topology_ceg.verify(run, lambda: ceg)
+    assert "outcomes" not in out
+    assert ceg.outcome_records == {}
 
 
 def test_large_batches_are_split_at_the_clients_bound(
@@ -956,9 +1055,12 @@ def refresh(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Any:
     monkeypatch.setattr(topology_ceg, "lower", lowered)
     for name in ("send", "verify"):
         whole = getattr(topology_ceg, name)
-        monkeypatch.setattr(
-            topology_ceg, name, lambda run, whole=whole, **k: whole(run, lambda: ceg, **k)
-        )
+
+        def wrapped(run: Any, port: Any = None, whole: Any = whole, **k: Any) -> Any:
+            # ``feed`` passes its own port explicitly (the feed key); the fake stands in for it.
+            return whole(run, lambda: ceg, **k)
+
+        monkeypatch.setattr(topology_ceg, name, wrapped)
 
     def run(live: bool = True, at: datetime = NOON) -> dict[str, Any]:
         return topology_ceg.feed(tmp_path, tmp_path / "work", live=live, now=lambda: at)

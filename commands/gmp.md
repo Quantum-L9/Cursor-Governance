@@ -171,7 +171,10 @@ the governance imports.
   then `PR_REMEDIATE=0 make pr` / `l9 pr` (from a consumer, the
   `make -C "$GOV" pr WS="$PWD"` form above, run from `$WORK`). Adapter surfaces publish inside
   finalize with `PR_REMEDIATE=0`; do not publish a second time.
-- Max 4 / 2 mutation Tasks. Admission via `autonomy/adapters/cursor/host_bridge.py`.
+- Task limits come from the execution profile (`rules/07-max-velocity-research.mdc`,
+  AGENTS.md 2026-09-10, `ops/autonomy/surface_profile.yaml` `claude_execution_profiles`);
+  the host's own launch limit still applies. Admission via
+  `autonomy/adapters/cursor/host_bridge.py`.
   If the lease is denied, serialize on the main agent. Do not ask.
 - No autonomous merge.
 - TTY without `--authorized-by` still uses USER_GATE.
