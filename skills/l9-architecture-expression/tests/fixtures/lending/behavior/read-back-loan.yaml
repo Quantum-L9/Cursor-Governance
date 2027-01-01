@@ -1,0 +1,48 @@
+schema: l9.behavior-contract/v1
+contract:
+  ref: disposable.lending.behavior/read-back-loan@1
+  owner: disposable.lending
+  status: authoritative
+  statement: Say whether a loan is recorded, and leave it undecided when it is not.
+  source: {artifact: disposable.lending/source, locator: read-back, revision: one}
+operation:
+  kind: public_programmatic_surface
+  ref: read_back_loan
+  request_contract_ref: urn:disposable:lending:ReadBackLoan:1.0
+  result_contract_ref: urn:disposable:lending:ReadBackLoan:1.0
+enums: []
+inputs:
+- {name: loan, from: request, path: [loan], sort: string, optional: false, nullable: false}
+ports:
+- port_ref: urn:disposable:lending:port:LoanStore:1.0
+  operations:
+  - operation: read_loan
+    class: read
+    parameters:
+    - {name: loan, role: value, sort: string, optional: false, nullable: false}
+    outcomes:
+    - outcome: answered
+      class: returned
+      fields:
+      - {name: stored, sort: opaque, optional: true, nullable: false}
+    - {outcome: no_answer, class: unavailable, fields: []}
+invalid_input: invalid
+steps:
+- read:
+    name: kept
+    port_ref: urn:disposable:lending:port:LoanStore:1.0
+    operation: read_loan
+    arguments: {loan: {var: input.loan}}
+    outcome_map: {answered: continue, no_answer: {outcome: no_answer}}
+- guard:
+    require: {op: is_present, var: kept.stored}
+    otherwise: {outcome: undecided}
+finish: {outcome: recorded}
+effects: []
+outcomes:
+- {id: recorded, class: success, contract: result, result: {record: {loan: {var: input.loan}}}}
+- {id: undecided, class: unknown, contract: result, reason_code: UNDECIDED, result: {record: {code: {const: UNDECIDED}}}}
+- {id: no_answer, class: unavailable, contract: result, reason_code: NO_ANSWER, result: {record: {code: {const: NO_ANSWER}}}}
+- {id: invalid, class: refusal, contract: result, reason_code: INVALID, result: {record: {code: {const: INVALID}}}}
+idempotency: {mode: none}
+unresolved: []

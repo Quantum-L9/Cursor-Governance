@@ -67,7 +67,7 @@ def _world() -> dict[str, Any]:
     }
 
 
-def _decide(world: dict[str, Any]) -> tuple[str, str]:
+def _decide(world: dict[str, Any], name: str = NAME) -> tuple[str, str]:
     asked: list[str] = []
 
     def api(path: str) -> Any:
@@ -84,7 +84,7 @@ def _decide(world: dict[str, Any]) -> tuple[str, str]:
     decisions = reuse.decide(api, REPO, LANDED)
     assert set(decisions) == set(reuse.CHECKS)
     assert all(any(f"/{name}.yml/" in key for key in asked) for name in reuse.CHECKS) or not asked
-    return decisions[NAME]
+    return decisions[name]
 
 
 def test_a_tree_the_pull_request_passed_is_proven_and_names_the_evidence() -> None:
@@ -142,6 +142,23 @@ def test_an_api_error_runs(answer: str) -> None:
     world = _world()
     del world[answer]
     assert _decide(world)[0] == "run"
+
+
+@pytest.mark.parametrize("named", [False, True])
+def test_a_run_whose_proof_job_was_skipped_proves_nothing(named: bool) -> None:
+    """GitHub calls such a run successful: a Dependabot pull request without GH_TOKEN."""
+    decided, proof = _load("state-client-install")["jobs"].values()
+    steps = [{"name": step["name"], "conclusion": "success"} for step in decided["steps"]]
+    if named:
+        steps.append({"name": f"Tested revision {MERGE}", "conclusion": "success"})
+    world = _world()
+    world["actions/runs/1/jobs?per_page=100"]["jobs"] = [
+        {"name": decided["name"], "conclusion": "success", "steps": steps},
+        {"name": proof["name"], "conclusion": "skipped", "steps": []},
+    ]
+    what, why = _decide(world, "state-client-install")
+    assert what == "run"
+    assert ("was skipped" if named else "does not name the revision") in why
 
 
 # --- the wiring ----------------------------------------------------------------------

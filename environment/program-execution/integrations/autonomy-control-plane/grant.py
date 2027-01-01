@@ -427,8 +427,10 @@ def grant_task_mutation(
         raise AutonomyGrantError(f"AUTONOMY_IDENTITY_UNRESOLVED: {exc}") from exc
     # The canonical Program parent is read read-only before any root authority
     # exists: a subordinate lease is only ever issued beneath a live parent.
+    # A halted campaign gets no new grant, and a recorded one is not resumed.
     verifier = ProgramAuthorityVerifier(pec)
     try:
+        verifier.require_not_halted()
         parent = verifier.require_live_parent(contract)
     except ProgramAuthorityError as exc:
         raise AutonomyGrantError(str(exc)) from exc

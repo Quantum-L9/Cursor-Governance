@@ -9,7 +9,7 @@ Maps Claude Code autonomy law onto Cursor SOP behavior. Do not weaken these mapp
 | ADR-0001 | `docs/decisions/ADR-0001-claude-code-bounded-concurrent-autonomy.md` | Autonomy ON, ordinary merge ON after remediation, force/admin OFF |
 | Settings | `environment/agents/adapters/claude-code/settings.template.json` | Allow scoped push/PR create; omit merge; deny force/admin |
 | Runtime | `autonomy/` | provider-neutral authorization, leases, scheduling, capability mediation, and receipts |
-| Claude adapter | `autonomy/adapters/claude_code/` | thin Claude Code binding to root autonomy |
+| Claude adapter | `environment/agents/adapters/claude-code/` | the hooks and settings that bind Claude Code |
 | Hooks | `environment/agents/adapters/claude-code/hooks/*` | Thin fail-open adapters over `ops/skill_routing/` (SessionStart, route hint, usage log) |
 | Routing | `ops/skill_routing/` + `ops/generated/skill-registry.json`; rule `rules/23-l9-skill-routing.mdc` (+ generated `environment/generated/llm-rules/l9-skill-routing.md`) | Recommendation ≠ authority; `hint_allowed` may surface Read (`explicit_hint`); mutate only with packet |
 
@@ -59,7 +59,7 @@ SessionStart / skill-router hooks are **fail-open** (context/telemetry).
 
 ## Dual-surface rule
 
-- **Claude Code surface:** use the root `autonomy/` runtime through
-  `autonomy/adapters/claude_code/`. Provider-specific code does not own a scheduler.
+- **Claude Code surface:** its hooks and settings are in
+  `environment/agents/adapters/claude-code/`. Provider-specific code does not own a scheduler.
   Claude multi-lane scheduling is unavailable from this skill.
 - **Cursor surface:** this skill + `/autonomy` + agent-requested rule — Task/background poll SOP only; no second Python scheduler.

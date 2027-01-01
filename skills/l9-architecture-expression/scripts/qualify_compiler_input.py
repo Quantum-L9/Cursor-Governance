@@ -2,7 +2,9 @@
 """Qualify a candidate expression pack as Semantic Compiler input.
 
   qualify PACK        judge the pack; exit 0 qualified, 2 repair here, 3 blocked on an owner
-  requirements        print what the selected compiler and its pinned Foundation ask for
+  requirements        print what the selected compiler and its pinned Foundation ask for;
+                      with --kind also every field it refuses to do without
+  check-contract FILE the compiler's verdict on one behavior or structural contract
   rebind PACK         recompute the digests the pack derives from its own files
 
 The capture validator proves fidelity to the donor. It does not read meaning, so a
@@ -31,6 +33,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import expression_fidelity as fidelity  # noqa: E402
 import law_chain  # noqa: E402
 import yaml  # noqa: E402
+from birth_questions import open_questions  # noqa: E402
 from executable_closure import Closure  # noqa: E402
 from expression_fidelity import (  # noqa: E402
     NATIVE,
@@ -52,6 +55,7 @@ from validate_expression import audit, external_evidence_path  # noqa: E402
 REPORT = "l9.arch-expression.compiler-qualification-local/v1"
 SKILL = Path(__file__).resolve().parents[1]
 BRIDGE = SKILL / "scripts" / "native_compiler_bridge.py"
+ASKS = SKILL / "scripts" / "native_requirements.py"
 DONOR, AUTHORITY = "donor_fidelity", "canonical_authority"
 # Verdicts asked for beside the build: a refusal there stops no later check.
 ASIDE = {
@@ -99,6 +103,10 @@ DETAILED = {
     "node": "node_build",
     "package": "package_build",
 }
+# The whole products the skill's own specimens can write: of a kind, and of one whose target
+# generates its operations from behavior contracts.
+BUILT_HERE = {"node": "node", "dependency": "dependency"}
+BUILT_WITH_BEHAVIOR = {"dependency": "dependency-with-behavior"}
 CONTRACT_GATES = {
     "capability_closure_resolved",
     "required_ports_resolved",
@@ -125,6 +133,7 @@ class Qualification:
         self.evidence: dict[str, dict[str, Any]] = {}
         self.closure: Closure | None = None
         self.composition: dict[str, Any] | None = None
+        self.birth: dict[str, Any] = {"asked": False, "questions": []}
         self.bound_files: dict[str, str] = {}
 
     def add(self, code: str, stage: str, owner: str, detail: str, **more: Any) -> None:
@@ -145,7 +154,12 @@ def tree_digest(root: Path, *, caches: bool = True) -> str:
 
 
 def bridge(args: argparse.Namespace, copy: Path, *extra: str) -> dict[str, Any]:
-    command = [sys.executable, "-B", str(BRIDGE), str(copy), "--compiler-root", args.compiler_root]
+    return native(args, BRIDGE, str(copy), *extra)
+
+
+def native(args: argparse.Namespace, script: Path, *asked: str) -> dict[str, Any]:
+    """One process of its own per question: it imports the compiler, this one never does."""
+    command = [sys.executable, "-B", str(script), *asked, "--compiler-root", args.compiler_root]
     # Without a revision the checkout is there to judge a receipt, and binds no profile.
     receipt_only = getattr(args, "conformance_receipt", None) and not args.conformance_revision
     for flag in ("authority_root", "target_binding", "conformance_root", "conformance_revision"):
@@ -154,7 +168,7 @@ def bridge(args: argparse.Namespace, copy: Path, *extra: str) -> dict[str, Any]:
     for package in getattr(args, "consumed_package", None) or []:
         command += ["--consumed-package", package]
     env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
-    done = subprocess.run([*command, *extra], capture_output=True, text=True, env=env)
+    done = subprocess.run(command, capture_output=True, text=True, env=env)
     if done.returncode != 0:
         lines = done.stderr.strip().splitlines()
         raise RuntimeError(f"the native checks did not run: {lines[-1] if lines else 'no output'}")
@@ -479,6 +493,8 @@ def judge_native(
     result.bound_files = next(
         (r["bound_files"] for r in facts["checks"] if r.get("bound_files")), {}
     )
+    if facts.get("birth"):
+        result.birth = open_questions(facts["birth"])
     Attribution(result, pack, facts["checks"], args.described["gate_rules"]).run()
     result.findings = said_once(result.findings)
     if result.closure:
@@ -1060,6 +1076,7 @@ def qualify(args: argparse.Namespace) -> dict[str, Any]:
         "findings": [f.record() for f in findings],
         "for_review": {topic: items for topic, items in result.review.items.items() if items},
         "awaiting_realization": result.pending,
+        "birth": result.birth,
         "executable_closure": executed,
         "composition": result.composition,
         "law_chain": chain if chain["laws"] else None,
@@ -1129,6 +1146,9 @@ def requirements(args: argparse.Namespace) -> dict[str, Any]:
         "product_kinds": described,
         "schemas": schemas,
         "workflow_calculus": read["semantics/workflow_calculus.yaml"],
+        "capture_canonical": capture_canonical(ledgers, kinds, args.kind),
+        **native(args, ASKS, "contracts"),
+        "required_by_the_compiler": required(args, ledgers) if args.kind else None,
         "acceptance_schemas": {
             document["artifact_id"]: {
                 k: document[k] for k in ("properties", "semantic_rules") if k in document
@@ -1150,6 +1170,86 @@ def requirements(args: argparse.Namespace) -> dict[str, Any]:
     }
 
 
+def capture_canonical(ledgers: Authority, kinds: dict[str, Any], kind: str | None) -> Any:
+    """The capture's ``canonical`` block for this compiler, with the digests it is checked by."""
+    named = ["product_kinds.yaml", "binding_catalog.yaml", "product_topology.schema.yaml"]
+    named += ["repository_spec.schema.yaml", "workflow_spec.schema.yaml"]
+    catalog = kinds[kind].get("archetype_catalog") if kind else None
+    paths = [f"semantics/{name}" for name in [*named, *([catalog] if catalog else [])]]
+    return {
+        "repository": FOUNDATION,
+        "revision": ledgers.revision,
+        "resolution": "resolved",
+        "receipt_ref": None,
+        "sources": [
+            {"ref": path, "digest": hashlib.sha256(ledgers.raw[path]).hexdigest()}
+            for path in paths
+            if path in ledgers.raw
+        ],
+    }
+
+
+def required(args: argparse.Namespace, ledgers: Authority) -> dict[str, Any]:
+    """What the compiler refuses to do without, found by asking it about a complete example.
+
+    It is asked, not derived: a field is listed when the compiler refuses the example without it.
+    """
+    builder = SKILL / "tests" / "specimens.py"  # absent from a packaged copy
+    bindings = ledgers.documents["semantics/binding_catalog.yaml"]["bindings"]
+    target = next((b for b in bindings if b.get("id") == args.target_binding), {})
+    generates = "generated_behavior" in table(target, "maps")
+    example = (generates and BUILT_WITH_BEHAVIOR.get(args.kind)) or BUILT_HERE.get(args.kind)
+    with tempfile.TemporaryDirectory(prefix="l9-example-") as scratch:
+        if args.example:
+            root = Path(args.example).resolve()
+            document = yaml.load((root / TOPOLOGY).read_bytes(), Loader=fidelity.FAST_LOADER)
+            kind = table(document, "product").get("kind")
+            if kind != args.kind:
+                raise RuntimeError(f"--example is a {kind}, and --kind asks for a {args.kind}")
+        elif builder.is_file() and example:
+            command = [sys.executable, "-B", str(builder), example, scratch]
+            done = subprocess.run(
+                [*command, args.authority_root, ledgers.revision], capture_output=True, text=True
+            )
+            if done.returncode != 0:
+                raise RuntimeError(f"the example was not written: {done.stderr.strip()[-300:]}")
+            root = Path(json.loads(done.stdout)["pack"]) / "product"
+        else:
+            why = f"there is no complete example of a {args.kind} here"
+            repair = "pass --example with the source root of one this compiler accepts"
+            return {"asked": False, "why": why, "repair": repair}
+        facts = native(args, ASKS, "missing", str(root))
+    found = {k: v for k, v in facts.items() if k != "birth"}
+    found["example"] = str(root) if args.example else f"the synthetic {example} of this skill"
+    if facts.get("birth"):
+        found["birth"] = open_questions(facts["birth"])
+    if facts["asked"]:
+        found["refused_when_missing"] = {
+            name: {pointer: reasons(said) for pointer, said in fields.items()}
+            for name, fields in facts["refused_when_missing"].items()
+        }
+    found["limits"] = (
+        "Each field was left out alone, and of a list only its first entry was asked about. A "
+        "field listed here can depend on another choice of this example, and a field under "
+        "accepted_without can still be needed by a choice this example does not make. Without a "
+        "field under residual_when_missing the compiler accepts the input and leaves the named "
+        f"work to somebody; qualify calls {', '.join(sorted(WORKFLOW_DEFECTS))} a defect. A gate "
+        "is quoted under product_gates."
+    )
+    if generates and not args.example and example not in BUILT_WITH_BEHAVIOR.values():
+        found["limits"] += (
+            " This example generates no action, so the list does not say that the request of each "
+            "generated action needs a structural contract with nothing under unresolved."
+        )
+    return found
+
+
+def reasons(said: list[str]) -> list[str]:
+    """The causes, not what restates them, each short enough to read in a list."""
+    causes = [s for s in said if s.removeprefix("gate ") not in RESTATED] or said
+    return [s if len(s) <= 240 else s[:240] + "…" for s in causes[:3]]
+
+
 def answered(need: str, packages: list[dict[str, Any]]) -> dict[str, Any]:
     """Whether a package already offers a capability under this very contract."""
     capability, _, contract = need.partition("=")
@@ -1169,10 +1269,18 @@ def worked_examples(args: argparse.Namespace, revision: str) -> list[dict[str, A
         product = table(yaml.load(path.read_bytes(), Loader=fidelity.FAST_LOADER), "product")
         found.append({"kind": product.get("kind"), "path": str(path.parent)})
     builder = SKILL / "tests" / "specimens.py"  # absent from a packaged copy
-    for made in ("node", "dependency") if builder.is_file() else ():
+    written = [*BUILT_HERE.items(), *BUILT_WITH_BEHAVIOR.items()]
+    for kind, made in written if builder.is_file() else ():
         command = f"{builder} {made} <new directory> {args.authority_root} {revision}"
-        found.append({"kind": made, "command": command})
+        found.append({"kind": kind, "writes": made, "command": command})
     return sorted(found, key=lambda example: example["kind"] != args.kind)
+
+
+def check_contract(args: argparse.Namespace) -> dict[str, Any]:
+    """One draft contract, judged before there is a pack around it."""
+    if not args.compiler_root or not args.authority_root:
+        raise RuntimeError("check-contract needs --compiler-root and --authority-root")
+    return native(args, ASKS, "contract", str(Path(args.file).resolve()))
 
 
 def arguments() -> argparse.ArgumentParser:
@@ -1197,10 +1305,15 @@ def arguments() -> argparse.ArgumentParser:
     asks.add_argument(
         "--needs", action="append", help="CAPABILITY_REF=CONTRACT_REF; does a package offer it?"
     )
+    asks.add_argument("--target-binding", help="the target to ask about, with --kind")
+    asks.add_argument("--example", help="source root of a complete product of --kind to ask about")
+    draft = commands.add_parser("check-contract")
+    draft.add_argument("file")
     for command in (check, asks):
         command.add_argument(
             "--consumed-package", action="append", help="package-build output this product consumes"
         )
+    for command in (check, asks, draft):
         command.add_argument("--compiler-root", default=os.environ.get("L9_SEMANTIC_COMPILER_SRC"))
         command.add_argument("--authority-root", default=os.environ.get("L9_AUTHORITY_ROOT"))
     commands.add_parser("rebind").add_argument("pack")
@@ -1220,6 +1333,8 @@ def main() -> int:
             document = fidelity.rebind(Path(args.pack).resolve())
         elif args.command == "requirements":
             document = requirements(args)
+        elif args.command == "check-contract":
+            document = check_contract(args)
         else:
             document = qualify(args)
     except Exception as exc:  # whatever stops this stage, it must never read as qualified
@@ -1230,6 +1345,8 @@ def main() -> int:
         Path(out).write_text(text + "\n", encoding="utf-8")
     print(text)
     codes = {"REPAIR_REQUIRED": 2, "BLOCKED_ON_OWNER": 3, "NOT_RUN": 3}
+    if document.get("accepted", True) is not True:
+        return 2 if document["accepted"] is False else 3
     return codes.get(str(document.get("outcome")), 0)
 
 

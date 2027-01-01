@@ -81,6 +81,7 @@ for _path in (str(_ROOT), str(_HERE)):
         sys.path.insert(0, _path)
 
 import cto_state_backend as backend  # noqa: E402
+import ledger_history  # noqa: E402
 
 from ops.memory import state_ref  # noqa: E402
 
@@ -342,15 +343,19 @@ def _ledger_summary(payload: Mapping[str, Any]) -> dict[str, Any]:
 
     open_items = [row(i) for i in items if i.get("state") not in LEDGER_CLOSED]
     closed_items = [row(i) for i in items if i.get("state") in LEDGER_CLOSED]
+    # Closed items move to history records the ledger lists; their ids are counted from there.
+    listed = _dicts(ledger.get(ledger_history.INDEX)) if isinstance(ledger, dict) else []
+    moved = {str(i) for entry in listed for i in entry.get("closed") or []}
+    moved -= {str(i.get("id")) for i in items}
     open_rows, open_truncated = _bounded(open_items)
     closed_rows, closed_truncated = _bounded(closed_items)
     return {
         "campaign": payload.get("campaign"),
         "open_count": len(open_items),
-        "closed_count": len(closed_items),
+        "closed_count": len(closed_items) + len(moved),
         "open": open_rows,
         "closed": closed_rows,
-        "truncated": open_truncated or closed_truncated,
+        "truncated": open_truncated or closed_truncated or bool(moved),
     }
 
 
@@ -436,7 +441,7 @@ def record_kind(scope: str, object_id: str) -> str:
     if scope.startswith(_CAMPAIGN_SCOPE_PREFIX):
         if object_id == CAMPAIGN_OBJECT:
             return "campaign"
-        if object_id == backend.LEDGER_OBJECT:
+        if object_id == backend.LEDGER_OBJECT or object_id.startswith(ledger_history.OBJECT_PREFIX):
             return "ledger"
         if object_id.startswith("lane."):
             return "lane"

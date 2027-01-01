@@ -1,0 +1,49 @@
+# What a product tells others follows from counted evidence. Too little evidence is an answer of
+# its own. The same evidence gives the same identity, so whoever stores or sends it can tell a
+# repeat. Storing it is an outbox-record.yaml, sending it a protected-effect.yaml.
+schema: l9.behavior-contract/v1
+contract:
+  ref: example.behavior/derive-signal@1
+  owner: example/library
+  status: authoritative
+  statement: Say whether a book is in demand, once enough requests were counted.
+  source: {artifact: example/library.md, locator: signals, revision: one}
+operation:
+  kind: public_programmatic_surface
+  ref: derive_signal
+  request_contract_ref: example.contract/signal@1
+  result_contract_ref: example.contract/signal@1
+enums:
+- {id: demand, values: [high, normal]}
+inputs:
+- {name: book, from: request, path: [book], sort: string, optional: false, nullable: false}
+- {name: period, from: request, path: [period], sort: string, optional: false, nullable: false}
+- {name: requests, from: request, path: [requests], sort: int, optional: false, nullable: false}
+- {name: enough, from: request, path: [rules, enough], sort: int, optional: false, nullable: false}
+- {name: many, from: request, path: [rules, many], sort: int, optional: false, nullable: false}
+ports: []
+invalid_input: invalid
+steps:
+- guard:
+    require: {op: ge, args: [{var: input.requests}, {var: input.enough}]}
+    otherwise: {outcome: not_enough}
+- derive:
+    name: demand
+    sort: demand
+    value: {op: ite, args: [{op: ge, args: [{var: input.requests}, {var: input.many}]}, {sym: high, sort: demand}, {sym: normal, sort: demand}]}
+- derive:
+    name: identity
+    sort: digest
+    value:
+      op: digest
+      canonicalization: rfc8785
+      encoding: prefixed
+      of: {record: {book: {var: input.book}, period: {var: input.period}, demand: {var: demand}}}
+finish: {outcome: signal}
+effects: []
+outcomes:
+- {id: signal, class: success, contract: result, result: {record: {identity: {var: identity}, demand: {var: demand}}}}
+- {id: not_enough, class: success, contract: result, result: {record: {demand: {const: null}}}}
+- {id: invalid, class: refusal, contract: result, reason_code: INVALID, result: {record: {demand: {const: null}}}}
+idempotency: {mode: none}
+unresolved: []

@@ -1,5 +1,5 @@
 {
-  "generation_id": "5fdfc6e27cd2f9de1d5815fdbcd96fa5188cc5a35a63bac24d776cf70b70d507",
+  "generation_id": "7909bd415cc57ef5cc4b96e0bc04247b68f34560bf3bf68f2207e364d2246573",
   "generator": "ops/scripts/build_claude_skill_registry.py",
   "regenerate": "make claude-skill-registry",
   "routing": {
@@ -1106,7 +1106,7 @@
       "path": "skills/l9-architecture-expression",
       "reason": "",
       "skill_md": "skills/l9-architecture-expression/SKILL.md",
-      "skill_sha256": "3effe85b925b6aedc4a299392d7ea5d05a3860918e0dcf919bab8ff9e293b0b2",
+      "skill_sha256": "4bec6f3bbe37d534070ccb8ca930c25502c971cab2efdac1a9f0cd8ef6ed2ebc",
       "user_invocable": true,
       "when_to_use": "a converged architecture or chat must become traceable L9 semantic candidates, or a ProductTopology, RepositorySpec or WorkflowSpec must be written from accepted decisions and qualified as Semantic Compiler input \u2014 it writes candidate files only and mutates no repository or remote"
     },
@@ -1828,5 +1828,5 @@
   ],
   "source": "skills/AUTONOMY_MANIFEST.yaml",
   "source_manifest_sha256": "f58e062b2a64417a11ddae81c927e701745aa0dd3d3d21797f5e98f6e78d88ef",
-  "source_skill_corpus_sha256": "17e08c281d39dfe66af7ae1ccb0aff4e1ef6220bec5962cba14cf738f94159c2"
+  "source_skill_corpus_sha256": "ab56b3ed2f8ac7b4535ff369c353b738fa966ee0ade02116e032854860a31a1d"
 }

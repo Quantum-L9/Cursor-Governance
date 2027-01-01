@@ -1,0 +1,127 @@
+# One change to a valid example, and the rule the compiler then names. The example itself is the
+# correction. The skill's tests run every example and every mistake through the compiler, and
+# `requirements` prints one only after the selected compiler confirmed it.
+mistakes:
+# An outcome that is missing
+- id: digest-without-its-refusal
+  example: guarded-decision.yaml
+  rule: undigestible_is_stated_exactly_when_an_rfc8785_digest_covers_an_opaque_value_or_an_integer_that_is_not_a_constant
+  what: The digest covers an opaque value and a read number. RFC 8785 can refuse both, and no outcome is stated for that.
+  change:
+  - find: "\n    undigestible: {outcome: invalid}"
+    replace: ''
+- id: read-without-an-unavailable-outcome
+  example: protected-effect.yaml
+  rule: every_operation_declares_only_outcome_classes_of_its_class_and_at_least_one_of_each_required_class
+  what: A read can always go unanswered, and this one declares no outcome for it.
+  change:
+  - find: "\n    - {outcome: no_answer, class: unavailable, fields: []}"
+    replace: ''
+  - find: ", no_answer: {outcome: no_answer}"
+    replace: ''
+  - find: "\n- {id: no_answer, class: unavailable, contract: result, reason_code: NO_ANSWER, result: {record: {code: {const: NO_ANSWER}}}}"
+    replace: ''
+- id: outcome-of-a-call-left-unmapped
+  example: outbox-record.yaml
+  rule: every_operation_outcome_is_mapped_exactly_once_at_each_call
+  what: The commit can say that it was applied before, and the effect does not say what follows.
+  change:
+  - find: "known: recorded_before, "
+    replace: ''
+# An outcome that is superfluous
+- id: refusal-of-a-digest-that-is-never-refused
+  example: counted-window.yaml
+  rule: undigestible_is_stated_exactly_when_an_rfc8785_digest_covers_an_opaque_value_or_an_integer_that_is_not_a_constant
+  what: The digest covers text alone. Nothing can refuse that, so there is no such case.
+  change:
+  - find: "of: {record: {member: {var: input.member}, month: {var: input.month}}}"
+    replace: "of: {record: {member: {var: input.member}, month: {var: input.month}}}\n    undigestible: {outcome: invalid}"
+- id: outcome-nothing-selects
+  example: guarded-decision.yaml
+  rule: every_declared_port_operation_effect_and_outcome_is_used
+  what: An outcome is declared, and no path ends in it.
+  change:
+  - find: "idempotency:"
+    replace: "- {id: later, class: success, contract: result, result: {record: {allowed: {const: false}}}}\nidempotency:"
+# An effect that needs a refusal
+- id: commit-that-cannot-be-refused
+  example: read-back.yaml
+  rule: every_operation_declares_only_outcome_classes_of_its_class_and_at_least_one_of_each_required_class
+  what: A commit always has a case in which it wrote nothing, here a changed state. None is declared.
+  change:
+  - find: "\n    - {outcome: moved, class: not_committed, fields: []}"
+    replace: ''
+  - find: " moved: moved,"
+    replace: ''
+  - find: "\n- {id: moved, class: refusal, contract: result, reason_code: MOVED, result: {record: {code: {const: MOVED}}}}"
+    replace: ''
+- id: external-effect-that-cannot-be-refused
+  example: protected-effect.yaml
+  rule: every_operation_declares_only_outcome_classes_of_its_class_and_at_least_one_of_each_required_class
+  what: The other side may refuse the call. None of the declared outcomes says that nothing happened.
+  change:
+  - find: "\n    - {outcome: refused, class: not_performed, fields: []}"
+    replace: ''
+  - find: " refused: refused,"
+    replace: ''
+  - find: "\n- {id: refused, class: refusal, contract: result, reason_code: REFUSED, result: {record: {code: {const: REFUSED}}}}"
+    replace: ''
+- id: undecided-effect-called-a-refusal
+  example: protected-effect.yaml
+  rule: an_unknown_class_operation_outcome_maps_only_to_an_unknown_class_outcome_and_a_step_reaches_one_only_after_a_read
+  what: Nobody knows whether the call had its effect, and the caller is told that it had none.
+  change:
+  - find: "undecided: undecided}"
+    replace: "undecided: refused}"
+- id: refusal-without-a-reason
+  example: guarded-decision.yaml
+  rule: every_outcome_of_class_refusal_unavailable_or_unknown_carries_a_reason_code_and_no_other_does
+  what: A refusal that does not say why.
+  change:
+  - find: " reason_code: TOO_LONG,"
+    replace: ''
+# An effect that is not protected
+- id: effect-without-a-checked-intent
+  example: protected-effect.yaml
+  rule: prepared_by_names_a_read_before_every_site_that_selects_the_effect_and_a_guard_between_them_reads_its_fields
+  what: The intent is read, and the guard before the call looks at something else.
+  change:
+  - find: "require: {var: intent.approved}"
+    replace: "require: {op: ne, args: [{var: input.notice}, {const: ''}]}"
+- id: identity-the-intent-does-not-hold
+  example: protected-effect.yaml
+  rule: the_identity_argument_of_an_external_effect_is_a_bare_field_of_the_read_prepared_by_names
+  what: The identity comes from the request, so a repeated call can carry another one.
+  change:
+  - find: "call_identity: {var: intent.call_identity}"
+    replace: "call_identity: {var: input.notice}"
+- id: effect-in-a-document-that-promises-none
+  example: read-back.yaml
+  rule: idempotency_is_none_exactly_for_a_document_with_no_effect_and_gate_runtime_is_only_for_an_interface_action
+  what: The document has an effect and does not say how a repeat is recognized.
+  change:
+  - find: "mode: operation_identity"
+    replace: "mode: none"
+# A value that may be absent
+- id: optional-value-used-unchecked
+  example: guarded-decision.yaml
+  rule: an_optional_or_nullable_variable_is_read_or_passed_only_where_absence_and_null_are_accepted_or_disproven
+  what: The limit is optional, and it is compared without asking whether it is there.
+  change:
+  - find: "{op: and, args: [{op: is_present, var: input.longest}, {op: le, args: [{var: input.days}, {var: input.longest}]}]}"
+    replace: "{op: le, args: [{var: input.days}, {var: input.longest}]}"
+# Structure
+- id: object-that-does-not-say-whether-it-is-closed
+  example: request-structure.yaml
+  rule: every_object_states_properties_required_and_additional_properties_and_every_array_states_items
+  what: Whether other properties are allowed is left out, and it has no default.
+  change:
+  - find: "\n  additional_properties: false"
+    replace: ''
+- id: required-name-nobody-describes
+  example: request-structure.yaml
+  rule: every_required_name_is_unique_and_is_named_in_properties
+  what: A name is required and has no shape.
+  change:
+  - find: "required: [book, days]"
+    replace: "required: [book, days, member]"
