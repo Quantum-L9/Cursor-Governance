@@ -20,6 +20,7 @@ import json
 import re
 import subprocess
 import sys
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -43,11 +44,12 @@ LANE = "L1"
 
 
 class FakePort:
-    """An in-process State: get / create / transition with revision fencing, per scope."""
+    """An in-process State: get / create / transition with revision fencing, and claims."""
 
     def __init__(self) -> None:
         self.records: dict[tuple[str, str], dict[str, Any]] = {}
         self.calls: list[tuple[str, str, str]] = []
+        self.claims: dict[tuple[str, str], dict[str, Any]] = {}
         self.down: set[str] = set()
 
     def seed(self, scope: str, object_id: str, payload: dict[str, Any]) -> None:
@@ -65,6 +67,28 @@ class FakePort:
             "state_digest": hashlib.sha256(f"{scope}/{object_id}/{revision}".encode()).hexdigest(),
         }
 
+    def _claim(self, action: str, request: dict[str, Any]) -> dict[str, Any]:
+        """claim / renew / release; a claim lasts until it is released."""
+        key = (request["scope_ref"], request["object_id"])
+        held = self.claims.get(key)
+        if action == "state.claim":
+            if held is not None:
+                return {"status": "conflict", "reason_codes": ["CLAIM_ACTIVE"]}
+            held = {"claim_id": f"claim-{len(self.calls)}", "fencing_token": len(self.calls)}
+            self.claims[key] = held
+        elif held is None or not self._fenced(held, request):
+            return {"status": "conflict", "reason_codes": ["CLAIM_STALE_FENCE"]}
+        if action == "state.release":
+            del self.claims[key]
+            return {"status": "released", **held}
+        until = datetime.now(tz=UTC) + timedelta(seconds=request["ttl_seconds"])
+        status = "claimed" if action == "state.claim" else "renewed"
+        return {"status": status, **held, "expires_at": until.isoformat()}
+
+    @staticmethod
+    def _fenced(held: dict[str, Any], request: dict[str, Any]) -> bool:
+        return all(request.get(k) == held[k] for k in ("claim_id", "fencing_token"))
+
     def call(self, action: str, request: dict[str, Any]) -> dict[str, Any]:
         scope, object_id = request["scope_ref"], request["object_id"]
         self.calls.append((action, scope, object_id))
@@ -75,6 +99,8 @@ class FakePort:
             if found is None:
                 return {"status": "failed", "code": "OBJECT_NOT_FOUND"}
             return {"status": "found", "state_ref": found["ref"], "payload": found["payload"]}
+        if action in {"state.claim", "state.renew", "state.release"}:
+            return self._claim(action, request)
         if action == "state.create":
             assert found is None
             assert request["schema_ref"] == backend.SCHEMAS["session"]
@@ -85,6 +111,9 @@ class FakePort:
             assert found is not None
             if request["expected_revision"] != found["ref"]["revision"]:
                 return {"status": "conflict", "reason_codes": ["REVISION_CONFLICT"]}
+            held = self.claims.get((scope, object_id))
+            if held is not None and not self._fenced(held, request):
+                return {"status": "conflict", "reason_codes": ["CLAIM_REQUIRED"]}
             jsonschema.validate(request["payload"], SCHEMA)
             ref = self._ref(scope, object_id, found["ref"]["revision"] + 1)
         self.records[(scope, object_id)] = {"ref": ref, "payload": request["payload"]}
@@ -330,6 +359,7 @@ def test_a_replacement_session_starts_from_the_committed_checkpoint(
         '"keep the schema" - no admission needed (source: operator brief, 2026-12-26)',
         session="child-1",
     )
+    port.claims.clear()  # its hour is over
     capsys.readouterr()
     out = _run(port, env, "UserPromptSubmit", prompt=_brief(), session="child-2")
     assert out is not None
@@ -350,6 +380,23 @@ def test_a_replacement_session_starts_from_the_committed_checkpoint(
     assert len(work["decisions"]) == 1
     first = port.records[(session_state.scope("child-1"), "session")]["payload"]
     assert first["unfinished_work"] == ["step two of three"], "each participant's own record stays"
+
+
+def test_a_second_session_is_refused_a_live_lane_and_keeps_its_own_record(
+    port: FakePort, env: dict[str, str]
+) -> None:
+    """The first session has not ended, handed over or lapsed: the second one may only read."""
+    _run(port, env, "UserPromptSubmit", prompt=_brief(), session="child-1")
+    _cli(port, env, "note", "--next", "run the witness", session="child-1")
+    held = port.work(A)
+    out = _run(port, env, "UserPromptSubmit", prompt=_brief(), session="child-2")
+    assert out is not None and "next: run the witness" in out
+    assert "SUPERSEDED (session child-1 holds" in out
+    assert _cli(port, env, "note", "--next", "my own", session="child-2") == 1
+    _run(port, env, "Stop", session="child-2")
+    assert port.work(A) == held
+    own = port.records[(session_state.scope("child-2"), "session")]["payload"]
+    assert own["next_action"] == "my own"
 
 
 def test_a_resumed_session_in_a_new_container_is_bound_again_from_its_launch_prompt(

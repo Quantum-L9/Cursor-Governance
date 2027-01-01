@@ -224,6 +224,7 @@ def test_a_replaced_session_does_not_overwrite_its_successor(state, env, capsys)
     brief = f"Campaign: {CAMPAIGN}\nLane: L1\n\nRealize the product."
     hook(state, env, "UserPromptSubmit", prompt=brief)
     cli(state, env, "note", "--unfinished", "step two", "--next", "step one")
+    assert cli(state, env, "handoff", "--to", "s2") == 0
     hook(state, env, "UserPromptSubmit", "s2", prompt=brief)
     cli(state, env, "note", "--next", "the successor's step", session="s2")
     held = work(state, "L1")
@@ -240,6 +241,7 @@ def test_a_replaced_session_does_not_overwrite_its_successor(state, env, capsys)
     assert work(state, "L1") == held
     assert ready(state, env, capsys)["state"] == "SUPERSEDED"
 
+    hook(state, env, "SessionEnd", "s2", reason="other")
     assert cli(state, env, "bind", "--campaign", CAMPAIGN, "--lane", "L1") == 0
     assert work(state, "L1")["session"] == "s1"
     assert ready(state, env, capsys)["state"] == "READY"
@@ -262,6 +264,7 @@ def test_joining_late_keeps_the_lanes_open_work_and_your_own(state, env) -> None
     hook(state, env, "SessionStart", "s2")
     cli(state, env, "note", "--unfinished", "mine", session="s2")
     hook(state, env, "Stop", "s2", last_assistant_message="Looking around.")
+    assert cli(state, env, "handoff", "--to", "s2") == 0
     assert cli(state, env, "bind", "--campaign", CAMPAIGN, "--lane", "L1", session="s2") == 0
     held = work(state, "L1")
     assert held["unfinished_work"] == ["theirs", "mine"]

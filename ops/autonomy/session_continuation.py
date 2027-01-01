@@ -9,8 +9,9 @@ Two sources, never mixed up:
 * **Stated** by the agent, through ``session_state.py note``. Kept until the agent says
   otherwise.
 * **Derived** by the hooks from facts on disk (unpushed branches, open findings, the
-  publication handoff, the last thing the agent said). Marked ``[auto]``, recomputed at every
-  turn, and written only into a field the agent left empty. Text is redacted before it is kept.
+  publication handoff, the last thing the agent said, and a blocker or an open question in
+  it). Marked ``[auto]``, recomputed at every turn, and written only into a field the agent
+  left empty. Text is redacted before it is kept.
 
 The payload keeps the admitted ``session-aggregate.schema.json`` exactly: a byte of change there
 needs a State release and strands every existing record. Nothing here grants permission: an
@@ -175,7 +176,7 @@ def _handoff_items(handoff: Mapping[str, Any], section: str, *keys: str) -> list
     return lines
 
 
-def last_message(event: Mapping[str, Any]) -> str:
+def _last_text(event: Mapping[str, Any]) -> str:
     """The last thing the agent said, redacted: the hook's own field, else the transcript."""
     if str(_ROOT) not in sys.path:
         sys.path.insert(0, str(_ROOT))
@@ -190,7 +191,29 @@ def last_message(event: Mapping[str, Any]) -> str:
         )
         said = [ln for ln in excerpt.splitlines() if ln.startswith("assistant:")]
         text = said[-1].removeprefix("assistant:") if said else ""
-    return clip(redact_pii(text), 300)
+    return str(redact_pii(text))
+
+
+def last_message(event: Mapping[str, Any]) -> str:
+    """:func:`_last_text` as one short line."""
+    return clip(_last_text(event), 300)
+
+
+_BLOCKER_LINE = re.compile(r"^(?:CTO-)?BLOCKER:\s*(\S.*)$")
+_LINE_MARKUP = re.compile(r"^(?:[-*>#]+\s+)+|[*_`]")
+#: A report to another session is not what a message ends with.
+_REPORT_LINE = re.compile(r"^CTO-[A-Z]+:")
+
+
+def said_blockers(text: str) -> list[str]:
+    """What a last message says it waits for: its blocker lines, and a question it ends with."""
+    lines = [_LINE_MARKUP.sub("", raw.strip()).strip() for raw in text.splitlines()]
+    lines = [line for line in lines if line]
+    found = [m.group(1) for line in lines if (m := _BLOCKER_LINE.match(line))]
+    spoken = [line for line in lines if not _REPORT_LINE.match(line)]
+    if spoken and spoken[-1].endswith("?"):
+        found.append(f"open question to the operator: {spoken[-1]}")
+    return [clip(AUTO + line) for line in found]
 
 
 def derive(
@@ -211,9 +234,16 @@ def derive(
         else _work_debt(roots[:MAX_DEBT_ROOTS])
     )
     unfinished = _merge(debt, _handoff_items(handoff, "not_completed", "item", "reason"))
+    # SessionEnd brings no new message: what the last turn's end derived still holds.
+    waiting = (
+        [t for t in _texts(record.get("blockers")) if t.startswith(AUTO)]
+        if ending
+        else said_blockers(_last_text(event))
+    )
+    blocked = _merge(waiting, _handoff_items(handoff, "blocked", "item", "blocker"))
     for field, auto in (
         ("unfinished_work", unfinished),
-        ("blockers", _handoff_items(handoff, "blocked", "item", "blocker")),
+        ("blockers", blocked),
         ("decisions", _handoff_items(handoff, "decisions", "decision", "rationale")),
     ):
         items = stated(record.get(field)) or auto[:MAX_ITEMS]
