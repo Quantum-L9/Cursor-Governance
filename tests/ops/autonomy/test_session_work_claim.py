@@ -591,6 +591,54 @@ def test_no_claim_is_asked_for_when_the_hook_has_no_time_left(run: Sessions) -> 
     assert WORK not in run.state.claims, "a claim nobody waited for would lock the lane"
 
 
+#: A State call from a cloud session, and opening the port (measured 2026-12-25,
+#: ``session_state.BUDGET_SECONDS``).
+CALL_SECONDS, OPEN_SECONDS = 0.7, 2.5
+
+
+def _stop_after_a_lapse(run: Sessions, clock: type[Clock]) -> None:
+    run.prompt("s1", BRIEF)
+    run.stop("s1")
+    pass_time(clock, 61)
+    run.state.calls.clear()
+
+
+def test_a_stop_after_a_lapse_fits_its_budget_at_the_measured_call_time(
+    run: Sessions, clock: type[Clock]
+) -> None:
+    _stop_after_a_lapse(run, clock)
+    run.stop("s1")
+    assert run.claim("s1")["fencing_token"] == 2
+    assert len(run.state.calls) == 9
+    spent = OPEN_SECONDS + len(run.state.calls) * CALL_SECONDS
+    assert spent < session_state.HYDRATION_BUDGET_SECONDS
+
+
+@pytest.mark.parametrize("answered", range(9))
+def test_a_stop_after_a_lapse_ends_in_time_whichever_call_is_slow(
+    run: Sessions, clock: type[Clock], monkeypatch: pytest.MonkeyPatch, answered: int
+) -> None:
+    """State answers ``answered`` calls and then hangs: the hook leaves at its budget."""
+    _stop_after_a_lapse(run, clock)
+    monkeypatch.setattr(session_state, "HYDRATION_BUDGET_SECONDS", 1.0)
+    monkeypatch.setattr(session_state, "CLAIM_ROOM_SECONDS", 0.1)
+    real, hangs, over = run.state.call, threading.Event(), threading.Event()
+
+    def slow(action: str, request: dict[str, Any]) -> dict[str, Any]:
+        if len(run.state.calls) >= answered:
+            hangs.set()
+            over.wait(20)
+            raise ConnectionError("the test is over")
+        return real(action, request)
+
+    run.state.call = slow
+    started = time.monotonic()
+    out = run.stop("s1")
+    assert hangs.is_set() and time.monotonic() - started < 3
+    assert "DEGRADED (State did not answer within 1s" in out
+    over.set()
+
+
 def test_every_hook_budget_is_inside_its_registration() -> None:
     settings = json.loads(
         (REPO_ROOT / "environment/agents/adapters/claude-code/settings.template.json").read_text()

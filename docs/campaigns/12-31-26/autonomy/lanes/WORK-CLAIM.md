@@ -67,9 +67,13 @@ State calls per hook, counted with the in-process double:
 | Turn's end, claim lapsed | 2 | 9 |
 | Session end | 6 | 9 |
 
+A turn's end needs the 9 calls only after a lapse: no turn's end, wake-up or Bash call renewed the claim within its hour. Estimated, not timed live: with the 0.7 seconds per call and 2.5 seconds to open the port that `session_state.py` states as measured on 2026-12-25, it takes about 8.8 seconds of the 13 it may use. If State hangs at any of the 9 calls, the hook still ends at its budget; a test does this for each call.
+
 Sessions with the code before this change:
 
 - On a lane that somebody claimed, State refuses their write (`CLAIM_REQUIRED`). They see `REFUSED (... work.<lane> changed twice while writing)`, without the holder's name. Their own session record is written.
 - On a lane that nobody claimed, they write as before. When a session with this change joins such a lane, it claims it and takes the open work over, and the earlier session sees `SUPERSEDED` with the new session's name, as it did before.
+
+Older tests: three of them let a second session take a live lane. That is the rule this lane replaces, so there the first claim now lapses or is handed over first, and a new test states the new result: the second session is refused and its own record is written. No other assertion changed.
 
 Proof: `tests/ops/autonomy/test_session_work_claim.py` passes with the in-process double, and passed once, unchanged, against the request handlers of `Quantum-L9/l9-state` at `dca3623c0d32` with its in-process store. Live State was not used.
