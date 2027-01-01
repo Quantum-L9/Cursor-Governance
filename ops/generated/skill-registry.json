@@ -1,5 +1,5 @@
 {
-  "generation_id": "03bef6513433a1f7588fd49a7bc6917ff18285d08e4da3f68a9cba54566e8efb",
+  "generation_id": "8b64ebf1c614a8c343cde6097d0968a4b40050ca49d37a6ad6d8ab91b7c573fb",
   "generator": "ops/scripts/build_claude_skill_registry.py",
   "regenerate": "make claude-skill-registry",
   "routing": {
@@ -1236,7 +1236,7 @@
       "path": "skills/l9-code-maintenance",
       "reason": "lint-fix/migrate/consolidate/refactor sweeps with code-mutating executors; use --dry-run CLI before mutate",
       "skill_md": "skills/l9-code-maintenance/SKILL.md",
-      "skill_sha256": "f9ade3f0594a3243f7a26f7488733462ff872c744f308650fcb00cd562ed8e05",
+      "skill_sha256": "2fbf9a192f1d0f08840838ebfb327c64d0da689321aeb5def45a43d2a153a288",
       "user_invocable": true,
       "when_to_use": ""
     },
@@ -1828,5 +1828,5 @@
   ],
   "source": "skills/AUTONOMY_MANIFEST.yaml",
   "source_manifest_sha256": "d1ea104e218781db7857c551b698e36abd7e37379b674f4c8983bc8546b6dd8e",
-  "source_skill_corpus_sha256": "dc7ebc20a97a37589c3afea1d0c579e0e27e866ae73472b9e65ad6e1b40ec39a"
+  "source_skill_corpus_sha256": "2d8e7fd7e1cc87ac18cd641e8fea1365b047fd9e4ce19975a2a43d80199bf78b"
 }
