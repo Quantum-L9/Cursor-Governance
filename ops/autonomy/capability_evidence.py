@@ -100,7 +100,13 @@ _GRAPH_RE = re.compile(r"topology_ceg(?:\.py)?[\"']?\s+(ask|dependents)\b" + _AR
 # The Planner's read of the same graph. Its subject is the admitted Plan; the bundle path
 # is never recorded.
 _PLANNER_RE = re.compile(r"planner_ceg(?:\.py)?[\"']?\s+(frontier)\b")
-_HEREDOC_RE = re.compile(r"<<-?\s*[\"']?([A-Za-z_][A-Za-z0-9_]*)[\"']?")
+_PIPED_TO_SHELL_RE = re.compile(r"\|\s*(?:\S*/)?(?:ba|z)?sh\b")
+# ``<<WORD`` and ``<<-WORD`` only: never the here-string ``<<<``.
+_HEREDOC_RE = re.compile(r"(?<!<)<<(?!<)-?[ \t]*[\"']?([A-Za-z_][A-Za-z0-9_]*)[\"']?")
+# Text on a line where ``<<`` is not a redirection: quoted strings and arithmetic.
+_NOT_REDIRECTION_RE = re.compile(r"\$\(\(.*?\)\)|\"(?:\\.|[^\"\\])*\"|'[^']*'")
+# A here-document whose reader is a shell is a script that runs.
+_SHELL_READER_RE = re.compile(r"(?:^|[\s;&|(/])(?:ba|z)?sh(?:\s+-\S+)*\s*$")
 _GRAPH_STATUS_RE = re.compile(r'"status"\s*:\s*"([A-Z_]+)"')
 _GRAPH_OUTCOMES = {
     "OK": "succeeded",
@@ -220,24 +226,46 @@ def _tokens(raw: str) -> list[str]:
         return raw.split()
 
 
+def _heredoc_openers(line: str) -> list[tuple[str, bool]]:
+    """The here-documents a line opens, in order: the closing word, and whether it runs."""
+    quoted_words = _NOT_REDIRECTION_RE.sub(lambda m: "\x00" * len(m.group(0)), line)
+    openers: list[tuple[str, bool]] = []
+    for match in _HEREDOC_RE.finditer(line):
+        # The word itself may be quoted (``<<'EOF'``); only the ``<<`` must be real.
+        if quoted_words[match.start() : match.start() + 2] != "<<":
+            continue
+        runs = bool(
+            _SHELL_READER_RE.search(line[: match.start()])
+            or _PIPED_TO_SHELL_RE.search(line[match.end() :])
+        )
+        openers.append((match.group(1), runs))
+    return openers
+
+
 def _without_heredocs(command: str) -> str:
     """The command with here-document bodies removed: a body is data, not a call.
 
     A session that writes documentation or a test through ``python - <<'EOF'`` names the
     tools in that text without running them (observed 2026-12-31: six such mentions were
-    recorded as graph reads).
+    recorded as graph reads). Three bodies are kept, because dropping them hides a real
+    call and the session is then denied for a check it made: one that never closes, one
+    read by a shell (``bash <<EOF`` runs it), and anything that only looks like an
+    opener (``<<<``, ``$((1 << n))``, ``<<`` inside quotes).
     """
+    lines = command.splitlines()
     kept: list[str] = []
-    closing: str | None = None
-    for line in command.splitlines():
-        if closing is not None:
-            if line.strip() == closing:
-                closing = None
-            continue
+    index = 0
+    while index < len(lines):
+        line = lines[index]
         kept.append(line)
-        opened = _HEREDOC_RE.search(line)
-        if opened:
-            closing = opened.group(1)
+        index += 1
+        for closing, runs in _heredoc_openers(line):
+            end = next((k for k in range(index, len(lines)) if lines[k].strip() == closing), None)
+            if end is None:
+                break
+            if runs:
+                kept.extend(lines[index:end])
+            index = end + 1
     return "\n".join(kept)
 
 
