@@ -32,6 +32,8 @@ LATE = "2026-12-26T00:58:23Z"
 def _answer() -> dict[str, Any]:
     """One converge answer: observed + inferred + conflicting + unknown fields."""
     return {
+        "state": "completed",
+        "failure_reason": None,
         "fields": {
             "revision": "git:" + "0" * 40,
             "provides_capabilities": True,
@@ -117,7 +119,7 @@ def test_only_converge_on_l9_ops_is_sent() -> None:
     reading = eie_intelligence.read_repository(REPO_ID, [], open_port=lambda: port)  # type: ignore[return-value]
     assert reading["status"] == planner_ceg.OK
     assert [action for action, _ in port.calls] == ["converge"]
-    assert port.calls[0][1]["entity"] == {"repository_id": REPO_ID}
+    assert port.calls[0][1]["entity"] == {"id": REPO_ID, "repository_id": REPO_ID}
     assert reading["authority_effect"] == "none"
 
 
@@ -143,6 +145,128 @@ def test_failures_are_classified_by_type() -> None:
 
     reading = eie_intelligence.read_repository(REPO_ID, [], open_port=lambda: Down())  # type: ignore[return-value]
     assert reading["status"] == eie_intelligence.EIE_UNAVAILABLE
+
+
+def test_the_request_is_the_whole_v2_body() -> None:
+    observation = {
+        "field": "provided_capability_count",
+        "value": 3,
+        "source_kind": "l9.observed.topology",
+        "source_ref": "topology:packet-1:batch",
+        "observed_at": LATE,
+        "confidence": 0.9,
+    }
+    port = FakeEiePort(_answer())
+    eie_intelligence.read_repository(REPO_ID, [observation], open_port=lambda: port)
+    fields = [
+        "revision",
+        "packet_id",
+        "provided_capability_count",
+        "provided_capability_kinds",
+        "repository_dependency_count",
+        "repository_dependent_count",
+        "provides_capabilities",
+        "has_observed_dependents",
+        "has_observed_dependencies",
+        "provides_command_capability",
+        "provides_http_route_capability",
+        "provides_library_export_capability",
+        "has_multi_kind_capability_surface",
+        "is_dependency_integration_point",
+    ]
+    assert port.calls == [
+        (
+            "converge",
+            {
+                "contract": "eie.converge.request/v2",
+                "cartridge": {"id": "l9-ops", "version": "0.4.0"},
+                "node": "Repository",
+                "targets": [{"field": name} for name in fields],
+                "observations": [observation],
+                "entity": {"id": REPO_ID, "repository_id": REPO_ID},
+                "object_type": "repository",
+                "objective": "Establish the observed topology facts of one repository",
+                "max_passes": 1,
+            },
+        )
+    ]
+
+
+# ── The answer's state comes first ───────────────────────────────────────────
+
+
+def _failed(reason: str | None) -> dict[str, Any]:
+    """A refusal that still carries evidence, which must not become a claim."""
+    return {**_answer(), "state": "failed", "failure_reason": reason}
+
+
+def test_an_eie_without_the_cartridge_does_not_serve_the_domain() -> None:
+    reading = _reading(_failed("cartridge_not_found: l9-ops"))
+    assert reading["status"] == eie_intelligence.EIE_NOT_SERVED
+    assert reading["detail"] == "cartridge_not_found: l9-ops"
+
+
+@pytest.mark.parametrize(
+    ("reason", "detail"),
+    [
+        (
+            "cartridge_pin_mismatch: version '0.4.0' requested",
+            "cartridge_pin_mismatch: version '0.4.0' requested",
+        ),
+        ("no_valid_responses", "no_valid_responses"),
+        (None, "no reason given"),
+        ("x" * 5000, "x" * planner_ceg.MAX_TEXT),
+    ],
+)
+def test_any_other_failure_is_a_refusal_with_its_reason(reason: str | None, detail: str) -> None:
+    reading = _reading(_failed(reason))
+    assert (reading["status"], reading["detail"]) == (planner_ceg.REFUSED, detail)
+
+
+def test_a_completed_run_is_an_answer() -> None:
+    reading = _reading()
+    assert reading["status"] == planner_ceg.OK and "detail" not in reading
+
+
+def test_a_degraded_run_is_an_answer_marked_incomplete() -> None:
+    reading = _reading({**_answer(), "state": "degraded", "failure_reason": "deadline_exceeded"})
+    assert (reading["status"], reading["detail"]) == (planner_ceg.PARTIAL, "deadline_exceeded")
+    assert eie_intelligence.eie_items(reading)[0] == eie_intelligence.eie_items(_reading())[0]
+    nothing_yet = _reading({"state": "degraded", "fields": {}, "field_evidence": {}})
+    assert nothing_yet["status"] == planner_ceg.PARTIAL
+    assert eie_intelligence.eie_items(nothing_yet) == ([], [])
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        {**_answer(), "state": None},
+        {**_answer(), "state": "running"},
+        {"state": "completed", "fields": {}},
+        {"state": "completed", "fields": {}, "field_evidence": {}},
+    ],
+)
+def test_an_answer_that_cannot_be_read_is_no_answer(answer: dict[str, Any]) -> None:
+    assert _reading(answer)["status"] == eie_intelligence.EIE_UNREADABLE
+
+
+def test_each_outcome_has_its_own_status() -> None:
+    class Down:
+        def call(self, action: str, payload: dict[str, Any]) -> dict[str, Any]:
+            raise ConnectionError("no route")
+
+    readings = [
+        eie_intelligence.read_repository(REPO_ID, [], open_port=lambda: Down()),
+        _reading(_failed("cartridge_not_found: l9-ops")),
+        _reading(_failed("invalid_request: targets")),
+        _reading(),
+    ]
+    assert len({reading["status"] for reading in readings}) == 4
+    claims = [eie_intelligence.eie_items(reading) for reading in readings]
+    assert [bool(items) for items, _ in claims] == [False, False, False, True]
+    reasons = [missing[0]["reason"] for _, missing in claims[:3]]
+    for reading, reason in zip(readings, reasons, strict=False):
+        assert reason.startswith(reading["status"])
 
 
 # ── Translation into reconcile claims ────────────────────────────────────────
