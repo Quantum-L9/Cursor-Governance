@@ -34,11 +34,12 @@ that runs past midnight adds to each day only that day's rows.
 ``skill-usage.key``, beside the usage log. It names no session, machine or person.
 
 - Key missing, log present: the log's rows may already be in State under a key that is gone,
-  so counting them under a new key could count them twice. The log is renamed aside
-  (``skill-usage.jsonl.retired-<time>``), and a new empty log and a new key start together.
-  Renaming was chosen over truncating because it destroys nothing; the cost is that the rows
-  set aside are no longer in the local report's default file, and that today's earlier rows
-  are not sent. This is also what happens the first time the writer runs on a machine.
+  so counting them under a new key could count them twice. A new key starts and records the
+  moment it started; only rows stamped at or after that moment are counted under it. The log
+  itself is left as it is, because the enforcement checks and the local report read it: a
+  session's earlier evidence stays visible to them. The cost is that rows written before the
+  key started are never sent. This is also what happens the first time the writer runs on a
+  machine.
 - Log missing, key present: the key's slot in State holds totals from a log that is gone.
   Writing the new, smaller totals under the same key would lose them, so a new key starts with
   a new empty log and the old slot stays in State as it was.
@@ -110,6 +111,7 @@ REGISTRY = _ROOT / "ops" / "generated" / "skill-registry.json"
 _REPOSITORY = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 _KEY = re.compile(r"^[0-9a-f]{32}$")
 _DAY = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+_STAMP = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
 
 StoreFactory = Callable[[], Any]
 
@@ -141,8 +143,11 @@ def timings_path() -> Path:
 # --------------------------------------------------------------------------- counting
 
 
-def day_rows(path: Path, days: Iterable[str]) -> dict[str, list[dict[str, Any]]]:
-    """The rows of ``path`` whose ``ts`` falls on each of ``days`` (UTC). No ``ts``, no day."""
+def day_rows(path: Path, days: Iterable[str], since: str = "") -> dict[str, list[dict[str, Any]]]:
+    """The rows of ``path`` whose ``ts`` falls on each of ``days`` (UTC). No ``ts``, no day.
+
+    With ``since`` (a UTC stamp of the same form), rows stamped before it are left out.
+    """
     found: dict[str, list[dict[str, Any]]] = {day: [] for day in days}
     try:
         with path.open(encoding="utf-8", errors="replace") as handle:
@@ -154,8 +159,11 @@ def day_rows(path: Path, days: Iterable[str]) -> dict[str, list[dict[str, Any]]]
                 except json.JSONDecodeError:
                     continue
                 stamp = row.get("ts") if isinstance(row, dict) else None
-                if isinstance(stamp, str) and stamp[:10] in found and stamp[10:11] == "T":
-                    found[stamp[:10]].append(row)
+                if not isinstance(stamp, str) or stamp[:10] not in found or stamp[10:11] != "T":
+                    continue
+                if since and stamp[:19] < since[:19]:
+                    continue
+                found[stamp[:10]].append(row)
     except OSError:
         pass
     return found
@@ -255,15 +263,29 @@ def _write_whole(path: Path, text: str) -> None:
         raise
 
 
-def _read_key() -> str | None:
+def _read_key_file() -> tuple[str, str] | None:
+    """The key and the moment it started, or ``None`` when the file is absent or malformed."""
     try:
-        text = key_path().read_text(encoding="utf-8").strip()
+        lines = key_path().read_text(encoding="utf-8").split()
     except OSError:
         return None
-    return text if _KEY.fullmatch(text) else None
+    if len(lines) != 2 or not _KEY.fullmatch(lines[0]) or not _STAMP.fullmatch(lines[1]):
+        return None
+    return lines[0], lines[1]
 
 
-def writer_key() -> str | None:
+def _read_key() -> str | None:
+    held = _read_key_file()
+    return held[0] if held else None
+
+
+def key_started() -> str:
+    """The UTC moment this log's key started; rows before it are not this key's to count."""
+    held = _read_key_file()
+    return held[1] if held else ""
+
+
+def writer_key(now: datetime | None = None) -> str | None:
     """This log's writer key, starting a new key and a new log together when one is missing.
 
     See the module docstring for why each case does what it does. ``None`` when the directory
@@ -280,14 +302,13 @@ def writer_key() -> str | None:
         key = _read_key()
         if key is not None and log.exists():
             return key
-        if key is None and log.exists():
-            stamp = datetime.now(tz=UTC).strftime("%Y%m%dT%H%M%SZ")
-            os.replace(log, log.with_name(f"{log.name}.retired-{stamp}-{secrets.token_hex(4)}"))
-        # A new key and a new log, and nothing remembered as written under the old key.
+        # A new key, started now, and nothing remembered as written under the old one. The
+        # log is not moved or emptied: rows before this moment are simply not this key's.
         key = secrets.token_hex(16)
+        started = (now or datetime.now(tz=UTC)).astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
         with log.open("a", encoding="utf-8"):
             pass
-        _write_whole(key_path(), key + "\n")
+        _write_whole(key_path(), f"{key}\n{started}\n")
         return key
     except OSError:
         return None
@@ -488,12 +509,13 @@ def record(
         repository = repository_of(str(payload.get("cwd") or ""))
         if repository is None:
             return "no-repository"
-        key = writer_key()
+        key = writer_key(moment)
         if key is None:
             return "no-key"
+        since = key_started()
         days = ((moment - timedelta(days=1)).strftime("%Y-%m-%d"), today)
-        usage = day_rows(capability_evidence.log_path(), days)
-        timings = day_rows(timings_path(), days)
+        usage = day_rows(capability_evidence.log_path(), days, since)
+        timings = day_rows(timings_path(), days, since)
         declared = _report().declared_skill_count(REGISTRY)
         written = _load_counts(key)["written"]
         changed: dict[str, dict[str, Any]] = {}
@@ -537,6 +559,7 @@ __all__ = [
     "KIND",
     "SCHEMA_REF",
     "day_rows",
+    "key_started",
     "record",
     "repository_of",
     "slot_digest",

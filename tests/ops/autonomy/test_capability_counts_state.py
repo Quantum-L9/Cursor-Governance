@@ -10,6 +10,7 @@ from __future__ import annotations
 import importlib.util
 import io
 import json
+import os
 import subprocess
 import sys
 import threading
@@ -33,6 +34,8 @@ REPO = "Quantum-L9/Example"
 DAY = "2027-01-01"
 BEFORE = "2026-12-31"
 NOON = datetime(2027, 1, 1, 12, 0, tzinfo=UTC)
+#: When the seeded key started: before every seeded row, so each of them is the key's.
+KEY_START = datetime(2026, 12, 31, 0, 0, tzinfo=UTC)
 SESSION = "sess-private-7781"
 WORKSPACE_MARK = "private-workspace-dir"
 SUBJECT = "SECRET_SUBJECT_NAME"
@@ -147,7 +150,7 @@ def _timings(*rows: dict[str, Any]) -> None:
 
 def _seed(*rows: dict[str, Any]) -> str:
     """A log and its key, as an earlier run of the writer left them."""
-    key = counts.writer_key()
+    key = counts.writer_key(KEY_START)
     assert key is not None
     _log(*rows)
     return key
@@ -283,17 +286,77 @@ def test_nothing_that_names_a_session_a_place_a_subject_or_a_prompt_reaches_a_re
     assert all(leaf is None or type(leaf) is int for leaf in leaves(slot)), "numbers only"
 
 
+def test_the_hooks_that_write_router_and_skill_rows_stamp_them_so_a_day_can_count_them(
+    on, workspace, tmp_path
+) -> None:
+    """Without a time these rows belong to no day and their counts would always be zero."""
+    hooks = ROOT / "environment/agents/adapters/claude-code/hooks"
+    env = {**os.environ, "HOME": str(Path.home()), "L9_GOVERNANCE_DIR": str(ROOT)}
+    env["L9_PROACTIVE_SKILLS"] = "false"
+    env["L9_SKILL_USAGE_LOGGING"] = "true"
+    counts.writer_key(KEY_START)
+    for hook, payload in (
+        ("user_prompt_skill_router.py", {"session_id": SESSION, "prompt": PROMPT}),
+        (
+            "skill_usage_logger.py",
+            {
+                "session_id": SESSION,
+                "hook_event_name": "PreToolUse",
+                "tool_name": "Skill",
+                "tool_input": {"skill": "l9-gap-analysis"},
+            },
+        ),
+    ):
+        done = subprocess.run(
+            [sys.executable, str(hooks / hook)],
+            input=json.dumps(payload),
+            text=True,
+            capture_output=True,
+            env=env,
+            check=False,
+        )
+        assert done.returncode == 0, done.stderr
+    rows = [json.loads(line) for line in ce.log_path().read_text("utf-8").splitlines()]
+    assert [row["event"] for row in rows] == ["router_outcome", "skill_invocation"]
+    now = datetime.now(tz=UTC)
+    for row in rows:
+        assert row["ts"][:10] == now.strftime("%Y-%m-%d")
+    state = FakeState()
+    assert _record(workspace, state, now=now) == "written"
+    slot = next(iter(_day(state, now.strftime("%Y-%m-%d"))["slots"].values()))
+    assert slot["router_outcomes"]["disabled"] == 1
+    assert slot["capabilities"]["skills"]["invoked"] == 1
+
+
 # --------------------------------------------------------------------------- key and log
 
 
-def test_a_log_with_no_key_is_set_aside_and_a_new_log_and_key_start_together() -> None:
-    _log(_call("2027-01-01T10:00:00Z"))
+def test_a_log_with_no_key_keeps_its_rows_and_a_new_key_counts_only_what_comes_after(
+    on, workspace
+) -> None:
+    """The first run on a machine, or a lost key: earlier rows may already be in State."""
+    _log(_call("2027-01-01T10:00:00Z"), _call("2027-01-01T10:30:00Z"))
+    before = ce.log_path().read_text(encoding="utf-8")
+    state = FakeState()
+    started = datetime(2027, 1, 1, 11, 0, tzinfo=UTC)
+    assert _record(workspace, state, now=started) == "unchanged", "nothing is the new key's yet"
     key = counts.writer_key()
     assert key is not None and len(key) == 32
-    assert ce.log_path().read_text(encoding="utf-8") == "", "the old rows are not counted again"
-    aside = list(ce.log_path().parent.glob("skill-usage.jsonl.retired-*"))
-    assert len(aside) == 1 and "capability_invocation" in aside[0].read_text(encoding="utf-8")
+    assert counts.key_started() == "2027-01-01T11:00:00Z"
+    assert ce.log_path().read_text(encoding="utf-8") == before, "the log is left as it is"
+    assert list(ce.log_path().parent.glob("skill-usage.jsonl.*")) == [], "nothing is set aside"
+    _log(_call("2027-01-01T11:00:00Z"), _call("2027-01-01T11:20:00Z"))
+    assert _record(workspace, state) == "written"
+    assert _day(state)["slots"][key]["capabilities"]["vault"]["invoked"] == 2
     assert counts.writer_key() == key, "a key and its log are then stable"
+
+
+def test_a_key_file_that_is_not_a_key_and_a_start_is_replaced() -> None:
+    _log(_call("2027-01-01T10:00:00Z"))
+    counts.key_path().write_text("0123456789abcdef0123456789abcdef\n", encoding="utf-8")
+    key = counts.writer_key(NOON)
+    assert key is not None and key != "0123456789abcdef0123456789abcdef"
+    assert counts.key_started() == "2027-01-01T12:00:00Z"
 
 
 def test_a_key_with_no_log_is_replaced_so_the_old_slot_keeps_its_totals(on, workspace) -> None:
@@ -301,7 +364,7 @@ def test_a_key_with_no_log_is_replaced_so_the_old_slot_keeps_its_totals(on, work
     state = FakeState()
     assert _record(workspace, state) == "written"
     ce.log_path().unlink()
-    second = counts.writer_key()
+    second = counts.writer_key(datetime(2027, 1, 1, 10, 30, tzinfo=UTC))
     assert second is not None and second != first
     assert ce.log_path().exists()
     _log(_call("2027-01-01T11:00:00Z"))
@@ -314,7 +377,7 @@ def test_a_key_with_no_log_is_replaced_so_the_old_slot_keeps_its_totals(on, work
 def test_neither_a_log_nor_a_key_starts_both() -> None:
     key = counts.writer_key()
     assert key is not None
-    assert ce.log_path().exists() and counts.key_path().read_text().strip() == key
+    assert ce.log_path().exists() and counts.key_path().read_text().split()[0] == key
     assert counts.key_path().stat().st_mode & 0o077 == 0
 
 
