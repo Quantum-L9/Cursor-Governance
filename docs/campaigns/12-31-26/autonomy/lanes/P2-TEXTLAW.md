@@ -66,3 +66,9 @@ Base: main `47a1a9bb`. "Law" is `CANONICAL_LAW.md`.
 - `AGENTS.md` on main is an exact prefix of the new file.
 - In `AUTONOMY_MANIFEST.yaml` the only value that differs is that note. In both `skill-registry.json` files it is the note, the pack's digest, and the digests of the whole. `branch_protection.example.yaml` has the same values, and `apply_branch_protection.py` is equal without its docstring.
 - The Claude baseline was written again by `ops/scripts/claude_projection_snapshot.py --write-baseline`. Before that, `--check` named one difference, the definition of `pr_remediation_until_green`; it is the only value that changed in the file. No route, signal, weight, primary skill or tier differs.
+
+## Q3 is not part of this pull request
+
+Agreed change to the brief (CTO answer AD-R19): the task limits stay as they are. `CANONICAL_LAW.md` names no task limit, so the rule of this lane does not settle them. `skills/l9-bounded-autonomy/` and `commands/gmp.md` are not changed.
+
+Also unchanged, as the brief says: Q5 (four skills, in five places) and Q6.
