@@ -59,16 +59,19 @@ Base: main `47a1a9bb`. "Law" is `CANONICAL_LAW.md`.
 |---|---|---|---|---|
 | Q1 | `skills/AUTONOMY_MANIFEST.yaml`, note of the route `pr_remediation_until_green` | begins with "The operator typing /l9-pr-remediation is merge authority" | the same note, after two new sentences: "In every mode a merge needs the operator's request, in chat or by typing /l9-pr-remediation; an agent's own call is not one. The merge authorization rules in this note apply unless ops/config/merge-authority.json, which says which mode is on, says disabled" | §6.2.16 items 1, 2 and 4 |
 | Q2 | `AGENTS.md`, one new section at the end | 2026-08-28: "Do not run `make pr` or `make pr-check` from this skill" | an open pull request is advanced by `make precommit-repo` and `git push`, or by `make pr`; `/l9-pr-remediation` uses `make pr` | §6.2.8 items 2 and 3, §6.2.10 (2026-10-04) item 1, §6.2.24 |
+| Q3 | `skills/l9-bounded-autonomy/`: `SKILL.md` ("Lanes"), `references/doctrine-map.md` (`concurrency_budget`), `references/parallel-nondependent.md` (rule 4 and "Lane budget"); `commands/gmp.md` ("Bounds") | at most 4 tasks, 2 of them writing | the execution profile is the source; the host's own launch limit still applies | `rules/07-max-velocity-research.mdc`; AGENTS.md 2026-09-10; `ops/autonomy/surface_profile.yaml` `claude_execution_profiles` |
 | Q4 | `skills/l9-pipeline-orchestrator/`: `README.md` (section "Native auto-merge"), `SKILL.md` ("Requires"), a comment in `branch_protection.example.yaml`, the docstring of `apply_branch_protection.py` | call `enable_pr_auto_merge` once protection is in place | that part is unavailable; do not call it | §6.2.17 item 2 |
 
 ## Only text changed
 
 - `AGENTS.md` on main is an exact prefix of the new file.
-- In `AUTONOMY_MANIFEST.yaml` the only value that differs is that note. In both `skill-registry.json` files it is the note, the pack's digest, and the digests of the whole. `branch_protection.example.yaml` has the same values, and `apply_branch_protection.py` is equal without its docstring.
+- In `AUTONOMY_MANIFEST.yaml` the only value that differs is that note. In both `skill-registry.json` files it is the note, the digests of the two changed packs, and the digests of the whole. `branch_protection.example.yaml` has the same values, and `apply_branch_protection.py` is equal without its docstring.
 - The Claude baseline was written again by `ops/scripts/claude_projection_snapshot.py --write-baseline`. Before that, `--check` named one difference, the definition of `pr_remediation_until_green`; it is the only value that changed in the file. No route, signal, weight, primary skill or tier differs.
 
-## Q3 is not part of this pull request
+## Q3
 
-Agreed change to the brief (CTO answer AD-R19): the task limits stay as they are. `CANONICAL_LAW.md` names no task limit, so the rule of this lane does not settle them. `skills/l9-bounded-autonomy/` and `commands/gmp.md` are not changed.
+The law names no task limit, so the basis here is not a section of it. The master approved the change (CTO answer AD-Q61): rule 07 already sets the limits on every surface and forbids 4 and 2. What may be launched, who may write, and the admission of a Task are unchanged.
 
-Also unchanged, as the brief says: Q5 (four skills, in five places) and Q6.
+## Unchanged, as the brief says
+
+Q5 (four skills, in five places) and Q6.

@@ -31,7 +31,7 @@ Map ADR-0001 onto Cursor through root autonomy: fan out non-dependent work and d
 
 | Item | Value |
 |---|---|
-| Lanes | Max 4 total / 2 mutation |
+| Lanes | The execution profile (`ops/autonomy/claude-execution-profiles.json`) is the source of the task limits: `max_parallel` in total, `max_mutation_lanes` writing (`rules/07-max-velocity-research.mdc`; AGENTS.md 2026-09-10; `ops/autonomy/surface_profile.yaml` `claude_execution_profiles`). The host's own launch limit still applies |
 | Merge | Campaign/make pr: no. `/l9-pr-remediation` Converge: per PR under human authorization (§6.2.15), stack-safe |
 | PR wait | MUST spawn background poll; main continues |
 | Authority | Campaign authorization **packet** (never “envelope”) |

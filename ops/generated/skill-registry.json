@@ -1,5 +1,5 @@
 {
-  "generation_id": "02e30c4ac05536f35d826d9318358607a5972410d05a8adf4eab8de32850ae0d",
+  "generation_id": "70e21b44c56773fb06e32ae186ad5e20ff756bac8af9aca1e76ba210a584bc63",
   "generator": "ops/scripts/build_claude_skill_registry.py",
   "regenerate": "make claude-skill-registry",
   "routing": {
@@ -1158,7 +1158,7 @@
       "path": "skills/l9-bounded-autonomy",
       "reason": "parallel Tasks and background PR-poll under an explicit authorization packet \u2014 high blast radius, explicit only",
       "skill_md": "skills/l9-bounded-autonomy/SKILL.md",
-      "skill_sha256": "06436f8670b00e97d901180f4ce4cdd3720b9cfa13c2b47f92cb3d7f97abc4ca",
+      "skill_sha256": "7c9fee0757a0fcd2b741ea6fd9a0867c9e6a86630d30d9f9dd2b29d5ec12a5b8",
       "user_invocable": true,
       "when_to_use": ""
     },
@@ -1828,5 +1828,5 @@
   ],
   "source": "skills/AUTONOMY_MANIFEST.yaml",
   "source_manifest_sha256": "6bf7d213c00cedc1ba5eaaf1db19424a23dc7aa046054f8b337a39789c8a3da7",
-  "source_skill_corpus_sha256": "4c22918ca33e1b48541cdcda029116b9632dc4fe47a8649862e301bec201b253"
+  "source_skill_corpus_sha256": "788cac49288740b8f97e3c0a40a39af1687e0b009a4c7eecdac124e58a37bdac"
 }
