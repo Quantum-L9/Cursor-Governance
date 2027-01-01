@@ -273,8 +273,8 @@ files:
   sha256: f81205b91059939a2f70be2f97ec131f0a257f86f3171158e47fdade0def6c7a
   bytes: 531
 - path: program-execution-controller-template/references/AUTONOMY_BRIDGE.md
-  sha256: da1bbefe0f116e70a8a8fb44fa76e45cad2a9ebb75015811e66e39e647099306
-  bytes: 2159
+  sha256: 9f1bf518bc032b7899ef7b930da3750e750fc0c9850ce3dbec13515f7d8697ea
+  bytes: 3221
 - path: program-execution-controller-template/references/BLUEPRINT_MAPPING.md
   sha256: cdc2a94d49820a61cfc32e4b83f5e03b04343cc9c484342e9f6a0708c87c6652
   bytes: 1230
@@ -351,8 +351,8 @@ files:
   sha256: 7bf75ebf4aa8d980d4b94074cc5bb70232c3440edea18503a605274a55936780
   bytes: 28007
 - path: program-execution-controller-template/scripts/pec/cli.py
-  sha256: 2ce31b9bc6f0f8eef505940dc31a0e655481c626abb794f8f3974e7493dc30ff
-  bytes: 27521
+  sha256: cbb9068d660e31a9aba24d6e491f699ea316c32cdd1dd67c87c4999cf2d660eb
+  bytes: 27630
 - path: program-execution-controller-template/scripts/pec/common.py
   sha256: 3b5abe5832329ba6f0f6df7cf457f65ea2e26a476d6f2495e4dcb6776bd9c258
   bytes: 3814
@@ -360,8 +360,8 @@ files:
   sha256: 4e58c3f8bf289230612369e9174020e1c3ada7a55ffd8bd50238b81ed01b9080
   bytes: 42050
 - path: program-execution-controller-template/scripts/pec/controller.py
-  sha256: a348ed8c38f93d3fd9b87318f55a062a9024316689d07974fb17f31041525b43
-  bytes: 273051
+  sha256: c5c207752dbd0c86ebd3d76ed032453ddf7a365f12df7f77fcb239850e24332b
+  bytes: 273480
 - path: program-execution-controller-template/scripts/pec/dispatch.py
   sha256: 87e8619e49131144071d7eff92100888241b4903e742c68a2cf09ffbb2603fb7
   bytes: 5846
@@ -694,4 +694,4 @@ integrity:
   self_excluded: true
 summary:
   file_count: 229
-  total_bytes: 1427795
+  total_bytes: 1429395
