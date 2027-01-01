@@ -1,0 +1,74 @@
+# Something outside the product happens, and nothing can take it back. A stored intent is read and
+# checked first, and its identity goes with the call, so a repeated call is the same call.
+schema: l9.behavior-contract/v1
+contract:
+  ref: example.behavior/send-notice@1
+  owner: example/library
+  status: authoritative
+  statement: Send one approved notice.
+  source: {artifact: example/library.md, locator: notices, revision: one}
+operation:
+  kind: public_programmatic_surface
+  ref: send_notice
+  request_contract_ref: example.contract/send-notice@1
+  result_contract_ref: example.contract/send-notice@1
+enums: []
+inputs:
+- {name: notice, from: request, path: [notice], sort: string, optional: false, nullable: false}
+ports:
+- port_ref: example.port/notices
+  operations:
+  - operation: read_notice
+    class: read
+    parameters:
+    - {name: notice, role: value, sort: string, optional: false, nullable: false}
+    outcomes:
+    - outcome: found
+      class: returned
+      fields:
+      - {name: approved, sort: bool, optional: false, nullable: false}
+      - {name: call_identity, sort: string, optional: false, nullable: false}
+      - {name: text, sort: string, optional: false, nullable: false}
+    - {outcome: no_answer, class: unavailable, fields: []}
+- port_ref: example.port/post
+  operations:
+  - operation: send
+    class: external
+    parameters:
+    - {name: call_identity, role: identity, sort: string, optional: false, nullable: false}
+    - {name: text, role: value, sort: string, optional: false, nullable: false}
+    outcomes:
+    - {outcome: sent, class: performed, fields: []}
+    - {outcome: refused, class: not_performed, fields: []}
+    - {outcome: undecided, class: unknown, fields: []}
+invalid_input: invalid
+steps:
+- read:
+    name: intent
+    port_ref: example.port/notices
+    operation: read_notice
+    arguments: {notice: {var: input.notice}}
+    outcome_map: {found: continue, no_answer: {outcome: no_answer}}
+- guard:
+    require: {var: intent.approved}
+    otherwise: {outcome: not_approved}
+finish: {effect: send}
+effects:
+- id: send
+  boundary: external
+  port_ref: example.port/post
+  operation: send
+  arguments: {call_identity: {var: intent.call_identity}, text: {var: intent.text}}
+  outcome_map: {sent: sent, refused: refused, undecided: undecided}
+  prepared_by: intent
+  settled_by: read_back_notice
+  reconciled_by: read_back_notice
+outcomes:
+- {id: sent, class: success, contract: result, result: {record: {notice: {var: input.notice}}}}
+- {id: refused, class: refusal, contract: result, reason_code: REFUSED, result: {record: {code: {const: REFUSED}}}}
+- {id: undecided, class: unknown, contract: result, reason_code: UNDECIDED, result: {record: {code: {const: UNDECIDED}}}}
+- {id: not_approved, class: refusal, contract: result, reason_code: NOT_APPROVED, result: {record: {code: {const: NOT_APPROVED}}}}
+- {id: no_answer, class: unavailable, contract: result, reason_code: NO_ANSWER, result: {record: {code: {const: NO_ANSWER}}}}
+- {id: invalid, class: refusal, contract: result, reason_code: INVALID, result: {record: {code: {const: INVALID}}}}
+idempotency: {mode: operation_identity}
+unresolved: []
