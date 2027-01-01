@@ -10,11 +10,13 @@ Listed is the little that can be followed to its end, and everything else is *no
 * a name that is bound once in its module to one of these, to a value nothing can change, or by an
   import of one of these from another module of the suite;
 * names of a function's own, a few built-in functions, and functions of a few modules of the
-  standard library that only compute on what they are given.
+  standard library that only compute on what they are given;
+* an attribute whose name is in ``ATTRIBUTES`` or is one that a class of the suite defines.
 
-State is not followed at all. Where a suite sets an attribute of anything but ``self``, fills a table
-or calls a function when it is imported, nothing in it is certain. Two things are excepted: a witness
-is registered under a written name, and a decorator on this list does it.
+State is not followed at all. Where a suite sets an attribute of anything but ``self`` in
+``__init__``, fills a table or calls a function when it is imported, nothing in it is certain.
+Annotations run at import like other code. Two things are excepted: a witness is registered under a
+written name, and a decorator does it that only stores its function under its first argument.
 """
 
 from __future__ import annotations
@@ -23,7 +25,16 @@ import ast
 import builtins
 import importlib
 from collections.abc import Iterable, Iterator
-from types import ModuleType
+from types import (
+    CodeType,
+    CoroutineType,
+    FrameType,
+    FunctionType,
+    GeneratorType,
+    MethodType,
+    ModuleType,
+    TracebackType,
+)
 
 COMPUTES = frozenset(
     "base64 bisect collections copy datetime decimal fractions functools hashlib heapq itertools "
@@ -36,6 +47,21 @@ BUILT_IN = frozenset(
 )
 READS_BY_NAME = frozenset(("attrgetter", "methodcaller"))
 SETS_STATE = frozenset("setattr delattr exec eval globals locals vars".split())
+# What may be read from a value: the methods of plain data and a few names of dates and matches.
+PLAIN = (str, bytes, int, float, list, tuple, dict, set, frozenset)
+ATTRIBUTES = frozenset(n for kind in PLAIN for n in dir(kind) if not n.startswith("_")) | frozenset(
+    "args data date day days group groups hour isoformat minute month now second seconds strftime "
+    "strptime time today total_seconds year".split()
+)
+# Names that lead from a value back to the code or the module it comes from.
+RUNNING = (CodeType, CoroutineType, FrameType, FunctionType, GeneratorType, MethodType)
+LEADS_BACK = frozenset(n for kind in (*RUNNING, ModuleType, TracebackType, type) for n in dir(kind))
+# Methods of a class that only answer what is asked of one object. Python calls others by itself.
+ORDINARY = frozenset(
+    f"__{n}__"
+    for n in "init repr str bytes len iter next contains getitem bool hash eq ne lt le gt ge add sub "
+    "mul neg abs int float index".split()
+)
 STATEMENTS = (
     ast.Assign | ast.AnnAssign | ast.AugAssign | ast.Expr | ast.If | ast.For | ast.While
     | ast.Assert | ast.Raise | ast.Return | ast.Pass | ast.Break | ast.Continue | ast.FunctionDef
@@ -50,7 +76,11 @@ PARTS = (
     ast.arguments | ast.arg | ast.keyword | ast.comprehension | ast.expr_context | ast.boolop
     | ast.operator | ast.unaryop | ast.cmpop
 )  # fmt: skip
-Binding = tuple[str, ast.AST]
+WRITTEN = (
+    ast.Assign | ast.Expr | ast.Assert | ast.Return | ast.Pass | ast.If | ast.BoolOp | ast.BinOp
+    | ast.UnaryOp | ast.Compare | ast.IfExp | ast.Constant | ast.Dict | ast.Set | ast.List
+    | ast.Tuple | ast.Name | PARTS
+)  # fmt: skip
 
 
 class NotCertain(Exception):
@@ -67,7 +97,7 @@ def fixed(node: ast.AST | None) -> bool:
 
 
 def inside(nodes: Iterable[ast.AST]) -> Iterator[ast.AST]:
-    """Every node below, without annotations: they are written for a reader and run nothing."""
+    """Every node below, without annotations, which ``plainly_annotated`` and ``at_import`` read."""
     waiting = list(nodes)
     while waiting:
         node = waiting.pop()
@@ -87,8 +117,67 @@ def at_import(body: Iterable[ast.AST]) -> Iterator[ast.AST]:
         if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.Lambda):
             marks = getattr(node, "decorator_list", [])
             waiting += [*marks, *filter(None, [*node.args.defaults, *node.args.kw_defaults])]
+            waiting += annotations(node)
         else:
             waiting += ast.iter_child_nodes(node)
+
+
+def annotations(node: ast.AST) -> list[ast.AST]:
+    found = [getattr(part, "annotation", None) for part in ast.walk(node)]
+    found += [getattr(part, "returns", None) for part in ast.walk(node)]
+    return [part for part in found if isinstance(part, ast.AST)]
+
+
+def runs_nothing(node: ast.AST) -> bool:
+    """Certain without following anything: only values that are written out stand in the function."""
+    written = {
+        target.id
+        for part in ast.walk(node)
+        if isinstance(part, ast.Assign) and literal(part.value)
+        for target in part.targets
+        if isinstance(target, ast.Name)
+    }
+    for part in ast.walk(node):
+        if isinstance(part, ast.Name):
+            if part.id not in written:
+                return False
+        elif isinstance(part, ast.Assign):
+            if not literal(part.value) or not all(isinstance(t, ast.Name) for t in part.targets):
+                return False
+        elif part is not node and not isinstance(part, WRITTEN):
+            return False
+    return isinstance(node, ast.FunctionDef | ast.Lambda)
+
+
+def literal(node: ast.AST) -> bool:
+    return not any(isinstance(n, ast.Name) or not isinstance(n, WRITTEN) for n in ast.walk(node))
+
+
+def registers(node: ast.AST, registry: str) -> bool:
+    """A decorator that stores its function under its first argument, and nothing else."""
+
+    def body(function: ast.FunctionDef) -> list[ast.stmt]:
+        said = function.body
+        return said[1:] if isinstance(said[0], ast.Expr) and fixed(said[0].value) else said
+
+    def takes_one(function: ast.AST) -> bool:
+        if not isinstance(function, ast.FunctionDef) or function.decorator_list:
+            return False
+        given = function.args
+        more = [*given.posonlyargs, *given.kwonlyargs, *given.defaults, given.vararg, given.kwarg]
+        return len(given.args) == 1 and not any(more)
+
+    if not isinstance(node, ast.FunctionDef) or not takes_one(node) or len(body(node)) != 2:
+        return False
+    keep, back = body(node)
+    if not isinstance(keep, ast.FunctionDef) or not takes_one(keep) or len(body(keep)) != 2:
+        return False
+    store, same = body(keep)
+    name, function = node.args.args[0].arg, keep.args.args[0].arg
+    if len({registry, name, function, keep.name}) != 4:
+        return False
+    wanted = f"{registry}[{name}] = {function}", f"return {function}", f"return {keep.name}"
+    return (ast.unparse(store), ast.unparse(same), ast.unparse(back)) == wanted
 
 
 def own_names(node: ast.AST) -> set[str]:
@@ -126,6 +215,15 @@ class Closed:
         self.home, self.registry = home, registry
         self.bound = {name: self.bindings(tree) for name, tree in modules.items()}
         self.seen: set[int] = set()
+        kinds = [
+            n for tree in modules.values() for n in ast.walk(tree) if isinstance(n, ast.ClassDef)
+        ]
+        named = {n.name for kind in kinds for n in kind.body if isinstance(n, ast.FunctionDef)}
+        for kind in kinds:
+            stored = (n for n in ast.walk(kind) if not loads(n))
+            named |= {n.attr if isinstance(n, ast.Attribute) else n.id for n in stored
+                      if isinstance(n, ast.Attribute | ast.Name)}  # fmt: skip
+        self.readable = ATTRIBUTES | (named - LEADS_BACK)
         self.everything = {
             name
             for name, tree in modules.items()
@@ -179,13 +277,20 @@ class Closed:
         made = getattr(table[0], "value", None) if len(table) == 1 else None
         if not (isinstance(made, ast.Dict) and all(isinstance(k, ast.Constant) for k in made.keys)):
             raise NotCertain("the table of witnesses is not written out in one place")
+        registrars = {
+            name: ways[0]
+            for name, ways in self.bound[self.home].items()
+            if len(ways) == 1 and registers(ways[0], self.registry)
+        }
+        allowed = {id(n) for way in registrars.values() for n in ast.walk(way)}
         for module, tree in self.modules.items():
             selves = {
                 id(part)
                 for kind in ast.walk(tree)
                 if isinstance(kind, ast.ClassDef)
                 for method in kind.body
-                if isinstance(method, ast.FunctionDef) and method.args.args
+                if isinstance(method, ast.FunctionDef) and method.name == "__init__"
+                if method.args.args
                 for part in ast.walk(method)
                 if isinstance(part, ast.Attribute)
                 and isinstance(part.value, ast.Name)
@@ -194,8 +299,16 @@ class Closed:
             for node in ast.walk(tree):
                 if isinstance(node, ast.Name) and node.id in SETS_STATE:
                     raise NotCertain(f"{module} uses {node.id}")
-                # The table behind a module or a class, and the table of all modules.
-                if isinstance(node, ast.Attribute) and node.attr in ("__dict__", "modules"):
+                if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
+                    if node.name.startswith("__") and node.name not in ORDINARY:
+                        raise NotCertain(f"{module} defines {node.name}, which Python calls itself")
+                # The table behind a module or a class, and the table of all modules. A direct
+                # __init__ could set the attributes of something else.
+                if isinstance(node, ast.Attribute) and node.attr in (
+                    "__dict__",
+                    "__init__",
+                    "modules",
+                ):
                     raise NotCertain(f"{module} uses {node.attr}")
                 if isinstance(node, ast.Attribute) and not loads(node) and id(node) not in selves:
                     raise NotCertain(f"{module} sets the attribute {node.attr} of something")
@@ -207,26 +320,41 @@ class Closed:
                 if isinstance(target, ast.Subscript) and isinstance(target.slice, ast.Constant)
             }
             marks: set[int] = set()
-            for node in at_import(tree.body):  # a decorator comes after what it decorates
+            stated = {id(n.value) for n in ast.walk(tree) if id(n) in named}  # type: ignore[attr-defined]
+            for node in tree.body:
+                if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef):
+                    for mark in node.decorator_list:
+                        called = mark.func if isinstance(mark, ast.Call) else mark
+                        known = module == self.home and isinstance(called, ast.Name)
+                        if not known or called.id not in registrars:  # type: ignore[attr-defined]
+                            raise NotCertain(f"{node.name} in {module} is decorated")
+                        arguments = mark.args if isinstance(mark, ast.Call) else []
+                        if len(arguments) != 1 or not isinstance(arguments[0], ast.Constant):
+                            raise NotCertain(
+                                "a witness is registered under a name that is computed"
+                            )
+                        marks.add(id(mark))
+                        stated.add(id(called))
+            watched = {self.registry, *registrars} if module == self.home else set()
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Name) and node.id in watched and loads(node):
+                    if id(node) not in stated | allowed:
+                        raise NotCertain(f"{module} uses {node.id} for something else")
+            for node in at_import(tree.body):
                 if isinstance(node, ast.Subscript) and not loads(node):
                     self.only_registered(module, node)
                     if id(node) not in named:
                         raise NotCertain("a witness is registered under a name that is computed")
                 elif isinstance(node, ast.Call) and id(node) not in marks:
                     raise NotCertain(f"{module} calls {ast.unparse(node.func)} when it is imported")
-                for mark in getattr(node, "decorator_list", []):
-                    marks.add(id(mark))
-                    self.decorates(module, mark.func if isinstance(mark, ast.Call) else mark)
+                elif isinstance(node, ast.FunctionDef | ast.ClassDef | ast.AsyncFunctionDef):
+                    if any(id(mark) not in marks for mark in node.decorator_list):
+                        raise NotCertain(f"{node.name} in {module} is decorated")
 
     def only_registered(self, module: str, node: ast.Subscript) -> None:
         base = node.value
         if not (isinstance(base, ast.Name) and (module, base.id) == (self.home, self.registry)):
             raise NotCertain(f"{module} fills a table when it is imported")
-
-    def decorates(self, module: str, called: ast.AST) -> None:
-        if not isinstance(called, ast.Name):
-            raise NotCertain(f"{module} calls {ast.unparse(called)} when it is imported")
-        self.name(module, called.id, None)
 
     # ── the forms ────────────────────────────────────────────────────────────────────────────────
 
@@ -238,6 +366,8 @@ class Closed:
         if isinstance(node, ast.Name):
             self.name(self.home, node.id, None)
         elif isinstance(node, ast.FunctionDef | ast.Lambda):
+            if len(self.bound[self.home].get(getattr(node, "name", ""), [])) > 1:
+                raise NotCertain("its name is bound more than once")
             if any(True for _ in ast.iter_child_nodes(node.args)):
                 raise NotCertain("whoever calls the witness decides what it gets")
             self.code(self.home, node)
@@ -302,7 +432,13 @@ class Closed:
         else:
             origin = imported_from(node, module, module in self.packages)
             wanted = alias.name
-            if f"{origin}.{wanted}" in self.modules:
+            inner = f"{origin}.{wanted}"
+            ways = self.bound.get(origin, {}).get(wanted, []) if inner in self.modules else []
+            if origin in self.everything or any(
+                not self.is_import_of(w, origin, inner) for w in ways
+            ):
+                raise NotCertain(f"{inner} is a file, and {origin} gives that name to something")
+            if inner in self.modules:
                 origin, wanted = f"{origin}.{wanted}", attribute
         if origin in self.modules:
             if wanted is None or wanted not in self.bound[origin]:
@@ -315,6 +451,16 @@ class Closed:
                 raise NotCertain(f"{origin} is used in a way that is not on the list")
         else:
             raise NotCertain(f"{origin} is not on the list")
+
+    def is_import_of(self, node: ast.AST, module: str, wanted: str) -> bool:
+        """``from . import x`` in a package, which gives the file x its own name."""
+        if not isinstance(node, ast.ImportFrom):
+            return False
+        origin = imported_from(node, module, module in self.packages)
+        short = wanted.rpartition(".")[2]
+        return f"{origin}.{short}" == wanted and any(
+            a.name == short and a.asname in (None, short) for a in node.names
+        )
 
     def code(self, module: str, node: ast.AST) -> None:
         """A function, a base of a class or the lambda of a witness: every node is on the list."""
@@ -333,6 +479,9 @@ class Closed:
             for part in inside([node])
             if isinstance(part, ast.Subscript) and not loads(part)
         }
+        for note in annotations(node):
+            if any(isinstance(n, ast.Call | ast.NamedExpr | ast.Await) for n in ast.walk(note)):
+                raise NotCertain("an annotation runs code")
         arguments = [n.args for n in inside([node]) if isinstance(n, ast.FunctionDef | ast.Lambda)]
         for given in arguments:
             if not all(map(fixed, filter(None, [*given.defaults, *given.kw_defaults]))):
@@ -342,7 +491,7 @@ class Closed:
                 raise NotCertain(f"{part.name} is decorated")
             if not isinstance(part, STATEMENTS | EXPRESSIONS | PARTS):
                 raise NotCertain(f"{type(part).__name__.lower()} is not on the list")
-            if isinstance(part, ast.Attribute) and part.attr.startswith("__"):
+            if isinstance(part, ast.Attribute) and not self.may_read(module, part, own):
                 raise NotCertain(f"{part.attr} is not on the list")
             if isinstance(part, ast.Subscript) and not loads(part):
                 base = root(part)
@@ -357,3 +506,27 @@ class Closed:
                 self.name(module, part.id, spoken.get(id(part)))
         if marked and not isinstance(node, ast.FunctionDef):
             raise NotCertain("something else than a function is decorated")
+
+    def may_read(self, module: str, part: ast.Attribute, own: set[str]) -> bool:
+        """A name on the written list, or one of a module or class that an import on the list gives."""
+        if part.attr.startswith("_"):
+            return False
+        if part.attr in self.readable:
+            return True
+        base = part.value
+        if not isinstance(base, ast.Name) or base.id in own:
+            return False
+        ways = self.bound[module].get(base.id, [])
+        if len(ways) != 1 or not isinstance(ways[0], ast.Import | ast.ImportFrom):
+            return False
+        node = ways[0]
+        alias = next(a for a in node.names if (a.asname or a.name.partition(".")[0]) == base.id)
+        if isinstance(node, ast.Import):
+            return True  # a module, and what is read of it is followed or refused by its name
+        origin = imported_from(node, module, module in self.packages)
+        if f"{origin}.{alias.name}" in self.modules:
+            return True
+        found = None
+        if origin in COMPUTES and origin not in self.modules:
+            found = getattr(importlib.import_module(origin), alias.name, None)
+        return isinstance(found, type) and hasattr(found, part.attr) and part.attr not in LEADS_BACK

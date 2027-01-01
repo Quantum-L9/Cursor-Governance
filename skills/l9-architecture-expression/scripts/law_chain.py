@@ -27,7 +27,7 @@ from pathlib import Path
 from typing import Any
 
 import yaml
-from closed_code import Closed, NotCertain, imported_from
+from closed_code import Closed, NotCertain, imported_from, runs_nothing
 from declared_symbols import entries, table
 
 NOT_RUN = "not_run"
@@ -150,7 +150,8 @@ class Suite:
         """The operations a witness's code names, and whether it uses the product at all.
 
         ``uses_product`` is False only when ``closed_code.py`` followed everything the witness
-        reaches. Otherwise it is None, and ``not_certain`` says at what it stopped.
+        reaches. Otherwise it is None, and ``not_certain`` says at what it stopped. ``runs_nothing``
+        needs no following at all: the function holds nothing but values that are written out.
         """
         start = self.functions.get(name)
         if start is None:
@@ -209,13 +210,23 @@ class Suite:
             self.closed.witness(start)
         except NotCertain as why:
             return {"operations": [], "uses_product": None, "not_certain": str(why)}
-        return {"operations": [], "uses_product": False}
+        found: dict[str, Any] = {"operations": [], "uses_product": False}
+        if isinstance(start, ast.Name):  # the closed list allows one meaning for it only
+            (start,) = self.closed.bound[self.home].get(start.id) or [start]
+        return {**found, "runs_nothing": True} if runs_nothing(start) else found
 
     def reach(self, origin: str, name: str) -> list[tuple[str, ast.AST]]:
         """A name of another module of the suite, or that whole module where it is what is named."""
         module = f"{origin}.{name}" if f"{origin}.{name}" in self.modules else origin
         if module not in self.modules:
             return []
+        if module != origin and origin in self.modules:
+            # What a package binds comes before its file of that name, unless it binds that file.
+            package = self.scope(origin)
+            others = [e for e in package.imported.get(name, []) if e != (origin, name)]
+            if name in package.defined or others or package.stars:
+                given: list[tuple[str, ast.AST]] = [(origin, ast.Name(id=name, ctx=ast.Load()))]
+                return [*given, (module, self.modules[module])] if package.stars else given
         scope = self.scope(module)
         if module == origin and (name in scope.defined or name in scope.imported or scope.stars):
             return [(module, ast.Name(id=name, ctx=ast.Load()))]
@@ -311,6 +322,7 @@ class Laws:
     ) -> None:
         self.operations = operations
         self.helpers: set[str] = set()
+        self.empty: set[str] = set()  # witnesses that hold no code at all
         self.suite = Suite(source, repository, operations)
         self.laws: dict[str, dict[str, Any]] = {}
         self.witnesses: dict[str, dict[str, Any]] = {}
@@ -349,6 +361,7 @@ class Laws:
             shown = self.suite.shows(ident)
             found["operations"] = shown["operations"] if shown else []
             found["uses_product"] = shown["uses_product"] if shown else None
+            self.empty |= {ident} if shown and shown.get("runs_nothing") else set()
             if shown and "not_certain" in shown:
                 found["not_certain"] = shown["not_certain"]
         else:
@@ -367,13 +380,28 @@ class Laws:
                     path,
                     f"witness {ident} runs {', '.join(absent)}, which no interface entry declares",
                 )
-            elif found.get("uses_product") is False:
-                yield (
-                    "WITNESS_RUNS_NO_OPERATION",
-                    path,
-                    f"witness {ident} is code that never uses the product's package, so "
-                    f"{', '.join(found['laws']) or 'the law it is for'} has a witness in name only",
-                )
+            elif ident in self.empty:
+                yield "WITNESS_RUNS_NO_OPERATION", path, self.in_name_only(found)
+
+    @staticmethod
+    def in_name_only(found: dict[str, Any]) -> str:
+        return (
+            f"witness {found['witness']} is code that never uses the product's package, so "
+            f"{', '.join(found['laws']) or 'the law it is for'} has a witness in name only"
+        )
+
+    def without_the_product(self) -> Iterator[dict[str, Any]]:
+        """Each witness no use of the product was found in, where only a reader can be certain."""
+        for ident, found in self.witnesses.items():
+            if "uses_product" not in found or found["uses_product"] or ident in self.empty:
+                continue
+            item = {"witness": ident, "laws": found["laws"]}
+            if "not_certain" in found:
+                text = f"no use of the product's package was found in witness {ident}"
+                yield {**item, "detail": text, "reason": found["not_certain"]}
+            elif found["uses_product"] is False:
+                reason = "nothing it reaches uses the product, as far as its source can be read"
+                yield {**item, "detail": self.in_name_only(found), "reason": reason}
 
     def executed(self, verdicts: dict[str, str]) -> None:
         for ident, found in self.witnesses.items():

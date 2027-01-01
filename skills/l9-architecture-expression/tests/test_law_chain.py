@@ -6,6 +6,7 @@ a real compiler and a real conformance run.
 
 from __future__ import annotations
 
+import ast
 import hashlib
 import importlib.util
 import sys
@@ -401,6 +402,35 @@ class TestWhatAWitnessShows(unittest.TestCase):
                 f"{helper}from helpers import *",
                 {"helpers": "x = 1\n"},
             ),
+            "a class told of each class below it": (
+                "ask()",
+                f"{helper}class P:\n    def __init_subclass__(cls):\n        cls.run()",
+                {},
+            ),
+            "an attribute set by a direct call of __init__": (
+                "ask()",
+                f"{helper}class P:\n    def __init__(self, x):\n        self.ask = x\n"
+                "def f(x):\n    P.__init__(P, x)",
+                {},
+            ),
+            "an attribute set in another method": (
+                "ask()",
+                f"{helper}class P:\n    def fill(self, x):\n        self.ask = x",
+                {},
+            ),
+            "the table of witnesses changed by its own method": (
+                "ask()",
+                f"{helper}def f(x):\n    WITNESSES.update(w=x)",
+                {},
+            ),
+            "a registration that wraps what it registers": (
+                "pass\n\n\ndef wraps(name):\n    def keep(f):\n"
+                "        WITNESSES[name] = lambda: f()\n        return f\n\n    return keep\n\n\n"
+                "@wraps('v')\ndef v():\n    pass",
+                "",
+                {},
+            ),
+            "a code object": ("(n for n in ()).gi_code", "", {}),
             "a metaclass": ("assert P", "class P(metaclass=type):\n    pass", {}),
             "a dunder": ("assert ().__class__.__base__", "", {}),
             "another witness": ("WITNESSES['other']()", "", {}),
@@ -457,6 +487,50 @@ class TestWhatAWitnessShows(unittest.TestCase):
                 shown = self.shows(body, imports, **files)
                 self.assertIsNone(shown["uses_product"])
                 self.assertTrue(shown["not_certain"])
+
+    def test_code_that_can_be_judged_without_following_anything(self) -> None:
+        nothing = {
+            "def w():\n    pass",
+            "def w():\n    'says something'",
+            "def w():\n    return None",
+            "def w():\n    assert 1 + 1 == 2, 'sum'",
+            "def w():\n    a = b = [1, 2]\n    if a == b:\n        assert not {'x': a}",
+        }
+        something = {
+            "@witness('w')\ndef w():\n    pass",
+            "def w(given=real):\n    pass",
+            "def w() -> real:\n    pass",
+            "def w(given):\n    assert given",
+            "def w():\n    assert LIMIT == 3",
+            "def w():\n    a = 1\n    a = real\n    assert a",
+            "def w():\n    a = 1\n    a()",
+            "def w():\n    import real",
+            "def w():\n    assert ''.join",
+            "def w():\n    assert [1][0]",
+            "def w():\n    global a\n    a = 1",
+            "def w():\n    a, b = 1, 2",
+            "def w():\n    yield 1",
+            "def w():\n    f'{1}'",
+            "async def w():\n    pass",
+            "class w:\n    pass",
+        }
+        for text in nothing | something:
+            with self.subTest(text):
+                node = ast.parse(text).body[0]
+                self.assertIs(law_chain.runs_nothing(node), text in nothing)
+
+    def test_a_package_that_gives_out_its_own_file(self) -> None:
+        """``from . import tools`` binds the file itself, so there is one meaning and it is read."""
+        real = "from disposable_tally import tally; return tally(n)"
+        for body, uses in (("return n", False), (real, True)):
+            with self.subTest(body):
+                shown = self.shows(
+                    "tools.ask(1)",
+                    "from support import tools",
+                    support____init__="from . import tools\n",
+                    support__tools=f"def ask(n):\n    {body}\n",
+                )
+                self.assertIs(shown["uses_product"], uses)
 
     def test_empty_witnesses_of_every_listed_form_are_found(self) -> None:
         cases = {
@@ -546,11 +620,12 @@ class TestFixtureCases(LawCase):
         )
         self.assertEqual(self.findings(made), [])
 
-    def test_what_is_not_certain_is_reviewed_and_never_repaired(self) -> None:
+    def test_only_a_witness_without_any_code_is_sent_to_repair(self) -> None:
         for shown, codes, listed in (
             ({"uses_product": None, "not_certain": "it is decorated"}, set(), 1),
+            ({"uses_product": False}, set(), 1),
             (
-                {"uses_product": False},
+                {"uses_product": False, "runs_nothing": True},
                 {"WITNESS_RUNS_NO_OPERATION", "OPERATION_WITHOUT_ACCEPTANCE_CASE"},
                 0,
             ),
@@ -569,8 +644,11 @@ class TestFixtureCases(LawCase):
                 with mock.patch.object(law_chain.Suite, "shows", lambda *_, f=found: f):
                     findings = Q.fidelity.check_behavior(pack, review)
                 self.assertEqual({f.code for f in findings}, codes)
-                topic = review.items["witnesses_not_followed_to_the_end"]
+                topic = review.items["witnesses_without_the_product"]
                 self.assertEqual([item["witness"] for item in topic], ["w"] * listed)
+                self.assertTrue(all(item["detail"] and item["reason"] for item in topic))
+                unseen = review.items["operations_no_witness_shows"]
+                self.assertEqual(bool(unseen), bool(listed))
 
     def test_law_nobody_witnesses(self) -> None:
         made = self.case(lambda c: c.update(source_law_refs=["TALLY-REJECT-001"]))

@@ -124,12 +124,12 @@ An identifier of another product resolves only when its package attests it. A la
 | `passed`, `failed` | the receipt of a run on this pack says so, for a witness that uses the product |
 | `passed_unseen` | they passed, and of none can be seen whether it uses the product |
 
-A fixture case states its operation. A function of the product's own suite (`repository_structure.conformance_witnesses`) is read, never run: an operation counts when its name appears in code that also uses the product. `uses_product` is `false` only when everything the witness reaches is of a short, closed list of forms that `closed_code.py` states and follows to their end: plain functions and classes, names bound once, fixed values, and functions that only compute. Everything else is `null`, with the first thing it stopped at under `not_certain`. Such a witness is listed under `witnesses_not_followed_to_the_end`, and nothing is held against it. Code that picks its operation at run time is reported under `operations_no_witness_shows`. A receipt lists under `ran_without_the_product` the witnesses it proves nothing with.
+A fixture case states its operation. A function of the product's own suite (`repository_structure.conformance_witnesses`) is read, never run: an operation counts when its name appears in code that also uses the product. `uses_product` is `false` only when everything the witness reaches is of a short, closed list of forms that `closed_code.py` states and follows to their end: plain functions and classes, names bound once, fixed values, and functions that only compute. Everything else is `null`, with the first thing it stopped at under `not_certain`. Reading source cannot prove this for every suite, so a witness in which no use of the product was found is listed under `witnesses_without_the_product` with the reason, and blocks nothing. The one exception is a witness that holds no code at all. Code that picks its operation at run time is reported under `operations_no_witness_shows`. A receipt lists under `ran_without_the_product` the witnesses it proves nothing with.
 
 | Finding | Repair |
 |---|---|
 | `WITNESS_OPERATION_UNKNOWN` | the case runs something no interface entry declares. Where the compiler refuses it too, only its refusal is reported |
-| `WITNESS_RUNS_NO_OPERATION` | the witness proves nothing; let it run the operation |
+| `WITNESS_RUNS_NO_OPERATION` | the witness holds only values that are written out, such as `pass` or `assert True`; let it run the operation |
 | `WITNESS_NOT_BOUND` | the compiler finds no case that carries the witness; its reasons are quoted |
 | `RECEIPT_NOT_USABLE` | the receipt is invalid, edited, or about other laws, cases or witnesses |
 
@@ -177,7 +177,7 @@ Coin internal names freely. A name consumers will type or cite is different: use
 | `references_no_ledger_registers` | does its owner know this reference? |
 | `operations_with_one_case` | which adversarial case is missing? |
 | `operations_no_witness_shows` | does one of the named witnesses really run this operation? |
-| `witnesses_not_followed_to_the_end` | does this witness use the product? The check could not tell, and `not_certain` says why |
+| `witnesses_without_the_product` | does this witness really run the product? No use of it was found. If you find none either, its law has a witness in name only |
 | `meaning_a_consumed_package_already_offers` | is this new, or is it stated a second time? |
 | `relations_the_foundation_leaves_open` | does the integrated product have to be given as a package? Its owner is the Foundation |
 
