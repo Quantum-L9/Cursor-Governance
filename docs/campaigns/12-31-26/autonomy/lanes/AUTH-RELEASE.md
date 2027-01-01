@@ -73,7 +73,7 @@ A head that is behind its base is judged by GitHub's test merge of exactly this 
 | Private record of 6.2.28 item 5 in `Quantum-L9/l9-state`, for any repository | it holds the repository, the exact version, the operator's words as a quotation, the date and the session, and every "Condition" row says "none" or "met on <date>" |
 | The version's pull request, 6.2.25 item 2: only a repository known to be private | the description or one comment holds 6.2.25, the version and a session id, and does not say HELD |
 
-The tool says that a record exists and what it covers. The place of the private record stands in one function, `approval_record`. The record alone is read, never the order behind it: whether a general order still runs is not checked here.
+The tool says that a record exists and what it covers. The place of the private record stands in one function, `approval_record`. The record alone is read, never the order behind it.
 
 ## What changes for whom
 
@@ -90,4 +90,4 @@ The tool says that a record exists and what it covers. The place of the private 
 - No release, deploy, tag or merge was started. The records in the tests are made up.
 - The skill `l9-release-publication` gets no sentence: it is at its length limit, and the refusal says what to do.
 
-**Revert point:** revert the pull request; the base is `aad3a837`.
+**Revert point:** revert the merge of the pull request.
