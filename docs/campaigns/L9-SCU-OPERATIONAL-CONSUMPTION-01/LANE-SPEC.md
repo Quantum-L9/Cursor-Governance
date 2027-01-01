@@ -146,3 +146,78 @@ slot per writer. Counts only.
 
 **Not proposed.** Per-session records that the collector sums: it reads records by name
 and cannot list them. Writing into `holds` or `blockers`. Any prompt text or identifier.
+
+## S8 step 4 proposal: the view in Command Center (2027-01-01, nothing built)
+
+Steps 1 and 2 are done in this repository (#2555 merged; #2566 adds the schema and a
+writer that is off). This section proposes what `l9-command-center` shows once State
+holds the daily records. It is a proposal for that repository's owner. Nothing here is
+built, and no release is asked for by it.
+
+**What the collector reads.** One record a repository a UTC day: scope
+`l9.capability-utilization/<owner>/<name>`, object `day.<YYYY-MM-DD>`, schema
+`governance/cto-mode/state/schemas/capability-utilization-daily.schema.json`. It sums the
+slots of a record, except `declared`, of which it takes the largest value. It reads
+records by name, so it asks for the repositories it already lists, for today and the
+six days before.
+
+**The numbers, and the question each answers.**
+
+| Metric | Number shown | Question it answers | Limit shown beside it |
+|---|---|---|---|
+| `agents.capability_use` | Per capability (vault, topology, graph, skills), a day: declared, recommended, invoked, consumed, effective | Is what we built being used, and where does use stop: never recommended, recommended and not run, run and no answer? | Only sessions that reported. `effective` means a blocked action went ahead after the capability answered; it is a floor |
+| `agents.capability_use`, reads | Organization reads by who recorded them: reader, transcript | How much of the graph and packet use is certain? A reader row is the reader's own record; a transcript row was recognized in command text | Hosted graph tools are counted from the transcript only |
+| `agents.enforcement` | Per obligation (credential request, unavailability claim, reuse discovery): deny, blocked, released, satisfied, unchecked, deferred | How often does a check stop an agent, and how often is it then satisfied by a real use? Released with no use is the false-positive signal | A denial is counted once a key; `unchecked` is a check that could not decide |
+| `agents.enforcement`, router | Prompts by router outcome: routed, no_route, disabled, degraded | What share of prompts got no skill route, and is the router failing? | Claude Code only; the Cursor router is not counted |
+| `agents.hook_latency` | Per hook, runs in each time range: under 100 ms, 250 ms, 500 ms, 1 s, and 1 s or more | What do the checks cost a session? | Ranges, not a median: medians cannot be added across writers |
+
+One derived figure is worth a line of its own: for each capability, invoked divided by
+recommended, shown only when recommended is at least 10 for the period. Below that the
+two counts are shown and no ratio.
+
+**What "unknown" looks like.** The view never shows zero for something it did not
+measure.
+
+| State of the evidence | Shown |
+|---|---|
+| No record for the repository and day | "not measured", with the reason "no session reported" |
+| State could not be read | "unknown", with the collector's own error class; earlier days keep their values |
+| The schema is not admitted, or the writer is off | "not measured: writer off" for every repository; this is today's state |
+| A slot field is `null` (`declared`, `consumed`) | "unknown" for that cell, not 0 |
+| A record exists and a count is 0 | 0, with the number of writers that reported beside it |
+| A repository with a record on some days only | Those days; the others "not measured" |
+
+Every figure carries the number of writers that reported and the snapshot digest, as
+the other Command Center metrics do. Counts are of sessions that ran the hooks and
+reached State. A session that could not reach State that day is missing, not zero.
+
+**Not shown.** Any session, person, workspace, prompt, subject or repository path. A
+ranking of agents or sessions. A score.
+
+**What "switched on" needs, in order.**
+
+1. The consumption lane's State work lands in `ops/autonomy/cto_state_backend.py` and
+   `governance/cto-mode/state/consumer-contract.yaml`. Owner: that lane.
+2. One line in `cto_state_backend.SCHEMAS` maps `capability_utilization_daily` to the
+   schema file; if the kind is listed in `consumer-contract.yaml`, the set in
+   `tests/ops/autonomy/test_cto_state_contract.py` gains it. Owner: Cursor-Governance,
+   after 1. The schema file must not be reformatted: State admits it by the sha256 of its
+   bytes, `7b9273be2573d5809aad1e6c926592032d066001b0273e3a3ea6675e8ab4102a`.
+3. An `l9-state` release admits the schema by ref and that digest, and allows this
+   consumer the scope prefix `l9.capability-utilization/`. Owner: l9-state. Needs the
+   operator's word for the release.
+4. One real write from one session against deployed State, with `ENABLED` set for that
+   run only: the record is read back, a second stop with no new number makes no call,
+   and a refusal is seen once and not retried that day. This is the first contact with
+   real State; until it is done the scope prefix and the refusal shape are unverified.
+5. `ENABLED = True` in `ops/autonomy/capability_counts_state.py`, by pull request.
+   Owner: Cursor-Governance. From the next governance refresh each session writes at
+   its stops.
+6. The operator decides how long daily records are kept. Until then nothing deletes
+   them and no period is stated.
+7. `l9-command-center` adds the three metrics and the view above. Owner: that
+   repository. Needs the operator's word for the release. Before it, the view says
+   "not measured".
+
+Steps 3, 6 and 7 are the operator's. Steps 1, 2, 4 and 5 are reversible: setting
+`ENABLED` back to `False` stops every write, and the records already in State stay.
