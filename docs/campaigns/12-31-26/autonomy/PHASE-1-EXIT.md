@@ -4,7 +4,7 @@ Lane P1-PROOF of `CG-AUTONOMY-DISENTANGLE-CONVERGE-01`. PE means Program Executi
 
 ## Result
 
-Measured on main `2bb87689881c99318b1e0d4e41d0e222ba183f4b`, unless a line names another commit.
+Measured on main `2bb87689881c99318b1e0d4e41d0e222ba183f4b`, unless a line names another commit. Work that later pull requests finished is named with its pull request; compared with main `b4e0e6204afb`.
 
 | Proof | Result | In one sentence |
 |---|---|---|
@@ -13,10 +13,10 @@ Measured on main `2bb87689881c99318b1e0d4e41d0e222ba183f4b`, unless a line names
 | P1-03 `/lcto` and lanes | **holds** | Every check passes in both states. Autonomous container fill is a PE feature; without PE it says so and launches nothing. |
 | P1-04 PE installed | **holds in part** | All PE suites pass. Missing: no container was run, "no second writer" was checked by reading only, and two package names exist on both sides. |
 | P1-05 PE entry points without PE | **holds** | Each refuses in one line, exits nonzero and starts nothing. |
-| P1-06 root CI and manifests | **holds in part** | Validators and root CI tests pass without PE. Missing: the widest run without PE had 3 failures, which also happen with PE, and root-file protection ran only on an incomplete copy. |
+| P1-06 root CI and manifests | **holds in part** | Validators and root CI tests pass without PE. The widest run has one failure, the same with PE, and #2560 repairs it. Missing: without PE, root-file protection ran only on an incomplete copy. |
 | P1-07 ledger | **holds** | Every seam has a disposition, its proof and its revert point. No PE file was removed. |
 
-**The full root suite without PE is not green.** Auditor 2's widest run had 19,106 passed, 180 skipped and 3 failed. The three failures are not a dependency on PE; see [the full suite](#full-root-suite-without-pe).
+**The widest run has no failure that depends on PE.** On main `181246691` one test failed in both states; #2560 repairs it. The run was not repeated after that; see [the full suite](#full-root-suite-without-pe).
 
 ## How the two states were made
 
@@ -24,7 +24,7 @@ Measured on main `2bb87689881c99318b1e0d4e41d0e222ba183f4b`, unless a line names
 
 **PE absent:** a copy of the same tree in a temporary folder, without `environment/program-execution/` and without the entry `program-execution-autonomy-consumer` in `environment/contracts/autonomy/MANIFEST.yaml`, with its own git repository and Python environment.
 
-**The copy is not complete.** Test files that an auditor wrote are not in it, because the coding-agent binding gate lets no builder copy them. This lane's results without PE therefore cover the files named below, not the whole suite.
+**The copy is not complete.** Test files that an auditor wrote are not in it. This lane's results without PE therefore cover the files named below, not the whole suite.
 
 **Auditor 2's copy** has those tests. Where a line cites it, the source is the audit of #2503: the [verdict at `f6ed78f4`](https://github.com/Quantum-L9/Cursor-Governance/pull/2503#issuecomment-8267159463) and the [verdict at `ff3ff23b`](https://github.com/Quantum-L9/Cursor-Governance/pull/2503#issuecomment-8266762426). `f6ed78f4` has the same content as main `2bb87689`. This lane did not repeat those runs.
 
@@ -47,11 +47,26 @@ jq '[.entries[]|select(.class=="required")|(.refs|add)]|add' $T/root_pe_boundary
 | `ops/scripts/run_pr_gate.sh`, PE manifest step | 12 | BLOCKED: the file is frozen for this campaign. It skips the step when PE is absent. |
 | `ops/autonomy/operator_merge_instruction.py`, PE decision state | 2 | BLOCKED: it is a permission check, and grant work is excluded from this campaign. |
 
-Open follow-ups from the audit of #2506. None is a failure:
+All references that the allowlist holds, by class, on main `b4e0e6204afb`:
 
-- The definition of `required` still says "branches on its worker or mode by name", which no longer matches the new classes.
-- Three entries (75 references) should also name `test_without_the_runner_off_and_status_still_work`.
-- The proof for `session_debt.py` is a one-time run, not a committed test.
+| Class | References |
+|---|---|
+| `required` | 14 |
+| `optional-registered` | 430 |
+| `historical-or-test` | 744 |
+| `stale` | 4 |
+| `invalid` | 4 |
+
+```bash
+jq -r '[.entries[]|{c:.class,n:(.max // ([.refs[]]|add))}]|group_by(.c)[]|"\(.[0].c) \(map(.n)|add)"' \
+  $T/root_pe_boundary_allowlist.json
+```
+
+The three follow-ups from the audit of #2506 are finished with #2522 (merge `a7565cd59bd0`, revert point `0eea37f57b79`):
+
+- The definition of `required` matches the classes.
+- The three entries that hold 75 references of `/lcto-pec` also name `test_without_the_runner_off_and_status_still_work`.
+- `test_the_gate_and_the_briefs_need_only_roots_own_files` runs `session_debt.py` with root's own files only.
 
 ## P1-02: root sessions
 
@@ -86,8 +101,6 @@ With PE present the run is from the lane's commit `eba9034b0` (main `2bb87689`).
 - **Ran without failure:** preflight, governance validators, pre-commit writers, ruff, generated files, local-activation heal. The PE manifest step ran and skipped, as it should.
 - **Stopped by:** the overlap check. It needs a GitHub origin and the copy had none. Its override is for a human and was not used.
 - **NOT RUN inside `make pr` without PE:** pre-commit readers, uv lock, pytest, root-file protection, skill activation, projection, wiring, security.
-
-**Known limit.** A clone with a GitHub origin was made at `c5dc9e88`. The binding gate refused to uninstall PE in it, because the PE folder holds tests that an auditor wrote and no builder may delete those, even in a scratch clone. The step was not tried another way or given to another agent.
 
 Separate evidence, which does not replace the missing steps: the pytest groups on this page ran without PE on their own.
 
@@ -149,7 +162,6 @@ make campaign-check-input INTENT=$E/campaigns/bounded-replanning-v1/CAMPAIGN_SOU
 
 - **Package names:** `autonomy` and `scripts` exist both in root and in PE. PE's control-plane code appends its paths instead of putting them first, so root's packages win (`integrations/autonomy-control-plane/grant.py`, `program_authority.py`). The suites pass, but no test aims at this overlap.
 - **Second writer:** none was found by reading and searching the source. PE runs root's own autonomy runtime on a database inside its campaign workspace, and no PE code was found that writes root's surface profile. This is static evidence only.
-- **Input check:** it accepts any Markdown file as a "brief", `README.md` included, so exit 0 does not show that a file is a campaign.
 - **Live container run:** NOT DONE. It would show that Docker starts, that the DeepSeek route answers, that a worker stays inside its container, and that a campaign publishes from it.
 
 ## P1-05: PE entry points without PE
@@ -229,13 +241,13 @@ $PY ops/scripts/validate_root_file_protection.py   # in the copy: --base HEAD~1
 git diff --quiet bec7bf96 -- ops/scripts/run_pr_gate.sh ops/scripts/open_pr_after_gate.sh; echo $?   # 0
 ```
 
-The two frozen publish files are unchanged since `bec7bf96`.
+The two frozen publish files are unchanged since `bec7bf96`, on main `b4e0e6204afb` too.
 
 ## P1-07: ledger
 
 This is a check by reading. Every seam in the ledger has a disposition, its tests or the word documentation, its merged pull requests, and their revert points. CUT-04 and one part of CUT-01 are BLOCKED, with the reasons under P1-01.
 
-No PE file was removed from the repository between `bec7bf96` and `2bb87689`:
+No PE file was removed from the repository between `bec7bf96` and `2bb87689`, nor up to main `b4e0e6204afb`:
 
 ```bash
 git diff --diff-filter=D --name-only bec7bf96 -- environment/program-execution   # prints nothing
@@ -243,15 +255,26 @@ git diff --diff-filter=D --name-only bec7bf96 -- environment/program-execution  
 
 ## Full root suite without PE
 
-Auditor 2 ran it, not this lane. **It is not green.**
+The widest run was made on main `181246691`, in both states:
+
+| State | Passed | Skipped | Failed |
+|---|---|---|---|
+| PE absent | 18,807 | 186 | 1 |
+| PE present | 19,284 | 11 | 1, the same test |
+
+The test is `test_the_hook_with_state_unreachable_exits_0_with_one_line_in_time` in `tests/ops/autonomy/test_session_state.py`. It took a time budget from the environment of the run. #2560 (merge `b4e0e6204afb`, revert point `94d9db5ff8ed`) lets it set the normal budget itself. The widest run was not repeated after that.
+
+**Not covered by this run:** `tests/campaigns`, `tests/commands`, `tests/contracts`, `tests/org_policy`, `tests/scripts`, `tests/tools`, and the single test files directly under `tests/`.
+
+Auditor 2's earlier runs without PE, made for #2503:
 
 | Commit | Scope | Passed | Skipped | Failed |
 |---|---|---|---|---|
 | `f6ed78f4`, the audited head of #2503 | all of `tests/ops/autonomy` and `autonomy/tests` | 10,844 | 99 | 0 |
 | `f6ed78f4` | the other changed test files, `tests/environment` and the make tests | 512 | 75 | 0 |
-| `ff3ff23b` plus auditor 2's patch | widest run | 19,106 | 180 | **3** |
+| `ff3ff23b` plus auditor 2's patch | wide run | 19,106 | 180 | 3 |
 
-The three failures are in `ops/scripts/tests/test_fixture_wrapper_reentry_guard.py`. They also happen on main `a5736c9b` with PE present, so they are not a dependency on PE. The cause is known: `skills/l9-coding-agent/scripts/admission_evidence.py` keeps git processes open until Python exits, and many skill tests leave one behind. Lane TEST-PROC repairs it. The widest run was not repeated at `f6ed78f4`, which has the same content as main `2bb87689`.
+The three failures were in `ops/scripts/tests/test_fixture_wrapper_reentry_guard.py` and also happened with PE. Tests left git processes behind. #2513 (merge `246d2d0a6c28`, revert point `bf9d76d314d0`) closes those processes after each test.
 
 ## Merged in Phase 1
 
@@ -272,3 +295,13 @@ The revert point is the main commit before the merge.
 | #2503 root suites without PE | `2bb87689881c` | `a19cf6fcfb48` |
 
 Merged in the same campaign, but not a PE seam: #2496 (`c5dc9e883a0f`, revert point `8da9b9743ab0`), #2507 (`b4fd55d9a6a6`, revert point `b59afa3d4b1c`) and #2500 (`0ac0f485fab7`, revert point `b4fd55d9a6a6`).
+
+Merged after Phase 1, for follow-ups on this page:
+
+| Pull request | Merge | Revert point |
+|---|---|---|
+| #2513 no git process left by a test | `246d2d0a6c28` | `bf9d76d314d0` |
+| #2522 definition of `required`, allowlist entries, `session_debt.py` test | `a7565cd59bd0` | `0eea37f57b79` |
+| #2560 a session-state test sets its own time budget | `b4e0e6204afb` | `94d9db5ff8ed` |
+
+The pull requests that settled rows of the runtime list are named in [RUNTIME-LEDGER.tsv](RUNTIME-LEDGER.tsv).
