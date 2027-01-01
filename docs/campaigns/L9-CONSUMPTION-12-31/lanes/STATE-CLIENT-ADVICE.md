@@ -13,7 +13,7 @@ environment. Some texts and one check still describe the package used before.
 - `ops/scripts/ensure_uv_environment.sh`
 - `ops/autonomy/session_state.py`
 - `ops/config/state-binding.json` (description only)
-- `tests/ops/autonomy/fixtures/l9_state_inspect/`
+- `tests/ops/autonomy/fixtures/l9_state_contract/`
 - `tests/ops/autonomy/test_cto_state_backend.py`, `test_launch_state_client_fallback.py`,
   `test_session_state.py`
 - `tests/ops/scripts/test_uv_env_state_dir.py`

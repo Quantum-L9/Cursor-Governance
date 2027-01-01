@@ -58,6 +58,7 @@ REQUEST_SCHEMA = {
     "state.renew": "StateRenewRequest",
     "state.release": "StateReleaseRequest",
     "state.events": "StateEventReadRequest",
+    "state.operation.inspect": "StateOperationInspectRequest",
     "state.ack": "StateAckRequest",
 }
 
@@ -1389,23 +1390,6 @@ def test_an_inspected_operation_is_a_read_and_carries_no_idempotency_key(
     assert gate.sent[0]["idempotency_key"] is None
 
 
-def test_the_inspect_shapes_are_exactly_the_public_schemas() -> None:
-    folder = PINNED.parent / "l9_state_inspect"
-    source = json.loads((folder / "SOURCE.json").read_text(encoding="utf-8"))
-    assert {p.name for p in folder.glob("*.schema.json")} == set(source["files"])
-    for (rel, digest), shape in zip(
-        sorted(source["files"].items()), backend._wire()["state.operation.inspect"], strict=True
-    ):
-        raw = (folder / rel).read_bytes()
-        assert hashlib.sha256(raw).hexdigest() == digest, rel
-        schema = json.loads(raw)
-        fields = shape.model_fields
-        assert set(fields) == set(schema["properties"])
-        assert {f for f, i in fields.items() if i.is_required()} == set(schema["required"])
-    (found,) = schema["allOf"]
-    assert shape.rules == (("status", ("found",), tuple(found["then"]["required"]), ()),)
-
-
 #: Published schema -> the shape the port checks that message with.
 _ANSWERS = {
     "StateReceipt": "state.create",
@@ -1414,6 +1398,7 @@ _ANSWERS = {
     "StateEventPage": "state.events",
     "StateAckReceipt": "state.ack",
     "StateProblem": "failed",
+    "StateOperationInspectResult": "state.operation.inspect",
 }
 
 

@@ -21,9 +21,5 @@
       "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$"
     }
   },
-  "required": [
-    "contract_version",
-    "scope_ref",
-    "operation_id"
-  ]
+  "required": ["contract_version", "scope_ref", "operation_id"]
 }
