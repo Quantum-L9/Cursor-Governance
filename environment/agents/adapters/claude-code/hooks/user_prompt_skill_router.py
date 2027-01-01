@@ -118,11 +118,14 @@ def already_invoked(session_id: str, skill: str) -> bool:
 
 def main() -> int:
     payload: dict[str, Any] = {}
+    # One outcome row a prompt, written once on the way out. A failure after routing
+    # makes the prompt ``degraded``, not ``routed`` and ``degraded`` both.
+    status = "degraded"
     try:
         loaded = json.load(sys.stdin)
         payload = loaded if isinstance(loaded, dict) else {}
         if os.environ.get("L9_PROACTIVE_SKILLS", "true").lower() != "true":
-            log_outcome(payload, "disabled")
+            status = "disabled"
             return 0
         prompt = str(payload.get("prompt", ""))
         root = find_governance_root()
@@ -132,10 +135,11 @@ def main() -> int:
         # G24: score only what the user typed — relayed envelopes, hand-backs,
         # fenced code and pastes are stripped; nothing left means no route.
         recommendation = routing.route_user_prompt(prompt, registry)
-        log_outcome(payload, "no_route" if recommendation is None else "routed")
         if recommendation is None:
+            status = "no_route"
             return 0
         if already_invoked(str(payload.get("session_id") or ""), recommendation["primary"]):
+            status = "routed"
             return 0
         supporting = recommendation["supporting"]
         support_text = (
@@ -169,11 +173,14 @@ def main() -> int:
                 }
             )
         )
+        status = "routed"
         return 0
     except Exception as exc:  # fail-open by contract
         print(f"WARN: L9 skill router degraded: {exc}", file=sys.stderr)
-        log_outcome(payload, "degraded")
+        status = "degraded"
         return 0
+    finally:
+        log_outcome(payload, status)
 
 
 if __name__ == "__main__":

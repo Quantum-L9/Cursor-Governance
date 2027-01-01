@@ -193,6 +193,10 @@ def record_read(capability: str, action: str, subject: str, status: str) -> None
     ran directly, through a wrapper script, or with its output piped into another command,
     where the command text or the status document cannot be seen in the transcript
     (findings D2 and D6). It must never fail a read: every error is swallowed.
+
+    A row here means an agent ran the read. Only the readers' own command lines call this;
+    a hook, a scheduled job or any other automatic caller must not, or the count stops
+    meaning use.
     """
     # Only a read made inside an agent session is a use by that session. A reader run by
     # CI, by a scheduled feed or by a test suite is not, and a test run inside a session
