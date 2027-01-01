@@ -535,6 +535,63 @@ def test_several_here_documents_on_one_line_close_in_order():
     assert [c["subject"] for c in ce.classify_command(command)] == ["http-route"]
 
 
+@pytest.fixture()
+def reader_session(monkeypatch):
+    monkeypatch.setenv(ce.SESSION_ENV, SESSION)
+    monkeypatch.setenv(ce.READ_RECORD_ENV, "1")
+
+
+def test_a_reader_records_its_own_read_with_the_status_it_answered(reader_session):
+    ce.record_read("graph", "dependents", "example-org/widget-lib", "NOT_OBSERVED")
+    ce.record_read("topology", "find", "widget", "OK")
+    rows = ce.session_records(SESSION)
+    assert [(r["capability"], r["action"], r["outcome"], r["source"]) for r in rows] == [
+        ("graph", "dependents", "not_observed", "reader"),
+        ("topology", "find", "succeeded", "reader"),
+    ]
+
+
+def test_a_reader_outside_a_session_or_inside_a_test_run_records_nothing(monkeypatch):
+    monkeypatch.delenv(ce.SESSION_ENV, raising=False)
+    ce.record_read("graph", "ask", "command", "OK")
+    monkeypatch.setenv(ce.SESSION_ENV, SESSION)
+    monkeypatch.delenv(ce.READ_RECORD_ENV, raising=False)
+    ce.record_read("graph", "ask", "command", "OK")
+    assert ce.session_records(SESSION) == []
+
+
+def test_a_read_the_reader_recorded_is_not_recorded_again_from_the_transcript(
+    reader_session, tmp_path
+):
+    ce.record_read("graph", "dependents", "example-org/widget-lib", "OK")
+    path = _transcript(
+        tmp_path,
+        _assistant(_bash("t1", f"{GRAPH} dependents example-org/widget-lib")),
+        _result("t1", json.dumps({"status": "OK"})),
+        _assistant(_bash("t2", f"{GRAPH} ask command")),
+        _result("t2", json.dumps({"status": "OK"})),
+    )
+    payload = {"session_id": SESSION, "transcript_path": path, "cwd": "/w"}
+    ce.harvest(payload)
+    ce.harvest(payload)
+    rows = [r for r in ce.session_records(SESSION) if r["event"] == "capability_invocation"]
+    assert [(r["action"], r.get("source", "transcript")) for r in rows] == [
+        ("dependents", "reader"),
+        ("ask", "transcript"),
+    ]
+
+
+def test_a_read_seen_only_by_its_reader_settles_reuse_when_it_names_the_work(
+    reader_session, repo, tmp_path
+):
+    """A read through a wrapper script leaves no call in the transcript (D2, D6)."""
+    path = _transcript(tmp_path, _assistant(_bash("t1", "python3 sweep.py")), _result("t1", "9"))
+    ce.record_read("graph", "dependents", "example-org/other-thing", "OK")
+    assert ce.pretool_decision(_write(repo / "ops" / "widget_router.py", path))[0] == "deny"
+    ce.record_read("topology", "find", "widget_router", "OK")
+    assert ce.pretool_decision(_write(repo / "svc" / "widget_router.py", path)) is None
+
+
 def _mcp(tool_id, name, **tool_input):
     return {"type": "tool_use", "id": tool_id, "name": name, "input": tool_input}
 

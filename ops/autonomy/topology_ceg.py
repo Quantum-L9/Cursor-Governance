@@ -1446,6 +1446,17 @@ def _same_gate(environment: str, gate: str) -> None:
         )
 
 
+def _record_read(action: str, subject: str, result: Mapping[str, Any]) -> None:
+    """Leave the read in the session's usage log. Counting must never fail a read."""
+    # nosemgrep: l9.baseline.python.broad-except
+    try:
+        import capability_evidence  # noqa: PLC0415
+
+        capability_evidence.record_read("graph", action, subject, str(result.get("status")))
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="topology_ceg.py", allow_abbrev=False)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -1506,8 +1517,10 @@ def main(argv: list[str] | None = None) -> int:
             result = feed(args.ceg, args.work, live=args.live, reconcile=how)
         elif args.command == "ask":
             result = ask(args.kind)
+            _record_read("ask", args.kind, result)
         elif args.command == "dependents":
             result = dependents(args.repository)
+            _record_read("dependents", args.repository, result)
         elif args.emit_outcomes:
             result = verify(args.run, feed_port, emit_outcomes=True)
         else:

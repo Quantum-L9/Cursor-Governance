@@ -66,6 +66,29 @@ def log_recommendation(payload: dict[str, Any], recommendation: dict[str, Any]) 
         pass
 
 
+def log_outcome(payload: dict[str, Any], status: str) -> None:
+    """One counts-only row a prompt: how the router answered. Never the prompt's text.
+
+    Statuses are the receipt's own (``ops/skill_routing/receipt.py``): ``routed``,
+    ``no_route``, ``disabled``, ``degraded``. Without this row only recommendations are
+    logged, so the share of prompts that got no route cannot be counted.
+    """
+    if os.environ.get("L9_SKILL_USAGE_LOGGING", "true").lower() != "true":
+        return
+    log_dir = Path.home() / ".claude" / "l9"
+    try:
+        log_dir.mkdir(parents=True, exist_ok=True)
+        event = {
+            "event": "router_outcome",
+            "session_id": payload.get("session_id", ""),
+            "status": status,
+        }
+        with (log_dir / "skill-usage.jsonl").open("a", encoding="utf-8") as handle:
+            handle.write(json.dumps(event, sort_keys=True) + "\n")
+    except OSError:
+        pass
+
+
 def already_invoked(session_id: str, skill: str) -> bool:
     """This session already invoked ``skill``: recommending it again is redundant.
 
@@ -94,10 +117,16 @@ def already_invoked(session_id: str, skill: str) -> bool:
 
 
 def main() -> int:
-    if os.environ.get("L9_PROACTIVE_SKILLS", "true").lower() != "true":
-        return 0
+    payload: dict[str, Any] = {}
+    # One outcome row a prompt, written once on the way out. A failure after routing
+    # makes the prompt ``degraded``, not ``routed`` and ``degraded`` both.
+    status = "degraded"
     try:
-        payload = json.load(sys.stdin)
+        loaded = json.load(sys.stdin)
+        payload = loaded if isinstance(loaded, dict) else {}
+        if os.environ.get("L9_PROACTIVE_SKILLS", "true").lower() != "true":
+            status = "disabled"
+            return 0
         prompt = str(payload.get("prompt", ""))
         root = find_governance_root()
         routing = load_routing(root)
@@ -107,8 +136,10 @@ def main() -> int:
         # fenced code and pastes are stripped; nothing left means no route.
         recommendation = routing.route_user_prompt(prompt, registry)
         if recommendation is None:
+            status = "no_route"
             return 0
         if already_invoked(str(payload.get("session_id") or ""), recommendation["primary"]):
+            status = "routed"
             return 0
         supporting = recommendation["supporting"]
         support_text = (
@@ -142,10 +173,14 @@ def main() -> int:
                 }
             )
         )
+        status = "routed"
         return 0
     except Exception as exc:  # fail-open by contract
         print(f"WARN: L9 skill router degraded: {exc}", file=sys.stderr)
+        status = "degraded"
         return 0
+    finally:
+        log_outcome(payload, status)
 
 
 if __name__ == "__main__":
