@@ -14,7 +14,7 @@ import sys
 import tempfile
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 TESTS = Path(__file__).resolve().parent
 sys.dont_write_bytecode = True
@@ -22,6 +22,7 @@ sys.dont_write_bytecode = True
 
 def load(name: str, path: Path) -> Any:
     spec = importlib.util.spec_from_file_location(name, path)
+    assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     sys.modules[name] = module
     spec.loader.exec_module(module)
@@ -29,6 +30,10 @@ def load(name: str, path: Path) -> Any:
 
 
 T = load("l9_expression_qualification_tests", TESTS / "test_qualification.py")
+if TYPE_CHECKING:
+    from test_qualification import QualificationCase
+else:
+    QualificationCase = T.QualificationCase
 S = T.S
 TOPOLOGY, REPOSITORY, WORKFLOW, CASES = T.TOPOLOGY, T.REPOSITORY, T.WORKFLOW, T.CASES
 BEHAVIOR, BEHAVIOR_REF = "behavior/tally.sum.yaml", "disposable.tally.behavior/sum@1"
@@ -135,7 +140,7 @@ def behavior() -> dict[str, Any]:
     }
 
 
-class InterpretationCase(T.QualificationCase):
+class InterpretationCase(QualificationCase):
     @classmethod
     def setUpClass(cls) -> None:
         cls.shared = tempfile.TemporaryDirectory()
@@ -478,21 +483,31 @@ class TestUndeclaredUnknownIsStillRefused(InterpretationCase):
             step["request"][key] = ["unknown", "30"]
 
         for key in ("values", "enum"):
+
+            def request(d: dict[str, Any], k: str = key) -> None:
+                sent(d, k)
+
+            def recovery(d: dict[str, Any], k: str = key) -> None:
+                d["recovery"].update({k: ["unknown", "30s"]})
+
+            def purpose(d: dict[str, Any], k: str = key) -> None:
+                d["purpose"].update({k: ["unknown", "sum"]})
+
             cases: dict[str, tuple[str, str, Edit]] = {
                 "test data the contract does not enumerate": (
                     CASES,
                     f"/fixture_cases/0/when/steps/0/request/{key}/0",
-                    lambda d, k=key: sent(d, k),
+                    request,
                 ),
                 "a workflow value nobody decided": (
                     WORKFLOW,
                     f"/recovery/{key}/0",
-                    lambda d, k=key: d["recovery"].update({k: ["unknown", "30s"]}),
+                    recovery,
                 ),
                 "a topology value nobody decided": (
                     TOPOLOGY,
                     f"/purpose/{key}/0",
-                    lambda d, k=key: d["purpose"].update({k: ["unknown", "sum"]}),
+                    purpose,
                 ),
             }
             for number, (why, (file, pointer, change)) in enumerate(cases.items()):

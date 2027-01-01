@@ -10,16 +10,18 @@ import copy
 import importlib.util
 import json
 import sys
+import unittest
 from collections.abc import Callable
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 TESTS = Path(__file__).resolve().parent
 
 
 def load(name: str, path: Path) -> Any:
     spec = importlib.util.spec_from_file_location(name, path)
+    assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = module
     spec.loader.exec_module(module)
@@ -29,6 +31,10 @@ def load(name: str, path: Path) -> Any:
 T = load("l9_expression_qualification_tests", TESTS / "test_qualification.py")
 import executable_closure as closure  # noqa: E402
 
+if TYPE_CHECKING:
+    from test_qualification import QualificationCase
+else:
+    QualificationCase = T.QualificationCase
 S, Q = T.S, T.Q
 TOPOLOGY, REPOSITORY, WORKFLOW, CASES = T.TOPOLOGY, T.REPOSITORY, T.WORKFLOW, T.CASES
 OWNS = "/boundary/owns/0"
@@ -58,14 +64,14 @@ def with_schedule(made: Any) -> Any:
 
 def with_port(made: Any, **more: Any) -> Any:
     contract = f"{PORT}:contract"
-    document = {"schema": "disposable.tally/port@1", "id": contract, "operations": []}
-    document["operations"].append({"operation": "keep", "class": "commit"})
+    operations = [{"operation": "keep", "class": "commit"}]
+    document = {"schema": "disposable.tally/port@1", "id": contract, "operations": operations}
     port = {"port_ref": PORT, "contract_refs": [contract], **more}
     declare(made, "ports/book.yaml", contract, document)
     return made.edit(TOPOLOGY, lambda d: d["ports"]["outbound"].append(port))
 
 
-class ClosureCase(T.QualificationCase):
+class ClosureCase(QualificationCase):
     def opened(self, made: Any, tamper: Edit | None = None) -> Any:
         """The pack as it would read from disk, without the time that writing it costs."""
         made.base.mkdir(parents=True, exist_ok=True)  # the capture writes its donor there
@@ -132,7 +138,11 @@ class TestCapabilityReachesAnOperation(ClosureCase):
                 declare(made, "contracts/Listed.yaml", listed, {"schema": "x/1", "id": listed})
                 made.edit(TOPOLOGY, lambda d: d["contracts"]["public"].append(listed))
                 work = [{"what": OWNS, "operations": [operation]}]
-                _, codes = self.judged(made, lambda c, w=work: boundary(c).update(realized_by=w))
+
+                def carry(c: dict[str, Any], w: list[dict[str, Any]] = work) -> None:
+                    boundary(c).update(realized_by=w)
+
+                _, codes = self.judged(made, carry)
                 expected = ["CAPABILITY_TRACE_INVALID", "OWNED_CAPABILITY_UNTRACED"]
                 self.assertEqual(codes, [] if carried else expected)
 
@@ -142,9 +152,11 @@ class TestCapabilityReachesAnOperation(ClosureCase):
             with self.subTest(what):
                 made = S.node(self.base / f"v{len(what)}", "0" * 40)
                 verb = {"what": what, "operations": ["tally.sum"]}
-                found, codes = self.judged(
-                    made, lambda c, v=verb: boundary(c)["realized_by"].append(v)
-                )
+
+                def say(c: dict[str, Any], v: dict[str, Any] = verb) -> None:
+                    boundary(c)["realized_by"].append(v)
+
+                found, codes = self.judged(made, say)
                 self.assertEqual(codes, [] if said else ["CAPABILITY_TRACE_INVALID"])
                 self.assertEqual(what in [c["subject"] for c in found.capabilities], said)
 
@@ -243,7 +255,7 @@ class TestDeclarationReachesACompilerPass(ClosureCase):
     ) -> tuple[Any, list[Any]]:
         found, codes = self.judged(made, tamper)
         self.assertEqual(codes, [])
-        schema = {"properties": {"configuration": {}}}
+        schema: dict[str, dict[str, dict[str, str]]] = {"properties": {"configuration": {}}}
         return found, found.consume(self.facts(found, **facts), schema)
 
     def test_the_sound_specimens_have_no_finding(self) -> None:
@@ -416,7 +428,7 @@ class TestSoundDeclarationsAreNotAccused(ClosureCase):
                 self.assertEqual(self.consumed(made, unread), [] if empty else accused)
 
 
-class TestTwinRunThatStoppedEarly(T.unittest.TestCase):
+class TestTwinRunThatStoppedEarly(unittest.TestCase):
     """The comparison counts only when the twin got exactly as far as the run it explains."""
 
     def test_no_reader_is_named_without_a_complete_comparison(self) -> None:
@@ -494,9 +506,9 @@ class TestAttributionOfContractVerdicts(ClosureCase):
     }
 
     def test_broken_rule_is_quoted_from_the_compiler(self) -> None:
-        broken = [{"rule": "names_are_declared", "path": "$.finish", "detail": "no outcome 'x'"}]
-        broken.append({"rule": "r", "path": "$", "detail": "an echo", "follows_from": broken[0]})
-        (finding,) = self.attributed({**self.row, "violations": broken})
+        broken = {"rule": "names_are_declared", "path": "$.finish", "detail": "no outcome 'x'"}
+        echo = {"rule": "r", "path": "$", "detail": "an echo", "follows_from": broken}
+        (finding,) = self.attributed({**self.row, "violations": [broken, echo]})
         self.assertNotIn("an echo", finding.detail)
         self.assertEqual((finding.code, finding.owner), ("BEHAVIOR_CONTRACT_REFUSED", "expression"))
         for said in ("names_are_declared", "$.finish", "no outcome 'x'"):
@@ -504,7 +516,10 @@ class TestAttributionOfContractVerdicts(ClosureCase):
         self.assertTrue(finding.artifact.endswith(BEHAVIOR))
 
     def test_contract_its_owner_has_not_accepted(self) -> None:
-        document = {"schema": "l9.behavior-contract/v1", "contract": {"status": "candidate"}}
+        document: dict[str, object] = {
+            "schema": "l9.behavior-contract/v1",
+            "contract": {"status": "candidate"},
+        }
         (finding,) = self.attributed(self.row, document=document)
         self.assertEqual(finding.owner, "architecture")
         document["unresolved"] = [{"id": "open"}]  # a question that is a finding already
@@ -523,4 +538,4 @@ class TestAttributionOfContractVerdicts(ClosureCase):
 
 
 if __name__ == "__main__":
-    T.unittest.main()
+    unittest.main()

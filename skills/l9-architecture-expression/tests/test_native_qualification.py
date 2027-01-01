@@ -36,6 +36,7 @@ sys.dont_write_bytecode = True
 
 def specimens() -> Any:
     spec = importlib.util.spec_from_file_location("l9_native_specimens", TESTS / "specimens.py")
+    assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = module
     spec.loader.exec_module(module)
@@ -46,6 +47,11 @@ def specimens() -> Any:
     COMPILER and AUTHORITY, "set L9_SEMANTIC_COMPILER_SRC and L9_AUTHORITY_ROOT to run"
 )
 class TestNativeQualification(unittest.TestCase):
+    make: Any  # the specimens module, loaded from its path
+    requirements: dict[str, Any]
+    revision: str
+    lowers_workflows: bool
+
     @classmethod
     def setUpClass(cls) -> None:
         cls.make = specimens()
