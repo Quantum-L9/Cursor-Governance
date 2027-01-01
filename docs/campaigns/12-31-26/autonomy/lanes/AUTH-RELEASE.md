@@ -70,10 +70,10 @@ A head that is behind its base is judged by GitHub's test merge of exactly this 
 | Record | Counts when |
 |---|---|
 | The operator's instruction, recorded by the host's prompt hook | it names this one pull request and orders a release or deploy; a version it names is this one |
-| Private record of 6.2.27 item 2: a public repository, or one whose visibility cannot be read | it holds the repository, the exact version, the operator's words in quotation marks, the date and the session, and every "Condition" row says "none" or "met on <date>" |
-| The version's pull request, 6.2.25 item 2: a private repository | the description or one comment holds 6.2.25, the version and a session id, and does not say HELD |
+| Private record of 6.2.28 item 5 in `Quantum-L9/l9-state`, for any repository | it holds the repository, the exact version, the operator's words as a quotation, the date and the session, and every "Condition" row says "none" or "met on <date>" |
+| The version's pull request, 6.2.25 item 2: only a repository known to be private | the description or one comment holds 6.2.25, the version and a session id, and does not say HELD |
 
-The tool says that a record exists and what it covers. The place of the private record stands in one function, `approval_record`.
+The tool says that a record exists and what it covers. The place of the private record stands in one function, `approval_record`. The record alone is read, never the order behind it: whether a general order still runs is not checked here.
 
 ## What changes for whom
 
@@ -84,9 +84,10 @@ The tool says that a record exists and what it covers. The place of the private 
 
 ## Tests
 
-- New: `tests/ops/autonomy/test_merge_release_approval.py`, 48 cases in about 7 seconds with four workers. On main aad3a837 the cases about a release, an unknown answer and an order fail (41); the ordinary merge, the other branch, the changelog without a version and the queue pass there too.
+- New: `tests/ops/autonomy/test_merge_release_approval.py`, 53 cases in about 17 seconds in one process. On main aad3a837 the cases about a release, an unknown answer and an order fail; the ordinary merge, the other branch, the changelog without a version and the queue pass there too.
 - `test_an_ordinary_merge_makes_the_calls_it_always_made` compares every `gh` call with and without the new step.
 - `conftest.py` stands in for the two new reads as it already did for the engine, and one fixture in `test_stack_safe_merge_queue_mqa.py` gained the base branch its pull request has. No assertion changed.
 - No release, deploy, tag or merge was started. The records in the tests are made up.
+- The skill `l9-release-publication` gets no sentence: it is at its length limit, and the refusal says what to do.
 
 **Revert point:** revert the pull request; the base is `aad3a837`.

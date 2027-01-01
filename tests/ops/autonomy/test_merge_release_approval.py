@@ -194,6 +194,7 @@ def test_a_general_merge_order_does_not_cover_it(world: World) -> None:
         (APPROVAL.replace(VERSION, "2.0.1"), "the version"),
         (APPROVAL.replace(VERSION, "2.0.0-rc.1"), "the version"),
         (APPROVAL.replace('"release it"', "yes"), "the operator's words"),
+        (APPROVAL.replace('"release it".', "\n\n```text\n```\n"), "the operator's words"),
         (APPROVAL.replace("2026-12-30", "yesterday"), "the date"),
         (APPROVAL.replace("session_0000MadeUpForThisTest0", "ours"), "the session"),
         (APPROVAL + "| Condition | the signature on #9. Not there yet |\n", '"Condition" row'),
@@ -201,12 +202,23 @@ def test_a_general_merge_order_does_not_cover_it(world: World) -> None:
         (APPROVAL + "| Condition | not met on 2026-12-30 |\n", '"Condition" row'),
     ],
     ids=(
-        "repository version pre-release words date session open-condition must-be-met not-met"
+        "repository version pre-release words empty-block date session "
+        "open-condition must-be-met not-met"
     ).split(),
 )
 def test_a_private_record_with_a_gap_names_the_gap(world, record: str, missing: str) -> None:
     world.routes[RECORD] = _file(record)
     world.refuses(json.dumps(missing)[1:-1] if '"' in missing else missing)
+
+
+@pytest.mark.parametrize(
+    "words",
+    ["\n\n```text\nrelease it\n```\n", "\n\n> release it\n", "“release it”"],
+    ids=["code-block", "block-quote", "curly"],
+)
+def test_the_words_count_however_the_record_quotes_them(world: World, words: str) -> None:
+    world.routes[RECORD] = _file(APPROVAL.replace('"release it".', words))
+    world.merges()
 
 
 @pytest.mark.parametrize("state", ["the signature on #9, met on 2026-12-31", "none"])

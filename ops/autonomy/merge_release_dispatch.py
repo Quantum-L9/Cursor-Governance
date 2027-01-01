@@ -382,7 +382,10 @@ _SESSION = re.compile(
     r"\bsession_[A-Za-z0-9]{8,}|\bsession\b\W{0,12}[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-", re.I
 )
 _DATE = re.compile(r"\b\d{4}-\d{2}-\d{2}\b")
-_WORDS = re.compile(r'"[^"]{2,}"|“[^”]{2,}”')
+#: The operator's words as a record quotes them: in quotation marks, a code block or a quote.
+_WORDS = re.compile(
+    r'"[^"]{2,}"|“[^”]{2,}”|^(?P<fence>`{3,}|~{3,})[^\n]*\n\s*(?!(?P=fence))\S|^>[ \t]*\S', re.M
+)
 _HELD = re.compile(r"\bHELD\b")
 #: A table row of the record that states a condition of the approval, and how it says "met".
 _CONDITION = re.compile(r"^\|\s*\**conditions?\**\s*\|(?P<state>.*?)\|?\s*$", re.I | re.M)
@@ -408,7 +411,7 @@ def record_gap(text: str, repo: str, version: str) -> str:
     parts = {
         "the repository": repo.casefold() in text.casefold(),
         "the version": _names(text, version),
-        "the operator's words in quotation marks": bool(_WORDS.search(text)),
+        "the operator's words as a quotation": bool(_WORDS.search(text)),
         "the date": bool(_DATE.search(text)),
         "the session": bool(_SESSION.search(text)),
     }
