@@ -631,11 +631,11 @@ def test_switch_on_uses_state_first(state: PublishedContractState) -> None:
     assert (scope, "campaign") in state.objects and (scope, "lane.L1") in state.objects
 
 
-def test_switch_on_without_l9_state_is_unavailable_and_stops(
+def test_switch_on_without_the_state_client_is_unavailable_and_stops(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Switch on, State not installed: no memory or local fallback; the command stops."""
-    monkeypatch.setitem(sys.modules, "l9_state", None)
+    """Switch on, the Gate SDK not installed: no memory or local fallback; the command stops."""
+    monkeypatch.setitem(sys.modules, "constellation_node_sdk", None)
     env = {backend.SWITCH_ENV: "on", backend.MEMORY_REMOTE_ENV: "https://m.invalid"}
     choice = backend.resolve_backend(env)
     assert choice.name == "unavailable" and choice.unavailable and choice.store is None
@@ -1317,3 +1317,167 @@ def test_one_process_opens_one_live_port_and_never_remembers_a_failure(
             second = other
     finally:
         backend._shared_port.cache_clear()
+
+
+# -------------------------------------------------- the port over the public Gate SDK
+
+
+class _Gate:
+    """Gate as the SDK shows it: it carries a call to State, or answers with what is set."""
+
+    def __init__(self, state: PublishedContractState | None = None, answer: Any = None) -> None:
+        self.state = state
+        self.answer = answer
+        self.sent: list[dict[str, Any]] = []
+
+    async def execute(self, **call: Any) -> Any:
+        import types
+
+        self.sent.append(call)
+        if isinstance(self.answer, Exception):
+            raise self.answer
+        payload = self.answer
+        if payload is None:
+            assert self.state is not None
+            payload = self.state.call(call["action"], call["payload"])
+        return types.SimpleNamespace(payload=payload)
+
+
+def _live_port(monkeypatch: pytest.MonkeyPatch, gate: _Gate) -> backend.GateStatePort:
+    import constellation_node_sdk
+
+    monkeypatch.setattr(constellation_node_sdk, "GateClient", lambda _config: gate)
+    monkeypatch.setattr(
+        backend,
+        "gate_client_overrides",
+        lambda: {"gate_url": "https://gate.invalid", "local_node": "test"},
+    )
+    return backend.GateStatePort("quantum-l9")
+
+
+def test_the_port_speaks_the_published_contract_without_the_private_package(
+    state: PublishedContractState, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setitem(sys.modules, "l9_state", None)
+    gate = _Gate(state)
+    store = backend.CtoStateStore(_live_port(monkeypatch, gate))
+    scope = backend.campaign_scope("c1")
+    assert store.read(scope, "campaign") is None
+    assert store.put(scope, "campaign", "campaign", {"a": None}, label="one").committed
+    assert store.put(scope, "campaign", "campaign", {"a": 2}, label="two").committed
+    found = store.read(scope, "campaign")
+    assert found is not None
+    assert (found["payload"], found["state_ref"]["revision"]) == ({"a": 2}, 1)
+    claim = store.claim(scope, "campaign")
+    assert claim.committed and claim.detail["fencing_token"] == 1
+
+    create = next(call for call in gate.sent if call["action"] == "state.create")
+    assert create["payload"]["payload"] == {"a": None}, "a null inside a record is kept"
+    for call in gate.sent:
+        assert set(call) == {"action", "payload", "tenant", "idempotency_key"}
+        assert call["tenant"] == "quantum-l9"
+        assert call["idempotency_key"] == call["payload"].get("operation_id")
+
+
+def test_an_inspected_operation_is_a_read_and_carries_no_idempotency_key(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    asked = {"contract_version": "1.0", "scope_ref": "s", "operation_id": "cg-1"}
+    gate = _Gate(answer={**asked, "status": "not_found"})
+    answer = _live_port(monkeypatch, gate).call("state.operation.inspect", asked)
+    assert answer["status"] == "not_found" and answer["receipt"] is None
+    assert gate.sent[0]["idempotency_key"] is None
+
+
+#: Published schema -> the shape the port checks that message with.
+_ANSWERS = {
+    "StateReceipt": "state.create",
+    "StateReadResult": "state.get",
+    "StateClaimReceipt": "state.claim",
+    "StateEventPage": "state.events",
+    "StateAckReceipt": "state.ack",
+    "StateProblem": "failed",
+}
+
+
+@pytest.mark.parametrize("name", [*REQUEST_SCHEMA.values(), *_ANSWERS])
+def test_each_shape_has_exactly_the_published_fields(name: str) -> None:
+    wire = backend._wire()
+    if name in _ANSWERS:
+        shape = wire[_ANSWERS[name]][1]
+    else:
+        shape = next(wire[action][0] for action, s in REQUEST_SCHEMA.items() if s == name)
+    fields = shape.model_fields
+    assert set(fields) == set(SCHEMAS[name]["properties"])
+    assert {f for f, info in fields.items() if info.is_required()} == set(SCHEMAS[name]["required"])
+
+
+def _gate_error(name: str, *args: Any, **kwargs: Any) -> Exception:
+    from constellation_node_sdk.gate import errors
+
+    return getattr(errors, name)(*args, **kwargs)
+
+
+#: What Gate or the network said -> whether State gave no answer at all.
+_NO_ANSWER = {
+    "unreachable": (_gate_error("GateConnectionError", "no route"), True),
+    "timeout": (_gate_error("GateTimeoutError", "deadline"), True),
+    "refused": (_gate_error("GateAuthorizationError", "no", status_code=403), False),
+    "server-error": (_gate_error("GateHTTPError", "broken", status_code=503), False),
+    "untrusted": (_gate_error("GateSecurityError", "signature", direction="inbound"), False),
+    "not-a-packet": (_gate_error("GateResponseError", "not JSON"), False),
+    "empty": ({}, False),
+    "another-shape": ({"status": "ok"}, False),
+    "half-a-problem": ({"status": "failed", "code": "OBJECT_NOT_FOUND"}, False),
+}
+
+
+@pytest.mark.parametrize("case", _NO_ANSWER)
+def test_an_unusable_answer_is_unknown_never_no_record_and_never_written(
+    monkeypatch: pytest.MonkeyPatch, case: str
+) -> None:
+    answer, unreachable = _NO_ANSWER[case]
+    monkeypatch.setattr(backend, "READ_RETRY_PAUSE_SECONDS", 0)
+    store = backend.CtoStateStore(_live_port(monkeypatch, _Gate(answer=answer)))
+    scope = backend.campaign_scope("c1")
+    with pytest.raises(backend.StateUnavailable) as read:
+        store.read(scope, "campaign")
+    assert read.value.unreachable is unreachable
+    with pytest.raises(backend.StateUnavailable, match="outcome unknown") as write:
+        store.put(scope, "campaign", "campaign", {"a": 1}, label="one", expect_absent=True)
+    assert not write.value.unreachable
+
+
+def test_a_committed_receipt_without_its_revision_is_not_a_commit(
+    state: PublishedContractState, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    scope = backend.campaign_scope("c1")
+    store = backend.CtoStateStore(state)
+    receipt = store.put(scope, "campaign", "campaign", {"a": 1}, label="one").detail
+    port = _live_port(
+        monkeypatch, _Gate(answer={k: v for k, v in receipt.items() if k != "state_ref"})
+    )
+    with pytest.raises(backend.StateUnavailable, match="outcome unknown"):
+        backend.CtoStateStore(port).put(
+            scope, "campaign", "campaign", {"a": 1}, label="one", expect_absent=True
+        )
+
+
+def test_a_request_outside_the_contract_is_never_sent(monkeypatch: pytest.MonkeyPatch) -> None:
+    gate = _Gate(answer={})
+    port = _live_port(monkeypatch, gate)
+    with pytest.raises(ValueError, match="object_id"):
+        port.call("state.get", {"contract_version": "1.0", "scope_ref": "s", "object_id": "a b"})
+    assert gate.sent == []
+
+
+def test_a_missing_identity_is_unknown_and_opens_no_port(monkeypatch: pytest.MonkeyPatch) -> None:
+    unbound = backend.gate_client_overrides
+
+    def nothing_bound() -> dict[str, Any]:
+        return unbound(_CLAUDE_ENV, bind=lambda _name: None)
+
+    monkeypatch.setattr(backend, "gate_client_overrides", nothing_bound)
+    with pytest.raises(backend.StateUnavailable, match="Gate identity not bound") as stopped:
+        backend.GateStatePort("quantum-l9")
+    assert stopped.value.unreachable
