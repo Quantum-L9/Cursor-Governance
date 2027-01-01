@@ -18,9 +18,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
 
-#: Entries only leave, or are swapped: the list this replaced grew one line at a time. The one
-#: exception so far is ``BOUNDARY`` (GUARD-QUICK), a test that reads every root file.
-MAX_ENTRIES = 14
+#: Entries only leave, or are swapped: the list this replaced grew one line at a time.
+MAX_ENTRIES = 13
+#: It reads every root file, so any change can change its result.
 BOUNDARY = "tests/ops/autonomy/test_root_pe_boundary.py"
 
 
@@ -99,8 +99,9 @@ def test_every_pull_request_runs_the_boundary_test(tmp_path: Path) -> None:
         assert code == 0
         assert BOUNDARY in calls[0] and calls[0][0] == ""
     # As a literal path, for the readers of Repo.mk that do not run make.
-    line = f"REPO_TEST_QUICK_PATHS += {BOUNDARY}"
-    assert line in (ROOT / "Repo.mk").read_text(encoding="utf-8").splitlines()
+    makefile = (ROOT / "Repo.mk").read_text(encoding="utf-8")
+    last = makefile.rpartition("\nREPO_TEST_QUICK_PATHS := \\\n")[2]
+    assert BOUNDARY in re.match(r"(?:\t.*\\\n)*\t.*", last)[0].replace("\\", " ").split()
 
 
 def test_the_quick_set_needs_no_optional_consumer() -> None:
