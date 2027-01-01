@@ -319,7 +319,7 @@ def main() -> int:
     # a writing todo without validation is refused rather than synthesized.
     # An admitting run must stamp --plan-md; the next line names only the
     # stamped plan.
-    with tempfile.TemporaryDirectory(dir=ROOT) as tmp:
+    with tempfile.TemporaryDirectory(prefix="l9-plan-self-test-") as tmp:
         if campaign_consumer_installed():
             campaign_admission(errors, tmp)
         else:

@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import subprocess
 import sys
@@ -41,8 +42,10 @@ INVOKED = [
 ]
 
 
-def _run(cmd: list[str], cwd: Path) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(cmd, cwd=cwd, text=True, capture_output=True)
+def _run(
+    cmd: list[str], cwd: Path, env: dict[str, str] | None = None
+) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(cmd, cwd=cwd, text=True, capture_output=True, env=env)
 
 
 def _skill_validation_scripts() -> list[str]:
@@ -61,7 +64,8 @@ def _working_folder() -> Iterator[Path]:
     """A small git repository in a temporary directory, with the evidence file the run names.
 
     The tools read only under their working directory and want a git work tree as the
-    workspace, so the checks run from here.
+    workspace, so the checks run from here. An inherited ``GIT_*`` variable could name another
+    repository, so git runs here without them.
     """
     with tempfile.TemporaryDirectory(prefix="l9-plan-simple-self-test-") as tmp:
         hold = Path(tmp).resolve()
@@ -70,8 +74,9 @@ def _working_folder() -> Iterator[Path]:
         evidence.write_bytes(PLAN_PASS.read_bytes())
         settings = ("user.name=t", "user.email=t@example.invalid", "commit.gpgsign=false")
         git = ["git", *(part for item in settings for part in ("-c", item))]
+        env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
         for step in (["init", "-q"], ["add", "--", EVIDENCE], ["commit", "-q", "-m", "base"]):
-            proc = _run([*git, *step], cwd=hold)
+            proc = _run([*git, *step], cwd=hold, env=env)
             if proc.returncode != 0:
                 raise RuntimeError(f"git {step[0]} failed: {proc.stderr or proc.stdout}")
         with chdir(hold):

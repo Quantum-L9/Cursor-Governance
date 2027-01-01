@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import importlib.util
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -46,6 +48,11 @@ def _prefetch(workspace: Path) -> None:
     path.write_text(json.dumps({"schema": "test", "status": "HIT"}) + "\n", encoding="utf-8")
 
 
+def _own_git_env() -> dict[str, str]:
+    """The environment without ``GIT_*``, which could name another repository."""
+    return {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+
+
 def _hold(tmp_path: Path, name: str) -> Path:
     """A folder in a small repository of its own, which has the evidence file the plans name.
 
@@ -59,10 +66,54 @@ def _hold(tmp_path: Path, name: str) -> Path:
     settings = ("user.name=t", "user.email=t@example.invalid", "commit.gpgsign=false")
     git = ["git", "-C", str(repo), *(part for item in settings for part in ("-c", item))]
     for step in (["init", "-q"], ["add", "--", EVIDENCE], ["commit", "-q", "-m", "base"]):
-        subprocess.run([*git, *step], check=True, capture_output=True)
+        subprocess.run([*git, *step], check=True, capture_output=True, env=_own_git_env())
     path = repo / f"_pipeline_hold_{name}"
     path.mkdir()
     return path
+
+
+def _self_test_folder(_tmp_path: Path) -> list[str]:
+    spec = importlib.util.spec_from_file_location(
+        "l9_plan_simple_self_test_folder", SIMPLE_SCRIPTS / "self_test.py"
+    )
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    with module._working_folder() as hold:
+        return _tracked(hold)
+
+
+def _tracked(repo: Path) -> list[str]:
+    listing = ["git", "-C", str(repo), "ls-tree", "-r", "--name-only", "HEAD"]
+    return subprocess.run(
+        listing, check=True, capture_output=True, text=True, env=_own_git_env()
+    ).stdout.split()
+
+
+@pytest.mark.parametrize(
+    ("make", "expected"),
+    [
+        (lambda tmp_path: _tracked(_hold(tmp_path, "env").parent), EVIDENCE),
+        (_self_test_folder, "skills/l9-plan/fixtures/plan_pass.json"),
+    ],
+    ids=["pipeline-hold", "self-test-folder"],
+)
+def test_the_small_repository_ignores_an_inherited_git_environment(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, make, expected: str
+) -> None:
+    other = tmp_path / "other"
+    subprocess.run(["git", "init", "-q", str(other)], check=True, env=_own_git_env())
+    (other / "note.txt").write_text("staged\n", encoding="utf-8")
+    subprocess.run(["git", "-C", str(other), "add", "note.txt"], check=True, env=_own_git_env())
+
+    def files() -> dict[str, bytes]:
+        return {str(p): p.read_bytes() for p in sorted(other.rglob("*")) if p.is_file()}
+
+    before = files()
+    monkeypatch.setenv("GIT_DIR", str(other / ".git"))
+    monkeypatch.setenv("GIT_INDEX_FILE", str(other / ".git" / "index"))
+    assert make(tmp_path) == [expected]
+    assert files() == before
 
 
 def test_v1_pipeline_exits_nonzero_without_a_gar_run(tmp_path: Path) -> None:

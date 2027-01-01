@@ -14,6 +14,7 @@ that the shape is read from the target rather than decided by the generator.
 from __future__ import annotations
 
 import importlib.util
+import shutil
 import sys
 from pathlib import Path
 
@@ -44,6 +45,18 @@ generate_manifest = _load_generator()
 
 def _manifest(path: Path) -> dict:
     return yaml.safe_load(path.read_text(encoding="utf-8"))
+
+
+def _copy(source: Path, tmp_path: Path) -> Path:
+    """``source`` in a temporary folder, without the tool caches no manifest lists."""
+    ignore = shutil.ignore_patterns(*generate_manifest.TOOL_CACHE_DIRS, "*.pyc")
+    return Path(shutil.copytree(source, tmp_path / source.name, ignore=ignore))
+
+
+def _is_current(root: Path) -> bool:
+    """Whether generating ``root``'s manifest again leaves it as it was."""
+    before = (root / "MANIFEST.yaml").read_bytes()
+    return generate_manifest.generate(root).read_bytes() == before
 
 
 @pytest.fixture
@@ -170,14 +183,19 @@ class TestRepositoryManifestsAreCurrent:
     """The checked-in manifests must already satisfy their own generator."""
 
     @pytest.mark.parametrize("template", TEMPLATES)
-    def test_template_manifest_is_regenerable_without_change(self, template: str) -> None:
-        target = CORE / template / "MANIFEST.yaml"
-        before = target.read_bytes()
-        try:
-            generate_manifest.generate(CORE / template)
-            assert target.read_bytes() == before, (
-                f"{template}/MANIFEST.yaml is stale — run "
-                "`python3 ops/scripts/sync_generated_artifacts.py --force`"
-            )
-        finally:
-            target.write_bytes(before)
+    def test_template_manifest_is_regenerable_without_change(
+        self, template: str, tmp_path: Path
+    ) -> None:
+        assert _is_current(_copy(CORE / template, tmp_path)), (
+            f"{template}/MANIFEST.yaml is stale — run "
+            "`python3 ops/scripts/sync_generated_artifacts.py --force`"
+        )
+
+    @pytest.mark.parametrize("template", TEMPLATES)
+    def test_a_manifest_changed_by_hand_is_not_current(self, template: str, tmp_path: Path) -> None:
+        root = _copy(CORE / template, tmp_path)
+        target = root / "MANIFEST.yaml"
+        doc = _manifest(target)
+        doc["files"][0]["sha256"] = "0" * 64
+        target.write_text(yaml.safe_dump(doc, sort_keys=False, width=120), encoding="utf-8")
+        assert not _is_current(root)
