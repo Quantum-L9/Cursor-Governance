@@ -207,6 +207,11 @@ A peer surface may not start autonomous work unless:
 9. required verifier and reviewer dependencies complete;
 10. human authorization and merge gates remain outside autonomy.
 
+Points 3 and 5 describe launches through `AdapterOrchestrator.request_agent()` and
+`acknowledge_agent()`. Program Execution's `grant.py` issues and acknowledges its
+leases directly, with `leases.issue()` and `leases.acknowledge()`, as the example in
+Wave 2 does.
+
 ## Supported adapter control surface
 
 Use `AdapterConformance.run()` in-process or the JSON-line bridge below.
@@ -240,8 +245,8 @@ Do not expose direct repository mutation tools alongside the mediated adapter.
 peer task → canonical peer binding → adapter session → runtime lease → capability gateway → tool
 ```
 
-A direct side channel around the gateway is a deployment defect and must block
-campaign start.
+A direct side channel around the gateway is a deployment defect. The conformance
+check requires the adapter configuration to declare `direct_tool_access: false`.
 
 ---
 
