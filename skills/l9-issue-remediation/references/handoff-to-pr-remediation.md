@@ -87,7 +87,8 @@ closure.
    instead. In every mode, a listed path of `Quantum-L9/.github` needs the operator's
    recorded instruction (§6.2.26), and a merge that starts a release needs the operator's
    instruction to release that product, which also covers its version pull request
-   (CANONICAL_LAW §6.2.25 items 3 and 9). This skill does not merge.
+   (CANONICAL_LAW §6.2.25 items 3 and 9), or their general order to release, for a release
+   named under it (§6.2.28). This skill does not merge.
 3. Do not run a second CI babysit loop inside this skill.
 4. Breadcrumb law for issues must already be satisfied (memory + comments +
    close-if-evidence-qualifies + conditional session-ref).

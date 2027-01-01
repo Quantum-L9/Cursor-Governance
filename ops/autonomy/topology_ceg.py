@@ -62,6 +62,11 @@ stopped run is simply sent again.
 unconfirmed or retired is a defect like a missing one: this run states it. One without a status is
 counted, not failed. A repository CEG returns that this run does not name is listed, not failed: an
 earlier run's fact may still be stored. It does not read back properties or dependency edges.
+With outcomes emitted, each verdict is also recorded in CEG (``ProviderOutcome``) under the
+match's id and evaluation coordinates, keyed ``<run>:<kind>:<repository>`` so a re-run records
+nothing new. A served provider's scores ride in the fingerprint — the ranking evidence; a
+provider CEG did not return has none and teaches no ranking. Incorrect membership is a graph
+correctness defect first: outcomes never mask it, and verify's status still says so.
 
 **Ending earlier runs.** Each packet adds its own relations, so without this the graph grows with
 every run. ``--reconcile`` lowers with the owner's own ``--reconcile``. Which evidence ends is
@@ -87,7 +92,10 @@ rows.
 
 **Who signs.** ``send`` signs as the feed, whose key only the sending workflow holds. ``verify``,
 ``ask`` and ``dependents`` only read, and sign as ``l9-ops-session``, which Gate allows ``match``
-and nothing else.
+and nothing else. The one write ``verify`` can make is the outcomes it records with
+``--emit-outcomes`` (and the feed cycle does after a live send): those sign as the feed, bind to
+the match's own coordinates, and never change verify's status — correctness is proved by the
+comparison, learning is CEG's afterwards.
 
 **Which Gate.** Production, unless ``L9_GATE_ENVIRONMENT=staging``. The receipt names it;
 ``GATE_URL`` there means that the process brought its own Gate settings.
@@ -492,9 +500,23 @@ def expected_providers(payloads: list[dict[str, Any]]) -> dict[str, set[str]]:
 
 
 def verify(
-    directory: Path, open_port: Callable[[], planner_ceg.CegPort] = session_port
+    directory: Path,
+    open_port: Callable[[], planner_ceg.CegPort] = session_port,
+    *,
+    emit_outcomes: bool = False,
 ) -> dict[str, Any]:
-    """Compare CEG's answer per capability kind with the providers this run names."""
+    """Compare CEG's answer per capability kind with the providers this run names.
+
+    With ``emit_outcomes`` the same verdicts are recorded in CEG as outcomes
+    (the feed-verification learning loop): one per (kind, repository), success
+    for a provider this run names that CEG returns confirmed, failure for one
+    it names that comes back missing, unconfirmed or retired, and for one CEG
+    returns that this run does not name. Emission never changes this
+    document's status: correctness is what verify proves, learning is what
+    CEG does with the record afterwards. A kind whose answer carries no
+    ``match_id``/evaluation coordinates (the deployment flags behind them are
+    off) emits nothing and is counted, not failed.
+    """
     identity, payloads = load_run(directory, reconciled=_reconciled(directory))
     document: dict[str, Any] = {
         "schema": VERIFY_SCHEMA,
@@ -504,6 +526,9 @@ def verify(
         "authority_effect": "none",
     }
     complete = True
+    emitted = 0
+    emit_failed = 0
+    emit_skipped_kinds = 0
     try:
         port = open_port()
         for kind, expected in sorted(expected_providers(payloads).items()):
@@ -515,6 +540,7 @@ def verify(
                     "top_n": planner_ceg.MAX_NODES,
                 },
             )
+            binding = _outcome_binding(answer) if emit_outcomes else None
             answer = _checked(answer)
             found = _repositories(answer)
             retired = {row["repository_id"] for row in _retired(answer, "repository_id") or ()}
@@ -533,12 +559,114 @@ def verify(
                 "not_in_this_run": sorted(set(offered) - expected),
             }
             complete = complete and expected <= sound
+            if emit_outcomes:
+                if binding is None:
+                    emit_skipped_kinds += 1
+                else:
+                    sent, failed = _emit_verdicts(
+                        port,
+                        run_id=str(identity.get("content_sha256") or "")[:16],
+                        kind=kind,
+                        binding=binding,
+                        success=sorted(expected & sound),
+                        failure=sorted((expected - sound) | (set(offered) - expected)),
+                        rows=found,
+                    )
+                    emitted += sent
+                    emit_failed += failed
     except planner_ceg.CegActionRefused:
         raise
     except Exception as exc:  # noqa: BLE001 - every failure is classified and reported
         outcome, detail = planner_ceg.classify(exc)
         return {**document, "status": outcome, "detail": detail}
+    if emit_outcomes:
+        document["outcomes"] = {
+            "emitted": emitted,
+            "failed": emit_failed,
+            "kinds_without_coordinates": emit_skipped_kinds,
+        }
     return {**document, "status": planner_ceg.OK if complete else planner_ceg.INCOMPLETE}
+
+
+def _outcome_binding(answer: Mapping[str, Any]) -> dict[str, Any] | None:
+    """The coordinates an outcome binds to, taken from the raw answer before
+    ``_checked`` rebuilds it from named fields. Every value is plain-checked
+    the same way; anything missing or malformed means no binding, hence no
+    emission for that kind — an unbound verdict teaches nothing traceable."""
+    try:
+        match_id = _word(answer["match_id"])
+        evaluation = answer["evaluation"]
+        weights = answer["scoring_meta"]["weights_used"]
+        total = answer["total_candidates"]
+        if type(total) is not int or total < 0:
+            return None
+        return {
+            "match_id": match_id,
+            "evaluation_id": _word(evaluation["evaluation_id"]),
+            "spec_digest": _word(evaluation["spec_digest"]),
+            "weights_used": {name: _number(value) for name, value in weights.items()},
+            "total_candidates": total,
+        }
+    except (KeyError, TypeError, ValueError, AttributeError):
+        return None
+
+
+def _outcome_key(run_id: str, kind: str, repository: str) -> str:
+    """The producer's idempotency key. CEG admits [A-Za-z0-9_.:-] up to 128
+    characters; repository ids carry '/' and ':', so '/' is encoded."""
+    return f"{run_id}:{kind}:{repository.replace('/', '_')}"[:128]
+
+
+def _emit_verdicts(
+    port: planner_ceg.CegPort,
+    *,
+    run_id: str,
+    kind: str,
+    binding: Mapping[str, Any],
+    success: list[str],
+    failure: list[str],
+    rows: Mapping[str, Mapping[str, Any]],
+) -> tuple[int, int]:
+    """Record verify's verdicts as CEG outcomes. Returns (sent, failed).
+
+    A served row carries its scores into the fingerprint — that is the
+    ranking evidence CEG learns from. A provider CEG did not return has no
+    served row and no scores: its failure is recorded for lineage (the full
+    verdict record) and teaches no ranking. Membership correctness stays
+    verify's own status either way; nothing here masks a sync defect.
+    """
+    sent = failed = 0
+    for repository, verdict in [(name, "success") for name in success] + [
+        (name, "failure") for name in failure
+    ]:
+        row = rows.get(repository)
+        fingerprint: dict[str, Any] = {"match_direction": DIRECTION}
+        if row is not None and row.get("dimension_scores"):
+            fingerprint.update(
+                {
+                    "active_dimensions": sorted(row["dimension_scores"]),
+                    "candidate_count": binding["total_candidates"],
+                    "dimension_scores": row["dimension_scores"],
+                    "dimension_weights": binding["weights_used"],
+                }
+            )
+        try:
+            port.call(
+                "outcomes",
+                {
+                    "match_id": binding["match_id"],
+                    "candidate_id": repository,
+                    "outcome": verdict,
+                    "outcome_id": _outcome_key(run_id, kind, repository),
+                    "evaluation_id": binding["evaluation_id"],
+                    "spec_digest": binding["spec_digest"],
+                    "fingerprint": fingerprint,
+                },
+            )
+            sent += 1
+        except Exception:  # noqa: BLE001 - counted, never fatal to verify
+            failed += 1
+    return sent, failed
 
 
 PROVIDERS_LIMIT = (
@@ -1261,7 +1389,7 @@ def feed(
         status = sent["status"]
         if live and status == planner_ceg.OK:
             step = "verify"
-            checked = verify(run)
+            checked = verify(run, feed_port, emit_outcomes=True)
             kinds = checked["kinds"].values()
             document["verified"] = sum(kind["present"] for kind in kinds)
             document["missing"] = sum(len(kind["missing"]) for kind in kinds)
@@ -1269,6 +1397,9 @@ def feed(
                 len(kind["unconfirmed"]) + len(kind["retired"]) for kind in kinds
             )
             document["status_not_known"] = sum(kind["status_not_known"] for kind in kinds)
+            if "outcomes" in checked:
+                document["outcomes_emitted"] = checked["outcomes"]["emitted"]
+                document["outcomes_failed"] = checked["outcomes"]["failed"]
             status = checked["status"]
     except EntryRefused as exc:  # its text is fixed and names nothing private
         refused = {"status": planner_ceg.REFUSED, "stopped_at": step, "detail": str(exc)}
@@ -1326,6 +1457,12 @@ def main(argv: list[str] | None = None) -> int:
     ):
         command = sub.add_parser(name, help=text, allow_abbrev=False)
         command.add_argument("--run", type=Path, required=True, help="the lowering's --out")
+        if name == "verify":
+            command.add_argument(
+                "--emit-outcomes",
+                action="store_true",
+                help="record the verdicts in CEG as outcomes (feed key; learning, not correctness)",
+            )
         if name == "send":
             command.add_argument("--live", action="store_true", help="send; default: dry run")
             command.add_argument(
@@ -1371,6 +1508,8 @@ def main(argv: list[str] | None = None) -> int:
             result = ask(args.kind)
         elif args.command == "dependents":
             result = dependents(args.repository)
+        elif args.emit_outcomes:
+            result = verify(args.run, feed_port, emit_outcomes=True)
         else:
             result = verify(args.run)
         if args.command != "index":

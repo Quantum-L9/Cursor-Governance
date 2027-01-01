@@ -9,7 +9,7 @@ Execute independent ready work concurrently via Cursor `Task` subagents without 
 1. Build a Phase-0 action list **before** any Task launch.
 2. Each action declares: `id`, `depends_on[]`, `mutation` (true|false), `lock_keys[]`, `isolation_key` (if mutation), `kind` (`work` | `poll`).
 3. Dependency readiness comes only from `depends_on` — never guess.
-4. Two actions may run in parallel only if: all dependencies are done; no shared write lock; under lane budget (**max 4** total Tasks, **max 2** mutation).
+4. Two actions may run in parallel only if: all dependencies are done; no shared write lock; under the lane budget below.
 5. Conflicting write locks serialize. Distinct `isolation_key` values permit isolated mutation lanes (`best-of-n-runner` or worktree-scoped prompts).
 6. **Launch all ready `work` Tasks in a single assistant message.** Serializing independent ready work is a protocol violation.
 7. Each Task prompt includes: exact objective, allowed files, forbidden files, validation command, return schema.
@@ -34,6 +34,11 @@ blockers: [string]
 
 | Kind | Cap |
 |---|---|
-| Total concurrent Tasks | 4 |
-| Mutation Tasks (`mutation: true`) | 2 |
+| Total concurrent Tasks | `max_parallel` of the execution profile |
+| Mutation Tasks (`mutation: true`) | `max_mutation_lanes` of the execution profile |
 | Read-only / poll | Fill remaining lanes |
+
+The execution profile is `ops/autonomy/claude-execution-profiles.json`, named by
+`ops/autonomy/surface_profile.yaml` (`claude_execution_profiles`),
+`rules/07-max-velocity-research.mdc` and AGENTS.md (2026-09-10). The host's own launch limit
+still applies.
