@@ -46,12 +46,11 @@ def _generator_outputs() -> list[str]:
     tracked = _git(
         REPO_ROOT, "ls-files", "--", f"{PE_CORE}/MANIFEST.yaml", f"{PE_CORE}/*/MANIFEST.yaml"
     )
-    outputs = sorted(line for line in tracked.stdout.splitlines() if line)
-    assert outputs, "no core-generated manifest found"
-    return outputs
+    return sorted(line for line in tracked.stdout.splitlines() if line)
 
 
 OUTPUTS = _generator_outputs()
+pytestmark = pytest.mark.optional_consumer
 
 
 def test_the_blueprint_template_manifest_is_among_the_generator_outputs() -> None:

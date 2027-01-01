@@ -138,10 +138,23 @@ class TestWitnessedLaw(LawCase):
             self.assertEqual(witness["operations"], ["tally"])
 
     def test_witness_in_name_only(self) -> None:
+        """It is always reported, and it blocks only where nothing had to be followed to say so."""
+        states = ["in_name_only", "not_run"]
         report = self.qualify(self.witnessed("stub", body="pass"))
+        self.assert_sound(report, "QUALIFIED_FOR_COMPILATION")
+        (item,) = report["for_review"]["witnesses_without_the_product"]
+        self.assertEqual(item["witness"], "tally.declines")
+        self.assertIn("has a witness in name only", item["detail"])
+        self.assertEqual(sorted(self.chain(report).values()), states)
+
+        made = self.witnessed("empty", body="pass")
+        path = made.pack / self.make.SOURCE / "proof" / "witnesses.py"
+        text = path.read_text().replace('@witness("tally.declines")\n', "")
+        path.write_text(text + '\n\nWITNESSES["tally.declines"] = declines\n')
+        report = self.qualify(made)
         (finding,) = report["findings"]
         self.assertEqual(finding["code"], "WITNESS_RUNS_NO_OPERATION")
-        self.assertEqual(sorted(self.chain(report).values()), ["in_name_only", "not_run"])
+        self.assertEqual(sorted(self.chain(report).values()), states)
 
     def test_witness_nothing_registers(self) -> None:
         report = self.qualify(self.witnessed("ghost", declines="tally.ghost"))

@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import re
 import subprocess
+from collections.abc import Callable, Iterable
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[3]
@@ -50,9 +51,13 @@ def _selection() -> list[str]:
     raise AssertionError("REPO_TEST_FAST_PATHS not found in make's database:\n" + proc.stderr)
 
 
-def test_every_new_root_is_a_literal_selected_directory() -> None:
+def test_every_new_root_is_a_literal_selected_directory(
+    installed_only: Callable[[Iterable[str]], list[str]],
+) -> None:
     selection = _selection()
-    for root in NEW_ROOTS:
+    roots = installed_only(NEW_ROOTS)
+    assert {"autonomy/tests", "tests/environment"} <= set(roots)
+    for root in roots:
         assert root in selection, root
         assert (REPO / root).is_dir(), root
 
@@ -65,9 +70,13 @@ def test_selection_stays_bounded() -> None:
         assert (REPO / entry).exists(), entry
 
 
-def test_campaign_lane_test_roots_are_selected() -> None:
+def test_campaign_lane_test_roots_are_selected(
+    installed_only: Callable[[Iterable[str]], list[str]],
+) -> None:
     selection = _selection()
-    for path in LANE_FILES:
+    paths = installed_only(LANE_FILES)
+    assert "autonomy/tests/test_lease_heartbeat_renewal.py" in paths
+    for path in paths:
         assert any(path == s or path.startswith(s.rstrip("/") + "/") for s in selection), path
 
 

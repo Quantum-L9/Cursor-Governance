@@ -12,6 +12,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[2]
 SKILL = ROOT / "skills" / "l9-plan"
 RENDERER = SKILL / "scripts" / "render_plan_pe_autonomy.py"
@@ -94,6 +96,7 @@ def test_cursor_build_projection_is_unchanged() -> None:
     assert "## Execute via @environment/program-execution" not in out
 
 
+@pytest.mark.optional_consumer
 def test_pe_campaign_projection_is_unchanged() -> None:
     out = _ok("--execute-via=pe-campaign")
     assert "## Execute via @environment/program-execution" in out

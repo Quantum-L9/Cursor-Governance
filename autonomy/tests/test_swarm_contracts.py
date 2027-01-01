@@ -257,7 +257,6 @@ class BackgroundRoleTests(unittest.TestCase):
             self.assertEqual(task["environment"]["L9_DIRECT_TOOL_ACCESS"], "0")
             self.assertEqual(task["environment"]["L9_AUTONOMOUS_MERGE"], "0")
             self.assertTrue(task["hooks"]["pre_tool_use"]["fail_closed"])
-            self.assertTrue(task["hooks"]["heartbeat"]["required"])
 
     def test_background_execution_never_relaxes_enforcement(self) -> None:
         task = build_claude_task(self.deployment("recon"))

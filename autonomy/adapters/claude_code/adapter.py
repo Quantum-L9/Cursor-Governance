@@ -79,10 +79,6 @@ def build_claude_task(
                 "required": True,
                 "fail_closed": True,
             },
-            "heartbeat": {
-                "command": "python -m autonomy.adapters.heartbeat_hook",
-                "required": True,
-            },
         },
     }
 

@@ -94,6 +94,10 @@ A squash merge leaves the branch's commits reachable from no origin ref. A
 squash-merged branch whose remote was deleted therefore reads UNPUSHED. This
 errs toward keeping a session, never toward archiving unpushed work.
 
+Closed on 2026-12-31 by lane ARCHIVE-SQUASH
+(`docs/campaigns/12-31-26/autonomy/lanes/ARCHIVE-SQUASH.md`): such a branch is CLEAN when
+its tip is the head commit of a merged pull request in origin's repository.
+
 ## Not run
 
 The full suite is CI's (`full suite NOT RUN (gate)`).

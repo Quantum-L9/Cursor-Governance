@@ -303,6 +303,20 @@ class TestPackageThatDoesNotFit(CompositionCase):
         names = product("bottom"), "generated artifact does not match its recorded digest"
         self.assert_package(made, (changed,), "CONSUMED_PACKAGE_REFUSED", *names)
 
+    def test_requirements_say_that_a_package_was_refused(self) -> None:
+        """Audit F2512-4. "Nothing offers it" is no answer about a package that was not read."""
+        changed = self.base / "changed"
+        shutil.copytree(self.bottom, changed)
+        module = next(changed.rglob("*.py"))
+        module.write_text(module.read_text() + "\n# edited\n")
+        command = [sys.executable, "-B", str(N.QUALIFIER), "requirements", "--kind", "dependency"]
+        command += ["--consumed-package", str(changed)]
+        command += ["--needs", f"{capability('bottom')}={contract('bottom')}"]
+        done = subprocess.run(command, capture_output=True, text=True)
+        self.assertIn(
+            "generated artifact does not match its recorded digest", done.stdout + done.stderr
+        )
+
     def test_two_builds_of_one_product(self) -> None:
         made = self.pack_of(self.base / "twice", "top", needs=("bottom",))
         names = product("bottom"), "package_is_given_twice"
@@ -324,6 +338,31 @@ class TestPackThatConsumesNothing(CompositionCase):
         made = self.pack_of(self.base / "remote", "top", needs=("bottom",), topology=remote)
         codes = {f["code"] for f in self.qualify(made.write())["findings"]}
         self.assertNotIn("CONSUMED_PACKAGE_MISSING", codes)
+
+    def test_an_integrated_product_is_an_open_question_and_no_missing_package(self) -> None:
+        def integrated(topology: dict[str, Any]) -> None:
+            topology["relationships"]["products"][0]["relation"] = "integrate"
+
+        made = self.pack_of(self.base / "with", "top", needs=("bottom",), topology=integrated)
+        report = self.qualify(made.write())
+        self.assertNotIn("CONSUMED_PACKAGE_MISSING", {f["code"] for f in report["findings"]})
+        (item,) = report["for_review"]["relations_the_foundation_leaves_open"]
+        self.assertEqual((item["product_ref"], item["owner"]), (product("bottom"), "foundation"))
+
+    def test_a_product_it_provides_to_is_no_missing_package(self) -> None:
+        """Audit F2512-3. The Foundation's provide_to names a consumer of this product."""
+
+        def offers(topology: dict[str, Any]) -> None:
+            topology["capabilities"]["requires"] = [
+                {"capability_ref": "l9.capability/semantic-compilation"}
+            ]
+            topology["relationships"]["products"] = [
+                {"product_ref": product("reader"), "relation": "provide_to"}
+            ]
+
+        made = self.pack_of(self.base / "offers", "top", topology=offers).write()
+        self.assertTrue(self.direct(made)["accepted"])
+        self.assert_sound(self.qualify(made), "QUALIFIED_FOR_COMPILATION")
 
 
 if __name__ == "__main__":

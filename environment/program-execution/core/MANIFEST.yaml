@@ -240,29 +240,29 @@ files:
   sha256: c959e05aac38544b882f174dea085ff5cf827edd84fcc780525716de48512ea8
   bytes: 1498
 - path: program-execution-controller-template/policy/authority.yaml
-  sha256: db71b0c919817ce37ad1a1b7c9f9a9b57efeeee4a4aec2ad8e0de7a4a5cb2dea
-  bytes: 510
+  sha256: 1fbda44ac2f6ee39c9c4127c9866e1a1452a5060c36292a9c83f39b7abd36267
+  bytes: 612
 - path: program-execution-controller-template/policy/autonomy.yaml
-  sha256: 632fffda27dbf46e1a81733b29225d7729bda4fc840b3886a1fc088198e1bf35
-  bytes: 1667
+  sha256: aa032eee55ced3ea9181fc47c04fde4dc0ed4c0fa10ceafa5df1decc116065f8
+  bytes: 1769
 - path: program-execution-controller-template/policy/evidence.yaml
-  sha256: 1c2c29eeb2990e765f8561fc0593b2c9d737016aa44f2b22c7cc537ff3ff805c
-  bytes: 459
+  sha256: ef98c57c1a888a10d1b96c2629e6042235fe41bd111080d4b4aff98887c366b3
+  bytes: 561
 - path: program-execution-controller-template/policy/parallelism.yaml
-  sha256: 7f5cce35f8f53ca01498a001c4b92486997848763f741128eedfca83e474a4a8
-  bytes: 819
+  sha256: 1f5a398f7d933c59a9391e049d610fd1084ccb725540097d21fa4b534790267b
+  bytes: 969
 - path: program-execution-controller-template/policy/remote-actions.yaml
-  sha256: 6ec60ea6135ed408e0288917cf73db8ed23b6af2d299903c20e724560a011197
-  bytes: 537
+  sha256: f3cda2fdddcab23a1ab4532256e43a0f39d410ae8da3ae17116ea3006ea1db02
+  bytes: 639
 - path: program-execution-controller-template/policy/risk-tiers.yaml
   sha256: 696cd3425280d1c35fe5df21e08665600f5e3d883034195813662dcd2b4acc24
   bytes: 1039
 - path: program-execution-controller-template/policy/stop-conditions.yaml
-  sha256: 928e35ff2e76015fea913f86b43fd9f271c67cd7aedbc2f1ce77a52485572561
-  bytes: 2039
+  sha256: 235f9b25260c06b7afab9761de59f41ae12155130610fb5199d8e16d0440d67b
+  bytes: 2141
 - path: program-execution-controller-template/policy/waivers.yaml
-  sha256: 1ad9c11bb1400280b352d17c607c870698bc236159bb78da7006bfb1a0496e9a
-  bytes: 339
+  sha256: 4eae8208329a8f4944d6c67b54c6613bd6ed1c5b6282b03d492e6bd58dfd19da
+  bytes: 441
 - path: program-execution-controller-template/receipts/unified-loop-baseline.json
   sha256: 232cf0f351288cc102ea7d2ea90a1e575ccac0c9514f8173f94c7a54e4e8512a
   bytes: 365
@@ -273,8 +273,8 @@ files:
   sha256: f81205b91059939a2f70be2f97ec131f0a257f86f3171158e47fdade0def6c7a
   bytes: 531
 - path: program-execution-controller-template/references/AUTONOMY_BRIDGE.md
-  sha256: 888788784ff76f67e4ed0e455229a687be70ca3fa75a8cb82d7eac103855bac6
-  bytes: 2087
+  sha256: da1bbefe0f116e70a8a8fb44fa76e45cad2a9ebb75015811e66e39e647099306
+  bytes: 2159
 - path: program-execution-controller-template/references/BLUEPRINT_MAPPING.md
   sha256: cdc2a94d49820a61cfc32e4b83f5e03b04343cc9c484342e9f6a0708c87c6652
   bytes: 1230
@@ -694,4 +694,4 @@ integrity:
   self_excluded: true
 summary:
   file_count: 229
-  total_bytes: 1426595
+  total_bytes: 1427429

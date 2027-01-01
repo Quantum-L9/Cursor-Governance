@@ -29,8 +29,8 @@ citing one is still `UNRESOLVED_REFERENCE`. Owner: the compiler, for what a pack
 
 - The bridge asks the compiler's `verify_package_build`, `resolve_consumed_packages` and `required_capabilities`
   about each package, and passes the same packages to `compile_product` and `compile_birth_closure`. The skill
-  has no rule about packages. One word is the Foundation's: a related product with the relation `invoke` is called
-  remotely and needs no package.
+  has no rule about packages. One word is the Foundation's: `compose` says that this product uses another one as a
+  package. A package is missing only when the compiler also reports a required capability without a provider.
 - A package that is missing or refused is `CONSUMED_PACKAGE_MISSING` or `CONSUMED_PACKAGE_REFUSED`, owner `operator`, with
   the product's name and the compiler's reason. The build stops there, so the gap is not blamed on the pack's text.
 - `scripts/law_chain.py` follows each law to its witnesses and each witness to its operations. The code of a suite is
@@ -54,8 +54,63 @@ The report gains `composition` and `law_chain`. No field changed.
   one and that of another pack do not.
 - **AC-6.** Eight packs that consume nothing, four sound and four broken, get the same outcome, findings, states and
   review lists from `main`'s scripts and from these.
-- **AC-7.** No assertion changed, and the auditor's tests are unchanged. The 14 new tests that run in pull-request CI
-  take one second. All 57 native tests pass on compiler main `6d60871`; they do not run in CI.
+- **AC-7.** No assertion that is on `main` changed, and the auditors' tests are unchanged. This lane's own
+  `test_witness_in_name_only` follows the decision below. The 29 tests of `test_law_chain.py` that run in
+  pull-request CI take less than two seconds. All 60 native tests pass on compiler main `c0f6413`; they do not run in CI.
+
+## After the audit of `f1d7ef94`
+
+| Finding | Correction |
+|---|---|
+| F2512-1 | A witness is said not to use the product only when every name on its way was followed to code that merely computes. Everything else is `null` and is never held against it |
+| F2512-2 | What a witness shows is looked at first. `passed` needs a receipt and a witness that uses the product; a case nobody decided is `not_run` |
+| F2512-3 | Only `compose` asks for a package, and only when the compiler reports a capability without a provider. `integrate` is an open question of the Foundation and blocks nothing |
+| F2512-4 | `requirements` prints the refusal of a given package and exits with an error |
+| (c) | A case that runs an unknown operation is reported once, by the compiler's refusal |
+
+## After the audit of `5f109bbfc` (F2512-5)
+
+The check accused sound witnesses whose suite keeps state in a class or on a function. Naming more ways to hide a call
+was the wrong direction, because there is always one more. The rule is turned round: `closed_code.py` holds a closed
+list, and `uses_product: false` is said only when everything the witness reaches is on it.
+
+| On the list | Not on it, for example |
+|---|---|
+| a function without decorator, with fixed defaults, made of assignments, expressions, `if`, `for`, `while`, `assert`, `raise`, `return`, `pass` and functions of the same kind | `with`, `try`, `yield`, `await`, `match`, `del`, an import or a class inside a function |
+| a class without decorator or keyword, whose bases are on the list and whose body holds such functions and fixed values | a class whose body holds a table, a metaclass, a class that registers what it decorates |
+| a name bound once in its module, to one of these, to a fixed value, or by an import of one from the same suite | a second binding, a table at module level, `import *`, a module used as a whole |
+| a few built-in functions, the exceptions, and public functions of a few computing modules of the standard library | `getattr`, `type`, `open`, `eval`, `__names__`, `subprocess`, every other module |
+| a witness registered under a written name, or by a decorator that only stores its function under its first argument | a registration in a loop, under a condition, by a call, or under two names |
+| attributes with a name on a written list (the methods of plain data and a few of dates), or that a class of the suite defines | `gi_frame`, `__dict__`, and every other name |
+| the name a package binds, or its file of that name | both together |
+
+Some things make every witness of a suite uncertain, wherever they stand in it: an attribute set on anything but `self`
+in `__init__`, a call made at import, annotations included, a decorator that does more than register, a method Python
+calls by itself (`__init_subclass__`), and a table other than the witnesses filled at import. This settles the audit's three open
+points: a class whose body can change, a decorated function, and an attribute set elsewhere are all *not certain*.
+
+## After the audit of `911ef6941` (F2512-6)
+
+Six more suites that run the product were called empty. They are repaired in the list above. But reading Python source
+cannot prove for every suite that a witness does not reach the product, so the consequence changes too (CTO decision,
+SCEF-M162):
+
+| The check finds | It says | The pack |
+|---|---|---|
+| no code at all: no call, import, attribute, subscript, decorator, or name that is not bound to a written value inside | `WITNESS_RUNS_NO_OPERATION` | needs repair |
+| everything it reaches is on the list, and nothing uses the product | `uses_product: false`, law `in_name_only`, listed under `witnesses_without_the_product` | keeps its outcome |
+| something that is not on the list | `uses_product: null` with the reason, law `not_run`, in the same list | keeps its outcome |
+
+An operation that only such witnesses could run is listed under `operations_no_witness_shows` and does not block either.
+
+**What is no longer claimed.** An empty witness no longer stops a pack, unless it holds no code at all. Also a `pass`
+under a registering decorator does not: the decorator is a call, so the witness is listed and does not block. A reader
+has to decide on everything in the list. The law is never called witnessed. The auditors' empty witnesses are still
+reported as `uses_product: false`.
+
+**What is assumed.** The suite's modules are what their files say: nobody outside the suite replaces them, and Python's
+own modules are Python's. Each witness is judged as if it ran first. One that patches a class and does not undo it, as
+`patch.object(Ports, "ask", tally).start()` does, changes what a later one calls, and that is not seen.
 
 **Postponed by the operator, NOT RUN:** the frozen packs, and any build of a real product.
 

@@ -9,13 +9,15 @@ l9-conformance, decides whether a receipt is one:
 
 A witness is a fixture case, which states its operation, or a function of the product's own
 suite, which is code. That code is read and never run. What it shows is a lower bound: a name of
-an operation in code that also uses the product's package. The compiler decides whether a named
+an operation in code that also uses the product's package. Whether a witness certainly never uses
+it is another question, and ``closed_code.py`` answers it. The compiler decides whether a named
 witness is registered, and that is not repeated here.
 """
 
 from __future__ import annotations
 
 import ast
+import builtins
 import json
 import re
 import sys
@@ -25,28 +27,55 @@ from pathlib import Path
 from typing import Any
 
 import yaml
+from closed_code import Closed, NotCertain, imported_from, runs_nothing
 from declared_symbols import entries, table
 
 NOT_RUN = "not_run"
 RECEIPT_FILES = {"conformance_ir": "conformance-ir.json", "fixture_ir": "fixture-ir.json"}
 
 
+# What a receipt says of a case when it ran and did not hold. Every other word but "pass" means
+# that the case was not decided, and that is no failure.
+FAILED = {"fail", "error", "contradicted"}
+
+
 @dataclass(frozen=True)
 class Scope:
-    imported: dict[str, tuple[str, str]]
-    defined: dict[str, ast.AST]
+    """Everything each top-level name of a module can stand for."""
+
+    imported: dict[str, list[tuple[str, str]]]
+    defined: dict[str, list[ast.AST]]
     stars: list[str]
 
 
-def top_level(body: Iterable[ast.stmt]) -> Iterator[ast.stmt]:
-    """The statements of a module, also inside its conditions, tries and with blocks."""
-    for node in body:
+def own_code(body: Iterable[ast.AST]) -> Iterator[ast.AST]:
+    """Every node that runs with the module itself, so nothing inside a function or a class."""
+    waiting = list(body)
+    while waiting:
+        node = waiting.pop(0)
         yield node
-        for name in ("body", "orelse", "finalbody"):
-            if isinstance(node, ast.If | ast.Try | ast.With):
-                yield from top_level(getattr(node, name, []))
-        for handler in getattr(node, "handlers", []):
-            yield from top_level(handler.body)
+        inside = isinstance(
+            node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef | ast.Lambda
+        )
+        if not inside:
+            waiting = [*ast.iter_child_nodes(node), *waiting]
+
+
+def bound_inside(node: ast.AST) -> set[str]:
+    """Names that get their value inside this code, whose own source is therefore read here too."""
+    found: set[str] = set()
+    for part in ast.walk(node):
+        if isinstance(part, ast.Name) and not isinstance(part.ctx, ast.Load):
+            found.add(part.id)
+        elif isinstance(part, ast.arg):
+            found.add(part.arg)
+        elif isinstance(part, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef):
+            found.add(part.name)
+        elif isinstance(part, ast.ExceptHandler | ast.MatchAs | ast.MatchStar) and part.name:
+            found.add(part.name)
+        elif isinstance(part, ast.MatchMapping) and part.rest:
+            found.add(part.rest)
+    return found
 
 
 class Suite:
@@ -59,7 +88,10 @@ class Suite:
         packaging = table(repository, "packaging")
         self.packages = {str(packaging.get("import_package") or "\0")}
         self.modules: dict[str, ast.Module] = {}
+        self.folders: set[str] = set()
         self.functions: dict[str, ast.AST] = {}
+        self.unread: list[str] = []
+        self.closed: Closed | None = None
         self.scopes: dict[str, Scope] = {}
         roots = structure.get("conformance_harness_roots")
         for root in roots if isinstance(roots, list) and self.registry else ():
@@ -70,14 +102,21 @@ class Suite:
             for path in sorted(folder.rglob("*.py")):
                 parts = path.relative_to(folder).with_suffix("").parts
                 name = ".".join(parts[:-1] if parts[-1] == "__init__" else parts)
+                if name in self.modules:
+                    self.unread.append(name)  # a file and a folder of one name
+                if parts[-1] == "__init__":
+                    self.folders.add(name)
                 try:
                     self.modules[name] = ast.parse(path.read_bytes())
                 except (SyntaxError, ValueError):
-                    continue  # the compiler refuses a suite it cannot parse
+                    self.unread.append(name)  # the compiler refuses a suite it cannot parse
             break
         self.home = module
         if module in self.modules:
-            self.functions = dict(self.registered(self.modules[module]))
+            for name, node in self.registered(self.modules[module]):
+                if name in self.functions:
+                    self.unread.append(name)  # which of two functions counts is not decided here
+                self.functions[name] = node
 
     def registered(self, module: ast.Module) -> Iterator[tuple[str, ast.AST]]:
         """Where each registered name keeps its function. Which names count, the compiler says."""
@@ -110,14 +149,15 @@ class Suite:
     def shows(self, name: str) -> dict[str, Any] | None:
         """The operations a witness's code names, and whether it uses the product at all.
 
-        ``uses_product`` is None where the code leads out of the suite to something unknown, which
-        may well use the product: only code that was followed to its end can be said not to.
+        ``uses_product`` is False only when ``closed_code.py`` followed everything the witness
+        reaches. Otherwise it is None, and ``not_certain`` says at what it stopped. ``runs_nothing``
+        needs no following at all: the function holds nothing but values that are written out.
         """
         start = self.functions.get(name)
         if start is None:
             return None
         words: set[str] = set()
-        uses, opaque = False, False
+        uses = False
         waiting: list[tuple[str, ast.AST]] = [(self.home, start)]
         seen: set[Any] = set()
         while waiting:
@@ -126,8 +166,10 @@ class Suite:
             if key in seen:
                 continue
             seen.add(key)
+            named = isinstance(node, ast.Name)
             scope = self.scope(module)
-            inner = {} if isinstance(node, ast.Name) else self.imports(ast.walk(node), module)
+            inner = {} if named else self.imports(ast.walk(node), module)
+            local = set() if named or isinstance(node, ast.Module) else bound_inside(node)
             notes = {id(n.value) for n in ast.walk(node) if isinstance(n, ast.Expr)}
             for part in ast.walk(node):
                 if isinstance(part, ast.Constant) and isinstance(part.value, str):
@@ -143,70 +185,114 @@ class Suite:
                     self.registry,
                 ):
                     continue
-                if part.id in scope.defined and part.id not in inner:
-                    waiting.append((module, scope.defined[part.id]))
-                    continue
-                known = inner.get(part.id) or scope.imported.get(part.id)
-                for origin, original in [known] if known else [(o, part.id) for o in scope.stars]:
+                if part.id not in inner and part.id in scope.defined:
+                    waiting += [(module, value) for value in scope.defined[part.id]]
+                known = inner.get(part.id) or scope.imported.get(part.id) or []
+                if not known and part.id not in scope.defined and part.id not in local:
+                    if hasattr(builtins, part.id):
+                        continue
+                    known = [(origin, part.id) for origin in scope.stars]
+                for origin, original in known:
                     top = origin.partition(".")[0]
                     if top in self.packages:
                         uses = True
                         words.add(original)
-                    elif found := self.reach(origin, original):
-                        waiting += found
-                    elif known and top not in sys.stdlib_module_names:
-                        opaque = True
-        shown = sorted(self.operations & words) if uses else []
-        return {"operations": shown, "uses_product": uses or (None if opaque else False)}
+                    else:
+                        waiting += self.reach(origin, original)
+        if uses:
+            return {"operations": sorted(self.operations & words), "uses_product": True}
+        try:
+            if self.unread:
+                raise NotCertain(f"{self.unread[0]} cannot be read one way only")
+            self.closed = self.closed or Closed(
+                self.modules, self.folders, self.home, self.registry
+            )
+            self.closed.witness(start)
+        except NotCertain as why:
+            return {"operations": [], "uses_product": None, "not_certain": str(why)}
+        found: dict[str, Any] = {"operations": [], "uses_product": False}
+        if isinstance(start, ast.Name):  # the closed list allows one meaning for it only
+            (start,) = self.closed.bound[self.home].get(start.id) or [start]
+        return {**found, "runs_nothing": True} if runs_nothing(start) else found
 
     def reach(self, origin: str, name: str) -> list[tuple[str, ast.AST]]:
         """A name of another module of the suite, or that whole module where it is what is named."""
         module = f"{origin}.{name}" if f"{origin}.{name}" in self.modules else origin
         if module not in self.modules:
             return []
+        if module != origin and origin in self.modules:
+            # What a package binds comes before its file of that name, unless it binds that file.
+            package = self.scope(origin)
+            others = [e for e in package.imported.get(name, []) if e != (origin, name)]
+            if name in package.defined or others or package.stars:
+                given: list[tuple[str, ast.AST]] = [(origin, ast.Name(id=name, ctx=ast.Load()))]
+                return [*given, (module, self.modules[module])] if package.stars else given
         scope = self.scope(module)
         if module == origin and (name in scope.defined or name in scope.imported or scope.stars):
             return [(module, ast.Name(id=name, ctx=ast.Load()))]
         return [(module, self.modules[module])]
 
-    def imports(self, nodes: Iterable[ast.AST], module: str) -> dict[str, tuple[str, str]]:
-        """Each name these statements import, as (module, name there)."""
-        found: dict[str, tuple[str, str]] = {}
+    def imports(self, nodes: Iterable[ast.AST], module: str) -> dict[str, list[tuple[str, str]]]:
+        """Each name these statements import, as every (module, name there) it can stand for."""
+        found: dict[str, list[tuple[str, str]]] = {}
         for node in nodes:
             if isinstance(node, ast.ImportFrom):
                 origin = self.origin(node, module)
-                found |= {a.asname or a.name: (origin, a.name) for a in node.names if a.name != "*"}
+                for alias in node.names:
+                    if alias.name != "*":
+                        found.setdefault(alias.asname or alias.name, []).append(
+                            (origin, alias.name)
+                        )
             elif isinstance(node, ast.Import):
                 for alias in node.names:
                     name = alias.asname or alias.name.partition(".")[0]
-                    found[name] = (alias.name, alias.name)
+                    found.setdefault(name, []).append((alias.name, alias.name))
         return found
 
-    @staticmethod
-    def origin(node: ast.ImportFrom, module: str) -> str:
-        """The module an import names; a relative one is read from the module that holds it."""
-        above = module.split(".")[: -node.level] if node.level else []
-        return ".".join([*above, *([node.module] if node.module else [])])
+    def origin(self, node: ast.ImportFrom, module: str) -> str:
+        return imported_from(node, module, module in self.folders)
 
     def scope(self, module: str) -> Scope:
-        """What a module of the suite imports and defines at its top level, also conditionally."""
-        if module not in self.scopes:
-            nodes = list(top_level(self.modules[module].body))
-            defined: dict[str, ast.AST] = {}
-            for node in nodes:
-                if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef):
-                    defined[node.name] = node
-                elif isinstance(node, ast.Assign | ast.AnnAssign | ast.AugAssign) and node.value:
-                    targets = node.targets if isinstance(node, ast.Assign) else [node.target]
-                    names = [n for target in targets for n in ast.walk(target)]
-                    defined |= {n.id: node.value for n in names if isinstance(n, ast.Name)}
-            stars = [
-                self.origin(node, module)
-                for node in nodes
-                if isinstance(node, ast.ImportFrom) and node.names[0].name == "*"
-            ]
-            self.scopes[module] = Scope(self.imports(nodes, module), defined, stars)
+        """What a module of the suite binds at its top level, on every branch and in every way."""
+        if module in self.scopes:
+            return self.scopes[module]
+        tree = self.modules[module]
+        nodes = list(own_code(tree.body))
+        defined: dict[str, list[ast.AST]] = {}
+        for node in nodes:
+            if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef):
+                defined.setdefault(node.name, []).append(node)
+            elif isinstance(node, ast.stmt | ast.NamedExpr | ast.comprehension):
+                for name, value in self.assigned(node):
+                    defined.setdefault(name, []).append(value)
+        imported = self.imports(nodes, module)
+        stars = [
+            self.origin(node, module)
+            for node in nodes
+            if isinstance(node, ast.ImportFrom) and node.names[0].name == "*"
+        ]
+        self.scopes[module] = Scope(imported, defined, stars)
         return self.scopes[module]
+
+    @staticmethod
+    def assigned(node: ast.AST) -> Iterator[tuple[str, ast.AST]]:
+        """Each name a statement gives a value, with the code that value comes from."""
+        pairs: list[tuple[ast.AST | None, ast.AST | None]] = []
+        if isinstance(node, ast.Assign):
+            pairs = [(target, node.value) for target in node.targets]
+        elif isinstance(node, ast.AnnAssign | ast.AugAssign | ast.NamedExpr):
+            pairs = [(node.target, node.value)]
+        elif isinstance(node, ast.For | ast.AsyncFor | ast.comprehension):
+            pairs = [(node.target, node.iter)]
+        elif isinstance(node, ast.With | ast.AsyncWith):
+            pairs = [(item.optional_vars, item.context_expr) for item in node.items]
+        elif isinstance(node, ast.Match):
+            for case in node.cases:
+                yield from ((name, node.subject) for name in bound_inside(case.pattern))
+        for target, value in pairs:
+            for part in ast.walk(target) if target is not None and value is not None else ():
+                if isinstance(part, ast.Name) and not isinstance(part.ctx, ast.Load):
+                    yield part.id, value
 
 
 def leaves(node: Any) -> Iterator[Any]:
@@ -236,6 +322,7 @@ class Laws:
     ) -> None:
         self.operations = operations
         self.helpers: set[str] = set()
+        self.empty: set[str] = set()  # witnesses that hold no code at all
         self.suite = Suite(source, repository, operations)
         self.laws: dict[str, dict[str, Any]] = {}
         self.witnesses: dict[str, dict[str, Any]] = {}
@@ -274,6 +361,9 @@ class Laws:
             shown = self.suite.shows(ident)
             found["operations"] = shown["operations"] if shown else []
             found["uses_product"] = shown["uses_product"] if shown else None
+            self.empty |= {ident} if shown and shown.get("runs_nothing") else set()
+            if shown and "not_certain" in shown:
+                found["not_certain"] = shown["not_certain"]
         else:
             found["operations"] = sorted(asked)
         found["execution"] = NOT_RUN
@@ -290,13 +380,28 @@ class Laws:
                     path,
                     f"witness {ident} runs {', '.join(absent)}, which no interface entry declares",
                 )
-            elif found.get("uses_product") is False:
-                yield (
-                    "WITNESS_RUNS_NO_OPERATION",
-                    path,
-                    f"witness {ident} is code that never uses the product's package, so "
-                    f"{', '.join(found['laws']) or 'the law it is for'} has a witness in name only",
-                )
+            elif ident in self.empty:
+                yield "WITNESS_RUNS_NO_OPERATION", path, self.in_name_only(found)
+
+    @staticmethod
+    def in_name_only(found: dict[str, Any]) -> str:
+        return (
+            f"witness {found['witness']} is code that never uses the product's package, so "
+            f"{', '.join(found['laws']) or 'the law it is for'} has a witness in name only"
+        )
+
+    def without_the_product(self) -> Iterator[dict[str, Any]]:
+        """Each witness no use of the product was found in, where only a reader can be certain."""
+        for ident, found in self.witnesses.items():
+            if "uses_product" not in found or found["uses_product"] or ident in self.empty:
+                continue
+            item = {"witness": ident, "laws": found["laws"]}
+            if "not_certain" in found:
+                text = f"no use of the product's package was found in witness {ident}"
+                yield {**item, "detail": text, "reason": found["not_certain"]}
+            elif found["uses_product"] is False:
+                reason = "nothing it reaches uses the product, as far as its source can be read"
+                yield {**item, "detail": self.in_name_only(found), "reason": reason}
 
     def executed(self, verdicts: dict[str, str]) -> None:
         for ident, found in self.witnesses.items():
@@ -307,7 +412,7 @@ class Laws:
         for found in self.witnesses.values():
             for ref in found["laws"]:
                 by_law.setdefault(ref, []).append(found)
-        kept = ("witness", "kind", "operations", "uses_product", "execution")
+        kept = ("witness", "kind", "operations", "uses_product", "not_certain", "execution")
         chain = [
             {
                 **self.laws.get(ref, {"law": ref, "verification_class": None}),
@@ -316,19 +421,33 @@ class Laws:
             }
             for ref, witnesses in sorted(by_law.items())
         ]
+        empty = [
+            w["witness"]
+            for w in self.witnesses.values()
+            if w.get("uses_product") is False and w["execution"] != NOT_RUN
+        ]
+        if empty:
+            receipt = {**receipt, "ran_without_the_product": sorted(empty)}
         return {"receipt": receipt, "laws": chain}
 
     def state(self, witnesses: list[dict[str, Any]]) -> str:
-        """The least any of its witnesses reached, because each shows a part of the law."""
+        """What its witnesses show and, only then, what a receipt adds to it.
+
+        One that never uses the product shows nothing, run or not. Of the others the least that any
+        of them reached counts, because each shows a part of the law.
+        """
         if not witnesses:
             return "no_witness"
-        said = {w["execution"] for w in witnesses}
-        if said - {"pass", NOT_RUN}:
+        real = [w for w in witnesses if w.get("uses_product", True) is not False]
+        if not real:
+            return "in_name_only"
+        said = {w["execution"] for w in real}
+        if said & FAILED:
             return "failed"
-        if NOT_RUN not in said:
-            return "passed"
-        empty = [w for w in witnesses if not w["operations"] and w.get("uses_product") is False]
-        return "in_name_only" if len(empty) == len(witnesses) else NOT_RUN
+        if said != {"pass"}:
+            return NOT_RUN
+        seen = any(w.get("uses_product", True) for w in real)
+        return "passed" if seen else "passed_unseen"
 
 
 def bound(receipt: dict[str, Any], product: Any, files: dict[str, str]) -> str | None:

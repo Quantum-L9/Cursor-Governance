@@ -5,6 +5,8 @@ from __future__ import annotations
 import importlib.util
 from pathlib import Path
 
+import pytest
+
 REPO = Path(__file__).resolve().parents[3]
 SCRIPT = REPO / "ops/scripts/validate_autonomy_contracts.py"
 
@@ -53,6 +55,7 @@ def _consumer_entry() -> dict:
     return next(item for item in manifest["artifacts"] if item["artifact_id"] == PE_CONSUMER)
 
 
+@pytest.mark.optional_consumer
 def test_program_execution_is_registered_but_never_required() -> None:
     mod = _load()
     assert _consumer_entry()["invocation"] == "unrestricted"  # CL16
@@ -60,11 +63,13 @@ def test_program_execution_is_registered_but_never_required() -> None:
     assert PE_CONSUMER not in mod.REQUIRED_ARTIFACT_IDS
 
 
+@pytest.mark.optional_consumer
 def test_the_consumer_entry_agrees_with_the_surface_profile() -> None:
     mod = _load()
     assert mod._program_execution_consumer_errors(REPO, _consumer_entry()) == []
 
 
+@pytest.mark.optional_consumer
 def test_a_consumer_that_disagrees_with_the_profile_fails() -> None:
     mod = _load()
     for key, value, needle in (
