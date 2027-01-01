@@ -1,0 +1,47 @@
+# Used plus asked must stay within the limit. The caller counts, and commits the new total on the
+# condition that the count it read still holds (see outbox-record.yaml).
+schema: l9.behavior-contract/v1
+contract:
+  ref: example.behavior/check-window@1
+  owner: example/library
+  status: authoritative
+  statement: Allow a loan only while the member's loans of this month stay within the limit.
+  source: {artifact: example/library.md, locator: limits, revision: one}
+operation:
+  kind: public_programmatic_surface
+  ref: check_window
+  request_contract_ref: example.contract/window@1
+  result_contract_ref: example.contract/window@1
+enums: []
+inputs:
+- {name: member, from: request, path: [member], sort: string, optional: false, nullable: false}
+- {name: month, from: request, path: [month], sort: string, optional: false, nullable: false}
+- {name: used, from: request, path: [used], sort: int, optional: false, nullable: false}
+- {name: asked, from: request, path: [asked], sort: int, optional: false, nullable: false}
+- {name: limit, from: request, path: [limit], sort: int, optional: false, nullable: false}
+ports: []
+invalid_input: invalid
+steps:
+- guard:
+    require: {op: ge, args: [{var: input.asked}, {const: 1}]}
+    otherwise: {outcome: invalid}
+- derive: {name: total, sort: int, value: {op: add, args: [{var: input.used}, {var: input.asked}]}}
+- guard:
+    require: {op: le, args: [{var: total}, {var: input.limit}]}
+    otherwise: {outcome: full}
+- derive:
+    name: window
+    sort: digest
+    value:
+      op: digest
+      canonicalization: rfc8785
+      encoding: prefixed
+      of: {record: {member: {var: input.member}, month: {var: input.month}}}
+finish: {outcome: within}
+effects: []
+outcomes:
+- {id: within, class: success, contract: result, result: {record: {within: {const: true}, window: {var: window}, total: {var: total}}}}
+- {id: full, class: refusal, contract: result, reason_code: LIMIT_REACHED, result: {record: {within: {const: false}, total: {var: total}}}}
+- {id: invalid, class: refusal, contract: result, reason_code: INVALID, result: {record: {within: {const: false}}}}
+idempotency: {mode: none}
+unresolved: []

@@ -128,6 +128,8 @@ class Checks:
         self.sections: list[str] | None = None
         self.packages: Packages | None = None
         self.reads: Reads | None = None
+        self.binding: str | None = None
+        self.birth: dict[str, Any] | None = None
 
     def add(self, check: str, status: str, **facts: Any) -> None:
         self.rows.append({"check": check, "status": status, **plain(facts)})
@@ -321,14 +323,19 @@ def product(root: Path, checks: Checks, args: argparse.Namespace) -> None:
             return
         checks.rows[-1]["selected"] = plain(chosen)
         binding = chosen["binding"]
+    checks.binding = binding
 
     closure = importlib.import_module("l9_semantic_compiler.product.birth_closure")
-    built = checks.run(
-        "conformance_closure",
-        lambda: closure.compile_birth_closure(
-            **paths, **compile_args, target_binding=binding, source_revision=revision
-        ),
+    close = partial(
+        closure.compile_birth_closure,
+        **paths,
+        **compile_args,
+        target_binding=binding,
+        source_revision=revision,
     )
+    built = checks.run("conformance_closure", close)
+    if built is not None and not args.twin:
+        checks.birth = birth(documents["repository"], built, close, checks.compiler_error)
     if built is not None:
         checks.rows[-1]["requirements"] = plain(built.requirements)
         # What a conformance receipt of these laws, cases and witnesses names by digest.
@@ -370,6 +377,32 @@ def product(root: Path, checks: Checks, args: argparse.Namespace) -> None:
         checks.run(
             "package_build", lambda: compiler.compile_package(build, implementation, **lowering)
         )
+
+
+def birth(
+    repository: Any, built: Any, close: Callable[..., Any], compiler_error: type[Exception]
+) -> dict[str, Any]:
+    """What a birth still needs, in the compiler's words: its requirements and its strict refusals.
+
+    None of it is a defect of the pack, so it is no row among the checks.
+    """
+    facts: dict[str, Any] = {"requirements": plain(built.requirements), "refusals": []}
+    try:
+        close(strict=True)
+    except compiler_error as exc:
+        said = plain(getattr(exc, "diagnostics", None) or {})
+        alone = {k: said[k] for k in ("field", "remedy") if k in said}
+        facts["refusals"] = said.get("refusals") or [{**alone, "detail": str(exc)}]
+    except Exception as exc:  # as in Checks.run: the compiler gives some input no typed error
+        facts["not_answered"] = f"{type(exc).__name__}: {exc}"
+    name = "l9_semantic_compiler.passes.repository_projection"
+    if importlib.util.find_spec(name) is not None:
+        try:
+            importlib.import_module(name).projection_plan(repository, gate=None)
+        except compiler_error as exc:
+            said = plain(getattr(exc, "diagnostics", None) or {})
+            facts["refusals"].append({"stage": "projection", "detail": str(exc), **said})
+    return facts
 
 
 class Packages:
@@ -631,6 +664,19 @@ class Twin:
         return {"observed": True, "readers": readers}
 
 
+def authority_schema(root: str | None, revision: str, name: str) -> dict[str, Any] | None:
+    """The authority's schema at the revision the compiler implements, never the checkout's."""
+    if not root:
+        return None
+    done = subprocess.run(
+        ["git", "-C", root, "show", f"{revision}:semantics/{name}"],
+        env={**GIT_ENV, "HOME": os.environ.get("HOME", "")},
+        capture_output=True,
+    )
+    document = yaml.safe_load(done.stdout) if done.returncode == 0 else None
+    return document if isinstance(document, dict) else None
+
+
 class Contracts:
     """The compiler's own verdict on each behavior and structural contract of the source root."""
 
@@ -665,21 +711,9 @@ class Contracts:
     def inside(self, file: Path) -> bool:
         return file.is_file() and file.is_relative_to(self.root.resolve())
 
-    def schema(self, name: str) -> dict[str, Any] | None:
-        """The authority's schema at the revision the compiler implements, never the checkout's."""
-        if not self.authority_root:
-            return None
-        done = subprocess.run(
-            ["git", "-C", self.authority_root, "show", f"{self.revision}:semantics/{name}"],
-            env={**GIT_ENV, "HOME": os.environ.get("HOME", "")},
-            capture_output=True,
-        )
-        document = yaml.safe_load(done.stdout) if done.returncode == 0 else None
-        return document if isinstance(document, dict) else None
-
     def passes(self, check: str, name: str, schema: str) -> tuple[Any, dict[str, Any]] | None:
         module = f"l9_semantic_compiler.passes.{name}"
-        rules = self.schema(schema)
+        rules = authority_schema(self.authority_root, self.revision, schema)
         if importlib.util.find_spec(module) is None or rules is None:
             lacks = f"{module} is not in this compiler" if rules else f"no {schema} at its pin"
             self.checks.add(check, "unavailable", detail=lacks)
@@ -947,14 +981,13 @@ def gate_rules(compiler: Any) -> dict[str, dict[str, Any]]:
 
 def input_notes(source: Path) -> dict[str, str]:
     """What this revision documents about each surface; a pass it lacks is simply absent."""
-    found = {}
-    for name in AUTHORED:
-        path = source / "l9_semantic_compiler" / "passes" / f"{name}.py"
-        text = path.read_text(encoding="utf-8") if path.is_file() else ""
-        note = ast.get_docstring(ast.parse(text))
-        if note:
-            found[name] = note
-    return found
+    passes = source / "l9_semantic_compiler" / "passes"
+    notes = {name: docstring(passes / f"{name}.py") for name in AUTHORED}
+    return {name: note for name, note in notes.items() if note}
+
+
+def docstring(path: Path) -> str | None:
+    return ast.get_docstring(ast.parse(path.read_text("utf-8"))) if path.is_file() else None
 
 
 def main() -> int:
@@ -1006,6 +1039,7 @@ def main() -> int:
         workflow_only(root, checks)
     facts.update(checks=checks.rows, stand_ins=checks.stand_ins, unread=checks.unread)
     facts["sections_not_covered"] = checks.sections
+    facts["birth"] = checks.birth
     if checks.packages is not None:
         facts["packages"] = checks.packages.facts
         facts["required_capabilities"] = checks.packages.required

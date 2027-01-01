@@ -6,7 +6,7 @@ every value to that donor, and digests bound by the skill's own ``rebind``.
 
 Run it to write one to disk, as a worked example or for a consumer's own tests:
 
-  specimens.py {node,dependency,workflow,concept} DIRECTORY AUTHORITY_ROOT [AUTHORITY_REVISION]
+  specimens.py {node,dependency,dependency-with-behavior,workflow,concept} DIRECTORY AUTHORITY_ROOT [AUTHORITY_REVISION]
 
 Name the revision the selected compiler pins; without one, the checkout's HEAD is bound.
 """
@@ -17,6 +17,7 @@ import copy
 import functools
 import hashlib
 import json
+import re
 import shutil
 import sys
 from collections.abc import Callable
@@ -32,6 +33,8 @@ import expression_fidelity as fidelity  # noqa: E402
 from validate_expression import leaf_pointers, load_yaml, pointer_get  # noqa: E402
 
 NODE = SKILL / "tests" / "fixtures" / "node"
+LENDING = SKILL / "tests" / "fixtures" / "lending"
+OUTBOX = SKILL / "references" / "contract-examples" / "outbox-record.yaml"
 SOURCE = "product"
 Edit = Callable[[dict[str, Any]], None]
 
@@ -92,6 +95,147 @@ def as_dependency(files: dict[str, Any]) -> dict[str, Any]:
     return files
 
 
+def with_behavior(files: dict[str, Any]) -> dict[str, Any]:
+    """The dependency again, as one whose operations are generated from behavior contracts.
+
+    It records a loan in a store its consumer supplies. Functions of its own suite prove its laws,
+    because a declarative case has no way to supply a port.
+    """
+    files = json.loads(
+        re.sub("tally(-node)?", "lending", json.dumps(files).replace("Tally", "Lending"))
+    )
+    for name in [n for n in files if n.startswith("contracts/")]:
+        del files[name]
+    added = {p.relative_to(LENDING).as_posix(): load_yaml(p) for p in LENDING.rglob("*.yaml")}
+    text = OUTBOX.read_text(encoding="utf-8")
+    for example, own in {
+        "example.contract/record-loan@1": "urn:disposable:lending:RecordLoan:1.0",
+        "example.port/loans": "urn:disposable:lending:port:LoanStore:1.0",
+        "example.behavior/": "disposable.lending.behavior/",
+        "example/library.md": "disposable.lending/source",
+        "example/library": "disposable.lending",
+    }.items():
+        text = text.replace(example, own)
+    added["behavior/record-loan.yaml"] = yaml.safe_load(text)
+    files.update(added)
+    record, back, store = (
+        f"urn:disposable:lending:{name}:1.0" for name in ("RecordLoan", "ReadBackLoan", "LoanStore")
+    )
+    capability = "disposable.lending.capability/loan-records"
+    topology, repository = files["product-topology.yaml"], files["repository-spec.yaml"]
+    topology["identity"]["semantic_scope"] = "loan_records"
+    topology["purpose"] = {
+        "statement": "Record a loan once within the limit, with the notice about it.",
+        "capability_refs": [capability],
+    }
+    topology["boundary"].update(owns=["loan_records"], does_not_own=["members", "sending_notices"])
+    topology["requirements"]["hard_constraints"] = [
+        "A record and its notice are written in one commit or not at all."
+    ]
+    topology["capabilities"]["provides"] = [
+        {"capability_ref": capability, "contract_refs": [record, back]}
+    ]
+    topology["consumption"]["invocation_contract_refs"] = [record, back]
+    topology["contracts"].update(public=[record, back], required=[store])
+    topology["contracts"]["behavior"] = [
+        {"ref": document["contract"]["ref"], "digest": "sha256:0"}
+        for name, document in files.items()
+        if name.startswith("behavior/")
+    ]
+    topology["architecture"]["required_pattern_refs"] = ["l9.pattern/dependency-package@1"]
+    topology["interfaces"]["public_programmatic_surfaces"] = [
+        {
+            "id": name.replace("-", "_"),
+            "capability_ref": capability,
+            "contract_ref": contract,
+            "behavior_contract_ref": f"disposable.lending.behavior/{name}@1",
+        }
+        for name, contract in (("record-loan", record), ("read-back-loan", back))
+    ]
+    topology["ports"] = {
+        "inbound": [
+            {
+                "port_ref": "urn:disposable:lending:port:Lending:1.0",
+                "capability_ref": capability,
+                "contract_refs": [record, back],
+            }
+        ],
+        "outbound": [
+            {
+                "port_ref": "urn:disposable:lending:port:LoanStore:1.0",
+                "contract_refs": [store],
+            }
+        ],
+    }
+    # Only an interface action may be named under consequential_operations, and there is none.
+    topology["effects"]["effect_classes"] = ["store_read", "store_commit"]
+    topology["build"] = {"target_binding_refs": ["l9.binding/python-dependency-package@2"]}
+    surfaces = repository["source_surfaces"]["authoritative"]
+    surfaces["domain"] = [e for e in surfaces["domain"] if "contracts/" not in e["path"]]
+    for path, document in added.items():
+        if path.startswith(("contracts/", "behavior/")):
+            surfaces["domain"].append(
+                {
+                    "path": path,
+                    "semantic_role": path.partition("/")[0],
+                    "coordinate": document.get("id") or document["contract"]["ref"],
+                }
+            )
+    repository["repository_structure"].update(
+        semantic_roots=["contracts/", "behavior/"],
+        conformance_harness_roots=["proof"],
+        conformance_witnesses="witnesses:WITNESSES",
+    )
+    laws = added["conformance/invariants.yaml"]
+    cases = files["conformance/fixture-cases.yaml"]
+    del cases["local_call_surfaces"]
+    source = {**cases["law_index"][0]["source"], "digest": "sha256:0"}
+    cases["law_index"] = [
+        {
+            "law_ref": law["id"],
+            "law_kind": "product_invariant",
+            "statement": law["statement"],
+            "verification_class": law["verification_class"],
+            "source": source,
+        }
+        for law in laws["invariants"]
+    ]
+    cases["fixture_cases"] = []
+    named = ("loan.over_the_limit", "loan.recorded_once", "loan.undecided_then_read_back")
+    cases["witnesses"] = [
+        {"id": name, "cites": [law["id"]]}
+        for name, law in zip(named, laws["invariants"], strict=True)
+    ]
+    workflow = files["workflow-spec.yaml"]
+    text = json.dumps(workflow)
+    for old, new in {
+        "LendingRequest": "RecordLoan",
+        "LendingResult": "RecordLoan",
+        "check_every_entry_is_a_whole_number": "check_the_limit",
+        "sum_admitted_entries": "commit_the_loan_and_its_notice",
+        "store_entries": "send_a_notice",
+        "check_entries": "check_limit",
+        "sum_entries": "record_loan",
+        "admitted_entries": "admitted_loan",
+        "entry_not_a_whole_number": "limit_reached",
+        "lending_result": "loan_record",
+        "summed": "recorded",
+        "lending-sum": "record-loan",
+    }.items():
+        text = text.replace(old, new)
+    workflow = files["workflow-spec.yaml"] = json.loads(text)
+    workflow["workflow"]["id"] = "disposable.lending.workflow/record"
+    workflow["purpose"]["statement"] = "Check the limit, then record the loan and its notice."
+    workflow["preconditions"] = ["the consumer supplies the loan store"]
+    workflow["failure_semantics"]["outcomes"] = {
+        "recorded": {"when": "the loan and its notice were written, now or before"},
+        "rejected": {"when": "one more loan would be over the limit"},
+    }
+    workflow["recovery"]["rule"] = "An undecided commit is settled by read_back_loan."
+    workflow["validation"]["acceptance"] = [law["id"] for law in laws["invariants"]]
+    return files
+
+
 class Specimen:
     """One pack under construction. Edits run before the capture record is written."""
 
@@ -99,6 +243,7 @@ class Specimen:
         self.base, self.pack = base, base / "pack"
         self.revision, self.ledgers = revision, ledgers
         self.files: dict[str, Any] = {}
+        self.code: dict[str, str] = {}
         self.source = SOURCE
         self.capture_extra: dict[str, Any] = {}
         self.unknowns: list[dict[str, Any]] = []
@@ -117,6 +262,9 @@ class Specimen:
             as_json = target.suffix == ".json"
             text = json.dumps(document) if as_json else yaml.safe_dump(document, sort_keys=False)
             target.write_text(text, encoding="utf-8")
+        for name, text in self.code.items():
+            (root / name).parent.mkdir(parents=True, exist_ok=True)
+            (root / name).write_text(text, encoding="utf-8")
         capture = self.capture()
         if tamper is not None:
             tamper(capture)
@@ -259,6 +407,14 @@ def dependency(base: Path, revision: str, ledgers: Path | None = None) -> Specim
     return made
 
 
+def dependency_with_behavior(base: Path, revision: str, ledgers: Path | None = None) -> Specimen:
+    made = Specimen(base, revision, ledgers)
+    made.files = with_behavior(as_dependency(documents()))
+    for path in sorted(LENDING.rglob("*.py")):
+        made.code[path.relative_to(LENDING).as_posix()] = path.read_text(encoding="utf-8")
+    return made
+
+
 def workflow(base: Path, revision: str, ledgers: Path | None = None) -> Specimen:
     """A governed workflow that belongs to no product: one root, no topology."""
     made = Specimen(base, revision, ledgers)
@@ -307,6 +463,12 @@ if __name__ == "__main__":
     kind, directory, ledgers_root, *given = sys.argv[1:]
     head = fidelity.git(Path(ledgers_root), "rev-parse", "HEAD") or b""
     commit = given[0] if given else head.decode().strip()
-    build = {"node": node, "dependency": dependency, "workflow": workflow, "concept": concept}[kind]
+    build = {
+        "node": node,
+        "dependency": dependency,
+        "dependency-with-behavior": dependency_with_behavior,
+        "workflow": workflow,
+        "concept": concept,
+    }[kind]
     written = build(Path(directory), commit, Path(ledgers_root)).write()
     print(json.dumps({"pack": str(written.pack), "reference_donor": str(written.donor)}))

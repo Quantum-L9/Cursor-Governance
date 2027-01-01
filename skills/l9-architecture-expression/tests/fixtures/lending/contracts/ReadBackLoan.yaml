@@ -1,0 +1,7 @@
+schema: disposable.lending/operation-contract@1
+id: urn:disposable:lending:ReadBackLoan:1.0
+request:
+  loan: {type: string, required: true}
+result:
+  loan: {type: string, required: false}
+  code: {type: string, values: [UNDECIDED, NO_ANSWER, INVALID], required: false}

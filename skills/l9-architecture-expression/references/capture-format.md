@@ -25,7 +25,8 @@ canonical:
   revision: "<immutable commit>"  # NEVER a branch alone
   resolution: resolved           # resolved|partial|unresolved
   receipt_ref: "<verified resolver receipt or null>"
-  sources: []                    # applicable verified source refs/digests
+  sources:                       # each ledger used, by the digest of its bytes at that revision
+    - {ref: semantics/product_kinds.yaml, digest: "<64 hex>"}
 message_coverage:
   - message_id: m001
     assessment: material          # material|immaterial|unavailable
@@ -87,7 +88,7 @@ A `subject` is a claim id, a declared source path, or a place in the ProductTopo
 
 In a file the compiler reads, a `non_semantic_pointers` reason must start with a checkable class: `canonical:`, `derived:`, `unknown:`, `baseline:` or `coordinate:`. See [compiler-input-qualification.md](compiler-input-qualification.md). Elsewhere, free-text reasons stay valid.
 
-The YAML example is illustrative; no fictional hash or revision is admissible. Local capture keys have **no authority** beyond enabling a mechanical evidence audit.
+The YAML example is illustrative; no fictional hash or revision is admissible. For software, `qualify_compiler_input.py requirements` prints the `canonical` block with the revision and digests of the selected compiler, ready to copy. Local capture keys have **no authority** beyond enabling a mechanical evidence audit.
 
 ## Original donor boundary and machine check
 
