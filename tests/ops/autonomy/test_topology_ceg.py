@@ -694,7 +694,7 @@ SECRET = "somebody's own words"
 
 
 def test_a_row_hands_out_named_fields_only() -> None:
-    more = {"facts": [SECRET], "facts_truncated": SECRET, "explanation": SECRET}
+    more: dict[str, Any] = {"facts": [SECRET], "facts_truncated": SECRET, "explanation": SECRET}
     row = provider(A, **more)
     row["candidate"]["statement"] = SECRET
     out = topology_ceg.ask("command", lambda: Answer(row))

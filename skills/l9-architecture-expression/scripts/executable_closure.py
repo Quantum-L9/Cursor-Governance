@@ -482,8 +482,8 @@ class Closure:
                 continue
             done.add(name)
             for _, value in leaves(self.sources[name]["document"]):
-                ref = self.cited(value)
-                other = self.names[ref] if ref else None
+                cited = self.cited(value)
+                other = self.names[cited] if cited else None
                 if other and other != name:
                     users.setdefault(other, set()).add(name)
                     waiting.append(other)

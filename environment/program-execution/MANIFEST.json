@@ -1607,7 +1607,7 @@
     },
     {
       "path": "integrations/autonomy-control-plane/program_authority.py",
-      "sha256": "411083e4c674b88d6de6cc8278592e13e14e9ca4022736b1732b9754e367106e"
+      "sha256": "d2b141f86603efd426916006a9c28719861c6242b09411fa90f9e947f6659612"
     },
     {
       "path": "integrations/autonomy-control-plane/tests/test_bridge.py",

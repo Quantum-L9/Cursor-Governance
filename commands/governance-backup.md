@@ -56,4 +56,5 @@ export GOVERNANCE_BACKUP_SKIP=1
 bash .cursor-commands/ops/scripts/setup_workspace_symlinks.sh
 ```
 
-Installs `~/.cursor/hooks.json` sessionEnd hook + symlink to this backup script.
+Wires the workspace. No session-end hook runs this backup: session end never pushes
+(CANONICAL_LAW §5.1, 2026-09-13), so this command is the operator's own push.

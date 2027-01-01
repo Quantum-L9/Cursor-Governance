@@ -1744,6 +1744,7 @@ def handle(
 
     def run() -> None:
         held: dict[str, Any] = {}
+        remedy = ""
         try:
             result.append(
                 _sync(
@@ -1758,7 +1759,8 @@ def handle(
             )
         except Exception as exc:  # noqa: BLE001 - State unavailable, refused or broken: one line
             text = " ".join(str(exc).split())[:300]
-            result.append(f"L9 session state: skipped ({type(exc).__name__}: {text})")
+            remedy = _client_remedy() if "client not installed" in text else ""
+            result.append(f"L9 session state: skipped ({type(exc).__name__}: {text}){remedy}")
         in_campaign = campaign_work
         lost = (
             unmarked and held.get("existed") or read_marker(session_id, source).get(UNRECOVERED_KEY)
@@ -1779,17 +1781,17 @@ def handle(
         if event_name == "SessionStart" and bound(session_id, source):
             wanted = None
         if in_campaign:
-            result.extend(
-                _continuity(
-                    event,
-                    env=source,
-                    store=held.get("store"),
-                    session_payload=held.get("payload"),
-                    named=wanted,
-                    problem=problem,
-                    retry=retry,
-                )
+            lines = _continuity(
+                event,
+                env=source,
+                store=held.get("store"),
+                session_payload=held.get("payload"),
+                named=wanted,
+                problem=problem,
+                retry=retry,
             )
+            # The skipped line may name the remedy already; one hook output says it once.
+            result.extend(line.replace(remedy, "") if remedy else line for line in lines)
         elif held.get("payload"):
             try:
                 notice = _ordinary_notice(event, source, held["store"], held["payload"])
