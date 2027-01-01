@@ -2446,21 +2446,23 @@ def handle(
         known = marker.get("committed") and marker.get("objective")
         lane_asks = _prompt_asks(session_id, source)
         others = named or waiting or asks or unstated or marker.get(UNRECOVERED_KEY)
+        # A prompt that states no usable binding costs no State call; it is still said.
+        told = ""
+        if known and problem and not others:
+            told = _continuity(
+                event, env=source, store=None, session_payload=None, named=None, problem=problem
+            )[0]
         if known and lane_asks and not others:
             binding = bound(session_id, source) or {}
             claim = _at_place(session_id, source, CLAIM_KEY, _place(binding))
             if claim and _remaining(claim.get("expires_at")):
                 # Only the renewal is due: as after a Bash call, with its limit and its pause.
-                return _renew_on_tool_call(session_id, source, port_factory)
+                renewal = _renew_on_tool_call(session_id, source, port_factory)
+                return "\n".join(line for line in (renewal, told) if line) or None
             write_marker(session_id, source, **{PROMPT_TRIED_KEY: time.time()})
-        if known and not (
-            named or waiting or asks or unstated or lane_asks or marker.get(UNRECOVERED_KEY)
-        ):
-            # A prompt that states no usable binding costs no State call; it is still said.
-            if problem:
-                return _continuity(
-                    event, env=source, store=None, session_payload=None, named=None, problem=problem
-                )[0]
+        if known and not (others or lane_asks):
+            if told:
+                return told
             return str(marker[SUPERSEDED_KEY]) if marker.get(SUPERSEDED_KEY) else None
     if event_name == "PostToolUse":
         note_work_dir(event, source)
