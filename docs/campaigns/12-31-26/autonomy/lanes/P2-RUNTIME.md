@@ -47,12 +47,12 @@ Report the mode JSON if you re-bind it, then blockers, questions, publication an
 
 # Result (builder, 2026-12-31, main 246d2d0a)
 
-**Nothing needs to be merged or extracted.** The table is [RUNTIME-LEDGER.tsv](../RUNTIME-LEDGER.tsv): 76 mechanisms, one row and one disposition each. Row ids below (R root `autonomy/`, O other root, P Program Execution) refer to it. Where a cell says so, the details are with the CTO. The hash in the header is that of the brief as issued; its text above is shortened by one word.
+**Nothing needs to be merged or extracted.** The table is [RUNTIME-LEDGER.tsv](../RUNTIME-LEDGER.tsv): 77 mechanisms, one row and one disposition each. Row ids below (R root `autonomy/`, O other root, P Program Execution) refer to it. Where a cell says so, the details are with the CTO. The hash in the header is that of the brief as issued; its text above is shortened by one word.
 
 | Disposition | Rows | Count |
 |---|---|---|
 | PRESERVE | R01 R02 R04 R06 R07 R08 R09 R10 R12 R13 R18 R19 R20 R22, O01 O02 O03 O05 to O15, P11 P24 P25 P32 | 32 |
-| ISOLATE (stays in PE, root does not use it) | P01 P02 P03 P04 P06 P08 P09 P10 P12 to P19 P21 P22 P23 P26 to P29 P31 P37 P38 P39 | 27 |
+| ISOLATE (stays in PE, root does not use it) | P01 P02 P03 P04 P06 P08 P09 P10 P12 to P19 P21 P22 P23 P26 to P29 P31 P37 to P40 | 28 |
 | BLOCKED | R03 R11, P07 P20 P33 to P36 | 8 |
 | RETIRE_WITH_PROOF (root only) | R14 R15 R16 R17 R21 | 5 |
 | ALREADY_SATISFIED | R05 P05 | 2 |
@@ -63,7 +63,7 @@ Report the mode JSON if you re-bind it, then blockers, questions, publication an
 ## Who uses what
 
 - **Root's runtime (R01) has one user: PE.** It starts with `make campaign`, or in the `/lcto-pec` container. No registered hook creates its database, and this machine has none after a day of governed sessions (E2, E3).
-- **Of the four root users named in the brief, two need no runtime:** `pr_fleet.py` and `result_bridge.py` use pure functions from it (R07, R09) and a role map (R18). `compose_start.py` and `gateway.py` open the database only when a Cursor Task carries an admission token, and no production code issues one (R11).
+- **Of the four root users named in the brief, two need no runtime:** `pr_fleet.py` and `result_bridge.py` use pure functions from it (R07, R09) and a role map (R18). `compose_start.py` and `gateway.py` open the database only when a Cursor Task carries an admission token. A documented issuer exists: the skill `l9-bounded-autonomy` and the cursor-subagents README tell an agent to run `mint_admission.py` before the launch. No code runs it, and real use is UNKNOWN (R11).
 - **CTO lanes, root's runtime and PE programs are three layers, not three copies.** A CTO lane is claimed in State (O02), a PE task is leased in PE's database (P02), and one worker's effects are bounded by a root lease that is checked against the PE lease and cannot outlive it (R04).
 - **PE already takes the shared part from root:** the overlap rule (R07), the capability gateway (R08) and the capacity profile (O12).
 
@@ -104,8 +104,8 @@ Enforced in `autonomy/runtime/capability_gateway.py:104-130`, with the verifier 
 |---|---|---|---|
 | 1 | details with the CTO | O04 | |
 | 2 | details with the CTO | P34 P35 | |
-| 3 | Decide on token admission: name who issues tokens, or retire the issuing side with the saturation scheduler | R11 R03 | one question, then medium |
-| 4 | Retire root's unused adapter parts, in this order: search the other repositories once, PE drops its presence check, then root removes the files | R14 to R17 | small |
+| 3 | Decide on token admission: keep the documented route, or retire it. Retiring also changes `skills/l9-bounded-autonomy/SKILL.md:46-50`, `environment/agents/cursor-subagents/README.md:61-64`, `commands/gmp.md:174` and rule 77 | R11 R03 | one question, then medium |
+| 4 | Retire root's unused adapter parts, in this order: search the other repositories once; root removes R14 to R16 with their commands in `autonomy/README.md:268-270`; root gives Claude Code another bootstrap carrier that `validate_executable_peers.py` accepts; PE drops its presence check; root removes the R17 file | R14 to R17 | small to medium |
 | 5 | Correct `autonomy/README.md`: its commands exit with "disabled" | R21 | very small |
 | 6 | Ask the operator whether the Controller package was ever given out | P36 | one question |
 
@@ -125,10 +125,10 @@ Run from the root of the repository. `T` stands for `':!**/tests/**' ':!**/test_
 | E2 | `jq -r '.hooks\|to_entries[]\|.key as $k\|.value[].hooks[].command\|"\($k) \(.)"' .claude/settings.json`; for Cursor `jq -r '.hooks[][].command' ops/hooks/hooks.json.template` | registered hooks; none names `autonomy/runtime` or `autonomy/adapters` |
 | E3 | `find / -name runtime.sqlite3 -not -path '/proc/*'; ls ~/.l9/programs` | no runtime database and no program workspace on this machine |
 | E4 | `git grep -nE 'lane_claim' -- '*.py'` | the C3 gate and its tests |
-| E5 | `git grep -nE 'request_agent\(\|mint_admission\|create_admission\(\|heartbeat_hook\|tool_hook\|JsonLineBridge\|build_claude_task\|next_cycle\(' -- '*.py' '*.sh' '*.json' '*.mk' T` | callers of the adapter parts |
-| E6 | `git grep -nE 'claim_lease\|worker_lane\|join_controller\|merge_coordinator\|state_store\|scope_disjoint\|campaign_host\|pec_fill' -- '*.py' '*.mk' '*.sh' T` | callers inside PE's autonomy folder |
+| E5 | `git grep -nE 'request_agent\(\|mint_admission\|create_admission\(\|L9_ADMISSION_TOKEN\|cursor/host_bridge\|heartbeat_hook\|tool_hook\|JsonLineBridge\|adapters[./]bridge\|claude_code[./]adapter\|adapters/claude_code/\|build_claude_task\|next_cycle\(' -- '*.py' '*.sh' '*.json' '*.mk' '*.md' '*.mdc' T` | callers of the adapter parts, and the documents that tell an agent to run them |
+| E6 | `git grep -nE 'claim_lease\|worker_lane\|join_controller\|merge_coordinator\|state_store\|scope_disjoint\|campaign_host\|pec_fill' -- '*.md' '*.mdc' '*.py' '*.mk' '*.sh' T` | callers inside PE's autonomy folder |
 | E7 | `git grep -nE 'plan_ready_set\|sequence_allocator\|worker_process\|worker_effect_hook\|inference_route\|pe_worker\|collect_evidence' -- '*.py' T` | the PE parts that a campaign uses |
-| E9 | `git grep -nE 'mission_admission\|bind_mission\|PROGRAM_INTENT_V1' -- '*.py' T` | no caller creates a Mission admission; the intent is a compile entry |
+| E9 | `git grep -nE 'mission_admission\|bind_mission\|PROGRAM_INTENT_V1' -- '*.md' '*.mdc' '*.py' T` | no caller creates a Mission admission; the intent is a compile entry |
 | E10 | `git grep -nE 'peer_readiness\|status_probe\|context_renderer' -- '*.py' T` | the bootstrap users |
 | E11 | `grep -nE 'adapter_id\|status' environment/program-execution/registry/EXECUTION_ADAPTER_{REGISTRY,HEALTH}.yaml; sed -n 42p environment/program-execution/scripts/router.py` | dormant adapters, and the router's refusal |
 | E12 | `git grep -nE 'sqlite3\.connect\|campaign-status\.json\|_write_json\(\|put_decisions\(' -- '*.py' T` | who writes which store |
@@ -139,7 +139,10 @@ Run from the root of the repository. `T` stands for `':!**/tests/**' ':!**/test_
 | E17 | `python -m autonomy.adapters.tool_hook --phase pre; python -m autonomy.compiler.graph_compiler --help` | both exit with "disabled" |
 | E18 | `python ops/autonomy/session_state.py show` in a campaign session | this campaign's records in State, written today |
 | E20 | `git grep -n 'repo_write_lock' -- '*.sh' T` | users of the write lock |
+| E21 | `python environment/agents/tools/validate_executable_peers.py`; `sed -n '14,19p;137,150p' environment/agents/tools/validate_executable_peers.py` | the validator passes today, and why it needs the R17 file |
 
-**Dynamic loads.** E5 and E6 search for the file name as text, so they also find a load by path and a name in a configuration file. Loads that build the name while running were checked with `git grep -nE 'import_module\(|runpy\.|__import__\(|spec_from_file_location\(' -- '*.py' T`: each takes a fixed path or a name from its own package, and none reaches a module marked TESTS. `workflows/runner.py:459` runs what a workflow definition names; no workflow names one of them.
+**Dynamic loads.** E5 and E6 search for the file name as text, so they also find a load by path and a name in a configuration file. Loads that build the name while running were checked with `git grep -nE 'import_module\(|runpy\.|__import__\(|spec_from_file_location\(' -- '*.py' T`: each takes a fixed path or a name from its own package, and none reaches a module marked TESTS. `workflows/runner.py:459` runs what a workflow definition names; no workflow names one of them. A path put together from parts is not found by such a search: `validate_executable_peers.py` builds the R17 path from the peer's name. Searching for the folder names as quoted strings (`git grep -nE '"(autonomy|autonomy/[a-z_/]*|peer_execution|peer_execution/autonomy|mission)/?"' -- '*.py' T`) shows no second case for the rows marked TESTS or TEXT.
 
-**Kind of evidence.** Everything here is static reading, except E3, E16, E17 and E18. No PE campaign and no container was run, and no Cursor session was observed. "PE" in the column `use` means that the code of a campaign calls it. When a campaign last ran is UNKNOWN: GitHub's last pull request that matches the branch name `campaign/` is #1515 of 2026-12-04, and runs against other repositories would not show here.
+**Instructions count as use.** E5, E6 and E9 also read Markdown, because an agent can be told to run a command that no code calls. For R11, R14, R15, R16 and R17 that changed the row; the files of P13 to P16 appear only in the list `filetree.md` (other documents name their folder, not them), and for P26 only PE's own compiler README does.
+
+**Kind of evidence.** Everything here is static reading, except E3, E16, E17, E18 and E21. No PE campaign and no container was run, and no Cursor session was observed. "PE" in the column `use` means that the code of a campaign calls it. When a campaign last ran is UNKNOWN: GitHub's last pull request that matches the branch name `campaign/` is #1515 of 2026-12-04, and runs against other repositories would not show here.
