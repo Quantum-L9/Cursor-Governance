@@ -2,7 +2,7 @@ Campaign: CG-AUTONOMY-DISENTANGLE-CONVERGE-01
 Lane: LAW-RECORD
 Brief-Kind: builder
 Repository: Quantum-L9/Cursor-Governance
-Brief-SHA256: 82ac75bd69f0260230dd1aa96e77a2a2f0044c0c4e0842309bd5b1d4d6ea93fa
+Brief-SHA256: 9a4043b331768970d03504786892b60bac3c05b07c01eb3711931aaaea14a9c9
 
 # LAW-RECORD: a general release order, and the place of its records
 
@@ -11,7 +11,7 @@ CANONICAL_LAW 6.2.25 items 1 to 4 say what approves a release and what that cove
 
 ## WRITE PATHS
 - `CANONICAL_LAW.md`: one new dated section at the end, nothing else. This brief names the file for this purpose only
-- `skills/l9-release-publication/SKILL.md`, step 4 and the sentences on who orders a release and on rollback, and the files generated from it
+- `skills/l9-release-publication/SKILL.md`, step 4 and the sentences on who orders a release and on rollback, the same statements in `skill_intelligence_report.yaml` and `expertise_model.yaml` beside it, and the files generated from them
 - `docs/campaigns/12-31-26/autonomy/lanes/LAW-RECORD.md` (this spec)
 
 ## SPEC

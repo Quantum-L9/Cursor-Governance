@@ -82,8 +82,8 @@ Do not use it for:
    one the operator typed, not limited to one product (CANONICAL_LAW §6.2.28). It covers the
    qualified releases in its scope that the master CTO named in a CTO ASSIGN (product,
    version, host, the operator's words and date), or, without a master, the session that
-   received it. Nobody else adds one. It ends with its stated window or set, when the
-   operator ends it, or 24 hours after its start (none stated: after it was typed).
+   received it. Nobody else adds one. It lifts no freeze, exclusion or pause, and ends when
+   §6.2.28 item 3 says: with its window or set, and after 24 hours at the latest.
 2. Core's release engine and runner at the revision releases run at.
 3. The repository's `.l9/release.json` (Core schema
    `tools/l9_release/release.schema.json`, `l9.release/v1`), its version authority and
@@ -262,8 +262,8 @@ If `docker_sandbox.py ensure` fails, or Docker is unavailable on the surface, re
        `Quantum-L9/l9-state`, as `release-approvals/<repository>-<version>.md`. The pull
        request then says only "approved by the operator on <date>, record kept privately".
        When the private record cannot be written, stop.
-     - You write the record: the operator's recorded words, date, session and any event,
-       repository, version, host, and under a general order the assignment that named it.
+     - You write it: the operator's recorded words, date, session and any event, repository,
+       version, host, and under a general order the assignment, or this session, that named it.
      - The private record counts once its pull request is merged to `main` there. Read it
        back (`gh api repos/<owner>/<name>/contents/<path>`): wrong or absent, no release.
    - Try a bump at its pull request's head, with `main` merged in when the trial starts.
@@ -369,16 +369,14 @@ not answer, a timeout, a lost runner. A limit the operator set, such as "once on
 
 ## Rollback
 
-A rollback needs the operator's own instruction, or a general order that includes rollback
-and still runs (CANONICAL_LAW §6.2.28 item 4). Under such an order, do not ask:
+It needs the operator's own instruction, or a running general order that includes rollback
+and made this release (CANONICAL_LAW §6.2.28 items 3 and 4). Then do not ask:
 
-1. **Demonstrate the regression**: on the new release, not on the one before. Step 8's
-   `worse` is a reason to look, not the proof.
+1. **Demonstrate the regression** on the new release, not the one before. `worse` is no proof.
 2. **Show that it is safe** from both releases' migrations and stored formats. If the older
    one cannot read stored data the newer one changed, or you cannot tell, stop and report.
-3. **Deploy the last release verified on that host** again, only as l9-deploy's
-   `docs/runbooks/rollback.md` says. Its `Rollback` workflow leads to `previous_release` in
-   the newest deployment receipt; for another release the runbook names the route.
+3. **Deploy the release verified on that host before it**, only as l9-deploy's
+   `docs/runbooks/rollback.md` says; it also names the route when `Rollback` leads elsewhere.
 4. **Report and record** (step 4) host, versions, evidence, run and receipt, failed or not.
 
 ## Legacy repository workflows

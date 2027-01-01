@@ -3616,7 +3616,7 @@ message and the session it was given in are such information.
 SSOT: this section; `skills/l9-release-publication/SKILL.md` step 4.
 
 <!-- GENERAL_RELEASE_ORDER_V1 -->
-## 6.2.28 A general release order, its rollbacks and the place of release records (2027-01-01) — operator decision; amends §6.2.25 items 1, 3 and 4 for such an order, and supersedes the place that §6.2.27 items 2 and 3 name
+## 6.2.28 A general release order, its rollbacks and the place of release records (2027-01-01) — operator decision; amends §6.2.25 items 1 to 5 for such an order, and supersedes the place that §6.2.27 item 2 names
 
 Append-only. Operator decision, 2027-01-01 (ledger L-75). Every part of §6.2.25 and §6.2.27
 not named here stands.
@@ -3625,21 +3625,26 @@ not named here stands.
    one product, it approves every release that is qualified and inside the scope the order
    states. Each goes to the host that its own `.l9/deployment.yaml` declares, or to none when
    the product declares none. This amends §6.2.25 items 1, 3 and 4 only where they ask for a
-   named product and host, one release and one pull request.
+   named product and host, one release and one pull request, item 2 only in the place of the
+   record (item 5 below), and item 5 only in its last sentence: under such an order the
+   agent does not ask for the host. Where rules 40, 93 and 94 ask for an instruction that
+   names the product and the host, such an order is one for each release named under item 2.
 2. **Each release is named.** Under such an order the master CTO names each product, version
    and host in a CTO ASSIGN that quotes the operator's words and their date. Without a
    master, the session that received the order names them. Nobody else adds a product. A
    product that was not named is not covered.
-3. **It ends.** The order, rollback included, covers the window or the set of releases it
-   states. It ends when those are verified or reported as stopped, or when the operator ends
-   it. It ends at the latest 24 hours after the start it states, or after it was typed when
-   it states none. It is no standing authority.
+3. **It ends.** The order covers the window or the set of releases it states. For releases it
+   ends when that window is over, or when that set is verified or reported as stopped. For
+   rollback it ends when that window is over, or at the 24 hours below when it states none.
+   All of it ends when the operator ends it, and at the latest 24 hours after the start it
+   states, or after it was typed when it states none. It is no standing authority.
 4. **Rollback.** Under a general order that includes rollback, an agent rolls back a
-   regression that it has demonstrated, without asking, when that is safe. It deploys the
-   last release that was verified on that host again, through `Quantum-L9/l9-deploy`. It is
-   not safe when the newer release changed stored data in a way the older one cannot read, or
-   when that cannot be determined: then the agent stops and reports. This amends §6.2.25
-   item 4 only for such an order. Every other rollback still needs its own instruction.
+   regression that it has demonstrated in a release made under that order, without asking,
+   when that is safe. It deploys the release that was verified on that host before it again,
+   through `Quantum-L9/l9-deploy`. It is not safe when the newer release changed stored data
+   in a way the older one cannot read, or when that cannot be determined: then the agent
+   stops and reports. This amends §6.2.25 item 4 only for such an order. Every other rollback
+   still needs its own instruction.
 5. **Records.** The authorization and the execution receipt of a release stand in one file,
    in the private repository `Quantum-L9/l9-state` as
    `release-approvals/<repository>-<version>.md`. The authorization is there before the
@@ -3648,10 +3653,13 @@ not named here stands.
    "no private record, no release" stay. Under a general order this place holds for every
    release, also of a private repository; without one, §6.2.27 item 4 stays for private
    repositories. Under a general order the record also names the assignment that named the
-   release. An agent writes it from the operator's recorded words. No approval of a single
-   release is asked of the operator. Records written before this date keep their place.
-6. **Unchanged.** Freezes, exclusions and paused projects. Limits the operator sets. The
-   trial and every other gate of §6.2.25 item 7. Secrets and servers. §6.2.25 item 5: the
-   host is the declared one. §6.2.25 item 9: a general order to merge starts no release.
+   release, or says that the session that received the order named it. An agent writes it
+   from the operator's recorded words. No approval of a single release is asked of the
+   operator. Records written before this date keep their place.
+6. **Unchanged.** Freezes, exclusions and paused projects: a general order lifts none of
+   them. Limits the operator sets. The trial and every other gate of §6.2.25 item 7. Secrets
+   and servers. §6.2.25 item 5: the host is the declared one. §6.2.25 item 9: a general order
+   to merge starts no release; the instruction it asks for can be a general order to release,
+   for a release named under item 2.
 
 SSOT: this section; `skills/l9-release-publication/SKILL.md` step 4.
