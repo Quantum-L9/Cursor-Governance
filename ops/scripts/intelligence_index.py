@@ -2,9 +2,12 @@
 """Shared intelligence index: where the Executive Intelligence Brief lands, and how it is read.
 
 FP-4 (MC-A332). The morning Executive Intelligence Brief is produced outside this
-repository and was committed by hand under inconsistent folders, with no index and
-no reader. This module fixes one committed location and one machine-readable index
+repository. This module fixes one committed location and one machine-readable index
 that the Master, the Planner and every CTO read.
+
+Who delivers: the session that receives the daily brief writes the delta as its last
+step, and a builder opens the pull request. The full brief is not committed; a committed
+one is still read.
 
 Delivery contract (proposed in docs/progress-reports/03-autonomous-engineering-
 cycle-and-intelligence-delivery.md, adopted here):
@@ -80,6 +83,17 @@ LEGACY_SOURCES: tuple[tuple[str, str, str], ...] = (
         "2026-12-12",
         "brief",
         "docs/12-12-26/05-executive-intelligence-brief-autonomous-engineering-factory.md",
+    ),
+    # The weekly brief is dated by the week it covers, not by its file name.
+    (
+        "2026-12-11",
+        "brief",
+        "docs/progress-reports/12-18-20/amorning brief - December 17, 2026 - 1.md",
+    ),
+    (
+        "2026-12-17",
+        "brief",
+        "docs/progress-reports/12-18-20/amorning brief - December 17, 2026 - 2.md",
     ),
 )
 

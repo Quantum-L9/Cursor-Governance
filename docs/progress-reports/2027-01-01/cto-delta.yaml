@@ -1,0 +1,87 @@
+---
+title: Quantum-L9 | CTO Intelligence Delta 2027-01-01
+status: advisory_non_admitted
+intent: Decision support for the CTOs and the planner; not an execution contract.
+grants_permission: false
+execution_performed: false
+assurance: Each fact was read at its named source. Not independent assurance.
+reporting:
+  covers: '2027-01-01'
+  sources_read_at_revision: cb918f1a3080a64be097487acbdb90848849d187
+  repository: https://github.com/Quantum-L9/Cursor-Governance
+signals:
+- id: constellation:delivery:consumption-before-expansion
+  classification: decision_guidance
+  finding: Finish, release and use what exists before building something new. Merged is not deployed, and deployed is not used.
+  observed_facts:
+  - Release 5.3.0 was published on 2027-01-01 from commit 6b198c29 (#2537).
+  - '#2543, #2544 and #2547 were merged after that commit, so release 5.3.0 does not contain them.'
+  - 'The lane that added request metrics states that it was built and merged only, with no release or deployment (CC-TELEMETRY.md, #2514).'
+  sources:
+  - https://github.com/Quantum-L9/Cursor-Governance/releases/tag/v5.3.0
+  - https://github.com/Quantum-L9/Cursor-Governance/commit/6b198c29cd2eb90f348c6b5d7f1cb2c061ab6f40
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/2543
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/2544
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/2547
+  - https://github.com/Quantum-L9/Cursor-Governance/blob/cb918f1a3080a64be097487acbdb90848849d187/docs/campaigns/L9-CONSUMPTION-12-31/lanes/CC-TELEMETRY.md
+  open: '#2543, #2544 and #2547 wait for the next release.'
+- id: constellation:topology-graph:graph-misses-data-dependencies
+  classification: intelligence_quality_change
+  finding: The topology graph records declared references. A reader that depends on a downloaded release or a vendored file does not appear, so confirm impact in the source.
+  observed_facts:
+  - 'Asked who reads the packet format of Topology, the graph named none of the four readers that a source search found (GRAPH-USES.md, #2540).'
+  - 'One of them installs the latest release at run time, and one has a copied decoder in its own tree (GRAPH-USES.md, #2540).'
+  - 'The organization-read guide lists run-time fetches and vendored copies among what the graph does not contain (rules/97-graph-layer-boundary.mdc, #2501).'
+  sources:
+  - https://github.com/Quantum-L9/Cursor-Governance/blob/42ebdb22d4f443fb03547f95951a4bf6da9302e3/docs/campaigns/l9-domain-operationalization-01-12-26-26/GRAPH-USES.md
+  - https://github.com/Quantum-L9/Cursor-Governance/blob/cb918f1a3080a64be097487acbdb90848849d187/rules/97-graph-layer-boundary.mdc
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/2540
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/2501
+  open: '#2549 corrects the packet-reader case in GRAPH-USES.md and is still open.'
+- id: constellation:topology-graph:graph-leverage-unproven
+  classification: measurement_gap
+  finding: No benefit of the graph is measured yet. Record each real use as changed, confirmed or missed.
+  observed_facts:
+  - GRAPH-USES.md keeps score of the real questions; its one entry on main, from staging, is scored as missed (#2540).
+  - The page defines the three outcomes changed, confirmed and missed (#2540).
+  sources:
+  - https://github.com/Quantum-L9/Cursor-Governance/blob/42ebdb22d4f443fb03547f95951a4bf6da9302e3/docs/campaigns/l9-domain-operationalization-01-12-26-26/GRAPH-USES.md
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/2540
+  open: '#2549 adds the first two scored production questions and is still open.'
+- id: constellation:github:shared-request-limit
+  classification: operating_constraint
+  finding: One hourly GitHub request budget serves all sessions. When checks fail suddenly on several branches, read its reset time first.
+  observed_facts:
+  - When the State client check cannot download its wheel, it prints the HTTP status, the requests left and the time of their reset, and names a used-up hourly limit as the cause (#2547).
+  - 'An earlier census stopped collecting when the shared limit answered HTTP 403 on 2026-12-17 (CU-HARVEST-12-17 lane L2, #2198).'
+  sources:
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/2547
+  - https://github.com/Quantum-L9/Cursor-Governance/blob/cb918f1a3080a64be097487acbdb90848849d187/.github/workflows/state-client-install.yml
+  - https://github.com/Quantum-L9/Cursor-Governance/blob/cb918f1a3080a64be097487acbdb90848849d187/docs/campaigns/CU-HARVEST-12-17/lanes/L2.md
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/2198
+- id: constellation:ci-intelligence:ci-failure-recognition
+  classification: sequencing_guidance
+  finding: Better recognition of collected failures comes before joining them with the graph.
+  observed_facts:
+  - Stated by the coordinating session; no public source was checked.
+- id: cursor-governance:telemetry:telemetry-extra
+  classification: intelligence_quality_change
+  finding: An SDK pin does not prove a trace. This service sends metrics and no traces.
+  observed_facts:
+  - The governance MCP server serves request metrics at /metrics (#2514).
+  - '#2535 moved the SDK pin to 1.4.1 and states that the service uses the metrics only, so the telemetry extra was not added.'
+  sources:
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/2514
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/2535
+  - https://github.com/Quantum-L9/Cursor-Governance/commit/46f1334df947fd9b1c22da02ff71dc0ad080db6e
+- id: semantic-compiler:build:compile-once-reuse
+  classification: reuse_opportunity
+  finding: The compiler reuses unchanged built stages and packages. Look for one before rebuilding.
+  observed_facts:
+  - The compiler analysis of 2026-12-05 describes that stages P3 to P10 may reuse results with a receipt when they are still current, while P0 to P2 always run (docs/roadmap/compiler).
+  - The architecture-expression skill qualifies a product together with the compiled packages it consumes, given with --consumed-package (#2512).
+  sources:
+  - https://github.com/Quantum-L9/Cursor-Governance/blob/cb918f1a3080a64be097487acbdb90848849d187/docs/roadmap/compiler/01-what-the-semantic-compiler-has-become.md
+  - https://github.com/Quantum-L9/Cursor-Governance/blob/cb918f1a3080a64be097487acbdb90848849d187/skills/l9-architecture-expression/references/compiler-input-qualification.md
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/2512
+  open: The compiler's own repository was not read for this delta.
