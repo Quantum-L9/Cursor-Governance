@@ -21,7 +21,8 @@ branch_protection:
   restrictions: null
 
 repository:
-  allow_auto_merge: true            # repo-level prerequisite for native auto-merge
+  allow_auto_merge: true            # repo-level prerequisite for native auto-merge, which is
+                                    # unavailable (CANONICAL_LAW §6.2.17 item 2)
 
 # Optional. null/absent => auto-discovered from .github/CODEOWNERS; if none found, code-owner review is
 # simply not required (protection still enforces checks + 1 approval + conversation resolution).
