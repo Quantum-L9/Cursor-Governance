@@ -380,8 +380,8 @@ def test_an_order_for_many_pull_requests_orders_no_release(entry: dict[str, str]
 
 
 def test_a_record_under_a_general_order_covers_the_named_release(world: World) -> None:
-    """6.2.28: in the private record, and in a private repository's own pull request."""
+    """6.2.28 item 5: the private record, for a private repository as well."""
     world.routes[RECORD] = _file(APPROVAL + "| Assignment | names this release |\n")
     world.merges()
-    world.private(COMMENT.replace("6.2.25", "6.2.28"))
+    world.private("Trial passed.")
     world.merges()

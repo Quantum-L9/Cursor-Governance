@@ -371,14 +371,13 @@ def merge_starts_release(
 #
 # * the operator's own instruction, recorded by the host prompt hook, when it names this
 #   pull request and orders a release or deploy;
-# * the release approval the law asks for: in a private repository it stands in the
-#   version's pull request (6.2.25 item 2), in any other, and where the visibility cannot
-#   be read, it is the private record of 6.2.27 and 6.2.28.
+# * the release approval the law asks for: the private record of 6.2.28 item 5, or, in a
+#   private repository, a text in the version's pull request (6.2.25 item 2).
 #
 # An answer says that a record exists and what it covers.
 
 _PAGE = 100
-_LAW = re.compile(r"6\.2\.2[58](?!\d)")
+_LAW = "6.2.25"
 _SESSION = re.compile(
     r"\bsession_[A-Za-z0-9]{8,}|\bsession\b\W{0,12}[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-", re.I
 )
@@ -425,10 +424,7 @@ def record_gap(text: str, repo: str, version: str) -> str:
 def _approves(text: str, version: str) -> bool:
     """Whether one text of a private repository's pull request is the record of 6.2.25 item 2."""
     return bool(
-        _LAW.search(text)
-        and _names(text, version)
-        and _SESSION.search(text)
-        and not _HELD.search(text)
+        _LAW in text and _names(text, version) and _SESSION.search(text) and not _HELD.search(text)
     )
 
 
@@ -470,16 +466,20 @@ def _instruction(repo: str, pr: str, version: str, store: Path) -> tuple[dict | 
     return {"kind": "operator_instruction", "id": entry.get("id")}, ""
 
 
-def _law_record(repo: str, pr: str, version: str) -> tuple[dict | None, str]:
-    if _is_private(repo):
-        looked = f"the approval of {version} in the description or one comment of {repo}#{pr}"
-        try:
-            for where, text in _pull_texts(repo, pr):
-                if _approves(text, version):
-                    return {"kind": "pull_request_record", "where": where}, ""
-        except (RuntimeError, AttributeError, TypeError) as exc:
-            return None, f"{looked} (not readable: {exc})"
-        return None, f"{looked} (none there)"
+def _pull_record(repo: str, pr: str, version: str) -> tuple[dict | None, str]:
+    looked = f"the approval of {version} in the description or one comment of {repo}#{pr}"
+    if not _is_private(repo):
+        return None, f"{looked} (not looked for: the repository is not known to be private)"
+    try:
+        for where, text in _pull_texts(repo, pr):
+            if _approves(text, version):
+                return {"kind": "pull_request_record", "where": where}, ""
+    except (RuntimeError, AttributeError, TypeError) as exc:
+        return None, f"{looked} (not readable: {exc})"
+    return None, f"{looked} (none there)"
+
+
+def _private_record(repo: str, version: str) -> tuple[dict | None, str]:
     store, path = approval_record(repo, version)
     looked = f"the private record {path} in {store}"
     try:
@@ -503,7 +503,8 @@ def recorded_approval(
     missing = []
     for approval, why in (
         _instruction(repo, pr, version, store),
-        _law_record(repo, pr, version),
+        _pull_record(repo, pr, version),
+        _private_record(repo, version),
     ):
         if approval is not None:
             return {**approval, "covers": f"{repo} {version}"}, []
@@ -516,11 +517,11 @@ def approval_remedy(repo: str, version: str) -> str:
     store, path = approval_record(repo, version or "<version>")
     return (
         "The operator's order for this release is recorded before the merge (CANONICAL_LAW "
-        f"6.2.25 item 2, 6.2.28 item 5): for a public repository as {path} in the private {store}, "
-        "with the repository, the version, the operator's words, the date and the session; "
-        "for a private one in the version's pull request, in one text that names 6.2.25 or "
-        "6.2.28, the version and the session. Attach the repository that holds the record when "
-        "this session cannot read it"
+        f"6.2.25 item 2, 6.2.28 item 5) as {path} in the private {store}, with the repository, "
+        "the version, the operator's words, the date and the session. Without a general order "
+        "the record of a private repository stands in the version's pull request, in one text "
+        "that names 6.2.25, the version and the session. Attach the repository that holds the "
+        "record when this session cannot read it"
     )
 
 
