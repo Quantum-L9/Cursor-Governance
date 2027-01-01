@@ -26,9 +26,10 @@ carries it as `WORK-CONSERVING`.
 
 | Concern | Value |
 |---|---|
+| Runner absent | `launch-spec`, `child-prompt` and `on` refuse as `LCTO_PEC_RUNNER_UNAVAILABLE` and write nothing when Program Execution's container runner is not installed. `off`, `status` and the worker restriction do not depend on it. |
 | Cap | `campaign_host.max_concurrent_containers: 8` per campaign host in `environment/program-execution/registry/EXECUTION_CONCURRENCY_POLICY.yaml`; the runner refuses the next launch as `PEC_CONTAINER_CAP_REACHED` |
 | Host floor | `campaign_host.resource_floor` (memory, idle CPUs); a launch below it is refused as `HOST_RESOURCE_FLOOR`, by name |
-| Queue | `<workspace>/.l9/pec-fill/queue.json` (`l9.pec-lane-queue/v1`, `ops/autonomy/pec_fill.py`) |
+| Queue | `<workspace>/.l9/pec-fill/queue.json` (`l9.pec-lane-queue/v1`, `environment/program-execution/container/pec_fill.py`) |
 | READY | spec written, dependencies `done`, write paths disjoint from running lanes and open PRs. With a campaign lane matrix (`--lane-matrix` on `tick` and `pec-fill`), a dependency counts as done only when the lane graph says it is qualified, whatever the queue says. The lane graph is the one readiness authority, and directed ledger dispatches bound to a lane are admitted the same way (ADR-0063). |
 | Fill | `cto_campaign.py pec-fill --queue <queue>` at every check-in; every container launched by it refills the queue when it exits (no waves) |
 | Check-in | `cto_campaign.py tick --pec-queue <queue>` prints `IDLE_CAPACITY` when running < cap and READY > 0, and `PEC-WAIT` with each waiting lane's recorded reason |
@@ -76,9 +77,15 @@ CTO-PEC prompts (`docs/campaigns/ci-core-analyze-01/lanes/PROTO-PERSIST.md`).
   Quantum-L9 repository a lane, an audit or a worker needs (add_repo without push, clone,
   fetch, REST GET) is pre-authorized; never ask the master or the operator for it. Write
   or push access, secrets, admin settings, C1 and deploys are unchanged.
-- **ONE AUDITOR PER CTO**, "each cto should have 1 auditor agent": every CTO, CTO-PEC
-  included, has exactly one auditor, launched as its own child with
-  `cto_mode.py launch-spec --role auditor`; never a second auditor.
+- **ONE AUDITOR PER CTO**, "each cto should have 1 auditor agent", raised to two:
+  **TWO AUDITORS PER CTO** (operator 2026-12-31: "Tell every sub cto to add a second
+  auditor so work doesn't get bottle necked at the audit"; the words reached this file
+  through the master CTO, directive L-56): every CTO, CTO-PEC included, has at most two
+  live auditors, each launched as its own child with `cto_mode.py launch-spec --role
+  auditor`; never a third live auditor. Each pull request has exactly one auditor, no pull
+  request is audited twice (the two never audit the same one), and a repaired pull request
+  returns to the auditor that knows it. This supersedes the earlier lines of this rule,
+  "has exactly one auditor" and "never a second auditor".
 - **IDLE STAND-DOWN, THEN FRESH RELAUNCH**, "get cto's to have idle agents endsession and
   publish their 2 briefs then stand down and archive them - launch new ones when new work
   is ready to execute". An agent is idle when it has no lane in flight, every PR it owns
@@ -132,20 +139,66 @@ CTO-PEC prompts (`docs/campaigns/ci-core-analyze-01/lanes/PROTO-PERSIST.md`).
   it still reads every diff itself, decides every verdict and posts each one. Verdicts may
   be posted in completion order rather than relayed order. Helpers never write, push,
   comment, approve or decide. Each verdict records which evidence came from a helper.
-- **CTO-PEC auditor.** ONE AUDITOR PER CTO supersedes "you launch no auditor" in the
+- **CTO-PEC auditors.** TWO AUDITORS PER CTO supersedes "you launch no auditor" in the
   sub-CTO prompt. `launch-spec --role auditor --cto-session <own session> --brief
-  <Brief-Kind: auditor brief>` and `swarm_role_gate.py` admit that one launch from a
-  `/lcto-pec` session; a second live auditor is still refused (G13). A refused auditor
+  <Brief-Kind: auditor brief>` and `swarm_role_gate.py` admit an auditor launch from a
+  `/lcto-pec` session; a third live auditor is refused (G13). A refused auditor
   launch is a CTO-BLOCKER to the master.
+
+## Protocol changes persisted (2026-12-30)
+
+Operator decision 2026-12-30 ("Quantum-L9 — Ruleset Optimization Mandate"), quoted as
+given. Append only: the rule below names each earlier line it supersedes; those lines stay
+as written.
+
+- **QUANTUM-L9/.GITHUB QUEUE WITHOUT A NAMED INSTRUCTION**, "Maximum agent autonomy, minimum
+  operational friction, mandatory automated verification, and owner-controlled emergency
+  bypass."; "Preserve the existing merge queue."; "Eliminate the owner’s mandatory approval
+  or personal-comment requirement, including at its workflow enforcement point if
+  applicable."; "Preserve automated admission and conformance checks."; "Green PRs merge
+  autonomously."; "Human approval is not a routine prerequisite."; "Confirm .github merges
+  autonomously through its queue without personal approval.": a green Quantum-L9/.github
+  pull request is enqueued with `stack_safe_merge.py --queue <pr>@<head sha>` like any other
+  ready pull request, with no operator instruction naming it. This supersedes "ONLY on an
+  explicit operator instruction naming the pull request" (QUANTUM-L9/.GITHUB MERGES,
+  2026-12-08) and "never a Quantum-L9/.github merge unless the operator named the PR"
+  (BOUNDED OPERATOR DELEGATION, 2026-12-08).
+  Unchanged: the merge queue is the only route (never `--run`, never `--train`, never a
+  manual merge); every check at the live head is green; who may merge at all; and how a
+  semantic admission is decided and recorded. An operator's "do not merge" still stops the
+  pull request it names. "Emergency CI bypass remains an explicit owner decision." and
+  "Agents must not exercise emergency bypass without explicit owner authorization."
+- **QUANTUM-L9/.GITHUB OWNER-AUTHORIZED PATHS**, "Changes to the authority model,
+  admission authority contracts, or standing delegation require my explicit
+  authorization."; "Qualify mechanical enforcement of that protection. A policy that
+  exists only on paper is insufficient."; "Do not reactivate broad merge-authorization
+  requirements that unnecessarily obstruct ordinary engineering work.": this narrows
+  QUANTUM-L9/.GITHUB QUEUE WITHOUT A NAMED INSTRUCTION above and does not repeal it. A
+  Quantum-L9/.github pull request that changes a path in
+  `ops/config/dotgithub-owner-authorized-paths.json` (the admission and registration
+  scripts, the files that start the admission gate, the admission delegation and the
+  authority model; CANONICAL_LAW §6.2.26 names all fourteen patterns) is enqueued only
+  when the operator's own recorded instruction covers it. Without one,
+  `stack_safe_merge.py --queue` returns MERGE_PENDING
+  (`PROTECTED_PATHS_NEED_OPERATOR_INSTRUCTION`) and enqueues nothing, and `merge_gate.py`
+  refuses the direct transports the same way, whatever the merge-authority switch says.
+  The operator types "merge Quantum-L9/.github#<n>" in the session that enqueues it; a
+  relayed instruction, a grant file or a GitHub comment does not count. Every other green
+  Quantum-L9/.github pull request, ordinary workflow and policy changes included, still
+  needs no named instruction. The owner's emergency bypass is a GitHub setting that only
+  the owner uses.
 
 ## Execution
 
 **Master CTO** (in `/lcto` mode) launches the sub-CTO:
 
 1. `"$HOME/.cursor-governance/.venv/bin/python" "$HOME/.cursor-governance/ops/autonomy/cto_mode.py" launch-spec --role cto --mode lcto-pec --cto-session <master session id> --lane-repo <owner/name> --model <model>`
-2. Call `create_session` with the printed `create_session` fields, then `add_repo` per the
-   printed list. Never hand-write the prompt: `--brief` is refused with this mode, and so is
-   `--role coding-agent` (`LCTO_PEC_NO_CLOUD_CODING_AGENTS`).
+2. Call `create_session` with the printed `create_session` fields. `create_session.prompt`
+   already holds the registration command, which the sub-CTO's auditor later reads to verify
+   who commissioned it: append the assignment after that line, and never replace or edit it.
+   Then `add_repo` per the printed list. Never hand-write the launch prompt: `--brief` is
+   refused with this mode, and so is `--role coding-agent`
+   (`LCTO_PEC_NO_CLOUD_CODING_AGENTS`).
 
 **Sub-CTO** (its launch prompt says this too):
 
@@ -154,9 +207,9 @@ CTO-PEC prompts (`docs/campaigns/ci-core-analyze-01/lanes/PROTO-PERSIST.md`).
    It turns `/lcto` mode on for the session and records the restriction in
    `.l9/lcto-pec-mode/session.json` and in a session-keyed record under
    `~/.l9/lcto-pec-mode/sessions/`. From then on `cto_mode.py launch-spec` refuses every
-   session launch from this session (`LCTO_PEC_SUB_CTO_LAUNCHES_NO_SESSION`) except its one
-   auditor, and the PreToolUse gate `ops/autonomy/swarm_role_gate.py` denies its
-   `create_session` calls except that auditor launch, in any working directory.
+   session launch from this session (`LCTO_PEC_SUB_CTO_LAUNCHES_NO_SESSION`) except its
+   auditors, and the PreToolUse gate `ops/autonomy/swarm_role_gate.py` denies its
+   `create_session` calls except an auditor launch, in any working directory.
 3. Read the JSON `mode` exactly as `/lcto`; `lcto_pec` carries this mode's state.
    `status --mode lcto-pec` works the same way. `off --mode lcto-pec` turns `/lcto` mode
    off but keeps the restriction: the session cannot lift it (L9-AUTH-001).

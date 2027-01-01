@@ -190,8 +190,9 @@ def test_both_adapters_adopt_an_ancestor_mirror() -> None:
 def test_live_container_has_no_dangling_managed_links() -> None:
     """The acceptance signal, asserted against the real container.
 
-    Skipped where the workspace is not a multi-repo container, so the suite
-    stays meaningful on a developer checkout instead of silently passing.
+    Where the workspace is not a multi-repo container, this checkout alone is
+    checked. It was skipped there, so Core's nightly, which checks this repository
+    out inside its own, never ran it.
 
     A link its repository COMMITTED is that repository's content, not a
     projection link: reconcile_scope never creates, repoints or removes it, and
@@ -202,12 +203,10 @@ def test_live_container_has_no_dangling_managed_links() -> None:
     """
     import subprocess
 
-    import pytest
-
     container = REPO_ROOT.parent
     roots = projection_roots(container)
     if roots == [container]:
-        pytest.skip("not a multi-repository container")
+        roots = [REPO_ROOT]
 
     def committed(entry: Path) -> bool:
         probe = subprocess.run(

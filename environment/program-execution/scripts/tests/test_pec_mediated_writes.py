@@ -14,13 +14,17 @@ Spec: docs/campaigns/pec-hardening-2026-12/lanes/P1-B.md. Both directions:
 
 from __future__ import annotations
 
+import copy
 import hashlib
 import importlib.util
 import json
 import os
+import shutil
+import signal
 import subprocess
 import sys
 import types
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 from unittest.mock import patch
@@ -185,9 +189,12 @@ GENERATOR_MESSY = (
 )
 
 
-@pytest.fixture
-def started(tmp_path: Path) -> dict[str, Any]:
-    """A started task whose contract declares a git source and two generators."""
+#: The built campaign, once per test process; empty until a build is complete.
+_BUILT: dict[str, Any] = {}
+
+
+def _build_started(tmp_path: Path) -> dict[str, Any]:
+    """A started task whose contract declares a git source and its generators."""
     blueprint = helpers.make_blueprint(tmp_path / "blueprint")
     repo = helpers.make_repo(tmp_path / "repo")
     base = _commit(
@@ -262,7 +269,7 @@ def started(tmp_path: Path) -> dict[str, Any]:
     prepared = helpers.run_cli("prepare", TASK, "--workspace", str(workspace))
     rendered = helpers.run_cli("render-contract", TASK, "--workspace", str(workspace))
     helpers.run_cli("start", TASK, "--workspace", str(workspace), "--actor", "worker")
-    yield {
+    return {
         "repo": repo,
         "workspace": workspace,
         "worktree": Path(prepared["worktree"]),
@@ -270,7 +277,40 @@ def started(tmp_path: Path) -> dict[str, Any]:
         "rendered": rendered,
         "tmp": tmp_path,
     }
-    helpers.cleanup_worktree(repo, workspace, TASK)
+
+
+def _stop_processes_in(root: Path) -> None:
+    """Stop what a test left running in its copy: the next test uses the same path."""
+    for entry in Path("/proc").glob("[0-9]*"):
+        try:
+            if Path(os.readlink(entry / "cwd")).is_relative_to(root):
+                os.kill(int(entry.name), signal.SIGKILL)
+        except OSError:  # it ended by itself, or belongs to somebody else
+            continue
+
+
+@pytest.fixture
+def started(tmp_path_factory: pytest.TempPathFactory) -> Iterator[dict[str, Any]]:
+    """The started task of `_build_started`, as a fresh copy for each test.
+
+    Building it takes seven controller starts, so it is built once and kept in `clean`.
+    Every test gets a whole new copy at the one path it was built at, because git and the
+    campaign record store absolute paths. A failed build is not kept: each test that needs
+    it builds again and fails with the build's own error.
+    """
+    if not _BUILT:
+        home = tmp_path_factory.mktemp("started")
+        built = _build_started(home / "live")
+        shutil.copytree(home / "live", home / "clean", symlinks=True)
+        _BUILT.update(built)
+    live: Path = _BUILT["tmp"]
+    # Removed before the copy, not after the test: a test that was stopped leaves nothing either.
+    if live.exists():
+        shutil.rmtree(live)
+    shutil.copytree(live.with_name("clean"), live, symlinks=True)
+    with patch.dict(os.environ):
+        yield copy.deepcopy(_BUILT)
+    _stop_processes_in(live)
 
 
 def _sha256(path: Path) -> str:
@@ -424,6 +464,25 @@ def test_declared_generator_outputs_are_attributed(started: dict[str, Any]) -> N
     _code, attributions = pec("attributions", TASK, "--workspace", str(started["workspace"]))
     assert attributions["attributed"] == [
         {"path": "gen/out.txt", "writer": "python3 tools/gen_ok.py", "requires_mediation": []}
+    ]
+
+
+def test_a_generated_file_changed_after_its_generator_ran_is_stale(
+    started: dict[str, Any],
+) -> None:
+    code, record = pec(
+        "run-generator", TASK, "--workspace", str(started["workspace"]), "--generator", "0"
+    )
+    assert code == 0, record
+    (started["worktree"] / "gen/out.txt").write_text("changed by hand\n", encoding="utf-8")
+    _code, attributions = pec("attributions", TASK, "--workspace", str(started["workspace"]))
+    assert attributions["attributed"] == []
+    assert attributions["stale"] == [
+        {
+            "path": "gen/out.txt",
+            "writer": "python3 tools/gen_ok.py",
+            "reason": "changed since generated",
+        }
     ]
 
 
@@ -955,6 +1014,59 @@ def test_a_generated_generator_inherits_its_producers_mediation_needs(
             _unit(campaign, started, baseline), trace=None, workspace=started["workspace"]
         )
     assert "gen/chained.txt" in str(refused.value)
+
+
+def _write_next_script(started: dict[str, Any], source: str) -> bytes:
+    """Write gen/next.py, the script of generator 6, from git; its bytes."""
+    code, receipt = pec(
+        "write-from-git",
+        TASK,
+        "--workspace",
+        str(started["workspace"]),
+        "--source",
+        f"git:repo-a@{started['base']}:{source}",
+        "--dest",
+        "gen/next.py",
+    )
+    assert code == 0, receipt
+    return (started["worktree"] / "gen/next.py").read_bytes()
+
+
+def _next_script_record(started: dict[str, Any]) -> dict[str, Any]:
+    """What a run of generator 6 records about its script."""
+    code, record = pec(
+        "run-generator", TASK, "--workspace", str(started["workspace"]), "--generator", "6"
+    )
+    assert code == 0, record
+    return record["script"]
+
+
+def test_a_script_changed_by_hand_after_its_mediated_write_is_a_worktree_change(
+    started: dict[str, Any],
+) -> None:
+    written = _write_next_script(started, "tools/gen_ok.py")
+    changed = written + b"# changed by hand\n"
+    (started["worktree"] / "gen/next.py").write_bytes(changed)
+    assert _next_script_record(started) == {
+        "path": "gen/next.py",
+        "provenance": "worktree_change",
+        "sha256": hashlib.sha256(changed).hexdigest(),
+    }
+
+
+def test_a_script_put_back_to_an_earlier_mediated_write_is_a_mediated_write(
+    started: dict[str, Any],
+) -> None:
+    """The record follows the content: any mediated write of these bytes attributes them."""
+    first = _write_next_script(started, "tools/gen_ok.py")
+    assert _write_next_script(started, "tools/gen_loud.py") != first
+    (started["worktree"] / "gen/next.py").write_bytes(first)
+    assert _next_script_record(started) == {
+        "path": "gen/next.py",
+        "provenance": "mediated_write",
+        "sha256": hashlib.sha256(first).hexdigest(),
+        "requires_mediation": [],
+    }
 
 
 def test_a_generator_deleting_a_clean_tracked_file_is_attributed(

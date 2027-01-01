@@ -25,7 +25,8 @@ canonical:
   revision: "<immutable commit>"  # NEVER a branch alone
   resolution: resolved           # resolved|partial|unresolved
   receipt_ref: "<verified resolver receipt or null>"
-  sources: []                    # applicable verified source refs/digests
+  sources:                       # each ledger used, by the digest of its bytes at that revision
+    - {ref: semantics/product_kinds.yaml, digest: "<64 hex>"}
 message_coverage:
   - message_id: m001
     assessment: material          # material|immaterial|unavailable
@@ -45,6 +46,9 @@ claims:
     expression:
       - path: semantics/foundry.yaml
         pointer: /capabilities/0/meaning
+    realized_by:                  # software only: what carries out each thing this claim promises
+      - what: /boundary/owns/0    # a topology place this claim expresses, or words it says
+        operations: [tally.sum]   # interface id, <port_ref>::<operation>, or a contract one of them uses
     superseded_by: null
 artifacts:
   - path: semantics/foundry.yaml
@@ -74,11 +78,17 @@ realization:
     - {artifact: product-topology.yaml, pointer: /requirements/hard_constraints/2, claim_id: C011}
   deferred_unknowns:            # material unknown an accepted claim explicitly postpones
     - {claim_id: C014, deferred_by: C015}
+  gaps:                         # accepted and executable, and still missing something
+    - {subject: schedule.yaml, state: unsupported, owner: compiler, reason: "no pass reads schedules"}
+  non_executable_architecture:  # true and binding, and nothing should execute it
+    - {subject: /boundary/owns/3, reason: "names the owner of a term"}
 ```
+
+A `subject` is a claim id, a declared source path, or a place in the ProductTopology. `state` is `unproven`, `unbound`, `unsupported` or `unconsumed`; see [compiler-input-qualification.md](compiler-input-qualification.md#from-accepted-intent-to-what-executes-it). A gap removes no obligation: it stays in the report and forbids a claim of full coverage.
 
 In a file the compiler reads, a `non_semantic_pointers` reason must start with a checkable class: `canonical:`, `derived:`, `unknown:`, `baseline:` or `coordinate:`. See [compiler-input-qualification.md](compiler-input-qualification.md). Elsewhere, free-text reasons stay valid.
 
-The YAML example is illustrative; no fictional hash or revision is admissible. Local capture keys have **no authority** beyond enabling a mechanical evidence audit.
+The YAML example is illustrative; no fictional hash or revision is admissible. For software, `qualify_compiler_input.py requirements` prints the `canonical` block with the revision and digests of the selected compiler, ready to copy. Local capture keys have **no authority** beyond enabling a mechanical evidence audit.
 
 ## Original donor boundary and machine check
 
@@ -131,7 +141,7 @@ This audit reconciles materiality, key inventories and verbatim quotes, flagging
 
 ## What the mechanical validator proves
 
-`validate_expression.py` checks: all declared message IDs are inventoried, original message quotes are exact substrings, accepted decisions have genuine user-decision or verified canonical evidence, no active expression for rejected/superseded material, referenced files and JSON pointers resolve, hashes match, material claim inventory agrees, unknown items remain explicit, and canonical coordinates are pinned for a qualified result. YAML output scalar fields must be covered by a claim pointer or explicitly listed as non-semantic with a reviewable reason (the `/schema` discriminator is exempt). References to mapping/list parents alone do not suffice.
+`validate_expression.py` checks: all declared message IDs are inventoried, original message quotes are exact substrings, accepted decisions have genuine user-decision or verified canonical evidence, no active expression for rejected/superseded material, referenced files and JSON pointers resolve, hashes match, material claim inventory agrees, unknown items remain explicit, and canonical coordinates are pinned for a qualified result. YAML and JSON output scalar fields must be covered by a claim pointer or explicitly listed as non-semantic with a reviewable reason (the `/schema` discriminator is exempt). References to mapping/list parents alone do not suffice.
 
 The validator **cannot** authenticate original source completeness, discover an omission that even the independent reviewer missed, validate semantic meaning, authenticate GitHub provenance, decide L9 authority, or establish agent independence. Without an operator-supplied external donor, a self-declared full capture receives at most `PROVISIONAL_CHECKED`. With a matching reference and qualifying canonical coordinates, `MECHANICALLY_CHECKED` means structural integrity relative to that reference only. The independent review flag becomes `independent_omission_inventory_reconciled` only when actual separate review content is supplied and checked; it does not become independent-reconstruction proof.
 

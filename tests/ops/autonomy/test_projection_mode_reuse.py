@@ -502,6 +502,12 @@ PRIOR_RELEASE_ADDED = frozenset(
 )
 
 
+#: Lane WIRE-LAUNCH (CTO ASSIGN AD-S5, 2026-12-31): a launched CTO's spec carries its
+#: registration command as the seed prompt. ``build_launch_spec`` is named above. Same B9
+#: narrowing: every other definition stays pinned to the merge base.
+CTO_SEED_ADDED = frozenset({"REPORTING_CTO_ASSIGNMENT_NOTE", "reporting_cto_seed"})
+
+
 def _definitions(source: str) -> dict[str, str]:
     """Every top-level function, class method and assigned name, by its AST dump."""
     import ast  # noqa: PLC0415
@@ -566,7 +572,9 @@ def _unexpected_changes(then_source: str, now_source: str) -> list[str]:
         | CAP_PIN_CHANGED
         | PRIOR_RELEASE_CHANGED
     )
-    allowed_added = A1_ADDED | REMEDIATE_ON_ADDED | VERDICT_STORE_ADDED | PRIOR_RELEASE_ADDED
+    allowed_added = (
+        A1_ADDED | REMEDIATE_ON_ADDED | VERDICT_STORE_ADDED | PRIOR_RELEASE_ADDED | CTO_SEED_ADDED
+    )
     return sorted(
         [f"changed {name}" for name in changed - allowed_changed]
         + [f"removed {name}" for name in then.keys() - now.keys()]

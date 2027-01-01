@@ -61,7 +61,7 @@ frontmatter and routing tier, hook registration, the settings template.
 
 ## Successor binding `l9.domain-consumer-binding/coding-agent@2`
 
-Disposition: **unblocked upstream; not migrated here.** Observed at `.github`
+Disposition: **not migrated; one blocker holds, `cross_domain_composition`.** Observed at `.github`
 `origin/main@ee0d82746ee4`, 2026-12-27. The first assessment of 2026-12-26, at
 `1a98aa83a5c7`, was of `coding-agent@1` and found it blocked by `added_selection_review`.
 
@@ -73,16 +73,59 @@ Disposition: **unblocked upstream; not migrated here.** Observed at `.github`
 3. `binding_grants_permissions: false` and `action_authority: externally_resolved` are
    unchanged from `@1`, so the wider reading grants no action.
 
-Left in this repository, in order. None was done here:
+### Blockers re-checked, 2026-12-30
 
-- Move `governance/authority-bindings/coding-agent-domain-binding.yaml` from `@1`
-  (`sha256:3b8ae079…`, at `dcd9d009`) to `@2` (`sha256:d5269423…`).
-- Materialize `generated/governance/domain_bindings/coding_agent` with
-  `produce_projection_bundle.py --binding`, and verify it with `--binding-bundle`.
-- Settle the pin's other two blockers, `cross_domain_composition` and
-  `post_merge_trusted_replay`. Whether they still hold was not re-checked.
+At `.github` `origin/main@5d390a219ad8`; admitted release v3.68.2, produced at `933c2f6cf70f`.
 
-The admitted predecessor `l9.projection/coding-agent-execution@1` stays the active binding.
+| Blocker | State | Evidence |
+|---|---|---|
+| `added_selection_review` | Closed | `coding-agent@2` has `unresolved: []` |
+| `post_merge_trusted_replay` | Closed for the six required domains | The trusted replay ran on `main` after merge (run 52678693287, `b3c1ae30`): success for all six at the versions `@2` requires. It replays profile bundles, not a binding bundle |
+| `cross_domain_composition` | **Holds** | Owner: `Quantum-L9/l9-semantic-compiler-engine`. Its `main` (`d703ea9`, 0.26.0) implements no composition of a binding's domain set. The driver writes `not_produced` and the verifier requires `activation: blocked` |
+
+Everything short of that blocker was tried outside the repository tree, with the pinned
+compiler `5226b027`; nothing from it is committed:
+
+- Two productions of `coding-agent@2`: 73 files, byte-identical.
+- `verify_binding_bundle`: `BUNDLE_VERIFIED`, `activation: BLOCKED`, `blocked_by:
+  [cross_domain_composition]`. That verdict is evidence, not a binding to act on.
+- Predecessor coverage: all 29 records with an id in `coding-agent-execution@1` are present
+  and unchanged, and its four `authority_model` sections are identical.
+- Each required domain, judged alone by its own binding: `ADMITTED_AND_CURRENT`.
+
+### Reading cost, measured
+
+The planner and auditor modes bind their domains as separate views, which does not wait for
+composition. For coding-agent mode that was measured before anything was built. A builder must
+read every file in `load[].views`; these are the committed files `projection_mode.binding_views`
+returns.
+
+| What a builder must read | Bytes |
+|---|---|
+| Today: the three views of `coding-agent-execution@1` | 28,436 |
+| With `@2`: the six composed domain views | 339,457 (11.9 times) |
+| of which `contracts-conformance@2` | 108,253 |
+| `architecture@1` | 104,328 |
+| `evidence-provenance@1` | 43,955 |
+| `capabilities-dependencies@1` | 29,547 |
+| `governance@1` | 28,645 |
+| `identity-attribution@1` | 24,729 |
+
+`contracts-conformance@2` is the only single domain that carries all 29 predecessor records,
+and it alone is 3.8 times today's reading.
+
+### Decision: stay on `coding-agent@1`
+
+Decided by the coordinating CTO on 2026-12-30; the repository owner may revise it. The 29
+predecessor records are in `@2` unchanged, so builders lose nothing by staying. Separate views
+cost 11.9 times the reading. Binding the six domains without requiring them to be read adds
+six verifications per activation and no shown effect.
+
+**Take it up again when** `Quantum-L9/l9-semantic-compiler-engine` composes the domain set of
+`coding-agent@2` into one view of at most 1.5 times today's reading (42,654 bytes).
+
+Until then the pin names `@1`, no bundle is committed, no consumer is switched, and the
+admitted predecessor `l9.projection/coding-agent-execution@1` stays the active binding.
 
 ## Qualification
 
@@ -94,16 +137,17 @@ The admitted predecessor `l9.projection/coding-agent-execution@1` stays the acti
 | Live run on the host | `coding_agent_run.py begin` on the task worktree, 2026-12-26, on the operator's instruction. First call: `BLOCKED`, `MODE_NOT_ACTIVE` (`STALE`, the mode contract had changed since the request). After `coding_agent_mode.py on`: `OPEN`, binding `BOUND` at `acbd296b0714`; `status` re-verified it `CURRENT`. The commits up to `cf38c43` were made before this, with no open run: the host's permission classifier had refused `begin`. `end` then closed the run with `final_binding: CURRENT`. A real `STALE` binding was only simulated in tests |
 | Full suite | NOT RUN (gate); CI owns it |
 
-## Remaining operator decisions
+## Decisions closed
 
-1. **Commissioned builders.** Choose how a CTO child enters the skill: remove
-   `disable-model-invocation` for `l9-coding-agent` (also needs an exception in
-   `ops/scripts/build_claude_skill_registry.py`), or keep children on the mode alone.
-2. **Permission to open a run.** Add `coding_agent_run.py begin|status|end` to the allow
-   rules in `environment/agents/adapters/claude-code/settings.template.json`, beside
-   `coding_agent_mode.py on`. Until then an unattended session cannot open a run.
-3. **Solo enforcement.** Decide whether a solo session with mode `ACTIVE` must have an open
-   run before a file mutation. Not decidable before item 1.
+Decided by the coordinating CTO on 2026-12-30, with no change to the repository. The
+repository owner may revise any of them.
+
+1. **Commissioned builders** stay on the mode alone. The skill keeps
+   `disable-model-invocation` and its explicit-only tier.
+2. **Permission to open a run.** No allow rule is added for `coding_agent_run.py`. An
+   unattended session may be refused `begin`.
+3. **Solo enforcement.** No rule requires an open run before a file mutation, and no gate is
+   added.
 
 SCU: no surface of `L9-SCU-OPERATIONAL-CONSUMPTION-01` was found in this checkout under that
 id, and none was changed. The skill's stages remain the utilization boundaries.

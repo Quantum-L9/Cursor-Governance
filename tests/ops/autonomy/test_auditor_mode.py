@@ -23,6 +23,15 @@ import projection_mode  # noqa: E402
 
 PR_AUDIT_REF = "l9.projection/pr-audit@1"
 PR_AUDIT_BINDING = "skills/l9-pr-audit/integrations/CANONICAL_AUTHORITY_BINDING.yaml"
+#: The domains l9.domain-consumer-binding/pr-audit@2 requires, each with its binding file.
+PR_AUDIT_DOMAINS = {
+    "l9.projection/architecture@2": "architecture-v2",
+    "l9.projection/contracts-conformance@3": "contracts-conformance-v3",
+    "l9.projection/governance@2": "governance-v2",
+    "l9.projection/evidence-provenance@2": "evidence-provenance-v2",
+    "l9.projection/capabilities-dependencies@2": "capabilities-dependencies-v2",
+    "l9.projection/identity-attribution@1": "identity-attribution",
+}
 
 
 @pytest.fixture(autouse=True)
@@ -58,8 +67,21 @@ def test_contract_is_opt_in_session_bound_and_skill_free() -> None:
             "governance/authority-bindings/auditor-execution.yaml",
             True,
         ),
-        (PR_AUDIT_REF, PR_AUDIT_BINDING, True),
+        *(
+            (ref, f"governance/projection-bindings/{name}.yaml", True)
+            for ref, name in PR_AUDIT_DOMAINS.items()
+        ),
     }
+
+
+def test_the_mode_and_the_audit_bind_the_same_domains_in_the_same_order() -> None:
+    """The auditor reads exactly what the audit it runs cites from."""
+    mode = yaml.safe_load(auditor_mode.MODE_CONTRACT.read_text(encoding="utf-8"))
+    audit = yaml.safe_load((REPO / PR_AUDIT_BINDING).read_text(encoding="utf-8"))
+    selected = [(p["ref"], p["binding"]) for p in mode["selection"]["projections"]]
+    bound = [(d["profile"], d["binding"]) for d in audit["input"]["domains"]]
+    assert selected[1:] == bound
+    assert [ref for ref, _ in bound] == list(PR_AUDIT_DOMAINS)
 
 
 # --- skill-relative verifier resolution -------------------------------------------------
@@ -424,16 +446,17 @@ def test_active_report_cites_each_bundle_digest(tmp_path: Path) -> None:
     auditor_lock = json.loads(
         (REPO / "generated/governance/auditor_execution/bundle.lock.json").read_text("utf-8")
     )
-    pr_lock = json.loads(
-        (REPO / "generated/governance/pr_audit/bundle.lock.json").read_text("utf-8")
-    )
     assert digests[AUDITOR_REF]["projection_profile"] == auditor_lock["projection_profile"]
     assert digests[AUDITOR_REF]["composition"] is None  # upstream composes no auditor view
     assert set(digests[AUDITOR_REF]["components"]) == {"invariants", "contracts", "authority_model"}
-    assert digests[PR_AUDIT_REF]["composition"] == {
-        "profile": pr_lock["composition_profile"],
-        "digest": pr_lock["composed"]["composition_digest"],
-    }
+    for ref, name in PR_AUDIT_DOMAINS.items():
+        binding = REPO / f"governance/projection-bindings/{name}.yaml"
+        bundle = REPO / yaml.safe_load(binding.read_text("utf-8"))["input"]["bundle"]["path"]
+        lock = json.loads((bundle / "bundle.lock.json").read_text("utf-8"))
+        assert digests[ref]["composition"] == {
+            "profile": lock["composition_profile"],
+            "digest": lock["composed"]["composition_digest"],
+        }
 
 
 # --- Audit (scu-2026-12, independent auditor): G1-3 for a schema-invalid mapping ----------

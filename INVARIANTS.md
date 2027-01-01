@@ -17,7 +17,7 @@ Named pointers only. One line + path. Bind from live law at refresh time.
 | One governance root; no Dropbox / cloud-storage fallback | [`CANONICAL_LAW.md`](CANONICAL_LAW.md) §1; [`ops/scripts/resolve_governance_paths.sh`](ops/scripts/resolve_governance_paths.sh) |
 | Cursor-primary capability; thin adapters wrap outward | `CANONICAL_LAW.md` §2.1 |
 | Symlink law (consumers `.cursor-commands` → clone; SSOT must not self-alias) | [`AGENTS.md`](AGENTS.md) §10; `CANONICAL_LAW.md` §1–3 |
-| Sole sanctioned publish path is `make pr` (any capitalization); raw `git push` / `gh pr create` skip the Makefile checkers (not a hook denial in this repo) | `AGENTS.md` §4; `CANONICAL_LAW.md` §6.2.4 |
+| Sole sanctioned publish path is `make pr` (any capitalization); a raw first `git push` / `gh pr create` skips the Makefile checkers and is denied; a push that advances an open PR is allowed within the limits of §6.2.24 | `CANONICAL_LAW.md` §6.2.8, §6.2.24; `ops/autonomy/first_publication_gate.py` |
 | L4: local commits only during execution; no mid-execution push | `AGENTS.md` §3.1; `ops/autonomy/surface_profile.yaml` |
 | Graphiti is the episodic resume SSOT; do not write `memory-bank/` | `AGENTS.md` §7; `docs/MEMORY_PIPELINE_MAP.md` |
 | Memory egress crosses the `l9-graphite-memory` control plane only; no direct provider calls, no provider credentials in Cursor code (INV-03/04/06/07/11). Enforce mode since stage C11 (merge-blocking; ADR-0030); the boundary's shape is enforced on the AST and at runtime since audit closure C14 (no network/provider transport imports on the memory path, process spawn only through the binding modules, the client launches only the bound `l9-memory`), and the binding is proved against the exact memory artifact by a job that runs on every change to what it covers and nightly, and may not skip once it runs | `ops/memory/README.md`; [`ops/config/memory-binding.json`](ops/config/memory-binding.json); [`ops/scripts/validate_memory_egress_boundary.py`](ops/scripts/validate_memory_egress_boundary.py); [`tests/ops/memory/test_transport_boundary.py`](tests/ops/memory/test_transport_boundary.py); `.semgrep/l9-pr.yml` (`l9.memory-boundary-*`); [`.github/workflows/memory-cross-repo.yml`](.github/workflows/memory-cross-repo.yml) |
@@ -26,7 +26,7 @@ Named pointers only. One line + path. Bind from live law at refresh time.
 | One mutating agent per worktree; stage explicit pathspecs only | `AGENTS.md` + `rules/49-shared-worktree-isolation.mdc` |
 | Org repository birth under `Quantum-L9` | `ORG_INVARIANTS.yaml` `invariants:`; `docs/governance/ORG_INVARIANTS.md` |
 | Tests run once locally (same worktree digest + `PR_BASE`); full corpus is `make pr-full` / nightly / push-to-`main` | `CANONICAL_LAW.md` §6.2.5 (`TESTS_ONCE_AND_PUBLISH_V1`) |
-| Commit finished work when done, then `make pr` (remediates=1; `PR_REMEDIATE=0` opt-out) | `CANONICAL_LAW.md` §6.2.5 (`TESTS_ONCE_AND_PUBLISH_V1`); `rules/48-make-pr-remediation.mdc` |
+| Commit finished work when done, then `authorize-release` and `PR_REMEDIATE=0 make pr`, on every surface (a CTO swarm child: `PR_REMEDIATE=1`) | `CANONICAL_LAW.md` 2026-12-06 item 4 (one finish on every surface); `rules/48-make-pr-remediation.mdc` |
 | `make pr` is the single publication ceremony; Diagnose is `OPEN_PR=0 make pr`; `precommit-repo` is remediation-local verification only | `AGENTS.md` `MAKE_PR_SINGLE_GATE_SURFACE_V2`; `rules/48-make-pr-remediation.mdc` |
 | Repository documentation closure is obligation-based: a receipt may be `PASS` only when every applicable `DocumentationObligation` is terminal and its required validation is evidenced; any required non-terminal obligation remains `PARTIAL`, and a blocked obligation yields `BLOCKED` | `skills/l9-update-agent-docs/contracts/documentation-obligation.schema.json`; `skills/l9-update-agent-docs/scripts/doc_obligations.py` |
 | Semantic documentation obligations require admitted, change-bound `l9-intelligence-harvest` evidence; the Harvest input must bind the evaluated repository, required surfaces, and semantic source digest before it may qualify an obligation | `skills/l9-update-agent-docs/scripts/repo_docs.py`; `skills/l9-update-agent-docs/scripts/compile_semantic_obligations.py` |
@@ -56,7 +56,7 @@ Invariant → workflow or script that actually checks it. Local procedure remain
 | No Dropbox SSOT / L9_MEMORY_HTTP residue | pre-commit `legacy-doctrine-residue` → `ops/scripts/validate_legacy_doctrine_residue.py` |
 | Lint / format / tests | `.github/workflows/l9-lint-test.yml`; local `make pr` |
 | Supply chain | `.github/workflows/supply-chain.yml` |
-| CodeQL | `.github/workflows/codeql.yml` (reusable: `codeql-reusable.yml`) |
+| CodeQL | Core's `CodeQL` job on pull requests; `.github/workflows/codeql-nightly.yml` on `main` nightly; `.github/workflows/codeql.yml` on demand (reusable: `codeql-reusable.yml`) |
 | Repo hygiene | `.github/workflows/repo-hygiene.yml`; pre-commit `repo-hygiene` |
 | Generated artifact heal | pre-commit `sync-generated-artifacts` (make pr may WARN+continue; see hook comment) |
 | Maximum-velocity execution profile | pre-commit `max-velocity` → `ops/scripts/validate_max_velocity.py`; `tests/ops/scripts/test_validate_max_velocity.py` |
@@ -76,8 +76,8 @@ Only items with a cited exclude or ignore. No invented flakes.
 | `pyproject.toml` `[tool.ruff] exclude` / `force-exclude` | archives, `C_GOV_FILES`, `.cursor-commands`, `.cursor`, `environment/generated/llm-rules`, `ops/generated`, `**/generated` | Same scratch + generated contract; `force-exclude` so pre-commit filename passes honor it |
 | `pyproject.toml` `[tool.ruff.lint.per-file-ignores]` | `E501` on named skill script globs; `E402` on `subagent-generated-data/**` and `environment/agents/generated-data/**` | Intentional long evidence strings; sys.path bootstrap before imports (comments in `pyproject.toml`) |
 | `pyproject.toml` `[tool.mypy] exclude` and `[tool.pytest.ini_options] norecursedirs` | same scratch trees | Do not type-check or collect archived / vendored suites |
-| `.github/workflows/l9-lint-test.yml` `lint` / `mypy` | `continue-on-error: true` | Advisory only; pre-existing mypy debt (`TODO.md`); does not gate merge |
-| `.github/workflows/codeql.yml` `pull_request` `paths-ignore` | docs-only PRs (`**/*.md`, `docs/**`, `**/*.mdc`) skip CodeQL | Saves CI on prose-only changes; every other workflow runs on every event |
+| `.github/workflows/l9-lint-test.yml` `lint` / `mypy` | `ops/config/mypy-error-ceiling.json` `errors` | Pre-existing mypy debt is held to a shrink-only whole-tree ceiling (nightly, dispatch, `make lint-mypy`); the changed-files run does not fail on type errors, only when mypy gives no count |
+| `.github/workflows/codeql.yml` triggers | `workflow_dispatch` only: no `pull_request` (CI-DEDUP-CG), no `push` (2026-12-29) | Pull requests are scanned by Core's `CodeQL` job; `main` nightly by `codeql-nightly.yml` and Core's nightly findings sink (`tests/github_workflows/test_codeql_main_coverage.py`) |
 | `ops/scripts/sync_generated_artifacts.py` `GENERATED_PATH_PREFIXES` | generated manifests / llm-rules / skill registries | Overlap-gate exempt; merge driver `l9-generated` |
 | `AGENTS.md` §6 | `SEMGREP_APP_TOKEN` / `semgrep login`, `SONAR_TOKEN` | **Not required** for `make pr` |
 

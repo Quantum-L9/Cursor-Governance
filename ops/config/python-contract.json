@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0.0",
-  "description": "Canonical, declarative inventory of Cursor-Governance Python test-suite topology. This is NOT a second version authority: exact dependency versions live in pyproject.toml and are mirrored in requirements.txt. This file declares only which suites exist, how they are isolated, and which false-positive test-shaped paths are intentionally excluded. Consumed by ops/scripts/run_python_test_suites.py (executor) and ops/scripts/validate_python_contract.py (fail-closed drift validator).",
+  "description": "Canonical, declarative inventory of Cursor-Governance Python test-suite topology. This is NOT a second version authority: exact dependency versions live in pyproject.toml and are mirrored in requirements.txt. This file declares only which suites exist, how they are isolated, and which false-positive test-shaped paths are intentionally excluded. A suite with optional_consumer_root belongs to an optional consumer: when that folder is absent the suite is reported ABSENT and not run; when it is present every listed path must exist. Consumed by ops/scripts/run_python_test_suites.py (executor) and ops/scripts/validate_python_contract.py (fail-closed drift validator).",
   "local_pr_check": {
     "never_pass_repo_root_dot": true,
     "selector": "ops/scripts/select_pr_pytest_paths.py",
@@ -283,6 +283,7 @@
     },
     {
       "id": "claude-code-autonomy",
+      "optional_consumer_root": "environment/program-execution",
       "kind": "pytest",
       "working_directory": "environment/program-execution/peer_execution",
       "owned_paths": ["environment/program-execution/peer_execution/autonomy/tests"],
@@ -314,6 +315,7 @@
     },
     {
       "id": "program-execution-controller",
+      "optional_consumer_root": "environment/program-execution",
       "kind": "command_sequence",
       "working_directory": "environment/program-execution/core/program-execution-controller-template",
       "owned_paths": [
@@ -400,6 +402,7 @@
     },
     {
       "id": "program-execution-fast-roots",
+      "optional_consumer_root": "environment/program-execution",
       "kind": "pytest",
       "working_directory": ".",
       "owned_paths": [
@@ -439,10 +442,11 @@
           ]
         }
       },
-      "rationale": "CI-LAT-1 (CTO answer A-CL-001): these three Program Execution roots are in Repo.mk REPO_TEST_FAST_PATHS (P-CI), but the root conftest.py collect_ignores them, so before this suite they ran on pull requests and in no nightly. Core's scoped pull-request selection may leave them out of a pull request, so the nightly registry owns them (proof: ops/scripts/fast_selection_nightly_coverage.py). cwd is the repository root so the root conftest.py fixtures apply as in test-fast. PYTHONPATH names environment/program-execution explicitly: it is the import root of the conformance tests' `adapters` package, which test-fast reaches only because scripts/tests modules insert it into sys.path before conformance is collected. Exit 5 is a failure: these roots always hold tests. The ci profile keeps xdist loadgroup and the 300s timeout, with no coverage arguments."
+      "rationale": "CI-LAT-1 (CTO answer A-CL-001): these three Program Execution roots are in Repo.mk REPO_TEST_FAST_PATHS (P-CI), but the root conftest.py collect_ignores them, so before this suite they ran on pull requests and in no nightly. Core's scoped pull-request selection may leave them out of a pull request, so the nightly registry owns them (proof: ops/scripts/fast_selection_nightly_coverage.py). cwd is the repository root so the root conftest.py fixtures apply as in test-fast. PYTHONPATH names environment/program-execution explicitly: it is the import root of the `adapters` and `peer_execution` packages these tests import. test-fast does not set it; environment/program-execution/conftest.py appends it for every invocation, so a file Core selects without its neighbours still imports. Exit 5 is a failure: these roots always hold tests. The ci profile keeps xdist loadgroup and the 300s timeout, with no coverage arguments."
     },
     {
       "id": "program-execution-packages",
+      "optional_consumer_root": "environment/program-execution",
       "kind": "pytest",
       "working_directory": ".",
       "owned_paths": [
@@ -495,6 +499,7 @@
     },
     {
       "id": "program-execution-compiler",
+      "optional_consumer_root": "environment/program-execution",
       "kind": "pytest",
       "working_directory": ".",
       "owned_paths": ["environment/program-execution/compiler/tests"],

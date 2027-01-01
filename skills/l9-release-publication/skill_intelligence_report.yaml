@@ -12,20 +12,20 @@ skill_intelligence_report:
       - operator asks to cut, publish or ship a release of a named repository
       - operator asks to dispatch the release runner for a repository
       - operator asks to deploy a named repository to a host, or whether a release runs there
-      - a CTO ASSIGN delegates a release of a named repository
+      - a CTO ASSIGN delegates a release of a named repository, or names one under the operator's general order
       - a release or deploy run finished and needs verifying
     weak_signals:
       - a changelog has an Unreleased section the operator wants shipped
       - a repository just gained .l9/release.json or .l9/deployment.yaml
     reject_signals:
       - release notes or changelog drafting with no publication
-      - a host the repository does not declare, a rollback, a consumer rebind, or registry publication
+      - a host the repository does not declare, a rollback the operator did not order, a consumer rebind, or registry publication
       - pushing, moving or recreating a tag by hand
     specificity_score: 5
     false_positive_risk_score: 1
   authority_model:
     order:
-      - operator instruction naming the repository
+      - operator instruction that covers the repository
       - Core's release engine and runner at the revision releases run at
       - the repository's .l9/release.json, and its .l9/deployment.yaml for the host
       - make release output and the runner run
@@ -80,6 +80,7 @@ skill_intelligence_report:
     - change not yet merged to main
     - dispatch without a passing trial run
     - trial run on the wrong interpreter
+    - trial run from a checkout whose local main is out of date
     - release reported before GitHub shows the tag and Release
     - deploy reported from a green run instead of its receipt
   leverage_points:
@@ -122,7 +123,7 @@ skill_intelligence_report:
       evidence: seven condition-judgment-action rules covering enrollment and the legacy route, merge state, trial, version and changelog, host, repeats and deploy proof
     failure_modes:
       status: pass
-      evidence: eight named failures, each prevented by a precondition, the trial, a verifier or the deploy result
+      evidence: nine named failures, each prevented by a precondition, the trial, a verifier or the deploy result
     leverage_model:
       status: pass
       evidence: five scored leverage points

@@ -14,8 +14,8 @@ description: After make pr opens a PR, campaign path ends green + merge-ready; /
 > the one merge tool. No grant, no `authorize_merge.py`, no receipt, no
 > MERGE_PENDING. `--admin`, force-push and hard reset stay denied, and GitHub's
 > own required checks and thread resolution still apply. Everything below about
-> human authorization, grants and MERGE_PENDING applies only when the switch
-> says `strict`.
+> human authorization, grants and MERGE_PENDING applies unless the switch
+> says `disabled`.
 
 Default publish path on every surface (Cursor, Claude Code desktop,
 Claude Code Mobile) is `PR_REMEDIATE=0 make pr` / `l9 pr` (Autonomy
@@ -117,7 +117,7 @@ Stacked PRs (operator default 2026-08-15; **opt-in since 2026-09-19**):
   Merge order is **bottom-up**; older PRs first.
 - Rebase and conflict resolution are **forbidden**. Disjoint scopes keep the
   stack mergeable; if scopes overlap, stop and re-plan.
-- One feature branch per program; exclusive worktree lease per mutating agent
+- One branch and one clean worktree per PR; exclusive worktree lease per agent
   (`surface_profile.pr_stacking`, `CAMPAIGN_EXECUTION_POLICY.pr_stacking`).
 
 `make pr` writes `.l9/pr/pr-remediation-handoff.json` plus
@@ -265,5 +265,7 @@ no new PRs, close every thread):
   every thread (`reply_threads.py --converge`).
 - Converge is done when every open PR is green, conflict-free and thread-clean.
   Merge authority is unchanged.
+
+Exception (2026-12-30): CANONICAL_LAW §6.2.26.
 
 <!-- generated-from: rules/48-make-pr-remediation.mdc; do-not-edit -->

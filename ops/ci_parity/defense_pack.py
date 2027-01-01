@@ -33,6 +33,8 @@ A failed attempt is retried after five minutes, and at every SessionStart.
     defense_pack.py start                 print the last result, refresh detached
                                           (a failed attempt is always retried)
     defense_pack.py deliver               send the LSP's queued events now
+        --linger   and again an interval later, while there are new ones
+        --at-end   all of them, and count what is left in the session's record
 
 State root: ``L9_DEBT_LSP_STATE_ROOT`` when set, otherwise the LSP's own
 default. The native plugin and the edit-time lane get the same one.
@@ -50,7 +52,7 @@ import subprocess
 import sys
 import tempfile
 import time
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
 
@@ -464,17 +466,19 @@ def start_delivery(loaded: manifest.Manifest) -> None:
     """Send the LSP's queued events in a detached worker, when it is time to look."""
     with contextlib.suppress(OSError):
         if lsp_telemetry.due(loaded, read_record(loaded)):
-            _detach(loaded, "lsp-telemetry.log", "deliver")
+            _detach(loaded, "lsp-telemetry.log", "deliver", "--linger")
 
 
-def deliver(loaded: manifest.Manifest) -> dict[str, Any]:
-    """Send one batch of the LSP's queued events; returns the record."""
+def deliver(
+    loaded: manifest.Manifest, how: Callable[..., dict[str, Any]] = lsp_telemetry.deliver
+) -> dict[str, Any]:
+    """Send the LSP's queued events (one batch by default); returns the record."""
     record = read_record(loaded)
     client, root = loaded.resolve(TOOL), record.get("state_root")
     if client is None or not root or not lsp_telemetry.granted(record):
         return {"status": "off"}
     lsp = Lsp(client, {STATE_ROOT_ENV: str(root)})
-    return lsp_telemetry.deliver(lsp, loaded)
+    return how(lsp, loaded)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -482,7 +486,9 @@ def main(argv: list[str] | None = None) -> int:
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("ensure").add_argument("--if-stale", action="store_true")
     commands.add_parser("start")
-    commands.add_parser("deliver")
+    sending = commands.add_parser("deliver").add_mutually_exclusive_group()
+    sending.add_argument("--linger", action="store_true")
+    sending.add_argument("--at-end", action="store_true")
     args = parser.parse_args(argv)
     if manifest.disabled():
         return 0
@@ -491,7 +497,11 @@ def main(argv: list[str] | None = None) -> int:
         print(describe(ensure(if_stale=args.if_stale, loaded=loaded)))
         return 0
     if args.command == "deliver":
-        print(f"lsp-telemetry: {deliver(loaded)['status']}")
+        how = lsp_telemetry.deliver
+        if args.linger or args.at_end:
+            how = lsp_telemetry.linger if args.linger else lsp_telemetry.finish
+        sent = deliver(loaded, how)
+        print(f"lsp-telemetry: {lsp_telemetry.loss(sent) or sent['status']}")
         return 0
     record = read_record(loaded)
     # SessionStart is the first step that runs with the session's secrets, so a

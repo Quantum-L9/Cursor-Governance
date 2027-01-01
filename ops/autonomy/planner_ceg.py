@@ -6,7 +6,7 @@ STRATEGIC-PLANNER-ACTIVATION-01 steps 4 and 5. The Plan's only store is L9 Memor
 capabilities Topology observed, so the Planner can ask what only the joined graph answers:
 which nodes unblock the most, which repositories they rest on provide observed capabilities,
 and which nodes share a repository. The pack (Cognitive.Engine.Graphs
-``tests/fixtures/design_packs/l9-ops/spec.yaml``, 0.4.0) owns the labels, edges and the
+``tests/fixtures/design_packs/l9-ops/spec.yaml``, 0.7.0) owns the labels, edges and the
 ``strategic_frontier`` direction; this module sends rows to it and adds no graph semantics.
 
 **Only an admitted head is projected.** The revision comes from
@@ -16,8 +16,15 @@ read bundle. A candidate, a bare graph file, a revision under a newer head and a
 
 **Not a second store.** Nothing is read back from CEG into the Plan. The rows are a pure
 function of the verified revision (``projection_digest``), so the projection can be rebuilt from
-Memory at any time and a replay creates nothing. Node ids are ``<revision_ref>#<node_ref>``: a
+Memory at any time and a replay creates nothing. Node ids are ``<revision_ref>#<node_key>``: a
 later revision is a new set of nodes and the earlier one stays addressable.
+
+**The Plan's words are not sent.** CEG's ``match`` returns every property of a node to any caller
+that may query the tenant, and the Plan's own refs are descriptive names. So a node is known there
+only by ``node_key``, a digest over its revision, ref, kind and full statement: confirming a guessed
+name takes the exact statement too. Relation rows name themselves by a digest over the relation and
+its source node's content, for the same reason. The Planner maps the keys back from the verified
+Plan it holds; its own output still shows refs, and a changed node is a new key, so drift shows.
 
 **Epistemic classes stay apart.** A hypothesis is ``hypothesis``, every other node is
 ``strategic_intent``, and every relation is ``reported``: it says what the Plan states, never
@@ -27,7 +34,7 @@ target is ``repo:<owner>/<name>``, one batch per repository, because CEG creates
 endpoint: a refused batch names a repository the graph does not hold and blocks nothing else.
 A relation to any other external object is listed in ``not_projected``, never dropped.
 
-**Bounded egress.** Everything goes through Gate as the signed identity State calls already use
+**Bounded egress.** Everything goes through Gate under the Planner's own key, ``l9-ops-planner``
 (``cto_state_backend.gate_client_overrides``). :class:`GateCegPort` admits ``match`` and
 ``sync``, for tenant ``l9-ops`` only, and raises :class:`CegActionRefused` on anything else. No
 idempotency key is sent: Gate would answer a repeat from its cache, and CEG already refuses to
@@ -83,7 +90,7 @@ FRONTIER_SCHEMA = "l9.planner-ceg-frontier/v1"
 
 TENANT = "l9-ops"
 #: The only CEG actions this module may send.
-ACTIONS = frozenset({"match", "sync"})
+ACTIONS = frozenset({"match", "outcomes", "sync"})
 DIRECTION = "strategic_frontier"
 #: The dimensions of that direction. The first is a function of the Plan alone, which is what
 #: lets a read prove that the Plan's relations are in the graph as admitted.
@@ -91,7 +98,7 @@ PLAN_LEVERAGE = "plan_leverage"
 DIMENSIONS = (PLAN_LEVERAGE, "capability_support", "shared_reliance")
 
 #: engine/sync/generator.py bounds: rows per batch, evidence_ref and source_ref length. The
-#: batch bound here is lower than CEG's 500 so a batch of long statements stays inside the
+#: batch bound here is lower than CEG's 500 so a batch of long refs stays inside the
 #: SDK's 262144-byte packet.
 MAX_BATCH = 200
 MAX_EVIDENCE_REF = 256
@@ -156,9 +163,9 @@ class CegPort(Protocol):
 
 
 class GateCegPort:
-    """The live port: the Gate SDK, under the surface's own signed identity."""
+    """The live port: the Gate SDK, signing as ``caller``, a key of tenant ``l9-ops`` only."""
 
-    def __init__(self) -> None:
+    def __init__(self, caller: str = "l9-ops-planner") -> None:
         try:
             from constellation_node_sdk import GateClient  # noqa: PLC0415
             from constellation_node_sdk.gate.config import (  # noqa: PLC0415
@@ -166,7 +173,7 @@ class GateCegPort:
             )
         except ImportError as exc:
             raise backend.StateUnavailable(f"Gate SDK not installed ({exc.name})") from exc
-        overrides = backend.gate_client_overrides()
+        overrides = backend.gate_client_overrides(caller=caller)
         try:
             config = get_gate_client_config_from_env(**overrides)
             self._client = GateClient(config)
@@ -223,14 +230,25 @@ def _text(value: str) -> str:
 # --------------------------------------------------------------------------- rows
 
 
-def node_id(revision_ref: str, node_ref: str) -> str:
-    return f"{revision_ref}#{node_ref}"
+def node_key(revision_ref: str, node: Mapping[str, Any]) -> str:
+    """The opaque name a node has in CEG. It needs the statement: a guessed ref confirms nothing."""
+    parts = ("ref", "kind", "statement")
+    return semantic_digest([revision_ref, *(str(node[part]) for part in parts)])
 
 
-def _bounded_ref(prefix: str, ref: str, limit: int) -> str:
-    """``prefix + ref``, or its digest form when that is longer than CEG's row contract admits."""
-    whole = f"{prefix}{ref}"
-    return whole if len(whole) <= limit else f"{prefix}{semantic_digest(ref)}"
+def node_id(revision_ref: str, node: Mapping[str, Any]) -> str:
+    return f"{revision_ref}#{node_key(revision_ref, node)}"
+
+
+def _relation_key(revision_ref: str, name: str, source: Mapping[str, Any]) -> str:
+    """A relation's opaque name. Its ref spells out both ends, so the source's content is in it."""
+    return semantic_digest([name, node_key(revision_ref, source), str(source["statement"])])
+
+
+def _within(value: str, limit: int) -> str:
+    if len(value) > limit:
+        raise ValueError(f"a reference of {len(value)} characters exceeds CEG's {limit}")
+    return value
 
 
 def build_payloads(
@@ -239,20 +257,21 @@ def build_payloads(
     """``(core, outward, not_projected)``: ``{entity_type, batch}`` payloads in send order.
 
     ``core`` is the revision, its nodes and the relations between them, all of which must land.
-    ``outward`` rows end outside this revision (a repository, or the node of the predecessor
-    that a node supersedes) and are batched per outside endpoint, which the graph may not hold.
+    ``outward`` rows end at a repository and are batched per repository, which the graph may not
+    hold. A node of an earlier revision cannot be named: its key needs content this one lacks.
     Pure and deterministic: the same revision and record give the same payloads.
     """
     rev = str(revision["revision_ref"])
     record = f"memory:{namespace}/{manifest_record_id}"
     nodes = {node["ref"]: node for node in revision["nodes"]}
 
-    def edge(name: str, from_id: str, to_id: str) -> dict[str, Any]:
+    def edge(name: str, source: str, to_id: str) -> dict[str, Any]:
+        key = _relation_key(rev, name, nodes[source])
         return {
-            "from_id": from_id,
+            "from_id": node_id(rev, nodes[source]),
             "to_id": to_id,
-            "evidence_ref": _bounded_ref(f"{rev}/", name, MAX_EVIDENCE_REF),
-            "source_ref": _bounded_ref(f"{record}#", name, MAX_SOURCE_REF),
+            "evidence_ref": _within(f"{rev}/{key}", MAX_EVIDENCE_REF),
+            "source_ref": _within(f"{record}#{key}", MAX_SOURCE_REF),
             "confidence": 1.0,
             "assertion_status": "reported",
             "polarity": "positive",
@@ -270,9 +289,7 @@ def build_payloads(
     rows: dict[str, list[dict[str, Any]]] = {
         "strategic-plan-revisions": [head],
         "strategic-nodes": [_node_row(revision, node, record) for _, node in sorted(nodes.items())],
-        "in-revision": [
-            edge(f"in-revision:{ref}", node_id(rev, ref), rev) for ref in sorted(nodes)
-        ],
+        "in-revision": [edge(f"in-revision:{ref}", ref, rev) for ref in sorted(nodes)],
     }
     outward: dict[tuple[str, str], list[dict[str, Any]]] = {}
     not_projected: list[dict[str, str]] = []
@@ -283,21 +300,20 @@ def build_payloads(
             reason = "the source is external and the pack holds no such node"
             not_projected.append({"ref": ref, "external_ref": source, "reason": reason})
             continue
-        at = node_id(rev, source)
         if target in nodes:
             rows.setdefault(RELATION_ENTITY[relation], []).append(
-                edge(ref, at, node_id(rev, target))
+                edge(ref, source, node_id(rev, nodes[target]))
             )
             hypothesis = rel.get("hypothesis_ref")
             if relation == "enables" and hypothesis in nodes:
                 rows.setdefault("enables-under", []).append(
-                    edge(f"{ref}|under", at, node_id(rev, hypothesis))
+                    edge(f"{ref}|under", source, node_id(rev, nodes[hypothesis]))
                 )
         elif relation == "depends_on" and target.startswith(REPOSITORY_PREFIX):
-            outward.setdefault(("relies-on", target), []).append(edge(ref, at, target))
+            outward.setdefault(("relies-on", target), []).append(edge(ref, source, target))
         elif relation == "supersedes" and head.get("predecessor_revision_ref"):
-            prior = node_id(str(head["predecessor_revision_ref"]), target)
-            outward.setdefault(("supersedes", prior), []).append(edge(ref, at, prior))
+            reason = "the target is a node of an earlier revision, whose key needs its statement"
+            not_projected.append({"ref": ref, "external_ref": target, "reason": reason})
         else:
             reason = f"the pack carries no {relation} edge to an external object"
             not_projected.append({"ref": ref, "external_ref": target, "reason": reason})
@@ -312,11 +328,10 @@ def build_payloads(
 
 def _node_row(revision: Mapping[str, Any], node: Mapping[str, Any], record: str) -> dict[str, Any]:
     return {
-        "strategic_node_id": node_id(revision["revision_ref"], node["ref"]),
-        "node_ref": node["ref"],
+        "strategic_node_id": node_id(revision["revision_ref"], node),
+        "node_key": node_key(revision["revision_ref"], node),
         "node_kind": node["kind"],
         "epistemic_class": "hypothesis" if node["kind"] == HYPOTHESIS else "strategic_intent",
-        "statement": node["statement"],
         "plan_revision_ref": revision["revision_ref"],
         "record_ref": record,
         "source_class": "curated",
@@ -521,7 +536,11 @@ def frontier(
     try:
         answer = open_port().call("match", request)
         rows = answer["candidates"]
-        returned = {str(row["candidate"]["node_ref"]): row for row in rows}
+        rev = revision["revision_ref"]
+        refs = {node_key(rev, node): node["ref"] for node in revision["nodes"]}
+        keys = [str(row["candidate"]["node_key"]) for row in rows]
+        # A key the verified Plan does not have stays a key and is reported as unexpected.
+        returned = {refs.get(key, key): row for key, row in zip(keys, rows, strict=True)}
         if len(returned) != len(rows):
             raise CegFailure("UNEXPECTED_ANSWER", "one node was returned more than once")
     except CegActionRefused:
@@ -556,6 +575,19 @@ def frontier(
 _EXIT = {OK: 0, DRY_RUN: 0, REFUSED: 1, FORBIDDEN: 1, CEG_UNAVAILABLE: 2, PARTIAL: 3}
 
 
+def _record_read(result: Mapping[str, Any]) -> None:
+    """Leave the frontier read in the session's usage log. Counting never fails a read."""
+    # nosemgrep: l9.baseline.python.broad-except
+    try:
+        import capability_evidence  # noqa: PLC0415
+
+        capability_evidence.record_read(
+            "graph", "frontier", "strategic-plan", str(result.get("status"))
+        )
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="planner_ceg.py", allow_abbrev=False)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -575,6 +607,7 @@ def main(argv: list[str] | None = None) -> int:
             result = project(verification, namespace=namespace, dry_run=args.dry_run)
         else:
             result = frontier(verification, namespace=namespace)
+            _record_read(result)
     except strategic_views.ViewsRefused as exc:
         result = {"status": REFUSED, "reasons": exc.reasons, "authority_effect": "none"}
     except (strategic_plan.ProjectionUnreadable, PlanWriteError) as exc:

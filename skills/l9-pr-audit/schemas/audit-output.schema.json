@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://quantum-l9.local/schemas/l9-pr-audit-output-v2.0.json",
-  "title": "L9 PR Audit Output v2.0",
+  "$id": "https://quantum-l9.local/schemas/l9-pr-audit-output-v2.1.json",
+  "title": "L9 PR Audit Output v2.1",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -41,7 +41,7 @@
   ],
   "properties": {
     "schema_version": {
-      "const": "l9.pr-audit.v2.0"
+      "const": "l9.pr-audit.v2.1"
     },
     "audit_id": {
       "type": "string",
@@ -349,7 +349,8 @@
                   },
                   "composition_digest": {
                     "type": "string",
-                    "pattern": "^sha256:[0-9a-f]{64}$"
+                    "pattern": "^sha256:[0-9a-f]{64}$",
+                    "description": "Names the one bound domain view the record is read from."
                   }
                 }
               }
@@ -746,8 +747,14 @@
               "additionalProperties": false,
               "required": ["pr_number", "head_sha"],
               "properties": {
-                "pr_number": { "type": "integer", "minimum": 1 },
-                "head_sha": { "type": "string", "pattern": "^[0-9a-f]{40}$" }
+                "pr_number": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "head_sha": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{40}$"
+                }
               }
             },
             "uniqueItems": true
@@ -1493,11 +1500,15 @@
               "evidence_ids"
             ],
             "if": {
-              "not": { "required": ["external_prs"] }
+              "not": {
+                "required": ["external_prs"]
+              }
             },
             "then": {
               "properties": {
-                "prs": { "minItems": 2 }
+                "prs": {
+                  "minItems": 2
+                }
               }
             },
             "properties": {
@@ -1523,8 +1534,14 @@
                   "additionalProperties": false,
                   "required": ["pr_number", "head_sha"],
                   "properties": {
-                    "pr_number": { "type": "integer", "minimum": 1 },
-                    "head_sha": { "type": "string", "pattern": "^[0-9a-f]{40}$" }
+                    "pr_number": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "head_sha": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{40}$"
+                    }
                   }
                 },
                 "uniqueItems": true
@@ -1574,8 +1591,14 @@
             "additionalProperties": false,
             "required": ["pr_number", "head_sha"],
             "properties": {
-              "pr_number": { "type": "integer", "minimum": 1 },
-              "head_sha": { "type": "string", "pattern": "^[0-9a-f]{40}$" }
+              "pr_number": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "head_sha": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{40}$"
+              }
             }
           },
           "uniqueItems": true
@@ -1622,8 +1645,14 @@
               "additionalProperties": false,
               "required": ["pr_number", "head_sha"],
               "properties": {
-                "pr_number": { "type": "integer", "minimum": 1 },
-                "head_sha": { "type": "string", "pattern": "^[0-9a-f]{40}$" }
+                "pr_number": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "head_sha": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{40}$"
+                }
               }
             },
             "uniqueItems": true
@@ -3336,14 +3365,10 @@
         "authority_status",
         "authoritative",
         "load_status",
-        "bundle_ref",
         "authority_repository",
         "authority_revision",
-        "projection_profile",
-        "composition_profile",
-        "composition_digest",
-        "component_digests",
-        "component_sources",
+        "consumer_binding",
+        "domains",
         "producer",
         "production_attested_by_verifier",
         "assurance_limitations",
@@ -3381,35 +3406,103 @@
         "load_status": {
           "enum": ["NOT_LOADED", "LOADED", "LOADED_AS_CANDIDATE"]
         },
-        "bundle_ref": {
-          "type": ["string", "null"]
-        },
         "authority_repository": {
           "type": ["string", "null"]
         },
         "authority_revision": {
           "type": ["string", "null"],
-          "pattern": "^[0-9a-f]{40}$"
+          "pattern": "^[0-9a-f]{40}$",
+          "description": "The revision every domain was verified current at."
         },
-        "projection_profile": {
-          "type": ["object", "null"]
+        "consumer_binding": {
+          "type": ["object", "null"],
+          "additionalProperties": false,
+          "required": ["ref", "digest", "revision"],
+          "properties": {
+            "ref": {
+              "const": "l9.domain-consumer-binding/pr-audit@2"
+            },
+            "digest": {
+              "type": "string",
+              "pattern": "^sha256:[0-9a-f]{64}$"
+            },
+            "revision": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{40}$"
+            }
+          },
+          "description": "The admitted record that requires exactly these domains; null until it is read at an admitted release."
         },
-        "composition_profile": {
-          "type": ["object", "null"]
-        },
-        "composition_digest": {
-          "type": ["string", "null"],
-          "pattern": "^sha256:[0-9a-f]{64}$"
-        },
-        "component_digests": {
-          "type": "object",
-          "additionalProperties": {
-            "type": "string",
-            "pattern": "^sha256:[0-9a-f]{64}$"
-          }
-        },
-        "component_sources": {
-          "type": "object"
+        "domains": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "bundle_ref",
+              "authority_revision",
+              "projection_profile",
+              "composition_profile",
+              "composition_digest",
+              "component_digests",
+              "component_sources"
+            ],
+            "properties": {
+              "bundle_ref": {
+                "type": "string",
+                "minLength": 1
+              },
+              "authority_revision": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{40}$"
+              },
+              "projection_profile": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["ref", "digest"],
+                "properties": {
+                  "ref": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "digest": {
+                    "type": "string",
+                    "pattern": "^sha256:[0-9a-f]{64}$"
+                  }
+                }
+              },
+              "composition_profile": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["ref", "digest"],
+                "properties": {
+                  "ref": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "digest": {
+                    "type": "string",
+                    "pattern": "^sha256:[0-9a-f]{64}$"
+                  }
+                }
+              },
+              "composition_digest": {
+                "type": "string",
+                "pattern": "^sha256:[0-9a-f]{64}$"
+              },
+              "component_digests": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string",
+                  "pattern": "^sha256:[0-9a-f]{64}$"
+                }
+              },
+              "component_sources": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "One identity row per bound domain view, in the consumer binding's order. The views are never merged; canonical_ref.composition_digest names one."
         },
         "producer": {
           "type": ["object", "null"]

@@ -44,6 +44,12 @@ RULES: dict[str, tuple[str, ...]] = {
         "add_repo without push",
     ),
     "c": ("ONE AUDITOR PER CTO", "each cto should have 1 auditor agent"),
+    # Operator 2026-12-31, relayed by the master CTO (L-56): raises the count of rule c to two.
+    "c2": (
+        "TWO AUDITORS PER CTO",
+        "Tell every sub cto to add a second auditor so work doesn't get bottle necked at the audit",
+        "through the master CTO, directive L-56",
+    ),
     "d": (
         "IDLE STAND-DOWN, THEN FRESH RELAUNCH",
         "get cto's to have idle agents endsession and publish their 2 briefs then stand "
@@ -64,6 +70,27 @@ RULES: dict[str, tuple[str, ...]] = {
         "explicit instructions which im' giving don't tell me to merge them myself!",
         "use the que do not merge these manually",
         "ONLY through the merge queue",
+    ),
+    # Operator decision 2026-12-30: supersedes the named-instruction half of rule f.
+    "f2": (
+        "QUANTUM-L9/.GITHUB QUEUE WITHOUT A NAMED INSTRUCTION",
+        "Green PRs merge autonomously.",
+        "Confirm .github merges autonomously through its queue without personal approval.",
+        "the merge queue is the only route",
+        "Agents must not exercise emergency bypass without explicit owner authorization.",
+        "how a semantic admission is decided and recorded",
+    ),
+    # Operator decision 2026-12-30: narrows rule f2 for the owner-authorized paths.
+    "f3": (
+        "QUANTUM-L9/.GITHUB OWNER-AUTHORIZED PATHS",
+        "Changes to the authority model, admission authority contracts, or standing "
+        "delegation require my explicit authorization.",
+        "A policy that exists only on paper is insufficient.",
+        "and does not repeal it",
+        "PROTECTED_PATHS_NEED_OPERATOR_INSTRUCTION",
+        "ordinary workflow and policy changes included, still needs no named instruction",
+        "ops/config/dotgithub-owner-authorized-paths.json",
+        "CANONICAL_LAW §6.2.26",
     ),
     "i": ("Continue all independent lanes. Escalate only genuinely material decisions.",),
     "j": (
@@ -128,6 +155,24 @@ SUPERSEDED: tuple[tuple[str, str, str, str], ...] = (
         "master",
         "agents never merge into Quantum-L9/.github",
         'supersedes "agents never merge into Quantum-L9/.github"',
+    ),
+    *(
+        (
+            "f2",
+            surface,
+            "ONLY on an explicit operator instruction naming the pull request",
+            'supersedes "ONLY on an explicit operator instruction naming the pull request"',
+        )
+        for surface in ("master", "reporting", "pec", "lcto_md", "lcto_pec_md")
+    ),
+    *(
+        (
+            "f2",
+            surface,
+            "never a Quantum-L9/.github merge unless the operator named the PR",
+            'and "never a Quantum-L9/.github merge unless the operator named the PR"',
+        )
+        for surface in ("master", "reporting", "pec", "lcto_md", "lcto_pec_md")
     ),
     (
         "k",
@@ -221,16 +266,24 @@ def test_lcto_pec_contract_requires_each_rule_marker(rule: str, tmp_path: Path) 
         cto_mode.load_lcto_pec_contract(broken)
 
 
-def test_one_auditor_never_a_second_and_never_a_cto() -> None:
-    for surface in ("master", "reporting", "pec"):
+def test_two_auditors_never_a_third_and_never_a_cto() -> None:
+    for surface in sorted(SURFACES):
         text = SURFACES[surface]()
-        assert "exactly one auditor" in text, surface
-        assert "never a second auditor" in text, surface
+        assert "at most two live auditors" in text, surface
+        assert "never a third live auditor" in text, surface
+        assert "Each pull request has exactly one auditor" in text, surface
+        assert "no pull request is audited twice" in text, surface
+        assert "a repaired pull request returns to the auditor that knows it" in text, surface
+    for surface in ("reporting", "pec"):  # a launch prompt never states the old count
+        text = SURFACES[surface]()
+        assert "you have exactly one auditor" not in text, surface
+        assert "never a second auditor" not in text, surface
+        assert "your one auditor" not in text.lower(), surface
 
 
 def test_pec_auditor_launch_is_admitted_and_a_refusal_stays_a_blocker() -> None:
     pec = _pec()
-    assert "launch-spec and swarm_role_gate admit that one launch from a /lcto-pec session" in pec
+    assert "launch-spec and swarm_role_gate admit an auditor launch from a /lcto-pec session" in pec
     assert "Until launch-spec and swarm_role_gate admit" not in pec
     assert "a refused auditor launch is a CTO-BLOCKER" in pec
 
@@ -302,7 +355,11 @@ def _launch(tmp_path: Path, *extra: str) -> str:
     return _flat(json.loads(result.stdout)["create_session"]["append_system_prompt"])
 
 
-@pytest.mark.parametrize("extra", [(), ("--mode", "lcto-pec")], ids=["lcto", "lcto-pec"])
+@pytest.mark.parametrize(
+    "extra",
+    [(), pytest.param(("--mode", "lcto-pec"), marks=pytest.mark.optional_consumer)],
+    ids=["lcto", "lcto-pec"],
+)
 def test_launch_spec_renders_the_persisted_rules(extra: tuple[str, ...], tmp_path: Path) -> None:
     prompt = _launch(tmp_path, *extra)
     for rule, tokens in RULES.items():

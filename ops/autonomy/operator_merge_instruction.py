@@ -4004,9 +4004,10 @@ def _describe(entry: dict[str, Any]) -> str:
 
 #: Repositories whose merge instructions are recorded even while the
 #: merge-authority switch is disabled (DOTGITHUB-QUEUE, CTO answer Q1 (A)).
-#: ``stack_safe_merge.excluded_repository_refusal`` admits a ``--queue`` into
-#: these only on a recorded operator instruction, so with nothing recorded the
-#: operator's own directive could never be honoured. Lower-case ``owner/name``.
+#: Since 2026-12-30 a ``--queue`` into these needs no recorded instruction, but
+#: ``stack_safe_merge.excluded_repository_refusal`` still honours a recorded
+#: cancellation ("do not merge #n"), and a later instruction that lifts it, so
+#: both must be recorded whatever the switch says. Lower-case ``owner/name``.
 SWITCH_EXEMPT_REPOSITORIES = frozenset({"quantum-l9/.github"})
 
 

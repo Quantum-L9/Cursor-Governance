@@ -65,6 +65,17 @@ def _call(context: RuntimeContext, action: str, slash: str = "/architect", **mor
     return command.handle(context, {**arguments, **more})
 
 
+def test_the_fast_loader_reads_every_mode_contract_as_the_safe_one_does(repo_root: Path) -> None:
+    contracts = sorted((repo_root / "governance").glob("*-mode/MODE.yaml"))
+    assert contracts
+    for path in contracts:
+        text = path.read_text(encoding="utf-8")
+        assert yaml.load(text, Loader=command.FAST_LOADER) == yaml.safe_load(text), path
+    # It is a safe loader too: a tag that would build a Python object is refused.
+    with pytest.raises(yaml.constructor.ConstructorError):
+        yaml.load("!!python/object/apply:os.getcwd []", Loader=command.FAST_LOADER)
+
+
 @pytest.fixture
 def composed(tmp_path: Path) -> Path:
     path = tmp_path / "composed.json"

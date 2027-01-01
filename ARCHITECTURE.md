@@ -1,6 +1,6 @@
 # Cursor-Governance — architecture index
 
-**Version:** 1.4.0
+**Version:** 1.4.1
 **Updated:** 2026-12-23
 **Role:** this-repo map. Not Program Execution architecture. Not the L9 Coding Control Plane kernel doc.
 
@@ -89,8 +89,8 @@ Index only. Job tables and pin versions live in the workflow files and `AGENTS.m
 - `validate-org-policy.yml` — job `validate-org-policy`
 - `repo-hygiene.yml` — job `repo-hygiene`
 - `governance.yml` — jobs `pr`, `issue`
-- `supply-chain.yml` — jobs `license-compliance`, `dependency-review`, `cyclonedx-sbom`
-- `codeql.yml` — job `codeql` (calls `codeql-reusable.yml`). Pull requests and pushes to `main` use the default query suite. The config sets no `queries` and no `query-filters`, so overlay analysis can reuse the `main` database.
+- `supply-chain.yml` — jobs `dependency-review`, `license-and-sbom` (the license report and the CycloneDX SBOM as two groups of one job)
+- `codeql.yml` — job `codeql` (calls `codeql-reusable.yml`). `workflow_dispatch` only, default query suite (2026-12-29: no `push` trigger; no `pull_request` trigger since CI-DEDUP-CG). Pull requests are scanned by Core's `CodeQL` job; `main` is scanned nightly by `codeql-nightly.yml` and by Core's nightly findings sink.
 - `memory-cross-repo.yml` — job `proof` (exact-head memory lifecycle against the
   wheel rebuilt from `ops/config/memory-binding.json` `source.ref`; job `scope`
   runs it on a change to what it covers, and it runs nightly; once it runs it may
@@ -113,8 +113,8 @@ Index only. Job tables and pin versions live in the workflow files and `AGENTS.m
 
 ### Verified exclusions (do not treat as silent skips)
 
-- `l9-lint-test.yml` `lint` / `mypy` step: `continue-on-error: true` (advisory; see that file’s comment and `TODO.md` mypy debt).
-- CodeQL PRs ignore `**/*.md`, `docs/**`, `**/*.mdc`.
+- `l9-lint-test.yml` `lint` / `mypy` step: no longer `continue-on-error` (2026-12-29). The whole-tree run (nightly, dispatch, `make lint-mypy`) fails above the count in `ops/config/mypy-error-ceiling.json`; the changed-files run on other events reports the count and fails only when mypy gives no count (see that file’s comment).
+- CodeQL: no local workflow runs on a pull request or on push; `tests/github_workflows/test_codeql_main_coverage.py` holds the nightly scan of `main`.
 - Pre-commit global `exclude` and ruff/mypy excludes: see [`INVARIANTS.md`](INVARIANTS.md) false positives.
 
 Hook count at write time: **15** hooks in `.pre-commit-config.yaml` (5 `pre-commit-hooks` + 8 local + 2 ruff). Recount from that file on refresh.

@@ -66,8 +66,8 @@ baseline.
 
 ## Publish
 
-Same publish path as any other extract: L4 kernels → `authorize-release` →
-`make precommit-repo` → `PR_REMEDIATE=0 make pr`.
+Same publish path as any other extract: `authorize-release` →
+`PR_REMEDIATE=0 make pr`. No kernel pass and no `make precommit-repo` come first.
 
 `PR_OVERLAP=block` is the default. Drop paths already on an open PR, or wait.
 Do not set `PR_OVERLAP=ignore` without an explicit user override. Do not stack

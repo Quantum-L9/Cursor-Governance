@@ -52,9 +52,9 @@ G13 role gates (amendment 2026-12-02):
 /lcto-pec (governance/lcto-pec-mode/MODE.yaml): a session whose workspace holds its own
 ``.l9/lcto-pec-mode/session.json`` receipt (``cto_mode.py on --mode lcto-pec``) is a sub-CTO
 whose workers are PEC container coding agents; its ``create_session`` is denied, except its
-one auditor (ONE AUDITOR PER CTO): a launch whose prompt is exactly
+auditors (TWO AUDITORS PER CTO, at most two live): a launch whose prompt is exactly
 ``cto_mode.py launch-spec --role auditor`` for its own session. That launch then meets the
-reporting-CTO, G13 one-live-auditor-per-pool and HOLD checks unchanged. The mode is read from
+reporting-CTO, G13 two-live-auditors-per-pool and HOLD checks unchanged. The mode is read from
 that receipt, never from session_role; without a receipt nothing changes.
 
 Contract: stdin is the Claude PreToolUse payload; a deny prints the standard
@@ -160,9 +160,12 @@ UNKNOWN_ROLE_REASON = (
     "(ops/autonomy/session_role.py), so its authority is Unknown; cross-session tools fail "
     "closed. Re-register (register-child / register-cto / register-auditor) and retry."
 )
+#: Refusal of an auditor above ``session_role.MAX_POOL_AUDITORS``. The name dates from the limit
+#: of one (operator 2026-12-08), raised to two on 2026-12-31 (TWO AUDITORS PER CTO).
 SECOND_AUDITOR_REASON = (
-    "denied: this CTO's pool already records an auditor; a pool holds exactly one live "
-    "auditor (G13). Archive the old auditor first (its pool entry is removed on archive)."
+    "denied: a CTO's pool holds at most two live auditors (G13), and this call would exceed "
+    "that, or the archive record that tells an auditor from a coding agent cannot be read. "
+    "Archive one auditor first (its pool entry is removed on archive)."
 )
 POOL_REASON = (
     "denied: the target is not in this CTO's pool or its master (G13, D6). A CTO steers only "
@@ -391,7 +394,7 @@ def _reporting_cto_reason(tool_name: str, event: dict[str, Any] | None, master: 
 def _pool_reason(
     short: str, event: dict[str, Any] | None, session_id: str | None, master: str
 ) -> str | None:
-    """One auditor per pool, and steering only inside the pool (or toward the master)."""
+    """At most two auditors per pool, and steering only inside the pool (or toward the master)."""
     tool_input = (event or {}).get("tool_input")
     try:
         pool = session_role.read_pool(session_id or "")
@@ -404,7 +407,10 @@ def _pool_reason(
             return _cap_reason(event, session_id, None)
         return None
     if short == "create_session":
-        if _is_auditor_launch(tool_input) and session_role.pool_has_auditor(pool):
+        if (
+            _is_auditor_launch(tool_input)
+            and len(session_role.pool_auditors(pool)) >= session_role.MAX_POOL_AUDITORS
+        ):
             return SECOND_AUDITOR_REASON
         return _cap_reason(event, session_id, pool)
     if short in POOL_STEERING_TOOLS:
@@ -420,7 +426,7 @@ def _pool_reason(
 def _unarchive_reason(
     targets: set[str], allowed: set[str], pool: dict[str, Any], cto: str
 ) -> str | None:
-    """Unarchive only inside the pool, never a second live auditor (G13).
+    """Unarchive only inside the pool, never above two live auditors (G13).
 
     Archiving removes a child from the pool record, so its unarchive is refused until the
     host proves parentage: ``get_session`` on it (or a ``list_sessions(children: true)``
@@ -444,13 +450,17 @@ def _unarchive_reason(
                 pool=session_role.pool_path(cto),
             )
         return POOL_REASON.format(pool=session_role.pool_path(cto))
-    if session_role.pool_has_auditor(pool):
-        # An archived auditor recovered into the pool as a child must not come back
-        # beside a live auditor: one auditor per pool (G13). Unreadable: fail closed.
-        if archived is None:
+    # An archived auditor recovered into the pool as a child counts as an auditor again. The
+    # whole request is judged at once: every auditor it brings back, beside the live ones.
+    live = session_role.pool_auditors(pool)
+    if archived is None:
+        # Unreadable: any target may be an auditor, so beside a live one this fails closed.
+        if live or len(targets) > session_role.MAX_POOL_AUDITORS:
             return SECOND_AUDITOR_REASON
-        if any(archived.get(t) == session_role.ROLE_AUDITOR for t in targets):
-            return SECOND_AUDITOR_REASON
+        return None
+    returning = {t for t in targets if archived.get(t) == session_role.ROLE_AUDITOR} - live
+    if returning and len(live | returning) > session_role.MAX_POOL_AUDITORS:
+        return SECOND_AUDITOR_REASON
     return None
 
 
@@ -655,7 +665,7 @@ LCTO_PEC_REASON = (
     "denied: this session is a /lcto-pec sub-CTO (receipt {receipt}). Its workers are "
     "exclusively PEC coding agents in Docker containers started with "
     "make -f ops/make/program-execution.mk pec-container; it "
-    "launches no session but its one auditor, exactly as cto_mode.py launch-spec --role auditor "
+    "launches no session but its auditors, exactly as cto_mode.py launch-spec --role auditor "
     "prints it (governance/lcto-pec-mode/MODE.yaml workers.cloud_coding_agents). "
     "Ask the master CTO with a CTO-QUESTION line instead."
 )
@@ -717,8 +727,8 @@ def _lcto_pec_reason(
     if held is None:
         return None
     if _is_lcto_pec_auditor_launch((event or {}).get("tool_input"), held, session):
-        # ONE AUDITOR PER CTO: the sub-CTO's one auditor is admitted here; the reporting-CTO,
-        # G13 one-live-auditor-per-pool and HOLD checks after this still apply unchanged.
+        # TWO AUDITORS PER CTO: the sub-CTO's auditors are admitted here; the reporting-CTO,
+        # G13 two-live-auditors-per-pool and HOLD checks after this still apply unchanged.
         return None
     return LCTO_PEC_REASON.format(receipt=held.get("path") or receipt)
 
@@ -805,6 +815,48 @@ def evaluate(
     return _record_ledger_attempt(short, event, session_id)
 
 
+def _ledger_workspace(event: dict[str, Any] | None, session_id: str | None) -> Path | None:
+    """The workspace whose campaign ledger this call belongs to: a root /lcto CTO's, else None."""
+    if session_role.role_of(session_id) is not None:
+        return None
+    if session_role.reporting_cto_record(session_id):
+        return None
+    cwd = str((event or {}).get("cwd") or os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd())
+    workspace = Path(cwd)
+    if session_role.cto_session_mode(session_id, workspace) != "lcto":
+        return None
+    receipt = workspace / LCTO_PEC_RECEIPT_REL
+    if receipt.exists() or (session_id and _lcto_pec_session_path(session_id).exists()):
+        return None
+    return workspace
+
+
+def ledger_message_target(
+    short: str, event: dict[str, Any] | None, session_id: str | None
+) -> dict[str, Any] | None:
+    """The DIRECTIVE or REMEDIATE this ``send_message`` carries, or None.
+
+    Read only by the PostToolUse observer, which records it. This gate never judges one: an
+    ASSIGN in the same message is judged and recorded as an ASSIGN.
+    """
+    tool_input = (event or {}).get("tool_input")
+    message = tool_input.get("message") if isinstance(tool_input, dict) else None
+    if short != "send_message" or not isinstance(message, str) or CTO_ASSIGN_MARKER in message:
+        return None
+    import cto_campaign  # noqa: PLC0415 - sibling on the autonomy path
+
+    if cto_campaign.ledger_message_kind(message) is None:
+        return None
+    workspace = _ledger_workspace(event, session_id)
+    if workspace is None:
+        return None
+    return {
+        "workspace": workspace,
+        "text": message,
+        "recipient": str(tool_input.get("session_id") or ""),
+    }
+
+
 def ledger_dispatch_target(
     short: str, event: dict[str, Any] | None, session_id: str | None
 ) -> dict[str, Any] | None:
@@ -816,16 +868,8 @@ def ledger_dispatch_target(
     ``[send-id]`` when the prompt names one). Shared by this gate and the PostToolUse observer
     that confirms the dispatch on the host result.
     """
-    if session_role.role_of(session_id) is not None:
-        return None
-    if session_role.reporting_cto_record(session_id):
-        return None
-    cwd = str((event or {}).get("cwd") or os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd())
-    workspace = Path(cwd)
-    if session_role.cto_session_mode(session_id, workspace) != "lcto":
-        return None
-    receipt = workspace / LCTO_PEC_RECEIPT_REL
-    if receipt.exists() or (session_id and _lcto_pec_session_path(session_id).exists()):
+    workspace = _ledger_workspace(event, session_id)
+    if workspace is None:
         return None
     tool_input = (event or {}).get("tool_input")
     inputs = tool_input if isinstance(tool_input, dict) else {}
@@ -866,7 +910,7 @@ def _ledger_dispatch_reason(
     try:
         import cto_campaign  # noqa: PLC0415
     except Exception:  # noqa: BLE001 - unreadable ledger path refuses
-        return "denied: campaign ledger unreadable; run cto_campaign.py ledger recover"
+        return "denied: campaign ledger unreadable; ops/autonomy/cto_campaign.py does not load"
     _allow_state_ledger_time(cto_campaign, target["workspace"])
     item_id, send_id = _target_ids(cto_campaign, target)
     return cto_campaign.ledger_gate_denial(

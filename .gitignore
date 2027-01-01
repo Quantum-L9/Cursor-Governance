@@ -103,6 +103,10 @@ reports/*
 # Exception: reports/archive-retirement/ holds the CG-ARCHIVE-RETIREMENT-01 receipt.
 !reports/archive-retirement/
 !reports/archive-retirement/**
+# Exception: reports/audit-evidence/ is where a carrier commits an auditor's evidence bundle
+# (ops/autonomy/audit_evidence.py), on a branch that is never merged.
+!reports/audit-evidence/
+!reports/audit-evidence/**
 # Exception: published reports (ops/reports/publish.py) ride the PR —
 # reports/gmp/ (GMP executor) and reports/end-session/{session,governance}-handoff/
 # (post-publish handoff Stop hooks).

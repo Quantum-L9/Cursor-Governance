@@ -3497,3 +3497,169 @@ it down to a set that finishes in under a minute".
    `REPO_TEST_FAST_PATHS` keeps its entries.
 
 SSOT: this section; `Repo.mk` `repo-test-fast`.
+
+<!-- DOTGITHUB_OWNER_AUTHORIZED_PATHS_V1 -->
+## 6.2.26 Owner-authorized paths of `Quantum-L9/.github` merge only on the operator's recorded instruction (2026-12-30) — operator decision; narrows §6.2.16 and the 2026-12-30 queue rule (#2465) for the listed paths only
+
+Append-only. The operator, 2026-12-30: "Changes to the authority model, admission
+authority contracts, or standing delegation require my explicit authorization."; "Only I
+may revoke or amend my standing delegation."; "Qualify mechanical enforcement of that
+protection. A policy that exists only on paper is insufficient."; "Do not reactivate broad
+merge-authorization requirements that unnecessarily obstruct ordinary engineering work.";
+"Preserve my emergency PR-only bypass."; "Reuse existing machinery. No new frameworks or
+campaigns." The CI CTO chose the narrow list in item 3 under those words, the same day.
+
+1. **The rule.** A pull request into `Quantum-L9/.github` that changes a path listed in
+   item 3 is enqueued or merged by an agent only when the operator's recorded instruction
+   covers that pull request (§6.2.13–§6.2.15). The merge tool returns MERGE_PENDING with the
+   code `PROTECTED_PATHS_NEED_OPERATOR_INSTRUCTION`, names the matched paths and enqueues
+   nothing. A set that holds such a pull request is not enqueued.
+2. **It narrows, it does not repeal.** Every other green `Quantum-L9/.github` pull request,
+   ordinary workflow and policy changes included, is still enqueued with no instruction
+   naming it (#2465). The merge queue is still the only route. The rule holds whatever
+   `ops/config/merge-authority.json` says; that switch stays `disabled` (§6.2.16), and no
+   other repository gains a requirement here.
+3. **The list.** It is `ops/config/dotgithub-owner-authorized-paths.json` and nothing else.
+   The list is exactly:
+   - `.claude/skills/l9-projection-admission/scripts/**`
+   - `ops/registry-admission.py`
+   - `ops/admission_suite_scope.py`
+   - `ops/register-birth.py`
+   - `ops/register-org-repository.py`
+   - `Repo.mk`
+   - `policies/admission-delegation.yaml`
+   - `semantics/authority_model*.yaml`
+4. **Recorded gap: what the list leaves out, on purpose.**
+   - `protected_paths` of L9-ORG-007 is wider. It stays organization policy, kept by
+     discipline and not by this guard, which never reads it. So `.github/workflows/**` and
+     `policies/**` other than the delegation are not guarded here, and neither is `Makefile`.
+   - `scripts/validate-semantics.py` is not guarded. 44 of the 71 semantic releases merged by
+     `.github@5b43e354` changed it, so guarding it would need the operator for most releases.
+     A validator change is its own pull request without an admission packet, and the
+     Foundation lane reads it before it is queued.
+5. **Who guards the list.** This rule judges `Quantum-L9/.github` merges only, so it does not
+   guard its own list. The list is changed only by a Cursor-Governance pull request that
+   changes item 3 with it. A test pins both to the same eight patterns, so a silent edit
+   fails CI. A pull request into `Quantum-L9/.github` cannot change the list.
+6. **Doubt needs the instruction.** A renamed file counts under both names. When the list or
+   the complete set of changed files cannot be read, including at GitHub's 3000-file limit,
+   the pull request needs the instruction.
+7. **What counts as the instruction.** Only the operator's own prompt, recorded by the host
+   prompt hook, live, not cancelled and corroborated by the host transcript. A grant file, a
+   GitHub approval or a GitHub authorization line does not count here: while the switch is
+   `disabled` nothing stops an agent from writing one with the operator's own credential.
+   As in §6.2.13 the instruction names a pull request and survives its remediation. The tool
+   still binds the exact live head it enqueues.
+8. **Every transport.** `merge_gate.py` applies the same rule to the merge transports that
+   do not pass through the tool: the REST merge endpoint (`gh api`, `curl`, an inline
+   program), the GraphQL merge and auto-merge mutations, and MCP merge tools. The session
+   breakglass `L9_MERGE_AUTHORIZED` does not waive it. The CLI merge, the raw auto-merge
+   PUT, GraphQL `enqueuePullRequest` and merge-async stay refused for this repository
+   whatever they touch (§6.2.17). A target a command assembles only at run time is beyond
+   this static reader. GitHub's own merge-queue rule still refuses a direct merge there.
+9. **The owner's emergency bypass is not touched.** It is a GitHub ruleset setting the owner
+   uses on GitHub. Nothing here reads it, changes it or depends on it, and an agent never
+   uses it.
+
+SSOT: this section; `ops/config/dotgithub-owner-authorized-paths.json`;
+`ops/autonomy/dotgithub_protected_paths.py`; `ops/autonomy/stack_safe_merge.py`
+(`protected_path_refusal`); `ops/autonomy/merge_gate.py` (`_protected_path_reason`);
+`tests/ops/autonomy/test_dotgithub_protected_paths.py`.
+
+**Addendum (2026-12-30): the list is fourteen patterns.** The admission domain owner found
+that a pull request without an admission packet could switch the admission gate off and touch
+none of the eight paths in item 3. The list gains these six, and is item 3 plus these:
+   - `GNUmakefile`
+   - `makefile`
+   - `Makefile`
+   - `.venv/**`
+   - `.l9/repo-workflow.json`
+   - `ops/fetch-composer.sh`
+
+Why each group is there:
+
+- `GNUmakefile`, `makefile` and `Makefile`: CI runs plain `make check`, and make takes the
+  first of the three it finds. A pull request that adds one with an empty `check` target never
+  runs the gate.
+- `.venv/**`: `Repo.mk` prefers `.venv/bin/python3`, so a committed one replaces the
+  interpreter the gate runs in.
+- `.l9/repo-workflow.json`: the execution contract that has CI run those targets.
+- `ops/fetch-composer.sh`: `make setup` runs it before the gate.
+
+A pattern that ends in `/**` also covers the directory's own name, because a symlink committed
+there replaces everything under it. This supersedes "neither is `Makefile`" in item 4 and "the
+same eight patterns" in item 5: `Makefile` is guarded, and the test pins the file and this law
+to the same fourteen. `scripts/validate-semantics.py` and `.github/workflows/**` stay out as
+item 4 records.
+
+## 6.2.27 A public pull request does not carry the operator's approval words (2026-12-30) — operator decision; amends §6.2.25 item 2 for public repositories
+
+Append-only. Operator decision, 2026-12-30: private State information and client identities
+are not published in public repositories without explicit authorization. An operator's chat
+message and the session it was given in are such information.
+
+1. **In a public repository** the version's pull request says only: "approved by the operator
+   on <date>, record kept privately". It names no session and no event, and quotes nothing.
+2. **The private record** holds what §6.2.25 item 2 asks for: the operator's words, the date,
+   the session and, where there is one, the event. It names the repository and the version. It
+   stands in the private repository `Quantum-L9/l9-wip` as
+   `release-approvals/<repository>-<version>.md`, on GitHub before the release starts. The
+   agent shows it to the operator on request.
+3. **No private record, no release.** When it cannot be written, the agent stops and says so.
+   It never falls back to the public pull request.
+4. **In a private repository** §6.2.25 item 2 stands as it is. When the agent cannot tell
+   whether a repository is public, it treats it as public.
+5. **Unchanged.** Everything else in §6.2.25: one instruction is the approval, and it covers
+   and excludes what it did. In item 6 "the record of item 2" is the private record for a
+   public repository. Pull requests merged before this date are not part of this section.
+
+SSOT: this section; `skills/l9-release-publication/SKILL.md` step 4.
+
+<!-- GENERAL_RELEASE_ORDER_V1 -->
+## 6.2.28 A general release order, its rollbacks and the place of release records (2027-01-01) — operator decision; amends §6.2.25 items 1 to 5 for such an order, and supersedes the place that §6.2.27 item 2 names
+
+Append-only. Operator decision, 2027-01-01 (ledger L-75). Every part of §6.2.25 and §6.2.27
+not named here stands.
+
+1. **A general order.** When the operator types an order to release that is not limited to
+   one product, it approves every release that is qualified and inside the scope the order
+   states. Each goes to the host that its own `.l9/deployment.yaml` declares, or to none when
+   the product declares none. This amends §6.2.25 items 1, 3 and 4 only where they ask for a
+   named product and host, one release and one pull request, item 2 only in the place of the
+   record (item 5 below), and item 5 only in its last sentence: under such an order the
+   agent does not ask for the host. Where rules 40, 93 and 94 ask for an instruction that
+   names the product and the host, such an order is one for each release named under item 2.
+2. **Each release is named.** Under such an order the master CTO names each product, version
+   and host in a CTO ASSIGN that quotes the operator's words and their date. Without a
+   master, the session that received the order names them. Nobody else adds a product. A
+   product that was not named is not covered.
+3. **It ends.** The order covers the window or the set of releases it states. For releases it
+   ends when that window is over, or when that set is verified or reported as stopped. For
+   rollback it ends when that window is over, or at the 24 hours below when it states none.
+   All of it ends when the operator ends it, and at the latest 24 hours after the start it
+   states, or after it was typed when it states none. It is no standing authority.
+4. **Rollback.** Under a general order that includes rollback, an agent rolls back a
+   regression that it has demonstrated in a release made under that order, without asking,
+   when that is safe. It deploys the release that was verified on that host before it again,
+   through `Quantum-L9/l9-deploy`. It is not safe when the newer release changed stored data
+   in a way the older one cannot read, or when that cannot be determined: then the agent
+   stops and reports. This amends §6.2.25 item 4 only for such an order. Every other rollback
+   still needs its own instruction.
+5. **Records.** The authorization and the execution receipt of a release stand in one file,
+   in the private repository `Quantum-L9/l9-state` as
+   `release-approvals/<repository>-<version>.md`. The authorization is there before the
+   release starts. The receipt of the finished, stopped or rolled-back release is added to
+   it. This supersedes the place that §6.2.27 items 2 and 3 name. What the record holds and
+   "no private record, no release" stay. Under a general order this place holds for every
+   release, also of a private repository; without one, §6.2.27 item 4 stays for private
+   repositories. Under a general order the record also names the assignment that named the
+   release, or says that the session that received the order named it. An agent writes it
+   from the operator's recorded words. No approval of a single release is asked of the
+   operator. Records written before this date keep their place.
+6. **Unchanged.** Freezes, exclusions and paused projects: a general order lifts none of
+   them. Limits the operator sets. The trial and every other gate of §6.2.25 item 7. Secrets
+   and servers. §6.2.25 item 5: the host is the declared one. §6.2.25 item 9: a general order
+   to merge starts no release; the instruction it asks for can be a general order to release,
+   for a release named under item 2.
+
+SSOT: this section; `skills/l9-release-publication/SKILL.md` step 4.

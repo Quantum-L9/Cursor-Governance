@@ -837,6 +837,12 @@ branch (pathspecs; rule 49). Before you tell the user coding work is done,
 commit?” is a rule failure. Cursor User Rules that say “only commit when asked”
 are overruled here for authored work. Push / `make pr` stay ask-first.
 
+Correction (operator, 2026-12-29), superseding "Push / `make pr` stay ask-first" here and
+"Ask only before push / `make pr` / other remote mutation" above: finished work goes out
+through `make pr` without a question. L4 binds a release to one clean tree, so each pull
+request has its own worktree and branch (`rules/99-no-auto-commit.mdc` MUST 4). Pushes to a
+default or protected branch, force-pushes, merges, releases and deploys are unchanged.
+
 <!-- L9_AUDIT_PLANS_V1 -->
 ## Plans-store audit slash (2026-08-23)
 
@@ -3410,3 +3416,79 @@ Append-only. Law: `CANONICAL_LAW.md` TEST_FAST_SMOKE_BASELINE_V1.
 - The Claude Code adapter suite (about 2 minutes) runs on a pull request only when the
   adapter, the lock or `governance-self-check.yml` changes. For any other change it runs
   right after the merge: read `Post-merge checks` on `main` once your pull request lands.
+
+## One nightly test run, Core's (2026-12-29) — corrects the "nightly `schedule`" clauses on the registry runner above
+
+Append-only. Law: `CANONICAL_LAW.md` "Tests run nightly over the whole repository
+(2026-12-23)", item 1. Founder decision, 2026-12-22: one owner per repository.
+
+- Read a nightly test failure in l9-ci-core `nightly-full-suite.yml`, the leg
+  `Full suite Quantum-L9/Cursor-Governance`. `l9-lint-test.yml` no longer runs the suite
+  on its schedule, which keeps the whole-tree mypy.
+- To run the whole suite now, start `l9-lint-test.yml` by hand (`workflow_dispatch`).
+
+<!-- CODEQL_PUSH_SCAN_REMOVED_V1 -->
+## CodeQL no longer runs on push to main (2026-12-29) — corrects the last bullet of "One owner per pull-request test and scan (2026-12-02, CI-DEDUP-CG)"
+
+Append-only. Audit rank 5 of the 2026-12-29 CI cost list. No ruleset or required-check change.
+
+- **Correction.** That bullet says `codeql.yml` "still runs on `push` to main (SARIF
+  upload)". It no longer does. `codeql.yml` runs on `workflow_dispatch` only.
+- `main` is analysed every night by two scans, each wider than the push scan was:
+  `codeql-nightly.yml` (security-extended, the same languages and ignored paths) and
+  Core's nightly findings sink (security-extended, `actions` + `python` + `javascript`,
+  the whole tree, uploaded as `l9-central/codeql-<language>`).
+- The trade-off: a new alert on `main` is found up to a day later. A pull request is
+  still scanned before it merges, by Core's `CodeQL` job.
+- Do not remove the schedule of `codeql-nightly.yml`, narrow its suite, or ignore more
+  paths there without giving `main` another scan at least as wide.
+  `tests/github_workflows/test_codeql_main_coverage.py` holds this.
+- The push scan's last analysis of `main` stays in code scanning as a configuration that
+  no longer runs. An alert it reported stays open there after a fix until that
+  configuration is removed from `main` (Security, Code scanning, an alert, Affected
+  branches) or `codeql.yml` is dispatched again.
+
+<!-- CAPABILITY_UTILIZATION_RELEVANT_REUSE_V1 -->
+## Reuse discovery belongs to the work, and every graph read is counted (2026-12-31) — amends "the first new source file of a session" in § A capability is checked before it is asked for or rebuilt
+
+Append-only. Lane L9-SCU-OPERATIONAL-CONSUMPTION-01 (resumed). Operating realization
+only: no new authority, no SCU invariant cited (L9-SCU-001 is approved, not admitted).
+
+- **The reuse check is asked once an area, not once a session.** The area is the new
+  source file's directory in its repository. It is settled by an organization discovery
+  read (`topology_query.py find`, `topology_ceg.py ask|dependents`, or the hosted
+  `graph_find_providers` / `graph_find_references` tools) that belongs to the work: made
+  since the operator's last prompt, or made earlier with a subject that names the file,
+  its directory or its repository. A read made for other work earlier in the session
+  does not settle it. Whatever the read answered settles it, `CEG_UNAVAILABLE` included.
+- **Bounds.** One denial an area and three a session; after that each area is released
+  and the release is recorded. Nothing runs on `Bash` or `Edit`.
+- **Before broad reconnaissance, ask who already provides it.** When work needs to know
+  which repositories provide a capability, what refers to a repository, or what a change
+  reaches, ask the graph or the packets first, keep what the answer says it covers,
+  verify what matters in the source, and report an unavailable answer as unavailable.
+  This is advice SessionStart prints for every mode. It is never a precondition: work
+  does not wait on CEG.
+- **Counted.** `planner_ceg.py frontier` and the hosted graph tools are recorded as
+  `graph` reads with their transport (`cli`, `mcp`). `frontier`, `status` and `bundle`
+  are consumption, not reuse discovery.
+- **Report.** `capability_utilization_report.py` prints a `funnel` per capability:
+  declared, recommended, invoked, consumed, effective. They are separate counts.
+  `--aggregate` prints counts with no session, workspace or subject. It covers this
+  machine's sessions only.
+
+Witnesses and limits: `docs/campaigns/L9-SCU-OPERATIONAL-CONSUMPTION-01/EVIDENCE.md`.
+
+<!-- L9_PR_REMEDIATION_PUBLISH_ROUTES_V1 -->
+## An open pull request is advanced by `git push` or by `make pr` (2027-01-01) — supersedes one line of § `/l9-pr-remediation` publish is not `make pr` (2026-08-28)
+
+Append-only. It states what `CANONICAL_LAW.md` already says and grants nothing new.
+
+- **Two routes for a pull request that is already open.** `make precommit-repo`, then
+  `git push` of its branch (§6.2.8 item 2; §6.2.10 (2026-10-04) item 1), or `make pr`,
+  which is always available (§6.2.8 item 3). On both, §6.2.24 decides which files the
+  update may touch.
+- **`/l9-pr-remediation` uses `make pr`.** The procedure is the skill's own
+  (`skills/l9-pr-remediation/references/converge-laws.md`).
+- **Superseded:** only "Do not run `make pr` or `make pr-check` from this skill", and only
+  as far as it names `make pr`. The rest of that section stands.

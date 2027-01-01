@@ -228,13 +228,9 @@ def map_program_contract(
             "forbidden_operations": list(FORBIDDEN_OPERATIONS),
         },
         "budgets": {
-            "max_files_changed": 80,
-            "max_lines_changed": 6000,
             "max_mutation_agents": 1,
             "max_read_agents": 8,
             "max_poll_agents": 0,
-            "max_runtime_minutes": 15,
-            "max_tool_failures": 8,
         },
         "validation": {
             "required_checks": ["schema_validation", "scope_lock"],
@@ -248,8 +244,6 @@ def map_program_contract(
         },
         "revocation": {
             "kill_switch_file": ".l9/autonomy/revoke",
-            "revoke_on_scope_drift": True,
-            "revoke_on_policy_conflict": True,
             "revoke_on_base_sha_drift": True,
         },
         "authority_profile": "program_controller_bound",

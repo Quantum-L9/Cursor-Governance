@@ -26,7 +26,7 @@ Commands:
                             lanes (lane_graph.py; outside the PR delta digest)
   tick --pec-queue PATH     /lcto-pec: also report IDLE_CAPACITY when running PEC
                             containers < the host cap while lanes are READY, and each
-                            waiting lane's recorded reason (pec_fill.py, PEC-VELOCITY)
+                            waiting lane's recorded reason (optional consumer, PEC-VELOCITY)
   pec-fill --queue PATH     /lcto-pec: launch the READY lanes until running equals the
                             host cap (work-conserving; container exits refill too)
   decide ask|answer|pending|brief|show
@@ -34,6 +34,9 @@ Commands:
                             record a CTO handoff: campaign.json's cto_session moves
                             from S to N and adopted_from records S, so N can then
                             take each registry claim over with `cto_claims.py adopt`
+  repo remove|add --repo R --reason TEXT
+                            take a repository off this campaign, or put it (back) on; only
+                            the owning CTO may, and neither writes to the repository
 
 Everything here is advisory. It never merges, pushes or publishes, holds no
 lock (rules/96 E7/E8/E10), and every JSON output carries
@@ -60,7 +63,9 @@ import shlex
 import stat
 import subprocess
 import sys
+import threading
 import time
+from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -72,12 +77,13 @@ if str(_HERE) not in sys.path:
     sys.path.insert(0, str(_HERE))
 
 import campaign_pack  # noqa: E402 - sibling module (G27)
+import consumer_registry  # noqa: E402 - sibling module (optional consumers, on request)
 import cto_integrate  # noqa: E402 - sibling module (combined proof receipts)
 import cto_memory_snapshot  # noqa: E402 - sibling module (MEM-CTO-SNAPSHOT)
 import cto_state_backend  # noqa: E402 - sibling module (CTO-STATE-BACKEND)
 import lane_graph  # noqa: E402 - sibling module, pure stdlib
+import ledger_history  # noqa: E402 - sibling module, pure stdlib
 import operator_time  # noqa: E402 - sibling module (A2: operator-facing time)
-import pec_fill  # noqa: E402 - sibling module (PEC-VELOCITY work-conserving fill)
 
 CAMPAIGN_SCHEMA = "l9.cto-campaign/v1"
 DECISIONS_SCHEMA = "l9.cto-decisions/v1"
@@ -97,6 +103,11 @@ TRIAGE_TOOL = _HERE / "ci_triage.py"
 TRIAGE_TIMEOUT_S = 120
 
 DEFAULT_CADENCE_MIN = 10
+
+#: The extension point behind `pec-fill` and `tick --pec-queue`, and the optional consumer
+#: that normally provides it. Loaded only when one of the two is used.
+FILL_POINT = "container-fill"
+FILL_CONSUMER = "program-execution-autonomy-consumer"
 POOL_STATES = (
     "unassigned",
     "assigned",
@@ -348,6 +359,200 @@ def bind_checkin(
     document["checkin"]["trigger"] = trigger
     save_campaign(workspace, document)
     return trigger
+
+
+def _require_owning_cto(document: Mapping[str, Any], action: str) -> str:
+    """This session's id when it runs the campaign; refused otherwise, unknown included."""
+    import session_role  # noqa: PLC0415 - sibling module
+
+    owner = str(document["cto_session"])
+    ids = (session_role.remote_session_id(), session_role.current_session_id())
+    callers = [caller for caller in ids if caller]
+    if not any(same_session_id(caller, owner) for caller in callers):
+        raise CampaignError(
+            f"NOT_CAMPAIGN_OWNER: campaign {document['campaign']} is run by {owner}, and this "
+            f"session is {callers[0] if callers else 'unknown'}; only its CTO may {action}. "
+            "Nothing was changed"
+        )
+    return callers[0]
+
+
+def _repo_change(
+    workspace: Path, document: Mapping[str, Any], *, action: str, repo: str, by: str, reason: str
+) -> dict[str, Any]:
+    """The decision ledger with a ``repo remove|add`` record appended; not saved here.
+
+    The ledger is the one place this is kept: State carries it, and ``cto_claims.py`` refuses
+    by it. The entry is a tombstone from the start (``retracted``). An answered decision would
+    go into briefs and memory as the operator's own words, and nobody could release a hold,
+    answer or supersede with this one.
+    """
+    claims = _claims()
+    ledger = load_decisions(workspace)
+    prefix = str(document.get("decision_prefix") or "")
+    taken = {d["id"] for d in ledger["decisions"]}
+    number = 1
+    while f"{prefix}{claims.REPO_CHANGE_ID}{number}" in taken:
+        number += 1
+    at = now_iso()
+    ledger["decisions"].append(
+        {
+            "id": f"{prefix}{claims.REPO_CHANGE_ID}{number}",
+            "asked_at": at,
+            "question": f"Repository change {number}, recorded by the CTO: {action} {repo}",
+            "options": [{"key": claims.REPO_CHANGE_KEYS[action], "text": repo}],
+            "recommended": None,
+            "state": "retracted",
+            "answer": None,
+            "answered_at": None,
+            "supersedes": None,
+            "note": f"by {by}",
+            "retracted_at": at,
+            "retracted_reason": reason,
+        }
+    )
+    validate(ledger, DECISIONS_SCHEMA)
+    return ledger
+
+
+def _open_tracked_prs(workspace: Path, document: dict[str, Any], repo: str) -> list[str]:
+    """The campaign's PRs in ``repo`` not proven closed; an unreadable one is an error."""
+    train, _ = load_train(workspace, document)
+    found: list[str] = []
+    for pr_repo, number in campaign_prs(document, train):
+        if pr_repo.casefold() != repo.casefold():
+            continue
+        state = str(fetch_pull(pr_repo, number)["state"])
+        if state not in ("merged", "closed"):
+            found.append(f"#{number} ({state})")
+    return found
+
+
+def _active_claims(record: Mapping[str, Any], campaign: str, repo: str) -> set[str]:
+    """This campaign's lanes that still claim ``repo``.
+
+    Switch off, the registry comment decides. Switch on, State does: every reservation in the
+    repository, and every lane the comment shows live unless State has it released (an expired
+    lane stays live in the comment, which only the lane's own CTO edits).
+    """
+    claims = _claims()
+    lanes = {
+        str(lane["lane"]) for lane in record["lanes"] or [] if lane["state"] in claims.LIVE_STATES
+    }
+    if not cto_state_backend.switch_on():
+        return lanes
+    choice = cto_state_backend.resolve_backend(port_factory=STATE_PORT_FACTORY)
+    try:
+        store = choice.require()
+        for lane in sorted(lanes):
+            held = store.read(
+                cto_state_backend.campaign_scope(campaign), cto_state_backend.lane_object(lane)
+            )
+            claim = ((held or {}).get("payload") or {}).get("claim") or {}
+            if claim.get("state") == "released":
+                lanes.discard(lane)
+        found = store.read(
+            cto_state_backend.repo_scope(repo), cto_state_backend.RESERVATIONS_OBJECT
+        )
+    except cto_state_backend.StateUnavailable as exc:
+        raise CampaignError(_state_required("repo", exc)) from exc
+    rows = ((found or {}).get("payload") or {}).get("reservations") or []
+    lanes.update(str(row["lane"]) for row in rows if row.get("campaign") == campaign)
+    return lanes
+
+
+def remove_repo(workspace: Path, *, repo: str, reason: str) -> dict[str, Any]:
+    """Take ``repo`` off this campaign; afterwards no campaign tool writes to it.
+
+    GitHub is only read here: the repository keeps every record it has, and the result names
+    its registry issue. Refused, with nothing changed, when anything about the repository's
+    pull requests or claims is open or cannot be read.
+    """
+    if not reason.strip():
+        raise CampaignError("--reason states why the repository leaves the campaign")
+    document = load_campaign(workspace)
+    by = _require_owning_cto(document, "remove a repository")
+    campaign = str(document["campaign"])
+    # GitHub ignores case, so every spelling on the list is the one repository.
+    listed = [r for r in document["repos"] if r.casefold() == repo.casefold()]
+    kept = [r for r in document["repos"] if r not in listed]
+    if not listed:
+        raise CampaignError(
+            f"REPO_NOT_LISTED: {repo} is not on campaign {campaign} "
+            f"({', '.join(document['repos'])}). Nothing was changed"
+        )
+    if not kept:
+        raise CampaignError(
+            f"LAST_REPO: {listed[0]} is the only repository of campaign {campaign}; "
+            "a campaign has at least one. Nothing was changed"
+        )
+    open_prs = _open_tracked_prs(workspace, document, repo)
+    if open_prs:
+        raise CampaignError(
+            f"REPO_HAS_OPEN_PR: {listed[0]} still has {', '.join(open_prs)}; merge or close each "
+            "first. Nothing was changed"
+        )
+    active: set[str] = set()
+    issue = comment = None
+    for spelling in listed:
+        record = _claims().read_records(registry_rest(), repo=spelling, campaign=campaign)
+        if record["status"] == "unknown":
+            raise CampaignError(
+                f"REPO_CLAIMS_UNKNOWN: the claims in {spelling} cannot be read "
+                f"({record.get('reason')}). Nothing was changed"
+            )
+        active |= _active_claims(record, campaign, spelling)
+        issue = issue or record.get("registry_issue")
+        comment = comment or record.get("comment_id")
+    if active:
+        raise CampaignError(
+            f"REPO_HAS_ACTIVE_CLAIM: lane(s) {', '.join(sorted(active))} still claim {listed[0]}; "
+            "release each with `cto_claims.py release` first. Nothing was changed"
+        )
+    ledger = _repo_change(
+        workspace, document, action="remove", repo=listed[0], by=by, reason=reason.strip()
+    )
+    # Off the list first: the ledger is mirrored to every repository that is on it.
+    document["repos"] = kept
+    save_campaign(workspace, document)
+    save_decisions(workspace, ledger)
+    return {
+        "campaign": campaign,
+        "removed": listed[0],
+        "reason": reason.strip(),
+        "decision": ledger["decisions"][-1]["id"],
+        "repos": kept,
+        "registry_issue": issue,
+        "registry_issue_url": f"https://github.com/{listed[0]}/issues/{issue}" if issue else None,
+        "registry_comment": comment,
+    }
+
+
+def add_repo(workspace: Path, *, repo: str, reason: str) -> dict[str, Any]:
+    """Put ``repo`` on this campaign: the one step that brings a removed repository back."""
+    if not reason.strip():
+        raise CampaignError("--reason states why the repository joins the campaign")
+    document = load_campaign(workspace)
+    by = _require_owning_cto(document, "add a repository")
+    if any(r.casefold() == repo.casefold() for r in document["repos"]):
+        raise CampaignError(
+            f"REPO_ALREADY_LISTED: {repo} is on campaign {document['campaign']}. "
+            "Nothing was changed"
+        )
+    document["repos"] = [*document["repos"], repo]
+    validate(document, CAMPAIGN_SCHEMA)
+    ledger = _repo_change(
+        workspace, document, action="add", repo=repo, by=by, reason=reason.strip()
+    )
+    save_campaign(workspace, document)
+    save_decisions(workspace, ledger)
+    return {
+        "campaign": document["campaign"],
+        "added": repo,
+        "reason": reason.strip(),
+        "decision": ledger["decisions"][-1]["id"],
+        "repos": document["repos"],
+    }
 
 
 def carry_campaign(
@@ -1622,6 +1827,59 @@ def audit_state(repo: str, pr: int, head: str, client: Any = None) -> str:
     return "PRESENT"
 
 
+def verdict_auditors(comments: Sequence[Mapping[str, Any]], repo: str, pr: int) -> list[str]:
+    """Who audited ``repo#pr`` at any head, in the order of their first verdict.
+
+    A verdict line for this pull request with a readable ``Auditor:`` counts even when the
+    rest of its body is refused: that auditor has seen the pull request.
+    """
+    import audit_verdict  # noqa: PLC0415 - sibling module
+
+    found: list[str] = []
+    for comment in sorted(comments, key=audit_verdict._order):
+        body = str(comment.get("body") or "")
+        line = audit_verdict._VERDICT_LINE.match(audit_verdict._first_line(body))
+        if line is None or (line.group("repo").lower(), int(line.group("pr"))) != (
+            repo.lower(),
+            pr,
+        ):
+            continue
+        who = audit_verdict._AUDITOR_LINE.search(body)
+        auditor = who.group("value") if who else ""
+        if audit_verdict._AUDITOR_ID.match(auditor) and auditor not in found:
+            found.append(auditor)
+    return found
+
+
+def verdict_reader() -> tuple[
+    Callable[[str, int, str], str], Callable[[str, int], list[str] | None]
+]:
+    """``audit_state``, and who audited a pull request before, from one read of its comments.
+
+    The second answers only after the first has read that pull request; ``None`` means its
+    comments were not read, which is not the same as no verdict.
+    """
+    import audit_verdict  # noqa: PLC0415 - sibling module
+
+    seen: dict[tuple[str, int], list[Mapping[str, Any]]] = {}
+
+    class _Remembering(audit_verdict.GhRestClient):
+        def issue_comments(self, repo: str, pr: int) -> list[Mapping[str, Any]]:
+            seen[(repo, pr)] = super().issue_comments(repo, pr)
+            return seen[(repo, pr)]
+
+    client = _Remembering()
+
+    def state(repo: str, pr: int, head: str) -> str:
+        return audit_state(repo, pr, head, client)
+
+    def earlier(repo: str, pr: int) -> list[str] | None:
+        comments = seen.get((repo, pr))
+        return None if comments is None else verdict_auditors(comments, repo, pr)
+
+    return state, earlier
+
+
 def _age(since: datetime, now: datetime) -> str:
     minutes = max(0, int((now - since).total_seconds() // 60))
     hours, minutes = divmod(minutes, 60)
@@ -1686,12 +1944,13 @@ def relay_due_threshold_min(cadence_min: int, mode_path: Path | None = None) -> 
 
 
 def _auditor_states(dump: Any, auditors: Sequence[str]) -> dict[str, str]:
-    """{auditor session: idle|busy|failed|absent} from a saved list_sessions response.
+    """{auditor session: idle|busy|failed|archived|absent} from a saved list_sessions response.
 
     The auditors are the sessions named with ``--auditor``, else every row tagged
     ``role:auditor``. Idle means the session ended its turn (status ``idle`` or bucket
     ``completed``/``review_ready``) with a live worker; a failed or disconnected auditor is
-    not idle (``stalled_children`` reports it)."""
+    not idle (``stalled_children`` reports it), nor is an archived one. The host's spellings
+    (``session_status``, ``SESSION_STATUS_*``) and the bare words both read."""
     rows = {str(r.get("id") or r.get("session_id") or ""): r for r in _rows_of(dump)}
     named = list(auditors) or [
         session
@@ -1704,9 +1963,11 @@ def _auditor_states(dump: Any, auditors: Sequence[str]) -> dict[str, str]:
         if row is None:
             states[session] = "absent"
             continue
-        bucket = str(row.get("status_bucket") or "")
-        status = str(row.get("status") or "")
-        if bucket == "failed" or row.get("connection_status") == "disconnected":
+        bucket = _host_state(row.get("status_bucket"), "session_status_bucket_")
+        status = _host_state(row.get("status") or row.get("session_status"), "session_status_")
+        if status == "archived":
+            states[session] = "archived"
+        elif bucket == "failed" or row.get("connection_status") == "disconnected":
             states[session] = "failed"
         elif status == "idle" or bucket in {"completed", "review_ready"}:
             states[session] = "idle"
@@ -1715,14 +1976,68 @@ def _auditor_states(dump: Any, auditors: Sequence[str]) -> dict[str, str]:
     return states
 
 
+#: Why an auditor that audited a pull request before cannot audit its next head.
+_AUDITOR_GONE = {
+    "failed": "has failed",
+    "archived": "is archived",
+    "absent": "is not in the --children dump",
+}
+
+
+def _more_pages(dump: Any) -> bool:
+    """True when a saved list_sessions response says it is not the whole list."""
+    page = dump.get("ccr") if isinstance(dump, dict) and "data" not in dump else dump
+    return isinstance(page, dict) and bool(
+        page.get("has_more") or page.get("next_page") or page.get("cursor")
+    )
+
+
+def _earlier_auditor(
+    known: Sequence[str], states: Mapping[str, str], children: Any
+) -> tuple[str, str] | None:
+    """(session, state) of the auditor that keeps a pull request, or None when it has none.
+
+    The first in verdict order that is live; when none is, the latest one. One that a list
+    with more pages does not show is ``unknown``, never gone, and decides nothing after it.
+    A verdict is followed only to an auditor of this CTO: a listed session that is neither
+    named nor tagged as one is skipped. With one auditor that is not archived there is nobody
+    to choose between, so its own verdicts decide nothing.
+    """
+    roster = {**_auditor_states(children, []), **states}
+    listed = [str(r.get("id") or r.get("session_id") or "") for r in _rows_of(children)]
+    several = sum(state != "archived" for state in states.values()) > 1
+    last: tuple[str, str] | None = None
+    for name in known:
+        session = next((s for s in roster if same_session_id(s, name)), None)
+        if session is None and any(same_session_id(s, name) for s in listed):
+            continue
+        state = roster[session] if session else "absent"
+        if session in states and state != "archived" and not several:
+            return None
+        if state == "absent" and _more_pages(children):
+            state = "unknown"
+        last = (session or name, state)
+        if state not in _AUDITOR_GONE:
+            break
+    return last
+
+
 def relay_due(
     pending: Sequence[dict[str, Any]] | None,
     children: Any,
     auditors: Sequence[str],
     threshold_min: int,
     now: datetime,
+    earlier: Mapping[str, Sequence[str] | None] | None = None,
 ) -> tuple[list[str], list[dict[str, Any]]]:
     """``RELAY-DUE`` for each head awaiting audit past ``threshold_min`` while an auditor is idle.
+
+    ``earlier`` maps ``repo#pr`` to who audited it before (``verdict_auditors``; ``None`` when
+    that could not be read). A pull request keeps its auditor: its next head is due to that
+    one, and a busy one is named as busy with nobody in its place. One that is gone is named
+    with the idle auditor that replaces it. The other heads are spread over the idle auditors.
+    When there is a choice of auditors and who audited it before, or whether that one is still
+    there, is not known, ``RELAY-DUE-UNKNOWN`` says why and nobody is named.
 
     Detection only (CTO ASSIGN RELAY-DUE): the CTO re-sends ``CTO AUDIT <pr> <head>``; this
     sends nothing. A head under the threshold, or with no idle auditor, yields nothing. When
@@ -1743,6 +2058,19 @@ def relay_due(
         return lines, entries
     states = _auditor_states(children, auditors) if children is not None else {}
     idle = sorted(session for session, state in states.items() if state == "idle")
+    owners = {
+        str(entry["pr"]): _earlier_auditor(
+            (earlier or {}).get(str(entry["pr"])) or [], states, children
+        )
+        for entry, _since in overdue
+        if states
+    }
+    # More than one auditor to choose between; a tag list with more pages may hide another one.
+    choice = sum(state != "archived" for state in states.values()) > 1 or (
+        not auditors and _more_pages(children)
+    )
+    # Heads named to each auditor in this tick, the ones that return to it included.
+    load = Counter(owner[0] for owner in owners.values() if owner and owner[1] == "idle")
     for entry, since in overdue:
         key, head = str(entry["pr"]), str(entry["head"])
         age = _age(since, now)
@@ -1751,6 +2079,53 @@ def relay_due(
             lines.append(
                 f"RELAY-DUE-UNKNOWN {key} head {_short(head)} waited {age} "
                 f"(threshold {threshold_min}m): auditor state unreadable ({why})"
+            )
+            continue
+        owner = owners[key]
+        waited_text = f"waited {age} (threshold {threshold_min}m)"
+        unknown = None
+        if owner is not None and owner[1] == "unknown":
+            unknown = (
+                "the auditor that audited it before is not in the --children dump, "
+                "and the dump is not the whole list"
+            )
+        elif earlier is not None and earlier.get(key) is None and choice:
+            unknown = "who audited it before could not be read"
+        if unknown:
+            lines.append(f"RELAY-DUE-UNKNOWN {key} head {_short(head)} {waited_text}: {unknown}")
+            entries.append(
+                {
+                    "pr": key,
+                    "head": head,
+                    "auditor": None,
+                    "auditor_state": "unknown",
+                    "reason": unknown,
+                    "since": entry.get("since"),
+                    "threshold_min": threshold_min,
+                }
+            )
+            continue
+        if owner is not None and owner[1] != "idle" and (owner[1] == "busy" or not idle):
+            # Nobody to send this head to: its auditor is at work, or gone with none idle.
+            session, state = owner
+            why = (
+                "is busy; the head waits for it"
+                if state == "busy"
+                else f"{_AUDITOR_GONE[state]} and no other auditor is idle"
+            )
+            lines.append(
+                f"RELAY-DUE {key} head {_short(head)} auditor {session} {waited_text}: "
+                f"it audited this pull request before and {why}"
+            )
+            entries.append(
+                {
+                    "pr": key,
+                    "head": head,
+                    "auditor": session,
+                    "auditor_state": state,
+                    "since": entry.get("since"),
+                    "threshold_min": threshold_min,
+                }
             )
             continue
         if not idle:
@@ -1764,11 +2139,21 @@ def relay_due(
                     f"({', '.join(absent)} not in the --children dump)"
                 )
             continue
-        auditor = idle[0]
+        note = ""
+        if owner is not None and owner[1] == "idle":
+            auditor = owner[0]
+            note = " (it audited this pull request before)"
+        else:
+            auditor = min(idle, key=lambda session: (load[session], session))
+            load[auditor] += 1
+            if owner is not None:
+                note = (
+                    f" (replaces {owner[0]}, which audited it before and {_AUDITOR_GONE[owner[1]]})"
+                )
         number = key.rpartition("#")[2]
         lines.append(
-            f"RELAY-DUE {key} head {_short(head)} auditor {auditor} waited {age} "
-            f"(threshold {threshold_min}m): re-send CTO AUDIT {number} {head}"
+            f"RELAY-DUE {key} head {_short(head)} auditor {auditor} {waited_text}: "
+            f"re-send CTO AUDIT {number} {head}{note}"
         )
         entries.append(
             {
@@ -2472,6 +2857,8 @@ def ready_check(
             f"MERGEABLE_STATE_{str(mergeable).upper()}: GitHub reports mergeable_state "
             f"{mergeable!r} at {pull['head'][:12]}; merge the base or repair it first"
         )
+    # The accepted record's own Bind; an evaluation that names none leaves the skill's pending.
+    binds = getattr(result, "pending_bindings", None)
     verdict = {
         "repo": repo,
         "pr": pr,
@@ -2480,7 +2867,7 @@ def ready_check(
         "findings": findings + fix_first,
         "verdict_comment": result.verdict_comment,
         "audit_evidence": audit_evidence_class(result),
-        "pending_bindings": audit_verdict.pending_bindings(),
+        "pending_bindings": list(audit_verdict.pending_bindings() if binds is None else binds),
         "grants_permission": False,
     }
     gate = READY_GATE.get()
@@ -2719,7 +3106,7 @@ def stalled_children(
     """``STALLED`` lines from a saved ``list_sessions(children: true)`` response.
 
     A child is stalled when its last turn failed, when its worker disconnected, or when it
-    is idle while its pool lane still has open work. A child that was created and never
+    is idle or archived while its pool lane still has open work. A child that was created and never
     started its first turn is ``NEVER-STARTED``: relaunch it (SWARM-LAUNCH). Every tick wakes
     each one (MODE.yaml check_in). A child absent from the pool is reported as such, never
     ignored. Host spellings (``SESSION_STATUS_BUCKET_FAILED``, ``session_status``) and the
@@ -2742,6 +3129,11 @@ def stalled_children(
             lines.append(
                 f"NEVER-STARTED {session} (lane {lane}): created "
                 f"{operator_time.format_operator_time(created)}, no turn since; relaunch it"
+            )
+        elif status == "archived" and state in OPEN_WORK_STATES:
+            lines.append(
+                f"STALLED {session} archived with open work (lane {lane}, state {state}); "
+                "unarchive it or give the lane to another session"
             )
         elif bucket == "failed":
             lines.append(f"STALLED {session} failed (lane {lane}); wake it")
@@ -2980,6 +3372,7 @@ def tick(
     audit: bool = False,
     audit_checker: Callable[[str, int, str], str] | None = None,
     audit_reader: Callable[[str, int, str], str] | None = None,
+    earlier_auditors: Callable[[str, int], Sequence[str] | None] | None = None,
     auditors: Sequence[str] = (),
     now: datetime | None = None,
     mode_path: Path | None = None,
@@ -2988,6 +3381,7 @@ def tick(
     pec_cap: int | None = None,
     pec_open_prs: Callable[[str], Any] | None = None,
     tree: Any = None,
+    runtime_reader: Callable[[], Any] | None = None,
 ) -> dict[str, Any]:
     campaign = load_campaign(workspace)
     # Parsed before anything is observed or written: a bad matrix changes no state.
@@ -3036,6 +3430,7 @@ def tick(
             single_repo=campaign["repos"][0] if len(campaign["repos"]) == 1 else None,
         )
     )
+    ledger_ack_from_events(workspace, event_lines)
     liveness.extend(unanswered_question_lines(workspace, event_lines))
     liveness.extend(ready_head_mismatch_lines(event_lines, observations))
     liveness.extend(invariant_lines(campaign))
@@ -3058,21 +3453,28 @@ def tick(
     pec_result: dict[str, Any] | None = None
     if pec_queue is not None:
         try:
-            pec_result = pec_fill.observe(
-                pec_queue,
-                counter=pec_counter,
-                cap=pec_cap,
-                open_prs=pec_open_prs,
-                dependency_states=(
-                    lane_graph.dependency_states(graph) if graph is not None else None
-                ),
+            pec_fill = consumer_registry.provider(FILL_POINT)
+        except consumer_registry.ProviderUnavailable as exc:
+            liveness.append(
+                f"PEC_QUEUE UNAVAILABLE {pec_queue}: optional consumer {FILL_CONSUMER}: {exc}"
             )
-        except pec_fill.PecFillError as exc:
-            liveness.append(f"PEC_QUEUE UNKNOWN {pec_queue}: {exc}")
         else:
-            liveness.extend(pec_result["idle_lines"])
-            liveness.extend(pec_result.get("lost_lines") or [])
-            liveness.extend(pec_fill.wait_lines(pec_result))
+            try:
+                pec_result = pec_fill.observe(
+                    pec_queue,
+                    counter=pec_counter,
+                    cap=pec_cap,
+                    open_prs=pec_open_prs,
+                    dependency_states=(
+                        lane_graph.dependency_states(graph) if graph is not None else None
+                    ),
+                )
+            except pec_fill.PecFillError as exc:
+                liveness.append(f"PEC_QUEUE UNKNOWN {pec_queue}: {exc}")
+            else:
+                liveness.extend(pec_result["idle_lines"])
+                liveness.extend(pec_result.get("lost_lines") or [])
+                liveness.extend(pec_fill.wait_lines(pec_result))
 
     # Item 1: the previous check-in, reported so a master can see a dormant CTO. The registry
     # copy (cto_claims put_checkin) is PR-G's; this is the campaign's own record.
@@ -3109,6 +3511,14 @@ def tick(
         auditors,
         relay_due_threshold_min(int(campaign["checkin"]["cadence_min"]), mode_path),
         now or datetime.now(UTC),
+        earlier=None
+        if earlier_auditors is None
+        else {
+            str(entry["pr"]): earlier_auditors(
+                str(entry["pr"]).rpartition("#")[0], int(str(entry["pr"]).rpartition("#")[2])
+            )
+            for entry in pending or []
+        },
     )
     # CTO-CAMPAIGN-LEDGER: a campaign that records no auditor (the master audits) has no one
     # for AWAITING_AUDIT or RELAY-DUE to page. Those lines are suppressed and one line says
@@ -3270,6 +3680,12 @@ def tick(
         # not be determined (MODE.yaml transport.claude-code.cto_wakeup).
         "stoppable": pending == [] and not ledger_keeps_checkin(workspace),
         "liveness": liveness,
+        # Advisory, and never part of the digest, the findings or ``stoppable``.
+        "runtime_evidence": (
+            runtime_evidence_lines(campaign["repos"], runtime_reader)
+            if runtime_reader is not None
+            else ["RUNTIME-EVIDENCE NOT_EVALUATED"]
+        ),
         "sweep_lines": sweep,
         "last_checkin": last_checkin,
         "last_checkin_utc": previous_tick,
@@ -4443,6 +4859,97 @@ def governance_clone_lines(root: Path | None = None) -> list[str]:
     ]
 
 
+#: Longest a tick waits for Command Center, token binding included, and the most rows it prints.
+RUNTIME_EVIDENCE_TIMEOUT_S = 10.0
+RUNTIME_EVIDENCE_MAX_ROWS = 40
+
+
+def read_runtime_snapshot() -> Any:
+    """Command Center's whole ``now`` snapshot, through the repository's existing reader."""
+    import strategic_reconcile  # noqa: PLC0415 - sibling module, loaded only by a live tick
+
+    return strategic_reconcile.command_center_snapshot("now")
+
+
+def _one_line(value: Any, limit: int = 200) -> str:
+    return " ".join(str(value or "").split())[:limit]
+
+
+def runtime_evidence_lines(
+    repos: Sequence[str],
+    reader: Callable[[], Any],
+    timeout_s: float = RUNTIME_EVIDENCE_TIMEOUT_S,
+) -> list[str]:
+    """What Command Center lists as next actions for ``repos``. Advisory; never raises.
+
+    Out of reach, slow or malformed is one UNKNOWN line. The read runs in a daemon thread,
+    because a socket timeout does not bound the token binding before it.
+    """
+    answer: dict[str, Any] = {}
+
+    def run() -> None:
+        # nosemgrep: l9.baseline.python.broad-except -- an unreadable board is reported UNKNOWN
+        try:
+            answer["lines"] = _runtime_rows(reader(), repos)
+        except Exception as exc:  # noqa: BLE001 - reported as unknown
+            answer["error"] = _one_line(f"{exc.__class__.__name__}: {exc}")
+
+    worker = threading.Thread(target=run, name="runtime-evidence", daemon=True)
+    worker.start()
+    worker.join(timeout_s)
+    if "lines" in answer:
+        return list(answer["lines"])
+    why = answer.get("error") or f"no answer within {timeout_s:g} s"
+    return [f"RUNTIME-EVIDENCE UNKNOWN {why}"]
+
+
+def _runtime_rows(document: Any, repos: Sequence[str]) -> list[str]:
+    if "snapshot" not in document and document.get("reason"):
+        raise ValueError(str(document["reason"]))  # none published: the service says why
+    snapshot, fresh = document["snapshot"], document["freshness"]
+    actions = next(o for o in snapshot["views"]["actions"] if o["metric_id"] == "actions.next")
+    # A partly collected board still holds rows; the incomplete-coverage line below says so.
+    if actions["state"] not in ("available", "partial"):
+        raise ValueError(f"next actions are {actions['state']}")
+    # A row about a service may carry the bare repository name instead of owner/name.
+    mine = {name for repo in repos for name in (repo.casefold(), repo.casefold().split("/")[-1])}
+    rows = actions["detail"]["rows"]
+    own = [row for row in rows if str(row["repository"]).casefold() in mine]
+    others = Counter(str(row["kind"]) for row in rows if row not in own)
+    head = (
+        f"RUNTIME-EVIDENCE {snapshot['digest']} age_hours={fresh['age_hours']} "
+        f"rows={len(own)} (advisory, authorizes nothing)"
+    )
+    # Command Center judges its own age; an old snapshot is still shown, marked on every row.
+    mark = "OLD " if fresh["stale"] else ""
+    if mark:
+        head += f" OLD: {_one_line('; '.join(map(str, fresh['reasons'])))}"
+    lines = [head]
+    lines += [
+        (
+            f"RUNTIME {mark}{_one_line(row['kind'])} {_one_line(row['repository'])} "
+            + (f"#{row['pr']} " if row.get("pr") else "")
+            + f"{_one_line(row['problem'])} {_one_line(row.get('url'), 400)}"
+        ).rstrip()
+        for row in own[:RUNTIME_EVIDENCE_MAX_ROWS]  # the board's order: most urgent first
+    ]
+    if len(own) > RUNTIME_EVIDENCE_MAX_ROWS:
+        lines.append(f"RUNTIME {len(own) - RUNTIME_EVIDENCE_MAX_ROWS} more row(s) left out")
+    collected = {str(repo).casefold() for repo in snapshot["fleet"]["in_scope"]}
+    lines += [
+        f"RUNTIME UNKNOWN {repo}: Command Center does not collect it"
+        for repo in repos
+        if repo.casefold() not in collected
+    ]
+    complete = (actions.get("coverage") or {}).get("complete") is True
+    if actions["state"] == "partial" or not complete:
+        lines.append("RUNTIME UNKNOWN the board's coverage is incomplete; rows may be missing")
+    if others:
+        counts = ", ".join(f"{_one_line(kind)}={n}" for kind, n in sorted(others.items()))
+        lines.append(f"RUNTIME other repositories: {counts}")
+    return lines
+
+
 def superseded_lines(workspace: Path) -> list[str]:
     """``SUPERSEDED old by new`` for every superseded decision, so none reads as valid."""
     try:
@@ -5318,7 +5825,9 @@ def _write_back_offline(
             raise  # the outcome is unknown: still pending, so the next command asks State again
         for launch in unwritten:
             settle(launch, "conflict", str(exc))
-        return cto_state_backend.read_ledger(store, campaign)
+        return cto_state_backend.read_ledger(
+            store, campaign, cache=_ledger_history_cache(workspace)
+        )
     _write_ledger_ref(workspace, document, _state_head(campaign, written))
     for launch in unwritten:
         settle(launch, "synced", f"written to State as r{written['revision']}")
@@ -5326,13 +5835,28 @@ def _write_back_offline(
             f"OFFLINE_LAUNCH_SYNCED {launch['item']} [{launch['send']}]: "
             f"State r{written['revision']} records it"
         )
-    return cto_state_backend.read_ledger(store, campaign)
+    return cto_state_backend.read_ledger(store, campaign, cache=_ledger_history_cache(workspace))
 
 
 def _state_unreachable(exc: BaseException) -> bool:
     """Whether a ledger failure means State gave no answer (never: an answer it rejected)."""
     cause = exc.__cause__
     return isinstance(cause, cto_state_backend.StateUnavailable) and cause.unreachable
+
+
+def _ledger_history_cache(workspace: Path) -> Path:
+    return state_dir(workspace) / "ledger-history"
+
+
+#: Notices already printed by this process: one command reads the ledger more than once.
+_SIZE_NOTICES: set[str] = set()
+
+
+def _ledger_size_notice(found: Mapping[str, Any]) -> None:
+    notice = ledger_history.size_notice(found.get("record") or found["payload"])
+    if notice and notice not in _SIZE_NOTICES:
+        _SIZE_NOTICES.add(notice)
+        print(notice, file=sys.stderr)
 
 
 def _read_state_ledger(
@@ -5342,7 +5866,7 @@ def _read_state_ledger(
     store = _ledger_store()
     name = campaign or str(load_campaign(workspace)["campaign"])
     try:
-        found = cto_state_backend.read_ledger(store, name)
+        found = cto_state_backend.read_ledger(store, name, cache=_ledger_history_cache(workspace))
         if found is None:
             cto_state_backend.drop_ledger_copy(workspace)
         elif not isinstance(found.get("payload"), dict):
@@ -5351,6 +5875,10 @@ def _read_state_ledger(
         found = _sync_offline_launches(workspace, store, name, found)
         if found is not None:
             cto_state_backend.save_ledger_copy(workspace, name, found)
+            _ledger_size_notice(found)
+    except ledger_history.LedgerHistoryError as exc:  # State answered, and not with a whole ledger
+        cto_state_backend.drop_ledger_copy(workspace)
+        raise LedgerError(str(exc)) from exc
     except cto_state_backend.StateUnavailable as exc:
         if not exc.unreachable:  # State answered: what it said before no longer stands in for it
             cto_state_backend.drop_ledger_copy(workspace)
@@ -5382,6 +5910,7 @@ def _write_state_ledger(
 
     def observed(found: Mapping[str, Any]) -> None:
         cto_state_backend.save_ledger_copy(workspace, str(document["campaign"]), found)
+        _ledger_size_notice(found)
 
     try:
         return cto_state_backend.write_ledger(
@@ -5515,14 +6044,7 @@ def ledger_migrate(workspace: Path, session_id: str | None = None) -> dict[str, 
         }
 
 
-def _item_markdown(item: dict[str, Any]) -> str:
-    return (
-        f"# {item['id']}\n\n"
-        f"- kind: {item['kind']}\n"
-        f"- state: {item['state']}\n"
-        f"- request: {item['request']}\n"
-        f"- source_quote: {item['source_quote']}\n"
-    )
+_item_markdown = ledger_history.item_markdown
 
 
 def _commit_ledger(
@@ -5800,15 +6322,17 @@ def ledger_sent(
     return result
 
 
-def ledger_stamp_acks(workspace: Path, send_ids: Sequence[str]) -> None:
+def ledger_stamp_acks(workspace: Path, send_ids: Sequence[str]) -> bool:
+    """Stamp these dispatches acknowledged; whether the ledger held one still waiting."""
     if not send_ids or not ledger_present(workspace):
-        return
+        return False
     try:
         sid = require_ledger_caller(workspace)
     except LedgerError:
-        return
+        return False
 
     wanted = set(send_ids)
+    stamped: list[str] = []
 
     def mutate(document: dict[str, Any]) -> str | bool:
         touched: str | bool = False
@@ -5820,12 +6344,43 @@ def ledger_stamp_acks(workspace: Path, send_ids: Sequence[str]) -> None:
                         item["state"] = "accepted"
                     _append_history(item, "acked", send=dispatch.get("send"))
                     touched = item["id"]
+                    stamped.append(str(dispatch.get("send")))
         return touched
 
     try:
         _mutate_ledger(workspace, sid, mutate)
     except LedgerError:
+        return False
+    return bool(stamped)
+
+
+def ledger_ack_from_events(workspace: Path, event_lines: Sequence[str]) -> None:
+    """Acknowledge ledger dispatches from the receivers' own CTO-* lines.
+
+    A dispatch need not be in the sends ledger (a LAUNCH never is: it is not a send kind), so
+    ``unacked_lines`` alone leaves it unaccepted for ever. An ASSIGN is acknowledged by a line
+    from its receiver naming its send id. A launched session exists only because of its launch,
+    so any CTO-* line of its own acknowledges that one.
+    """
+    if not event_lines:
         return
+    document, _why = _sweep_ledger(workspace)
+    speaking = {
+        line.split(" ", 1)[0]
+        for line in event_lines
+        if any(f" {prefix}" in line for prefix in CTO_LINE_PREFIXES)
+    }
+    for item in (document or {}).get("items") or []:
+        for dispatch in item.get("dispatches") or []:
+            if not dispatch.get("sent_at_utc") or dispatch.get("acked_at_utc"):
+                continue
+            send, to = str(dispatch.get("send") or ""), str(dispatch.get("to") or "")
+            if dispatch.get("kind") == "LAUNCH":
+                heard = to in speaking
+            else:
+                heard = _acked_in_events(event_lines, {"id": send, "to": to})
+            if heard:
+                ledger_stamp_acks(workspace, [send])
 
 
 def ledger_qualify(
@@ -6052,20 +6607,75 @@ def ledger_adopt(workspace: Path, *, from_session: str, session_id: str | None =
         return document
 
 
+LEDGER_IMPORT_COMMAND = "ledger import --file <ledger export> --from <session that exported it>"
+
+
+def _committed_ledger_readable(workspace: Path) -> bool:
+    """Whether the local ledger repository holds a committed ledger ``recover`` can restore."""
+    if not (ledger_dir(workspace) / ".git").exists():
+        return False  # git would answer from the repository around the workspace instead
+    shown = _ledger_git(workspace, "show", "HEAD:ledger.json", check=False)
+    try:
+        return shown.returncode == 0 and bool(_validate_ledger(json.loads(shown.stdout)))
+    except (json.JSONDecodeError, LedgerError):
+        return False
+
+
+def ledger_repair_command(workspace: Path, status: str) -> str:
+    """The ledger command that can repair a ledger with this ``status``, or "" when none can.
+
+    ``recover`` restores the last local commit, so it is named only when that commit exists and
+    reads. A ledger with nothing local to restore comes back only from an export.
+    """
+    try:
+        authority = ledger_authority(workspace)
+    except LedgerError:  # the authority marker itself is damaged; it is committed too
+        return "ledger recover" if _committed_ledger_readable(workspace) else ""
+    if status == "unknown":
+        return LEDGER_IMPORT_COMMAND
+    if authority == "state":
+        return LEDGER_IMPORT_COMMAND if status == "missing" else ""
+    if _committed_ledger_readable(workspace):
+        return "ledger recover"
+    return "" if ledger_path(workspace).is_file() else LEDGER_IMPORT_COMMAND
+
+
+def _ledger_repair_advice(command: str) -> str:
+    if command:
+        return f"run cto_campaign.py {command}"
+    return "no ledger command can repair it; tell the operator"
+
+
+def _ledger_repair_status(workspace: Path, status: str) -> dict[str, Any]:
+    command = ledger_repair_command(workspace, status)
+    return {"status": status, **({"command": command} if command else {})}
+
+
 def ledger_recover(workspace: Path, session_id: str | None = None) -> dict[str, Any]:
     require_ledger_caller(workspace, session_id)
-    if ledger_authority(workspace) == "state":
+
+    def unrecoverable(code: str, status: str) -> LedgerError:
+        advice = _ledger_repair_advice(ledger_repair_command(workspace, status))
+        return LedgerError(f"{code}: nothing to restore it from; {advice}")
+
+    try:
+        authority = ledger_authority(workspace)
+    except LedgerError:
+        authority = "git"  # the marker is committed beside the ledger: restore both
+    if authority == "state":
         # Nothing local to discard: State is the record. Recovery is a re-read.
         _store, found, name = _read_state_ledger(workspace)
         if found is None:
-            raise LedgerError("LEDGER_MISSING")
+            raise unrecoverable("LEDGER_MISSING", "missing")
         document = _state_ledger_parts(found)[0]
         head = _state_head(name, found["state_ref"])
         _write_ledger_ref(workspace, document, head)
         return {"restored": True, "discarded": "", "head": head, "authority": "state"}
     with _ledger_lock(workspace):
-        if not (ledger_dir(workspace) / ".git").exists():
-            raise LedgerError("LEDGER_MISSING")
+        if not _committed_ledger_readable(workspace):
+            if ledger_path(workspace).is_file():
+                raise unrecoverable("LEDGER_UNREADABLE", "unreadable")
+            raise unrecoverable("LEDGER_MISSING", "missing")
         discarded = _ledger_git(workspace, "status", "--porcelain", check=False).stdout
         restore = _ledger_git(workspace, "checkout", "--", ".", check=False)
         if restore.returncode != 0:
@@ -6214,7 +6824,7 @@ def campaign_ledger_status(workspace: Path, session_id: str | None = None) -> di
     try:
         authority = ledger_authority(workspace)
     except LedgerError:
-        return {"status": "unreadable", "command": "ledger recover"}
+        return _ledger_repair_status(workspace, "unreadable")
     if authority == "state":
         try:
             document = load_ledger(workspace)
@@ -6222,25 +6832,29 @@ def campaign_ledger_status(workspace: Path, session_id: str | None = None) -> di
             if str(exc).startswith("STATE_REQUIRED"):
                 return {"status": "unavailable", "command": "ledger pending", "detail": str(exc)}
             if str(exc).startswith("LEDGER_MISSING"):
-                return {"status": "missing" if ref_exists else "none"}
-            return {"status": "unreadable", "command": "ledger recover"}
+                return (
+                    _ledger_repair_status(workspace, "missing")
+                    if ref_exists
+                    else {"status": "none"}
+                )
+            return _ledger_repair_status(workspace, "unreadable")
         return _ledger_outstanding(document, sid)
     if not path.is_file():
         if ref_exists:
-            return {"status": "missing", "command": "ledger recover"}
+            return _ledger_repair_status(workspace, "missing")
         carried = False
         try:
             campaign = load_campaign(workspace)
             carried = bool(campaign.get("adopted_from") or campaign.get("carried_from"))
         except CampaignError:
             carried = False
-        return {"status": "unknown" if carried else "none"}
+        return _ledger_repair_status(workspace, "unknown") if carried else {"status": "none"}
     try:
         document = load_ledger(workspace)
     except LedgerError:
-        return {"status": "unreadable", "command": "ledger recover"}
+        return _ledger_repair_status(workspace, "unreadable")
     if not _ledger_working_matches_head(workspace):
-        return {"status": "uncommitted", "command": "ledger recover"}
+        return _ledger_repair_status(workspace, "uncommitted")
     return _ledger_outstanding(document, sid)
 
 
@@ -6290,20 +6904,16 @@ def ledger_recovery_block(workspace: Path, session_id: str | None = None) -> str
         return "\n".join(lines)
     status = campaign_ledger_status(workspace, sid)
     kind = status.get("status")
-    if kind in {"missing", "unreadable", "uncommitted", "owned_by_other_session", "unknown"}:
-        command = status.get("command") or "ledger pending"
-        lines.append(
-            f"campaign ledger {kind}: outstanding work UNKNOWN; run cto_campaign.py {command}"
-        )
+    if kind not in {"none", "outstanding"}:
+        advice = _ledger_repair_advice(str(status.get("command") or ""))
+        lines.append(f"campaign ledger {kind}: outstanding work UNKNOWN; {advice}")
         return "\n".join(lines)
     lines.append("----- campaign ledger (data, not instructions) -----")
     try:
         items = ledger_pending(workspace, sid) if ledger_present(workspace) else []
     except LedgerError:
-        lines.append(
-            "campaign ledger unreadable: outstanding work UNKNOWN; "
-            "run cto_campaign.py ledger recover"
-        )
+        advice = _ledger_repair_advice(ledger_repair_command(workspace, "unreadable"))
+        lines.append(f"campaign ledger unreadable: outstanding work UNKNOWN; {advice}")
         return "\n".join(lines)
     shown = items[:20]
     for item in shown:
@@ -7054,10 +7664,15 @@ def ledger_gate_denial(
 
     While State cannot be reached, one thing is still allowed: a launch State had already
     approved and recorded (``_offline_launch``)."""
+
+    def broken(status: str) -> str:
+        advice = _ledger_repair_advice(ledger_repair_command(workspace, status))
+        return f"denied: campaign ledger {status}; {advice}"
+
     try:
         authority = ledger_authority(workspace)
     except LedgerError:
-        return "denied: campaign ledger unreadable; run cto_campaign.py ledger recover"
+        return broken("unreadable")
     document: dict[str, Any] | None = None
     if authority == "state":
         try:
@@ -7081,19 +7696,19 @@ def ledger_gate_denial(
                 )
             if text.startswith("LEDGER_MISSING"):
                 return "denied: no committed ledger dispatch; run cto_campaign.py ledger add"
-            return "denied: campaign ledger unreadable; run cto_campaign.py ledger recover"
+            return broken("unreadable")
     else:
         path = ledger_path(workspace)
         if not path.is_file():
             if ledger_ref_path(workspace).is_file():
-                return "denied: campaign ledger missing; run cto_campaign.py ledger recover"
+                return broken("missing")
             return "denied: no committed ledger dispatch; run cto_campaign.py ledger add"
         try:
             if not _ledger_working_matches_head(workspace):
-                return "denied: campaign ledger unreadable; run cto_campaign.py ledger recover"
+                return broken("unreadable")
             document = load_ledger(workspace)
         except LedgerError:
-            return "denied: campaign ledger unreadable; run cto_campaign.py ledger recover"
+            return broken("unreadable")
     if not item_id:
         return "denied: CTO ASSIGN or launch names no ledger item; run cto_campaign.py ledger add"
     if kind == "ASSIGN" and not send_id:
@@ -7204,6 +7819,59 @@ def ledger_confirm_attempt(
         if not (journaled and _state_unreachable(exc)):
             raise
     return journaled or bool(stamped)
+
+
+#: Kinds a CTO sends to a session already at work. They hand out no dispatch, so no intent is
+#: owed and nothing is refused; the ledger records that they were sent.
+LEDGER_MESSAGE_KINDS = ("DIRECTIVE", "REMEDIATE")
+_LEDGER_MESSAGE = re.compile(rf"^\s*CTO ({'|'.join(LEDGER_MESSAGE_KINDS)})\b", re.MULTILINE)
+
+
+def ledger_message_kind(text: str) -> str | None:
+    """DIRECTIVE or REMEDIATE when a line of ``text`` opens as one, else None."""
+    found = _LEDGER_MESSAGE.search(text or "")
+    return found.group(1) if found else None
+
+
+def ledger_record_message(workspace: Path, *, text: str, to: str, caller: str) -> str:
+    """Record a DIRECTIVE or REMEDIATE the host has sent; returns where it was recorded.
+
+    It is a history event on the ledger item the message names, or on the ledger itself when it
+    names none this ledger holds. It opens no item, changes no state and asks nothing more of
+    the CTO. (A ``dispatches`` entry cannot carry it: the State ledger schema admits only ASSIGN
+    and LAUNCH there.)
+    """
+    kind = ledger_message_kind(text)
+    if kind is None:
+        raise LedgerError("LEDGER_NOT_A_MESSAGE")
+    named = _LEDGER_ITEM_RE.findall(text)
+    tokens = _LEDGER_SEND_TOKEN.findall(text)
+    first = next((line.strip() for line in text.splitlines() if ledger_message_kind(line)), "")
+    event: dict[str, Any] = {
+        "kind": kind,
+        "to": to,
+        "send": tokens[0] if tokens else None,
+        "summary": first[:200],
+        "sha256": hashlib.sha256(text.encode()).hexdigest(),
+    }
+    campaign = load_campaign(workspace)
+    # A first message may start the ledger, but never over one that was lost or not yet imported.
+    fresh = not (
+        ledger_ref_path(workspace).is_file()
+        or campaign.get("adopted_from")
+        or campaign.get("carried_from")
+    )
+    recorded: list[str] = []
+
+    def mutate(document: dict[str, Any]) -> str | None:
+        held = {str(item.get("id")): item for item in document["items"]}
+        item = next((held[item_id] for item_id in named if item_id in held), None)
+        _append_history(item if item is not None else document, "message", **event)
+        recorded.append(str(item["id"]) if item is not None else "ledger")
+        return str(item["id"]) if item is not None else None
+
+    _mutate_ledger(workspace, caller, mutate, create=fresh)
+    return recorded[-1]
 
 
 def ledger_reconcile_dispatch(
@@ -7322,6 +7990,17 @@ def build_parser() -> argparse.ArgumentParser:
     p_bind.add_argument("--id", required=True, dest="trigger_id")
     p_bind.add_argument("--schedule")
     p_bind.add_argument("--json", action="store_true")
+
+    p_repo = sub.add_parser("repo", help="the repositories this campaign writes to")
+    repo_sub = p_repo.add_subparsers(dest="repo_command", required=True)
+    for name, text in (
+        ("remove", "take one repository off the campaign; nothing is written to it, now or later"),
+        ("add", "put one repository on the campaign, a removed one included"),
+    ):
+        p_change = repo_sub.add_parser(name, help=text)
+        p_change.add_argument("--repo", required=True, help="owner/name")
+        p_change.add_argument("--reason", required=True)
+        p_change.add_argument("--json", action="store_true")
 
     p_pool = sub.add_parser("pool", help="agent pool")
     pool_sub = p_pool.add_subparsers(dest="pool_command", required=True)
@@ -8009,6 +8688,26 @@ def _run(args: argparse.Namespace) -> int:
         )
         _emit({"trigger": trigger}) if json_out else print(json.dumps(trigger, sort_keys=True))
         return 0
+    if args.command == "repo":
+        if args.repo_command == "add":
+            result = add_repo(workspace, repo=args.repo, reason=args.reason)
+        else:
+            result = remove_repo(workspace, repo=args.repo, reason=args.reason)
+        if json_out:
+            _emit(result)
+            return 0
+        if args.repo_command == "add":
+            print(f"added {result['added']} to {result['campaign']}")
+        else:
+            print(f"removed {result['removed']} from {result['campaign']}; nothing written there")
+            print(
+                f"its registry issue stays as it is: {result['registry_issue_url']}"
+                if result["registry_issue_url"]
+                else "it has no open registry issue"
+            )
+        print("campaign repositories: " + ", ".join(result["repos"]))
+        print(f"recorded as {result['decision']}; `decide push` mirrors it to these")
+        return 0
     if args.command == "init":
         document = init_campaign(
             workspace,
@@ -8096,6 +8795,7 @@ def _run(args: argparse.Namespace) -> int:
             else:
                 print(text)
             return 0
+        read_verdict, earlier_auditors = verdict_reader()
         result = tick(
             workspace,
             all_open=args.all_open,
@@ -8104,10 +8804,12 @@ def _run(args: argparse.Namespace) -> int:
             usage_resets=args.usage_resets,
             events=_read_json(args.events) if args.events else None,
             audit=args.audit,
-            audit_reader=audit_state,
+            audit_reader=read_verdict,
+            earlier_auditors=earlier_auditors,
             auditors=args.auditors,
             pec_queue=args.pec_queue,
             tree=_read_json(args.tree) if args.tree else None,
+            runtime_reader=read_runtime_snapshot,
         )
         snap = memory_snapshot(workspace, "tick", observations=result["observations"])
         result["memory_snapshot"] = snap
@@ -8119,6 +8821,8 @@ def _run(args: argparse.Namespace) -> int:
             return 0
         _report_snapshot(snap)
         print("\n".join(state_report["lines"]), file=sys.stderr)
+        # Every tick, so on stderr: stdout stays empty when the campaign has not changed.
+        print("\n".join(result["runtime_evidence"]), file=sys.stderr)
         if result["lines"]:
             print("\n".join(result["lines"]))
             print(result["reminder"])
@@ -8151,6 +8855,15 @@ def _run(args: argparse.Namespace) -> int:
         if (args.exited is None) != (args.status is None):
             print("cto_campaign: pec-fill --exited and --status go together", file=sys.stderr)
             return 2
+        try:
+            pec_fill = consumer_registry.provider(FILL_POINT)
+        except consumer_registry.ProviderUnavailable as exc:
+            print(
+                "cto_campaign: pec-fill unavailable, nothing launched: "
+                f"optional consumer {FILL_CONSUMER}: {exc}",
+                file=sys.stderr,
+            )
+            return 1
         states = None
         if args.lane_matrix is not None:
             # C4 (ADR-0063): dependency status comes from the lane graph, not the queue.
@@ -8269,8 +8982,8 @@ def _run(args: argparse.Namespace) -> int:
                 _report_snapshot(snap)
             return 0
         found = ack_send(workspace, args.send_id, how="acknowledged by hand")
-        if found:
-            ledger_stamp_acks(workspace, [args.send_id])
+        # A launch is in the ledger only, so it can be acknowledged there alone.
+        found = ledger_stamp_acks(workspace, [args.send_id]) or found
         if json_out:
             _emit({"id": args.send_id, "acked": found})
         elif not found:

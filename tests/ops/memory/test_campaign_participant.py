@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import subprocess
 import sys
 import threading
 import time
@@ -364,6 +365,57 @@ def test_a_slow_memory_ends_at_the_deadline(rig: Rig) -> None:
     assert "UNAVAILABLE" in text and time.monotonic() - started < 2.5
 
 
+def _raise_deep(secret: str) -> None:
+    raise NameError(f"name 'sys' is not defined {secret[:0]}")
+
+
+def test_an_unexpected_error_is_kept_with_its_place(rig: Rig, monkeypatch) -> None:
+    def view(_store: Any, _binding: Any) -> None:
+        local_value = "value-in-a-local"
+        _raise_deep(local_value)
+
+    monkeypatch.setattr(continuity, "campaign_view", view)
+    rig.bind()
+    text = rig.prompt(BRIEF + "\n\nprivate-prompt-words") or ""
+    failure = st.read_receipt(S)["failure"]
+    here = "tests/ops/memory/test_campaign_participant.py"
+    line = _raise_deep.__code__.co_firstlineno + 1
+    assert (failure["type"], failure["file"]) == ("NameError", here)
+    assert (failure["line"], failure["function"]) == (line, "_raise_deep")
+    assert failure["caller"]["file"] == "ops/memory/state_task.py"
+    assert f"at {here}:{line}, from ops/memory/state_task.py:" in text and "\n" not in text
+    kept = json.dumps(failure)
+    assert set(failure) == {"type", "at", "file", "line", "function", "caller", "trace"}
+    assert failure["trace"][-1] == f"{here}:{line} _raise_deep"
+    for private in ("value-in-a-local", "private-prompt-words", "is not defined", str(Path.home())):
+        assert private not in kept
+
+
+def test_the_kept_trace_is_bounded() -> None:
+    def nest(depth: int) -> None:
+        nest(depth - 1) if depth else _raise_deep("x")
+
+    _value, error = st._within(5, lambda: nest(40))
+    assert error is not None
+    trace = st._failure(error)["trace"]
+    assert len(trace) == st.TRACE_MAX and trace[-1].endswith("_raise_deep")
+
+
+def test_an_outage_keeps_the_place_of_its_cause_and_its_old_line(rig: Rig) -> None:
+    rig.bind()
+    rig.state.down = True
+    text = rig.prompt(BRIEF) or ""
+    failure = st.read_receipt(S)["failure"]
+    assert (failure["type"], failure["function"]) == ("ConnectionError", "call")
+    assert "; at " not in text and text.endswith("; nothing stands in for State")
+
+
+def test_an_answer_writes_no_failure(rig: Rig) -> None:
+    rig.bind()
+    rig.prompt(BRIEF)
+    assert "failure" not in st.read_receipt(S)
+
+
 # --- the receipt, and resuming --------------------------------------------------------------
 
 
@@ -414,6 +466,83 @@ def test_the_hook_hands_the_knowledge_to_the_agent_as_one_document() -> None:
         }
 
 
+#: Starts a second import thread while the first import of importlib has bound its _bootstrap
+#: and not yet registered it: the interleaving the hook's two threads reached by chance on
+#: 2026-12-31, made certain.
+_TWO_THREADS = """
+import sys, threading, time
+sys.path.insert(0, sys.argv[1])
+if sys.argv[2] == "hook":
+    import plan_memory_prefetch_wrap
+def other():
+    import importlib.machinery
+def trace(frame, event, arg):
+    if not frame.f_code.co_filename.endswith("importlib/__init__.py"):
+        return None
+    own = frame.f_globals.get("_bootstrap")
+    if own is None or "importlib._bootstrap" in sys.modules:
+        return trace
+    sys.settrace(None)
+    threading.Thread(target=other).start()
+    ends = time.monotonic() + 10
+    while frame.f_globals["_bootstrap"] is own and time.monotonic() < ends:
+        time.sleep(0.01)
+sys.settrace(trace)
+import importlib
+sys.settrace(None)
+importlib.import_module("colorsys")
+print("ok")
+"""
+
+
+@pytest.mark.parametrize("first", ["bare", "hook"])
+def test_the_hooks_two_threads_cannot_break_python_imports(first: str) -> None:
+    done = subprocess.run(
+        [sys.executable, "-c", _TWO_THREADS, str(_WRAP.parent), first],
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+    if first == "hook":
+        assert done.stdout.strip() == "ok", done.stderr
+    elif done.returncode:  # the Python defect itself; a Python that repairs it prints ok
+        assert "name 'sys' is not defined" in done.stderr
+
+
 def test_the_participant_part_ends_before_the_hook_does() -> None:
     assert st.DEADLINE_SECONDS < wrap.TIMEOUT_S
     assert st.BINDING_WAIT_SECONDS + st.STATE_SECONDS < st.DEADLINE_SECONDS
+
+
+@pytest.mark.parametrize(
+    "objective",
+    [
+        "CONF-COMPOSED-PRODUCT-01 | Role: Claude Code coding agent",
+        "- Quantum-L9/l9-semantic-compiler-engine | - Quantum-L9/l9-wip | - Quantum-L9/.github",
+        "SOME-CAMPAIGN-01 | Fix it",
+        "",
+    ],
+)
+def test_a_record_that_states_no_objective_asks_memory_about_the_next_step(objective: str) -> None:
+    """2026-12-30: four live campaigns asked Memory for "Role: Claude Code coding agent"."""
+    work = {"objective": objective, "next_action": "Publish the wheel, then re-run the receipts"}
+    request = st.participant_request({"campaign": {}, "work": {"payload": work}})
+    assert request is not None
+    assert request["reads"][0]["task"] == "Publish the wheel, then re-run the receipts"
+
+
+def test_a_real_recorded_objective_is_still_the_question() -> None:
+    said = "Commission L9 itself as the second real operational pilot domain"
+    work = {"objective": f"PILOT-01 | Mission | {said}", "next_action": "Wait for the planner"}
+    request = st.participant_request({"campaign": {}, "work": {"payload": work}})
+    assert request is not None
+    assert said in request["reads"][0]["task"]
+    assert "Wait for the planner" not in request["reads"][0]["task"]
+
+
+def test_a_short_objective_is_kept_when_there_is_no_next_step() -> None:
+    work = {"objective": "SOME-CAMPAIGN-01 | Fix the parser"}
+    request = st.participant_request({"campaign": {}, "work": {"payload": work}})
+    assert request is not None
+    assert request["reads"][0]["task"] == "Fix the parser"

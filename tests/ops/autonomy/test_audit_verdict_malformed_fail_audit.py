@@ -30,10 +30,9 @@ _spec.loader.exec_module(_harness)
 av = _harness.av
 GH, PR, HEAD, OLD = _harness.GH, _harness.PR, _harness.HEAD, _harness.OLD
 _comment, _verdict, FakeClient = _harness._comment, _harness._verdict, _harness.FakeClient
-# CNV-25 fixture-only exception (CTO REMEDIATE 1920): a PASS is accepted only with verified skill
-# evidence, so PASS fixtures cite the harness's synthetic NO_FINDINGS evidence and the harness's
-# synthetic-evidence fixture is bound here. Removal trigger: F-AUD-DCB admitted.
-_synthetic_skill_evidence = _harness._synthetic_skill_evidence
+# A PASS cites the harness's genuine NO_FINDINGS bundle, so the harness's evidence fixture is
+# bound here (skill_evidence.py).
+_genuine_skill_evidence = _harness._genuine_skill_evidence
 
 
 def _malformed_fail(sha: str, body_rest: str) -> str:

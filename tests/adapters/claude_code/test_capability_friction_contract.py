@@ -243,6 +243,59 @@ def test_preflight_routes_platform_helpers_to_l9_owners() -> None:
     assert "graphiti_memory_client.py" not in text
 
 
+def _preflight_impact_line(workspace: Path, home: Path) -> str:
+    env = {**os.environ, "HOME": str(home), "CLAUDE_PROJECT_DIR": str(workspace)}
+    result = subprocess.run(
+        ["bash", str(PREFLIGHT)], capture_output=True, text=True, env=env, timeout=30, check=False
+    )
+    assert result.returncode == 0, result.stderr
+    context = json.loads(result.stdout)["hookSpecificOutput"]["additionalContext"]
+    lines = [row for row in context.splitlines() if row.startswith("Impact: ")]
+    assert len(lines) == 1, context
+    return lines[0]
+
+
+def test_preflight_names_the_live_graph_read_for_this_workspace(tmp_path: Path) -> None:
+    """Before a shared component changes, the agent is told the exact read to run."""
+    home = tmp_path / "home"
+    home.mkdir()
+    workspace = tmp_path / "widget-lib"
+    workspace.mkdir()
+    for argv in (
+        ["git", "init", "-q", str(workspace)],
+        [
+            "git",
+            "-C",
+            str(workspace),
+            "remote",
+            "add",
+            "origin",
+            "https://github.com/example-org/widget-lib.git",
+        ],
+    ):
+        subprocess.run(argv, check=True, capture_output=True, timeout=30)
+    gov = f"{home}/.cursor-governance"
+    line = _preflight_impact_line(workspace, home)
+    assert (
+        f"{gov}/.venv/bin/python {gov}/ops/autonomy/topology_ceg.py dependents"
+        " example-org/widget-lib "
+    ) in line
+    # An empty answer is not "none", and the packets are the way when the graph cannot answer.
+    assert 'NOT_OBSERVED, not "none"' in line
+    assert f'{gov}/ops/scripts/topology_query.py find "<name>"' in line
+
+
+def test_preflight_impact_line_does_not_invent_a_repository(tmp_path: Path, monkeypatch) -> None:
+    home = tmp_path / "home"
+    home.mkdir()
+    outside = tmp_path / "no-repository"
+    outside.mkdir()
+    # tmp_path may sit under a checkout: stop git from finding one above it.
+    monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(tmp_path))
+    line = _preflight_impact_line(outside, home)
+    assert "topology_ceg.py dependents OWNER/NAME " in line
+
+
 def test_preflight_send_later_line_cites_the_profile_pr_watch_key() -> None:
     """The Send Later ban is profile policy; the hook only delivers it."""
     import yaml

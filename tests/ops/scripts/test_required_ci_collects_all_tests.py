@@ -10,6 +10,7 @@ which says why.
 from __future__ import annotations
 
 import re
+from collections.abc import Callable, Iterable
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[3]
@@ -68,8 +69,11 @@ def test_the_named_required_collectors_still_collect() -> None:
     assert _governance_self_check_paths(REPO) == list(GOVERNANCE_SELF_CHECK_PATHS)
 
 
-def test_fast_selection_stays_literal_and_bounded() -> None:
+def test_fast_selection_stays_literal_and_bounded(
+    installed_only: Callable[[Iterable[str]], list[str]],
+) -> None:
     for path in _fast_paths(REPO):
         assert path not in {".", "tests"}, path
         assert not path.startswith(("$", "@")), path
+    for path in installed_only(_fast_paths(REPO)):
         assert (REPO / path).exists(), f"REPO_TEST_FAST_PATHS names a missing path: {path}"

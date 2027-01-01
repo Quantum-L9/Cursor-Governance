@@ -14,7 +14,9 @@ import os
 import secrets
 import subprocess
 import sys
+from collections.abc import Callable, Iterable
 from pathlib import Path
+from unittest import mock
 
 import pytest
 import yaml
@@ -76,6 +78,37 @@ def _run(
     )
 
 
+#: Whether `on` can run here; it refuses without the optional consumer. Set for every test.
+_ON = {"runs": True}
+
+
+def _request(workspace: Path, env: dict[str, str]) -> None:
+    """The receipt `on` leaves, written by the function `on` itself calls."""
+    with mock.patch.dict(os.environ, env, clear=True):
+        cto_mode.request_lcto_pec(workspace)
+
+
+def _hold(workspace: Path, env: dict[str, str]) -> subprocess.CompletedProcess[str] | None:
+    """Make the session of ``env`` hold the receipt: by `on`, or without the consumer directly.
+
+    A session can hold a receipt from before the consumer was removed, and root keeps the
+    restriction. Both records must exist, so no test goes on without the receipt it is about.
+    """
+    result = None
+    if _ON["runs"]:
+        result = _run("on", "--mode", "lcto-pec", "--workspace", str(workspace), env=env)
+    else:
+        _request(workspace, env)
+    session = env["CLAUDE_CODE_SESSION_ID"]
+    for record in (
+        workspace / cto_mode.LCTO_PEC_STATE_REL,
+        cto_mode.lcto_pec_session_path(session),
+    ):
+        assert record.is_file(), (record, result)
+        assert json.loads(record.read_text(encoding="utf-8"))["session_id"] == session
+    return result
+
+
 def _workspace(tmp_path: Path) -> Path:
     workspace = tmp_path / "ws"
     workspace.mkdir(exist_ok=True)
@@ -116,9 +149,14 @@ def _refused(result: subprocess.CompletedProcess[str], reason: str) -> None:
 
 
 @pytest.fixture(autouse=True)
-def _isolated_session_records(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def _isolated_session_records(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    installed_only: Callable[[Iterable[str]], list[str]],
+) -> None:
     """Session-keyed /lcto-pec records go to this test's directory, never the real home."""
     monkeypatch.setenv(cto_mode.LCTO_PEC_SESSION_DIR_ENV, str(tmp_path / "pec-sessions"))
+    monkeypatch.setitem(_ON, "runs", bool(installed_only([cto_mode.LCTO_PEC_RUNNER_CONFIG])))
 
 
 # --- contract -----------------------------------------------------------------------------
@@ -209,6 +247,7 @@ def test_contract_validation_fails_closed(tmp_path: Path, mutate, reason: str) -
 # --- launch-spec --mode lcto-pec ------------------------------------------------------------
 
 
+@pytest.mark.optional_consumer
 def test_sub_cto_launch_spec_renders_the_lcto_pec_prompt(tmp_path: Path) -> None:
     result = _launch(tmp_path, "--role", "cto", "--mode", "lcto-pec")
     assert result.returncode == 0, (result.stdout, result.stderr)
@@ -241,6 +280,7 @@ def test_sub_cto_launch_spec_renders_the_lcto_pec_prompt(tmp_path: Path) -> None
     assert spec["add_repo"] == [{"owner": "acme", "repo": "lane", "access": "push"}]
 
 
+@pytest.mark.optional_consumer
 def test_sub_cto_launch_spec_carries_no_secret_value(tmp_path: Path) -> None:
     env = _env(DEEPSEEK_API_KEY=SECRET_SENTINEL, ANTHROPIC_AUTH_TOKEN=SECRET_SENTINEL)
     result = _launch(tmp_path, "--role", "cto", "--mode", "lcto-pec", env=env)
@@ -286,21 +326,16 @@ def test_lcto_pec_never_launches_a_cloud_coding_agent(tmp_path: Path, with_brief
 # --- interim worker restriction: the sub-CTO's own receipt ----------------------------------
 
 
-def _on(tmp_path: Path, session: str) -> subprocess.CompletedProcess[str]:
+def _on(tmp_path: Path, session: str) -> subprocess.CompletedProcess[str] | None:
     workspace = _workspace(tmp_path)
     subprocess.run(["git", "-C", str(workspace), "init", "-q"], check=True)
-    return _run(
-        "on",
-        "--mode",
-        "lcto-pec",
-        "--workspace",
-        str(workspace),
-        env=_env(CLAUDE_CODE_SESSION_ID=session),
-    )
+    return _hold(workspace, _env(CLAUDE_CODE_SESSION_ID=session))
 
 
+@pytest.mark.optional_consumer
 def test_on_records_the_receipt_and_launch_spec_refuses_the_sub_cto(tmp_path: Path) -> None:
     result = _on(tmp_path, "sub-cto-1")
+    assert result is not None
     report = json.loads(result.stdout)
     receipt = report["lcto_pec"]["receipt"]
     assert receipt["schema"] == "l9.lcto-pec-mode-session/v1"
@@ -317,6 +352,25 @@ def test_on_records_the_receipt_and_launch_spec_refuses_the_sub_cto(tmp_path: Pa
         _launch(tmp_path, "--role", "cto", "--mode", "lcto-pec", env=env),
         "LCTO_PEC_SUB_CTO_LAUNCHES_NO_SESSION",
     )
+
+
+@pytest.mark.optional_consumer
+@pytest.mark.parametrize("cloud", [False, True])
+def test_on_leaves_exactly_the_records_its_function_writes(tmp_path: Path, cloud: bool) -> None:
+    """What the tests of this file hold without the consumer is what `on` leaves with it."""
+    env = _env(**CLOUD_ENV) if cloud else _env(CLAUDE_CODE_SESSION_ID="sub-cto-1")
+    workspace = _workspace(tmp_path)
+    subprocess.run(["git", "-C", str(workspace), "init", "-q"], check=True)
+    records = (
+        workspace / cto_mode.LCTO_PEC_STATE_REL,
+        cto_mode.lcto_pec_session_path(env["CLAUDE_CODE_SESSION_ID"]),
+    )
+    _hold(workspace, env)
+    by_on = [record.read_bytes() for record in records]
+    for record in records:
+        record.unlink()
+    _request(workspace, env)
+    assert [record.read_bytes() for record in records] == by_on
 
 
 def test_receipt_of_another_session_does_not_refuse(tmp_path: Path) -> None:
@@ -652,10 +706,11 @@ def test_gate_restriction_is_launch_only(gate, tmp_path: Path) -> None:
     assert _evaluate(swarm_role_gate, *event) is None
 
 
-# --- ONE AUDITOR PER CTO: the sub-CTO's one auditor launch is admitted ----------------------
+# --- TWO AUDITORS PER CTO: the sub-CTO's auditor launches are admitted ----------------------
 # governance/lcto-pec-mode/MODE.yaml sub_cto_system_prompt "ONE AUDITOR PER CTO" (operator
 # 2026-12-08: "each cto should have 1 auditor agent"). Operator approval of this change, in
 # chat: "approved: let /lcto-pec sub-CTOs launch their one auditor".
+# Raised to at most two live auditors on 2026-12-31 (master CTO directive L-56).
 
 SUB_CTO = "sub-cto-1"
 AUDITOR_BRIEF = "# Audit lane P1\nBrief-Kind: auditor\n\n## SCOPE\nAudit PR #1 at its head.\n"
@@ -683,7 +738,7 @@ def _auditor_args(tmp_path: Path, text: str = AUDITOR_BRIEF) -> list[str]:
     return ["--role", "auditor", "--brief", str(_brief(tmp_path, text))]
 
 
-def test_receipt_holder_launches_its_one_auditor(tmp_path: Path) -> None:
+def test_receipt_holder_launches_its_auditor(tmp_path: Path) -> None:
     _on(tmp_path, SUB_CTO)
     result = _sub_cto_launch(tmp_path, *_auditor_args(tmp_path))
     assert result.returncode == 0, (result.stdout, result.stderr)
@@ -738,7 +793,7 @@ def test_unreadable_receipt_refuses_the_auditor_too(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize("reporting", [False, True])
-def test_gate_admits_the_sub_cto_auditor_and_g13_refuses_a_second(
+def test_gate_admits_two_sub_cto_auditors_and_g13_refuses_a_third(
     gate, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, reporting: bool
 ) -> None:
     swarm_role_gate, session_role = gate
@@ -749,8 +804,10 @@ def test_gate_admits_the_sub_cto_auditor_and_g13_refuses_a_second(
     _receipt(workspace, SUB_CTO)
     auditor = cto_mode.auditor_launch_prompt(cto_mode.load_contract(), SUB_CTO)
     assert _evaluate(swarm_role_gate, *_gate_event(workspace, SUB_CTO, auditor)) is None
-    # G13 unchanged: once the pool records an auditor, a second one is refused.
+    # G13: a second auditor is admitted (operator 2026-12-31); once two are live, a third is not.
     session_role.add_pool_member(SUB_CTO, "session_aud1", session_role.ROLE_AUDITOR)
+    assert _evaluate(swarm_role_gate, *_gate_event(workspace, SUB_CTO, auditor)) is None
+    session_role.add_pool_member(SUB_CTO, "session_aud2", session_role.ROLE_AUDITOR)
     assert (
         _evaluate(swarm_role_gate, *_gate_event(workspace, SUB_CTO, auditor))
         == swarm_role_gate.SECOND_AUDITOR_REASON
@@ -805,9 +862,8 @@ def _cloud_on(tmp_path: Path) -> dict:
     workspace = _workspace(tmp_path)
     subprocess.run(["git", "-C", str(workspace), "init", "-q"], check=True)
     # Like _on: the receipt is recorded whether or not the projection binds in this sandbox.
-    result = _run("on", "--mode", "lcto-pec", "--workspace", str(workspace), env=_env(**CLOUD_ENV))
+    _hold(workspace, _env(**CLOUD_ENV))
     receipt = workspace / ".l9" / "lcto-pec-mode" / "session.json"
-    assert receipt.is_file(), (result.returncode, result.stdout, result.stderr)
     return json.loads(receipt.read_text(encoding="utf-8"))
 
 
@@ -926,8 +982,10 @@ def test_cloud_gate_admits_the_auditor_addressed_to_the_cross_session_id(
         ):
             denied = _evaluate(swarm_role_gate, *_gate_event(workspace, CLOUD_HOST, prompt))
             assert denied and denied.startswith("denied: this session is a /lcto-pec sub-CTO")
-    # G13: a second auditor is refused once the pool records one.
+    # G13: a third auditor is refused once the pool records two.
     session_role.add_pool_member(CLOUD_HOST, "session_aud1", session_role.ROLE_AUDITOR)
+    assert _evaluate(swarm_role_gate, *_gate_event(workspace, CLOUD_HOST, auditor)) is None
+    session_role.add_pool_member(CLOUD_HOST, "session_aud2", session_role.ROLE_AUDITOR)
     assert (
         _evaluate(swarm_role_gate, *_gate_event(workspace, CLOUD_HOST, auditor))
         == swarm_role_gate.SECOND_AUDITOR_REASON
@@ -947,8 +1005,7 @@ AUD_ENV = {
 def _aud_on(tmp_path: Path) -> None:
     workspace = _workspace(tmp_path)
     subprocess.run(["git", "-C", str(workspace), "init", "-q"], check=True)
-    _run("on", "--mode", "lcto-pec", "--workspace", str(workspace), env=_env(**AUD_ENV))
-    assert (workspace / ".l9" / "lcto-pec-mode" / "session.json").is_file()
+    _hold(workspace, _env(**AUD_ENV))
 
 
 def test_audit_cloud_sub_cto_launch_spec_admits_its_own_auditor(tmp_path: Path) -> None:

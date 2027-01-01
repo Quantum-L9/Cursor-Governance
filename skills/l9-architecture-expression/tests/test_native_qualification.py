@@ -36,6 +36,7 @@ sys.dont_write_bytecode = True
 
 def specimens() -> Any:
     spec = importlib.util.spec_from_file_location("l9_native_specimens", TESTS / "specimens.py")
+    assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = module
     spec.loader.exec_module(module)
@@ -46,6 +47,11 @@ def specimens() -> Any:
     COMPILER and AUTHORITY, "set L9_SEMANTIC_COMPILER_SRC and L9_AUTHORITY_ROOT to run"
 )
 class TestNativeQualification(unittest.TestCase):
+    make: Any  # the specimens module, loaded from its path
+    requirements: dict[str, Any]
+    revision: str
+    lowers_workflows: bool
+
     @classmethod
     def setUpClass(cls) -> None:
         cls.make = specimens()
@@ -119,6 +125,58 @@ class TestNativeQualification(unittest.TestCase):
         self.assert_sound(
             self.qualify(self.specimen("dependency").write()), "QUALIFIED_FOR_COMPILATION"
         )
+
+    def test_sources_written_as_json(self) -> None:
+        # Regression (SKL-1): the compiler reads JSON, and this stage read the ids of YAML only.
+        request, result = (f"contracts/Tally{part}.yaml" for part in ("Request", "Result"))
+        for kind, names in (("node", (request, result)), ("dependency", (request, CASES))):
+            with self.subTest(kind):
+                made = getattr(self.make, kind)(self.base / kind, self.revision, Path(AUTHORITY))
+                for name in names:
+                    made.files[name.replace(".yaml", ".json")] = made.files.pop(name)
+
+                def move(document: dict[str, Any], moved: tuple[str, ...] = names) -> None:
+                    for group in document["source_surfaces"]["authoritative"].values():
+                        for entry in group:
+                            if entry["path"] in moved:
+                                entry["path"] = entry["path"].replace(".yaml", ".json")
+
+                made.edit(REPOSITORY, move)
+                self.assert_sound(self.qualify(made.write()), "QUALIFIED_FOR_COMPILATION")
+
+    def test_the_pinned_authority_decides_which_places_hold_a_symbol(self) -> None:
+        fidelity = self.make.fidelity
+        ledgers = fidelity.Authority.read(Path(AUTHORITY), self.revision).documents
+        fixture = "tests/fixtures/synthetic_behavior_dependency/contracts/counter.bump.yaml"
+        document = yaml.safe_load(Path(COMPILER, fixture).read_text(encoding="utf-8"))
+        document["contract"]["statement"] = "unknown"
+        places = [p for p, value in fidelity.leaves(document) if value == "unknown"]
+        self.assertGreater(len(places), 1)
+        for documents, expected in ((ledgers.values(), places[1:]), ((), [])):
+            symbols = fidelity.Symbols([document], documents)
+            found = [p for p in places if symbols.declares(document, p, "unknown")]
+            self.assertEqual(found, expected)
+
+    def test_the_pinned_authority_leaves_open_what_this_stage_reads_as_test_data(self) -> None:
+        # The capture validator runs without an authority, so its three field names are checked here.
+        def fields(node: Any) -> Any:
+            for name, child in (node.get("properties") or {}).items():
+                yield name, child
+                yield from fields(child)
+            yield from fields(node["items"]) if isinstance(node.get("items"), dict) else ()
+
+        ledgers = self.make.fidelity.Authority.read(Path(AUTHORITY), self.revision).documents
+        for name in ("fixture_ir", "fixture_ir_v2"):
+            schema = ledgers[f"semantics/{name}.schema.yaml"]
+            cases = schema["properties"]["fixture_cases"]
+            found = [
+                (n, c) for n, c in fields(cases) if n in ("request", "precondition", "operand")
+            ]
+            self.assertEqual({n for n, _ in found}, {"request", "precondition", "operand"})
+            for field, shape in found:
+                self.assertIn(shape, ({"type": "object"}, {"type": "any"}), field)
+        rule = ledgers["semantics/product_topology.schema.yaml"]["product_file_resolution"]
+        self.assertIn("properties.contracts.fields.behavior", rule["applies_to"])
 
     def test_governed_workflow_has_checks_but_no_product_target(self) -> None:
         report = self.qualify(self.specimen("workflow").write())

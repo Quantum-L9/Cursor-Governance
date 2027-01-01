@@ -98,7 +98,7 @@ def test_every_tracked_python_file_belongs_to_exactly_one_shard() -> None:
     (count,) = {shards.parse(suite["shard"])[1] for suite in _shard_suites()}
     files = [path for path in _tracked_python_files() if shards.is_shardable(path)]
     assert len(files) > 1000
-    owners = Counter()
+    owners: Counter[int] = Counter()
     for path in files:
         kept = [i for i in range(1, count + 1) if not shards.excludes(path, f"{i}/{count}")]
         assert len(kept) == 1, (path, kept)
@@ -358,3 +358,105 @@ def test_the_runner_refuses_a_malformed_shard_in_the_registry() -> None:
     command["shard"] = "1/1"
     with pytest.raises(runner.RegistryError, match="only a pytest suite is sharded"):
         runner.validate_registry(registry)
+
+
+# --- suites of an optional consumer (P1-CI) -------------------------------------
+
+PE = "environment/program-execution"
+
+
+def _consumer_suites() -> list[dict[str, Any]]:
+    return [s for s in _registry()["suites"] if s.get("optional_consumer_root") == PE]
+
+
+def _lay_out(root: Path, suites: list[dict[str, Any]]) -> None:
+    for suite in suites:
+        for owned in suite["owned_paths"]:
+            (root / owned).mkdir(parents=True, exist_ok=True)
+
+
+def test_every_suite_owning_a_program_execution_path_is_marked_optional() -> None:
+    owning = [
+        suite["id"]
+        for suite in _registry()["suites"]
+        if any(owned.startswith(PE + "/") for owned in suite["owned_paths"])
+    ]
+    assert owning and [suite["id"] for suite in _consumer_suites()] == owning
+
+
+def test_the_validator_accepts_an_absent_consumer_and_refuses_a_partial_one(
+    tmp_path: Path,
+) -> None:
+    suites = _consumer_suites()
+    validator.check_optional_consumers(suites, tmp_path)
+    validator.check_owned_paths_exist(suites, tmp_path)  # folder absent: nothing to miss
+
+    _lay_out(tmp_path, suites)
+    validator.check_owned_paths_exist(suites, tmp_path)
+    gone = suites[-1]["owned_paths"][-1]
+    (tmp_path / gone).rmdir()
+    with pytest.raises(_contract_error(), match=re.escape(gone)):
+        validator.check_owned_paths_exist(suites, tmp_path)
+
+
+def test_a_broken_link_or_an_empty_consumer_folder_is_not_absence(tmp_path: Path) -> None:
+    suites = _consumer_suites()
+    (tmp_path / "environment").mkdir()
+    (tmp_path / PE).symlink_to(tmp_path / "nowhere")
+    with pytest.raises(_contract_error(), match="does not exist"):
+        validator.check_owned_paths_exist(suites, tmp_path)
+    (tmp_path / PE).unlink()
+    (tmp_path / PE).mkdir()
+    with pytest.raises(_contract_error(), match="does not exist"):
+        validator.check_owned_paths_exist(suites, tmp_path)
+
+
+@pytest.mark.parametrize(
+    ("consumer", "message"),
+    [
+        ("environment/program-executoin", "owns no path under"),
+        (".", "must not be the repository root"),
+        ("../outside", "escapes repository root"),
+        ("", "non-empty string"),
+        (7, "non-empty string"),
+    ],
+)
+def test_a_wrong_consumer_root_is_refused_not_read_as_absent(
+    tmp_path: Path, consumer: object, message: str
+) -> None:
+    suite = {**_consumer_suites()[0], "optional_consumer_root": consumer}
+    with pytest.raises(_contract_error(), match=message):
+        validator.check_optional_consumers([suite], tmp_path)
+
+
+@pytest.mark.parametrize("profile", ["local", "ci"])
+def test_the_runner_reports_an_absent_consumer_and_runs_the_rest(
+    monkeypatch, capsys, tmp_path: Path, profile: str
+) -> None:
+    runner = _runner()
+    monkeypatch.setattr(runner, "REPO_ROOT", tmp_path)
+    ran: list[str] = []
+
+    def run_suite(suite: dict, *_args: object, **_options: object) -> int:
+        ran.append(suite["id"])
+        return 0
+
+    monkeypatch.setattr(runner, "run_suite", run_suite)
+    suites = _registry()["suites"]
+    optional = [suite["id"] for suite in _consumer_suites()]
+    others = [suite["id"] for suite in suites if suite["id"] not in optional]
+
+    assert runner.run_suites(suites, profile, [], {}) == 0
+    out = capsys.readouterr().out
+    assert ran == others
+    for suite_id in optional:
+        assert f"ABSENT suite={suite_id} reason=optional_consumer_not_installed root={PE}" in out
+        assert f"  {suite_id}: ABSENT (not run)" in out
+        assert f"  {suite_id}: PASS" not in out
+
+    # Installed: the same call runs every suite, in order, and reports none absent.
+    ran.clear()
+    (tmp_path / PE).mkdir(parents=True)
+    assert runner.run_suites(suites, profile, [], {}) == 0
+    assert ran == [suite["id"] for suite in suites]
+    assert "ABSENT" not in capsys.readouterr().out

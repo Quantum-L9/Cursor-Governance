@@ -27,7 +27,7 @@ updated: 2026-08-12
 - [ ] PLAN_DOCUMENT emitted
 - [ ] `validate_plan_document.py` PASS
 - [ ] PE+autonomy Cursor `.plan.md` projected via `render_plan_pe_autonomy.py` (or hand-filled from SSOT)
-- [ ] `.plan.md` retains **Execute via @environment/program-execution + autonomy**
+- [ ] `.plan.md` retains **Execute via @environment/program-execution + autonomy** (or, when Program Execution is not installed, the section that says so)
 - [ ] `validate_plan_kernel_receipt.py` PASS on the bound `.plan.md`
 - [ ] Legacy `render_plan_markdown.py` output is not the sole deliverable
 - [ ] GMP handoff emitted only when also chaining GMP

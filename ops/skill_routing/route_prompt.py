@@ -96,7 +96,12 @@ def _tokens(text: str) -> list[str]:
 
 
 def phrase_hit(prompt: str, phrase: str) -> bool:
-    """Whether ``phrase`` occurs in ``prompt`` on whole-token boundaries.
+    """Whether ``phrase`` occurs in ``prompt`` on whole-token boundaries."""
+    return phrase_span(prompt, phrase) is not None
+
+
+def phrase_span(prompt: str, phrase: str) -> tuple[int, int] | None:
+    """Where ``phrase`` first occurs in ``prompt``, as a token range, or ``None``.
 
     Matching is a contiguous token window, never a raw substring (G24): a
     slash phrase such as ``/ff`` matches only as its own token, so it is never
@@ -106,16 +111,16 @@ def phrase_hit(prompt: str, phrase: str) -> bool:
     """
     phrase_tokens = _tokens(normalize(phrase))
     if not phrase_tokens:
-        return False
+        return None
     prompt_tokens = _tokens(prompt)
     n = len(phrase_tokens)
     if len(prompt_tokens) < n:
-        return False
+        return None
     for start in range(len(prompt_tokens) - n + 1):
         if prompt_tokens[start : start + n] == phrase_tokens:
-            return True
+            return start, start + n
     if n < 2:
-        return False
+        return None
     # Contiguous window only — bag-of-words matching is too loose for short phrases
     # like "review pr". Edit-distance applies to long tokens (typo tolerance).
     for start in range(len(prompt_tokens) - n + 1):
@@ -134,8 +139,8 @@ def phrase_hit(prompt: str, phrase: str) -> bool:
             matched = False
             break
         if matched:
-            return True
-    return False
+            return start, start + n
+    return None
 
 
 #: Words that make the next token an invocation rather than a mention (G24).
@@ -207,16 +212,20 @@ def score_description_match(prompt: str, skill: dict[str, Any]) -> int:
     corpus_tokens = [tok for tok in corpus.split() if tok not in _STOPWORDS and len(tok) >= 4]
     if not corpus_tokens:
         return 0
+    # One span of the prompt is one piece of evidence. Phrases are taken longest first and
+    # a phrase that overlaps one already taken is not counted: "claude code session" once
+    # scored as a trigram and again as the two bigrams inside it.
     score = 0
-    trigrams = bigrams = 0
+    has_trigram = False
+    taken: list[tuple[int, int]] = []
     for size in (3, 2):
-        for phrase in _ngrams(corpus_tokens, size):
-            if phrase_hit(prompt, phrase):
-                score += 5 if size == 3 else 3
-                if size == 3:
-                    trigrams += 1
-                else:
-                    bigrams += 1
+        for phrase in sorted(_ngrams(corpus_tokens, size)):
+            span = phrase_span(prompt, phrase)
+            if span is None or any(span[0] < end and start < span[1] for start, end in taken):
+                continue
+            taken.append(span)
+            score += 5 if size == 3 else 3
+            has_trigram = has_trigram or size == 3
     name = str(skill.get("name", ""))
     named = False
     if name and _names_token(_tokens(prompt), name):
@@ -229,14 +238,16 @@ def score_description_match(prompt: str, skill: dict[str, Any]) -> int:
     elif len(slug) >= 10 and phrase_hit(prompt, slug):
         score += 12
         named = True
-    # Cap unigram contribution BELOW the force threshold (8): generic words
-    # alone ("agent", "check", "secret", "values") must never force a skill.
-    # G24: one generic bigram is not phrase evidence either ("claude code" in a
-    # bootstrap prompt routed l9-claude-code-deepseek at 3 + 6) — unigram
-    # overlap counts only beside a name, a trigram, or two distinct bigrams.
-    if named or trigrams or bigrams >= 2:
-        prompt_tokens = _significant_tokens(prompt)
-        overlap = prompt_tokens & set(corpus_tokens)
+    # Unigram overlap counts only beside a name or two pieces of evidence that do not
+    # overlap in the prompt: two separate phrases, or a trigram and a further shared word
+    # outside it. One phrase alone is one piece. A single generic trigram ("claude code
+    # session") forced l9-claude-code-deepseek on a campaign prompt (2026-12-31) because its
+    # own words were counted again as bigrams and as unigrams.
+    overlap = _significant_tokens(prompt) & set(corpus_tokens)
+    words = _tokens(prompt)
+    covered = {words[i] for start, end in taken for i in range(start, end)}
+    second = len(taken) >= 2 or (has_trigram and bool(overlap - covered))
+    if named or second:
         score += min(len(overlap), 3) * 2
     return score
 
@@ -279,6 +290,10 @@ def _score_route(
         phrase for phrase in route.get("positive_signals", []) if phrase_hit(normalized, phrase)
     ]
     score = len(positives) * weight
+    # A mention of the identifier scores, invoked or not. Scoring it only when invoked was
+    # tried (2027-01-01) and withdrawn: "hydrate l9-graphiti-memory decisions" (right) and
+    # "move the guide out of l9-code-analysis" (wrong) are the same to this scorer, an
+    # identifier with no other signal, so no lexical rule here separates them.
     if _names_token(_tokens(normalized), primary):
         score += 20
     elif " " in slug and phrase_hit(normalized, slug):

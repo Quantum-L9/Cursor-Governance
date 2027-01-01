@@ -294,6 +294,15 @@ def test_coding_agent_and_cto_specs_are_byte_identical_to_origin_main(tmp_path: 
                 contract, CTO, lanes, model=MODEL, role=role, **kwargs
             )
             then = old.build_launch_spec(contract, CTO, lanes, model=MODEL, role=role, **kwargs)
+            if role == "cto":
+                # WIRE-LAUNCH: a CTO launch gains exactly these two values; the rest is pinned.
+                seed = projection_mode.reporting_cto_seed(
+                    projection_mode.render_reporting_cto_prompt(contract, CTO), CTO
+                )
+                assert now["create_session"].pop("prompt") == seed
+                assert now.pop("assignment") == projection_mode.REPORTING_CTO_ASSIGNMENT_NOTE
+                then["create_session"].pop("prompt", None)  # absent until the base has the lane
+                then.pop("assignment", None)
             assert json.dumps(now, sort_keys=True) == json.dumps(then, sort_keys=True), role
     assert projection_mode.render_child_prompt(contract, CTO) == old.render_child_prompt(
         contract, CTO
@@ -331,10 +340,11 @@ def test_gate_admits_the_launch_spec_auditor_output(
         session_role.register_cto("session_master", session_id=CTO)
     create = _auditor_spec(tmp_path)["create_session"]
     assert _gate(create) is None
-    # The pool observer records it as the CTO's auditor, so a second one is refused.
-    session_role.add_pool_member(
-        CTO, "session_aud1", swarm_pool_posttool.launched_role(create, session_role)
-    )
+    # The pool observer records each as the CTO's auditor: the second is admitted, a third is not.
+    role = swarm_pool_posttool.launched_role(create, session_role)
+    session_role.add_pool_member(CTO, "session_aud1", role)
+    assert _gate(create) is None
+    session_role.add_pool_member(CTO, "session_aud2", role)
     assert _gate(create) == swarm_role_gate.SECOND_AUDITOR_REASON
 
 

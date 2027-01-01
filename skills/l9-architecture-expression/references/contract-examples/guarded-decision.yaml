@@ -1,0 +1,47 @@
+# Decide from the request alone. Each guard that fails names its own outcome.
+schema: l9.behavior-contract/v1
+contract:
+  ref: example.behavior/decide-loan@1
+  owner: example/library
+  status: authoritative
+  statement: Allow a loan to an active member and fix exactly what was allowed.
+  source: {artifact: example/library.md, locator: loans, revision: one}
+operation:
+  kind: public_programmatic_surface
+  ref: decide_loan
+  request_contract_ref: example.contract/loan@1
+  result_contract_ref: example.contract/loan@1
+enums:
+- {id: standing, values: [active, paused]}
+inputs:
+- {name: member, from: request, path: [member, standing], sort: standing, optional: false, nullable: false}
+- {name: days, from: request, path: [days], sort: int, optional: false, nullable: false}
+- {name: longest, from: request, path: [rules, longest], sort: int, optional: true, nullable: false}
+- {name: book, from: request, path: [book], sort: opaque, optional: false, nullable: false}
+ports: []
+invalid_input: invalid
+steps:
+- guard:
+    require: {op: eq, args: [{var: input.member}, {sym: active, sort: standing}]}
+    otherwise: {outcome: not_active}
+- guard:
+    require: {op: and, args: [{op: is_present, var: input.longest}, {op: le, args: [{var: input.days}, {var: input.longest}]}]}
+    otherwise: {outcome: too_long}
+- derive:
+    name: fixed
+    sort: digest
+    value:
+      op: digest
+      canonicalization: rfc8785
+      encoding: prefixed
+      of: {record: {book: {var: input.book}, days: {var: input.days}}}
+    undigestible: {outcome: invalid}
+finish: {outcome: allowed}
+effects: []
+outcomes:
+- {id: allowed, class: success, contract: result, result: {record: {allowed: {const: true}, fixed: {var: fixed}}}}
+- {id: not_active, class: refusal, contract: result, reason_code: NOT_ACTIVE, result: {record: {allowed: {const: false}}}}
+- {id: too_long, class: refusal, contract: result, reason_code: TOO_LONG, result: {record: {allowed: {const: false}}}}
+- {id: invalid, class: refusal, contract: result, reason_code: INVALID, result: {record: {allowed: {const: false}}}}
+idempotency: {mode: none}
+unresolved: []

@@ -634,7 +634,7 @@ if [ -f "$CODING_PROJECTION_PY" ] && [ -f "$GC/ops/scripts/lib/run_with_timeout.
 fi
 
 # Default projection binding: every Cursor session is bound automatically to the admitted
-# operating plane (l9.projection/cursor-governance-operating-plane@2) plus the canonical
+# operating plane (l9.projection/cursor-governance-operating-plane@3) plus the canonical
 # Cursor domain set, through ops/autonomy/host_binding.py and
 # governance/host-bindings/cursor.yaml. No skill or command is involved; /coding-agent,
 # /lcto and /architect are the manual bindings. The base is BOUND only when its consumer

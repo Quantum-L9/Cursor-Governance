@@ -1007,10 +1007,11 @@ emit_coding_projection() {
   say "coding projection: l9.projection/coding-agent-execution@1 is part of the Claude Code default binding — whether it is bound in this session is the verified result in the default projection binding below, nothing else (a host binding, not coding-agent mode; /coding-agent binds the mode)"
 }
 
-# Identity-gated CTO recovery (source 7.5). Fail-open: a miss prints nothing.
+# Identity-gated CTO recovery (source 7.5). Fail-open: a session that is not a CTO's prints
+# nothing; a recovery that timed out or failed says so, because silence reads as "no work".
 # PE worker isolate already returned above, so this never runs there.
 emit_cto_ledger_recovery() {
-  local py="$1" marker sid left cap out
+  local py="$1" marker sid left cap out rc=0
   marker="$WORKSPACE/.l9/cto-mode/session.json"
   [ -f "$marker" ] || return 0
   sid="${CLAUDE_CODE_SESSION_ID:-${CLAUDE_SESSION_ID:-${CURSOR_SESSION_ID:-${CLAUDE_CODE_REMOTE_SESSION_ID:-}}}}"
@@ -1027,11 +1028,18 @@ emit_cto_ledger_recovery() {
   fi
   cap=5
   [ "$left" -lt "$cap" ] && cap="$left"
-  out="$(run_with_timeout "$cap" "$py" "$GOV/ops/autonomy/cto_campaign.py" --workspace "$WORKSPACE" ledger recover-block --session-id "$sid" 2>/dev/null || true)"
-  [ -n "$out" ] || return 0
-  while IFS= read -r line || [ -n "$line" ]; do
-    say "$line"
-  done <<< "$out"
+  out="$(run_with_timeout "$cap" "$py" "$GOV/ops/autonomy/cto_campaign.py" --workspace "$WORKSPACE" ledger recover-block --session-id "$sid" 2>/dev/null)" || rc=$?
+  if [ -n "$out" ]; then
+    while IFS= read -r line || [ -n "$line" ]; do
+      say "$line"
+    done <<< "$out"
+  fi
+  case "$rc" in
+    0) ;;
+    124) say "cto recovery: TIMED OUT after ${cap}s — outstanding work UNKNOWN; run cto_campaign.py ledger pending before coordinating" ;;
+    *) say "cto recovery: FAILED (exit $rc) — outstanding work UNKNOWN; run cto_campaign.py ledger pending before coordinating" ;;
+  esac
+  return 0
 }
 
 # --- Authority checkout (shared by every workspace) --------------------------
@@ -1054,7 +1062,7 @@ emit_authority_checkout() {
 
 # --- Default projection binding (automatic) ---------------------------------
 # Every Claude Code session is bound automatically to the admitted operating plane
-# (l9.projection/cursor-governance-operating-plane@2) plus the coding-agent execution
+# (l9.projection/cursor-governance-operating-plane@3) plus the coding-agent execution
 # projection through ops/autonomy/host_binding.py and governance/host-bindings/claude-code.yaml;
 # Cursor renders its own binding as markdown. No skill or command is involved; the contract's
 # session_start.manual_bindings are the manual bindings. BOUND only when the consumer adapter reports CURRENT in admitted mode;

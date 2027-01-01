@@ -128,7 +128,7 @@ tree was merged into top-level `ops/`.
 - [`ops/scripts/setup_workspace_symlinks.sh`](ops/scripts/setup_workspace_symlinks.sh) — install symlinks in a workspace
 - [`ops/scripts/validate_governance_symlinks.sh`](ops/scripts/validate_governance_symlinks.sh) — verify symlink wiring
 - [`ops/scripts/backup_to_github.sh`](ops/scripts/backup_to_github.sh) — commit + push SSOT to GitHub
-- [`ops/scripts/backup_gate.sh`](ops/scripts/backup_gate.sh) — gate the sessionEnd backup (reason filter, debounce, activity guard)
+- [`ops/scripts/backup_gate.sh`](ops/scripts/backup_gate.sh) — decision-only backup filter (reason, debounce, activity); session end itself never pushes
 - [`ops/secrets/README.md`](ops/secrets/README.md) — Infisical secret store, bind/check, legacy AWS seed
 - [`ops/ui-operator/README.md`](ops/ui-operator/README.md) — UI console + cartridges
 

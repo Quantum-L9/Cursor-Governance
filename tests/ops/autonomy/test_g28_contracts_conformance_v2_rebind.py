@@ -251,7 +251,7 @@ def _produced() -> dict[str, Path]:
     return {p: REPO / str(cfg["output"]) for p, cfg in _driver().BUNDLES.items()}
 
 
-def test_all_eighteen_bundles_are_produced_none_excluded() -> None:
+def test_every_bundle_is_produced_none_excluded() -> None:
     """Master ruling (2026-12-01): G28 re-produces every bundle, architecture_intelligence included.
 
     Fourteen at authoring; #1419 added auditor-execution@1, which G28 requires; v3.59.0 (ADR-051)
@@ -260,12 +260,13 @@ def test_all_eighteen_bundles_are_produced_none_excluded() -> None:
     Meta-planner mode (2026-12-15) added strategic-metacognition@2 (ADR-032), making seventeen.
     STRATEGIC-PLANNER-ACTIVATION-01 (2026-12-24) added strategic-planner-value@2 (ADR-046), the
     Strategic Planner's numerical Strategic Value role projection (lane PLANNER-SUCC-PRESTAGE,
-    CTO answer Q5), making eighteen.
+    CTO answer Q5), making eighteen. The PR audit's move to l9.domain-consumer-binding/pr-audit@2
+    (2026-12-29) added five domain successors beside the versions other modes still bind.
     """
     driver = _driver()
     assert not getattr(driver, "EXCLUDED", None), "no bundle may stay STALE by exclusion"
     produced = _produced()
-    assert len(produced) == 18, sorted(produced)
+    assert len(produced) == 23, sorted(produced)
     assert "l9.projection/strategic-metacognition@2" in produced
     assert "l9.projection/strategic-planner-value@2" in produced
     assert "l9.projection/strategic-planner-value@1" not in produced
@@ -320,8 +321,42 @@ def test_all_eighteen_bundles_are_produced_none_excluded() -> None:
 # full digest coverage, the Current Meta View source and the Strategic Authority reference, so
 # those four, strategic-planning-context@2, contracts-conformance@2, strategic-metacognition@2,
 # strategic-planner-value@2 and cursor-governance-operating-plane@3 were re-produced at its merge.
+# Amended 2026-12-29: .github v3.65.0 (admitted by #488, merge ffaac6b0) changed the
+# capability_resolution rules that architecture-intelligence@1 and capabilities-dependencies@1
+# select, so both were re-produced with unchanged profile and compose digests. The revision is the
+# approved subject commit, not the merge: main already held the v3.66.0 candidate, and the
+# verifier's currency_basis reads admitted law only.
+# Amended 2026-12-29: .github v3.66.0 (admitted by #492, merge 6f4ab2cf) changed the
+# product_topology rules and the transport technologies that architecture-intelligence@1 and
+# architecture@1 select, so both were re-produced with unchanged profile and compose digests.
+# Added 2026-12-30: the five domain successors l9.domain-consumer-binding/pr-audit@2 requires,
+# produced at .github v3.68.0's admission (#489, merge 88661a00). Four were admitted by v3.65.0
+# (#488) and contracts-conformance@3 by v3.68.0; each binding holds its own admission record.
+# Amended 2026-12-30: .github v3.68.1 (#510) and v3.68.2 (#512, merge 933c2f6c) each registered one
+# organization repository, and architecture-intelligence@1 selects the repository registry, so it
+# was re-produced with unchanged profile and compose digests.
 # Any other bundle still pins the admitted head exactly.
 REPINNED = {
+    "l9.projection/architecture@2": (
+        "88661a0046a74e68e851e304c8ec22bc647507db",
+        "governance/projection-bindings/architecture-v2.yaml",
+    ),
+    "l9.projection/governance@2": (
+        "88661a0046a74e68e851e304c8ec22bc647507db",
+        "governance/projection-bindings/governance-v2.yaml",
+    ),
+    "l9.projection/evidence-provenance@2": (
+        "88661a0046a74e68e851e304c8ec22bc647507db",
+        "governance/projection-bindings/evidence-provenance-v2.yaml",
+    ),
+    "l9.projection/capabilities-dependencies@2": (
+        "88661a0046a74e68e851e304c8ec22bc647507db",
+        "governance/projection-bindings/capabilities-dependencies-v2.yaml",
+    ),
+    "l9.projection/contracts-conformance@3": (
+        "88661a0046a74e68e851e304c8ec22bc647507db",
+        "governance/projection-bindings/contracts-conformance-v3.yaml",
+    ),
     "l9.projection/strategic-metacognition@2": (
         "bd9cf6641f8cd11837c5abce220381539e862227",
         "governance/projection-bindings/strategic-metacognition.yaml",
@@ -335,11 +370,11 @@ REPINNED = {
         "governance/projection-bindings/strategic-planning-context.yaml",
     ),
     "l9.projection/architecture@1": (
-        "bd9cf6641f8cd11837c5abce220381539e862227",
+        "6f4ab2cfd6956353335612ba3ede6789233ff58d",
         "governance/projection-bindings/architecture.yaml",
     ),
     "l9.projection/capabilities-dependencies@1": (
-        "bd9cf6641f8cd11837c5abce220381539e862227",
+        "754f2f24402dcdb96a2bb7171f66ebe0edf95853",
         "governance/projection-bindings/capabilities-dependencies.yaml",
     ),
     # AUDITOR-REBIND-REPIN: auditor-execution@2 is the successor the owner admitted in v3.55.0
@@ -353,7 +388,7 @@ REPINNED = {
         "governance/projection-bindings/evidence-provenance.yaml",
     ),
     "l9.projection/architecture-intelligence@1": (
-        "bd9cf6641f8cd11837c5abce220381539e862227",
+        "933c2f6cf70fc935e7a6a6d01a2782c4739485a5",
         "skills/l9-global-architect/integrations/ARCHITECTURE_INTELLIGENCE_BINDING.yaml",
     ),
     "l9.projection/technical-coordination@3": (
@@ -374,7 +409,7 @@ REPINNED = {
     ),
     "l9.projection/pr-audit@1": (
         "218057b03a76f7af51cf51f5cc647831b1de772e",
-        "skills/l9-pr-audit/integrations/CANONICAL_AUTHORITY_BINDING.yaml",
+        "governance/projection-bindings/pr-audit.yaml",
     ),
     "l9.projection/signals@1": (
         "f45e1d3407ef0a21f407f4eb82ccff349b70a17a",

@@ -22,7 +22,7 @@ controller:
   invariants:
   - imported_program_intent_is_immutable
   - controller_may_narrow_never_widen
-  - one_active_writer_per_repository
+  - one_active_lease_per_task
   - one_task_one_target_one_exact_state
   - worker_output_is_not_authority
   - verification_is_independent

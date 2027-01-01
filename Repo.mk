@@ -401,14 +401,20 @@ L9_TARGETS += \
 	repo-test-fast
 .PHONY: repo-test-fast
 repo-test-fast: venv ## Run the bounded pull-request test selection (literal paths)
+# TEST-BUDGET (2026-12-30): Core stops this phase at 120 s. Both calls load two plugins that
+# change neither the selection nor an outcome: pytest_ignore_once resolves Core's hundreds of
+# --ignore options once, not once per visited path in each of 4 workers (#2471 spent about a
+# quarter of the phase on that), and pytest_cutoff_report names what a cut-off run did not prove.
 # TEST-FAST-QUICK (2026-12-27): the quick set first and always, so a pull request gets a
 # finished answer. PYTEST_ADDOPTS is cleared for it: Core's scope would deselect it.
 	TESTING=true PYTHONPATH="$(CURDIR)$${PYTHONPATH:+:$$PYTHONPATH}" PYTEST_ADDOPTS= $(PYTHON) -m pytest $(REPO_TEST_QUICK_PATHS) \
+		-p ops.scripts.pytest_ignore_once -p ops.scripts.pytest_cutoff_report \
 		-n auto --dist=loadgroup --timeout=60 --tb=short -q -p no:cacheprovider
 # Then the tests the change affects, which Core names in an @argsfile. With none, the
 # whole selection never finished inside Core's 120 s: the nightly runs it.
 ifneq (,$(findstring @,$(PYTEST_ADDOPTS)))
 	TESTING=true PYTHONPATH="$(CURDIR)$${PYTHONPATH:+:$$PYTHONPATH}" $(PYTHON) -m pytest $(REPO_TEST_FAST_PATHS) \
+		-p ops.scripts.pytest_ignore_once -p ops.scripts.pytest_cutoff_report \
 		-n auto --dist=loadgroup --timeout=300 --tb=short -q -p no:cacheprovider \
 		--cov=. --cov-report=xml --cov-report=term \
 		--cov-fail-under=$(REPO_TEST_FAST_COV_FAIL_UNDER)
@@ -442,3 +448,12 @@ REPO_TEST_QUICK_PATHS := \
 	tests/ops/scripts/test_fast_quick_set.py \
 	tests/ops/scripts/test_makefile_capability_graph.py \
 	tests/ops/scripts/test_required_ci_collects_all_tests.py
+# P1-CI (CG-AUTONOMY-DISENTANGLE-CONVERGE-01): Program Execution is an optional
+# consumer. With its folder absent, the fast selection drops the paths its suites own
+# (ops/config/python-contract.json optional_consumer_root); pytest exits 4 on a path that
+# does not exist. With the folder present nothing is dropped, so a missing listed path
+# still fails. $(eval) because the readers of this file (merge_policy.py, the capability
+# graph test) take every plain assignment to the variable as a list of literal paths.
+ifeq (,$(wildcard environment/program-execution))
+$(eval REPO_TEST_FAST_PATHS := $(filter-out environment/program-execution/% tests/environment/program_execution,$(REPO_TEST_FAST_PATHS)))
+endif

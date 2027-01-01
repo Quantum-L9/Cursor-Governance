@@ -35,7 +35,9 @@ record_kinds:
     meaning: >-
       one CTO campaign: its whole local ledger, field for field (campaign_record is
       campaign.json, decisions_record is decisions.json), so a successor restores and resumes
-      it from State alone (cto_campaign.py state-restore)
+      it from State alone (cto_campaign.py state-restore). The campaign hold is not part of it:
+      with the switch on or off, it is stored in the campaign's comment on the GitHub lane
+      registry issue of each of its repositories (ops/autonomy/cto_claims.py set_hold)
     object_id: campaign
     scope_ref: "l9.cto.campaign/<campaign>"
     schema_ref: governance/cto-mode/state/schemas/campaign-aggregate.schema.json
@@ -166,6 +168,14 @@ record_kinds:
       local ledger starts here, so State being unavailable stops ledger commands and the
       dispatch gate (STATE_REQUIRED) instead of creating a competing git ledger. A successor
       with no workspace reads it after state-restore (CAMPAIGN-STATE-CONVERGENCE C1).
+    history: >-
+      State refuses a record over one Gate packet (256 KiB), so once this record passes 96 KiB its
+      settled content (closed items, older events of open items) moves to
+      "ledger.history.<content digest>" in the same scope: the same schema, written once, never
+      changed, and read back before the ledger lets go. The ledger lists them in
+      ledger.history_records with their digest; a record no ledger lists is an interrupted move
+      and is ignored. An open item names its moved events in history_moved. Readers go through
+      cto_state_backend.read_ledger, which puts all of it back (ops/autonomy/ledger_history.py).
     object_id: ledger
     scope_ref: "l9.cto.campaign/<campaign>"
     schema_ref: governance/cto-mode/state/schemas/ledger-aggregate.schema.json

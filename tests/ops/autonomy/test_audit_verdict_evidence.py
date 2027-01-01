@@ -20,9 +20,11 @@ from typing import Any
 import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(REPO_ROOT / "ops" / "autonomy"))
 
 import audit_verdict as av  # noqa: E402
+import skill_evidence  # noqa: E402
 
 FIXTURE = Path(__file__).with_name("a4_campaign_verdicts.json")
 REPO = "Quantum-L9/Cursor-Governance"
@@ -331,44 +333,14 @@ def published(monkeypatch: pytest.MonkeyPatch) -> None:
 SCOPE_FAIL = "**Finding F1: the lane edits Repo.mk outside its write paths**"
 
 # --- verified skill evidence for accepted PASS fixtures (CTO REMEDIATE 1920) -------------------
-# A PASS is accepted only with verified l9-pr-audit skill evidence. No genuine bundle can conclude
-# NO_FINDINGS until the Bind coordinate F-AUD-DCB is admitted, so an accepted PASS fixture cites a
-# marked synthetic NO_FINDINGS document. Only that marked document skips the skill's re-derivation;
-# presence, digest, subject and outcome are still checked. Removal trigger: F-AUD-DCB admitted.
-SYNTHETIC_MARK = "l9-test-synthetic-no-findings"
-EVIDENCE_COMMIT = "9" * 40
-EVIDENCE_DIGEST = "8" * 64
-EVIDENCE_PATH = f"evidence/pr-{PR}/{HEAD}/swarm-audit.json"
-EVIDENCE = f"Audit evidence: {REPO}:{EVIDENCE_PATH}@{EVIDENCE_COMMIT} sha256:{EVIDENCE_DIGEST}"
+# A cited bundle is accepted only when the skill re-derives it, so an accepted PASS here cites a
+# genuine NO_FINDINGS bundle the skill wrote, checked by the real verifier (skill_evidence.py).
+EVIDENCE = skill_evidence.line(REPO, PR, HEAD)
 
 
 @pytest.fixture()
 def verified_skill_evidence(monkeypatch: pytest.MonkeyPatch) -> None:
-    doc = json.dumps(
-        {
-            "fixture": SYNTHETIC_MARK,
-            "repository": REPO,
-            "pr_number": PR,
-            "head_sha": HEAD,
-            "evidence_binding": {"files": {}, "digest": EVIDENCE_DIGEST},
-            "conclusion": {"outcome": "NO_FINDINGS", "findings": [], "blockers": []},
-        }
-    ).encode()
-
-    class Origin:
-        def file_bytes(self, repo: str, sha: str, path: str) -> bytes | None:
-            return doc if (sha, path) == (EVIDENCE_COMMIT, EVIDENCE_PATH) else None
-
-    real_skill = av._swarm_audit()
-
-    class Skill:
-        @staticmethod
-        def verify(root: Path) -> list[str]:
-            marked = json.loads((root / "swarm-audit.json").read_text()).get("fixture")
-            return [] if marked == SYNTHETIC_MARK else real_skill.verify(root)
-
-    monkeypatch.setattr(av, "_reader_for", lambda client, reader: Origin())
-    monkeypatch.setattr(av, "_swarm_audit", lambda: Skill)
+    skill_evidence.install(monkeypatch, av)
 
 
 @pytest.mark.usefixtures("published", "verified_skill_evidence")

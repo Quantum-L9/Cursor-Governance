@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import sys
 from pathlib import Path
 
@@ -63,3 +64,123 @@ def test_report_separates_recommendation_invocation_use_and_enforcement() -> Non
 
 def test_report_of_nothing_is_empty_not_an_error() -> None:
     assert report.build([], [])["utilized"] == {}
+    assert report.build([], [])["graph_reader"] == {
+        "calls": 0,
+        "sessions": 0,
+        "by_action": {},
+        "by_outcome": {},
+        "by_transport": {},
+    }
+
+
+def _call(session: str, capability: str, action: str, outcome: str, ts: str) -> dict[str, str]:
+    return {
+        "event": "capability_invocation",
+        "session_id": session,
+        "capability": capability,
+        "action": action,
+        "subject": "example-org/widget-lib",
+        "outcome": outcome,
+        "ts": ts,
+    }
+
+
+def test_report_counts_live_graph_reads_by_action_and_outcome() -> None:
+    usage = [
+        _call("a", "graph", "dependents", "succeeded", "2026-12-30T01:00:00Z"),
+        _call("a", "graph", "dependents", "not_observed", "2026-12-30T01:01:00Z"),
+        _call("b", "graph", "ask", "unavailable", "2026-12-30T02:00:00Z"),
+        _call("b", "topology", "find", "succeeded", "2026-12-30T02:01:00Z"),
+        _call("c", "vault", "check", "succeeded", "2026-12-30T03:00:00Z"),
+    ]
+    result = report.build(usage, [])
+    assert result["graph_reader"] == {
+        "calls": 3,
+        "sessions": 2,
+        "by_action": {"dependents": 2, "ask": 1},
+        "by_outcome": {"succeeded": 1, "not_observed": 1, "unavailable": 1},
+        "by_transport": {"cli": 3},
+    }
+    assert result["utilized"]["graph:not_observed"] == 1
+    assert result["utilized"]["topology:succeeded"] == 1
+
+
+def test_a_graph_read_answers_a_reuse_denial_but_not_a_packet_unavailability_claim() -> None:
+    def denial(session: str, obligation: str, decision: str, key: str) -> dict[str, str]:
+        return {
+            "event": "enforcement_decision",
+            "session_id": session,
+            "obligation": obligation,
+            "decision": decision,
+            "key": key,
+            "ts": "2026-12-30T01:00:00Z",
+        }
+
+    usage = [
+        denial("a", "reuse_discovery", "deny", "reuse:first-new-source-file"),
+        _call("a", "graph", "ask", "succeeded", "2026-12-30T01:00:05Z"),
+        denial("b", "unavailability_claim", "blocked", "unavailable:topology"),
+        _call("b", "graph", "ask", "succeeded", "2026-12-30T01:00:05Z"),
+    ]
+    result = report.build(usage, [])
+    assert result["denials_followed_by_the_check"] == 1
+    assert result["denials_with_no_check_after"] == 1
+
+
+def test_funnel_keeps_declared_recommended_invoked_consumed_and_effective_apart() -> None:
+    usage = [
+        {
+            "event": "enforcement_decision",
+            "session_id": "a",
+            "obligation": "reuse_discovery",
+            "decision": "deny",
+            "key": "reuse:repo:ops",
+            "ts": "2026-12-31T01:00:00Z",
+        },
+        _call("a", "graph", "dependents", "unavailable", "2026-12-31T01:01:00Z"),
+        _call("a", "topology", "find", "succeeded", "2026-12-31T01:02:00Z"),
+        {**_call("b", "graph", "ask", "not_observed", "2026-12-31T02:00:00Z"), "transport": "mcp"},
+        _call("b", "vault", "check", "blocked", "2026-12-31T02:01:00Z"),
+        {"event": "router_recommendation", "session_id": "a", "primary": "l9-secrets"},
+        {"event": "router_recommendation", "session_id": "b", "primary": "l9-plan-simple"},
+        {"event": "skill_invocation", "session_id": "a", "skill_name": "l9:l9-secrets"},
+    ]
+    result = report.build(usage, [], declared_skills=58)
+    assert result["graph_reader"]["by_transport"] == {"cli": 1, "mcp": 1}
+    assert result["funnel"] == {
+        "vault": {"declared": 1, "recommended": 0, "invoked": 0, "consumed": 0, "effective": 0},
+        "topology": {"declared": 1, "recommended": 1, "invoked": 1, "consumed": 1, "effective": 1},
+        "graph": {"declared": 1, "recommended": 1, "invoked": 2, "consumed": 1, "effective": 1},
+        "skills": {
+            "declared": 58,
+            "recommended": 2,
+            "invoked": 1,
+            "consumed": None,
+            "effective": 1,
+        },
+    }
+
+
+def test_aggregate_names_no_session_workspace_or_subject() -> None:
+    usage = [_call("sess-private", "graph", "dependents", "succeeded", "2026-12-31T01:00:00Z")]
+    usage[0]["workspace"] = "/home/someone/private-repo"
+    text = json.dumps(report.aggregate(report.build(usage, [])))
+    for private in ("sess-private", "private-repo", "widget-lib"):
+        assert private not in text
+
+
+def test_report_separates_who_recorded_a_read_and_counts_router_outcomes() -> None:
+    usage = [
+        {
+            **_call("a", "graph", "dependents", "succeeded", "2027-01-01T01:00:00Z"),
+            "source": "reader",
+        },
+        _call("a", "topology", "find", "succeeded", "2027-01-01T01:01:00Z"),
+        _call("a", "vault", "check", "succeeded", "2027-01-01T01:02:00Z"),
+        {"event": "router_outcome", "session_id": "a", "status": "no_route"},
+        {"event": "router_outcome", "session_id": "a", "status": "no_route"},
+        {"event": "router_outcome", "session_id": "b", "status": "routed"},
+    ]
+    result = report.build(usage, [])
+    assert result["read_source"] == {"reader": 1, "transcript": 1}
+    assert result["router_outcomes"] == {"no_route": 2, "routed": 1}

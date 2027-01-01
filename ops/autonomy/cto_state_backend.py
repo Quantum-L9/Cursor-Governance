@@ -68,9 +68,16 @@ import sys
 import time
 import uuid
 from collections.abc import Callable, Iterator, Mapping
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Protocol
+
+_HERE = str(Path(__file__).resolve().parent)
+if _HERE not in sys.path:
+    sys.path.insert(0, _HERE)
+
+import ledger_history  # noqa: E402 - sibling module, pure stdlib
 
 SWITCH_ENV = "L9_CTO_STATE_BACKEND"
 TENANT_ENV = "L9_CTO_STATE_TENANT"
@@ -234,9 +241,23 @@ _CLIENT_ACTIONS: Mapping[str, tuple[str, str]] = {
 STATE_BINDING = _ROOT / "ops" / "config" / "state-binding.json"
 
 
+#: Which Gate a named caller speaks to: ``prod`` (the default) or ``staging``.
+GATE_ENVIRONMENT_ENV = "L9_GATE_ENVIRONMENT"
+
+
+def gate_environment(env: Mapping[str, str] | None = None) -> str:
+    """The Gate a named caller uses. Any other word stops: a typo must not reach production."""
+    source = os.environ if env is None else env
+    name = source.get(GATE_ENVIRONMENT_ENV, "").strip().lower() or "prod"
+    if name not in {"prod", "staging"}:
+        raise StateUnavailable(f"{GATE_ENVIRONMENT_ENV} must be prod or staging")
+    return name
+
+
 def gate_client_overrides(
     env: Mapping[str, str] | None = None,
     *,
+    caller: str | None = None,
     bind: Callable[[str], str | None] | None = None,
 ) -> dict[str, Any]:
     """The ``GateClientConfig`` overrides that make this agent surface a signed Gate caller.
@@ -247,6 +268,10 @@ def gate_client_overrides(
     key and Gate's verifying key are bound from Infisical in-process; nothing is written
     to the environment. A surface with no entry, or a key that does not bind, is
     :class:`StateUnavailable`: the command stops and names what is missing.
+
+    ``caller`` names a program that signs as itself, not as the surface it runs on: one
+    ``gate_identity.callers`` entry, whichever agent started it. Only a named caller can speak
+    to staging Gate (:func:`gate_environment`).
     """
     source = os.environ if env is None else env
     if source.get("GATE_URL", "").strip():
@@ -258,6 +283,13 @@ def gate_client_overrides(
     from ops.memory.agent_identity import CURSOR, resolve_agent_id  # noqa: PLC0415
 
     identity = json.loads(STATE_BINDING.read_text(encoding="utf-8"))["gate_identity"]
+    if caller is not None:
+        if gate_environment(source) == "staging":
+            identity = identity["staging"]
+        surface = identity["callers"].get(caller)
+        if surface is None:
+            raise StateUnavailable(f"no Gate identity for caller {caller!r}")
+        return _signed_overrides(identity, surface, bind)
     # Signing is least privilege, not attribution. resolve_agent_id lets a live Claude
     # runtime win over an inherited CURSOR_AGENT so memory names the real author; a key
     # must not follow that rule, or a Cursor-hosted process would sign as Claude Code.
@@ -266,6 +298,14 @@ def gate_client_overrides(
     surface = identity["surfaces"].get(actor)
     if surface is None:
         raise StateUnavailable(f"no Gate identity for surface {actor or 'unknown'!r}")
+    return _signed_overrides(identity, surface, bind)
+
+
+def _signed_overrides(
+    identity: Mapping[str, Any],
+    surface: Mapping[str, Any],
+    bind: Callable[[str], str | None] | None,
+) -> dict[str, Any]:
     if bind is None:
         secrets_dir = str(_ROOT / "ops" / "secrets")
         if secrets_dir not in sys.path:
@@ -707,9 +747,77 @@ def ledger_digest(document: Mapping[str, Any]) -> str:
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
-def read_ledger(store: CtoStateStore, campaign: str) -> dict[str, Any] | None:
-    """The ledger record's StateReadResult, or None when State holds no ledger for ``campaign``."""
-    return store.read(campaign_scope(campaign), LEDGER_OBJECT)
+def read_ledger(
+    store: CtoStateStore, campaign: str, *, cache: Path | None = None
+) -> dict[str, Any] | None:
+    """The ledger record's StateReadResult, or None when State holds no ledger for ``campaign``.
+
+    Settled content lives in history records (``ledger_history``); ``payload`` is the whole
+    ledger with that content put back. Then ``record`` is the payload as State stores it and
+    ``parts`` its history, which :func:`write_ledger` needs. ``cache`` keeps history records on
+    disk: they never change and are checked against the ledger's digest at every use.
+    """
+    found = store.read(campaign_scope(campaign), LEDGER_OBJECT)
+    return found if found is None else _with_history(store, campaign, found, cache=cache)
+
+
+def _with_history(
+    store: CtoStateStore,
+    campaign: str,
+    found: Mapping[str, Any],
+    *,
+    cache: Path | None = None,
+    known: Mapping[str, dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    record = found.get("payload")
+    index = ledger_history.index_of(record) if isinstance(record, dict) else []
+    if not isinstance(record, dict) or not index:
+        return dict(found)
+
+    def part(entry: Mapping[str, Any]) -> dict[str, Any]:
+        object_id = str(entry["object"])
+        if known and object_id in known:
+            return ledger_history.verified(entry, known[object_id])
+        kept = cache / f"{object_id}.json" if cache else None
+        if kept:
+            with contextlib.suppress(OSError, ValueError):
+                return ledger_history.verified(entry, json.loads(kept.read_text(encoding="utf-8")))
+        read = store.read(campaign_scope(campaign), object_id)
+        payload = ledger_history.verified(entry, (read or {}).get("payload"))
+        if kept:
+            with contextlib.suppress(OSError):
+                kept.parent.mkdir(parents=True, exist_ok=True)
+                partial = kept.with_name(f".{kept.name}.{os.getpid()}.tmp")
+                partial.write_text(json.dumps(payload), encoding="utf-8")
+                os.replace(partial, kept)
+        return payload
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        parts = list(pool.map(part, index))
+    return {
+        **found,
+        "payload": ledger_history.merge(record, parts),
+        "record": record,
+        "parts": parts,
+    }
+
+
+def _write_history(store: CtoStateStore, scope: str, object_id: str, payload: Any) -> None:
+    """Write one history record and read it back: only then may the ledger let go of it.
+
+    The object id is the content's digest, so a record that already exists is an earlier,
+    interrupted move of the same content, and the read-back proves it.
+    """
+    ledger_history.require_writable(payload, f"history record {object_id}")
+    outcome = store.put(
+        scope, object_id, "ledger", payload, label="ledger.history", expect_absent=True
+    )
+    if not outcome.committed and "OBJECT_ALREADY_EXISTS" not in outcome.reason_codes:
+        codes = ",".join(outcome.reason_codes) or outcome.status
+        raise ValueError(f"LEDGER_STATE_REFUSED: history record {object_id}: {codes}")
+    back = store.read(scope, object_id)
+    if back is None or back.get("payload") != payload:
+        raise ValueError(f"LEDGER_COMMIT_FAILED: history record {object_id} does not read back")
 
 
 def write_ledger(
@@ -730,22 +838,42 @@ def write_ledger(
     named code on a conflict, a refusal or a failed read-back; :class:`StateUnavailable` when
     State cannot be reached (the caller stops; nothing is written elsewhere). ``observed`` is
     given the ledger record State last answered, once the write is known to stand.
+
+    A ledger that has grown lets its settled content go to history records, each written and
+    read back before the ledger's own transition. Stopped in between, or beaten by another
+    writer, the ledger still holds all of it and lists no new record.
     """
     campaign = str(document["campaign"])
-    payload = ledger_aggregate(document, items)
     scope = campaign_scope(campaign)
+    before = dict(current) if current else None
+    parts: list[dict[str, Any]] = before.pop("parts", []) if before else []
+    if before and "record" in before:
+        before["payload"] = before.pop("record")
+    index = ledger_history.index_of(before["payload"]) if before else []
+    payload, moved = ledger_history.split(ledger_aggregate(document, items), index, parts)
+    ledger_history.require_writable(payload, "the ledger")
+    for object_id, settled in moved:
+        _write_history(store, scope, object_id, settled)
+    known = {str(e["object"]): p for e, p in zip(index, parts, strict=True)} | dict(moved)
+
+    def saw(found: Mapping[str, Any]) -> None:
+        # The write stands. If another writer's history cannot be read now, there is only no
+        # copy of this answer to keep.
+        with contextlib.suppress(StateUnavailable, ledger_history.LedgerHistoryError):
+            observed(_with_history(store, campaign, found, known=known))
+
     outcome = store.put(
         scope,
         LEDGER_OBJECT,
         "ledger",
         payload,
         label=label,
-        current=current or None,
-        expect_absent=current is None,
+        current=before,
+        expect_absent=before is None,
     )
     if outcome.status == "unchanged":
-        if current:
-            observed(current)
+        if before:
+            saw(before)
         return dict(outcome.state_ref or {})
     if not outcome.committed:
         codes = ",".join(outcome.reason_codes) or outcome.status
@@ -759,12 +887,12 @@ def write_ledger(
     if back["state_ref"].get("revision") != committed.get("revision"):
         # A later revision already exists: State committed ours (the receipt says so) and a
         # successor revision was fenced on it; the receipt is the evidence.
-        observed(back)
+        saw(back)
         return committed
     stored = back["payload"].get("ledger")
-    if not isinstance(stored, dict) or ledger_digest(stored) != ledger_digest(document):
+    if not isinstance(stored, dict) or ledger_digest(stored) != ledger_digest(payload["ledger"]):
         raise ValueError("LEDGER_COMMIT_FAILED: State read-back digest differs")
-    observed(back)
+    saw(back)
     return dict(back["state_ref"])
 
 

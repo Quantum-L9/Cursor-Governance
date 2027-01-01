@@ -59,7 +59,7 @@ done_predicate: open_prs=0 or every open PR green, conflict-free, zero unresolve
 commit: scripts/publish_cycle.py          # the one commit + .l9/pr/cycle-{pr}.json
 verify: make pr                         # its gate, once, at publish
 publish: make pr (on the PR: in footprint or conflict-free) | PR_STACK=auto PR_REMEDIATE=0 make pr (named conflict only)
-improve: make improve                   # optional kernels; not publish
+improve: make improve                   # optional L4 begin / authorize-release; not publish
 own_until_merged: true
 subscribe_open_prs: true
 watcher_role: watch                     # live observation lane per waiting PR; runs pr_watch.py

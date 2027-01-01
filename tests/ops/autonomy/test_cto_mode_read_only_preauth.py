@@ -245,6 +245,14 @@ def test_invariant_and_child_prompt_state_the_same_dot_github_lane_exception() -
     assert shared in child
     assert "The one exception is a lane whose repository is Quantum-L9/.github:" in invariant
     assert "The one exception is a lane whose repository is Quantum-L9/.github:" in child
+    # Operator decision 2026-12-30: the child reads the superseding sentence right after it.
+    superseding = (
+        'Operator decision 2026-12-30 supersedes "operator-only" and "without the operator\'s '
+        'instruction naming the pull request" there: a green Quantum-L9/.github pull request '
+        "needs no named instruction, its CTO enqueues it, only through the merge queue, and "
+        "you still never merge."
+    )
+    assert f"{shared}. {superseding}" in child
 
 
 def test_auditor_first_action_binding_from_1611_still_renders() -> None:

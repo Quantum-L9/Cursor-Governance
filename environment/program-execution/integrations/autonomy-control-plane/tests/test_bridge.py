@@ -67,6 +67,7 @@ def _bind_program_parent(
     task_id = str(contract["task_id"])
     database = _state_db(workspace)
     try:
+        database.set_meta("global_halt", False)  # as `pec bootstrap` records it
         database.upsert_task(
             {
                 "id": task_id,
@@ -206,6 +207,19 @@ class AutonomyControlPlaneBridgeTests(unittest.TestCase):
         campaign = mapped["campaign"]
         self.assertEqual(campaign["campaign_task_id"], "TASK-1")
         self.assertNotIn("program_task_id", campaign)
+
+    def test_a_new_campaign_carries_only_the_limits_that_are_read(self) -> None:
+        campaign = _mapper().map_program_contract(
+            _mutating_contract(), adapter_id="cursor-foreground", attempt_number=1
+        )["campaign"]
+        self.assertEqual(
+            campaign["budgets"],
+            {"max_mutation_agents": 1, "max_read_agents": 8, "max_poll_agents": 0},
+        )
+        self.assertEqual(
+            campaign["revocation"],
+            {"kill_switch_file": ".l9/autonomy/revoke", "revoke_on_base_sha_drift": True},
+        )
 
     def test_mapped_mutation_campaign_is_schema_valid_and_compileable(self) -> None:
         mapped = _mapper().map_program_contract(

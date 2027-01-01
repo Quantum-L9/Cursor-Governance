@@ -615,14 +615,17 @@
       "a_product_of_kind_service_declares_at_least_one_security_authentication_contract_ref_and_each_names_a_contract_the_topology_declares_under_contracts",
       "the_authentication_contract_of_a_product_of_kind_service_names_every_deliberately_public_path",
       "a_product_of_kind_service_names_every_l9_product_it_invokes_in_relationships_products_with_relation_invoke_and_its_contract",
-      "service_topology_rules_change_no_obligation_of_any_other_product_kind"
+      "service_topology_rules_change_no_obligation_of_any_other_product_kind",
+      "an_adapter_composition_names_one_consumed_product_and_maps_every_called_operation_and_every_provider_outcome_explicitly",
+      "an_adapter_composition_states_no_operator_condition_default_or_retry_and_is_never_inferred_from_names_or_shapes",
+      "absent_adapter_composition_changes_no_existing_topology_obligation_digest_or_outcome"
     ],
     "type": "object"
   },
-  "projection_digest": "sha256:b985ebf910a6c1b091275d7e57fa6f7a6314c9c190de70e9e893c42db54b3784",
+  "projection_digest": "sha256:0e63e28775d6e558418ac020084d9ed31f23bfc4dcf9a508760e323622355bd0",
   "projection_profile_digest": "sha256:f4dfd0599742efb66de16d545a2c903a32fd3318d307c419ef51e89933fafec4",
   "projection_profile_ref": "l9.projection/architecture-intelligence@1",
   "schema": "l9.projection-artifact/v1",
-  "source_digest": "sha256:06c0ab2457034e74d43d24b737207b734fe160d81062512b8972ec727b43a5c9",
+  "source_digest": "sha256:c48d1f4220a13eeb2cb0c76ee95111bbb43709a83cd8a4442d1ac84d9fb0bc9a",
   "source_ref": "l9.source/product-topology-schema@1"
 }

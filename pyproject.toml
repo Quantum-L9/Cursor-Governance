@@ -1,6 +1,6 @@
 [project]
 name = "cursor-governance"
-version = "5.2.1"
+version = "5.3.0"
 description = "L9 Governance — rules, skills, commands, and activation automation for Quantum-L9 coding workspaces"
 readme = "README.md"
 requires-python = ">=3.12"
@@ -41,7 +41,7 @@ dependencies = [
     # dependency of the private l9-state client not already locked here; the client
     # itself is a private Release asset installed after sync, without dependencies, by
     # ops/scripts/install_state_client.py (STATE-ACTIVATION-01).
-    "constellation-node-sdk==1.4.0",
+    "constellation-node-sdk==1.4.1",
     "rfc8785==0.1.4",
 ]
 
@@ -69,14 +69,14 @@ dev = [
 # Portable UI Operator / AWS secrets resolve — NOT required for make pr.
 # Install: uv sync --extra ui-operator && playwright install
 ui-operator = [
-    "playwright==1.66.0",
+    "playwright==1.66.1",
     "boto3>=1.34,<2",
 ]
 # Claude Agent SDK adapter (environment/agents/adapters/claude-agent-sdk) — NOT
 # required for make pr. Optional because each platform wheel bundles the Claude
 # Code CLI (~100 MB). Install: uv sync --locked --extra dev --extra agent-sdk
 agent-sdk = [
-    "claude-agent-sdk==0.2.193",
+    "claude-agent-sdk==0.2.201",
 ]
 # In-place minor/patch pin replacement (playwright 1.63.0 to 1.64.0,
 # claude-agent-sdk 0.2.163 to 0.2.168). The remediation commit message

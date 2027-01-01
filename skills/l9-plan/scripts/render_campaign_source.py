@@ -33,8 +33,8 @@ usage:
                             [--out PATH] [--target OWNER/REPO]
                             [--campaign-id ID] [--no-check] [--json]
 
-Exit codes: 0 rendered, admitted and stamped; 1 refused (render, PE check, or
-missing stamp); 2 usage.
+Exit codes: 0 rendered, admitted and stamped; 1 refused (render, PE check,
+missing stamp, or Program Execution not installed); 2 usage.
 """
 
 from __future__ import annotations
@@ -60,6 +60,10 @@ SCRIPTS = Path(__file__).resolve().parent
 GOV_ROOT = SCRIPTS.parents[2]
 PE_SCRIPTS = GOV_ROOT / "environment" / "program-execution" / "scripts"
 SOURCE_SCHEMA = "l9.program-execution.campaign-source.v2"
+NOT_INSTALLED = (
+    "Program Execution is not installed, so no campaign was rendered or admitted "
+    "and the plan file was not changed"
+)
 CAMPAIGN_ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]{2,62}$")
 HASH_PROGRAM_RE = re.compile(r"^pe-[0-9a-f]{8,}$")
 REPO_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
@@ -317,8 +321,15 @@ def consume_gar(
     return body
 
 
+def campaign_consumer_installed() -> bool:
+    """Whether the optional campaign consumer is here; leftover caches are not it."""
+    return any(PE_SCRIPTS.glob("*.py"))
+
+
 def attach_target_validations(tasks: list[dict[str, Any]], target: str) -> None:
     """Add the validations the target registry owes for each task's writable paths."""
+    if not campaign_consumer_installed():
+        raise RenderError([NOT_INSTALLED])
     if str(PE_SCRIPTS) not in sys.path:
         sys.path.insert(0, str(PE_SCRIPTS))
     campaign_input = _load("l9_plan_pe_campaign_input_defaults", PE_SCRIPTS / "campaign_input.py")
@@ -1289,6 +1300,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--json", action="store_true")
     parser.add_argument("--gar-run", type=Path, default=None)
     args = parser.parse_args(argv)
+    if not campaign_consumer_installed():
+        if args.json:
+            print(json.dumps({"status": "REFUSED", "errors": [NOT_INSTALLED]}, indent=2))
+        else:
+            print(f"REFUSED: {NOT_INSTALLED}", file=sys.stderr)
+        return 1
     if str(SCRIPTS) not in sys.path:
         # The validator imports its sibling `paths`; loaded by path from another
         # caller, the skill's scripts directory is not otherwise importable.

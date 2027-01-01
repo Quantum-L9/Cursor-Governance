@@ -11,8 +11,9 @@ CTO ASSIGN for an idle pool session with the brief inline, judged as launch-spec
 (item 15) and carries ``brief_delivery`` (B7): a committed, pushed brief is cited by
 ``path@sha``, anything else travels inline; a container-local path is never what is sent.
 launch-spec with ``--brief`` also carries the brief text as ``create_session.prompt`` (the
-child's seed prompt, SWARM-LAUNCH), so the CTO passes create_session unchanged; a launch with no
-brief (``--role cto``) carries no seed prompt.
+child's seed prompt, SWARM-LAUNCH), so the CTO passes create_session unchanged. ``--role cto``
+takes no brief: its seed prompt is the new CTO's registration command, and the master appends the
+assignment to it.
 ``--mode lcto-pec`` selects /lcto-pec (governance/lcto-pec-mode/MODE.yaml): launch-spec --role cto
 renders a sub-CTO from that contract (as many as the master decides, [M-89-A] 2026-12-08)
 and refuses a brief or --role coding-agent; on/off/status
@@ -796,9 +797,13 @@ LCTO_PEC_PROMPT_REQUIRED = (
     # PROTO-PERSIST (operator directive 2026-12-08): the persisted protocol rules a to k.
     "READ-ONLY REPOSITORY ACCESS (operator decision 2026-12-08)",
     "ONE AUDITOR PER CTO",
+    # Operator 2026-12-31: at most two live auditors.
+    "TWO AUDITORS PER CTO",
     "IDLE STAND-DOWN, THEN FRESH RELAUNCH",
     "CL16 (operator decision 2026-12-08)",
     "QUANTUM-L9/.GITHUB MERGES",
+    "QUANTUM-L9/.GITHUB QUEUE WITHOUT A NAMED INSTRUCTION",
+    "QUANTUM-L9/.GITHUB OWNER-AUTHORIZED PATHS",
     "Continue all independent lanes. Escalate only genuinely material decisions.",
     "REUSE BEFORE LAUNCH",
     "BOUNDED OPERATOR DELEGATION",
@@ -814,6 +819,9 @@ LCTO_PEC_CAP_SOURCE = (
     "campaign_host.max_concurrent_containers"
 )
 LCTO_PEC_IDLE_FINDING = "IDLE_CAPACITY"
+#: The extension point (consumer_registry.py) of the container runner this mode's workers are.
+LCTO_PEC_RUNNER_POINT = "container-runner"
+LCTO_PEC_RUNNER_UNAVAILABLE = "LCTO_PEC_RUNNER_UNAVAILABLE"
 _SEND_TOOL_NAMES = ("send_message", "SendMessage")
 #: A credential VALUE shape (``NAME=value``, a bearer or an ``sk-`` key) never appears in
 #: the contract or its rendered prompt; only the credential NAME does.
@@ -821,6 +829,21 @@ SECRET_VALUE = re.compile(
     r"(?:DEEPSEEK_API_KEY|ANTHROPIC_AUTH_TOKEN|ANTHROPIC_API_KEY)\s*[:=]\s*\S"
     r"|\bsk-[A-Za-z0-9_-]{8,}|\bBearer\s+[A-Za-z0-9._-]{8,}"
 )
+
+
+def lcto_pec_runner_refusal() -> str | None:
+    """Why no /lcto-pec sub-CTO may start here, or None when its container runner is present.
+
+    Asked only before a launch, its prompt or ``on``. Never by ``off``, ``status`` or the worker
+    restriction: a missing runner must not widen what a receipt holder may do.
+    """
+    import consumer_registry  # noqa: PLC0415 - only /lcto-pec asks
+
+    try:
+        consumer_registry.provider_path(LCTO_PEC_RUNNER_POINT)
+    except consumer_registry.ProviderUnavailable as exc:
+        return f"{LCTO_PEC_RUNNER_UNAVAILABLE}: {exc}"
+    return None
 
 
 def load_lcto_pec_contract(path: Path | None = None) -> dict[str, Any]:
@@ -919,10 +942,12 @@ def build_lcto_pec_launch_spec(
     from projection_mode import (  # noqa: PLC0415
         LAUNCH_HOST,
         LAUNCH_SPEC_SCHEMA,
+        REPORTING_CTO_ASSIGNMENT_NOTE,
         _attachment_list,
         _create_session_args,
         _declared_child_session,
         _lane_coordinates,
+        reporting_cto_seed,
     )
 
     child = _declared_child_session({"operating_protocol": contract.get("launch") or {}})
@@ -930,7 +955,7 @@ def build_lcto_pec_launch_spec(
         raise ContractError("CHILD_MODEL_REQUIRED")
     prompt = render_lcto_pec_prompt(contract, cto_session)
     lanes = _lane_coordinates(lane_repos)
-    return {
+    spec = {
         "schema": LAUNCH_SPEC_SCHEMA,
         "grants_permission": False,
         "host": LAUNCH_HOST,
@@ -945,7 +970,10 @@ def build_lcto_pec_launch_spec(
             tags=[f"role:{ROLE_CTO}", f"mode:{LCTO_PEC}", *(tags or [])],
         ),
         "add_repo": _attachment_list(lanes),
+        "assignment": REPORTING_CTO_ASSIGNMENT_NOTE,
     }
+    spec["create_session"]["prompt"] = reporting_cto_seed(prompt, cto_session)
+    return spec
 
 
 def lcto_pec_state_path(workspace: Path) -> Path:
@@ -1045,10 +1073,11 @@ def lcto_pec_cto_address(held: dict[str, Any], current_session: str | None = Non
 def lcto_pec_launch_refusal(
     held: dict[str, Any], role: str, cto_session: str, current_session: str | None = None
 ) -> str | None:
-    """The launch-spec refusal for a /lcto-pec receipt holder, or None for its one auditor.
+    """The launch-spec refusal for a /lcto-pec receipt holder, or None for its auditors.
 
-    ONE AUDITOR PER CTO (governance/lcto-pec-mode/MODE.yaml): the sub-CTO launches one auditor
-    only, as its own child. Every other role (a coding agent, a CTO) stays refused. Fail
+    TWO AUDITORS PER CTO (governance/lcto-pec-mode/MODE.yaml): the sub-CTO launches auditors
+    only, as its own children; swarm_role_gate.py holds the pool to two live. Every other
+    role (a coding agent, a CTO) stays refused. Fail
     closed: an unreadable receipt, or one whose CTO address (``lcto_pec_cto_address``) is not
     the auditor's ``--cto-session``, refuses the auditor too.
     """
@@ -1083,7 +1112,7 @@ def request_lcto_pec(workspace: Path, session_id: str | None = None) -> Path:
         "enforcement": LCTO_PEC_ENFORCEMENT,
         "effect": (
             "narrowing only: launch-spec refuses every session launch from this session "
-            "except its one auditor"
+            "except its auditors (at most two live)"
         ),
     }
     for target in (path, lcto_pec_session_path(current)):
@@ -1604,8 +1633,8 @@ class CtoMode(ProjectionMode):
         if args.mode == LCTO_PEC:
             return self._print_lcto_pec_launch_spec(args)
         # Worker restriction (governance/lcto-pec-mode/MODE.yaml enforcement): a sub-CTO
-        # holding a /lcto-pec receipt launches no session except its one auditor (ONE AUDITOR
-        # PER CTO), as its own child; that launch still needs a Brief-Kind: auditor brief
+        # holding a /lcto-pec receipt launches no session except its auditors (TWO AUDITORS
+        # PER CTO), as its own children; that launch still needs a Brief-Kind: auditor brief
         # below. No receipt, no change.
         held = lcto_pec_receipt(args.workspace.resolve(), args.session_id)
         if held is not None:
@@ -1777,6 +1806,9 @@ class CtoMode(ProjectionMode):
             return _refuse("LCTO_PEC_HAND_WRITTEN_BRIEF")
         if lcto_pec_receipt(args.workspace.resolve(), args.session_id) is not None:
             return _refuse("LCTO_PEC_SUB_CTO_LAUNCHES_NO_SESSION")
+        unavailable = lcto_pec_runner_refusal()
+        if unavailable:
+            return _refuse(unavailable)
         refused, preflight = self._preflight("launch-spec", args)
         if refused is not None:
             return refused
@@ -1798,6 +1830,9 @@ class CtoMode(ProjectionMode):
 
     def _print_lcto_pec_prompt(self, args: argparse.Namespace) -> int:
         """Plain text on stdout: the /lcto-pec sub-CTO launch system prompt, verbatim."""
+        unavailable = lcto_pec_runner_refusal()
+        if unavailable:
+            return _refuse(unavailable)
         refused, _ = self._preflight("child-prompt", args)
         if refused is not None:
             return refused
@@ -1822,6 +1857,9 @@ class CtoMode(ProjectionMode):
             return self._print_launch_spec(parser, args)
         if args.command == "child-prompt":
             return self._print_lcto_pec_prompt(args)
+        unavailable = lcto_pec_runner_refusal() if args.command == "on" else None
+        if unavailable:
+            return _refuse(unavailable)
         workspace = args.workspace.resolve()
         try:
             contract = load_lcto_pec_contract()

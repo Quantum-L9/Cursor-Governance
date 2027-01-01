@@ -829,9 +829,11 @@ def _judge_all(bundle: Path, disposition: str = "PASS") -> dict:
     return _judgment(doc, [_entry(item, disposition) for item in doc["judgment"]["owed"]])
 
 
-def test_run_records_the_bind_step_as_pending_f_aud_dcb(bundle: Path) -> None:
+def test_run_without_an_authority_records_the_bind_step_as_pending(bundle: Path) -> None:
     doc = _doc(bundle)
-    assert doc["schema"] == "l9.pr-audit.swarm-audit/v3"
+    assert doc["schema"] == "l9.pr-audit.swarm-audit/v4"
+    assert doc["inputs"]["canonical_binding"] is None
+    assert "no --authority-root" in doc["bind"]["canonical_authority"]["reason"]
     assert doc["bind"]["canonical_authority"]["status"] == "PENDING"
     assert doc["bind"]["canonical_authority"]["coordinate"] == "F-AUD-DCB"
     assert doc["bind"]["commission"]["status"] == "NOT_EVALUATED"
@@ -1022,9 +1024,118 @@ def test_a_bundle_concluded_before_cir_l10_still_verifies(bundle: Path, tmp_path
 def test_the_pending_bind_is_reported_never_assumed_bound() -> None:
     """CIR-L10 criterion 3: the binding check stays, reported by name, never as bound."""
     assert swarm.pending_bindings() == [BIND_BLOCKER]
-    bound = {"canonical_authority": {"status": "BOUND", "coordinate": "F-AUD-DCB"}}
-    assert swarm.pending_bindings(bound) == []
-    assert swarm.BIND["canonical_authority"]["status"] == "PENDING"
+    assert swarm.pending_bindings(swarm.derive_bind(None)) == [BIND_BLOCKER]
+    assert swarm.pending_bindings(swarm.derive_bind(_admitted_report())) == []
+
+
+def _admitted_report() -> dict:
+    """The shape verify_canonical_authority.py prints when every domain is admitted."""
+    row = {
+        "projection_profile": {"ref": "l9.projection/governance@2", "digest": "sha256:" + "1" * 64},
+        "composition_digest": "sha256:" + "2" * 64,
+    }
+    return {
+        "status": "ADMITTED_AND_CURRENT",
+        "reason": "ADMITTED",
+        "canonical_authority_binding": {
+            "status": "ADMITTED_AND_CURRENT",
+            "load_status": "LOADED",
+            "authority_revision": "a" * 40,
+            "consumer_binding": {
+                "ref": "l9.domain-consumer-binding/pr-audit@2",
+                "digest": "sha256:" + "3" * 64,
+                "revision": "a" * 40,
+            },
+            "domains": [row],
+        },
+    }
+
+
+def test_the_bind_is_bound_only_from_an_admitted_report() -> None:
+    bound = swarm.derive_bind(_admitted_report())["canonical_authority"]
+    assert bound["status"] == "BOUND"
+    assert bound["consumer_binding"]["ref"] == "l9.domain-consumer-binding/pr-audit@2"
+    assert bound["domains"] == [
+        {
+            "projection_profile": "l9.projection/governance@2",
+            "composition_digest": "sha256:" + "2" * 64,
+        }
+    ]
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        lambda r: r.update(status="BUNDLE_VERIFIED"),
+        lambda r: r["canonical_authority_binding"].update(status="STALE"),
+        lambda r: r["canonical_authority_binding"].update(load_status="NOT_LOADED"),
+        lambda r: r["canonical_authority_binding"].update(consumer_binding=None),
+        lambda r: r["canonical_authority_binding"].update(domains=[]),
+        lambda r: r.pop("canonical_authority_binding"),
+    ],
+)
+def test_any_weaker_report_leaves_the_bind_pending(change) -> None:  # noqa: ANN001
+    report = _admitted_report()
+    change(report)
+    assert swarm.derive_bind(report)["canonical_authority"]["status"] == "PENDING"
+
+
+def _with_report(bundle: Path, report: dict) -> None:
+    """The bundle ``run --authority-root`` writes when the verifier prints *report*."""
+    path = bundle / swarm.BIND_REPORT_REL
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(swarm.dump(report))
+
+    def mutate(doc: dict) -> None:
+        doc["inputs"]["canonical_binding"] = {
+            "path": swarm.BIND_REPORT_REL,
+            "sha256": swarm.sha256_file(path),
+        }
+        doc["bind"] = swarm.derive_bind(report)
+        doc["evidence_binding"] = swarm.bind_evidence(bundle, doc)
+
+    _edit(bundle, mutate)
+
+
+def test_a_bound_bundle_verifies_and_a_claimed_bind_does_not(bundle: Path) -> None:
+    _with_report(bundle, _admitted_report())
+    assert swarm.verify(bundle) == []
+    assert _doc(bundle)["bind"]["canonical_authority"]["status"] == "BOUND"
+
+    # The same claim over a report that refused, with every hash made to agree.
+    refused = {"status": "STALE", "reason": "NOT_CURRENT_AT_ADMITTED_HEAD"}
+    claimed = swarm.derive_bind(_admitted_report())
+    _with_report(bundle, refused)
+    assert swarm.verify(bundle) == []
+
+    def forge(doc: dict) -> None:
+        doc["bind"] = claimed
+        doc["evidence_binding"] = swarm.bind_evidence(bundle, doc)
+
+    _edit(bundle, forge)
+    assert any("bind does not re-derive" in e for e in swarm.verify(bundle))
+
+
+def test_run_keeps_the_verifier_report_it_bound_from(tmp_path: Path) -> None:
+    """A directory that is no authority checkout is refused by the real verifier, and the
+    bundle says so instead of claiming a Bind."""
+    snap = tmp_path / "pr.json"
+    snap.write_text(json.dumps(_snapshot([_file("docs/a.md", "a\n", "b\n")])))
+    root = tmp_path / "not-a-checkout"
+    root.mkdir()
+    out = tmp_path / "o"
+    done = _run_cli("run", "--snapshot", snap, "--out", out, "--authority-root", root)
+    assert done.returncode == 0, done.stderr
+    doc = _doc(out)
+    report = json.loads((out / doc["inputs"]["canonical_binding"]["path"]).read_text())
+    assert report["status"] != "ADMITTED_AND_CURRENT"
+    bind = doc["bind"]["canonical_authority"]
+    assert bind["status"] == "PENDING" and report["reason"] in bind["reason"]
+    assert swarm.verify(out) == []
+    missing = _run_cli(
+        "run", "--snapshot", snap, "--out", tmp_path / "p", "--authority-root", tmp_path / "absent"
+    )
+    assert missing.returncode == 2 and "is not a directory" in missing.stderr
 
 
 @pytest.mark.parametrize(
@@ -1295,13 +1406,41 @@ def test_law_file_needs_the_head_tree(tmp_path: Path) -> None:
     assert done.returncode == 2 and "--head-tree" in done.stderr
 
 
+def _as_v3(bundle: Path) -> None:
+    """Rewrite a v4 bundle into what the v3 swarm_audit.py wrote: no binding report, the
+    fixed pending Bind record."""
+
+    def mutate(doc: dict) -> None:
+        doc["schema"] = "l9.pr-audit.swarm-audit/v3"
+        doc["inputs"].pop("canonical_binding")
+        doc["bind"] = json.loads(json.dumps(swarm.LEGACY_BIND))
+        doc["evidence_binding"] = swarm.bind_evidence(bundle, doc)
+
+    _edit(bundle, mutate)
+
+
+def test_a_published_v3_bundle_still_verifies_and_cannot_claim_a_bind(bundle: Path) -> None:
+    _as_v3(bundle)
+    assert swarm.verify(bundle) == []
+    assert swarm.pending_bindings(_doc(bundle)["bind"]) == [BIND_BLOCKER]
+
+    def forge(doc: dict) -> None:
+        doc["bind"] = swarm.derive_bind(_admitted_report())
+        doc["evidence_binding"] = swarm.bind_evidence(bundle, doc)
+
+    _edit(bundle, forge)
+    assert swarm.verify(bundle), "a v3 bundle holds no report, so it cannot be bound"
+
+
 def _as_v2(bundle: Path) -> None:
-    """Rewrite a v3 bundle into what the v2 swarm_audit.py wrote: no law probe, no law input."""
+    """Rewrite a v4 bundle into what the v2 swarm_audit.py wrote: no law probe, no law input."""
 
     def mutate(doc: dict) -> None:
         doc["schema"] = "l9.pr-audit.swarm-audit/v2"
         doc["probes"].pop("law_conformance")
         doc["inputs"].pop("law")
+        doc["inputs"].pop("canonical_binding")
+        doc["bind"] = json.loads(json.dumps(swarm.LEGACY_BIND))
         doc["auditor_judgment_required"] = [
             n for n in doc["auditor_judgment_required"] if n != "law_conformance"
         ]

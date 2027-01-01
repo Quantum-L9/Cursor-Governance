@@ -4,17 +4,16 @@
 Core's pull-request scope (l9-ci-core ``tools/pr_test_scope.py``) may run only
 the test files a change affects. A file it leaves out must still run
 somewhere. Core's ``nightly-full-suite.yml`` runs ``make test`` here, which is
-``repo-test``: the registry suites of ``ops/config/python-contract.json`` (the
-repository's own nightly ``l9-lint-test.yml`` runs the same registry). This
-check answers, for every test file ``REPO_TEST_FAST_PATHS`` collects, which
-suite collects it:
+``repo-test``: the registry suites of ``ops/config/python-contract.json``
+(``l9-lint-test.yml`` runs the same registry on demand). This check answers, for
+every test file ``REPO_TEST_FAST_PATHS`` collects, which suite collects it:
 
 * ``repo-root``: the registry's root suite, ``.`` minus its ``--ignore``s, the
   ``pyproject.toml`` ``--ignore``s and ``norecursedirs``, and the root
   ``conftest.py`` ``collect_ignore``;
 * ``suite:<id>``: another registry ``pytest`` suite whose nightly argv
-  collects it, under every profile the suite declares (Core's nightly runs
-  ``local``; the repository's own nightly runs ``ci``).
+  collects it, under every profile the suite declares (a CI run takes ``ci``, a
+  workstation ``local``).
 
 ``owned_paths`` is a change-scoping declaration, not proof that a suite collects
 a file (auditor finding F1). A file that only a ``command`` or
@@ -29,6 +28,9 @@ only to directories below an initial path.
 The check is static and file-level. It runs no test and imports no test
 module. Every input it cannot read literally (a Make value with ``$``, a
 non-literal ``collect_ignore``, a missing file) is UNKNOWN, never PASS.
+
+A suite with an ``optional_consumer_root`` whose folder is absent runs nowhere: it and
+the fast paths it owns leave the proof, and the report names them (``absent``).
 
 Exit status: 0 PASS, 1 FAIL (uncovered files listed), 2 UNKNOWN (an input
 the check cannot read, or files only an opaque suite claims).
@@ -67,6 +69,7 @@ class Report:
     uncovered: tuple[str, ...]
     detail: str = ""
     unproven: tuple[str, ...] = ()
+    absent: tuple[str, ...] = ()
 
     def as_json(self) -> dict[str, object]:
         counts: dict[str, int] = {}
@@ -81,6 +84,7 @@ class Report:
             "covered_by": dict(sorted(counts.items())),
             "uncovered": list(self.uncovered),
             "unproven": list(self.unproven),
+            "absent": list(self.absent),
         }
 
 
@@ -365,6 +369,30 @@ def _registry(contract: dict[str, object]) -> Registry:
     return Registry(tuple(root_ignores), pytest_suites, opaque)
 
 
+def _without_absent_consumers(
+    contract: dict[str, object], root: Path
+) -> tuple[dict[str, object], tuple[str, ...]]:
+    """The contract without the suites of an absent optional consumer, and what they own."""
+
+    suites = contract.get("suites")
+    if not isinstance(suites, list):
+        return contract, ()
+    kept: list[object] = []
+    absent: list[str] = []
+    for suite in suites:
+        consumer = suite.get("optional_consumer_root") if isinstance(suite, dict) else None
+        if not isinstance(consumer, str):
+            kept.append(suite)
+            continue
+        path = root / consumer
+        if path.exists() or path.is_symlink():
+            kept.append(suite)
+            continue
+        owned = suite.get("owned_paths")
+        absent += [consumer, *(owned if isinstance(owned, list) else [])]
+    return {**contract, "suites": kept}, tuple(dict.fromkeys(_normal(p) for p in absent))
+
+
 def tracked_files(root: Path) -> list[str]:
     result = subprocess.run(
         ["git", "-C", str(root), "ls-files", "-z"],
@@ -411,6 +439,9 @@ def evaluate(root: Path, files: Sequence[str] | None = None) -> Report:
         contract = json.loads(
             (root / "ops/config/python-contract.json").read_text(encoding="utf-8")
         )
+        contract, absent_roots = _without_absent_consumers(contract, root)
+        absent = tuple(p for p in fast if any(_under(p, r) for r in absent_roots))
+        fast = tuple(p for p in fast if p not in absent)
         registry = _registry(contract)
         files = list(files) if files is not None else tracked_files(root)
     except (OSError, ValueError, CoverageUnknown) as error:
@@ -447,7 +478,7 @@ def evaluate(root: Path, files: Sequence[str] | None = None) -> Report:
         if unproven
         else ""
     )
-    return Report(status, fast, owners, tuple(uncovered), detail, tuple(unproven))
+    return Report(status, fast, owners, tuple(uncovered), detail, tuple(unproven), absent)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -469,6 +500,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(f"  UNCOVERED {path}")
         for path in report.unproven:
             print(f"  UNPROVEN  {path}")
+        for path in report.absent:
+            print(f"  ABSENT    {path} (optional consumer not installed)")
     return {"PASS": 0, "FAIL": 1}.get(report.status, 2)
 
 

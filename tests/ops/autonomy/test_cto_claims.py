@@ -551,6 +551,38 @@ def _records(rest: FakeRest, campaign: str) -> dict:
     return cto_claims.read_records(rest, repo=REPO, campaign=campaign)
 
 
+def test_reading_one_campaign_parses_no_other_campaigns_record(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    rest = FakeRest()
+    for name in ("c1", "other-a", "other-b"):
+        _register(rest, name, f"session_{name}", "lane", [f"ops/{name}.py"])
+    parsed: list[str] = []
+    real = cto_claims.parse_body
+
+    def counting(body: str) -> tuple:
+        doc, error = real(body)
+        parsed.append(doc["campaign"] if doc else "broken")
+        return doc, error
+
+    monkeypatch.setattr(cto_claims, "parse_body", counting)
+    assert _records(rest, "c1")["status"] == "ok"
+    assert parsed == ["c1"]
+
+
+def test_an_escaped_campaign_name_and_a_broken_record_are_still_found() -> None:
+    rest = FakeRest()
+    _register(rest, "c1", "session_A", "lane-a", ["ops/a.py"])
+    ((cid, row),) = rest.comments.items()
+    plain = row["body"]
+    row["body"] = plain.replace("c1", "\\u00631")
+    assert "c1" not in row["body"]
+    assert _records(rest, "c1")["comment_id"] == cid
+    row["body"] = plain.replace('"schema"', '"schema')
+    broken = _records(rest, "c1")
+    assert broken["status"] == "unknown" and "malformed" in broken["reason"]
+
+
 def test_a_v1_record_still_reads_and_upgrades_on_write() -> None:
     rest = FakeRest()
     _seed_v1(rest)

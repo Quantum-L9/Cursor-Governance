@@ -1,0 +1,97 @@
+# L9_META
+#   l9_schema: 1
+#   repo: Quantum-L9/Cursor-Governance
+#   path: governance/projection-bindings/governance-v2.yaml
+#   layer: governance
+#   owner: governance-control-plane
+#   status: active
+#   version: 0.1.0
+#   updated: 2026-12-29
+# Same shape as skills/l9-global-architect/integrations/ARCHITECTURE_INTELLIGENCE_BINDING.yaml and
+# verified by the same binding-parameterized adapter over the one shared consumer verifier.
+# Version 1 of this domain keeps its own file (governance.yaml): other modes still select it.
+integration:
+  integration_id: L9.CG.DOMAIN_GOVERNANCE_V2.001
+  version: 0.1.0
+  artifact_class: runtime_integration_binding
+  status: active
+  semantic_owner: governance/projection-bindings/governance-v2.yaml
+purpose:
+  assertion: >-
+    Bind version 2 of the governance domain projection from Quantum-L9/.github as a separate,
+    explicitly loaded input: a bundle the canonical compiler produced and this repository only
+    verifies. It executes no selector, composes no payload and authors no schema.
+input:
+  name: domain_governance_v2
+  authority:
+    repository: Quantum-L9/.github
+    projection_profile_ref: l9.projection/governance@2
+    projection_profile_digest: sha256:32f321c4af422e618d259f414028e171df8d22523cccb71f4fc0ac93e6b94a0a
+    projection_profile_class: domain
+    projection_profile_consumer: semantic_domain.governance
+    composition_profile_ref: l9.compose/governance@2
+    composition_profile_digest: sha256:d3f4db2e93b0587171ffeb1f01c51b7567ffba58fef6e3379f24c32c4843697f
+    projection_payload_schema: l9.projection.domain.governance/v2
+    composed_payload_schema: l9.composed-projection.domain.governance/v2
+    expected_source_classes:
+      - authority_model
+      - lifecycle
+      - invariants
+      - contracts
+  bundle:
+    path: generated/governance/domain_governance_v2
+    lock: bundle.lock.json
+    composed_view: composed.json
+  producer:
+    compiler: l9-semantic-compiler
+    driver: tools/authority/produce_projection_bundle.py
+    ci: .github/workflows/l9-projection-bundle-verify.yml
+    trusted_replay: .github/workflows/l9-projection-bundle-trusted-replay.yml
+    cg_produces: false
+  verifier: skills/l9-global-architect/scripts/verify_architecture_intelligence.py
+  shared_verifier: skills/l9-coding-agent/scripts/verify_canonical_binding.py
+admission:
+  resolved_independently_of: bundle.lock.json
+  resolver: skills/l9-coding-agent/scripts/verify_canonical_binding.py#resolve_admission
+  authority_main_ref: refs/remotes/origin/main
+  decision_record:
+    required_by: Quantum-L9/.github semantics/authority_model.yaml#admission_rules.global_requirements.explicit_decision_record
+  effect_when_absent: ADMISSION_UNRESOLVED (ADMISSION_DECISION_RECORD_ABSENT); integration is never admission.
+  # This consumer authors no decision (L9-ADMISSION-001); the records below transcribe the
+  # owner's v3.65.0 admission.
+  decisions:
+    - candidate_ref: l9.projection/governance@2
+      candidate_digest: sha256:32f321c4af422e618d259f414028e171df8d22523cccb71f4fc0ac93e6b94a0a
+      decision: admit
+      admitted_revision: ffaac6b06e765be1eb6a7abc2dbde68c52a23cbf
+      decided_at: "2026-12-29"
+      authority_ref: >-
+        Quantum-L9/.github ADR-060, Semantic Foundation v3.65.0, admitted by the repository owner (ADMIT-SUBJECT v3.65.0 800e51f7e6acdb088309cf3cb022b86e23bbfd23 sha256:efefe4004d33decf179eab72e58a5d24c7c92042cf919df4f4215cd145c457fa verify=PASS, Quantum-L9/.github issue comment 8194249877 on #488); admission packet docs/semantic-foundation/v3.65.0/admission-decision.json (candidate 754f2f24), in force at .github main ffaac6b06e765be1eb6a7abc2dbde68c52a23cbf (#488).
+    - candidate_ref: l9.compose/governance@2
+      candidate_digest: sha256:d3f4db2e93b0587171ffeb1f01c51b7567ffba58fef6e3379f24c32c4843697f
+      decision: admit
+      admitted_revision: ffaac6b06e765be1eb6a7abc2dbde68c52a23cbf
+      decided_at: "2026-12-29"
+      authority_ref: >-
+        Quantum-L9/.github ADR-060, Semantic Foundation v3.65.0, admitted by the repository owner (ADMIT-SUBJECT v3.65.0 800e51f7e6acdb088309cf3cb022b86e23bbfd23 sha256:efefe4004d33decf179eab72e58a5d24c7c92042cf919df4f4215cd145c457fa verify=PASS, Quantum-L9/.github issue comment 8194249877 on #488); admission packet docs/semantic-foundation/v3.65.0/admission-decision.json (candidate 754f2f24), in force at .github main ffaac6b06e765be1eb6a7abc2dbde68c52a23cbf (#488).
+load_condition:
+  when:
+    - pr_audit_binds_canonical_authority
+    - auditor_mode_active
+    - architect_mode_active
+  requires_all:
+    - verifier.status == ADMITTED_AND_CURRENT (mode admitted)
+  repository_presence_alone_loads: false
+  loads: the composed view only; each namespace is one source projection exactly as produced
+failure_behavior:
+  BUNDLE_VERIFIED: not admitted law; admitted mode reads nothing.
+  BLOCKED: proceed without this domain; a claim that depends on it is a typed Unknown.
+  REJECTED: no part of the bundle may be read; report the refusal reason.
+  STALE: the bundle must not be treated as current; regeneration belongs to the producer.
+  fallback:
+    partial_bundle: forbidden
+    model_reconstruction_from_memory_or_repository_reads: forbidden
+forbidden_duplication:
+  - selector_execution
+  - projection_or_composition_by_cursor_governance
+  - payload_schema_authoring_or_reinterpretation

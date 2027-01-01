@@ -1,0 +1,31 @@
+{
+  "generated_by": {
+    "compiler": "l9-semantic-compiler",
+    "version": "0.20.0"
+  },
+  "payload": {
+    "result_domains": {
+      "fixture_admission": [
+        "ADMITTED_DOMAIN",
+        "ADMITTED_GLOBAL",
+        "ADMITTED_MIXED",
+        "PROPOSE_GLOBAL_LAW",
+        "UNRESOLVED",
+        "REJECTED"
+      ],
+      "validation": [
+        "PASS",
+        "FAIL",
+        "UNSAT",
+        "INVALID",
+        "UNKNOWN"
+      ]
+    }
+  },
+  "projection_digest": "sha256:4855b7d5e9696af0d9f15064e9d1583b95ebfb8b29d7547281d77e90fc113aee",
+  "projection_profile_digest": "sha256:9671dd6e7d196171aacc262d410b40df5856c069a31cddf0374067ab65c5534f",
+  "projection_profile_ref": "l9.projection/contracts-conformance@3",
+  "schema": "l9.projection-artifact/v1",
+  "source_digest": "sha256:6a8439c6560685661f0fb0ea93c9befd867b5d3d09168df90560d6e046598c97",
+  "source_ref": "l9.source/error-taxonomy@1"
+}

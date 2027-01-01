@@ -24,6 +24,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "ops" / "autonomy"))
 
+import l4_local  # noqa: E402
 from l4_local import (  # noqa: E402
     RECEIPT_FILENAME,
     _eof_fix,
@@ -357,6 +358,7 @@ def pe_ws(ws: Path) -> Path:
     return ws
 
 
+@pytest.mark.optional_consumer
 def test_genuine_pe_manifest_regeneration_rebinds(pe_ws: Path, gov_root: Path) -> None:
     original = _authorize(pe_ws, gov_root)
     assert original["pe_generator"]["outputs"] == [PE_CORE_YAML, PE_JSON]
@@ -371,6 +373,7 @@ def test_genuine_pe_manifest_regeneration_rebinds(pe_ws: Path, gov_root: Path) -
     assert allowed, reason
 
 
+@pytest.mark.optional_consumer
 def test_hand_edited_pe_manifest_refuses_stale(pe_ws: Path, gov_root: Path) -> None:
     original = _authorize(pe_ws, gov_root)
     _run_pe(pe_ws)
@@ -387,6 +390,7 @@ def test_hand_edited_pe_manifest_refuses_stale(pe_ws: Path, gov_root: Path) -> N
     assert load_receipt(pe_ws)["receipt_id"] == original["receipt_id"]
 
 
+@pytest.mark.optional_consumer
 def test_pe_regeneration_starts_from_the_authorized_prior_manifest(
     pe_ws: Path, gov_root: Path
 ) -> None:
@@ -405,6 +409,7 @@ def test_pe_regeneration_starts_from_the_authorized_prior_manifest(
         rebind_writers(pe_ws, from_head=original["head_sha"], gov_root=gov_root)
 
 
+@pytest.mark.optional_consumer
 def test_pe_generator_version_change_refuses_stale(pe_ws: Path, gov_root: Path) -> None:
     original = _authorize(pe_ws, gov_root)
     script = pe_ws / PE / "scripts/generate_manifest.py"
@@ -416,6 +421,63 @@ def test_pe_generator_version_change_refuses_stale(pe_ws: Path, gov_root: Path) 
         RuntimeError, match="L4 receipt stale: Program Execution manifest generator changed"
     ):
         rebind_writers(pe_ws, from_head=original["head_sha"], gov_root=gov_root)
+
+
+@pytest.mark.optional_consumer
+def test_a_pe_command_is_part_of_the_identity(pe_ws: Path, monkeypatch) -> None:
+    before = l4_local.pe_generator_identity(pe_ws)
+    declared = l4_local._declared_generation()
+    declared["steps"] = declared["steps"][::-1]
+    monkeypatch.setattr(l4_local, "_declared_generation", lambda: declared)
+    after = l4_local.pe_generator_identity(pe_ws)
+    assert after["files"] == before["files"] and after["digest"] != before["digest"]
+
+
+@pytest.mark.optional_consumer
+def test_a_changed_command_argument_alone_changes_the_digest(pe_ws: Path, monkeypatch) -> None:
+    """The outputs and the generator files stay the same; only one command's argument differs."""
+    before = l4_local.pe_generator_identity(pe_ws)
+    declared = l4_local._declared_generation()
+    declared["steps"][-1]["command"].append("--other")  # this step is never skipped
+    monkeypatch.setattr(l4_local, "_declared_generation", lambda: declared)
+    after = l4_local.pe_generator_identity(pe_ws)
+    assert (after["files"], after["outputs"]) == (before["files"], before["outputs"])
+    assert after["digest"] != before["digest"]
+
+
+@pytest.mark.optional_consumer
+def test_a_workspace_with_only_some_declared_generators_is_refused(
+    pe_ws: Path, gov_root: Path
+) -> None:
+    (pe_ws / PE / "scripts/generate_manifest.py").unlink()
+    with pytest.raises(RuntimeError, match="declared generator missing from this workspace"):
+        _authorize(pe_ws, gov_root)
+
+
+@pytest.mark.optional_consumer
+def test_a_receipt_from_before_the_declaration_is_refused_everywhere(
+    pe_ws: Path, gov_root: Path
+) -> None:
+    """A v1 identity (a target list, no commands) is named as such, never accepted."""
+    receipt = _authorize(pe_ws, gov_root)
+    old = {k: v for k, v in receipt["pe_generator"].items() if k != "commands"}
+    old.update(schema="l9.l4_pe_generator_identity/v1", targets=["core"])
+    path = l4_local.receipt_path(pe_ws)
+    path.write_text(json.dumps({**receipt, "pe_generator": old}), encoding="utf-8")
+
+    reason = "records its manifest generators as 'l9.l4_pe_generator_identity/v1'"
+    allowed, said = release_allows_remote(pe_ws)
+    assert not allowed and reason in said and "authorize-release" in said
+    head = receipt["head_sha"]
+    for call in (
+        lambda: rebind_writers(pe_ws, from_head=head, gov_root=gov_root),
+        lambda: l4_local.rebind_generated(pe_ws, from_head=head, gov_root=gov_root),
+        lambda: l4_local.extend_release(pe_ws, from_head=head, reason="r"),
+    ):
+        with pytest.raises(RuntimeError, match=reason):
+            call()
+    _authorize(pe_ws, gov_root)  # the named remedy works
+    assert release_allows_remote(pe_ws)[0]
 
 
 # ---------------------------------------------------------------------------

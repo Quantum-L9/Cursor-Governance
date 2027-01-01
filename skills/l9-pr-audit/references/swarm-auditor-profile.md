@@ -25,7 +25,7 @@ topology, in what they may claim, and in whether they contribute a verification 
 | Probes | lanes run all six | disposed, executed or consumed (below); the rest owed by the auditor |
 | Merged tree | lanes build and test it | consumed from the CTO combined proof, else `UNKNOWN` |
 | Judgment | lanes + `judgment.json` | the auditor's own judgment, bound by `conclude` |
-| Output | validated `audit.json` + ZIP bundle | `swarm-audit.json` (v3; v2 bundles still verify) + ledger, verification PR, verdict |
+| Output | validated `audit.json` + ZIP bundle | `swarm-audit.json` (v4; v2 and v3 bundles still verify) + ledger, verification PR, verdict |
 | Activation | explicit skill run | an auditor session started by the `/auditor` launch |
 
 The deep-audit workflow is unchanged by this profile.
@@ -34,7 +34,7 @@ The deep-audit workflow is unchanged by this profile.
 
 | Step | What the auditor runs | Evidence left behind |
 |---|---|---|
-| Bind | `/auditor` mode, its role record, the frozen snapshot | `bind` in the bundle: canonical authority `PENDING` (F-AUD-DCB), commission `NOT_EVALUATED` |
+| Bind | `/auditor` mode, its role record, the frozen snapshot, and `run --authority-root <Quantum-L9/.github checkout>` | `evidence/canonical-binding.json`; `bind` in the bundle: canonical authority `BOUND`, or `PENDING` with its reason; commission `NOT_EVALUATED` |
 | Discover | `swarm_audit.py run` | census, closure, probes, composition, `judgment.owed` |
 | Falsify | its own checks of every owed item, then `swarm_audit.py conclude` | `evidence/auditor-judgment.json`, `judgment`, `conclusion` |
 | Realize | correctness criteria as its own commit on the audited head, in its own clone | a criterion failing on the defective head (negative witness) |
@@ -95,10 +95,11 @@ With `--head-tree` and `--test-command`, each `MUTATION_EXECUTION` closure seed 
 
 `auditor_judgment_required` lists every probe that is `NOT_DONE` or `UNKNOWN`.
 
-Bundles are `l9.pr-audit.swarm-audit/v3`. A v2 bundle, written before `law_conformance`, still
-verifies with its five probes, because a published verdict may cite one
-(`ops/autonomy/audit_verdict.py` re-verifies it at its commit). A v2 bundle that carries a law
-probe or law input is refused.
+Bundles are `l9.pr-audit.swarm-audit/v4`. A v2 bundle, written before `law_conformance`, still
+verifies with its five probes, and a v3 bundle, written before the canonical binding report, with
+its fixed pending Bind, because a published verdict may cite one (`ops/autonomy/audit_verdict.py`
+re-verifies it at its commit). A v2 bundle that carries a law probe or law input is refused, and
+so is a v2 or v3 bundle that claims a Bind.
 
 ## Judgment dispositions
 
@@ -149,7 +150,9 @@ every owed item has an entry and none of them is `UNKNOWN`.
 
 *Amended 2026-12-12, lane CIR-L10 (operator CIR-D1 A):* the pending Bind (`bind:F-AUD-DCB`) is
 no longer a blocker. It is reported by name in `bind.canonical_authority` and by
-`swarm_audit.pending_bindings`, and is never reported as bound. A bundle concluded before this
+`swarm_audit.pending_bindings`, and is never reported as bound. `verify` re-derives the Bind from
+the verifier report the bundle keeps, so a claimed Bind without an admitted report is refused. It
+shows what that verifier reported when the audit ran, not what is current later. A bundle concluded before this
 amendment lists it among its blockers. `verify` still accepts that bundle, and
 `audit_verdict.verify` sets that one blocker aside. An Unknown never becomes a clean outcome
 (L9-UNKNOWN-001; AUD:403). How the CTO-facing verdict line carries
@@ -274,3 +277,25 @@ resolved for this profile.
 A hand-edited disposition fails. The bundle attests to what this run and this auditor
 observed and judged (L9-EVIDENCE-001). It projects no merge readiness, convergence or merge
 permission (`grants_permission: false`).
+
+## Getting the bundle to a commit
+
+`audit_verdict.py` reads a cited bundle from a GitHub commit, and an auditor pushes nothing. So a
+carrier commits the bytes and the auditor states their digest. Tool: `ops/autonomy/audit_evidence.py`.
+
+1. **Auditor**, after `conclude`: run
+   `audit_evidence.py export --bundle <judged bundle> --clone <clone with the audited commits>`
+   and print nothing else in that call. The line starts `L9-AUDIT-EVIDENCE/1 1/<parts>`; with more
+   than one part, repeat with `--part 2` and so on, one call each. Report each event uuid and the
+   bundle's digest.
+2. **Carrier**, a session that wrote no commit of the audited pull request: read each event with
+   `get_event`, then run
+   `audit_evidence.py receive --auditor-session <id> --event-uuid <uuid> --lane-pr <owner>/<name>#<n>`
+   (repeat `--event-uuid` in part order) in a fresh worktree. It rebuilds the bundle, verifies it
+   and writes `reports/audit-evidence/pr-<n>/<head>/`. Commit exactly that directory, publish it as
+   its own pull request, and close that pull request without merging: GitHub keeps the commit.
+3. **Auditor**: check that the committed digest is its own, then post the verdict with the
+   `Audit evidence:` line naming that commit and digest.
+
+The verdict check is unchanged: one changed byte is `AUDIT_EVIDENCE_UNVERIFIED`. The auditor must
+be registered in a committed `cto-grants.json`, as for a test patch.

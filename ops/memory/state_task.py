@@ -37,7 +37,8 @@ with ``--previous-digest``; an unchanged context reports ``REUSE`` and makes no
 new request, so one assignment hydrates once.
 
 A participant's own receipt is one local file per session: the digest, the bounded query,
-State locators and Memory record ids. It holds no State payload and no Memory content.
+State locators and Memory record ids. It holds no State payload and no Memory content. When a
+read failed it also holds ``failure``: the last failure's type, time and code positions.
 
 Usage::
 
@@ -100,6 +101,8 @@ RESUME_SECONDS = 14.0
 #: Fewer words than this in a brief without an OBJECTIVE section is not an objective.
 OBJECTIVE_MIN_WORDS = 8
 TITLE = "L9 campaign memory"
+#: How many positions of a failure's traceback the receipt keeps.
+TRACE_MAX = 8
 RECEIPT_SCHEMA = "cursor.memory-campaign-receipt/v1"
 _ROOT = Path(__file__).resolve().parents[2]
 
@@ -212,7 +215,11 @@ def run(
 
 _OBJECTIVE_LINE = re.compile(r"^(?:#+\s*|\*\*)?OBJECTIVE(?:\*\*)?\s*(?::\s*(?P<rest>.*))?$")
 _HEADING_LINE = re.compile(r"^(?:#+\s+\S.*|(?:\*\*)?[A-Z][A-Z0-9 /&_-]{2,60}(?:\*\*)?:?)$")
-_LABEL_LINE = re.compile(r"^(?:[A-Z][A-Za-z -]{1,24}:\s*\S*|(?:Lane|CTO ASSIGN)\s+\S+)$")
+#: A line that names a role, a lane, a repository or another label states no objective.
+_LABEL_LINE = re.compile(
+    r"^(?:[A-Z][A-Za-z -]{1,24}:\s*\S*|Role:\s.*|(?:Lane|CTO ASSIGN)\s+\S+"
+    r"|(?:[-*]\s+)?`?[\w.-]+/[\w.-]+`?)$"
+)
 
 
 def stated_objective(prompt: str, *, joining: bool) -> str:
@@ -242,10 +249,13 @@ def stated_objective(prompt: str, *, joining: bool) -> str:
 
 
 def _recorded_objective(work: Mapping[str, Any]) -> str:
-    """The work record's objective without the label parts its one-line form can start with."""
+    """What the work record says the work is: its objective without label parts, or, when too
+    little of that is left to be one, its next step."""
     parts = [part.strip() for part in str(work.get("objective") or "").split(" | ")]
     text = " ".join(p for p in parts if not _LABEL_LINE.match(p) and not _HEADING_LINE.match(p))
-    return text or str(work.get("next_action") or "").strip()
+    if len(text.split()) >= OBJECTIVE_MIN_WORDS:
+        return text
+    return str(work.get("next_action") or "").strip() or text
 
 
 def _payload(found: object) -> Mapping[str, Any]:
@@ -350,6 +360,48 @@ def _within(seconds: float, call: Callable[[], Any]) -> tuple[Any, Exception | N
     worker.start()
     worker.join(max(0.1, seconds))
     return held[0] if held else (None, TimeoutError(f"no answer within {seconds:.0f}s"))
+
+
+def _place(path: str, line: int | None, function: str) -> dict[str, Any]:
+    """A code position. A file outside this repository keeps only its last two names."""
+    file = Path(path)
+    short = file.relative_to(_ROOT) if file.is_relative_to(_ROOT) else Path(*file.parts[-2:])
+    return {"file": short.as_posix(), "line": line, "function": function}
+
+
+def _failure(error: Exception) -> dict[str, Any]:
+    """Where ``error`` was first raised: positions only, never its text, values or source.
+
+    ``caller`` is the last position in this repository, when the error arose outside it.
+    ``trace`` holds the last :data:`TRACE_MAX` positions, outermost first.
+    """
+    cause: BaseException = error
+    while cause.__cause__ is not None:
+        cause = cause.__cause__
+    found: dict[str, Any] = {"type": type(cause).__name__, "at": time.time()}
+    frames = []
+    trace = cause.__traceback__
+    while trace is not None:
+        code = trace.tb_frame.f_code
+        frames.append((code.co_filename, trace.tb_lineno, code.co_name))
+        trace = trace.tb_next
+    if frames:
+        found.update(_place(*frames[-1]))
+        ours = [frame for frame in frames if Path(frame[0]).is_relative_to(_ROOT / "ops")]
+        if ours and ours[-1] != frames[-1]:
+            found["caller"] = _place(*ours[-1])
+        places = [_place(*frame) for frame in frames[-TRACE_MAX:]]
+        found["trace"] = [f"{p['file']}:{p['line']} {p['function']}" for p in places]
+    return found
+
+
+def _where(failure: Mapping[str, Any]) -> str:
+    """The position as a few words for the agent's line, or ``""`` when there is none."""
+    if "file" not in failure:
+        return ""
+    caller = failure.get("caller")
+    via = f", from {caller['file']}:{caller['line']}" if caller else ""
+    return f"; at {failure['file']}:{failure['line']}{via}"
 
 
 def _autonomy() -> tuple[Any, Any]:
@@ -548,11 +600,15 @@ def participate(
 
     view, error = _within(STATE_SECONDS, read_state)
     if error is not None:
-        note(status="state_unavailable")
+        failure = _failure(error)
+        note(status="state_unavailable", failure=failure)
         word = "REFUSED" if isinstance(error, continuity.ContinuityRefused) else "UNAVAILABLE"
+        # An outage or a refusal says what happened. Any other error is a defect: say where.
+        said = (backend.StateUnavailable, continuity.ContinuityRefused)
+        where = "" if isinstance(error, said) else _where(failure)
         return (
             f"{TITLE}: NOT RETRIEVED: State {word} ({type(error).__name__}: "
-            f"{_clip(error, 300)}); nothing stands in for State"
+            f"{_clip(error, 300)}{where}); nothing stands in for State"
         )
     raw_cwd = str(event.get("cwd") or "")
     workspace = Path(raw_cwd) if raw_cwd else Path.cwd()
@@ -573,8 +629,11 @@ def participate(
     left = deadline - (time.monotonic() - started)
     client, error = _within(left, lambda: client_factory(session_id))
     if error is not None:
-        note(**fields, status="failed")
-        return f"{TITLE}: UNAVAILABLE ({type(error).__name__}: {_clip(error, 200)})"
+        failure = _failure(error)
+        note(**fields, status="failed", failure=failure)
+        return (
+            f"{TITLE}: UNAVAILABLE ({type(error).__name__}: {_clip(error, 200)}{_where(failure)})"
+        )
     left = deadline - (time.monotonic() - started)
     lines, result = _retrieve(request["reads"], client, str(workspace), left)
     if result["status"] == "delivered":

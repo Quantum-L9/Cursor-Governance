@@ -5,7 +5,10 @@ L9-SCU-OPERATIONAL-CONSUMPTION-01. One brain for two thin Claude Code hooks
 
 What counts as evidence is a call the session actually made and the result it got,
 read from the host transcript: ``capability_bind.py --check|--for-host``,
-``vault_http.py`` and ``topology_query.py find``. A recommendation, a tool being
+``vault_http.py``, ``topology_query.py find`` and the live graph reads
+``topology_ceg.py ask|dependents``, the same two reads through the hosted L9-Ops-MCP
+tools (``graph_find_providers``, ``graph_find_references``) and the Planner's
+``planner_ceg.py frontier``. A recommendation, a tool being
 present, or an intent to call is not evidence. The transcript is the source because
 the host fires no PostToolUse hook for a command that exits non-zero (observed
 2026-12-26, Claude Code 2.1.358), and an unbound ``--check`` exits 1: a PostToolUse
@@ -15,8 +18,12 @@ Obligations, each bounded so it cannot loop:
 
 * a structured request to the operator for a named credential needs a bind check
   for that name (or its host) in the session, whatever the check answered;
-* the first new source file a session writes in a repository needs one Topology
-  ``find`` in the session, whatever it answered;
+* the first new source file a session writes in an area of a repository (the file's
+  directory) needs one organization discovery read that belongs to that work: a
+  Topology ``find`` or a graph ``ask``/``dependents`` made since the operator's last
+  prompt, or an earlier one whose subject names the file, its directory or its
+  repository. Whatever it answered. A read made for other work earlier in the session
+  does not settle it;
 * at Stop, a plain-text credential request or a claim that the vault or Topology is
   unavailable is compared with the same evidence.
 
@@ -59,15 +66,57 @@ NON_IMPLEMENTATION_DIRS = frozenset(
 )
 CREDENTIAL_DENY_LIMIT = 2
 REUSE_DENY_LIMIT = 1
+# Reuse is asked once an area; a session that opens many areas is asked this many times
+# in all, then every further area is released and the release is recorded.
+REUSE_SESSION_DENY_LIMIT = 3
 STOP_BLOCK_LIMIT = 2
 STOP_ENFORCE_ENV = "L9_CAPABILITY_STOP_ENFORCE"
 PUBLICATION_RECEIPT_REL = Path(".l9") / "pr" / "pr-summary.json"
 PUBLICATION_WINDOW_S = 900
 VAULT_BIND_ACTIONS = frozenset({"check", "for-host", "http"})
+# The organization's repositories are read two ways, recorded apart so a report can
+# count each: ``topology`` is the published packets (``topology_query.py``) and
+# ``graph`` is the live graph CEG serves (``topology_ceg.py ask|dependents``).
+ORGANIZATION_READERS = frozenset({"topology", "graph"})
+# The reads that look for what exists. ``status``, ``bundle`` and the Planner's
+# ``frontier`` are counted as consumption and are not a search for something to reuse.
+DISCOVERY_ACTIONS = frozenset({"find", "ask", "dependents"})
+_MCP_GRAPH_RE = re.compile(r"^mcp__.+__graph_find_(providers|references)$")
+_MCP_GRAPH_ACTIONS = {
+    "providers": ("ask", "capability_kind"),
+    "references": ("dependents", "repository"),
+}
+_MCP_REFUSED_RE = re.compile(r"forbidden|denied|not permitted|scope|unauthori[sz]ed", re.I)
+_MCP_NOT_OBSERVED_RE = re.compile(r'"observed"\s*:\s*false')
+# Too common in this organization's names to show that two subjects are the same work.
+_COMMON_TOKENS = frozenset({"quantum", "src", "lib", "ops", "the", "and", "core", "main"})
+_TOKEN_SPLIT_RE = re.compile(r"[^a-z0-9]+")
 
 _ARGS = r"([^|;&\n<>]*)"
 _BIND_RE = re.compile(r"capability_bind(?:\.py)?[\"']?\s+--(check|for-host|list)\b" + _ARGS)
 _TOPOLOGY_RE = re.compile(r"topology_query(?:\.py)?[\"']?\s+(find|status|bundle)\b" + _ARGS)
+# Reads only. ``index``, ``send``, ``verify`` and ``feed`` load the graph: not a read.
+_GRAPH_RE = re.compile(r"topology_ceg(?:\.py)?[\"']?\s+(ask|dependents)\b" + _ARGS)
+# The Planner's read of the same graph. Its subject is the admitted Plan; the bundle path
+# is never recorded.
+_PLANNER_RE = re.compile(r"planner_ceg(?:\.py)?[\"']?\s+(frontier)\b")
+_PIPED_TO_SHELL_RE = re.compile(r"\|\s*(?:\S*/)?(?:ba|z)?sh\b")
+# ``<<WORD`` and ``<<-WORD`` only: never the here-string ``<<<``.
+_HEREDOC_RE = re.compile(r"(?<!<)<<(?!<)-?[ \t]*[\"']?([A-Za-z_][A-Za-z0-9_]*)[\"']?")
+# Text on a line where ``<<`` is not a redirection: quoted strings and arithmetic.
+_NOT_REDIRECTION_RE = re.compile(r"\$\(\(.*?\)\)|\"(?:\\.|[^\"\\])*\"|'[^']*'")
+# A here-document whose reader is a shell is a script that runs.
+_SHELL_READER_RE = re.compile(r"(?:^|[\s;&|(/])(?:ba|z)?sh(?:\s+-\S+)*\s*$")
+_GRAPH_STATUS_RE = re.compile(r'"status"\s*:\s*"([A-Z_]+)"')
+_GRAPH_OUTCOMES = {
+    "OK": "succeeded",
+    "PARTIAL": "partial",
+    "NOT_OBSERVED": "not_observed",
+    "UNKNOWN_REPOSITORY": "unknown_repository",
+    "CEG_UNAVAILABLE": "unavailable",
+    "REFUSED": "refused",
+    "FORBIDDEN": "refused",
+}
 _VAULT_HTTP_RE = re.compile(r"vault_http(?:\.py)?[\"']?\s+" + _ARGS)
 _NAME_RE = re.compile(r"^[A-Z][A-Z0-9_]{0,80}$")
 _NAME_TOKEN_RE = re.compile(r"\b[A-Z][A-Z0-9_]{2,80}\b")
@@ -133,6 +182,50 @@ def append_record(record: dict[str, Any]) -> None:
         pass
 
 
+SESSION_ENV = "CLAUDE_CODE_SESSION_ID"
+READ_RECORD_ENV = "L9_CAPABILITY_READ_RECORD"
+
+
+def record_read(capability: str, action: str, subject: str, status: str) -> None:
+    """A reader's own record of one read it answered: counts and a name, never a value.
+
+    The graph and packet readers call this themselves. A read is then counted whether it
+    ran directly, through a wrapper script, or with its output piped into another command,
+    where the command text or the status document cannot be seen in the transcript
+    (findings D2 and D6). It must never fail a read: every error is swallowed.
+
+    A row here means an agent ran the read. Only the readers' own command lines call this;
+    a hook, a scheduled job or any other automatic caller must not, or the count stops
+    meaning use.
+    """
+    # Only a read made inside an agent session is a use by that session. A reader run by
+    # CI, by a scheduled feed or by a test suite is not, and a test run inside a session
+    # would otherwise write its fixture reads into the real log.
+    session_id = os.environ.get(SESSION_ENV, "")
+    if not session_id:
+        return
+    if os.environ.get("PYTEST_CURRENT_TEST") and os.environ.get(READ_RECORD_ENV) != "1":
+        return
+    # nosemgrep: l9.baseline.python.broad-except
+    try:
+        outcome = _GRAPH_OUTCOMES.get(status, status.lower())
+        append_record(
+            {
+                "event": "capability_invocation",
+                "source": "reader",
+                "session_id": session_id,
+                "workspace": os.getcwd(),
+                "capability": capability,
+                "action": action,
+                "subject": str(subject)[:160],
+                "outcome": outcome,
+                "transport": "cli",
+            }
+        )
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def session_records(session_id: str) -> list[dict[str, Any]]:
     """This session's records. A malformed line is skipped, never fatal."""
     rows: list[dict[str, Any]] = []
@@ -177,11 +270,54 @@ def _tokens(raw: str) -> list[str]:
         return raw.split()
 
 
+def _heredoc_openers(line: str) -> list[tuple[str, bool]]:
+    """The here-documents a line opens, in order: the closing word, and whether it runs."""
+    quoted_words = _NOT_REDIRECTION_RE.sub(lambda m: "\x00" * len(m.group(0)), line)
+    openers: list[tuple[str, bool]] = []
+    for match in _HEREDOC_RE.finditer(line):
+        # The word itself may be quoted (``<<'EOF'``); only the ``<<`` must be real.
+        if quoted_words[match.start() : match.start() + 2] != "<<":
+            continue
+        runs = bool(
+            _SHELL_READER_RE.search(line[: match.start()])
+            or _PIPED_TO_SHELL_RE.search(line[match.end() :])
+        )
+        openers.append((match.group(1), runs))
+    return openers
+
+
+def _without_heredocs(command: str) -> str:
+    """The command with here-document bodies removed: a body is data, not a call.
+
+    A session that writes documentation or a test through ``python - <<'EOF'`` names the
+    tools in that text without running them (observed 2026-12-31: six such mentions were
+    recorded as graph reads). Three bodies are kept, because dropping them hides a real
+    call and the session is then denied for a check it made: one that never closes, one
+    read by a shell (``bash <<EOF`` runs it), and anything that only looks like an
+    opener (``<<<``, ``$((1 << n))``, ``<<`` inside quotes).
+    """
+    lines = command.splitlines()
+    kept: list[str] = []
+    index = 0
+    while index < len(lines):
+        line = lines[index]
+        kept.append(line)
+        index += 1
+        for closing, runs in _heredoc_openers(line):
+            end = next((k for k in range(index, len(lines)) if lines[k].strip() == closing), None)
+            if end is None:
+                break
+            if runs:
+                kept.extend(lines[index:end])
+            index = end + 1
+    return "\n".join(kept)
+
+
 def classify_command(command: str) -> list[dict[str, str]]:
     """The capability calls a shell command makes. Names and hosts only."""
     calls: list[dict[str, str]] = []
     found: list[tuple[int, dict[str, str]]] = []
-    text = command or ""
+    text = _without_heredocs(command or "")
     for match in _BIND_RE.finditer(text):
         action, tokens = match.group(1), _tokens(match.group(2))
         if action == "list":
@@ -206,6 +342,13 @@ def classify_command(command: str) -> list[dict[str, str]]:
         subject = next((t for t in _tokens(match.group(2)) if not t.startswith("-")), "")
         call = {"capability": "topology", "action": action, "subject": subject}
         found.append((match.start(), call))
+    for match in _GRAPH_RE.finditer(text):
+        subject = next((t for t in _tokens(match.group(2)) if not t.startswith("-")), "")
+        call = {"capability": "graph", "action": match.group(1), "subject": subject}
+        found.append((match.start(), call))
+    for match in _PLANNER_RE.finditer(text):
+        call = {"capability": "graph", "action": match.group(1), "subject": "strategic-plan"}
+        found.append((match.start(), call))
     for _, call in sorted(found, key=lambda item: item[0]):
         calls.append(call)
     return calls
@@ -221,6 +364,20 @@ def outcome_of(call: dict[str, str], output: str | None, is_error: bool) -> str:
         return "attempted"
     if _HOOK_DENIED_RE.search(output):
         return "blocked"
+    if call.get("transport") == "mcp":
+        # The hosted tool answers a document, not the reader's ``status``. A refusal is an
+        # error result; nothing observed is ``"observed": false`` on a successful one.
+        if is_error:
+            return "refused" if _MCP_REFUSED_RE.search(output) else "unavailable"
+        return "not_observed" if _MCP_NOT_OBSERVED_RE.search(output) else "succeeded"
+    if call["capability"] == "graph":
+        # The reader prints one JSON document whose ``status`` is the answer. An empty
+        # answer (``NOT_OBSERVED``) exits 0 and is not a success: it is kept apart.
+        statuses = _GRAPH_STATUS_RE.findall(output)
+        known = _GRAPH_OUTCOMES.get(statuses[-1]) if statuses else None
+        if known:
+            return known
+        return "failed" if is_error or statuses else "unknown"
     if call["capability"] == "topology":
         if not is_error:
             return "succeeded"
@@ -319,20 +476,49 @@ def _result_text(block: dict[str, Any], record: dict[str, Any]) -> str:
     return "\n".join(parts)
 
 
+def _is_operator_prompt(record: dict[str, Any]) -> bool:
+    """A turn the operator wrote: not a tool result and not host-injected text."""
+    if record.get("type") != "user" or record.get("isMeta") or "toolUseResult" in record:
+        return False
+    return not any(b.get("type") == "tool_result" for b in _blocks(record))
+
+
+def classify_tool_use(block: dict[str, Any]) -> list[dict[str, str]]:
+    """The capability calls one ``tool_use`` block makes, with the transport it used."""
+    name = str(block.get("name") or "")
+    tool_input = block.get("input")
+    tool_input = tool_input if isinstance(tool_input, dict) else {}
+    if name == "Bash":
+        calls = classify_command(str(tool_input.get("command") or ""))
+        return [{**call, "transport": "cli"} for call in calls]
+    hosted = _MCP_GRAPH_RE.fullmatch(name)
+    if hosted:
+        action, field = _MCP_GRAPH_ACTIONS[hosted.group(1)]
+        subject = str(tool_input.get(field) or "")[:160]
+        return [{"capability": "graph", "action": action, "subject": subject, "transport": "mcp"}]
+    return []
+
+
 def transcript_calls(transcript_path: str | None, session_id: str) -> list[dict[str, str]]:
-    """Capability calls the session made, each with the outcome its result shows."""
+    """Capability calls the session made, each with the outcome its result shows.
+
+    ``turn`` is ``current`` for a call made since the operator's last prompt and
+    ``earlier`` for one made before it.
+    """
     calls: list[dict[str, str]] = []
     results: dict[str, tuple[str, bool]] = {}
     for record in _session_lines(transcript_path, session_id):
+        if _is_operator_prompt(record):
+            for call in calls:
+                call["turn"] = "earlier"
+            continue
         for block in _blocks(record):
             kind = block.get("type")
             if record.get("type") == "assistant" and kind == "tool_use":
-                if block.get("name") != "Bash":
-                    continue
-                tool_input = block.get("input")
-                command = tool_input.get("command") if isinstance(tool_input, dict) else ""
-                for call in classify_command(str(command or "")):
-                    calls.append({"tool_use_id": str(block.get("id") or ""), **call})
+                for call in classify_tool_use(block):
+                    calls.append(
+                        {"tool_use_id": str(block.get("id") or ""), "turn": "current", **call}
+                    )
             elif record.get("type") == "user" and kind == "tool_result":
                 results[str(block.get("tool_use_id") or "")] = (
                     _result_text(block, record),
@@ -341,7 +527,15 @@ def transcript_calls(transcript_path: str | None, session_id: str) -> list[dict[
     for call in calls:
         output, is_error = results.get(call["tool_use_id"], (None, False))
         call["outcome"] = outcome_of(call, output, is_error)
-    return calls
+    # A graph reader always prints a status document. A finished command that named the
+    # reader and printed none did not run it (the name was an argument or quoted text).
+    return [
+        c
+        for c in calls
+        if not (
+            c["capability"] == "graph" and c.get("transport") == "cli" and c["outcome"] == "unknown"
+        )
+    ]
 
 
 def closing_text(transcript_path: str | None, session_id: str) -> str:
@@ -370,9 +564,22 @@ def harvest(payload: dict[str, Any]) -> list[dict[str, Any]]:
     state = _load_state(session_id)
     seen = list(state.get("seen") or [])
     changed = False
+    # A read its reader already recorded is not recorded again from the transcript.
+    own = [
+        f"{r.get('capability')}:{r.get('action')}"
+        for r in session_records(session_id)
+        if r.get("source") == "reader"
+    ]
+    paired = dict(state.get("paired") or {})
     for call in calls:
         key = f"{call['tool_use_id']}:{call['action']}:{call['subject']}"
         if call["outcome"] == "attempted" or key in seen:
+            continue
+        kind = f"{call['capability']}:{call['action']}"
+        if call.get("transport") == "cli" and int(paired.get(kind, 0)) < own.count(kind):
+            paired[kind] = int(paired.get(kind, 0)) + 1
+            seen.append(key)
+            changed = True
             continue
         append_record(
             {
@@ -383,6 +590,7 @@ def harvest(payload: dict[str, Any]) -> list[dict[str, Any]]:
                 "action": call["action"],
                 "subject": call["subject"],
                 "outcome": call["outcome"],
+                "transport": call.get("transport", "cli"),
             }
         )
         seen.append(key)
@@ -390,6 +598,7 @@ def harvest(payload: dict[str, Any]) -> list[dict[str, Any]]:
     if changed:
         state = _load_state(session_id)
         state["seen"] = seen[-2000:]
+        state["paired"] = paired
         _save_state(session_id, state)
     logged = [r for r in session_records(session_id) if r.get("event") == "capability_invocation"]
     return logged + [dict(call) for call in calls]
@@ -548,36 +757,98 @@ def _credential_decision(payload: dict[str, Any]) -> tuple[str, str] | None:
     )
 
 
+def _name_tokens(text: str) -> set[str]:
+    tokens = {t for t in _TOKEN_SPLIT_RE.split(text.lower()) if len(t) >= 3}
+    return tokens - _COMMON_TOKENS
+
+
+def reuse_scope(payload: dict[str, Any]) -> tuple[str, str, set[str]] | None:
+    """The repository, the area in it and the names a new source file belongs to."""
+    tool_input = payload.get("tool_input")
+    raw = str(tool_input.get("file_path") or "") if isinstance(tool_input, dict) else ""
+    path = Path(raw).expanduser()
+    if not path.is_absolute():
+        path = Path(str(payload.get("cwd") or ".")) / path
+    for parent in path.parents:
+        if (parent / ".git").exists():
+            area = "/".join(path.relative_to(parent).parts[:-1])
+            names = _name_tokens(f"{parent.name} {area} {path.stem}")
+            return str(parent), area, names
+    return None
+
+
+def is_relevant_discovery(call: dict[str, Any], names: set[str]) -> bool:
+    """A discovery read that belongs to this work, whatever it answered.
+
+    Made since the operator's last prompt, or earlier with a subject that names the
+    file, its directory or its repository. A blocked command never ran.
+    """
+    if call.get("capability") not in ORGANIZATION_READERS or call.get("outcome") == "blocked":
+        return False
+    if call.get("action") not in DISCOVERY_ACTIONS:
+        return False
+    if call.get("turn") == "current":
+        return True
+    return bool(names & _name_tokens(str(call.get("subject") or "")))
+
+
 def _reuse_decision(payload: dict[str, Any]) -> tuple[str, str] | None:
     session_id = str(payload.get("session_id") or "")
-    state = _load_state(session_id)
-    if state.get("reuse") or not is_new_source_write(payload):
+    if not is_new_source_write(payload):
         return None
-    key = "reuse:first-new-source-file"
-    if has_capability_evidence("topology", harvest(payload)):
-        state = _load_state(session_id)
-        state["reuse"] = "satisfied"
-        _save_state(session_id, state)
-        _decision(payload, "reuse_discovery", "satisfied", key)
+    scope = reuse_scope(payload)
+    if scope is None:
+        return None
+    root, area, names = scope
+    key = f"reuse:{Path(root).name}:{area or '.'}"
+    state = _load_state(session_id)
+    settled = dict(state.get("reuse_settled") or {})
+    if key in settled:
+        return None
+    logged = harvest(payload)
+    calls = transcript_calls(payload.get("transcript_path"), session_id)
+    # What the readers recorded themselves also counts, where it names this work: such a
+    # read may be invisible in the transcript (a wrapper script, piped output).
+    calls += [{**r, "turn": "earlier"} for r in logged if r.get("source") == "reader"]
+    denies = dict(state.get("denies") or {})
+
+    def settle(verdict: str) -> None:
+        fresh = _load_state(session_id)
+        marks = dict(fresh.get("reuse_settled") or {})
+        marks[key] = verdict
+        fresh["reuse_settled"] = marks
+        _save_state(session_id, fresh)
+        _decision(payload, "reuse_discovery", verdict, key)
+
+    if any(is_relevant_discovery(call, names) for call in calls):
+        settle("satisfied")
+        return None
+    asked = sum(int(n) for k, n in denies.items() if str(k).startswith("reuse:"))
+    if int(denies.get(key, 0)) >= REUSE_DENY_LIMIT or asked >= REUSE_SESSION_DENY_LIMIT:
+        settle("released")
         return None
     state = _load_state(session_id)
     denies = dict(state.get("denies") or {})
-    if int(denies.get(key, 0)) >= REUSE_DENY_LIMIT:
-        state["reuse"] = "released"
-        _save_state(session_id, state)
-        _decision(payload, "reuse_discovery", "released", key)
-        return None
     denies[key] = int(denies.get(key, 0)) + 1
     state["denies"] = denies
     _save_state(session_id, state)
     _decision(payload, "reuse_discovery", "deny", key)
     stem = Path(str(payload["tool_input"]["file_path"])).stem
+    stale = any(
+        c.get("capability") in ORGANIZATION_READERS and c.get("action") in DISCOVERY_ACTIONS
+        for c in calls
+    )
+    why = (
+        "the organization reads this session ran were for other work"
+        if stale
+        else "no organization-wide reuse discovery has run"
+    )
     return (
         "deny",
-        "Reuse first: this is the first new source file of the session and no organization-wide "
-        f'reuse discovery has run. Run: {TOPOLOGY_ROUTE} find "{stem}" (and once more with the '
-        "capability's plain name), then extend what exists or write the file again. One search "
-        "settles this for the whole session; if Topology cannot be reached, the attempt settles "
+        f"Reuse first: this is the first new source file in {area or 'this repository'} and {why}. "
+        f'Run: {TOPOLOGY_ROUTE} find "{stem}" (and once more with the capability\'s plain '
+        "name), then extend what exists or write the file again. One search settles this for "
+        "this area for the whole session; if Topology cannot be reached, the attempt settles "
         "it too.",
     )
 

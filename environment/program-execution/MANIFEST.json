@@ -135,7 +135,7 @@
     },
     {
       "path": "adapters/claude-code/provider.py",
-      "sha256": "db20c052cfb745a7cc987bf97f353d9c58c269273556f705d0d87ce51549e77f"
+      "sha256": "5729afd135a733edd9653287197c2be65a04c4ab4e4a06d203112b4bb0240804"
     },
     {
       "path": "adapters/claude-code/stream_parser.py",
@@ -471,7 +471,7 @@
     },
     {
       "path": "campaigns/CAMPAIGN_EXECUTION_POLICY.yaml",
-      "sha256": "63f43c56fb04b1e582d4804264a0f12bbf1b4fda42f1c69a9c4b82f156a4882b"
+      "sha256": "424883378742bb7776c250d7db6290a72895f82b7afe959613ad13d1aa7271a8"
     },
     {
       "path": "campaigns/CAMPAIGN_STATUS.yaml",
@@ -507,7 +507,7 @@
     },
     {
       "path": "campaigns/README.md",
-      "sha256": "183037af2f7fb89538a817e80ede8396bf4c109ff9eb8b4065ecf59431ac1ccd"
+      "sha256": "dd41761cd5f3a15a62601aa60ea160d742f511f679b3e591636e0776d6515059"
     },
     {
       "path": "campaigns/adr-identity-integrity-v1/CAMPAIGN_SOURCE.yaml",
@@ -1514,8 +1514,12 @@
       "sha256": "2e68259f8d289770c09a3de53d1be1b7c78d5c6d19a7515a865897b073bcf902"
     },
     {
+      "path": "conftest.py",
+      "sha256": "2dc674f727e68af131e10c636197dc97ab83ac7d9b161a16a3e72fe451fef700"
+    },
+    {
       "path": "container/README.md",
-      "sha256": "f0ce24df07e89d6bdda3b03a1b5d7b4e9c0176d2ee18a538394a45131edf7883"
+      "sha256": "52caac1aafd7667fa6fcbe2b31a3ad10e3f8e726baf9d52a32845d5fa2d7d073"
     },
     {
       "path": "container/campaign_preflight.py",
@@ -1539,7 +1543,11 @@
     },
     {
       "path": "container/pec_container.py",
-      "sha256": "3c386c0192ce8c90934cc0a0cb1ea1e68b667d86eb35c3c55c9b772a922f459d"
+      "sha256": "396b24a73589950bf68489c7adb0e7cf854c8cb0467d8c969ff60ef8beb79e39"
+    },
+    {
+      "path": "container/pec_fill.py",
+      "sha256": "4401b6dba593610767789efea84dfc0aa7044633d44d2546f15a2548e39c5378"
     },
     {
       "path": "container/prove_make_pr.sh",
@@ -1591,19 +1599,19 @@
     },
     {
       "path": "integrations/autonomy-control-plane/contract_mapper.py",
-      "sha256": "0b3f851370fe10bcbda59cae0b58b15e4f72df47d30819e54bd3932052de8fdf"
+      "sha256": "2fa3c0cf9e8a49e1fc6e40880c4c45aa293c1f49b1b51f0640f833b194a034e3"
     },
     {
       "path": "integrations/autonomy-control-plane/grant.py",
-      "sha256": "330fa17423354d2195d50d582a57f327f96f05b70c8c98b7f4682a02334faffe"
+      "sha256": "0ca5dbc83e4e285a0f5fbe56c9c1e90b8736a1e0a402951edc6d679cc9b8ab5a"
     },
     {
       "path": "integrations/autonomy-control-plane/program_authority.py",
-      "sha256": "411083e4c674b88d6de6cc8278592e13e14e9ca4022736b1732b9754e367106e"
+      "sha256": "493eb33dea82db8299a1ae1bb18d381166794d6a6f199c3e633bb91dbc1b5bf7"
     },
     {
       "path": "integrations/autonomy-control-plane/tests/test_bridge.py",
-      "sha256": "830282724345d8661b204bc63a56d8e2d94944e1e7fd8a5d4a12511413f4cc1a"
+      "sha256": "fa88b578a7d525ada0085df1d6674112634b9a928c69636d6e10c32a356cabb2"
     },
     {
       "path": "integrations/autonomy-control-plane/worker_effect_hook.py",
@@ -2267,7 +2275,7 @@
     },
     {
       "path": "scripts/run_campaign.py",
-      "sha256": "0060001645a2737747b091d4cb5d8ee37972a30b8e303d5202ae8e8f03d936a9"
+      "sha256": "7154944a6c21377068847718db2f3a3513687a0781c6db60edfc94d3a76e7f85"
     },
     {
       "path": "scripts/run_conformance.py",
@@ -2535,7 +2543,7 @@
     },
     {
       "path": "scripts/tests/test_pec_mediated_writes.py",
-      "sha256": "de9f132f5c6a8812e2277dc46c3e5b4dc0a91e499c693c695ee5988f3a3aed1b"
+      "sha256": "be4dd3d044c7cf485308a36894b1f8d37b01568142d95f7c110a9151b7b4bb49"
     },
     {
       "path": "scripts/tests/test_pec_mediated_writes_audit.py",
@@ -2631,7 +2639,7 @@
     },
     {
       "path": "scripts/tests/test_run_campaign.py",
-      "sha256": "0dfa8507ce5700a2435d42dae2ed340ad8d8d97642075d40b9de11b5dfa4771c"
+      "sha256": "3f942f336a3e41581536d3a6723993d42641fc52c6087012f13051330e109fc3"
     },
     {
       "path": "scripts/tests/test_run_campaign_cwd_independence.py",
@@ -2675,11 +2683,11 @@
     },
     {
       "path": "scripts/tests/test_validate_campaign_promotion.py",
-      "sha256": "c5c1a3e7261d7b117047ee94d61a0654300fc394d51c3c6527155ea755df43fc"
+      "sha256": "3f4b674ea14c7b0f17ea0c448816fbae0520d4a7e40265fbf8b2b05d1b1b1b3f"
     },
     {
       "path": "scripts/validate_campaign_promotion.py",
-      "sha256": "01b5b999623a8f179dff7a07b28aa9443e76dee23fcc7bd7f2503d9332cc637c"
+      "sha256": "b30a78fda53f0a8fd6c007d461d50747f8388b8e0bf81ac89b2780e5ec57e1c0"
     },
     {
       "path": "scripts/validate_execution_adapters.py",
@@ -2707,7 +2715,11 @@
     },
     {
       "path": "tests/hardening/test_autonomy_enforcement_e2e.py",
-      "sha256": "a4ee24e9fad6985c660b145bba33b9185a009914e31da561f8c179cec593adba"
+      "sha256": "eb1dc2c1e2328ae7656c260a493e874b7cd063084bf3e1e60d07010b62ac5516"
+    },
+    {
+      "path": "tests/hardening/test_campaign_halt.py",
+      "sha256": "28412e53e931773f6820476293a21ef3e98dc257b561a2b36e3ccdf62778c909"
     },
     {
       "path": "tests/hardening/test_concurrent_worktree_isolation.py",

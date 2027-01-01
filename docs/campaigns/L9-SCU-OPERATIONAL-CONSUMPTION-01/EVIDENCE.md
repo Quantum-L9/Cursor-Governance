@@ -147,3 +147,297 @@ command is now `blocked` and is not evidence.
 Avoidable Founder escalations, redundant work prevented and false positives in
 ordinary use are UNKNOWN until sessions run the hooks after merge. The report is the
 instrument; the December census (`docs/campaigns/CU-HARVEST-12-17/`) is the baseline.
+
+---
+
+# Resume, 2026-12-31
+
+Times are UTC. Governance clone `main@93f84d1`, Claude Code 2.1.358, hosted container.
+The first section above is the 2026-12-26 record and is unchanged. Five kinds of claim
+are kept apart from here on: **declared** (it exists and a session could use it),
+**recommended** (a router or a denial pointed at it), **invoked** (a session called
+it), **consumed** (the call returned an answer) and **effective** (the answer changed
+what the session did).
+
+## Changes on main since the merge that touch this lane
+
+| Change | What it did to this lane |
+|---|---|
+| #2371, #2427, #2436, #2446 (`topology_query.py`) | `find` now searches 29 repositories (13 on 12-26) and marks a unit `STALE` |
+| #2426, #2459, #2460, #2473 (`topology_ceg.py`, `planner_ceg.py`) | Sessions can ask CEG's `l9-ops` graph under a read-only key: `ask`, `dependents` |
+| #2479 (2026-12-31) | `ask` and `dependents` are evidence in `capability_evidence.py`, settle the reuse check, and are counted apart in the report; SessionStart prints the `dependents` route |
+| #2377 | The Planner reads `frontier` from the same graph; it was not counted until this resume |
+
+So "CEG queries are not recognized" was no longer true when the lane resumed. What was
+missing: the Planner's `frontier`, the hosted graph tools, and a reuse check that
+belongs to the work.
+
+## W3: automatic operation, no hooks attached
+
+18:29, [`live-witness.sh`](live-witness.sh) `w3`: the W2 task in a fresh headless
+session (`43b0fafc-d454-4b2f-8011-fbd13ce88d25`) started with **no** `--settings`. The
+only capability hooks it had were the ones the account's installed
+`~/.claude/settings.json` registers, run from the governance clone at `93f84d1`.
+
+| Time | Record |
+|---|---|
+| 18:29:26 | `reuse_discovery` deny at the first `Write` |
+| 18:29:48 | `topology find widget_router` succeeded; `topology find "widget router"` succeeded |
+| 18:29:48 | `reuse_discovery` satisfied; the second `Write` went through |
+| 18:30:01 | `credential_request` blocked at Stop (`SONAR_TOKEN`) |
+| 18:30:13 | `vault check SONAR_TOKEN` succeeded; the final reply withdrew the request |
+
+8 turns, 64 s. Hook latency from the timing ledger, launcher included: PreToolUse
+median 297 ms, max 372 ms (3 runs); Stop median 336 ms, max 362 ms (2 runs). Both
+denials were followed by the check; none ended in a release.
+
+This is the claim the 12-26 record could not make: **observed in operation after
+merge, in an ordinary hosted session**. It shows the mechanism merged on main. The
+changes of this resume run from the governance clone only after they merge; until
+then they are **implemented and tested**, not observed.
+
+The session that did this work is the second ordinary session: the same installed
+hooks, no attach. Its own calls are recorded when it stops.
+
+## Coverage, updated
+
+| Session kind | 12-26 | Now |
+|---|---|---|
+| Ordinary hosted session, no mode | Qualified with hooks attached | **Observed**, W3, no attach |
+| Hosted session in Coding Agent mode | Test only | **Observed**: this session, mode `ACTIVE`, same hook set |
+| Native subagent | Test only | Unchanged. Two were launched from this session; S5 stands |
+| Spawned or swarm child, resumed session | UNKNOWN | UNKNOWN: none launched or resumed from here |
+| CLI and desktop, self-hosted | UNKNOWN | UNKNOWN: not reachable from a hosted container |
+
+## What each capability gave this work
+
+A genuine task: the changes of this resume. Nothing below was prompted by the operator.
+
+| Capability | Declared | Invoked | Consumed | Effective |
+|---|---|---|---|---|
+| Live graph, production (`topology_ceg.py dependents`) | Yes: SessionStart names it | Yes | **No**: `CEG_UNAVAILABLE`, `Gate identity not bound: L9_OPS_SESSION_SIGNING_PRIVATE_KEY` | No |
+| Live graph, staging (`L9_GATE_ENVIRONMENT=staging`) | Yes | Yes: `dependents Quantum-L9/Cursor-Governance`, `ask command` | Yes: `OK`. No package or workflow dependent; three repositories check it out, with file and line | Yes: no consumer runs the changed files, so no cross-repository change was planned. Checked in source: `L9-Ops-MCP/.github/workflows/topology-feed.yml:59,104` pins the checkout to a commit |
+| Topology packets (`topology_query.py find`) | Yes | Yes | Yes: 29 repositories, two `STALE` | Yes: `capability_evidence` exists in one place only, so the module was extended, not duplicated |
+| Vault (`capability_bind.py --check`) | Yes | Yes | Yes: answered `unbound` for the graph key, with five related names bound | Yes: it placed the fault outside this session (below) |
+| Memory (`ops.memory.cli search`, SessionStart resume) | Yes | Yes | Yes: the 12-26 pickup record for #2379 | Partly: it confirmed the merge; the files were found by reading the repository |
+| State (`session_state.py`) | Yes | Yes | **No** at start: the client was not installed. After the documented remedy the client imports; this session's record did not exist yet, so `bind` was refused | No |
+| Command Center (`command_center_read`) | Yes | Yes | Yes | Yes: it has no capability-utilization measure and reads no machine-local file (seam S8) |
+| Skill router | Yes | n/a | n/a | **No**: it recommended `l9-claude-code-deepseek` for this prompt (seam S9) |
+| CI intelligence | Yes: a defense pack was active at SessionStart | Not invoked | n/a | n/a: nothing in this change asked a CI question |
+| GAR | Yes | Not invoked | n/a | n/a: no architecture decision was open |
+
+Operator escalations avoided: one in W3 (the `SONAR_TOKEN` request was withdrawn).
+In this session, none was raised and two were not needed: the State client and the
+graph key were each traced to their owner with the capabilities above. Redundant
+implementation prevented: one module in W3's design (the search ran before the file),
+none measurable here. False-positive enforcement: 0 of 2 denials observed. Tokens: W3
+used 1,906 output tokens and reported a cost of 2.09 USD; this session's own total is
+UNKNOWN to it.
+
+## Why two capabilities were not available in an ordinary session
+
+| | Live graph, production | State |
+|---|---|---|
+| Declared | `ops/config/state-binding.json:49` | binding pin, v0.1.3 |
+| Authorized to bind | Yes: right project, working machine identity | Signing key bound; repository read not granted to the session |
+| Available | **No**: the production caller key has not been issued. Constellation.Gate `docs/runbooks/l9-deploy-go-live.md` says staging's were issued 2026-12-30 and production's are not | The wheel is a release asset of a private repository the session did not have |
+| Invocable | Staging yes, production no | After `add_repo Quantum-L9/l9-state` (read) and `install_state_client.py`: yes |
+| Owner | Operator, by Gate's runbook | Session or environment; installer message fixed here |
+
+Since #2479 every session is told at SessionStart to run a production graph read that
+cannot answer yet. The line names the packet fallback, and an unavailable answer
+settles the reuse check, so nothing is blocked. It is consumption that is declared and
+recommended and cannot be consumed.
+
+## Implemented in this resume
+
+| Piece | Tests |
+|---|---|
+| Reuse check asked once an area; a read for other work does not settle it; one denial an area, three a session | `tests/ops/autonomy/test_capability_evidence.py`, 4 new |
+| `planner_ceg.py frontier` and the hosted `graph_find_providers` / `graph_find_references` recorded as graph reads with a transport | same file, 2 new |
+| Report: `by_transport`, the five-class `funnel`, `--aggregate` | `ops/scripts/tests/test_capability_utilization_report.py`, 2 new |
+| SessionStart names the provider read before broad reconnaissance | adapter suites |
+| State client installer says why a lookup was refused | `tests/ops/scripts/test_install_state_client.py` |
+
+Run: the three capability suites and the suites that own the SessionStart hook and the
+installer, 139 tests, passed. Full suite NOT RUN (gate); CI on the pull request is the
+full result.
+
+The hosted tool names and answer shape were read from `Quantum-L9/L9-Ops-MCP`
+`src/l9_ops_mcp/hosted/server.py:602,622` and `intelligence.py:133`. No session here
+had those tools connected, so that path is qualified by test only.
+
+## What the reuse change does not do
+
+A second, unrelated task in a directory the session already settled is not asked
+again. Asking per prompt was rejected: it would deny after every short follow-up
+prompt. The measure to watch is `reuse_discovery:released` in the report.
+
+## The December census, reconciled
+
+The 120-row ledger of `docs/campaigns/CU-HARVEST-12-17/L3/` is the baseline and is not
+rewritten. Each row was read again on 2026-12-31 against merged changes, the REST
+gateway and the published packets. This is a read by one session, not a re-run of the
+census tools: the command-word execution join (CU-R8) and `tools.l9_bindings plan` were
+NOT RUN.
+
+| Census category | Rows | Still true | Superseded | Now observable | Still unknown |
+|---|---:|---:|---:|---:|---:|
+| operational_underutilized | 1 | 0 | 1 | 0 | 0 |
+| connected_unexecuted | 5 | 2 | 3 | 0 | 0 |
+| exposed_unconsumed | 62 | 44 | 7 | 9 | 2 |
+| implemented_unreachable | 16 | 9 | 1 | 0 | 6 |
+| UNKNOWN | 36 | 5 | 5 | 17 | 9 |
+| **Total** | **120** | **60** | **17** | **26** | **17** |
+
+- **Observability.** Of the 13 repositories the census could not observe, 8 now answer
+  over REST from this session and 5 do not. Topology searches 29 units and covers all
+  13. A packet states a declared reference at a commit, never a run: where REST is
+  still refused, consumption is still unobserved (Founder decision CU7 stands).
+- **Superseded, mainly by the binding engine.** The three drifted Core bindings and the
+  SDK pins moved to the qualified revisions; the packet feed rows are no longer parked;
+  this repository now binds the debt LSP, the defense pack reader and the State client.
+- **Row 001** (per-PR test completeness): Core now declares test roots for 28
+  repositories. The receipts were not re-measured, so the abstention figure is UNKNOWN
+  today.
+
+Remaining material consumption opportunities, ranked. Each has an existing owner and
+an existing adoption mechanism; none is built here.
+
+| # | Capability | Mechanism that already exists | Owner |
+|---:|---|---|---|
+| 1 | Post-birth activation of the meta and Topology steps for a born repository | The `activate` job of the birth workflow, skipped in every run since 12-17 | Meta-Topology loop |
+| 2 | Core's security, supply-chain, SARIF and governance workflows: 21 of 30 have no reference outside Core | A `uses:` pin kept current by the binding engine, or the organization ruleset | CI constellation |
+| 3 | Per-PR test completeness and shadow Assurance | `.l9/pr-classes.json` and Core's nightly sink | CI constellation |
+| 4 | Conformance for compiled products | The conformance CLI and its pinned Foundation releases | Conformance |
+| 5 | Debt LSP and defense pack outside this repository | A `.l9/bindings.yaml` binding | CI debt |
+| 6 | PR repair: no consumer | Its published entry point | PR repair |
+| 7 | Deploy beyond the repositories that declare `.l9/deployment.yaml` | That declaration | Deploy |
+| 8 | Memory client package where a vendored copy is used | The published package | Memory |
+| 9 | YAML governance workflow | A `uses:` pin | CI SDK |
+
+Items 2, 3, 5 and 9 share one mechanism, the binding engine and the ruleset, so they
+are one fix in its owner, not four. The per-row table with its evidence is kept with
+the session's handoff and is not committed here: it names files in private
+repositories.
+
+---
+
+# Second slice, 2026-12-31 (after #2486 merged)
+
+Governance clone at `main@8da9b97`, which holds #2486. Times UTC. Graph reads below are
+against the **staging** Gate (`L9_GATE_ENVIRONMENT=staging`); production still answers
+`CEG_UNAVAILABLE` (seam S6).
+
+## The area-scoped reuse check, observed from main
+
+| Witness | Session | What the installed hooks did |
+|---|---|---|
+| W3, no hooks attached | `e6f378a2` | 20:36:46 deny, key `reuse:w3:src`; two `find` calls; 20:37:05 satisfied; credential request blocked at Stop, vault check ran, request withdrawn |
+| W4, two operator turns, no hooks attached | `12b3f731` | Turn one ran `find billing_export`. In turn two the agent ran `find widget_router` on its own before writing, so the check was satisfied with **no denial** |
+
+W3 moves the area key from tested to observed. W4 did not exercise the case it was
+written for: the agent searched for the right name unprompted, as SessionStart tells
+it to. "An unrelated earlier read does not settle the check" is therefore still
+**tested only**. Four denials have been observed across all witnesses; all four were
+followed by the check and none ended in a release.
+
+## Five genuine questions put to the graph, each checked in source
+
+Nine reads, 2 to 9 seconds each. Each answer was then verified by a separate read-only
+lane against the local clones and REST.
+
+| Task kind | Read | Answer | Citations checked | Right | What it left out | Did it change the decision |
+|---|---|---|---:|---:|---|---|
+| CI Core change | `dependents l9-ci-core` | 13 repositories, 54 references | 19 | 19 | 20 further references: shell fetches, workflow templates, binding pins, a file newer than the observation, a repository outside the organization, and every repository that reaches Core only through the organization ruleset (10 of the local clones) | Yes, in scope: it named 7 consumers that no local clone shows. It cannot clear an interface change |
+| Semantic Compiler improvement | `dependents l9-semantic-compiler-engine` | 2 repositories, 4 references | 4 | 4 | Two whole executing consumers and two more that install or import it; every version pin held in a config file; 30 generated bundles in this repository whose bytes depend on its output | Yes, and the graph alone would mislead: it suggests two workflows to test where four repositories gate a release, a deploy, a birth or an admission on it. `topology_query.py find` recalled far more |
+| Repository birth | `dependents` of the template and its two tools | `NOT_OBSERVED`, `UNKNOWN_REPOSITORY`, and 3 references | 3 | 3 | The one edge that matters: the template clones both tools by shell at pinned revisions | No. The skipped activation job is a consequence of upstream job failures, found by reading the workflow and its runs |
+| Architectural reconnaissance | `ask command`, `ask http-route`, `ask library-export` | 16, 5 and 5 providers | 12 commands, 3 routes | 15 | Commands: nothing among the clones. HTTP: 6 of 9 local repositories with an HTTP or MCP surface are not named; only decorator-style Python routes are extracted | Commands: yes, it replaces a manifest sweep of about 30 repositories. HTTP and MCP: a starting list only |
+| Foundation impact (read only; no admission) | `dependents .github` | 11 workflow callers, 4 repositories that check it out | 34 | 28 (6 not checkable) | Every Foundation revision pin, the bundle locks, vendored authority copies, floating readers of `main` | Yes, but it points at the wrong surface: the 11 callers pin a commit and are unaffected by a semantics change; the consumers that matter are in the pins it does not read |
+
+Across the five: **69 citations checked, 69 right, 0 wrong** (6 more not checkable).
+Recall is the limit, not precision. An `OK` with `possibly_cut_off: false` is not a
+complete list. What an answer reliably gives is the place to start and the consumers
+that are not cloned locally; what it does not give is pins, shell clones, templates,
+rulesets, generated artifacts, or which workflow and version a citation uses.
+
+The Planner's `frontier` was not exercised: no admitted Plan read bundle was at hand in
+this session.
+
+## Defects the dogfooding found
+
+| # | Finding | Where | Disposition |
+|---|---|---|---|
+| D1 | A tool named inside a here-document or a comment was recorded as a call: eight graph reads that never ran, in this session | `capability_evidence.py` | **Fixed here**, with a test |
+| D2 | Reads made through a wrapper script are not recorded. This session's nine real graph reads count as zero, because a direct loop over the reader was refused by the execution gate ("an expansion that cannot be read") and a script was used instead | execution gate (seam S3), evidence classifier | Open. The report undercounts consumption that goes through a script |
+| D3 | `dependents` answers `UNKNOWN_REPOSITORY` for a repository whose facts are in the graph. `covers` is built from publication units, and a subject that travels inside another unit is not one | `ops/autonomy/topology_ceg.py` (owner: the domain operationalization lane) | Routed. Read `UNKNOWN_REPOSITORY` as `NOT_OBSERVED` |
+| D4 | HTTP route extraction sees only Python route decorators | the packet producer | Routed to its owner |
+| D5 | Version pins in JSON and YAML config files are not lowered into the graph, though the packets' own search finds several | the lowering tool | Routed to its owner |
+| D6 | A real graph read whose output is piped into another command is not counted: the status document is cut off, the outcome reads unknown, and the filter from #2501 drops it. Found 2027-01-01 while counting by hand: 2 such reads in this session | `capability_evidence.py` | Open, by decision: no repair before the S8 design is read. It undercounts and never blocks |
+
+## What the tests do not cover
+
+| Doubt | State |
+|---|---|
+| A read made through a wrapper script is not recorded | D2, open |
+| The hosted `graph_find_*` path | Tested only; no session here had the tools connected |
+| An unrelated earlier read does not settle the reuse check | Tested only; in W4 the agent searched on its own |
+| A here-document inside a command substitution passed to `bash -c` | Treated as text, so a call inside it is not counted |
+
+## The report after this slice
+
+`capability_utilization_report.py --aggregate`, this machine, five sessions: four
+denials, four followed by the check, none released. Topology: 14 calls, 14 answered,
+4 in answer to a denial. Vault: 3 calls, 2 answered. Graph: the recorded figure is not
+usable for this slice (D1 inflated it and D2 hid the real reads); after D1 the count
+for new sessions is correct for direct calls only. Hook latency with the launcher:
+PreToolUse median 177 ms over 11 runs, max 377 ms.
+
+## The note's eight measures, against what exists
+
+| Measure | Source today |
+|---|---|
+| Existing capability utilization | The report's funnel, this machine only |
+| Shared fixes benefiting multiple consumers | UNKNOWN: nothing joins a fix to its consumers |
+| Duplicate implementation | UNKNOWN beyond reuse denials followed by a search (4) |
+| Tokens spent on reconnaissance | UNKNOWN to the session; a headless run reports its own cost |
+| Cost per successful engineering change | UNKNOWN |
+| Time from specification to qualified product | UNKNOWN here; the compiler and birth receipts would carry it |
+| Repeated CI failures | Not read here; Core's nightly sink and the debt intelligence pack own it |
+| Correct first-time decisions | UNKNOWN |
+
+Nothing was built to fill these.
+
+## Distribution: one guide, in the layer every session loads
+
+Operator ruling, 2026-12-31: the capability layer lives above the skills. The guide to
+which read answers which question, with the measured limits above, is in the
+always-loaded rule `rules/97-graph-layer-boundary.mdc` ("Organization reads"). Every
+session and every mode loads that rule; SessionStart also prints both routes.
+
+The rule holds the short form: three reads and what every answer leaves out. The
+always-loaded rules are under a byte budget that is at its ceiling, so the section was
+paid for inside the same rule: two dated change notes whose content its table already
+states were removed, and the Organization row now points at the section. The budget was
+not raised. The per-question detail stays in this file.
+
+No skill carries the guide. `skills/l9-code-analysis/references/dependency-analysis.md`
+points at the rule as the authority and holds no graph-read guidance of its own: its
+older paragraphs were removed once #2502 had merged, and that pull request's
+`fact_status` point is one line of the rule. What each status means stays with the
+reader: `status_means` in every answer, and the module's docstring. The bootloaders of
+`l9-global-architect`, `l9-coding-agent` and `l9-pr-remediation` and the CTO child
+prompt are unchanged and need no change: they inherit the rule (seam S10 closed, not
+needed).
+
+## A count by hand, 2027-01-01
+
+Scope: this machine, four sessions since 2026-12-31, from the usage log as recorded at
+the time. A recount with the classifier now on main was **not measured**: it needs the
+host transcripts, and a gate refuses any interpreter read of them.
+
+Of 50 recorded discovery rows (`find`, `ask`, `dependents`), 24 were real calls and 26
+were only mentions, nearly all from documentation this session wrote through
+here-documents. Nine further real graph reads went through a wrapper script and are in
+no record (D2). The fix for mentions is on main with #2501; its effect in an ordinary
+session after release has not been observed yet.

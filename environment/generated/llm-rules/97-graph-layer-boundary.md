@@ -4,14 +4,10 @@ description: Keep structural code graphs, canonical episodic memory (MemoryServi
 
 # Graph Layer Boundary
 
-**Updated: 2026-09-07** *(single-path write row superseded 2026-09-13)* — episodic and resume rows rebound to the canonical control plane (CANONICAL_LAW §8.2/§8.3, ADR-0030). Graphiti is a projection memory owns, not a layer this repository reads or writes.
-
-**Updated: 2026-09-13** — ADR-0031 / CANONICAL_LAW §8.5: the interactive-write row is dual. Ordinary / cold model writes use MCP `memory.write_agent` (no `phase_lock`, no SessionStart receipt); conflict-sensitive writes remain `memory.phase_lock` → `memory.write_governed`.
-
 | Layer | Tool | Answers |
 |---|---|---|
 | Structural | `code-graph-rag` MCP | Where in code? Who imports it? What is the blast radius? |
-| Organization | `python3 ~/.cursor-governance/ops/scripts/topology_query.py find <name>` | Does another repository have it? No hit is not absence. |
+| Organization | Below | Who provides or uses it? Empty is not absence. |
 | Episodic | Canonical memory: `l9-graphite-memory` `MemoryService` (**one authority**; `python -m ops.memory.cli` and the `l9-graphite-memory` MCP server are adapters — ADR-0005/ADR-0030; Graphiti is its downstream projection) | What was decided? Which ADR or operating lesson applies? |
 | Session resume | Canonical continuation record (`ContinuationCapsuleV2`, `python -m ops.memory.cli hydrate`) | Where did the repository session stop? |
 | Interactive write | MCP `l9-graphite-memory`: ordinary / cold `memory.write_agent` (no `phase_lock`); conflict-sensitive `memory.phase_lock` → `memory.write_governed` (ADR-0031) | How does a model record a durable fact mid-session? |
@@ -43,5 +39,19 @@ Repository overlays may add domain-specific structural-graph procedures without 
 - **Product / domain memory** — application runtime stores (e.g. consumer product Neo4j matching, Odoo state, Gate intelligence) are **not** agent resume SSOT and must not be written or read as Cursor session memory.
 - Do not invent a second agent-memory stack when one adapter (CLI or MCP) is unhealthy — fix the binding (`make memory-binding`).
 - Do not route a model-authored fact through generic `memory.ingest` or the operator CLI `write` to avoid `memory.write_agent` / `memory.write_governed`.
+
+## Organization reads (skills inherit; no copies)
+
+Ask before reading widely; not a precondition. On `CEG_UNAVAILABLE` use `find`.
+
+| Need | Ask |
+|---|---|
+| Who provides it | `topology_ceg.py ask KIND` (command, http-route, library-export) |
+| What a change reaches; a shared failure | `topology_ceg.py dependents OWNER/NAME` |
+| Where a name occurs | `topology_query.py find <name>` |
+
+69/69 citations right (2026-12-31); recall is the limit. Never read it as "none", "all" or
+interface clearance. Only `fact_status: confirmed` is current. Absent: config pins, run-time
+fetches, vendored copies, templates, rulesets, most HTTP/MCP.
 
 <!-- generated-from: rules/97-graph-layer-boundary.mdc; do-not-edit -->

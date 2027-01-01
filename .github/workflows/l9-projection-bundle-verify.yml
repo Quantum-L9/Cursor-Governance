@@ -5,8 +5,8 @@
 #   layer: operations
 #   owner: governance-control-plane
 #   status: active
-#   version: 2.1.0
-#   updated: 2026-11-21
+#   version: 3.0.0
+#   updated: 2026-12-29
 name: L9 Projection Bundle Verify
 on:
   pull_request:
@@ -34,6 +34,7 @@ on:
       - "tools/authority/verify_coding_projection.py"
       - "ops/scripts/coding_projection_status.py"
       - "tools/authority/produce_projection_bundle.py"
+      - "ops/scripts/verify_projection_bundles.py"
       - ".github/workflows/l9-projection-bundle-verify.yml"
   push:
     branches:
@@ -62,6 +63,7 @@ on:
       - "tools/authority/verify_coding_projection.py"
       - "ops/scripts/coding_projection_status.py"
       - "tools/authority/produce_projection_bundle.py"
+      - "ops/scripts/verify_projection_bundles.py"
   # Drift detection: Quantum-L9/.github main moves without any Cursor-Governance change, so
   # path triggers alone leave main green while a bundle is STALE. These runs verify the
   # committed bundles on main against the current authority main and fail when one is not
@@ -82,6 +84,12 @@ jobs:
     # Consumer verification of each committed bundle with its own skill verifier, against
     # Quantum-L9/.github at the exact revision the bundle names; GAR additionally resolves
     # admission against an independently checked-out .github main.
+    # One job runs every leg, one after another (2026-12-29). It was a matrix of one
+    # runner per bundle, each billed a whole minute for a few seconds of verification.
+    # ops/scripts/verify_projection_bundles.py holds the leg list and each leg's steps
+    # unchanged, runs every leg whatever the others did (the matrix was fail-fast: false),
+    # and fails at the end naming each failed leg: one log group per leg, a results table
+    # in the step summary, one error annotation per failed leg.
     # Runs pull-request code, so it holds no secret and never touches the private compiler.
     # Producer attestation (byte-for-byte replay with the pinned compiler) runs only in the
     # trusted workflow l9-projection-bundle-trusted-replay.yml.
@@ -92,16 +100,11 @@ jobs:
       github.event_name == 'workflow_dispatch' ||
       github.event_name == 'repository_dispatch'
     runs-on: ubuntu-latest
+    # The 17 legs take about five minutes together (measured 2026-12-29, about 16
+    # seconds a leg); a hung verifier ends here, not at the six-hour default.
+    timeout-minutes: 20
     permissions:
       contents: read
-    strategy:
-      fail-fast: false
-      matrix:
-        bundle: [architecture_intelligence, coding_agent_execution, pr_audit, operating_plane_v2,
-                 domain_architecture, domain_governance, domain_evidence_provenance, domain_contracts_conformance, domain_capabilities_dependencies, domain_strategic_value, domain_signals,
-                 domain_identity_attribution,
-                 technical_coordination, autonomy, strategic_planning_context,
-                 strategic_metacognition, strategic_planner_value]
     steps:
       - name: Checkout Cursor-Governance
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -114,223 +117,24 @@ jobs:
           python-version: "3.12"
       - name: Install YAML dependency
         run: python -m pip install "pyyaml>=6.0,<7"
-      - name: Resolve bundle authority revision
-        id: lock
-        working-directory: governance
-        shell: bash
-        env:
-          BUNDLE: ${{ matrix.bundle }}
-        run: |
-          lock="generated/governance/$BUNDLE/bundle.lock.json"
-          if [[ ! -f "$lock" ]]; then
-            echo "present=false" >> "$GITHUB_OUTPUT"
-            echo "no $BUNDLE bundle in this tree; nothing to verify"
-            exit 0
-          fi
-          echo "present=true" >> "$GITHUB_OUTPUT"
-          revision="$(python -c 'import json,sys; print(json.load(open(sys.argv[1]))["authority"]["revision"])' "$lock")"
-          compiler="$(python -c 'import json,sys; print(json.load(open(sys.argv[1]))["producer"]["revision"])' "$lock")"
-          for value in "$revision" "$compiler"; do
-            [[ "$value" =~ ^[0-9a-f]{40}$ ]] || { echo "bundle.lock.json revisions must be full 40-hex SHAs"; exit 1; }
-          done
-          printf 'revision=%s\ncompiler=%s\n' "$revision" "$compiler" >> "$GITHUB_OUTPUT"
-      - name: Checkout canonical Semantic Foundation at the bundle revision
-        if: steps.lock.outputs.present == 'true'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        with:
-          repository: Quantum-L9/.github
-          ref: ${{ steps.lock.outputs.revision }}
-          path: org-authority
-          fetch-depth: 0
-          persist-credentials: false
-          # Quantum-L9/.github is private: a pull-request workflow may hold exactly one
-          # secret, this read-only token scoped to that repository, never persisted
-          # (docs/DEGRADED_MODE_CONTRACT.md, 2026-11-16; the bundle contract tests pin it).
-          token: ${{ secrets.L9_GITHUB_READ_TOKEN }}
-      - name: Verify the architecture-intelligence bundle at the revision it names (candidate mode)
-        if: steps.lock.outputs.present == 'true' && matrix.bundle == 'architecture_intelligence'
-        working-directory: governance
-        env:
-          PYTHONDONTWRITEBYTECODE: "1"
-          REVISION: ${{ steps.lock.outputs.revision }}
-        shell: bash
-        run: |
-          set +e
-          python skills/l9-global-architect/scripts/verify_architecture_intelligence.py \
-            --mode candidate \
-            --authority-root ../org-authority \
-            --expect-revision "$REVISION"
-          code=$?
-          # 5 = BUNDLE_VERIFIED: coherent and current at its revision. Anything else fails.
-          [[ $code -eq 5 ]] || exit 1
-      # Architect-mode domain bundles (governance/architect-mode/MODE.yaml) are verified by the
-      # same binding-parameterized adapter, one binding per domain.
-      - name: Verify the architect-mode domain bundle at the revision it names (candidate mode)
-        if: steps.lock.outputs.present == 'true' && (startsWith(matrix.bundle, 'domain_') || matrix.bundle == 'technical_coordination' || matrix.bundle == 'autonomy' || matrix.bundle == 'strategic_planning_context' || matrix.bundle == 'strategic_metacognition' || matrix.bundle == 'strategic_planner_value')
-        working-directory: governance
-        env:
-          PYTHONDONTWRITEBYTECODE: "1"
-          REVISION: ${{ steps.lock.outputs.revision }}
-          BUNDLE: ${{ matrix.bundle }}
-        shell: bash
-        run: |
-          name="${BUNDLE#domain_}"; name="${name//_/-}"
-          binding="governance/projection-bindings/$name.yaml"
-          set +e
-          python skills/l9-global-architect/scripts/verify_architecture_intelligence.py \
-            --binding "$binding" \
-            --mode candidate \
-            --authority-root ../org-authority \
-            --expect-revision "$REVISION"
-          code=$?
-          # 5 = BUNDLE_VERIFIED: coherent and current at its revision. Anything else fails.
-          [[ $code -eq 5 ]] || exit 1
-      - name: Verify the pr-audit bundle at the revision it names (candidate mode)
-        if: steps.lock.outputs.present == 'true' && matrix.bundle == 'pr_audit'
-        working-directory: governance
-        env:
-          PYTHONDONTWRITEBYTECODE: "1"
-          REVISION: ${{ steps.lock.outputs.revision }}
-        shell: bash
-        run: |
-          set +e
-          python skills/l9-pr-audit/scripts/verify_canonical_authority.py \
-            --mode candidate \
-            --authority-root ../org-authority \
-            --expect-revision "$REVISION"
-          code=$?
-          # 5 = BUNDLE_VERIFIED: coherent and current at its revision. Anything else fails.
-          [[ $code -eq 5 ]] || exit 1
-      - name: Verify the coding-agent-execution bundle at the revision it names
-        if: steps.lock.outputs.present == 'true' && matrix.bundle == 'coding_agent_execution'
-        working-directory: governance
-        env:
-          PYTHONDONTWRITEBYTECODE: "1"
-          REVISION: ${{ steps.lock.outputs.revision }}
-        shell: bash
-        run: |
-          # The coding verifier binds law bytes to the pin from commit objects, requires the
-          # checkout's HEAD to be the pin (the checkout above is exactly that revision), and
-          # refuses a pin no fetched origin ref contains, so the canonical main is fetched first.
-          # fetch-depth: 0 already fetched every ref seconds ago; a second fetch has no
-          # credential (persist-credentials: false) against the private repository.
-          git -C ../org-authority rev-parse --verify -q refs/remotes/origin/main >/dev/null
-          python skills/l9-coding-agent/scripts/verify_canonical_binding.py \
-            --authority-root ../org-authority \
-            --bundle generated/governance/coding_agent_execution \
-            --expect-revision "$REVISION"
-      - name: Verify operating-plane v2 against the exact bundle revision (candidate only)
-        if: steps.lock.outputs.present == 'true' && matrix.bundle == 'operating_plane_v2'
-        working-directory: governance
-        shell: bash
-        env:
-          REVISION: ${{ steps.lock.outputs.revision }}
-        run: |
-          # fetch-depth: 0 already fetched every ref seconds ago; a second fetch has no
-          # credential (persist-credentials: false) against the private repository.
-          git -C ../org-authority rev-parse --verify -q refs/remotes/origin/main >/dev/null
-          set +e
-          python ops/scripts/operating_plane_v2_projection.py \
-            --authority-root ../org-authority --mode candidate > operating_plane_v2_candidate.json
-          code=$?
-          set -e
-          python -c 'import json; r=json.load(open("operating_plane_v2_candidate.json")); print("status:", r["status"], "reason:", r["reason"])' | tee -a "$GITHUB_STEP_SUMMARY"
-          [[ $code -eq 5 ]] || exit 1
-      # Admission is resolved independently of bundle.lock.json by the shared resolver: the
-      # verifier reads the tip of Quantum-L9/.github main from its own checkout and judges the
-      # binding's owner decision for each exact candidate digest. The owner admitted
-      # architecture intelligence on 2026-10-21, so the only passing outcome is
-      # ADMITTED_AND_CURRENT (exit 0); a fall back to BUNDLE_VERIFIED (exit 5), REJECTED,
-      # BLOCKED or STALE fails the job, and the reason is reported, not hidden.
-      - name: Checkout Quantum-L9/.github main independently of the lock
-        if: steps.lock.outputs.present == 'true' && (matrix.bundle == 'architecture_intelligence' || matrix.bundle == 'pr_audit' || matrix.bundle == 'operating_plane_v2' || (startsWith(matrix.bundle, 'domain_') || matrix.bundle == 'technical_coordination' || matrix.bundle == 'autonomy' || matrix.bundle == 'strategic_planning_context' || matrix.bundle == 'strategic_metacognition' || matrix.bundle == 'strategic_planner_value'))
+      # One clone serves every leg. fetch-depth: 0 fetches every branch and tag, so the
+      # revision each bundle.lock.json names is in it; the script copies it per leg and
+      # detaches the copy at that revision (org-authority) or leaves it at main
+      # (org-main). A revision no branch or tag contains fails its leg, as it failed the
+      # per-leg checkout before.
+      - name: Checkout Quantum-L9/.github main with every ref (the source of each leg's checkouts)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           repository: Quantum-L9/.github
           ref: main
-          path: org-main
+          path: org-source
           fetch-depth: 0
           persist-credentials: false
           # Quantum-L9/.github is private: a pull-request workflow may hold exactly one
           # secret, this read-only token scoped to that repository, never persisted
           # (docs/DEGRADED_MODE_CONTRACT.md, 2026-11-16; the bundle contract tests pin it).
           token: ${{ secrets.L9_GITHUB_READ_TOKEN }}
-      - name: Resolve admission against authority main (admitted mode)
-        if: steps.lock.outputs.present == 'true' && matrix.bundle == 'architecture_intelligence'
+      - name: Verify every bundle (one leg each; all legs run, then the job fails if any did)
         working-directory: governance
-        env:
-          PYTHONDONTWRITEBYTECODE: "1"
         shell: bash
-        run: |
-          git -C ../org-main update-ref refs/remotes/origin/main HEAD
-          set +e
-          python skills/l9-global-architect/scripts/verify_architecture_intelligence.py \
-            --authority-root ../org-main > admission.json
-          code=$?
-          set -e
-          python -c 'import json,sys; r=json.load(open("admission.json")); print("status:", r["status"], "authority:", r.get("authority_status"), "reason:", r["reason"])' | tee -a "$GITHUB_STEP_SUMMARY"
-          [[ $code -eq 0 ]] || exit 1
-      - name: Resolve architect-mode domain admission against authority main (admitted mode)
-        if: steps.lock.outputs.present == 'true' && (startsWith(matrix.bundle, 'domain_') || matrix.bundle == 'technical_coordination' || matrix.bundle == 'autonomy' || matrix.bundle == 'strategic_planning_context' || matrix.bundle == 'strategic_metacognition' || matrix.bundle == 'strategic_planner_value')
-        working-directory: governance
-        env:
-          PYTHONDONTWRITEBYTECODE: "1"
-          BUNDLE: ${{ matrix.bundle }}
-        shell: bash
-        run: |
-          name="${BUNDLE#domain_}"; name="${name//_/-}"
-          binding="governance/projection-bindings/$name.yaml"
-          git -C ../org-main update-ref refs/remotes/origin/main HEAD
-          set +e
-          python skills/l9-global-architect/scripts/verify_architecture_intelligence.py \
-            --binding "$binding" \
-            --authority-root ../org-main > admission.json
-          code=$?
-          set -e
-          python -c 'import json,sys; r=json.load(open("admission.json")); print("status:", r["status"], "authority:", r.get("authority_status"), "reason:", r["reason"])' | tee -a "$GITHUB_STEP_SUMMARY"
-          [[ $code -eq 0 ]] || exit 1
-      - name: Resolve pr-audit admission against authority main (admitted mode)
-        if: steps.lock.outputs.present == 'true' && matrix.bundle == 'pr_audit'
-        working-directory: governance
-        env:
-          PYTHONDONTWRITEBYTECODE: "1"
-        shell: bash
-        run: |
-          git -C ../org-main update-ref refs/remotes/origin/main HEAD
-          set +e
-          python skills/l9-pr-audit/scripts/verify_canonical_authority.py \
-            --authority-root ../org-main > admission.json
-          code=$?
-          set -e
-          python -c 'import json,sys; r=json.load(open("admission.json")); print("status:", r["status"], "authority:", r.get("authority_status"), "reason:", r["reason"])' | tee -a "$GITHUB_STEP_SUMMARY"
-          [[ $code -eq 0 ]] || exit 1
-      - name: Report the coding projection status against authority main
-        if: steps.lock.outputs.present == 'true' && matrix.bundle == 'coding_agent_execution'
-        working-directory: governance
-        env:
-          PYTHONDONTWRITEBYTECODE: "1"
-        shell: bash
-        run: |
-          # fetch-depth: 0 already fetched every ref seconds ago; a second fetch has no
-          # credential (persist-credentials: false) against the private repository.
-          git -C ../org-authority rev-parse --verify -q refs/remotes/origin/main >/dev/null
-          main="$(git -C ../org-authority rev-parse refs/remotes/origin/main)"
-          python ops/scripts/coding_projection_status.py \
-            --authority-root ../org-authority --expect-main "$main" \
-            --format line --fail-on BLOCKED,REJECTED | tee -a "$GITHUB_STEP_SUMMARY"
-
-      - name: Verify operating-plane v2 admission and currency independently
-        if: steps.lock.outputs.present == 'true' && matrix.bundle == 'operating_plane_v2'
-        working-directory: governance
-        env:
-          PYTHONDONTWRITEBYTECODE: "1"
-        shell: bash
-        run: |
-          git -C ../org-main update-ref refs/remotes/origin/main HEAD
-          set +e
-          python ops/scripts/operating_plane_v2_projection.py \
-            --authority-root ../org-main --mode admitted > operating_plane_v2_admitted.json
-          code=$?
-          set -e
-          python -c 'import json; r=json.load(open("operating_plane_v2_admitted.json")); print("status:", r["status"], "reason:", r["reason"])' | tee -a "$GITHUB_STEP_SUMMARY"
-          [[ $code -eq 0 ]] || exit 1
+        run: python ops/scripts/verify_projection_bundles.py

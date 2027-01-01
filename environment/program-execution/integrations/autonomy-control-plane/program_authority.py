@@ -292,6 +292,39 @@ class ProgramAuthorityVerifier:
                 )
         return parent
 
+    def require_not_halted(self) -> None:
+        """Refuse while the Controller's own record says this campaign is halted.
+
+        The record is the ``global_halt`` entry `pec halt` and `pec resume`
+        write. It is read again for every action and every grant. Only a stored
+        ``false`` lets work go on: a record that is missing or cannot be read
+        refuses. An unbound workspace has no record; its callers refuse it.
+        """
+        if not self.is_bound():
+            return
+        try:
+            connection = self._connect()
+            try:
+                row = connection.execute(
+                    "SELECT value FROM meta WHERE key = 'global_halt'"
+                ).fetchone()
+            finally:
+                connection.close()
+            halted = None if row is None else json.loads(row["value"])
+        except (sqlite3.Error, ValueError, TypeError) as exc:
+            raise ProgramAuthorityError(
+                f"PROGRAM_HALT_UNREADABLE: cannot read the halt record of {self.workspace}: {exc}"
+            ) from exc
+        if halted is True:
+            raise ProgramAuthorityError(
+                f"PROGRAM_HALTED: the campaign at {self.workspace} is halted; "
+                "nothing is authorized until `pec resume`"
+            )
+        if halted is not False:
+            raise ProgramAuthorityError(
+                f"PROGRAM_HALT_UNREADABLE: {self.workspace} has no usable halt record"
+            )
+
     def _connect(self) -> sqlite3.Connection:
         """A connection that cannot write, whichever SQLite build is present."""
         path = self.state_path
@@ -630,7 +663,8 @@ class ProgramBoundEffectAuthorizer:
 
     Order matters and is fail-closed at every step:
 
-    1. re-read the canonical Program parent (no cache, no transition);
+    1. refuse while the campaign is halted, then re-read the canonical Program
+       parent (no cache, no transition);
     2. resolve the capability, admitting `test.run` only for a shell command
        the canonical validation grammar accepts;
     3. normalize the resource inside the bound worktree, refusing escapes;
@@ -676,6 +710,7 @@ class ProgramBoundEffectAuthorizer:
     ) -> EffectDecision:
         arguments = dict(arguments or {})
         try:
+            self.verifier.require_not_halted()
             parent = self.verifier.parent_from_authority(self.authority)
         except ProgramAuthorityError as exc:
             return self._denied(tool_name, exc)
@@ -803,10 +838,9 @@ class ProgramBoundEffectAuthorizer:
         # inference and can never name the authority it is asking for.
         untrusted = {key: value for key, value in arguments.items() if key != "capability"}
         if tool_name not in tool_hook.TOOL_CAPABILITY_MAP:
-            # The root inference falls back to `repository.read` for any name it
-            # does not know. A read default on an unknown tool is fail-open: an
-            # unmapped mutating tool would be authorized as a read. Unknown
-            # tools are refused, never guessed.
+            # The root inference refuses the same names. Checking here first keeps
+            # this bridge's own error type and decision code. Unknown tools are
+            # refused, never guessed.
             raise ProgramAuthorityError(
                 f"TOOL_UNMAPPED: {tool_name!r} has no root capability mapping; "
                 "an unmapped tool is refused, never defaulted to a read"

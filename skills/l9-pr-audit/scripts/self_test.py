@@ -35,34 +35,70 @@ A = "a" * 40
 B = "b" * 40
 C = "c" * 40
 
-# The fixture audit binds a disposable copy of the committed canonical bundle. The builder
+# The fixture audit binds disposable copies of the committed domain bundles. The builder
 # authenticates composed bytes through the pack's verifier, so the fixture binding is that
-# verifier's own record of the bundle, recorded as admitted (admission is the binding's
-# separate claim). A CANONICAL_LAW source resolves to L9-EVIDENCE-001 in namespace invariants.
-CANONICAL_BUNDLE_SOURCE = bab.REPO_ROOT / "generated/governance/pr_audit"
+# verifier's own identity rows, recorded as admitted (admission is the binding's separate
+# claim). A CANONICAL_LAW source resolves to L9-EVIDENCE-001 in namespace invariants of the
+# one domain its composition digest names.
+CANONICAL_BUNDLE_SOURCE = bab.REPO_ROOT / "generated/governance"
 _VERIFIER = bab.canonical_verifier()
 assert _VERIFIER is not None, "the canonical-authority verifier must load"
-_PINS = _VERIFIER.load_binding(_VERIFIER.DEFAULT_BINDING)
-_VERIFIED = _VERIFIER.verify_bundle(CANONICAL_BUNDLE_SOURCE, _PINS)
-CANONICAL_VIEW = _VERIFIED["composed"]
-CANONICAL_RECORD = _VERIFIER.state_record(
-    _VERIFIED,
-    _PINS,
+_BINDING = _VERIFIER.load_binding(_VERIFIER.DEFAULT_BINDING)
+_DOMAINS = _VERIFIER.domain_bindings(_BINDING)
+CANONICAL_BUNDLES = [Path(pins["input"]["bundle"]["path"]).name for _, pins in _DOMAINS]
+_VERIFIED = [
+    _VERIFIER.verify_bundle(CANONICAL_BUNDLE_SOURCE / name, pins)
+    for name, (_, pins) in zip(CANONICAL_BUNDLES, _DOMAINS, strict=True)
+]
+CANONICAL_VIEWS = {v["composition_digest"]: v["composed"] for v in _VERIFIED}
+CANONICAL_REVISION = "d" * 40
+CANONICAL_RECORD = _VERIFIER.consumer_slot(
     mode="admitted",
     status="ADMITTED_AND_CURRENT",
-    admission={"status": "ADMITTED_AND_CURRENT", "reason": "ADMITTED"},
+    bundle_status="BUNDLE_VERIFIED",
+    authority_status={
+        ref: {"status": "ADMITTED_AND_CURRENT", "reason": "ADMITTED"} for ref, _ in _DOMAINS
+    },
+    authoritative=True,
+    load_status="LOADED",
+    authority_repository=_BINDING["input"]["authority"]["repository"],
+    authority_revision=CANONICAL_REVISION,
+    consumer_binding={
+        "ref": _BINDING["input"]["authority"]["consumer_binding_ref"],
+        "digest": "sha256:" + "e" * 64,
+        "revision": CANONICAL_REVISION,
+    },
+    domains=[
+        _VERIFIER.domain_row(v, pins) for v, (_, pins) in zip(_VERIFIED, _DOMAINS, strict=True)
+    ],
+    producer=_VERIFIED[0]["lock"]["producer"],
 )
-CANONICAL_INVARIANTS = bab.canonical_invariant_ids(CANONICAL_VIEW)
-CANONICAL_INVARIANT_SOURCE = CANONICAL_RECORD["component_sources"]["invariants"]
+CANONICAL_INVARIANTS = bab.canonical_invariant_ids(CANONICAL_VIEWS)
+# The domain the fixture's law source is read from, and one that carries no such record.
+CANONICAL_ROW = next(
+    r
+    for r in CANONICAL_RECORD["domains"]
+    if r["projection_profile"]["ref"] == "l9.projection/contracts-conformance@3"
+)
+OTHER_ROW = next(
+    r
+    for r in CANONICAL_RECORD["domains"]
+    if r["projection_profile"]["ref"] == "l9.projection/architecture@2"
+)
+CANONICAL_INVARIANT_SOURCE = CANONICAL_ROW["component_sources"]["invariants"]
 assert "L9-EVIDENCE-001" in CANONICAL_INVARIANTS
+assert len(set(CANONICAL_INVARIANTS)) == len(CANONICAL_INVARIANTS)
+FORGED_BUNDLE = Path(CANONICAL_ROW["bundle_ref"]).name
 
 
 def copy_canonical_bundle(root: Path, forged_invariant: str | None = None) -> Path:
-    """Copy the committed bundle to *root*; optionally append one invariant to its composed
-    view in place, leaving the declared composition_digest, the lock and the binding unchanged."""
-    shutil.copytree(CANONICAL_BUNDLE_SOURCE, root)
+    """Copy the bound domain bundles under *root*; optionally append one invariant to one
+    domain's composed view in place, leaving its declared composition_digest, its lock and
+    the binding unchanged."""
+    for name in CANONICAL_BUNDLES:
+        shutil.copytree(CANONICAL_BUNDLE_SOURCE / name, root / name)
     if forged_invariant is not None:
-        path = root / bab.COMPOSED_VIEW_NAME
+        path = root / FORGED_BUNDLE / bab.COMPOSED_VIEW_NAME
         view = json.loads(path.read_text(encoding="utf-8"))
         view["payload"]["invariants"]["invariants"].append(
             {"id": forged_invariant, "owner": "Quantum-L9/.github", "scope": "global"}
@@ -79,8 +115,8 @@ def evidence(
     properties: list[str],
     findings: list[str] | None = None,
     **extra: object,
-) -> dict[str, object]:
-    item: dict[str, object] = {
+) -> dict[str, Any]:
+    item: dict[str, Any] = {
         "evidence_id": eid,
         "evidence_type": etype,
         "epistemic_state": "CONFIRMED",
@@ -97,7 +133,7 @@ def evidence(
     return item
 
 
-def synthetic_change_ledger() -> dict[str, object]:
+def synthetic_change_ledger() -> dict[str, Any]:
     snapshot = {
         "repository": "Quantum-L9/example",
         "pr_number": 1,
@@ -131,7 +167,7 @@ def synthetic_change_ledger() -> dict[str, object]:
     return bcl.build(snapshot)
 
 
-def sync_red_team(audit: dict[str, object]) -> None:
+def sync_red_team(audit: dict[str, Any]) -> None:
     claims = {item["claim_id"]: item for item in audit["claim_validation_matrix"]}
     objective_status = {
         item["objective_id"]: item for item in audit["change_discipline"]["objective_closure"]
@@ -196,8 +232,8 @@ def sync_red_team(audit: dict[str, object]) -> None:
         probe["finding_ids"] = list(claim["finding_ids"]) if probe["result"] == "FALSIFIED" else []
 
 
-def populate_v18_closures(audit: dict[str, object], ledger: dict[str, object]) -> None:
-    rows: list[dict[str, object]] = []
+def populate_v18_closures(audit: dict[str, Any], ledger: dict[str, Any]) -> None:
+    rows: list[dict[str, Any]] = []
     for seed in ledger.get("closure_seeds", []):
         kind = seed["closure_kind"]
         payload = seed["payload"]
@@ -261,7 +297,7 @@ def populate_v18_closures(audit: dict[str, object], ledger: dict[str, object]) -
     }
 
 
-def base_audit() -> dict[str, object]:
+def base_audit() -> dict[str, Any]:
     ledger = synthetic_change_ledger()
     machine_claim_ids = [item["claim_id"] for item in ledger["claim_seeds"]]
     red_properties = (
@@ -290,7 +326,7 @@ def base_audit() -> dict[str, object]:
                 "E-CANON",
                 "INVARIANT",
                 CANONICAL_RECORD["authority_revision"],
-                f"The admitted canonical bundle binds {len(CANONICAL_INVARIANTS)} global invariants; this attests the bound set only.",
+                f"The admitted canonical binding binds {len(CANONICAL_INVARIANTS)} global invariants; this attests the bound set only.",
                 ["canonical_invariant_set"] + [f"invariant:{i}" for i in CANONICAL_INVARIANTS],
             ),
             # Canonical evidence is anchored to the authority repository, not the audited one.
@@ -537,7 +573,7 @@ def base_audit() -> dict[str, object]:
                         "source_ref": CANONICAL_INVARIANT_SOURCE["source_ref"],
                         "source_digest": CANONICAL_INVARIANT_SOURCE["source_digest"],
                         "projection_digest": CANONICAL_INVARIANT_SOURCE["projection_digest"],
-                        "composition_digest": CANONICAL_RECORD["composition_digest"],
+                        "composition_digest": CANONICAL_ROW["composition_digest"],
                     },
                 },
                 {
@@ -2608,6 +2644,38 @@ def main() -> int:
     assert_has(errors, "canonical_ref source_class unbound is not a bound source class")
     assert_has(errors, "does not exist in bound namespace unbound of the composed view")
 
+    # The composition digest names one view. A digest no bound domain has is refused, and a
+    # citation that names another domain borrows nothing from the one that carries the record.
+    bad = copy.deepcopy(audit)
+    bad["authority_resolution"]["sources"][1]["canonical_ref"]["composition_digest"] = (
+        "sha256:" + "3" * 64
+    )
+    assert_has(
+        bab.validate_audit(bad), "canonical_ref composition_digest does not match any bound domain"
+    )
+    bad = copy.deepcopy(audit)
+    bad["authority_resolution"]["sources"][1]["canonical_ref"]["composition_digest"] = OTHER_ROW[
+        "composition_digest"
+    ]
+    errors = bab.validate_audit(bad)
+    assert_has(
+        errors, "canonical_ref projection_digest does not match the bound invariants component"
+    )
+    assert_has(errors, "does not exist in bound namespace invariants of the composed view")
+
+    # Every bound domain is recorded: one dropped, reordered or altered row binds nothing.
+    for change in (
+        lambda rows: rows.pop(),
+        lambda rows: rows.reverse(),
+        lambda rows: rows[0].update(authority_revision="f" * 40),
+    ):
+        bad = copy.deepcopy(audit)
+        change(bad["canonical_authority_binding"]["domains"])
+        assert_has(bab.validate_audit(bad), "CANONICAL_INVARIANT obligations cannot be checked")
+    bad = copy.deepcopy(audit)
+    bad["canonical_authority_binding"]["consumer_binding"] = None
+    assert_has(bab.validate_audit(bad), "requires the admitted consumer_binding")
+
     bad = copy.deepcopy(audit)
     del bad["authority_resolution"]["sources"][1]["canonical_ref"]["record_id"]
     assert bab.validate_audit(bad), "canonical_ref without record_id must fail schema validation"
@@ -2617,7 +2685,12 @@ def main() -> int:
     # stayed unchanged, fails closed for both law resolution and invariant coverage, and a
     # caller-supplied copy of that forged view is no substitute for the bundle's bytes.
     forged_root = copy_canonical_bundle(Path(canonical_td.name) / "forged", "L9-FOO-999")
-    forged_view = json.loads((forged_root / bab.COMPOSED_VIEW_NAME).read_text(encoding="utf-8"))
+    forged_views = {
+        **CANONICAL_VIEWS,
+        CANONICAL_ROW["composition_digest"]: json.loads(
+            (forged_root / FORGED_BUNDLE / bab.COMPOSED_VIEW_NAME).read_text(encoding="utf-8")
+        ),
+    }
     forged: Any = copy.deepcopy(audit)
     forged["authority_resolution"]["sources"][1]["authority_id"] = "L9-FOO-999"
     forged["authority_resolution"]["sources"][1]["canonical_ref"]["record_id"] = "L9-FOO-999"
@@ -2634,26 +2707,26 @@ def main() -> int:
     )
     forged["audit_passes"][-1]["observed_obligation_ids"].append("OB-CANON-1-L9-FOO-999")
     unauthenticated = (
-        "cannot be resolved: the bound bundle composed view "
-        "(generated/governance/pr_audit/composed.json) is unavailable or does not authenticate"
+        "cannot be resolved: a bound domain's composed view (composed.json) is unavailable or "
+        "does not authenticate"
     )
     try:
         bab.CANONICAL_BUNDLE_ROOT = Path(canonical_td.name) / "missing"
         assert_has(bab.validate_audit(audit), unauthenticated)
         bab.CANONICAL_BUNDLE_ROOT = forged_root
-        assert bab.load_canonical_view(forged) is None, "a forged composed view must not load"
+        assert bab.load_canonical_views(forged) is None, "a forged composed view must not load"
         for candidate in (audit, forged):
             errors = bab.validate_audit(candidate)
             assert_has(errors, unauthenticated)
             assert_has(errors, "CANONICAL_INVARIANT obligations cannot be checked")
         bab.CANONICAL_BUNDLE_ROOT = canonical_root
-        errors = bab.validate_semantics(forged, canonical_view=forged_view)
+        errors = bab.validate_semantics(forged, canonical_views=forged_views)
         assert_has(errors, f"authority L9-FOO-999 {unauthenticated}")
         assert_has(errors, "CANONICAL_INVARIANT obligations cannot be checked")
     finally:
         bab.CANONICAL_BUNDLE_ROOT = canonical_root
     assert not bab.validate_audit(audit), "fixture must validate again against the bound view"
-    assert not bab.validate_semantics(audit, canonical_view=copy.deepcopy(CANONICAL_VIEW))
+    assert not bab.validate_semantics(audit, canonical_views=copy.deepcopy(CANONICAL_VIEWS))
 
     # Canonical evidence may name the authority repository only at the admitted revision.
     bad = copy.deepcopy(audit)
@@ -2726,7 +2799,7 @@ def main() -> int:
         seed_wrapper,
         "A1",
         canonical_binding=audit["canonical_authority_binding"],
-        canonical_view=CANONICAL_VIEW,
+        canonical_views=CANONICAL_VIEWS,
     )
     canon_rows = [
         o for o in seeded["audit_obligation_ledger"] if o["kind"] == "CANONICAL_INVARIANT"
@@ -2753,7 +2826,7 @@ def main() -> int:
         unadmitted: Any = copy.deepcopy(audit["canonical_authority_binding"])
         unadmitted["status"] = status
         bare = bab.materialize_machine_rows(
-            seed_wrapper, "A1", canonical_binding=unadmitted, canonical_view=CANONICAL_VIEW
+            seed_wrapper, "A1", canonical_binding=unadmitted, canonical_views=CANONICAL_VIEWS
         )
         assert not [
             o for o in bare["audit_obligation_ledger"] if o["kind"] == "CANONICAL_INVARIANT"
@@ -2767,7 +2840,7 @@ def main() -> int:
                 seed_wrapper,
                 "A1",
                 canonical_binding=audit["canonical_authority_binding"],
-                canonical_view=forged_view,
+                canonical_views=forged_views,
             )
         except ValueError as exc:
             assert "refusing to seed canonical invariants" in str(exc)
@@ -3025,7 +3098,7 @@ def main() -> int:
 
         def run_probe(
             command: str, *, timeout: int = 10, output: Path | None = None
-        ) -> tuple[subprocess.CompletedProcess[str], dict[str, object]]:
+        ) -> tuple[subprocess.CompletedProcess[str], dict[str, Any]]:
             argv = [
                 sys.executable,
                 str(executor),

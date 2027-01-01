@@ -12,7 +12,9 @@ from __future__ import annotations
 import collections
 import hashlib
 import json
+import os
 import re
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -22,6 +24,8 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "ops" / "scripts"))
+sys.path.insert(0, str(ROOT / "ops" / "autonomy"))
+import cto_mode  # noqa: E402
 from make_database import make_database  # noqa: E402
 
 # The root Makefile is the generated l9-ci-core make-v2 facade (Repository
@@ -587,3 +591,194 @@ def test_legacy_provider_and_broker_are_retired() -> None:
     assert "<!-- LEGACY_PROVIDER_AND_BROKER_RETIRED_V1 -->" in _read("AGENTS.md")
     assert "<!-- LEGACY_PROVIDER_AND_BROKER_RETIRED_V1 -->" in _read("CANONICAL_LAW.md")
     assert (ROOT / "reports" / "legacy-retirement" / "retirement-receipt.json").is_file()
+
+
+# --- Program Execution is an optional consumer of the root graph (P1-CI) ---------
+
+_PE_DIR = "environment/program-execution"
+_NOT_INSTALLED = "Program Execution is not installed"
+_CAMPAIGN_SCRIPT = "run_campaign.py"
+
+
+def _make_without_program_execution(tmp_path: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    """Run make on copies of the root make files in a tree that holds nothing else."""
+    if not (tmp_path / "Repo.mk").exists():
+        for name in ("Makefile", "Repo.mk"):
+            (tmp_path / name).write_bytes((ROOT / name).read_bytes())
+        (tmp_path / "ops" / "make").mkdir(parents=True)
+        for fragment in MAKE_DIR.glob("*.mk"):
+            (tmp_path / "ops" / "make" / fragment.name).write_bytes(fragment.read_bytes())
+        (tmp_path / "x.plan.md").write_text("plan\n", encoding="utf-8")
+    # `make pr` runs this file: its MAKELEVEL, MAKEFLAGS and WS must not reach this make.
+    inherited = ("MAKELEVEL", "MAKEFLAGS", "MFLAGS", "MAKEOVERRIDES", "WS", "INTENT", "TARGET")
+    return subprocess.run(
+        ["make", "--no-print-directory", *args],
+        env={key: value for key, value in os.environ.items() if key not in inherited},
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=60,
+    )
+
+
+def test_campaign_targets_refuse_in_one_line_without_program_execution(tmp_path: Path) -> None:
+    for args in (
+        ("campaign", "x.plan.md"),
+        ("campaign",),
+        ("campaign-check-input", "INTENT=x.plan.md"),
+    ):
+        done = _make_without_program_execution(tmp_path, *args)
+        assert done.returncode != 0, args
+        said = [ln for ln in done.stderr.splitlines() if not ln.startswith("make: ***")]
+        assert len(said) == 1 and _NOT_INSTALLED in said[0], (args, done.stderr)
+        assert _CAMPAIGN_SCRIPT not in done.stdout + done.stderr, args
+    assert _make_without_program_execution(tmp_path, "help").returncode == 0
+
+
+def test_campaign_targets_run_program_execution_when_it_is_installed(tmp_path: Path) -> None:
+    (tmp_path / _PE_DIR).mkdir(parents=True)
+    for args in (("campaign", "x.plan.md"), ("campaign-check-input", "INTENT=x.plan.md")):
+        done = _make_without_program_execution(tmp_path, "-n", *args)
+        assert done.returncode == 0, done.stderr
+        assert f"{_PE_DIR}/scripts/run_campaign.py" in done.stdout
+        assert _NOT_INSTALLED not in done.stdout
+
+
+def _container_target(*args: str) -> tuple[str, ...]:
+    return ("-f", cto_mode.LCTO_PEC_RUNNER_MAKEFILE, *args, cto_mode.LCTO_PEC_RUNNER_TARGET)
+
+
+def test_the_container_target_refuses_in_one_line_without_program_execution(
+    tmp_path: Path,
+) -> None:
+    # The interpreter given here leaves a file behind if the target starts anything.
+    started = tmp_path / "started"
+    interpreter = tmp_path / "interpreter"
+    interpreter.write_text(f"#!/bin/sh\ntouch '{started}'\n", encoding="utf-8")
+    interpreter.chmod(0o755)
+    given = (f"PYTHON={interpreter}", "CAMPAIGN=x.plan.md", f"WS={tmp_path}")
+    for args in ((), given, (*given, "DRY_RUN=1")):
+        done = _make_without_program_execution(tmp_path, *_container_target(*args))
+        assert done.returncode != 0, args
+        said = [ln for ln in done.stderr.splitlines() if not ln.startswith("make: ***")]
+        assert len(said) == 1 and _NOT_INSTALLED in said[0], (args, done.stderr)
+        assert done.stdout == "", args
+        assert not started.exists(), args
+
+
+def test_the_container_target_starts_the_runner_when_it_is_installed(tmp_path: Path) -> None:
+    text = (ROOT / cto_mode.LCTO_PEC_RUNNER_MAKEFILE).read_text(encoding="utf-8")
+    declared = re.search(r"^PEC_RUNNER := \$\(wildcard \$\(PE_ROOT\)/(\S+)\)$", text, re.MULTILINE)
+    assert declared is not None
+    # The mode contract names the runner's settings file, which sits beside the runner.
+    beside = tmp_path / cto_mode.LCTO_PEC_RUNNER_CONFIG
+    runner = beside.with_name(Path(declared[1]).name)
+    runner.parent.mkdir(parents=True)
+    runner.write_text("import sys\nprint(sys.argv[1:])\n", encoding="utf-8")
+    interpreter = f"PYTHON={sys.executable}"
+    done = _make_without_program_execution(
+        tmp_path, *_container_target(interpreter, "CAMPAIGN=x.plan.md", "WS=w", "DRY_RUN=1")
+    )
+    assert done.returncode == 0, done.stderr
+    ran = ["run", "--campaign", "x.plan.md", "--workspace", "w", "--dry-run"]
+    assert done.stdout.splitlines()[-1] == str(ran)
+    done = _make_without_program_execution(tmp_path, *_container_target(interpreter, "WS=w"))
+    assert done.returncode != 0 and done.stderr.startswith("CAMPAIGN= ")
+
+
+def _operator_targets() -> list[str]:
+    """Every target of the fragment that takes an operator's argument and starts Program
+    Execution with it, the container target aside: that one has its own tests above.
+
+    Read from the recipes and not from the guard, so a target without the guard is still
+    here and fails.
+    """
+    text = (ROOT / cto_mode.LCTO_PEC_RUNNER_MAKEFILE).read_text(encoding="utf-8")
+    rules = re.findall(r"(?m)^([\w-]+):[^=\n]*\n((?:(?:\t|ifeq|else|endif).*\n)+)", text)
+    return [
+        target
+        for target, recipe in rules
+        if "is required" in recipe
+        and re.search(r"\$\(PE_ROOT\)/|" + re.escape(_PE_DIR), recipe)
+        and target != cto_mode.LCTO_PEC_RUNNER_TARGET
+    ]
+
+
+#: By the target's last word: what stands before the interpreter, the script, its arguments.
+_OPERATOR_COMMANDS: dict[str, tuple[list[str], str, list[str]]] = {
+    "architecture": (
+        ["TARGET=t"],
+        _CAMPAIGN_SCRIPT,
+        ["--intent", "i", "--until", "execute", "--target", "t", "--target-checkout", "k"],
+    ),
+    "check": (
+        [],
+        "compile_architecture_intent.py",
+        ["--intent", "i", "--repo-root", "{cwd}", "--target", "t", "--target-checkout", "k"],
+    ),
+    "publish": ([], _CAMPAIGN_SCRIPT, ["publish", "--campaign", "c", "--task", "T"]),
+    "retry": ([], _CAMPAIGN_SCRIPT, ["retry", "--campaign", "c", "--from-base"]),
+}
+
+
+def test_every_operator_target_has_its_expected_command() -> None:
+    assert sorted(name.rsplit("-", 1)[1] for name in _operator_targets()) == sorted(
+        _OPERATOR_COMMANDS
+    )
+
+
+@pytest.mark.parametrize("target", _operator_targets())
+def test_an_operator_target_refuses_without_program_execution_and_is_unchanged_with_it(
+    tmp_path: Path, target: str
+) -> None:
+    started = tmp_path / "started"
+    interpreter = tmp_path / "interpreter"
+    interpreter.write_text(f"#!/bin/sh\ntouch '{started}'\n", encoding="utf-8")
+    interpreter.chmod(0o755)
+    values = ("CAMPAIGN=c", "TASK=T", "INTENT=i", "TARGET=t", "TARGET_CHECKOUT=k")
+    given = ("-f", cto_mode.LCTO_PEC_RUNNER_MAKEFILE, f"PYTHON={interpreter}", target)
+    for args in (given, (*given, *values)):
+        done = _make_without_program_execution(tmp_path, *args)
+        said = [ln for ln in done.stderr.splitlines() if not ln.startswith("make: ***")]
+        assert done.returncode == 2 and done.stdout == "", (args, done.stdout)
+        assert len(said) == 1 and _NOT_INSTALLED in said[0], (args, done.stderr)
+        assert not started.exists(), args
+
+    # Installed: rendered with `make -n` and never run, because one of them publishes.
+    beside = tmp_path / cto_mode.LCTO_PEC_RUNNER_CONFIG
+    beside.parent.mkdir(parents=True)
+    text = (ROOT / cto_mode.LCTO_PEC_RUNNER_MAKEFILE).read_text(encoding="utf-8")
+    declared = re.search(r"^PEC_RUNNER := \$\(wildcard (\S+)\)$", text, re.MULTILINE)
+    assert declared is not None
+    beside.with_name(Path(declared[1]).name).touch()
+    done = _make_without_program_execution(tmp_path, "-n", *given, *values)
+    assert done.returncode == 0, done.stderr
+    assert _NOT_INSTALLED not in done.stdout
+    before, script, arguments = _OPERATOR_COMMANDS[target.rsplit("-", 1)[1]]
+    rendered = done.stdout.rsplit("\n)\n", 1)[1].replace("\\\n", " ")
+    words = shlex.split(rendered)
+    at = len(before) + 1
+    assert words[:at] == [*before, str(interpreter)]
+    assert Path(words[at]).is_relative_to(_PE_DIR)
+    assert Path(words[at]).parts[-2:] == ("scripts", script)
+    assert words[at + 1 :] == [arg.format(cwd=tmp_path.resolve()) for arg in arguments]
+
+
+def test_the_fast_selection_drops_only_the_absent_consumers_paths(tmp_path: Path) -> None:
+    def fast() -> list[str]:
+        database = _make_without_program_execution(tmp_path, "-pnq", "capabilities").stdout
+        found = re.search(r"(?m)^REPO_TEST_FAST_PATHS :?= (.*)$", database)
+        assert found is not None
+        return found[1].split()
+
+    without = fast()
+    (tmp_path / _PE_DIR).mkdir(parents=True)
+    installed = fast()  # an installed consumer keeps every path, even one that is missing
+    assert set(installed) - set(without) == {
+        f"{_PE_DIR}/conformance",
+        f"{_PE_DIR}/scripts/tests",
+        f"{_PE_DIR}/tests",
+        "tests/environment/program_execution",
+    }
+    assert without == [path for path in installed if path in without]

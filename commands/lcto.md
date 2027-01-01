@@ -145,7 +145,7 @@ Operator decision D-3, 2026-12-18, quoted: "a and also drop strategic value" (a 
    them".
    - A master CTO launches every sub-CTO from its own session, so each sub-CTO's
      `parent_session_id` is the master.
-   - A sub-CTO launches its coding agents and its auditor from its own session.
+   - A sub-CTO launches its coding agents and its auditors from its own session.
    - Never launch from another session or for another CTO's pool. `launch-spec` refuses a
      `--cto-session` other than the calling session (`LAUNCH_PARENT_NOT_CALLER`).
    - A session the operator started directly has no parent. It is recorded as
@@ -166,6 +166,7 @@ Operator decision D-3, 2026-12-18, quoted: "a and also drop strategic value" (a 
      `parent_session_id`.
      `cto_claims.py check` before assigning a lane, then `register`; `label` each lane PR.
      An `ownership.yaml` mismatch is a question to that owner.
+     `cto_campaign.py repo remove --repo <owner/name> --reason …` takes a repository off.
    - **Decisions:** `cto_campaign.py decide ask` records each operator question and prints
      numbered options to send in chat (`--id` must start with a letter, then only letters,
      digits, `_`, `.` or `-` — `D15`, not `15` — and carry the campaign's `decision_prefix`); `decide answer` records the reply; `decide pending`
@@ -208,8 +209,10 @@ Operator decision D-3, 2026-12-18, quoted: "a and also drop strategic value" (a 
    asks for repository-scoped CTOs under this session, this session is the master. It
    launches each one with
    `"$HOME/.cursor-governance/.venv/bin/python" "$HOME/.cursor-governance/ops/autonomy/cto_mode.py" launch-spec --role cto --cto-session <this session id> --lane-repo <owner/name> [--lane-repo …] --model <model>`
-   and passes `create_session` unchanged; repository scope and the pool's model go in the
-   task prompt. The launched session is a CTO, not a second role: it records its
+   and passes the printed `create_session` fields. `create_session.prompt` already holds the
+   registration command, which the CTO's auditor later reads to verify who commissioned it:
+   append the assignment (repository scope, the pool's model) after that line, and never
+   replace or edit it. The launched session is a CTO, not a second role: it records its
    reporting line with `session_role.py register-cto --reports-to <master>`, turns `/lcto`
    on, and runs this protocol with a pool of at most five coding agents. The one
    difference is who it reports to: the master, by transcript, wherever the protocol
@@ -397,11 +400,11 @@ root session. It is not implemented and grants no authority.
   inline, or as `path@sha` once committed and pushed; never a container-local path. A
   session with no cross-session messaging sends `CTO-CHUNK <id> <i>/<n> sha256=<hex>`
   blocks, reassembled with `cto_campaign.py digest --chunks`.
-- **Runtime evidence.** Once per sweep, before realigning, read Command Center `actions`
-  (MCP `command_center_read`, or `make cc-read VIEW=actions`). A `service_down`,
-  `alert_firing`, `deployment_failed` or `release_worse` row about a repository in scope is
-  a lane candidate: record it, with the row's link, before assigning it. It authorizes
-  nothing. Unavailable is UNKNOWN and does not hold the sweep up.
+- **Runtime evidence.** Every `tick` reads Command Center and prints its next actions as
+  `RUNTIME` lines (stderr). A `service_down`, `alert_firing`, `deployment_failed`,
+  `release_worse` or `workflow_failing` row about a repository in scope is a lane candidate:
+  record it, with the row's link, before assigning it. It authorizes nothing. `OLD` means the
+  snapshot is stale; UNKNOWN does not hold the sweep up.
 - **Tick.** `tick --children … --events …` also prints POOL needs_action and
   status_category per pool session and every UNANSWERED CTO-QUESTION with its age.
 
@@ -426,9 +429,15 @@ CTO-PEC prompts (`docs/campaigns/ci-core-analyze-01/lanes/PROTO-PERSIST.md`).
   Quantum-L9 repository a lane, an audit or a worker needs (add_repo without push, clone,
   fetch, REST GET) is pre-authorized; never ask the master or the operator for it. Write
   or push access, secrets, admin settings, C1 and deploys are unchanged.
-- **ONE AUDITOR PER CTO**, "each cto should have 1 auditor agent": every CTO, CTO-PEC
-  included, has exactly one auditor, launched as its own child with
-  `cto_mode.py launch-spec --role auditor`; never a second auditor.
+- **ONE AUDITOR PER CTO**, "each cto should have 1 auditor agent", raised to two:
+  **TWO AUDITORS PER CTO** (operator 2026-12-31: "Tell every sub cto to add a second
+  auditor so work doesn't get bottle necked at the audit"; the words reached this file
+  through the master CTO, directive L-56): every CTO, CTO-PEC included, has at most two
+  live auditors, each launched as its own child with `cto_mode.py launch-spec --role
+  auditor`; never a third live auditor. Each pull request has exactly one auditor, no pull
+  request is audited twice (the two never audit the same one), and a repaired pull request
+  returns to the auditor that knows it. This supersedes the earlier lines of this rule,
+  "has exactly one auditor" and "never a second auditor".
 - **IDLE STAND-DOWN, THEN FRESH RELAUNCH**, "get cto's to have idle agents endsession and
   publish their 2 briefs then stand down and archive them - launch new ones when new work
   is ready to execute". An agent is idle when it has no lane in flight, every PR it owns
@@ -517,7 +526,51 @@ stays as written.
 - **SWEEP (W6).** Sweep, every check-in, in this order; the items below are its steps. (1) Census: save list_sessions for the whole tree, every page, and run cto_campaign.py tick --children <dump> --tree <dump>. Every session is accounted for by its own SESSION line; CENSUS-INCOMPLETE is closed by fetching what is missing or is reported as it stands. (2) Ledger, master only: for each LEDGER finding, read the owner's own events or PRs, then act: ledger reconcile with what was observed, re-dispatch an unaccepted item, take over an item whose owner is gone, and leave an item that awaits approval or a dependency as it is. (3) Stand-down: each STAND-DOWN-CANDIDATE is taken through invariants.idle_stand_down_then_fresh_relaunch by the CTO that launched it; the master names a candidate in another CTO's pool to that CTO and never archives it itself. (4) Realign: reuse before launch; give each free agent the next ready lane or ledger item; at a cap, apply cto_reports_to_master. (5) Steer and unblock: answer every waiting session, correct a session that is off its brief, clear each blocker within admitted authority; what remains goes to the operator under BLOCKERS. The sweep is complete when the next tick shows no FINDING-UNACTED; a sweep that found nothing to change is complete. This supersedes "Hand each idle pool agent the next ready lane with CTO ASSIGN; launch nothing."
 - **CAPS (W3).** A CTO that reports to a master runs a pool of at most five coding agents. The master runs at most ten reporting CTOs when it owns no coding agents, or at most five reporting CTOs plus at most ten coding agents of its own; a CTO with no reporting CTO keeps the five of fixed_reusable_pool (operator rulings 2026-12-18). A /lcto-pec sub-CTO's workers stay governed by governance/lcto-pec-mode/MODE.yaml. The gate counts each pool and refuses a launch above its cap. When a pool is at its cap and a lane is ready to run concurrently, the CTO first stands down every agent whose scope is complete; if the lane still does not fit, the master records the choice with cto_campaign.py decide ask (keep the cap, or lift it to a stated number for a stated pool) and puts it under BLOCKERS, and a reporting CTO puts the same to the master as CTO-QUESTION. No cap question is raised while the remaining work waits on a dependency. A host limit is not a cap and cannot be lifted this way. Operator decision D-1, 2026-12-18, quoted: "10 CTOs, or 5 + 10 own". Operator decision D-7, 2026-12-18, quoted: "Five (Recommended)". This supersedes "runs this protocol with a pool of at most ten coding agents" and "The master launches no coding agents of its own" in step 6 above.
 - **AUDITOR HOLD (W4).** AUDITOR HOLD (operator 2026-12-18: "auditor is still not to be used while in development"). Until the operator lifts this hold, a master or reporting CTO under /lcto launches no auditor. Each campaign records cto_campaign.py auditor none --reason the hold; the master reviews each head and posts the verdict in the existing audit_verdict format at the live head, so ready-check and every live-head gate apply unchanged. No merge is unaudited because of this hold; waiving the audit leg needs the operator's recorded decision and a merge-bar. An auditor already running finishes the verdicts it holds, the CTO acts on each, and it then stands down through invariants.idle_stand_down_then_fresh_relaunch; it is never interrupted. An auditor is never a coding slot. /lcto-pec keeps its own auditor rule until its contract is amended. When the hold is lifted, the following applies. Operator decision D-4, 2026-12-18, quoted: "Auditor suspended (Recommended)". Operator decision D-5, 2026-12-18, quoted: "PEC too, separate PR (Recommended)". Operator decision D-6, 2026-12-18, quoted: "PEC follows /lcto (Recommended)". This supersedes commands/lcto.md lines 421-423 ("ONE AUDITOR PER CTO", "each cto should have 1 auditor agent": every CTO, CTO-PEC included, has exactly one auditor).
-- **AUDITOR HOLD LIFTED (2026-12-23).** Operator 2026-12-23: "auditor hold is lifted". The hold in W4 above no longer applies: every CTO has exactly one auditor again (`invariants.one_auditor_per_cto`), and builders may not edit auditor-authored tests. Machine record: `ops/config/auditor-hold.json` (`"active": false`). This supersedes W4.
+- **AUDITOR HOLD LIFTED (2026-12-23).** Operator 2026-12-23: "auditor hold is lifted". The hold in W4 above no longer applies: every CTO launches its auditors again (`invariants.one_auditor_per_cto`; at most two live since 2026-12-31), and builders may not edit auditor-authored tests. Machine record: `ops/config/auditor-hold.json` (`"active": false`). This supersedes W4.
+
+### Protocol changes persisted (2026-12-30)
+
+Operator decision 2026-12-30 ("Quantum-L9 — Ruleset Optimization Mandate"), quoted as
+given. Append only: the rule below names each earlier line it supersedes; those lines stay
+as written.
+
+- **QUANTUM-L9/.GITHUB QUEUE WITHOUT A NAMED INSTRUCTION**, "Maximum agent autonomy, minimum
+  operational friction, mandatory automated verification, and owner-controlled emergency
+  bypass."; "Preserve the existing merge queue."; "Eliminate the owner’s mandatory approval
+  or personal-comment requirement, including at its workflow enforcement point if
+  applicable."; "Preserve automated admission and conformance checks."; "Green PRs merge
+  autonomously."; "Human approval is not a routine prerequisite."; "Confirm .github merges
+  autonomously through its queue without personal approval.": a green Quantum-L9/.github
+  pull request is enqueued with `stack_safe_merge.py --queue <pr>@<head sha>` like any other
+  ready pull request, with no operator instruction naming it. This supersedes "ONLY on an
+  explicit operator instruction naming the pull request" (QUANTUM-L9/.GITHUB MERGES,
+  2026-12-08) and "never a Quantum-L9/.github merge unless the operator named the PR"
+  (BOUNDED OPERATOR DELEGATION, 2026-12-08).
+  Unchanged: the merge queue is the only route (never `--run`, never `--train`, never a
+  manual merge); every check at the live head is green; who may merge at all; and how a
+  semantic admission is decided and recorded. An operator's "do not merge" still stops the
+  pull request it names. "Emergency CI bypass remains an explicit owner decision." and
+  "Agents must not exercise emergency bypass without explicit owner authorization."
+- **QUANTUM-L9/.GITHUB OWNER-AUTHORIZED PATHS**, "Changes to the authority model,
+  admission authority contracts, or standing delegation require my explicit
+  authorization."; "Qualify mechanical enforcement of that protection. A policy that
+  exists only on paper is insufficient."; "Do not reactivate broad merge-authorization
+  requirements that unnecessarily obstruct ordinary engineering work.": this narrows
+  QUANTUM-L9/.GITHUB QUEUE WITHOUT A NAMED INSTRUCTION above and does not repeal it. A
+  Quantum-L9/.github pull request that changes a path in
+  `ops/config/dotgithub-owner-authorized-paths.json` (the admission and registration
+  scripts, the files that start the admission gate, the admission delegation and the
+  authority model; CANONICAL_LAW §6.2.26 names all fourteen patterns) is enqueued only
+  when the operator's own recorded instruction covers it. Without one,
+  `stack_safe_merge.py --queue` returns MERGE_PENDING
+  (`PROTECTED_PATHS_NEED_OPERATOR_INSTRUCTION`) and enqueues nothing, and `merge_gate.py`
+  refuses the direct transports the same way, whatever the merge-authority switch says.
+  The operator types "merge Quantum-L9/.github#<n>" in the session that enqueues it; a
+  relayed instruction, a grant file or a GitHub comment does not count. Every other green
+  Quantum-L9/.github pull request, ordinary workflow and policy changes included, still
+  needs no named instruction. The owner's emergency bypass is a GitHub setting that only
+  the owner uses.
+
 ---
 
 ## EXECUTION
@@ -533,6 +586,10 @@ DECISION:
 ```
 
 ### 2. ANALYSIS
+
+If an option changes something another repository uses, first list what refers to that repository. The
+command, and what to use until it answers, are in `skills/l9-code-analysis/references/dependency-analysis.md` ("Evidence Rules").
+Name the references and their revisions in the analysis. A repository without an answer is unknown, not unaffected.
 
 | Option | Pros | Cons | Risk |
 |--------|------|------|------|

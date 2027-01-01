@@ -834,14 +834,15 @@ EXPECTED: dict[str, dict[str, Any]] = {
     },
     # Contract change, not a weakened pin: operator directive 2026-12-08 (lane MERGE-PERM,
     # amended by lane DOTGITHUB-QUEUE) never lets an agent merge Quantum-L9/.github
-    # directly, so --run is still refused before any GitHub call; only --queue on the
-    # operator's recorded instruction may pass. Every other expectation is unchanged.
+    # directly, so --run is still refused before any GitHub call; the merge queue is the
+    # only route. The reason names no operator instruction since the operator decision of
+    # 2026-12-30. Every other expectation is unchanged.
     "org-only-.github:clean": {
         "exit": 6,
         "status": "REFUSED",
         "reason": (
-            "Quantum-L9/.github is never merged directly by an agent: on the operator's "
-            "explicit recorded instruction naming the pull request, enqueue it with --queue "
+            "Quantum-L9/.github is never merged directly by an agent: the merge queue is "
+            "the only route, so enqueue the pull request with --queue <pr>@<head sha> "
             "(operator directive 2026-12-08: use the queue, do not merge manually)."
         ),
         "method": None,

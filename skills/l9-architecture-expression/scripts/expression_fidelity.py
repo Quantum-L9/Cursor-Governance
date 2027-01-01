@@ -9,6 +9,7 @@ bytes. Nothing in this module restates a native schema, gate or calculus rule.
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import io
 import os
@@ -22,7 +23,9 @@ from pathlib import Path
 from typing import Any
 
 import yaml
-from validate_expression import load_yaml, pointer_get, safe_member
+from declared_symbols import Symbols, entries, mappings, table
+from law_chain import Laws
+from validate_expression import load_json, load_yaml, pointer_get, safe_member
 
 ROOT_SCHEMAS = {
     "l9.product-topology/v1": "product-topology.yaml",
@@ -198,27 +201,6 @@ def reordered(items: list[str], text: str) -> bool:
     return all(words) and -1 not in places and places != sorted(places)
 
 
-def mappings(node: Any) -> Iterator[dict[str, Any]]:
-    if isinstance(node, dict):
-        yield node
-        for value in node.values():
-            yield from mappings(value)
-    elif isinstance(node, list):
-        for item in node:
-            yield from mappings(item)
-
-
-def table(node: Any, *keys: str) -> dict[str, Any]:
-    """The mapping at ``keys``; empty when a malformed document has none there."""
-    for key in keys:
-        node = node.get(key) if isinstance(node, dict) else None
-    return node if isinstance(node, dict) else {}
-
-
-def entries(node: Any) -> list[dict[str, Any]]:
-    return [e for e in node if isinstance(e, dict)] if isinstance(node, list) else []
-
-
 def accepted_claims(pack: Pack) -> set[str]:
     return {
         str(c.get("id"))
@@ -232,12 +214,16 @@ class Source:
 
     Anything the compiler could read differently from this skill is a problem, not a skip:
     duplicate keys, links, unnormalized paths and formats whose values cannot be traced.
+
+    A JSON file is ``opaque`` until the capture record lists it, because only then are its values
+    traced. What it declares counts either way: the compiler reads its identifiers like YAML ones.
     """
 
     def __init__(self, base: Path) -> None:
         self.base = base
         self.roots: dict[str, Any] = {}
         self.visible: dict[str, Any] = {}
+        self.json: dict[str, Any] = {}
         self.opaque: set[str] = set()
         self.problems: list[tuple[str, str]] = []
         for path in sorted(base.rglob("*")):
@@ -279,6 +265,10 @@ class Source:
             return
         if not path.endswith((".yaml", ".yml")):
             self.opaque.add(path)
+            if path.endswith(".json"):
+                # One that does not read one way only declares nothing, and stays opaque.
+                with contextlib.suppress(OSError, ValueError, RecursionError):
+                    self.json[path] = load_json(self.base / path)
             return
         try:
             self.visible[path] = load_yaml(self.base / path)
@@ -303,9 +293,18 @@ class Pack:
         return self.contents.roots if self.contents else {}
 
     @property
-    def visible(self) -> dict[str, Any]:
-        documents = self.contents.visible if self.contents else {}
+    def declared(self) -> dict[str, Any]:
+        """Every document the compiler reads and this check can parse, traced or not."""
+        contents = self.contents
+        documents = {**contents.visible, **contents.json} if contents else {}
         return {self.rel(name): document for name, document in documents.items()}
+
+    @property
+    def visible(self) -> dict[str, Any]:
+        """The documents whose values are traced: all YAML, and the JSON the capture lists."""
+        yaml_only = {self.rel(name) for name in self.contents.visible} if self.contents else set()
+        traced = yaml_only | set(self.artifacts)
+        return {path: document for path, document in self.declared.items() if path in traced}
 
     @property
     def topology(self) -> dict[str, Any]:
@@ -322,6 +321,11 @@ class Pack:
     @property
     def artifacts(self) -> dict[str, dict[str, Any]]:
         return {str(a.get("path")): a for a in entries(self.capture.get("artifacts"))}
+
+    def laws(self) -> Laws:
+        """The laws of the product, their witnesses and the operations those run."""
+        operations = {str(o.get("id")) for o in public_operations(self.topology)}
+        return Laws(self.visible, self.root / self.source, self.repository, operations)
 
     @property
     def realization(self) -> dict[str, Any]:
@@ -397,12 +401,9 @@ def check_files(pack: Pack, baseline: Source | None, review: Review) -> list[Fin
             continue
         kind = file.suffix.lower()
         if kind in (".yaml", ".yml", ".json") and not path.startswith("sources/"):
-            # No pointer reaches into JSON, so a claim can only be traced in YAML.
-            first = ""
-            if kind == ".json":
-                first = "rewrite it as YAML, declare that in source_surfaces, "
-            elif kind != file.suffix:
-                first = f"rename it to end in {kind}, "  # only that spelling is parsed
+            first = f"rename it to end in {kind}, " if kind != file.suffix else ""
+            if kind == ".json":  # one nobody declares is no compiler input
+                first += "declare it in source_surfaces or rewrite it as YAML and declare that, "
             fail(
                 "UNLISTED_FILE",
                 "the capture record does not list this file, so nobody checked it",
@@ -460,7 +461,8 @@ def check_inputs(pack: Pack, baseline: Source | None, review: Review) -> list[Fi
         )
         for path, reason in contents.problems
     ]
-    for path in sorted(contents.opaque):
+    traced = {path for path in contents.json if pack.rel(path) in pack.artifacts}
+    for path in sorted(contents.opaque - traced):
         before = baseline.base / path if baseline else None
         if before and before.is_file():
             if before.read_bytes() == (contents.base / path).read_bytes():
@@ -473,7 +475,10 @@ def check_inputs(pack: Pack, baseline: Source | None, review: Review) -> list[Fi
                 "the compiler reads this file, but its values cannot be traced to claims",
                 pack.rel(path),
                 step=6,
-                repair="express it as YAML; only an unchanged file of the baseline may stay",
+                repair="add it to artifacts and trace its values to claims"
+                if path in contents.json
+                else "express it as YAML or JSON that reads one way only; of any other format only "
+                "an unchanged file of the baseline may stay",
             )
         )
     findings.extend(
@@ -503,11 +508,17 @@ class Review:
             "order_differs_from_the_evidence": [],
             "blocks_the_compiler_never_reads": [],
             "claims_kept_from_the_compiler": [],
+            "intent_nothing_executes": [],
+            "capabilities_and_their_operations": [],
             "empty_declarations": [],
             "values_absent_from_their_evidence": [],
             "open_questions": [],
             "references_no_ledger_registers": [],
             "operations_with_one_case": [],
+            "operations_no_witness_shows": [],
+            "witnesses_without_the_product": [],
+            "meaning_a_consumed_package_already_offers": [],
+            "relations_the_foundation_leaves_open": [],
             "other_names": [],
         }
 
@@ -624,7 +635,7 @@ class Evidence:
 
     def __init__(self, pack: Pack, authority: Authority | None, baseline: Source | None) -> None:
         self.pack, self.authority = pack, authority
-        self.baseline = baseline.visible if baseline else None
+        self.baseline = {**baseline.visible, **baseline.json} if baseline else None
         self.told = " ".join(
             str(e.get("quote")) for c in pack.claims for e in entries(c.get("evidence"))
         )
@@ -720,9 +731,10 @@ def check_requirements(pack: Pack, review: Review) -> list[Finding]:
     return findings
 
 
-def check_unknowns(pack: Pack, review: Review) -> list[Finding]:
+def check_unknowns(pack: Pack, authority: Authority | None, review: Review) -> list[Finding]:
     """Open questions survive into the roots, and the roots add none of their own."""
     findings: list[Finding] = []
+    symbols = Symbols(pack.declared.values(), authority.documents.values() if authority else ())
     captured = {str(u.get("id")): u for u in entries(pack.capture.get("unknowns"))}
     material: set[str] = set()
     named: list[str] = []
@@ -810,7 +822,7 @@ def check_unknowns(pack: Pack, review: Review) -> list[Finding]:
                     f"/fixture_cases/{index}",
                 )
         if table(document).get("unresolved"):
-            open_question("the acceptance document lists unresolved items", path, "/unresolved")
+            open_question(unresolved(table(document)), path, "/unresolved")
         for pointer, value in leaves(document):
             if not isinstance(value, str) or pointer.startswith(("/unknowns/", "/unresolved/")):
                 continue
@@ -824,29 +836,47 @@ def check_unknowns(pack: Pack, review: Review) -> list[Finding]:
                     "state the open question instead",
                 )
             elif value.strip().casefold() == "unknown" and not any(pointer in n for n in named):
+                if symbols.declares(document, pointer, value):
+                    continue
                 fail(
                     "UNKNOWN_ERASED",
                     "expression",
                     "the value is Unknown, and no entry in unknowns names this pointer",
                     path,
                     pointer,
-                    "restore the open question in unknowns and name the pointer it leaves open",
+                    "restore the open question in unknowns and name the pointer it leaves open; "
+                    "a symbol of this name needs the enumeration or state that declares it",
                 )
     return findings
+
+
+CONTRACT_NOUNS = {
+    "l9.behavior-contract/v1": "behavior contract",
+    "l9.structural-requirements-ir/v1": "structural contract",
+}
+
+
+def unresolved(document: dict[str, Any]) -> str:
+    """What a document leaves open, named as what it is and with each entry's own name."""
+    noun = CONTRACT_NOUNS.get(str(document.get("schema")), "acceptance document")
+    named = [e.get("id") or e.get("obligation") for e in entries(document["unresolved"])]
+    listed = ", ".join(str(name) for name in named if name)
+    return f"the {noun} lists unresolved items" + (f": {listed}" if listed else "")
 
 
 def declared_names(pack: Pack) -> set[str]:
     """Every identity the pack itself declares."""
     names = {
         str(entry[key])
-        for document in pack.visible.values()
+        for document in pack.declared.values()
         for entry in mappings(document)
         for key in DECLARING_KEYS
         if isinstance(entry.get(key), str)
     }
     provided = entries(table(pack.topology, "capabilities").get("provides"))
     names |= {str(entry.get("capability_ref")) for entry in provided}
-    return names | set(pack.contents.visible if pack.contents else ())
+    contents = pack.contents
+    return names | ({*contents.visible, *contents.json} if contents else set())
 
 
 def open_pointers(pack: Pack) -> set[str]:
@@ -856,20 +886,99 @@ def open_pointers(pack: Pack) -> set[str]:
     return {word.rstrip(".,;:)") for word in named.split() if word.startswith("/")}
 
 
-def check_references(pack: Pack, authority: Authority, review: Review) -> list[Finding]:
+def product_file_refs(topology: Any, authority: Authority) -> Iterator[tuple[str, dict[str, Any]]]:
+    """Each ``{ref, digest}`` the authority resolves to one file of the product, with its pointer."""
+    schema = table(authority.documents.get("semantics/product_topology.schema.yaml"))
+    for place in table(schema, "product_file_resolution").get("applies_to") or []:
+        keys = str(place).split(".")[1::2]  # properties.<block>.fields.<name>
+        value = table(topology, *keys[:-1]).get(keys[-1]) if keys else None
+        pointer = "/" + "/".join(keys)
+        if isinstance(value, dict):
+            yield pointer, value
+        for index, entry in enumerate(value if isinstance(value, list) else []):
+            if isinstance(entry, dict):
+                yield f"{pointer}/{index}", entry
+
+
+def check_product_files(
+    pack: Pack, authority: Authority
+) -> tuple[list[Finding], set[tuple[str, str]]]:
+    """A digest names bytes, not an identity: compare it with the one file its ref resolves to.
+
+    Returns the findings and every pointer judged here, so that none is looked up as an id too.
+    """
+    findings: list[Finding] = []
+    judged: set[tuple[str, str]] = set()
+    topology = pack.rel(TOPOLOGY)
+    surfaces = table(pack.repository, "source_surfaces").get("authoritative")
+    sources = [e for e in mappings(surfaces) if isinstance(e.get("path"), str)]
+    for pointer, entry in product_file_refs(pack.topology, authority):
+        ref, stated = entry.get("ref"), entry.get("digest")
+        if not isinstance(ref, str) or not isinstance(stated, str):
+            continue  # the compiler refuses the shape
+        judged |= {(topology, f"{pointer}/ref"), (topology, f"{pointer}/digest")}
+        paths = [e["path"] for e in sources if e.get("coordinate") == ref]
+        try:
+            file = pack.rel(paths[0]) if len(paths) == 1 else ""
+            actual = (
+                "sha256:" + hashlib.sha256(safe_member(pack.root, file).read_bytes()).hexdigest()
+            )
+        except (OSError, ValueError):
+            problem = f"{len(paths)} authoritative sources declare {ref!r}"
+            if len(paths) == 1:
+                problem = f"{ref!r} is declared at {paths[0]}, which is no file of this pack"
+            code, at = "UNRESOLVED_REFERENCE", "ref"
+            repair = "declare it as the coordinate of exactly one authoritative source file"
+        else:
+            if stated == actual:
+                continue
+            code, at = "REFERENCE_DIGEST_MISMATCH", "digest"
+            problem = f"{stated} is not the digest of {file}, which {ref!r} names"
+            repair = "read what changed in the file, then run rebind"
+        findings.append(
+            Finding(
+                code,
+                (NATIVE,),
+                "expression",
+                problem,
+                topology,
+                f"{pointer}/{at}",
+                4,
+                repair,
+                "authority",
+            )
+        )
+    return findings, judged
+
+
+def check_references(
+    pack: Pack,
+    authority: Authority,
+    review: Review,
+    consumed: dict[str, set[str]] | None = None,
+    awaited: set[str] = frozenset(),  # type: ignore[assignment]
+) -> list[Finding]:
     """References the compiler accepts unread: each must name something that exists.
 
     A namespace with registered ids is a closed set, so a miss is a wrong reference. A
     namespace nothing registers (global capabilities today) cannot be looked up by anyone,
     so a miss there is reported for its owner and does not fail the pack.
+
+    ``consumed`` holds the names each compiled package attests, by product. ``awaited`` are the names
+    of another product whose package is missing or refused: that finding is about the package.
     """
-    findings: list[Finding] = []
-    known = declared_names(pack) | authority.ids | authority.names
+    findings, judged = check_product_files(pack, authority)
+    consumed = consumed or {}
+    known = declared_names(pack) | authority.ids | authority.names | awaited
+    known |= {name for names in consumed.values() for name in names}
+    looked = f", nor by the consumed packages of {', '.join(sorted(consumed))}" if consumed else ""
     namespaces = {i.rsplit("/", 1)[0] for i in authority.ids if "/" in i}
     for path, document in pack.visible.items():
         topology = path == pack.rel(TOPOLOGY)
         for pointer, value in leaves(document):
             if not isinstance(value, str) or pointer == "/schema" or value in known:
+                continue
+            if (path, pointer) in judged:
                 continue
             key = next((p for p in reversed(pointer.split("/")) if not p.isdigit()), "")
             contract = bool(CONTRACT_KEY.search(key)) or (
@@ -891,7 +1000,7 @@ def check_references(pack: Pack, authority: Authority, review: Review) -> list[F
                     (NATIVE,),
                     "expression",
                     f"{value!r} is declared neither in this pack nor in "
-                    f"Quantum-L9/.github@{authority.revision[:12]}",
+                    f"Quantum-L9/.github@{authority.revision[:12]}{looked}",
                     path,
                     pointer,
                     4,
@@ -927,10 +1036,26 @@ def check_behavior(pack: Pack, review: Review) -> list[Finding]:
         {str(value) for pointer, value in leaves(case) if pointer.endswith("/operation")}
         for case in cases
     ]
+    laws = pack.laws()
+    exercised += [set(w["operations"]) for w in laws.witnesses.values() if "uses_product" in w]
+    # Code that names no operation may still run any of them, unless it certainly runs none.
+    unseen = [
+        w
+        for w in laws.witnesses.values()
+        if "uses_product" in w and not w["operations"] and w["witness"] not in laws.empty
+    ]
+    for item in laws.without_the_product():
+        review.add("witnesses_without_the_product", item)
+    for code, path, detail in laws.problems():
+        repair = "let the witness run a declared operation, or take the law's claim to it back"
+        fail(code, detail, path, None, repair)
     for operation in public_operations(pack.topology):
         ident = str(operation.get("id"))
         count = sum(ident in names for names in exercised)
-        if count == 0:
+        if count == 0 and unseen:
+            names = [w["witness"] for w in unseen]
+            review.add("operations_no_witness_shows", {"operation": ident, "witnesses": names})
+        elif count == 0:
             fail(
                 "OPERATION_WITHOUT_ACCEPTANCE_CASE",
                 f"no fixture case exercises {ident}",
@@ -958,7 +1083,7 @@ def check_behavior(pack: Pack, review: Review) -> list[Finding]:
     surfaces = table(pack.repository, "source_surfaces").get("authoritative")
     for entry in mappings(surfaces):
         path = pack.rel(str(entry.get("path")))
-        document = table(pack.visible.get(path))
+        document = table(pack.declared.get(path))
         coordinate = entry.get("coordinate")
         if not coordinate or not document:
             continue
@@ -1064,13 +1189,15 @@ def check_baseline(pack: Pack, baseline: Source) -> list[Finding]:
         for item in entries(pack.realization.get("baseline_changes"))
         if str(item.get("claim_id")) in accepted and str(item.get("pointer")).strip("/")
     }
-    candidate = pack.contents.visible if pack.contents else {}
+    candidate = {**pack.contents.visible, **pack.contents.json} if pack.contents else {}
+    # JSON the candidate rewrote in another format is reported below as one lost file.
+    kept_json = {n: d for n, d in baseline.json.items() if n in candidate}
     revisions = {
         n: table(d, "provenance").get("current_revision") for n, d in baseline.roots.items()
     }
     # A new revision replaces the old label wherever it is cited; that is not lost meaning.
     labels = {repr(label) for label in revisions.values() if label}
-    for name, before in baseline.visible.items():
+    for name, before in {**baseline.visible, **kept_json}.items():
         kept = atoms(candidate.get(name))
         for (stable, value), pointer in atoms(before).items():
             if (stable, value) in kept or value in labels or value.startswith("'sha256:"):

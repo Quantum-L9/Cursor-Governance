@@ -5,8 +5,8 @@
 #   layer: governance
 #   owner: governance-control-plane
 #   status: active
-#   version: 1.2.0
-#   updated: 2026-12-26
+#   version: 1.3.0
+#   updated: 2026-12-29
 # Consumer-local contract for the opt-in auditor mode. It selects meaning; it is not
 # authority to admit a profile and it grants no permission.
 schema: l9.cursor-governance.auditor-mode/v1
@@ -58,6 +58,8 @@ selection:
   basis:
     - Quantum-L9/.github ADR-046 (l9.projection/auditor-execution@2, successor of @1 under
       ADR-043, consumer Cursor-Governance)
+    - l9.domain-consumer-binding/pr-audit@2 (Quantum-L9/.github ADR-063), whose required domains
+      replace l9.projection/pr-audit@1
   projections:
     - ref: l9.projection/auditor-execution@2
       binding: governance/authority-bindings/auditor-execution.yaml
@@ -66,11 +68,44 @@ selection:
       purpose: >-
         Invariants, contracts and the authority model governing an independent audit
         (L9-AUDIT-001, l9.contract/independent-audit@1)
-    - ref: l9.projection/pr-audit@1
-      binding: skills/l9-pr-audit/integrations/CANONICAL_AUTHORITY_BINDING.yaml
+    # The global law a pull-request audit cites. The same six domains, in the same order, as
+    # skills/l9-pr-audit/integrations/CANONICAL_AUTHORITY_BINDING.yaml binds for the audit itself.
+    - ref: l9.projection/architecture@2
+      binding: governance/projection-bindings/architecture-v2.yaml
       required: true
-      basis: existing admitted pr-audit bundle (generated/governance/pr_audit)
-      purpose: The admitted global law a pull-request audit cites
+      basis: l9.domain-consumer-binding/pr-audit@2 requires
+      purpose: >-
+        What structures and composition rules a change must respect
+    - ref: l9.projection/contracts-conformance@3
+      binding: governance/projection-bindings/contracts-conformance-v3.yaml
+      required: true
+      basis: l9.domain-consumer-binding/pr-audit@2 requires
+      purpose: >-
+        The contract catalog, its invariants, the terms they use and the results a check may report
+    - ref: l9.projection/governance@2
+      binding: governance/projection-bindings/governance-v2.yaml
+      required: true
+      basis: l9.domain-consumer-binding/pr-audit@2 requires
+      purpose: >-
+        Who holds authority over a decision and which admission process applies
+    - ref: l9.projection/evidence-provenance@2
+      binding: governance/projection-bindings/evidence-provenance-v2.yaml
+      required: true
+      basis: l9.domain-consumer-binding/pr-audit@2 requires
+      purpose: >-
+        What supports a claim and whether it is still current
+    - ref: l9.projection/capabilities-dependencies@2
+      binding: governance/projection-bindings/capabilities-dependencies-v2.yaml
+      required: true
+      basis: l9.domain-consumer-binding/pr-audit@2 requires
+      purpose: >-
+        Which capability states exist, so file presence never proves reachability
+    - ref: l9.projection/identity-attribution@1
+      binding: governance/projection-bindings/identity-attribution.yaml
+      required: true
+      basis: l9.domain-consumer-binding/pr-audit@2 requires
+      purpose: >-
+        Who acted, and what attribution the evidence supports
 methodology:
   # L9-AUDITOR-SUCCESSOR-CONVERGENCE-01 (operator, 2026-12-26): l9-pr-audit is the single audit
   # methodology; this mode stays its independently executable semantic binding. The mode names
@@ -112,7 +147,8 @@ role_activation:
     was admitted, and admits at the release before, counts as admitted for this session. It
     loads with status ADMITTED_AT_PRIOR_RELEASE and is named in rebind_pending.
   blocked_effect: >-
-    No claim may cite the auditor execution or PR-audit projection, and the session reports the
+    No claim may cite the auditor execution projection or a PR-audit domain, and the session
+    reports the
     exact blocker. There is no fallback to memory, a skill pack or repository reads.
 behavioral_scope:
   may:

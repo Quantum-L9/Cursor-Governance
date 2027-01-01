@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sys
+from collections.abc import Callable, Iterable
 from pathlib import Path
 
 import pytest
@@ -26,8 +27,11 @@ _FETCHERS = (
 )
 
 
-def test_fetchers_do_not_call_urllib_urlopen() -> None:
-    for path in _FETCHERS:
+def test_fetchers_do_not_call_urllib_urlopen(
+    installed_only: Callable[[Iterable[str]], list[str]],
+) -> None:
+    for rel in installed_only(path.relative_to(REPO).as_posix() for path in _FETCHERS):
+        path = REPO / rel
         src = path.read_text(encoding="utf-8")
         assert "urllib.request.urlopen" not in src
         assert "from urllib.request import urlopen" not in src

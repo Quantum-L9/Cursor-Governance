@@ -57,6 +57,14 @@ def load_yaml(path):
     return yaml.load(path.read_text(encoding="utf-8"), Loader=NoDuplicateSafeLoader)
 
 
+def load_json(path):
+    """JSON, read as strictly as the YAML: a repeated key does not read one way only."""
+    return json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique_json_pairs)
+
+
+STRUCTURED = {".yaml": load_yaml, ".yml": load_yaml, ".json": load_json}
+
+
 def digest(data):
     return hashlib.sha256(data).hexdigest()
 
@@ -90,6 +98,26 @@ def pointer_get(data, pointer):
         else:
             raise KeyError(seg)
     return cur
+
+
+def literal(document, pointer):
+    """Whether the value here is one a rule compares with or a test sends, so empty text or null says something.
+
+    A rule states its constant under ``const`` or as a member of ``enum``. In a fixture document the
+    admitted schema leaves ``request``, ``precondition`` and ``operand`` open: they hold test data.
+    Everywhere else an empty value is a missing one.
+    """
+    keys = [part for part in pointer.split("/")[1:] if not part.isdigit()]
+    if keys[-1:] in (["const"], ["enum"]):
+        return True
+    fixture = isinstance(document, dict) and str(document.get("schema")).startswith(
+        "l9.fixture-ir/"
+    )
+    return (
+        fixture
+        and keys[:1] == ["fixture_cases"]
+        and not {"request", "precondition", "operand"}.isdisjoint(keys)
+    )
 
 
 def leaf_pointers(value, prefix=""):
@@ -358,11 +386,8 @@ def audit(root, reference_donor=None, omission_review=None):
                 or digest(path.read_bytes()) != sha
             ):
                 fail("ARTIFACT_DIGEST", f"artifact digest mismatch or absent: {ap}")
-            output_data[ap] = (
-                load_yaml(path)
-                if path.suffix in {".yaml", ".yml"}
-                else path.read_text(encoding="utf-8")
-            )
+            read = STRUCTURED.get(path.suffix)
+            output_data[ap] = read(path) if read else path.read_text(encoding="utf-8")
         except Exception as exc:
             fail("ARTIFACT_READ", f"{ap}: {exc}")
 
@@ -466,7 +491,7 @@ def audit(root, reference_donor=None, omission_review=None):
                 continue
             try:
                 val = pointer_get(output_data[p], x.get("pointer"))
-                if val is None or val == "":
+                if val in (None, "") and not literal(output_data[p], x.get("pointer")):
                     fail("EXPRESSION_EMPTY", f"{cid} target pointer empty")
                 if isinstance(val, (dict, list)):
                     fail(

@@ -5,7 +5,7 @@ controller runtime stays under `$HOME/.l9/programs/<campaign_id>`.
 
 ## Landing policy
 
-SSOT: `CAMPAIGN_EXECUTION_POLICY.yaml` + `ops/autonomy/surface_profile.yaml`
+SSOT: `CAMPAIGN_EXECUTION_POLICY.yaml`, campaign roster included. Authority: `ops/autonomy/surface_profile.yaml`
 (`campaign_execution`).
 
 | Rule | Value |
