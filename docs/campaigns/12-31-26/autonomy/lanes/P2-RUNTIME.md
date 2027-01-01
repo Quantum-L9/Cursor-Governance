@@ -45,7 +45,7 @@ Run the targeted tests, commit your own paths, then in two separate calls: `pyth
 ## REPORT
 Report the mode JSON if you re-bind it, then blockers, questions, publication and completion only.
 
-# Result (builder, 2026-12-31, main 246d2d0a; the open rows again on 2027-01-01, main da3def72, lane RUNTIME-REST)
+# Result (builder, 2026-12-31, main 246d2d0a; the open rows again on 2027-01-01, main 0e166657, lane RUNTIME-REST)
 
 **Nothing needs to be merged or extracted.** The table is [RUNTIME-LEDGER.tsv](../RUNTIME-LEDGER.tsv): 77 mechanisms, one row and one disposition each. Row ids below (R root `autonomy/`, O other root, P Program Execution) refer to it. Where a cell says so, the details are with the CTO. The hash in the header is that of the brief as issued; its text above is shortened by one word.
 
@@ -53,9 +53,9 @@ Report the mode JSON if you re-bind it, then blockers, questions, publication an
 |---|---|---|
 | PRESERVE | R01 R02 R03 R04 R06 to R13 R16 R18 R19 R20 R22, O01 O02 O03 O05 to O15, P11 P24 P25 P32 | 35 |
 | ISOLATE (stays in PE, root does not use it) | P01 P02 P03 P04 P06 P08 P09 P10 P12 to P19 P21 P22 P23 P26 to P29 P31 P33 P37 to P40 | 29 |
-| BLOCKED | P07 P20 P34 P36 | 4 |
+| BLOCKED | P07 P20 P36 | 3 |
 | RETIRE_WITH_PROOF (root only; all four done) | R14 R15 R17 R21 | 4 |
-| ALREADY_SATISFIED | R05 P05 P35 | 3 |
+| ALREADY_SATISFIED | R05 P05 P34 P35 | 4 |
 | REBIND | O04 | 1 |
 | INVALID | P30 | 1 |
 | CONVERGE, EXTRACT_WITH_PROOF | none | 0 |
@@ -65,7 +65,6 @@ Report the mode JSON if you re-bind it, then blockers, questions, publication an
 | Row | Missing | Owner |
 |---|---|---|
 | P07 | nothing in this campaign: grants are out of it | none here |
-| P34 | the result of the lane PEC-HALT (#2539), which is running | the CTO of this campaign |
 | P36 | one answer: was the Controller package ever given out? | the operator |
 | P20 | follows P36 | the operator |
 
@@ -112,7 +111,7 @@ Enforced in `autonomy/runtime/capability_gateway.py:104-130`, with the verifier 
 | # | Proposal | Rows | Size |
 |---|---|---|---|
 | 1 | details with the CTO | O04 | |
-| 2 | details with the CTO; the part of P35 is done with #2524 | P34 P35 | |
+| 2 | Done: P35 with #2524, P34 with #2539 | P34 P35 | done |
 | 3 | Closed: token admission stays. Rule 77 names the route and the instructions still give it, so keeping it needs no decision; retiring it would be a new one of the operator | R11 R03 | none |
 | 4 | Done: R15 with #2525, R14 and R17 with RUNTIME-REST. R16 stays, because the `l9-cto` developer pack names it for reuse | R14 R15 R17 | done |
 | 5 | Done: the README with #2525, the six files with RUNTIME-REST | R21 | done |
