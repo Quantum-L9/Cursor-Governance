@@ -3492,3 +3492,13 @@ Append-only. It states what `CANONICAL_LAW.md` already says and grants nothing n
   (`skills/l9-pr-remediation/references/converge-laws.md`).
 - **Superseded:** only "Do not run `make pr` or `make pr-check` from this skill", and only
   as far as it names `make pr`. The rest of that section stands.
+
+<!-- TEST_FAST_ROOT_BOUNDARY_V1 -->
+## The quick set also holds the root boundary test (2027-01-01) — amends the second bullet of TEST_FAST_QUICK_SET_V1 and the third bullet of TEST_FAST_SMOKE_BASELINE_V1
+
+Append-only. Law: `CANONICAL_LAW.md` TEST_FAST_ROOT_BOUNDARY_V1.
+
+- The quick set also holds `tests/ops/autonomy/test_root_pe_boundary.py`, because it reads
+  every root file and must hold whatever changed. Every other condition for an entry stays.
+- The last `REPO_TEST_QUICK_PATHS` assignment in `Repo.mk` is the live one, however many
+  there are.
