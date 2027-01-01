@@ -14,7 +14,8 @@ profiles:
       Selected only when PHASE0_USER_CONFIG.program_deploying is true and
       phase0_complete. Maximum autonomy within Blueprint ceiling; autonomous_merge
       remains false. Parallelism may rise to 4 workers / 2 mutation lanes across
-      dependency-independent repos while keeping one writer per repository.
+      dependency-independent repos. A task has at most one active lease; tasks of
+      one repository may hold leases at the same time.
     max_parallel_workers: 4
     max_mutation_lanes: 2
     autonomy_default: maximum_within_ceiling

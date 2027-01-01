@@ -51,10 +51,10 @@ Report the mode JSON if you re-bind it, then blockers, questions, publication an
 
 | Disposition | Rows | Count |
 |---|---|---|
-| PRESERVE | R01 R02 R04 R06 R07 R08 R09 R10 R12 R13 R18 R19 R20 R22, O01 O02 O03 O05 to O15, P11 P24 P25 P32 | 32 |
+| PRESERVE | R01 R02 R04 R06 R07 R08 R09 R10 R12 R13 R16 R18 R19 R20 R22, O01 O02 O03 O05 to O15, P11 P24 P25 P32 | 33 |
 | ISOLATE (stays in PE, root does not use it) | P01 P02 P03 P04 P06 P08 P09 P10 P12 to P19 P21 P22 P23 P26 to P29 P31 P37 to P40 | 28 |
 | BLOCKED | R03 R11, P07 P20 P33 to P36 | 8 |
-| RETIRE_WITH_PROOF (root only) | R14 R15 R16 R17 R21 | 5 |
+| RETIRE_WITH_PROOF (root only) | R14 R15 R17 R21 | 4 |
 | ALREADY_SATISFIED | R05 P05 | 2 |
 | REBIND | O04 | 1 |
 | INVALID | P30 | 1 |
@@ -105,8 +105,8 @@ Enforced in `autonomy/runtime/capability_gateway.py:104-130`, with the verifier 
 | 1 | details with the CTO | O04 | |
 | 2 | details with the CTO | P34 P35 | |
 | 3 | Decide on token admission: keep the documented route, or retire it. Retiring also changes `skills/l9-bounded-autonomy/SKILL.md:46-50`, `environment/agents/cursor-subagents/README.md:61-64`, `commands/gmp.md:174` and rule 77 | R11 R03 | one question, then medium |
-| 4 | Retire root's unused adapter parts, in this order: search the other repositories once; root removes R14 to R16 with their commands in `autonomy/README.md:268-270`; root gives Claude Code another bootstrap carrier that `validate_executable_peers.py` accepts; PE drops its presence check; root removes the R17 file | R14 to R17 | small to medium |
-| 5 | Correct `autonomy/README.md`: its commands exit with "disabled" | R21 | very small |
+| 4 | Retire root's unused adapter parts, in this order: R15 is done with #2525; R16 stays, because the `l9-cto` developer pack names it for reuse; search the other repositories once for R14 and R17; root removes the two disabled commands of R14 from the rendered task; root gives Claude Code another bootstrap carrier that `validate_executable_peers.py` accepts; PE drops its presence check; root removes the R17 file | R14 R15 R17 | small to medium |
+| 5 | Done with #2525: `autonomy/README.md` no longer shows commands that exit with "disabled" | R21 | done |
 | 6 | Ask the operator whether the Controller package was ever given out | P36 | one question |
 
 Nothing in PE is proposed for removal. Its unused parts (P13 to P16, P26) stay where they are. The only suggestion is a sentence in PE's own README files that they are not connected, if PE's owner wants it.

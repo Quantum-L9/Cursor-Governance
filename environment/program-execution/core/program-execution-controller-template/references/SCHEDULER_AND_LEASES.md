@@ -13,4 +13,4 @@ A runtime task is eligible only when:
 - required approval is valid;
 - no conflicting active lease exists.
 
-One repository may have only one active writer lease. Lease expiry triggers evidence-preserving recovery, not deletion.
+A task has at most one active lease; tasks of one repository may hold leases at the same time. Lease expiry triggers evidence-preserving recovery, not deletion.

@@ -5,6 +5,7 @@ from __future__ import annotations
 import http.client
 import importlib.util
 import json
+import re
 import secrets
 import sys
 import threading
@@ -151,6 +152,69 @@ def test_a_crafted_session_header_is_never_reflected(mcp: tuple[int, Any]) -> No
     assert server.issued_session(session) == session
     assert server.issued_session(session + " ") is None
     assert server.issued_session("\u00e9") is None
+
+
+REQUESTS = "constellation_node_requests_total"
+
+
+def _get(port: int, path: str) -> tuple[int, str, str]:
+    """A read without a token, as the health probe and the metrics store make it."""
+    connection = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+    connection.request("GET", path)
+    response = connection.getresponse()
+    text = response.read().decode("utf-8")
+    connection.close()
+    return response.status, response.headers["Content-Type"], text
+
+
+def _counted(port: int) -> dict[str, float]:
+    pattern = rf'^{REQUESTS}{{result="(\w+)",service="cursor-governance"}} (\S+)$'
+    found = re.findall(pattern, _get(port, "/metrics")[2], re.M)
+    return {result: float(value) for result, value in found}
+
+
+def _grown(port: int, before: dict[str, float]) -> dict[str, float]:
+    after = _counted(port)
+    return {k: v - before.get(k, 0) for k, v in after.items() if v != before.get(k, 0)}
+
+
+def test_the_metrics_store_recognises_the_service_without_a_token(mcp: tuple[int, Any]) -> None:
+    port, _server = mcp
+    _initialize(port)
+    status, content_type, text = _get(port, "/metrics")
+    assert status == 200 and content_type.startswith("text/plain; version=")
+    assert f'{REQUESTS}{{result="accepted",service="cursor-governance"}}' in text
+    assert 'constellation_node_ready{service="cursor-governance"} 1.0' in text
+    assert "constellation_node_execution_seconds_bucket" in text
+    assert BEARER not in text
+    # The store judges a service by whether this read succeeds, so it must parse as a whole.
+    for line in text.splitlines():
+        assert line.startswith("#") or re.fullmatch(r"[a-z_]+(\{[^{}]*\})? \S+", line)
+    # The label is the l9-deploy project id.
+    contract = (REPOSITORY / ".l9" / "deployment.yaml").read_text(encoding="utf-8")
+    assert "\n  id: cursor-governance\n" in contract
+
+
+def test_each_request_counts_once_and_probes_never(
+    mcp: tuple[int, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    port, server = mcp
+    before = _counted(port)
+    assert _get(port, "/health")[0] == 200
+    assert _grown(port, before) == {}
+    _initialize(port)
+    assert _post(port, _rpc("initialize"), token=None)[0] == 401
+    assert _get(port, "/private-name?token=private-value")[0] == 404
+    assert _grown(port, before) == {"accepted": 1, "rejected": 2}
+    assert "private" not in _get(port, "/metrics")[2]
+
+    def broken(*_args: Any) -> None:
+        raise RuntimeError("no answer")
+
+    monkeypatch.setattr(server.service, "handle_rpc", broken)
+    with pytest.raises(http.client.HTTPException):
+        _post(port, _rpc("initialize"))
+    assert _grown(port, before)["failed"] == 1
 
 
 def test_the_server_no_longer_serves_the_command_center(mcp: tuple[int, Any]) -> None:
