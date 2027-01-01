@@ -330,6 +330,22 @@ def test_init_takes_an_explicit_home(fresh: Path, rest: Any, capsys: Any) -> Non
     assert _drop._files(fresh) == files
 
 
+def test_a_carried_campaign_takes_an_explicit_home(
+    campaign: Path, rest: Any, tmp_path: Path, capsys: Any
+) -> None:
+    successor = tmp_path / "carried"
+    successor.mkdir()
+    source = cto_campaign.campaign_path(campaign).parent
+    carry = ("init", "--campaign", "c2", "--cto-session", OWNER, "--repo", HOME)
+    carry += ("--carry-from", str(source), "--home-repo")
+    assert _drop._cli(successor, *carry, "o/new") == 1
+    assert not cto_campaign.campaign_path(successor).exists()
+    capsys.readouterr()
+    assert _drop._cli(successor, *carry, OTHER) == 0
+    assert f"home repository: {OTHER}" in capsys.readouterr().out
+    assert _drop._repos(successor) == [OTHER, HOME]
+
+
 def test_a_running_campaign_names_another_home(campaign: Path, rest: Any, capsys: Any) -> None:
     assert _drop._ask(campaign, "D2") == 0
     before = _drop._writes(rest, HOME)
@@ -402,13 +418,17 @@ def test_a_home_without_decisions_is_read_from_what_the_others_hold(
     _forget(rest, HOME)
     if home_record == "a claim only":
         assert _drop._register(rest, HOME) == 0
-    assert _gate(campaign) == ("clear", "")
+        assert _gate(campaign) == ("clear", "")
+    else:
+        verdict, detail = _gate(campaign)
+        assert verdict == "unknown" and "cto_campaign.py decide push" in detail
     cto_campaign.decisions_path(campaign).unlink()
     assert _drop._ask(campaign, "D1") == 1, "its id is still taken"
     assert _drop._cli(campaign, "decide", "restore") == 0
     assert [d["id"] for d in cto_campaign.load_decisions(campaign)["decisions"]] == ["D1"]
     assert _drop._cli(campaign, "decide", "push") == 0
     assert _decisions(rest, HOME) == ["D1"]
+    assert _gate(campaign) == ("clear", "")
 
 
 def test_one_repository_behaves_as_before(

@@ -552,8 +552,8 @@ def read_hold(
     Every repository not answered by a fresh cache entry is read concurrently, each read
     bounded by what is left of ``deadline_s`` (#1667). Answers are then judged in the
     campaign's repository order, the home repository first (``cto_claims.hold_verdict``), so
-    the first held or unreadable repository decides, and a campaign with no record in any of
-    them has no home record: unknown, never clear. A repository with no answer when the
+    the first held or unreadable repository decides, and a campaign without its home record
+    is unknown, never clear, whatever the others hold. A repository with no answer when the
     deadline passes is unreadable: the caller denies (fail closed), never allows by default.
 
     ``use_cache`` reuses a repository's state read in the last HOLD_CACHE_TTL_S seconds and

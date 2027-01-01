@@ -90,6 +90,8 @@ def test_read_hold_reports_held_and_absent(tmp_path: Path, monkeypatch: pytest.M
     )
     assert swarm_role_gate.read_hold(tmp_path) == ("held", "CG-X|o/b")
     records["o/b"] = {"status": "ok", "hold": {"held": False}}
+    assert swarm_role_gate.read_hold(tmp_path)[0] == "unknown", "the home record is missing"
+    records["o/a"] = {"status": "ok", "hold": {"held": False}}
     assert swarm_role_gate.read_hold(tmp_path) == ("clear", "")
     records["o/a"] = {"status": "unknown", "reason": "registry unreadable"}
     assert swarm_role_gate.read_hold(tmp_path)[0] == "unknown"

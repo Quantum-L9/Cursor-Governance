@@ -2440,8 +2440,8 @@ def hold_verdict(
 ) -> tuple[str, str]:
     """("held"|"unknown"|"clear", detail) of a campaign from every listed repository's state.
 
-    A HOLD in any of them holds the campaign, and one that cannot be read is unknown. With no
-    record in any, the home record is missing and nothing says that there is no HOLD.
+    A HOLD in any of them holds the campaign, and one that cannot be read is unknown. So is a
+    missing home record, whatever the others hold: a HOLD is set there and nowhere else.
     """
     for repo in repos:
         state, detail = states[repo]
@@ -2449,7 +2449,7 @@ def hold_verdict(
             return "held", f"{campaign}|{repo}"
         if state == "unknown":
             return "unknown", f"{repo}: {detail}".strip()
-    if all(states[repo][0] == "absent" for repo in repos):
+    if states[home_repo(repos)][0] == "absent":
         return "unknown", (
             f"campaign {campaign} has no registry record in its home repository "
             f"{home_repo(repos)}; its CTO creates it with `cto_campaign.py decide push`"

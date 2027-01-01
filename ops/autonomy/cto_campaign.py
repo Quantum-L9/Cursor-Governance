@@ -651,6 +651,7 @@ def carry_campaign(
     campaign: str,
     cto_session: str,
     force: bool = False,
+    home_repo: str | None = None,
 ) -> dict[str, Any]:
     """Re-initialize under a new campaign id, carrying an exported campaign's state.
 
@@ -679,7 +680,7 @@ def carry_campaign(
         "grants_permission": False,
         "campaign": campaign,
         "cto_session": cto_session,
-        "repos": list(prior["repos"]),
+        "repos": _home_first(prior["repos"], home_repo),
         "pool": json.loads(json.dumps(prior.get("pool") or [])),
         "train": prior.get("train"),
         "checkin": {
@@ -8826,7 +8827,7 @@ def _home_first(repos: Sequence[str], home: str | None) -> list[str]:
         return list(repos)
     found = next((r for r in repos if r.casefold() == home.casefold()), None)
     if found is None:
-        raise CampaignError(f"--home-repo {home} is not one of --repo ({', '.join(repos)})")
+        raise CampaignError(f"--home-repo {home} is not on the list ({', '.join(repos)})")
     return [found, *(r for r in repos if r != found)]
 
 
@@ -8840,6 +8841,7 @@ def _run(args: argparse.Namespace) -> int:
             campaign=args.campaign,
             cto_session=args.cto_session,
             force=args.force,
+            home_repo=args.home_repo,
         )
         if json_out:
             _emit({"campaign": document, "path": str(campaign_path(workspace))})
