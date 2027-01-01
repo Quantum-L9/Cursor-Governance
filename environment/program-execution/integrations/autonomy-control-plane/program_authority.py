@@ -803,10 +803,9 @@ class ProgramBoundEffectAuthorizer:
         # inference and can never name the authority it is asking for.
         untrusted = {key: value for key, value in arguments.items() if key != "capability"}
         if tool_name not in tool_hook.TOOL_CAPABILITY_MAP:
-            # The root inference falls back to `repository.read` for any name it
-            # does not know. A read default on an unknown tool is fail-open: an
-            # unmapped mutating tool would be authorized as a read. Unknown
-            # tools are refused, never guessed.
+            # The root inference refuses the same names. Checking here first keeps
+            # this bridge's own error type and decision code. Unknown tools are
+            # refused, never guessed.
             raise ProgramAuthorityError(
                 f"TOOL_UNMAPPED: {tool_name!r} has no root capability mapping; "
                 "an unmapped tool is refused, never defaulted to a read"
