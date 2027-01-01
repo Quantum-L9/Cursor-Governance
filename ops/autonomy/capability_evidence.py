@@ -182,6 +182,46 @@ def append_record(record: dict[str, Any]) -> None:
         pass
 
 
+SESSION_ENV = "CLAUDE_CODE_SESSION_ID"
+READ_RECORD_ENV = "L9_CAPABILITY_READ_RECORD"
+
+
+def record_read(capability: str, action: str, subject: str, status: str) -> None:
+    """A reader's own record of one read it answered: counts and a name, never a value.
+
+    The graph and packet readers call this themselves. A read is then counted whether it
+    ran directly, through a wrapper script, or with its output piped into another command,
+    where the command text or the status document cannot be seen in the transcript
+    (findings D2 and D6). It must never fail a read: every error is swallowed.
+    """
+    # Only a read made inside an agent session is a use by that session. A reader run by
+    # CI, by a scheduled feed or by a test suite is not, and a test run inside a session
+    # would otherwise write its fixture reads into the real log.
+    session_id = os.environ.get(SESSION_ENV, "")
+    if not session_id:
+        return
+    if os.environ.get("PYTEST_CURRENT_TEST") and os.environ.get(READ_RECORD_ENV) != "1":
+        return
+    # nosemgrep: l9.baseline.python.broad-except
+    try:
+        outcome = _GRAPH_OUTCOMES.get(status, status.lower())
+        append_record(
+            {
+                "event": "capability_invocation",
+                "source": "reader",
+                "session_id": session_id,
+                "workspace": os.getcwd(),
+                "capability": capability,
+                "action": action,
+                "subject": str(subject)[:160],
+                "outcome": outcome,
+                "transport": "cli",
+            }
+        )
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def session_records(session_id: str) -> list[dict[str, Any]]:
     """This session's records. A malformed line is skipped, never fatal."""
     rows: list[dict[str, Any]] = []
@@ -520,9 +560,22 @@ def harvest(payload: dict[str, Any]) -> list[dict[str, Any]]:
     state = _load_state(session_id)
     seen = list(state.get("seen") or [])
     changed = False
+    # A read its reader already recorded is not recorded again from the transcript.
+    own = [
+        f"{r.get('capability')}:{r.get('action')}"
+        for r in session_records(session_id)
+        if r.get("source") == "reader"
+    ]
+    paired = dict(state.get("paired") or {})
     for call in calls:
         key = f"{call['tool_use_id']}:{call['action']}:{call['subject']}"
         if call["outcome"] == "attempted" or key in seen:
+            continue
+        kind = f"{call['capability']}:{call['action']}"
+        if call.get("transport") == "cli" and int(paired.get(kind, 0)) < own.count(kind):
+            paired[kind] = int(paired.get(kind, 0)) + 1
+            seen.append(key)
+            changed = True
             continue
         append_record(
             {
@@ -541,6 +594,7 @@ def harvest(payload: dict[str, Any]) -> list[dict[str, Any]]:
     if changed:
         state = _load_state(session_id)
         state["seen"] = seen[-2000:]
+        state["paired"] = paired
         _save_state(session_id, state)
     logged = [r for r in session_records(session_id) if r.get("event") == "capability_invocation"]
     return logged + [dict(call) for call in calls]
@@ -747,8 +801,11 @@ def _reuse_decision(payload: dict[str, Any]) -> tuple[str, str] | None:
     settled = dict(state.get("reuse_settled") or {})
     if key in settled:
         return None
-    harvest(payload)
+    logged = harvest(payload)
     calls = transcript_calls(payload.get("transcript_path"), session_id)
+    # What the readers recorded themselves also counts, where it names this work: such a
+    # read may be invisible in the transcript (a wrapper script, piped output).
+    calls += [{**r, "turn": "earlier"} for r in logged if r.get("source") == "reader"]
     denies = dict(state.get("denies") or {})
 
     def settle(verdict: str) -> None:

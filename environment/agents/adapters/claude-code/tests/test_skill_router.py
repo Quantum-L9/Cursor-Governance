@@ -106,6 +106,34 @@ class ClaudeSkillRouterHook(unittest.TestCase):
             self.assertEqual(run("s1"), "")
             self.assertIn("`l9-gap-analysis`", run("s2"), "another session is unaffected")
 
+    def test_every_prompt_leaves_one_counts_only_outcome_row(self) -> None:
+        prompts = {
+            "run a gap analysis of this module against prod-ready": "routed",
+            "what time is it in Lisbon": "no_route",
+        }
+        with tempfile.TemporaryDirectory() as home:
+            env = {**os.environ, "HOME": home, "L9_GOVERNANCE_DIR": str(ROOT)}
+            for switch in ("true", "false"):
+                env["L9_PROACTIVE_SKILLS"] = switch
+                for prompt in prompts:
+                    subprocess.run(
+                        [sys.executable, str(HOOK)],
+                        input=json.dumps({"session_id": "s9", "cwd": str(ROOT), "prompt": prompt}),
+                        text=True,
+                        capture_output=True,
+                        env=env,
+                        check=False,
+                    )
+            log = (Path(home) / ".claude" / "l9" / "skill-usage.jsonl").read_text("utf-8")
+            rows = [json.loads(line) for line in log.splitlines()]
+            outcomes = [r["status"] for r in rows if r["event"] == "router_outcome"]
+            self.assertEqual(outcomes, ["routed", "no_route", "disabled", "disabled"])
+            for row in rows:
+                if row["event"] == "router_outcome":
+                    self.assertEqual(sorted(row), ["event", "session_id", "status"])
+            for prompt in prompts:
+                self.assertNotIn(prompt, log)
+
     def test_typed_slash_command_still_hints(self) -> None:
         proc = _run("/ff")
         self.assertEqual(proc.returncode, 0, proc.stderr)

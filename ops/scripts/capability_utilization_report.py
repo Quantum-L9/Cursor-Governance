@@ -10,6 +10,11 @@ network call. It separates four things the log used to blur:
 * ``utilized``: a vault, Topology or live-graph call returned, with its outcome;
 * ``graph_reader``: the live-graph reads (``topology_ceg.py ask|dependents``) on their
   own, by action and by outcome. ``not_observed`` is an empty answer, not a success;
+* ``read_source``: organization reads by who recorded them. ``reader`` is the reader's
+  own record of a read it answered; ``transcript`` is a call recognised in the command
+  text, which misses a read made through a script or with its output piped away;
+* ``router_outcomes``: prompts by how the router answered (routed, no_route, disabled,
+  degraded), counts only;
 * ``enforced``: a check denied, blocked, deferred or released an action;
 * ``funnel``: per capability, five counts that are never added together. ``declared`` is
   what a session could have used (skills the registry lists; the vault, Topology and the
@@ -184,6 +189,16 @@ def build(
             "by_outcome": dict(Counter(str(r.get("outcome")) for r in graph)),
             "by_transport": dict(Counter(str(r.get("transport") or "cli") for r in graph)),
         },
+        "read_source": dict(
+            Counter(
+                str(r.get("source") or "transcript")
+                for r in calls
+                if r.get("capability") in ORGANIZATION_READERS
+            )
+        ),
+        "router_outcomes": dict(
+            Counter(str(r.get("status")) for r in usage if r.get("event") == "router_outcome")
+        ),
         "funnel": _funnel(usage, calls, decisions, recommended, invoked, declared_skills),
         "enforced": dict(Counter(f"{r.get('obligation')}:{r.get('decision')}" for r in decisions)),
         "denials_followed_by_the_check": corrected,
