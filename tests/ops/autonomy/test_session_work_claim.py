@@ -305,6 +305,52 @@ def test_a_failed_renewal_is_said_and_not_repeated_by_every_call(
     assert run.claim("s1")["expires_at"] == until
 
 
+def _faulty(state: Any, action: str) -> Any:
+    """State answers ``action`` with a fault of its own database (``StateProblem``)."""
+    real = state.call
+
+    def call(asked: str, request: dict[str, Any]) -> dict[str, Any]:
+        if asked != action:
+            return real(asked, request)
+        state.calls.append(asked)
+        code = "STORE_UNAVAILABLE"
+        return {"status": "failed", "code": code, "reason_codes": [code]}
+
+    state.call = call
+    return real
+
+
+@pytest.mark.parametrize("wake", ["bash", "stop", "prompt"])
+def test_a_fault_of_states_database_loses_no_claim(
+    run: Sessions, clock: type[Clock], wake: str
+) -> None:
+    run.prompt("s1", BRIEF)
+    run.stop("s1")
+    first = run.claim("s1")
+    pass_time(clock, 40)
+    real = _faulty(run.state, "state.renew")
+    out = getattr(run, wake)("s1")
+    assert "not renewed" in out and f"stays this session's until {first['expires_at']}" in out
+    assert "lapsed" not in out and "another session" not in out
+    assert run.claim("s1") == first
+    run.state.calls.clear()
+    assert run.bash("s1") == "" and run.state.calls == [], "ten minutes pass before another try"
+    run.state.call = real
+    assert run.cli("s1", "note", "--next", "written with the same fence") == 0
+    assert run.claim("s1") == first
+    assert run.work()["next_action"] == "written with the same fence"
+
+
+def test_a_release_state_refuses_is_said(run: Sessions) -> None:
+    run.prompt("s1", BRIEF)
+    until = run.claim("s1")["expires_at"]
+    _faulty(run.state, "state.release")
+    out = run.hook("s1", "SessionEnd", reason="other")
+    (line,) = [line for line in out.splitlines() if "was not released" in line]
+    assert "(STORE_UNAVAILABLE)" in line and f"it lapses at {until}" in line
+    assert WORK in run.state.claims
+
+
 @pytest.mark.parametrize("known", [True, False], ids=["it knows the lapse", "state says so"])
 def test_a_bash_call_takes_back_no_lane(run: Sessions, clock: type[Clock], known: bool) -> None:
     run.prompt("s1", BRIEF)

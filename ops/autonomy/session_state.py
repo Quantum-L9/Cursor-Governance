@@ -1466,6 +1466,8 @@ KEPT_KEY = "kept"
 #: ``end_reason`` of a work record whose session handed the lane to another one.
 HANDED_PREFIX = "handed to "
 _CLAIM_LOST = frozenset({"CLAIM_REQUIRED", "CLAIM_STALE_FENCE", "CLAIM_NOT_FOUND", "CLAIM_EXPIRED"})
+#: The answers to a renewal that mean the claim is not this session's any more.
+_CLAIM_NOT_OURS = _CLAIM_LOST | {"CLAIM_HOLDER_MISMATCH"}
 
 
 def _remaining(until: object) -> float:
@@ -1548,12 +1550,29 @@ def _renewed(
     binding: Mapping[str, str],
     claim: Mapping[str, Any],
 ) -> dict[str, Any]:
-    """``claim`` for another hour, or ``{}`` when it is no longer this session's."""
+    """``claim`` for another hour, or ``{}`` when State says it is no longer this session's.
+
+    Any other answer (a fault of State's own database, for one) leaves the claim as it was,
+    until its noted end: what comes back has the old ``expires_at``.
+    """
     outcome = store.renew(claim["scope"], claim["object"], claim, ttl_seconds=CLAIM_SECONDS)
     if outcome.committed:
         return _remember(session_id, env, binding, {**claim, **outcome.detail})
-    write_marker(session_id, env, **{CLAIM_KEY: None})
-    return {}
+    if _CLAIM_NOT_OURS & set(outcome.reason_codes):
+        write_marker(session_id, env, **{CLAIM_KEY: None})
+        return {}
+    if not _remaining(claim.get("expires_at")):
+        codes = ",".join(outcome.reason_codes) or outcome.status
+        raise _backend().StateUnavailable(f"State answered the renewal with {codes}")
+    write_marker(session_id, env, **{CLAIM_KEY: dict(claim), RENEW_TRIED_KEY: time.time()})
+    return dict(claim)
+
+
+def _not_renewed_line(claim: Mapping[str, Any]) -> str:
+    return (
+        f"L9 session state: claim on {claim['place']} not renewed (State answered with a fault); "
+        f"it stays this session's until {claim['expires_at']}"
+    )
 
 
 def _let_go(store: Any, session_id: str, env: Mapping[str, str]) -> str:
@@ -1563,13 +1582,16 @@ def _let_go(store: Any, session_id: str, env: Mapping[str, str]) -> str:
     if not isinstance(claim, dict) or not _remaining(claim.get("expires_at")):
         return ""
     try:
-        store.release(claim["scope"], claim["object"], claim)
+        outcome = store.release(claim["scope"], claim["object"], claim)
+        why = "" if outcome.committed else ",".join(outcome.reason_codes) or outcome.status
     except Exception as exc:  # noqa: BLE001 - the lapse ends it as well
-        return (
-            f"  the claim on {claim['place']} was not released ({type(exc).__name__}); it lapses "
-            f"at {claim['expires_at']}"
-        )
-    return ""
+        why = type(exc).__name__
+    if not why:
+        return ""
+    return (
+        f"  the claim on {claim['place']} was not released ({why}); it lapses at "
+        f"{claim['expires_at']}"
+    )
 
 
 def _held_line(place: str, who: str, until: str) -> str:
@@ -1622,6 +1644,9 @@ def _renew_on_tool_call(
             renewed = _renewed(store, session_id, env, binding, claim)
             if not renewed:
                 said.append(_lost_line(place))
+                return
+            if renewed["expires_at"] == claim["expires_at"]:
+                said.append(_not_renewed_line(renewed))
                 return
             actor, surface = identity(env)
             own = {"session": session_id, "actor": actor, "surface": surface}
@@ -1694,7 +1719,7 @@ def _claim_lane(
     # Its noted end may be older than a renewal that could not be noted.
     kept = _kept_claim(store, session_id, place, live=False)
     if kept:
-        kept |= {"scope": scope_ref, "object": object_id}
+        kept |= {"place": place, "scope": scope_ref, "object": object_id}
         claim = _renewed(store, session_id, env, binding, kept)
         if claim:
             return claim
@@ -1846,11 +1871,13 @@ def _lane_checkpoint(
         return [line] if prompt or not same else []
     claim = _at_place(session_id, env, CLAIM_KEY, place)
     if same and claim and _remaining(claim["expires_at"]):
+        ends, faulted = claim["expires_at"], ""
         if not _steady(claim) and wakes:
             claim = _renewed(store, session_id, env, binding, claim)
+            faulted = _not_renewed_line(claim) if claim.get("expires_at") == ends else ""
         if claim:
             said = _joined(store, session_id, env, binding, own)
-            return [said] if said else []
+            return [line for line in (faulted, said) if line]
     if push and not (claim and _remaining(claim["expires_at"])):
         if claim:
             write_marker(session_id, env, **{CLAIM_KEY: None})
