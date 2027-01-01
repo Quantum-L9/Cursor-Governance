@@ -6152,6 +6152,25 @@ def _finish_peer_unit(
     )
 
 
+def _halt_refusal(workspace: Path, task_id: str, exc: Exception) -> CampaignError | None:
+    """The stop to report when `exc` refused this task because of the halt, else None.
+
+    A halt that arrives while a batch is prepared meets the next claim, grant or
+    start, and each of them words its refusal itself.
+    """
+    code = getattr(exc, "error_code", None)
+    if code == "PROGRAM_HALTED" and isinstance(exc, CampaignError):
+        return exc
+    words = {"PEC_CLAIM_FAILED": "global_halt", "PEC_START_FAILED": "the campaign is halted"}
+    if code not in words or words[code] not in str(exc):
+        return None
+    return CampaignError(
+        f"{task_id} is not prepared: PROGRAM_HALTED: the campaign at {workspace} is halted; "
+        "nothing is authorized until `pec resume`",
+        error_code="PROGRAM_HALTED",
+    )
+
+
 def _default_execute_peer(
     workspace: Path,
     campaign_id: str,
@@ -6226,6 +6245,11 @@ def _default_execute_peer(
             try:
                 units.append(_prepare_peer_unit(workspace, by_id[task_id], trace=trace))
             except Exception as exc:
+                # A halt is no failure of the batch: the prepared units keep
+                # lease, grant and attempt count, and go on after `pec resume`.
+                halted = _halt_refusal(workspace, task_id, exc)
+                if halted is not None:
+                    raise halted from exc
                 # Units prepared before this one already hold live authority
                 # (Controller EXECUTING + a root lease). Retire it canonically
                 # before the campaign error surfaces, or they strand mid-flight
