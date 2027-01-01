@@ -205,6 +205,47 @@ def test_a_claimed_task_gets_no_grant_and_does_not_start_until_resume(campaign: 
     campaign.run("start", "TASK-002", "--actor", "worker")
 
 
+@pytest.fixture
+def runner(monkeypatch: pytest.MonkeyPatch) -> Any:
+    """The campaign runner, bound to the peer that the test's grant names."""
+    monkeypatch.setenv("L9_PE_AGENT_REF", "claude-code")
+    monkeypatch.setenv("L9_PE_SURFACE", "claude-code-cli")
+    monkeypatch.delenv("L9_PE_PROVIDER_REF", raising=False)
+    return _load("campaign_halt_runner", _PE_ROOT / "scripts" / "run_campaign.py")
+
+
+def test_the_runner_stops_at_a_halt_without_failing_the_task(
+    campaign: Campaign, runner: Any
+) -> None:
+    campaign.prepare_second()
+    before = campaign.task("TASK-002")
+    campaign.halt()
+    with pytest.raises(runner.CampaignError, match="halted") as caught:
+        runner._grant_root_authority(
+            campaign.workspace, "TASK-002", campaign.contracts["TASK-002"], trace=None
+        )
+    assert caught.value.error_code == "PROGRAM_HALTED"
+    assert campaign.task("TASK-002") == before
+
+    campaign.resume()
+    grant = runner._grant_root_authority(
+        campaign.workspace, "TASK-002", campaign.contracts["TASK-002"], trace=None
+    )
+    assert grant["authorized"]
+
+
+def test_any_other_refused_grant_still_fails_the_task(campaign: Campaign, runner: Any) -> None:
+    campaign.prepare_second()
+    past = (datetime.now(tz=UTC) - timedelta(minutes=1)).isoformat()
+    campaign.sql("UPDATE leases SET expires_at=? WHERE task_id='TASK-002'", past)
+    with pytest.raises(runner.CampaignError, match="PROGRAM_PARENT_EXPIRED"):
+        runner._grant_root_authority(
+            campaign.workspace, "TASK-002", campaign.contracts["TASK-002"], trace=None
+        )
+    state, lease, _attempts = campaign.task("TASK-002")
+    assert (state, lease) == ("FAILED", None)
+
+
 def test_mediated_writes_are_refused_while_halted(campaign: Campaign) -> None:
     write = (
         "write-from-git",

@@ -4903,7 +4903,8 @@ def _grant_root_authority(
     Peer-scheduler readiness is never mutation authority: the only thing that
     authorizes a provider window to write is this grant. A grant failure is
     recorded through the canonical Controller failure path so the Controller
-    writer lease is never orphaned.
+    writer lease is never orphaned. A halted campaign stops the runner instead:
+    its tasks are not failed.
     """
     grants = _grant_module()
     # The root plane numbers grant generations itself: a lost window's live
@@ -4935,6 +4936,12 @@ def _grant_root_authority(
                 execution_profile_ref=binding.execution_profile_ref,
             )
     except Exception as exc:
+        if str(exc).startswith("PROGRAM_HALTED:"):
+            # The halt is the campaign's, not this task's failure: its lease,
+            # grant and attempt count stay as they are for `pec resume`.
+            raise CampaignError(
+                f"{task_id} gets no grant: {exc}", error_code="PROGRAM_HALTED"
+            ) from exc
         reason = f"root autonomy grant refused: {type(exc).__name__}: {exc}"
         try:
             pec_cmd(workspace, "fail", task_id, "--reason", reason, "--actor", "make-campaign")

@@ -5102,10 +5102,7 @@ def complete_task(
 def _require_not_halted(db: StateDB, task_id: str) -> None:
     """Refuse to start a task, or to write for it, unless its campaign is not halted."""
     if db.get_meta("global_halt", None) is not False:
-        raise ControllerError(
-            f"{task_id}: the campaign is halted; nothing runs until `pec resume`",
-            error_code="PROGRAM_HALTED",
-        )
+        raise ControllerError(f"{task_id}: the campaign is halted; nothing runs until `pec resume`")
 
 
 def set_halt(workspace: Path, halted: bool, reason: str, actor: str) -> dict[str, Any]:
