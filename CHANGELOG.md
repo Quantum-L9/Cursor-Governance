@@ -18,8 +18,15 @@ the current admitted domains.
   confirmed, unconfirmed or retired (#2502). An empty answer is `NOT_OBSERVED`, never "none".
   Sending evidence to the graph is a dry run unless `--live` is given (#2426). With
   `--reconcile`, `feed` and `send` also withdraw what earlier runs left there (#2527).
+  `verify --emit-outcomes`, and `feed` after a live send, also record which providers were named
+  rightly or wrongly, so that the graph can learn from it. The result of the
+  check stays the same (#2542).
 - Agents are told to ask the graph before they change a shared component, and each read is
-  counted (#2466, #2479, #2486).
+  counted (#2466, #2479). The check for existing solutions before new code is asked once for
+  each area of a repository, not once for each session, and can refuse a step until it is
+  done (#2486).
+- The always-loaded rule on graph layers says which organization read answers which question,
+  and where its answers end (#2501).
 - **The governance server reports its request counts at `/metrics`**, in the names every
   constellation node uses (#2514). Only the runtime network can read them; the public address
   answers 404. constellation-node-sdk is 1.4.1 (#2535).
@@ -45,6 +52,11 @@ the current admitted domains.
   run, and a command that needs it says in one line that it is not installed (#2485, #2490,
   #2491, #2493, #2495, #2499, #2503, #2506, #2510). With it installed the commands are
   unchanged. Its campaign roster lives only in its own policy (#2483).
+- **`pec halt` stops a campaign from any shell, with no setting.** While a campaign is halted, no
+  task is claimed or started, no grant is issued or resumed, and every action that a running task
+  asks for is refused. `pec resume` lifts the halt and keeps its guard; a running task goes on
+  with the same lease, grant and attempt count. Other campaigns and root sessions are not
+  affected (#2539).
 - A CTO may have two live auditors (#2488), and a pull request stays with the auditor that
   audited it before (#2498).
 - A campaign closes only with its combined proof and a settled ledger (#2418).
@@ -58,13 +70,16 @@ the current admitted domains.
 - The projection bundles are bound at admitted Foundation releases up to v3.68.2 (#2430, #2442,
   #2471).
 - The Planner sends the graph opaque keys, never the text of a Strategic Plan (#2450).
-- New campaign authorizations leave out six fields that nothing reads; older ones stay valid
-  (#2524).
+- New campaign authorizations leave out `max_files_changed`, `max_lines_changed`,
+  `max_runtime_minutes`, `max_tool_failures`, `revoke_on_scope_drift` and
+  `revoke_on_policy_conflict`. Older ones that have them stay valid, and what is allowed or
+  refused does not change. Seven policy files of the Program Execution Controller say that they
+  are descriptions; its code holds the rules (#2524).
 - A tool name that the capability map does not hold is refused as `TOOL_UNMAPPED` (#2528).
 - The autonomy, publication, merge and Controller texts say what the law and the gates do now
-  (#2522, #2529).
-- CI: the whole-tree type check is held to a committed ceiling (#2434, #2462, #2533). The nightly test
-  run is Core's (#2425), `main` is scanned by CodeQL every night (#2440), and the projection
+  (#2522, #2526, #2529).
+- CI: the whole-tree type check is held to a committed ceiling (#2434, #2462, #2533). The nightly
+  test run is Core's (#2425), `main` is scanned by CodeQL every night (#2440), and the projection
   bundles, the license report and the SBOM each take fewer jobs (#2429, #2433). Core is pinned at
   `a86b0154` (#2420, #2424, #2432, #2443, #2454, #2474).
 - Dependencies: pyyaml 6.0.5, langgraph 1.3.5, playwright 1.66.1, boto3 1.45.6 and
@@ -83,12 +98,20 @@ the current admitted domains.
 - CTO campaigns: a launch can be accepted and a session archived over open work is reported
   (#2444), a broken ledger names a repair that works (#2441), a CTO can unarchive its own child
   (#2449), claims are read faster (#2438), and launched agents are no longer told to call a
-  Memory tool they may not use (#2470). The check of who registered an auditor reads the full
+  Memory tool they may not use (#2470). The check of who registered an auditor needs the full
   history and names the command that fetches it (#2496).
-- A pull request body gives each issue it closes its own keyword (#2403), and a squash-merged
+- **A growing campaign ledger stays under the size that State accepts** (#2541). Above 96 KiB,
+  closed items and the older events of open items move to history records beside the ledger,
+  and every reader gets the whole ledger back. **Upgrade note:** a session on an older version
+  reads a moved ledger without its closed items and without those older events. Update every
+  session that reads a campaign's ledger before its owner writes it with 5.3.0.
+- `make pr` gives each issue a branch closes its own keyword, `Closes #12, closes #40`, and
+  reads both forms from commit messages in any letter case (#2403). A squash-merged
   branch no longer counts as unpushed work (#2517).
 - `skills/l9-architecture-expression` reads a native value as what its place declares (#2482).
 - The CI-parity hook counts what it could not deliver and names what it did not analyze (#2431).
+- The record of graph reads no longer counts a command that only names a graph reader in text
+  (#2501).
 - Tests: scoped selections collect Program Execution's tests (#2445), an interrupted fast run says
   what it did not prove (#2475), and no test leaves a git process behind (#2513).
 - Hosted commands read the mode contracts faster (#2475).
@@ -280,25 +303,11 @@ governance MCP image deploys through l9-deploy, to C2 (`.l9/deployment.yaml`).
 ## [Unreleased]
 
 ### Fixed
-- `make pr` gives every issue a branch closes its own keyword in the PR body:
-  `Closes #12, closes #40`. GitHub closes only issues that have one, so the old `Closes #12, #40`
-  left the second open. Both forms are now read in full from commit messages, in any letter case.
 - `make cc-read` and `make cc-status` reach every Command Center view and window. The client
   kept its own list, which refused `actions`, `work` and `health`, and defaulted to a window that
   is not the live one. The service now decides, and answers a wrong name with its own list.
 
 ### Changed
-- **`pec halt` stops a campaign from any shell, with no setting.** While a campaign is halted, no
-  task is claimed or started, no grant is issued or resumed, and every action that a running task
-  asks for is refused. `pec resume` lifts the halt and keeps its guard; a running task goes on with
-  the same lease, grant and attempt count. Other campaigns and root sessions are not affected.
-- **Campaign authorization: six limits are removed.** `max_files_changed`, `max_lines_changed`,
-  `max_runtime_minutes`, `max_tool_failures`, `revoke_on_scope_drift` and
-  `revoke_on_policy_conflict` were written into every authorization and never applied. New
-  documents leave them out; an older document that has them stays valid. What is allowed or
-  refused does not change.
-- Seven policy files of the Program Execution Controller (`policy/`, all but `risk-tiers.yaml`)
-  say that they are descriptions. The rules in force are the ones in the Controller's code.
 - Telemetry reaches three decisions through that read: an incident's triage, the hour after a
   release, and a `/lcto` sweep. It is evidence and authorizes nothing.
 - **`l9-pr-remediation` 6.3.0: CI runs are never duplicated.** A pull request that is only
