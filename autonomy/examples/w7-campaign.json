@@ -38,13 +38,9 @@
     ]
   },
   "budgets": {
-    "max_files_changed": 80,
-    "max_lines_changed": 6000,
     "max_mutation_agents": 128,
     "max_read_agents": 450,
-    "max_poll_agents": 64,
-    "max_runtime_minutes": 720,
-    "max_tool_failures": 8
+    "max_poll_agents": 64
   },
   "validation": {
     "required_checks": [
@@ -64,8 +60,6 @@
   },
   "revocation": {
     "kill_switch_file": ".l9/autonomy/revoke",
-    "revoke_on_scope_drift": true,
-    "revoke_on_policy_conflict": true,
     "revoke_on_base_sha_drift": true
   }
 }

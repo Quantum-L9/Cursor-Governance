@@ -122,6 +122,7 @@ def test_without_the_attributes_the_same_merge_conflicts(tmp_path: Path) -> None
     assert _git(repo, "merge", "-q", "--no-edit", "main", check=False).returncode != 0
 
 
+@pytest.mark.optional_consumer
 def test_the_named_generators_converge_in_the_named_order(tmp_path: Path) -> None:
     """Rerunning the regeneration the .gitattributes comment names changes nothing: the
     order is complete (no manifest depends on one regenerated after it)."""

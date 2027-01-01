@@ -63,7 +63,13 @@ class AutonomyRailHostileTests(unittest.TestCase):
         )
         self.assertEqual(parallelism["limits"]["global_max_workers"], 1)
         self.assertEqual(parallelism["deploy_profile_limits"]["global_max_workers"], 4)
-        self.assertEqual(parallelism["deploy_profile_limits"]["max_writers_per_repository"], 1)
+        self.assertNotIn("max_writers_per_repository", parallelism["limits"])
+        self.assertNotIn("max_writers_per_repository", parallelism["deploy_profile_limits"])
+        self.assertIn(
+            "a task has at most one active lease; tasks of one repository may hold leases"
+            " at the same time",
+            parallelism["rules"],
+        )
 
     def test_template_mode_passes_with_phase0_rail(self) -> None:
         import shutil

@@ -18,16 +18,18 @@ replaces it with an inventory a child runs in its own checkout:
 * a branch, or a worktree's detached HEAD, with commits reachable from no origin ref is
   UNPUSHED; one whose upstream is gone is CLEAN only when its tip is reachable from an
   origin ref (merged into the default branch, or carried by another branch);
+* one that would read UNPUSHED is CLEAN when its tip is exactly the head commit of a merged
+  pull request in origin's own GitHub repository, as after a squash merge. GitHub is asked
+  over REST, for those tips only, and ``merged_pull_request`` names the proof. Without it,
+  or when GitHub cannot be read, the tip stays UNPUSHED and ``merged_pull_request_check``
+  says why. An origin that is not on GitHub is never asked about;
 * uncommitted tracked changes are DIRTY;
 * untracked files are listed and never block (scratch).
 
 ``clean`` is true only when every branch and worktree is CLEAN and origin was read. An
 unreachable origin leaves ``clean`` false with ``origin.status`` UNKNOWN: fail closed on
-the decision. The report is deterministic: sorted, no clock, no host state.
-
-Residual, stated rather than hidden: a squash merge leaves the branch's commits reachable
-from no origin ref, so a squash-merged branch whose remote was deleted reads UNPUSHED.
-That errs toward keeping a session, never toward archiving unpushed work.
+the decision. The report is deterministic for one state of the checkout and of GitHub:
+sorted, no clock, no host state.
 
 Exit codes: 0 clean, 1 not clean, 2 the inventory could not run.
 """
@@ -36,6 +38,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -45,6 +48,14 @@ NAMESPACE = "refs/l9/inventory/origin"
 TAG_NAMESPACE = "refs/l9/inventory/origin-tags"
 FETCH_TIMEOUT_S = 120
 GIT_TIMEOUT_S = 30
+GITHUB_TIMEOUT_S = 30
+#: The whole URL is matched: another host with ``github.com`` in its path is not GitHub.
+_GITHUB_ORIGIN = re.compile(
+    r"(?:https?://(?:[^@/\s]+@)?|ssh://git@|git@)github\.com[:/]"
+    r"(?P<slug>[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+?)(?:\.git)?/?",
+    re.IGNORECASE,
+)
+_HTTP_STATUS = re.compile(r"\(HTTP (\d{3})\)")
 CLEAN, UNPUSHED, DIRTY = "CLEAN", "UNPUSHED", "DIRTY"
 
 
@@ -109,6 +120,76 @@ def unpushed_commits(root: Path, tip: str) -> list[str]:
     return _lines(out)
 
 
+class MergedPulls:
+    """Which tips are the head of a merged pull request in origin's GitHub repository."""
+
+    def __init__(self, root: Path) -> None:
+        code, url = _git(root, "config", "--get", "remote.origin.url")
+        match = _GITHUB_ORIGIN.fullmatch(url.strip()) if code == 0 else None
+        self.repo = match.group("slug") if match else None
+        self._root = root
+        self._known: dict[str, dict[str, Any]] = {}
+        self._unreachable = ""
+
+    def judge(self, tip: str) -> dict[str, Any]:
+        """The report's fields for a tip that is on no origin ref; {} off GitHub."""
+        if self.repo is None:
+            return {}
+        if tip not in self._known:
+            self._known[tip] = self._judge(tip)
+        return self._known[tip]
+
+    def _judge(self, tip: str) -> dict[str, Any]:
+        pulls, why = self._ask(f"repos/{self.repo}/commits/{tip}/pulls?per_page=100")
+        for pull in pulls:
+            if (
+                pull.get("merged_at")
+                and isinstance(pull.get("number"), int)
+                and _at(pull, "head", "sha") == tip
+                and str(_at(pull, "base", "repo", "full_name")).lower() == str(self.repo).lower()
+            ):
+                return {"merged_pull_request": f"{self.repo}#{pull['number']}"}
+        why = why or f"no merged pull request of {self.repo} has this commit as its head"
+        return {"merged_pull_request_check": why}
+
+    def _ask(self, path: str) -> tuple[list[dict[str, Any]], str]:
+        """GitHub's list, or [] and why there is none. Once out of reach, not asked again."""
+        if self._unreachable:
+            return [], self._unreachable
+        try:
+            done = subprocess.run(
+                ["gh", "api", "--method", "GET", path],
+                cwd=self._root,
+                capture_output=True,
+                text=True,
+                check=False,
+                timeout=GITHUB_TIMEOUT_S,
+            )
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            self._unreachable = f"GitHub could not be asked: {type(exc).__name__}"
+            return [], self._unreachable
+        if done.returncode != 0:
+            status = _HTTP_STATUS.search(done.stderr)
+            if status is None:
+                return [], f"GitHub could not be asked: gh failed with exit {done.returncode}"
+            unknown = " (it does not know this commit)" if status.group(1) == "422" else ""
+            return [], f"GitHub answered HTTP {status.group(1)}{unknown}"
+        try:
+            answer = json.loads(done.stdout)
+        except ValueError:
+            answer = None
+        if not isinstance(answer, list) or not all(isinstance(item, dict) for item in answer):
+            return [], "GitHub's answer could not be read"
+        return answer, ""
+
+
+def _at(value: Any, *keys: str) -> Any:
+    """``value[k1][k2]...``, or None where the answer has no such field."""
+    for key in keys:
+        value = value.get(key) if isinstance(value, dict) else None
+    return value
+
+
 def _upstream_state(root: Path, branch: str) -> str:
     """``tracking`` when the configured upstream still exists on origin, ``gone`` when it
     was configured and origin no longer carries it, ``none`` when never configured."""
@@ -121,7 +202,7 @@ def _upstream_state(root: Path, branch: str) -> str:
     return "tracking" if code == 0 else "gone"
 
 
-def branch_entries(root: Path, origin_read: bool) -> list[dict[str, Any]]:
+def branch_entries(root: Path, origin_read: bool, merged: MergedPulls) -> list[dict[str, Any]]:
     code, out = _git(
         root, "for-each-ref", "--format=%(refname:short)\t%(objectname)", "refs/heads/"
     )
@@ -137,6 +218,9 @@ def branch_entries(root: Path, origin_read: bool) -> list[dict[str, Any]]:
         }
         if origin_read:
             commits = unpushed_commits(root, tip)
+            entry.update(merged.judge(tip) if commits else {})
+            if "merged_pull_request" in entry:
+                commits = []
             entry["status"] = UNPUSHED if commits else CLEAN
             entry["unpushed_commits"] = commits
         else:
@@ -235,7 +319,7 @@ def _worktrees(root: Path) -> list[dict[str, str]]:
     return found
 
 
-def worktree_entries(root: Path, origin_read: bool) -> list[dict[str, Any]]:
+def worktree_entries(root: Path, origin_read: bool, merged: MergedPulls) -> list[dict[str, Any]]:
     entries = []
     for tree in sorted(_worktrees(root), key=lambda item: item["worktree"]):
         path = Path(tree["worktree"])
@@ -265,6 +349,10 @@ def worktree_entries(root: Path, origin_read: bool) -> list[dict[str, Any]]:
         entry["untracked"] = sorted(untracked)
         detached = entry["branch"] is None and entry["head"]
         commits = unpushed_commits(path, entry["head"]) if detached and origin_read else []
+        if commits and not dirty:
+            entry.update(merged.judge(str(entry["head"])))
+            if "merged_pull_request" in entry:
+                commits = []
         entry["unpushed_commits"] = commits
         if dirty:
             entry["status"] = DIRTY
@@ -286,8 +374,9 @@ def inventory(root: Path, *, fetch: bool = True) -> dict[str, Any]:
     repo = Path(top.strip())
     origin = mirror_origin(repo) if fetch else {"status": "READ", "refs": None, "detail": ""}
     origin_read = origin["status"] == "READ"
-    branches = branch_entries(repo, origin_read)
-    trees = worktree_entries(repo, origin_read)
+    merged = MergedPulls(repo)
+    branches = branch_entries(repo, origin_read, merged)
+    trees = worktree_entries(repo, origin_read, merged)
     tags = tag_entries(repo, origin_read)
     stashes = stash_entries(repo)
     others = other_ref_entries(repo, origin_read)
