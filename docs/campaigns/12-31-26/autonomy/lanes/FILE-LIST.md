@@ -2,7 +2,7 @@ Campaign: CG-AUTONOMY-DISENTANGLE-CONVERGE-01
 Lane: FILE-LIST
 Brief-Kind: builder
 Repository: Quantum-L9/Cursor-Governance
-Brief-SHA256: 888d8f0756d488b864fc859284bbeca5e5ef7b99802ec1de4cd7636c624becd5
+Brief-SHA256: cb1b160b5f2cf3e515c6ca622f67840834732a0a7bfe2e4d7ea08dbcd7625d9b
 
 # FILE-LIST: the generated file list matches today's tree
 
@@ -25,4 +25,4 @@ Spec file: `docs/campaigns/12-31-26/autonomy/lanes/FILE-LIST.md`.
 Acceptance criteria:
 - The generator's own validation and its tests pass.
 - Every path in the list exists in the commit, apart from what the generator's format summarises.
-- The difference to the old list contains only files that were added, moved or removed since it was last written.
+- Written by the same generator, the lists of the old tree and of the current tree differ only by files that were added, moved or removed in between.
