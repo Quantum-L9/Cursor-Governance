@@ -57,7 +57,7 @@ Base: main `47a1a9bb`. "Law" is `CANONICAL_LAW.md`.
 
 | | File | Old text | New text | Law |
 |---|---|---|---|---|
-| Q1 | `skills/AUTONOMY_MANIFEST.yaml`, note of the route `pr_remediation_until_green` | begins with "The operator typing /l9-pr-remediation is merge authority" | the same note, after one new first sentence: "The merge authorization rules in this note apply in strict mode; ops/config/merge-authority.json says which mode is on" | §6.2.16 items 1, 2 and 4 |
+| Q1 | `skills/AUTONOMY_MANIFEST.yaml`, note of the route `pr_remediation_until_green` | begins with "The operator typing /l9-pr-remediation is merge authority" | the same note, after two new sentences: "In every mode a merge needs the operator's request, in chat or by typing /l9-pr-remediation; an agent's own call is not one. The merge authorization rules in this note apply unless ops/config/merge-authority.json, which says which mode is on, says disabled" | §6.2.16 items 1, 2 and 4 |
 | Q2 | `AGENTS.md`, one new section at the end | 2026-08-28: "Do not run `make pr` or `make pr-check` from this skill" | an open pull request is advanced by `make precommit-repo` and `git push`, or by `make pr`; `/l9-pr-remediation` uses `make pr` | §6.2.8 items 2 and 3, §6.2.10 (2026-10-04) item 1, §6.2.24 |
 | Q4 | `skills/l9-pipeline-orchestrator/`: `README.md` (section "Native auto-merge"), `SKILL.md` ("Requires"), a comment in `branch_protection.example.yaml`, the docstring of `apply_branch_protection.py` | call `enable_pr_auto_merge` once protection is in place | that part is unavailable; do not call it | §6.2.17 item 2 |
 
