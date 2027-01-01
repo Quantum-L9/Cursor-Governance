@@ -90,14 +90,14 @@ Generated copies follow from their own generators: `environment/generated/llm-ru
 
 ## Not changed: a decision is needed
 
-| | Where | Contradiction | Recommendation |
-|---|---|---|---|
-| Q1 | `skills/AUTONOMY_MANIFEST.yaml:278` (route note for `/l9-pr-remediation`) | It gives the strict merge rules as current (§6.2.16). The note is injected into Claude sessions, and `test_claude_preservation_contract.py` attests it as behaviour: changing it needs a new baseline | Say in its first sentence that the authorization text is for strict mode, and re-attest with `claude_projection_snapshot.py --write-baseline` |
-| Q2 | AGENTS.md 2026-08-28 (`/l9-pr-remediation` publish is not `make pr`), `ops/autonomy/surface_profile.yaml:421` and `:566`, `skills/AUTONOMY_MANIFEST.yaml:100` and `:279` against `skills/l9-pr-remediation/references/converge-laws.md:89-100` and `:113` | The law publishes a remediation with `make precommit-repo` and `git push`; the skill publishes with `make pr` and forbids the first command. The gates allow both | A dated AGENTS.md section that names `make pr`, then align the two texts |
-| Q3 | `skills/l9-bounded-autonomy/SKILL.md:34`, its `references/doctrine-map.md:49`, `commands/gmp.md:174` | At most 4 tasks, 2 of them writing. AGENTS.md 2026-09-10 forbids that cap and sets 480 and 128 | Name the execution profile instead of a number. It raises what an agent may launch, so it is not a text correction |
-| Q4 | `skills/l9-pipeline-orchestrator/SKILL.md:52-71`, `README.md:30-97`, `branch_protection.example.yaml:24` | The pack turns on GitHub auto-merge and calls a merge tool. §6.2.17 item 2 denies auto-merge without a merge queue and names `stack_safe_merge.py` as the enqueue route; `merge_gate.py` refuses it | Mark that part unavailable, or move it to `stack_safe_merge.py` |
-| Q5 | `skills/l9-repository-renovation/SKILL.md:59` and `references/authority-and-scope.md:34`, `skills/l9-e2e-blocker-resolution/SKILL.md:55`, `skills/l9-structured-reasoning/references/capability-adapters.md:27`, `skills/l9-bounded-autonomy/references/campaign-authorization-packet.md:36` | Each asks for its own approval of a commit or a push. The 2026-12-06 finish and AGENTS.md 2026-12-10 ask for none on authorized work | Decide per pack: keep it as a deliberate limit, and say so, or drop it |
-| Q6 | AGENTS.md §4.1 ("else wait"), `skills/l9-git-work-preserve/references/harvest-workflow.md:72` ("or wait") against `INVARIANTS.md:98`, `rules/07-max-velocity-research.mdc:44` and `rules/53-pr-overlap-guardrail.mdc:84` | Whether waiting for another pull request is allowed on an overlap | A dated AGENTS.md section that drops "else wait" |
+| | Text A says | Law or text B says |
+|---|---|---|
+| Q1 | `skills/AUTONOMY_MANIFEST.yaml:278` (route note for `/l9-pr-remediation`): the strict merge rules are the current ones | §6.2.16: they apply in `strict`; the shipped value is `disabled` |
+| Q2 | `skills/l9-pr-remediation/references/converge-laws.md:89-100` and `:113`: a remediation is published with `make pr`, not with `make precommit-repo` | AGENTS.md 2026-08-28, `ops/autonomy/surface_profile.yaml:421` and `:566`, `skills/AUTONOMY_MANIFEST.yaml:100` and `:279`: it is published with `make precommit-repo`, then `git push` |
+| Q3 | `skills/l9-bounded-autonomy/SKILL.md:34`, its `references/doctrine-map.md:49`, `commands/gmp.md:174`: at most 4 tasks, 2 of them writing | AGENTS.md 2026-09-10: 480 and 128 |
+| Q4 | `skills/l9-pipeline-orchestrator/SKILL.md:52-71`, `README.md:30-97`, `branch_protection.example.yaml:24`: the pack turns on GitHub auto-merge | §6.2.17 item 2: `stack_safe_merge.py` is the enqueue route |
+| Q5 | `skills/l9-repository-renovation/SKILL.md:59` and `references/authority-and-scope.md:34`, `skills/l9-e2e-blocker-resolution/SKILL.md:55`, `skills/l9-structured-reasoning/references/capability-adapters.md:27`, `skills/l9-bounded-autonomy/references/campaign-authorization-packet.md:36`: ask for an approval of a commit or a push | Law of 2026-12-06 and AGENTS.md 2026-12-10: no approval is asked for on authorized work |
+| Q6 | AGENTS.md §4.1 and `skills/l9-git-work-preserve/references/harvest-workflow.md:72`: on an overlap, waiting for the other pull request is one option | `INVARIANTS.md:98`, `rules/07-max-velocity-research.mdc:44`, `rules/53-pr-overlap-guardrail.mdc:84`: waiting is forbidden |
 
 ## Not changed: reported only
 
