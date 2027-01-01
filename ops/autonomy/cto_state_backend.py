@@ -32,9 +32,10 @@ schema (pinned for tests under ``tests/ops/autonomy/fixtures/l9_state_contract``
   forced: the next tick re-reads and re-derives.
 - A lane's builder holds ``state.claim`` on its lane; its transitions carry ``claim_id`` and
   ``fencing_token``, and a stale holder is refused ``CLAIM_STALE_FENCE`` by State.
-- An inbox is read with ``state.events`` as the reading session's own consumer principal; each
-  event is followed by ``state.get`` (events carry no payload) and the page is acknowledged
-  with ``state.ack``. A read with no cursor resumes from that consumer's durable checkpoint.
+- An inbox is read with ``state.events`` as the reading session's own consumer principal.
+  Events carry no payload, so at most two ``state.get`` follow for the whole page: the inbox
+  before its first event and the inbox at its newest. The page is acknowledged with
+  ``state.ack``. A read with no cursor resumes from that consumer's durable checkpoint.
 
 **Never silent, and fail closed when on.** :func:`resolve_backend` names the backend in use and
 why each earlier one was skipped, and ``cto_campaign.py tick`` prints it every tick

@@ -39,4 +39,5 @@ Acceptance criteria:
 - If the newest inbox does not hold every message of the earlier one, the read stops with an error that says so.
 - `inbox read` prints, after the messages, the complete `inbox ack` command for that page, and a line when more messages follow. After a resync the whole inbox is shown and there is no cursor to acknowledge.
 - When the inbox is too long for the wake-up text, whole message lines are kept, then a line with the number of messages not shown, then the `inbox ack` command.
+- After a resync, a text that is cut names the number of messages not shown and does not call them unread. An error is shown from its start, within the limit.
 - `inbox read --json` is unchanged.

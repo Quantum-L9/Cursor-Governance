@@ -87,12 +87,14 @@ def _fit_inbox(out: str) -> str:
     """``out`` within ``MAX_SECTION_CHARS``: whole message lines, then every ``INBOX`` line.
 
     The ``INBOX`` lines carry the ack command. It also acknowledges messages that did not fit,
-    so the text says how many those are and to read them first.
+    so the text says how many those are and to read them first. After a resync there is no ack
+    command and the messages may be old ones, so the text only says how many did not fit. An
+    answer without ``INBOX`` lines holds no messages: its start is shown.
     """
-    if len(out) <= MAX_SECTION_CHARS:
-        return out
     lines = out.splitlines()
     notes = [line for line in lines if line.startswith("INBOX ")]
+    if len(out) <= MAX_SECTION_CHARS or not notes:
+        return out[:MAX_SECTION_CHARS]
     messages = [line for line in lines if not line.startswith("INBOX ")]
     shown: list[str] = []
     room = MAX_SECTION_CHARS - sum(len(line) + 1 for line in notes) - 120
@@ -101,8 +103,15 @@ def _fit_inbox(out: str) -> str:
         if room < 0:
             break
         shown.append(line)
+    left_out = len(messages) - len(shown)
+    if any(line.startswith("INBOX coverage=resync") for line in notes):
+        resync = (
+            f"INBOX coverage=resync: {left_out} more messages not shown here; "
+            "run `inbox read` for the full list"
+        )
+        return "\n".join([*shown, resync])
     cut = (
-        f"INBOX {len(messages) - len(shown)} more unread not shown here: "
+        f"INBOX {left_out} more unread not shown here: "
         "run `inbox read` and handle them before you acknowledge"
     )
     return "\n".join([*shown, cut, *notes])
