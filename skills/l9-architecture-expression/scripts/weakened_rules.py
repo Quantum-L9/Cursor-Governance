@@ -48,7 +48,8 @@ NEVER_CHANGED = [
     "variable is only replaced by a value that is plainly another one, never by another variable",
     "the order of the guards and of the other steps, and a guard that the contract does not have",
     "the class of an outcome, its name, and whether it gives the result or the problem",
-    "which members an answer has and what they are called, and the length and order of a list in it",
+    "which members an answer or a digested value has and what they are called, and the length and "
+    "order of a list in it",
     "a second way to change the same place, such as a limit moved further, and two changes at once",
 ]
 REQUEST_ONLY = ["request"]

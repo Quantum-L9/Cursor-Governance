@@ -95,7 +95,7 @@ that reads the context, is not asked at all and stands under `not_checked`.
 | `derive.name`, `derive.sort` | no rule of their own: the name is internal, and the sort follows from the value |
 | `outcomes.id`, `outcomes.class`, `outcomes.contract` | never_changed |
 | `outcomes.reason_code` | changed |
-| `outcomes.result`: the members of a record, the length and order of a list | never_changed |
+| an answer or a digested value (`outcomes.result`, `of` of a digest): the members of a record, the length and order of a list | never_changed |
 
 `not_built` is no property of a field. It holds each place whose changed contract the compiler refuses, for example a guard
 that proves a value present which a later step reads, and each operator this skill does not know.
