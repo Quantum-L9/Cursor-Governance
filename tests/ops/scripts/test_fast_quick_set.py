@@ -10,6 +10,7 @@ The real recipe runs here with a stub interpreter that records each pytest call.
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import subprocess
@@ -17,8 +18,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
 
-#: Entries only leave, or are swapped: the list this replaced grew one line at a time.
-MAX_ENTRIES = 13
+#: Entries only leave, or are swapped: the list this replaced grew one line at a time. The one
+#: exception so far is ``BOUNDARY`` (GUARD-QUICK), a test that reads every root file.
+MAX_ENTRIES = 14
+BOUNDARY = "tests/ops/autonomy/test_root_pe_boundary.py"
 
 
 def _paths(name: str) -> list[str]:
@@ -88,6 +91,27 @@ def test_a_failing_quick_test_fails_the_phase(tmp_path: Path) -> None:
     code, calls = _calls(tmp_path, "@/tmp/x.args", fail="test_gate_fail_closed.py")
     assert code != 0
     assert len(calls) == 1, "the phase must stop at the first failing call"
+
+
+def test_every_pull_request_runs_the_boundary_test(tmp_path: Path) -> None:
+    for addopts in (None, "@/tmp/l9-pr-test-scope.args"):
+        code, calls = _calls(tmp_path, addopts)
+        assert code == 0
+        assert BOUNDARY in calls[0] and calls[0][0] == ""
+    # As a literal path, for the readers of Repo.mk that do not run make.
+    line = f"REPO_TEST_QUICK_PATHS += {BOUNDARY}"
+    assert line in (ROOT / "Repo.mk").read_text(encoding="utf-8").splitlines()
+
+
+def test_the_quick_set_needs_no_optional_consumer() -> None:
+    """A path that an absent consumer takes with it would end pytest with exit 4."""
+    contract = json.loads((ROOT / "ops/config/python-contract.json").read_text(encoding="utf-8"))
+    roots = {
+        s["optional_consumer_root"] for s in contract["suites"] if "optional_consumer_root" in s
+    }
+    assert roots
+    for path in _paths("REPO_TEST_QUICK_PATHS"):
+        assert not any(path.startswith(f"{root}/") for root in roots), path
 
 
 def test_the_quick_set_is_literal_and_capped() -> None:

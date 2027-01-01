@@ -448,6 +448,9 @@ REPO_TEST_QUICK_PATHS := \
 	tests/ops/scripts/test_fast_quick_set.py \
 	tests/ops/scripts/test_makefile_capability_graph.py \
 	tests/ops/scripts/test_required_ci_collects_all_tests.py
+# GUARD-QUICK (2027-01-01): the boundary test reads every root file, so any change can change
+# its result. It runs on every pull request. Measured on 4 workers: 9.9 s before, 17.3 s after.
+REPO_TEST_QUICK_PATHS += tests/ops/autonomy/test_root_pe_boundary.py
 # P1-CI (CG-AUTONOMY-DISENTANGLE-CONVERGE-01): Program Execution is an optional
 # consumer. With its folder absent, the fast selection drops the paths its suites own
 # (ops/config/python-contract.json optional_consumer_root); pytest exits 4 on a path that
