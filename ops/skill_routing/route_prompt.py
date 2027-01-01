@@ -153,6 +153,11 @@ def _is_slash(phrase: str) -> bool:
     return normalize(phrase).startswith("/") and " " not in normalize(phrase)
 
 
+def _names_token(tokens: list[str], name: str) -> bool:
+    """Whether ``name`` appears as a whole token, bare or as ``/name``."""
+    return name in tokens or f"/{name}" in tokens
+
+
 def _invoked(normalized: str, names: set[str]) -> bool:
     """Whether one of ``names`` is invoked, not merely mentioned (G24).
 
@@ -223,8 +228,7 @@ def score_description_match(prompt: str, skill: dict[str, Any]) -> int:
             has_trigram = has_trigram or size == 3
     name = str(skill.get("name", ""))
     named = False
-    # The identifier counts only when invoked; see ``_score_route``.
-    if name and _invoked(prompt, {name, f"/{name}"}):
+    if name and _names_token(_tokens(prompt), name):
         score += 12
         named = True
     slug = name.removeprefix("l9-").replace("-", " ")
@@ -286,11 +290,11 @@ def _score_route(
         phrase for phrase in route.get("positive_signals", []) if phrase_hit(normalized, phrase)
     ]
     score = len(positives) * weight
-    # The skill's own identifier (``l9-code-analysis``) scores only when it is invoked, as
-    # for explicit hints (G24): a prompt that names a skill as the thing to edit ("move the
-    # guide out of l9-code-analysis") is not asking for that skill. Its plain-language slug
-    # still scores where it is the topic ("build an architecture expression pack").
-    if _invoked(normalized, {primary, f"/{primary}"}):
+    # A mention of the identifier scores, invoked or not. Scoring it only when invoked was
+    # tried (2027-01-01) and withdrawn: "hydrate l9-graphiti-memory decisions" (right) and
+    # "move the guide out of l9-code-analysis" (wrong) are the same to this scorer, an
+    # identifier with no other signal, so no lexical rule here separates them.
+    if _names_token(_tokens(normalized), primary):
         score += 20
     elif " " in slug and phrase_hit(normalized, slug):
         # Multi-word slugs only (avoid "plan" matching "architecture plan").
