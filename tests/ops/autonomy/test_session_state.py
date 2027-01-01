@@ -865,3 +865,17 @@ def test_no_publication_path_file_is_touched_by_this_lane() -> None:
         return  # HEAD is not this lane's branch (e.g. after merge); nothing to compare
     touched = [p for p in changed if p in PUBLICATION_PATHS or p.startswith("ops/make/")]
     assert touched == [], touched
+
+
+@pytest.mark.parametrize("said", ["refused (HTTP 403)", "no node (HTTP 503)", "deadline elapsed"])
+@pytest.mark.parametrize("prompt", ["Make it durable.", "Campaign: C-1\nLane: L-1\nGo."])
+def test_with_the_locked_client_present_a_failing_state_never_says_rebuild(
+    repo: Path, said: str, prompt: str
+) -> None:
+    """Only a missing client is cured by the environment; any other failure names itself."""
+    port = FakePort()
+    port.call = lambda *_a: (_ for _ in ()).throw(RuntimeError(said))  # type: ignore[method-assign]
+    event = {**_event("UserPromptSubmit", repo), "prompt": prompt}
+    out = str(session_state.handle(event, env=ON, port_factory=lambda _t: port))
+    assert said in out
+    assert "not installed" not in out and "venv" not in out and "make -C" not in out

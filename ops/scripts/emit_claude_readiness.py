@@ -1135,22 +1135,28 @@ def _host_binding_status(gov: Path, state_dir: Path) -> tuple[str, str]:
     return DEGRADED, f"{_names([record.get('status')])}: {str(record.get('reason') or '')[:200]}"
 
 
+_STATE_CLIENT = "constellation-node-sdk"
+
+
 def _state_client_status(gov: Path) -> tuple[str, str]:
-    """Whether the governance venv holds the pinned l9-state client."""
-    binding = _read_json(gov / "ops" / "config" / "state-binding.json")
-    pin = state_client._release(binding) if isinstance(binding, dict) else None
+    """Whether the governance venv holds the State client: the public Gate SDK it pins."""
+    try:
+        project = (gov / "pyproject.toml").read_text(encoding="utf-8")
+    except OSError:
+        project = ""
+    pin = re.search(rf'"{_STATE_CLIENT}==([^"]+)"', project)
     if pin is None:
-        return NOT_APPLICABLE, "no State release is bound"
+        return NOT_APPLICABLE, "no State client is pinned"
     interpreter = gov / ".venv" / "bin" / "python3"
     if not interpreter.is_file():
         return UNKNOWN, "governance .venv interpreter not found"
     try:
-        found = state_client._installed_digest(str(interpreter), pin["package"], subprocess.run)
+        found = state_client._installed_digest(str(interpreter), _STATE_CLIENT, subprocess.run)
     except (OSError, ValueError, subprocess.SubprocessError):
         return UNKNOWN, "the State client probe could not run"
-    if found == (pin["version"], pin["sha256"]):
-        return READY, f"{pin['package']} {pin['version']} from the pinned wheel"
-    return DEGRADED, f"{pin['package']} {pin['version']} is not installed from the pinned wheel"
+    if found and found[0] == pin[1]:
+        return READY, f"{_STATE_CLIENT} {pin[1]}"
+    return DEGRADED, f"{_STATE_CLIENT} {pin[1]} is not installed"
 
 
 # --- One memory probe per ceremony -------------------------------------------

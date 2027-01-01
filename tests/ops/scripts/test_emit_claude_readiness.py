@@ -1564,21 +1564,13 @@ def test_an_absent_record_counts_only_where_the_hook_runs(
 
 @pytest.mark.parametrize(
     "found, expected",
-    [(("0.1.3", "a" * 64), READY), (("0.1.2", "b" * 64), DEGRADED), (None, DEGRADED)],
+    [(("1.4.1", ""), READY), (("1.4.0", ""), DEGRADED), (None, DEGRADED)],
 )
-def test_state_client_status_is_the_pinned_wheel(
+def test_state_client_status_is_the_pinned_public_sdk(
     tmp_path: Path, monkeypatch, found: tuple[str, str] | None, expected: str
 ) -> None:
     gov = _init_fake_gov(tmp_path, merge_denies=True)
-    (gov / "ops" / "config").mkdir(parents=True)
-    pin = {
-        "repository": "o/l9-state",
-        "package": "l9-state",
-        "expected_package_version": "0.1.3",
-        "wheel_sha256": "a" * 64,
-        "release": {"tag": "v0.1.3", "asset": "x.whl"},
-    }
-    (gov / "ops" / "config" / "state-binding.json").write_text(json.dumps({"state": pin}))
+    (gov / "pyproject.toml").write_text('dependencies = ["constellation-node-sdk==1.4.1"]\n')
     monkeypatch.setattr(er.state_client, "_installed_digest", lambda *_args: found)
     assert er._state_client_status(gov)[0] == expected
 

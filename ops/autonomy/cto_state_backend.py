@@ -10,8 +10,8 @@ else, or unset, is off). Off, behaviour is exactly what it was before this modul
 ``cto-state`` snapshot (``cto_memory_snapshot``), then the local ``.l9/cto-mode`` ledger. On,
 State comes first, and the ``cto-state`` memory snapshot writes nothing (MEM-COMPLEMENTS-STATE;
 founder, 2026-12-21: "Memory should complement state not be a backup of state"). Turning it
-on needs no code change once State is live: the transport is
-``l9_state.client.StateClient`` over ``constellation_node_sdk.GateClient`` configured from the
+on needs no code change once State is live: the transport is the public Gate SDK's
+``constellation_node_sdk.GateClient`` (locked in ``uv.lock``) configured from the
 platform's own Gate environment (``GATE_URL`` and the rest of
 ``get_gate_client_config_from_env``); Cursor-Governance names no State URL and routes to no
 peer. ``L9_CTO_STATE_TENANT`` names the tenant (default ``quantum-l9``).
@@ -70,6 +70,7 @@ import uuid
 from collections.abc import Callable, Iterator, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -223,18 +224,268 @@ class StatePort(Protocol):
     def call(self, action: str, request: dict[str, Any]) -> dict[str, Any]: ...
 
 
-#: Action -> (StateClient method, request model) of l9-state's published client.
-_CLIENT_ACTIONS: Mapping[str, tuple[str, str]] = {
-    "state.create": ("create", "StateCreateRequest"),
-    "state.get": ("get", "StateReadRequest"),
-    "state.transition": ("transition", "StateTransitionRequest"),
-    "state.claim": ("claim", "StateClaimRequest"),
-    "state.renew": ("renew", "StateRenewRequest"),
-    "state.release": ("release", "StateReleaseRequest"),
-    "state.events": ("events", "StateEventReadRequest"),
-    "state.ack": ("acknowledge", "StateAckRequest"),
-    "state.operation.inspect": ("inspect_operation", "StateOperationInspectRequest"),
+#: The v1.0 actions this consumer sends -> whether the action is a mutation. A mutation carries
+#: its ``operation_id`` as the packet's idempotency key; a read carries none.
+_CLIENT_ACTIONS: Mapping[str, bool] = {
+    "state.create": True,
+    "state.get": False,
+    "state.transition": True,
+    "state.claim": True,
+    "state.renew": True,
+    "state.release": True,
+    "state.events": False,
+    "state.ack": True,
+    "state.operation.inspect": False,
 }
+
+
+@functools.lru_cache(maxsize=1)
+def _wire() -> Mapping[str, tuple[Any, Any]]:
+    """Action -> (request, answer) in State's published v1.0 shapes, plus ``failed`` (the problem).
+
+    A request outside its shape is never sent. An answer outside its shape is an error the store
+    reports as :class:`StateUnavailable`: it is never read as "no record" or as a commit.
+    Built on first use, so importing this module needs no pydantic.
+    """
+    from typing import Annotated, ClassVar, Literal  # noqa: PLC0415
+
+    from pydantic import (  # noqa: PLC0415
+        BaseModel,
+        ConfigDict,
+        Field,
+        create_model,
+        model_validator,
+    )
+
+    class Shape(BaseModel):
+        model_config = ConfigDict(extra="forbid", frozen=True)
+        #: Fields whose null is a value; any other null is refused (v1.0 says none by absence).
+        null_allowed: ClassVar[frozenset[str]] = frozenset()
+        #: (field, its values, fields then required, fields then forbidden)
+        rules: ClassVar[tuple[Any, ...]] = ()
+
+        @model_validator(mode="before")
+        @classmethod
+        def _no_explicit_null(cls, value: Any) -> Any:
+            if isinstance(value, dict):
+                null = [k for k, v in value.items() if v is None and k not in cls.null_allowed]
+                if null:
+                    raise ValueError(f"explicit null: {null}")
+            return value
+
+        @model_validator(mode="after")
+        def _dependent_fields(self) -> Any:
+            for key, values, needed, forbidden in self.rules:
+                if getattr(self, key) not in values:
+                    continue
+                missing = [name for name in needed if getattr(self, name) is None]
+                extra = [name for name in forbidden if getattr(self, name) not in (None, ())]
+                if missing or extra:
+                    raise ValueError(f"{key}={getattr(self, key)}: lacks {missing}, has {extra}")
+            return self
+
+    class Fenced(Shape):
+        @model_validator(mode="after")
+        def _claim_and_fence_together(self) -> Any:
+            if (getattr(self, "claim_id") is None) != (getattr(self, "fencing_token") is None):
+                raise ValueError("claim_id and fencing_token go together")
+            return self
+
+    def text(limit: int, pattern: str | None = None) -> Any:
+        return Annotated[str, Field(min_length=1, max_length=limit, pattern=pattern)]
+
+    def whole(low: int, high: int | None = None) -> Any:
+        return Annotated[int, Field(ge=low, le=high)]
+
+    def shape(title: str, base: type[Shape] = Shape, **fields: Any) -> Any:
+        """A shape of these fields; a tuple ``(type,)`` marks an optional one."""
+        given: dict[str, Any] = {
+            field: (kind[0] | None, None) if isinstance(kind, tuple) else (kind, ...)
+            for field, kind in fields.items()
+        }
+        return create_model(title, __base__=base, contract_version=(Literal["1.0"], ...), **given)
+
+    def ruled(*rules: Any, null_allowed: tuple[str, ...] = ()) -> type[Shape]:
+        return type("Ruled", (Shape,), {"rules": rules, "null_allowed": frozenset(null_allowed)})
+
+    name = text(200, r"^[A-Za-z0-9][A-Za-z0-9._:-]*$")
+    ref = text(512)
+    digest = Annotated[str, Field(pattern=r"^[a-f0-9]{64}$")]
+    count, ordinal, ttl = whole(0), whole(1), whole(1, 3600)
+    body = Annotated[dict[str, Any], Field(max_length=1000)]
+    codes = Annotated[tuple[str, ...], Field(max_length=32)]
+    target = {"object_id": name, "scope_ref": ref}
+    held = {**target, "claim_id": name, "fencing_token": ordinal, "operation_id": name}
+    reader = {"scope_ref": ref, "consumer_ref": ref}
+    receipt = {
+        "receipt_id": name,
+        "operation_id": name,
+        "request_digest": digest,
+        "scope_ref": ref,
+        "principal_ref": ref,
+        "authorization_ref": ref,
+        "issued_at": datetime,
+        "reason_codes": codes,
+    }
+
+    state_ref = shape(
+        "StateRef",
+        **target,
+        revision=count,
+        state_digest=digest,
+        schema_ref=ref,
+        schema_digest=digest,
+        lifecycle=Literal["active", "tombstoned", "erased"],
+    )
+    problem = shape(
+        "Problem",
+        status=Literal["failed"],
+        code=name,
+        retry_class=Literal[
+            "no",
+            "same_operation",
+            "refresh_then_decide",
+            "cold_resync",
+            "later",
+            "inspect_then_same_operation",
+        ],
+        operation_id=(name,),
+        scope_ref=(ref,),
+        current_state_ref=(state_ref,),
+        reason_codes=codes,
+    )
+    written = shape(
+        "WriteReceipt",
+        ruled(("status", ("committed",), ("state_ref", "event_ref"), ())),
+        **receipt,
+        action=Literal["state.create", "state.transition", "state.tombstone", "state.restore"],
+        status=Literal["committed", "conflict", "refused"],
+        state_ref=(state_ref,),
+        event_ref=(name,),
+    )
+    holder = ("claim_id", "fencing_token", "holder_ref")
+    claimed = shape(
+        "ClaimReceipt",
+        ruled(
+            ("status", ("claimed", "renewed"), (*holder, "expires_at"), ()),
+            ("status", ("released",), (*holder, "released_at"), ()),
+        ),
+        **receipt,
+        object_id=name,
+        action=Literal["state.claim", "state.renew", "state.release"],
+        status=Literal["claimed", "renewed", "released", "refused", "conflict"],
+        claim_id=(name,),
+        fencing_token=(ordinal,),
+        holder_ref=(ref,),
+        expires_at=(datetime,),
+        released_at=(datetime,),
+    )
+    acknowledged = shape(
+        "AckReceipt",
+        ruled(("status", ("committed",), ("committed_cursor",), ())),
+        **receipt,
+        consumer_ref=ref,
+        status=Literal["committed", "conflict", "refused"],
+        committed_cursor=(ref,),
+    )
+    event: Any = shape(
+        "Event",
+        ruled(
+            ("event_kind", ("transitioned", "restored"), ("transition_label",), ()),
+            null_allowed=("prior_revision",),
+        ),
+        event_id=name,
+        journal_seq=ordinal,
+        event_kind=Literal["created", "transitioned", "tombstoned", "restored", "erased"],
+        state_ref=state_ref,
+        prior_revision=count | None,
+        transition_label=(name,),
+        operation_id=name,
+        principal_ref=ref,
+        committed_at=datetime,
+        causation_ref=(ref,),
+    )
+    create = shape(
+        "CreateRequest",
+        **target,
+        schema_ref=ref,
+        schema_digest=digest,
+        payload=body,
+        operation_id=name,
+        retention_policy_ref=ref,
+        retention_policy_digest=digest,
+    )
+    transition = shape(
+        "TransitionRequest",
+        Fenced,
+        **target,
+        expected_revision=count,
+        expected_state_digest=digest,
+        expected_schema_ref=ref,
+        expected_schema_digest=digest,
+        payload=body,
+        transition_label=name,
+        operation_id=name,
+        claim_id=(name,),
+        fencing_token=(ordinal,),
+    )
+    claim = shape(
+        "ClaimRequest", **target, expected_revision=count, operation_id=name, ttl_seconds=ttl
+    )
+    found = shape(
+        "ReadResult",
+        ruled(
+            ("payload_status", ("present",), ("payload",), ()),
+            ("payload_status", ("erased",), (), ("payload",)),
+        ),
+        state_ref=state_ref,
+        payload_status=Literal["present", "erased"],
+        payload=(body,),
+        recorded_at=datetime,
+        observed_at=datetime,
+    )
+    page = shape(
+        "EventPage",
+        ruled(
+            ("coverage", ("complete", "bounded"), ("next_cursor",), ()),
+            ("coverage", ("resync_required",), ("retained_from_seq",), ("events", "next_cursor")),
+        ),
+        **reader,
+        events=Annotated[tuple[event, ...], Field(max_length=200)],
+        next_cursor=(ref,),
+        coverage=Literal["complete", "bounded", "resync_required"],
+        retained_from_seq=(ordinal,),
+        high_water_seq=count,
+        observed_at=datetime,
+    )
+    inspected = shape(
+        "InspectResult",
+        ruled(("status", ("found",), ("request_digest", "receipt_schema_ref", "receipt"), ())),
+        scope_ref=ref,
+        operation_id=name,
+        status=Literal["found", "not_found"],
+        request_digest=(digest,),
+        receipt_schema_ref=(ref,),
+        receipt=(Annotated[dict[str, Any], Field(max_length=100)],),
+    )
+    return {
+        "failed": (None, problem),
+        "state.create": (create, written),
+        "state.get": (shape("ReadRequest", **target, revision=(count,)), found),
+        "state.transition": (transition, written),
+        "state.claim": (claim, claimed),
+        "state.renew": (shape("RenewRequest", **held, ttl_seconds=ttl), claimed),
+        "state.release": (shape("ReleaseRequest", **held), claimed),
+        "state.events": (
+            shape("EventsRequest", **reader, cursor=(ref,), limit=whole(1, 200)),
+            page,
+        ),
+        "state.ack": (shape("AckRequest", **reader, cursor=ref, operation_id=name), acknowledged),
+        "state.operation.inspect": (
+            shape("InspectRequest", scope_ref=ref, operation_id=name),
+            inspected,
+        ),
+    }
 
 
 #: Where this surface's Gate identity is declared (``gate_identity``).
@@ -341,7 +592,7 @@ def _signed_overrides(
 
 
 class GateStatePort:
-    """The live port: ``StateClient`` over Gate (TransportPacket), configured by the platform.
+    """The live port: the public Gate SDK (TransportPacket), configured by the platform.
 
     Imported only when the switch is on; an absent package or Gate configuration is
     :class:`StateUnavailable`, which stops the consequential command and is reported.
@@ -353,18 +604,16 @@ class GateStatePort:
             from constellation_node_sdk.gate.config import (  # noqa: PLC0415
                 get_gate_client_config_from_env,
             )
-            from l9_state import models  # noqa: PLC0415
-            from l9_state.client import StateClient  # noqa: PLC0415
+
+            self._shapes = _wire()
         except ImportError as exc:
             raise StateUnavailable(f"l9-state client not installed ({exc.name})") from exc
         try:
-            gate = GateClient(get_gate_client_config_from_env(**gate_client_overrides()))
+            self._gate = GateClient(get_gate_client_config_from_env(**gate_client_overrides()))
         except StateUnavailable:
             raise
         except Exception as exc:  # noqa: BLE001 - a Gate configuration gap is reported as unavailable
             raise StateUnavailable(f"Gate client not configured: {exc}") from exc
-        self._client = StateClient(gate)
-        self._models = models
         self._tenant = tenant
         # The principal State records and authorizes for this caller: the SDK turns a
         # string tenant into tenant.actor == tenant, which Gate binds to the verified key
@@ -373,10 +622,20 @@ class GateStatePort:
         self.principal = tenant
 
     def call(self, action: str, request: dict[str, Any]) -> dict[str, Any]:
-        method, model = _CLIENT_ACTIONS[action]
-        typed = getattr(self._models, model).model_validate(request)
-        result = asyncio.run(getattr(self._client, method)(typed, tenant=self._tenant))
-        return dict(result.model_dump(mode="json"))
+        asked, answered = self._shapes[action]
+        sent = asked.model_validate(request).model_dump(mode="json", exclude_none=True)
+        packet = asyncio.run(
+            self._gate.execute(
+                action=action,
+                payload=sent,
+                tenant=self._tenant,
+                idempotency_key=sent["operation_id"] if _CLIENT_ACTIONS[action] else None,
+            )
+        )
+        payload = dict(packet.payload)
+        if payload.get("status") == "failed":
+            answered = self._shapes["failed"][1]
+        return dict(answered.model_validate(payload).model_dump(mode="json"))
 
 
 # --------------------------------------------------------------------------- store
