@@ -1554,6 +1554,19 @@ def _shared_port(tenant: str, _environment: str) -> StatePort:
     and the host identity: any change opens a new port. A failure raises, so it is never
     remembered.
     """
+    return open_live_port(tenant)
+
+
+def open_live_port(tenant: str) -> StatePort:
+    """The live port of the route ``state-binding.json`` ``agent_transport.route`` names.
+
+    ``ops-mcp``: L9-Ops-MCP holds this surface's key and signs for it (``state_ops_port``).
+    ``gate-sdk`` or absent: this process signs with the Gate SDK. Never one after the other.
+    """
+    import state_ops_port  # noqa: PLC0415 - imports this module
+
+    if state_ops_port.agent_route() == state_ops_port.ROUTE_OPS_MCP:
+        return state_ops_port.OpsMcpStatePort(tenant)
     return GateStatePort(tenant)
 
 
