@@ -347,6 +347,11 @@ class TestChanges(unittest.TestCase):
         (row,) = found["operations"]
         self.assertEqual(row["noticed"], row["changes"])
         self.assertTrue(found["every_change_was_noticed"])
+        # Who reads that every change was noticed meets, as the next entry of the written report, what
+        # no run changes (F2553-5).
+        entries = sorted(found)
+        beside = entries[entries.index("every_change_was_noticed") + 1]
+        self.assertEqual((beside, found[beside]), ("never_changed", weaker.NEVER_CHANGED))
         with mock.patch.object(weaker, "MAX_TEXT", 1):
             found = asked({"one": document}, cases)
         (row,) = found["operations"]

@@ -39,9 +39,18 @@ ANOTHER = {"const": "changed"}  # fits wherever a value is only handed out
 # The bound of one run. A contract costs by its length, so characters are counted and not contracts.
 MAX_TEXT = 8_000_000
 MAX_RUNS = 400_000  # cases asked in one run
-NEVER_CHANGED = (
-    "how an input is declared: where it is read, its sort, and whether it may be missing or null"
-)
+# What no run tries, in the words of the report. It stands beside ``every_change_was_noticed``, because
+# that speaks only of the changes that were tried. The lane record SKILL-E5 sorts every field.
+NEVER_CHANGED = [
+    "how an input is declared: where it is read, its sort, and whether it may be missing or null",
+    "which words an enum declares",
+    "which variable an operator reads or a choice hands out. In an answer a variable is only replaced "
+    "by a value that is plainly another one, never by another variable",
+    "the order of the guards and of the other steps, and a guard that the contract does not have",
+    "the class of an outcome, its name, and whether it gives the result or the problem",
+    "which members an answer has and what they are called, and the length and order of a list in it",
+    "a second way to change the same place, such as a limit moved further, and two changes at once",
+]
 REQUEST_ONLY = ["request"]
 # A case reads what the product's own entry point gives back, and that code is not run here. It hands
 # on the compiler's outcome with the value beside it or spread into it; the cases show which.

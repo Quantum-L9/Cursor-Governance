@@ -67,15 +67,43 @@ The report gains `weakened_rules` and `blind_review`, and `for_review` three top
 
 | Finding | Correction |
 |---|---|
-| F2553-1 | The changes follow the grammar of a contract: every operator, written value, enum word and handed-out value in a step or an answer has one. A place without a known other form counts as `not_built`, so the report cannot say that every change was noticed. The end of a run (`finish`) is changed too. `never_changed` names the one thing left out |
+| F2553-1 | The changes follow the grammar of a contract: every operator, written value, enum word and handed-out value in a step or an answer has one. A place without a known other form counts as `not_built`, so the report cannot say that every change was noticed. The end of a run (`finish`) is changed too. `never_changed` names what is left out (see F2553-5) |
 | F2553-2 | A changed contract is written when it is asked for, and each one is charged. 300 guards with a refusal each: 8 seconds, 478 before |
 | F2553-3 | `resolved_manifest_gate:<name>` follows from a build, like the form with a dot |
 | F2553-4 | A key in digits is told apart from a place in a list. It loses no report, and a value under it is no longer hidden as test data |
 
+## After the audit of `84c9892c9`
+
+| Finding | Correction |
+|---|---|
+| F2553-5 | `never_changed` is a list and names everything a run does not change. It is part of the same answer as `every_change_was_noticed`, and the reference repeats it. The flag and the kinds of change stay as they are |
+
+Every field of `l9.behavior-contract/v1`, for an operation that is asked. One with `ports`, a `read` step or `effects` is not
+asked at all and stands under `not_checked`.
+
+| Field | Sorted as |
+|---|---|
+| `schema`, `contract`, `operation`, `idempotency`, `unresolved` | no rule a call could notice |
+| `enums` (`id`, `values`) | never_changed |
+| `inputs` (`name`, `from`, `path`, `sort`, `optional`, `nullable`) | never_changed |
+| `invalid_input`, `finish.outcome`, `guard.otherwise.outcome`, `derive.undigestible.outcome` | changed: another outcome |
+| `steps`: their order, a step that is missing | never_changed |
+| `guard` as a whole | changed: removed |
+| `guard.require`, `derive.value`, `outcomes.result`: operators, parts of `and` and `or`, constants, enum words, encoding and canonicalization of a digest | changed, one way for each place |
+| the same: a variable below an operator | never_changed |
+| the same: a variable that is a whole condition, derived value or handed-out value | changed: a plainly other value, never another variable |
+| `derive.name`, `derive.sort` | no rule of their own: the name is internal, and the sort follows from the value |
+| `outcomes.id`, `outcomes.class`, `outcomes.contract` | never_changed |
+| `outcomes.reason_code` | changed |
+| `outcomes.result`: the members of a record, the length and order of a list | never_changed |
+
+`not_built` is no property of a field. It holds each place whose changed contract the compiler refuses, for example a guard
+that proves a value present which a later step reads, and each operator this skill does not know.
+
 ## Limits
 
 - Names are compared, not meanings. A law that names a field need not be about the value.
-- Only changes of the listed kinds are tried, one at a time. "Every change was noticed" says nothing about others.
+- Only changes of the listed kinds are tried, one at a time. "Every change was noticed" says nothing about what `never_changed` names.
 - A change that makes no difference for a reason the text does not show counts as not noticed.
 
 ## Left for later packages

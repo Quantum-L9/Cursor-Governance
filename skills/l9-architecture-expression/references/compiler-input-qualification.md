@@ -222,7 +222,7 @@ Coin internal names freely. A name consumers will type or cite is different: use
 
 ## Would the test calls notice a weaker rule?
 
-`weakened_rules` answers this for each operation that a behavior contract without a port states. The contract is changed in one place: a comparison, a sum or a choice is turned, also inside an answer; a guard or a part of a condition goes; a path ends in another outcome; a written value, an enum word or a value an answer hands out differs, however deep it stands. `never_changed` names what is not tried: how an input is declared. The compiler generates the operation from the changed contract, and the pack's own calls are asked again. What they expect comes from the pack alone. How an operation behaves and when an expectation is met, the compiler's code decides.
+`weakened_rules` answers this for each operation that a behavior contract without a port states. The contract is changed in one place: a comparison, a sum or a choice is turned, also inside an answer; a guard or a part of a condition goes; a path ends in another outcome; a written value, an enum word or a value an answer hands out differs, however deep it stands. `never_changed` names what is not tried. The compiler generates the operation from the changed contract, and the pack's own calls are asked again. What they expect comes from the pack alone. How an operation behaves and when an expectation is met, the compiler's code decides.
 
 | Part | Meaning |
 |---|---|
@@ -233,7 +233,7 @@ Coin internal names freely. A name consumers will type or cite is different: use
 | `state: void` | the unchanged contract already fails the pack's calls, or no call asks it. Nothing is said about its rules |
 | `not_checked` | the operation has a port, reads more than its request, or has no behavior contract. Only the product's own code could answer, and this skill never runs it |
 
-`every_change_was_noticed` is true only when none of these holds anything but `no_difference`. What a call reads depends on the product's own entry point. Two forms are tried, the value beside the outcome and spread into it, and `answers_read_as` names the one in which the unchanged contract passes.
+`every_change_was_noticed` is true only when none of these holds anything but `no_difference`. It speaks of the changes that were tried and of no others, so read `never_changed` beside it: how an input is declared; the words of an enum; which variable an operator reads or a choice hands out; the order of the guards and other steps, and a guard that is missing; the class and the name of an outcome; the members of an answer and the length and order of a list in it; a second change of the same place, and two changes at once. What a call reads depends on the product's own entry point. Two forms are tried, the value beside the outcome and spread into it, and `answers_read_as` names the one in which the unchanged contract passes.
 
 ## Finding owners
 
