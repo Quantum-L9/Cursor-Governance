@@ -469,6 +469,65 @@ def test_the_first_session_takes_its_own_lapsed_lane_again(
     assert run.work()["session"] == "s1"
 
 
+@pytest.mark.parametrize("wake", ["prompt", "stop"])
+@pytest.mark.parametrize("left, kept", [("step five", "step five"), ("none", "")])
+def test_who_takes_a_lane_back_keeps_its_next_step(
+    run: Sessions, clock: type[Clock], wake: str, left: str, kept: str
+) -> None:
+    run.prompt("s1", BRIEF)
+    run.cli("s1", "note", "--next", "step two")
+    pass_time(clock, 61)
+    run.prompt("s2", BRIEF)
+    run.cli("s2", "note", "--next", left)
+    run.hook("s2", "SessionEnd", reason="other")
+    getattr(run, wake)("s1")
+    assert (run.work()["session"], run.work()["next_action"]) == ("s1", kept)
+    assert run.cli("s1", "note", "--next", "a new one") == 0
+    assert run.work()["next_action"] == "a new one", "stated after the claim"
+
+
+@pytest.mark.parametrize("waits_for", ["its own lapsed claim", "another session's claim"])
+def test_a_silent_state_is_waited_for_once_by_a_prompt(
+    run: Sessions, clock: type[Clock], monkeypatch: pytest.MonkeyPatch, waits_for: str
+) -> None:
+    who = "s1" if waits_for.startswith("its own") else "s2"
+    run.prompt("s1", BRIEF)
+    if who == "s2":
+        run.prompt("s2", BRIEF)
+    else:
+        pass_time(clock, 61)
+    monkeypatch.setattr(session_state, "HYDRATION_BUDGET_SECONDS", 0.3)
+    real, asked, over = run.state.call, [], threading.Event()
+
+    def silent(action: str, _request: dict[str, Any]) -> dict[str, Any]:
+        asked.append(action)
+        over.wait(20)
+        raise ConnectionError("the test is over")
+
+    run.state.call = silent
+    assert "DEGRADED" in run.prompt(who)
+    started = time.monotonic()
+    told = run.prompt(who)
+    assert len(asked) == 1 and time.monotonic() - started < 0.2
+    assert ("session s1 holds" in told) == (who == "s2"), "what is known is still said"
+    over.set()
+    run.state.call = real
+    run.stop(who)
+    assert bool(run.claim(who)) == (who == "s1"), "the turn's end asks as always"
+
+
+def test_a_prompt_without_a_lane_waits_no_longer_than_before(
+    run: Sessions, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(session_state, "HYDRATION_BUDGET_SECONDS", 0.3)
+    over = threading.Event()
+    run.state.call = lambda *_a: over.wait(20)
+    started = time.monotonic()
+    assert "within 0.3s" in run.prompt("s1", f"Campaign: {CAMPAIGN}\n\nRun it.")
+    assert time.monotonic() - started < 2
+    over.set()
+
+
 def test_a_lane_whose_holder_is_not_on_record_is_not_taken(run: Sessions) -> None:
     """The holder's container went away between its claim and its first write."""
     run.prompt("s1", BRIEF)

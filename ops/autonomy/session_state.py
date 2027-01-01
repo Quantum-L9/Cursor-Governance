@@ -1244,8 +1244,28 @@ def work_record(
     return record
 
 
+def _next_step(own: object, lane: Mapping[str, Any], *, returning: bool | None) -> str:
+    """The next step of a session that takes work over.
+
+    ``returning`` is None without a lane: the session's own stated step goes first. On a lane the
+    lane's record does, and its "nothing is left" counts too for a session that was there before.
+    """
+    stated = session_continuation.stated_next(own)
+    left = str(lane.get("next_action") or "").removeprefix(session_continuation.AUTO)
+    if returning is None:
+        return stated or left
+    if returning and "next_action" in lane:
+        return left
+    return left or stated
+
+
 def _take_over(
-    store: Any, session_id: str, work: Mapping[str, Any] | None, own: Mapping[str, Any]
+    store: Any,
+    session_id: str,
+    work: Mapping[str, Any] | None,
+    own: Mapping[str, Any],
+    *,
+    returning: bool | None = None,
 ) -> dict[str, Any]:
     """The joining session's record with its predecessor's open work in it.
 
@@ -1257,7 +1277,7 @@ def _take_over(
     if not isinstance(left, dict) or left.get("session") == session_id:
         return dict(own)
     keys = ("unfinished_work", *_LATEST, "decisions")
-    if not (left.get("next_action") or any(left.get(key) for key in keys)):
+    if not (returning or left.get("next_action") or any(left.get(key) for key in keys)):
         return dict(own)
     auto = session_continuation.AUTO
     for _attempt in range(2):
@@ -1274,9 +1294,7 @@ def _take_over(
             ]
             if theirs or mine or key in held:
                 merged[key] = [*theirs, *mine][-MAX_NOTES:]
-        upcoming = session_continuation.stated_next(held.get("next_action")) or str(
-            left.get("next_action") or ""
-        ).removeprefix(auto)
+        upcoming = _next_step(held.get("next_action"), left, returning=returning)
         if upcoming or "next_action" in held:
             merged["next_action"] = upcoming
         if merged == held:
@@ -1396,7 +1414,8 @@ def _joining(
             _claim_lane(store, session_id, env, binding, work)
         except Superseded:
             return dict(own)
-        return _take_over(store, session_id, view["work"], own)
+        returning = read_marker(session_id, env).get(JOINED_KEY) == _place(binding)
+        return _take_over(store, session_id, view["work"], own, returning=returning)
     if _closed(view) or read_marker(session_id, env).get(JOINED_KEY) == _place(binding):
         return dict(own)
     return _take_over(store, session_id, view["work"], own)
@@ -1458,6 +1477,9 @@ RENEW_LIMIT_SECONDS = 6.0
 #: A tool call asks for a renewal at most this often, whatever came of the last one.
 RENEW_RETRY_SECONDS = 600.0
 RENEW_TRIED_KEY = "renewal_tried"
+#: When a prompt last asked State for the lane and got no answer: the next ones wait as long as
+#: after a failed renewal before they ask again.
+PROMPT_TRIED_KEY = "lane_prompt_tried"
 #: Marker keys: the claim this session holds, who holds the lane instead, and which binding and
 #: claim the session's own State record was last given.
 CLAIM_KEY = "claim"
@@ -1509,6 +1531,9 @@ def _prompt_asks(session_id: str, env: Mapping[str, str]) -> bool:
     """Whether a prompt that says nothing about the campaign asks State about the lane."""
     binding = bound(session_id, env)
     if binding is None or not binding["lane"]:
+        return False
+    tried = float(read_marker(session_id, env).get(PROMPT_TRIED_KEY) or 0)
+    if time.time() - tried < RENEW_RETRY_SECONDS:
         return False
     held = _at_place(session_id, env, HELD_KEY, _place(binding))
     if held:
@@ -1781,7 +1806,8 @@ def _advance(
             previous = current["payload"]
             claim = _claim_lane(store, session_id, env, binding, previous, **ways)
             writer = str(previous.get("session") or "")
-            record = _take_over(store, session_id, current, record)
+            returning = read_marker(session_id, env).get(JOINED_KEY) == place
+            record = _take_over(store, session_id, current, record, returning=returning)
             payload = work_record(previous, record)
             came_from = writer if writer != session_id else ""
             if {**payload, "updated_at": previous.get("updated_at")} == previous:
@@ -2163,9 +2189,11 @@ def _continuity(
             if session_payload is None:
                 return [f"{CONTINUITY}: checkpoint skipped (the session record was not written)"]
             if lane:
-                return _lane_checkpoint(
+                lines = _lane_checkpoint(
                     event_name, store, session_id, env, binding, session_payload, deadline
                 )
+                write_marker(session_id, env, **{PROMPT_TRIED_KEY: None})
+                return lines
             digest = _material(session_payload, binding)
             if read_marker(session_id, env).get(PROJECTED_KEY) == digest:
                 return []
@@ -2229,6 +2257,7 @@ def _continuity(
     except Superseded as exc:
         # An idle stop does not ask again, and the next prompt says it where the agent reads.
         if binding.get("lane"):
+            write_marker(session_id, env, **{PROMPT_TRIED_KEY: None})
             return [_give_way(store, session_id, env, binding, session_payload or {}, exc)]
         digest, line = _material(session_payload or {}, binding), _superseded(exc)
         write_marker(session_id, env, **{PROJECTED_KEY: digest, SUPERSEDED_KEY: line})
@@ -2343,7 +2372,8 @@ def handle(
         budget = COLD_START_BUDGET_SECONDS if cold else BUDGET_SECONDS
         if campaign_work and not cold and event_name != "PostToolUse":
             # Joining a lane also claims it and takes its open work over: up to six calls more.
-            joins = event_name in {"UserPromptSubmit", "SessionStart"}
+            joins = event_name == "SessionStart" or event_name == "UserPromptSubmit" and named
+            joins = joins and bool((named or bound(session_id, source) or {}).get("lane"))
             budget = CONTINUE_BUDGET_SECONDS if joins else HYDRATION_BUDGET_SECONDS
     if event_name == "UserPromptSubmit":
         marker = read_marker(session_id, source)
@@ -2360,6 +2390,14 @@ def handle(
                 budget = CONTINUE_BUDGET_SECONDS
         known = marker.get("committed") and marker.get("objective")
         lane_asks = _prompt_asks(session_id, source)
+        others = named or waiting or asks or unstated or marker.get(UNRECOVERED_KEY)
+        if known and lane_asks and not others:
+            binding = bound(session_id, source) or {}
+            claim = _at_place(session_id, source, CLAIM_KEY, _place(binding))
+            if claim and _remaining(claim.get("expires_at")):
+                # Only the renewal is due: as after a Bash call, with its limit and its pause.
+                return _renew_on_tool_call(session_id, source, port_factory)
+            write_marker(session_id, source, **{PROMPT_TRIED_KEY: time.time()})
         if known and not (
             named or waiting or asks or unstated or lane_asks or marker.get(UNRECOVERED_KEY)
         ):
