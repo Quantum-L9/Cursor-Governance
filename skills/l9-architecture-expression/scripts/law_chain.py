@@ -213,6 +213,9 @@ class Suite:
         found: dict[str, Any] = {"operations": [], "uses_product": False}
         if isinstance(start, ast.Name):  # the closed list allows one meaning for it only
             (start,) = self.closed.bound[self.home].get(start.id) or [start]
+        # The closed list lets a decorator only store its function under the name of the witness.
+        if isinstance(start, ast.FunctionDef):
+            start = ast.FunctionDef(**{**vars(start), "decorator_list": []})
         return {**found, "runs_nothing": True} if runs_nothing(start) else found
 
     def reach(self, origin: str, name: str) -> list[tuple[str, ast.AST]]:

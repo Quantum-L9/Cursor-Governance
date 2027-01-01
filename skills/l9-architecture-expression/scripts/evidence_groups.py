@@ -21,6 +21,7 @@ from typing import Any
 from declared_symbols import FIXTURES, entries, table
 
 SHOWN = 3  # examples per group
+WHERE = "the lines of the .rows.jsonl file that --out writes beside the report"
 NOT_CONTRACTS = ("l9.product-topology/", "l9.repository-", "l9.workflow-", FIXTURES)
 # What every test call has: its own names and the words of the fixture schema.
 FORM = {"id", "disposition", "mode", "operation", "kind", "ref", "law_ref", "predicate", "surface"}
@@ -125,6 +126,7 @@ def grouped(
             made["why"] = key[3]
         if group["laws"] and not key[3]:
             made["laws"] = sorted(group["laws"])
+        made["find"] = f"{WHERE} with group {name}"
         made["examples"] = [{k: r[k] for k in ("pointer", "value")} for r in group["rows"][:SHOWN]]
         groups.append(made)
         lines += [{"group": name, "row": row} for row in group["rows"]]

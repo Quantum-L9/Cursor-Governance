@@ -512,6 +512,8 @@ class Review:
             "capabilities_and_their_operations": [],
             "empty_declarations": [],
             "values_absent_from_their_evidence": [],
+            "values_to_compare_with_their_claims": [],
+            "blind_review_points_unresolved": [],
             "open_questions": [],
             "references_no_ledger_registers": [],
             "operations_with_one_case": [],

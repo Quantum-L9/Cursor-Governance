@@ -24,6 +24,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -34,6 +35,7 @@ import expression_fidelity as fidelity  # noqa: E402
 import law_chain  # noqa: E402
 import yaml  # noqa: E402
 from birth_questions import open_questions  # noqa: E402
+from evidence_groups import SHOWN, TestData, grouped  # noqa: E402
 from executable_closure import Closure  # noqa: E402
 from expression_fidelity import (  # noqa: E402
     NATIVE,
@@ -135,6 +137,7 @@ class Qualification:
         self.composition: dict[str, Any] | None = None
         self.birth: dict[str, Any] = {"asked": False, "questions": []}
         self.weakened: dict[str, Any] | None = None
+        self.blind_review: dict[str, Any] | None = None
         self.bound_files: dict[str, str] = {}
 
     def add(self, code: str, stage: str, owner: str, detail: str, **more: Any) -> None:
@@ -223,7 +226,7 @@ def select_compiler(args: argparse.Namespace) -> dict[str, Any] | None:
         "published": published,
         "modified": None if edited is None else bool(edited),
         "modified_paths": edited or [],
-        "source_digest": tree_digest(root / "src", caches=False),
+        "source_digest": facts["compiler_source"] or tree_digest(root / "src", caches=False),
         "version": facts["compiler_version"],
         "authority_revision": facts["authority_revision"],
     }
@@ -263,6 +266,9 @@ def judge_donor(result: Qualification, args: argparse.Namespace) -> None:
             step=1,
             repair="obtain the complete original and review it, or keep the gap stated",
         )
+    result.blind_review = blind_review(report, args)
+    for point in result.blind_review["unresolved"]:
+        result.review.add("blind_review_points_unresolved", point)
     result.ran.add(DONOR)
     result.evidence[DONOR] = {
         "capture_status": report["status"],
@@ -271,6 +277,23 @@ def judge_donor(result: Qualification, args: argparse.Namespace) -> None:
         "omission_inventory_reconciled": bool(
             report.get("independent_omission_inventory_reconciled")
         ),
+    }
+
+
+def blind_review(report: dict[str, Any], args: argparse.Namespace) -> dict[str, Any]:
+    """What became of each point of a blind review. None is dropped, and silence is no agreement."""
+    points = report.get("blind_review_points") or []
+    unresolved = [p for p in points if p["state"] != "reconciled"]
+    if not points and "OMISSION_REVIEW_UNVERIFIED" in {w["code"] for w in report["warnings"]}:
+        reason = (
+            "the pack says that a blind review was completed, and its points were not read here"
+        )
+        unresolved = [{"state": "unresolved", "reason": reason}]
+    return {
+        "given": bool(args.omission_review),
+        "points": len(points),
+        "reconciled": len(points) - len([p for p in unresolved if "message_id" in p]),
+        "unresolved": unresolved,
     }
 
 
@@ -1051,6 +1074,7 @@ def qualify(args: argparse.Namespace) -> dict[str, Any]:
             artifact="capture.yaml",
             repair="emit the roots the requirements command describes",
         )
+    args.rows = group_rows(pack, result.review)
     laws = pack.laws()
     chain = laws.record(judge_receipt(result, pack, args, laws))
     digest = tree_digest(args.pack)
@@ -1084,6 +1108,7 @@ def qualify(args: argparse.Namespace) -> dict[str, Any]:
         "awaiting_realization": result.pending,
         "birth": result.birth,
         "weakened_rules": result.weakened,
+        "blind_review": result.blind_review,
         "executable_closure": executed,
         "composition": result.composition,
         "law_chain": chain if chain["laws"] else None,
@@ -1094,6 +1119,15 @@ def qualify(args: argparse.Namespace) -> dict[str, Any]:
         "prove that a donor, a GAR document or a reviewer "
         "is authentic, or that unwritten code will do what it is declared to do.",
     }
+
+
+def group_rows(pack: Pack, review: Review) -> list[dict[str, Any]]:
+    """Add the groups of the values no evidence says, and give every row with its group."""
+    operations = {str(o.get("id")) for o in fidelity.public_operations(pack.topology)}
+    rows = review.items["values_absent_from_their_evidence"]
+    groups, lines = grouped(rows, TestData(pack.visible, operations))
+    review.items["values_to_compare_with_their_claims"] = groups
+    return lines
 
 
 def external_folder(pack: Path, given: str) -> Path:
@@ -1301,7 +1335,13 @@ def arguments() -> argparse.ArgumentParser:
     check.add_argument("--conformance-root", help="l9-conformance checkout for declared profiles")
     check.add_argument("--conformance-revision")
     check.add_argument("--conformance-receipt", help="receipt of a run, outside the pack")
-    check.add_argument("--out", help="write the report here, outside the pack")
+    check.add_argument(
+        "--out",
+        help="write the report here, outside the pack, and its exact rows beside it (.rows.jsonl)",
+    )
+    check.add_argument(
+        "--readable", action="store_true", help="with --out: print the report without those rows"
+    )
     asks = commands.add_parser("requirements")
     asks.add_argument("--kind")
     asks.add_argument(
@@ -1322,9 +1362,56 @@ def arguments() -> argparse.ArgumentParser:
     return parser
 
 
+def readable(document: dict[str, Any], report: Path, rows: Path) -> dict[str, Any]:
+    """The report without what grows with the test calls. The file keeps the whole report."""
+    document = json.loads(json.dumps(document, default=str))
+    review = document["for_review"]
+    review.pop("values_absent_from_their_evidence", None)
+    if "empty_declarations" in review:
+        review["empty_declarations"] = alike(
+            review["empty_declarations"],
+            lambda e: (e["artifact"], re.sub(r"/\d+(?=/|$)", "/*", e["pointer"])),
+            lambda e: e["pointer"],
+            ("artifact", "pointer"),
+        )
+    for law in (document["law_chain"] or {}).get("laws") or []:
+        kept = ("kind", "operations", "uses_product", "not_certain", "execution")
+        law["witnesses"] = alike(
+            law["witnesses"],
+            lambda w: tuple(w.get(k) for k in kept),
+            lambda w: w["witness"],
+            kept,
+        )
+    shown = {
+        "whole_report": str(report),
+        "rows_of_each_group": f"{rows}: one JSON object in each line, with group and row",
+    }
+    return {**shown, **document}
+
+
+def alike(
+    items: list[dict[str, Any]],
+    key: Callable[[dict[str, Any]], tuple[Any, ...]],
+    name: Callable[[dict[str, Any]], str],
+    fields: tuple[str, ...],
+) -> list[dict[str, Any]]:
+    """Items that say the same, once, with their number and the first few names."""
+    held: dict[str, dict[str, Any]] = {}
+    for item in items:
+        said = key(item)
+        entry = {k: v for k, v in zip(fields, said, strict=True) if v is not None}
+        group = held.setdefault(json.dumps(said), {**entry, "count": 0, "first": []})
+        group["count"] += 1
+        group["first"] += [name(item)] if len(group["first"]) < SHOWN else []
+    return list(held.values())
+
+
 def main() -> int:
     args = arguments().parse_args()
     out = getattr(args, "out", None)
+    if getattr(args, "readable", False) and not out:
+        print("--readable needs --out, which keeps what it leaves out", file=sys.stderr)
+        return 3
     if out and any(
         Path(out).resolve().is_relative_to(p) for p in (SKILL, Path(args.pack).resolve())
     ):
@@ -1345,6 +1432,11 @@ def main() -> int:
     text = json.dumps(document, indent=2, sort_keys=True, ensure_ascii=False, default=str)
     if out:
         Path(out).write_text(text + "\n", encoding="utf-8")
+        rows = Path(out).with_suffix(".rows.jsonl")
+        lines = [json.dumps(r, sort_keys=True, default=str) for r in getattr(args, "rows", [])]
+        rows.write_text("".join(f"{one}\n" for one in lines), encoding="utf-8")
+        if args.readable and "for_review" in document:
+            text = json.dumps(readable(document, Path(out), rows), indent=2, ensure_ascii=False)
     print(text)
     codes = {"REPAIR_REQUIRED": 2, "BLOCKED_ON_OWNER": 3, "NOT_RUN": 3}
     if document.get("accepted", True) is not True:
