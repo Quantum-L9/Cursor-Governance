@@ -175,6 +175,20 @@ def _auditor_protection_on_in_tests(
     monkeypatch.setenv("L9_AUDITOR_HOLD_FILE", str(missing))
 
 
+@pytest.fixture(autouse=True)
+def _command_center_offline(
+    tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Every ``cto_campaign.py tick`` reads Command Center, and a session may hold its token.
+
+    The client takes a token file before any other source and stops when it is unreadable, so a
+    missing file keeps a tick, and every CLI subprocess that inherits this environment, off
+    the network: the tick reports UNKNOWN. A test of the read passes its own reader.
+    """
+    missing = tmp_path_factory.mktemp("command-center") / "absent-token"
+    monkeypatch.setenv("L9_COMMAND_CENTER_TOKEN_FILE", str(missing))
+
+
 #: git subcommands that reach a remote. No autonomy unit test may run one through the
 #: release path: in CI there is no ~/.cache/l9-release, so the fetch hung to pytest-timeout.
 _NETWORK_GIT = frozenset({"fetch", "clone", "pull", "push", "ls-remote"})

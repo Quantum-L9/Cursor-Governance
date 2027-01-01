@@ -18,8 +18,10 @@ import json
 import os
 import subprocess
 import sys
+import time
 import tomllib
 import uuid
+from collections.abc import Callable
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -818,8 +820,75 @@ class GovernanceMcpService:
         return {"jsonrpc": "2.0", "id": request_id, "error": {"code": code, "message": message}}
 
 
+METRICS_PATH = "/metrics"
+#: The l9-deploy project id, by which the organization's metrics store names this service.
+METRICS_SERVICE = "cursor-governance"
+#: Probes and metric reads say nothing about work done.
+UNCOUNTED_PATHS = ("/health", METRICS_PATH)
+
+
+class RequestMetrics:
+    """This server's request counts, in the names and labels every constellation node uses.
+
+    The Gate SDK owns them. Labels are closed sets: a path, a tool, an argument or a caller
+    never is one. The runtime network reads ``/metrics`` without a token; the public address
+    answers 404 for it before a request gets here (l9-deploy ADR 0030).
+    """
+
+    def __init__(self) -> None:
+        # Only a running server needs the SDK, not every importer of this module.
+        from constellation_node_sdk.runtime import observability  # noqa: PLC0415
+        from constellation_node_sdk.runtime.config import NodeRuntimeConfig  # noqa: PLC0415
+
+        self._sdk = observability
+        # The SDK reads only the service name from it here. This server is not a Gate node.
+        self._config = NodeRuntimeConfig(
+            environment="prod",
+            node_name=METRICS_SERVICE,
+            service_name=METRICS_SERVICE,
+            service_version=SERVER_VERSION,
+        )
+        self._sdk.set_readiness(config=self._config, ready=True)
+
+    def record(self, path: str, status: int, seconds: float) -> None:
+        """One answered request. A refusal is the client's doing; only a 5xx is a failure."""
+        if path in UNCOUNTED_PATHS:
+            return
+        if status < 400:
+            result = self._sdk.RESULT_ACCEPTED
+        elif status < 500:
+            result = self._sdk.RESULT_REJECTED
+        else:
+            result = self._sdk.RESULT_FAILED
+        self._sdk.record_execution(config=self._config, result=result, duration_seconds=seconds)
+
+    def exposition(self) -> tuple[bytes, str]:
+        response = self._sdk.metrics_response()
+        return bytes(response.body), response.headers["content-type"]
+
+
 class GovernanceMcpRequestHandler(BaseHTTPRequestHandler):
     server: GovernanceMcpHttpServer
+
+    def send_response(self, code: int, message: str | None = None) -> None:
+        self._status = int(code)
+        super().send_response(code, message)
+
+    def _measured(self, serve: Callable[[], None]) -> None:
+        """Serve one request and count it. One that raises before it answers has failed."""
+        started = time.perf_counter()
+        self._status = int(HTTPStatus.INTERNAL_SERVER_ERROR)
+        try:
+            serve()
+        finally:
+            seconds = time.perf_counter() - started
+            self.server.metrics.record(urlparse(self.path).path, self._status, seconds)
+
+    def do_GET(self) -> None:  # noqa: N802
+        self._measured(self._get)
+
+    def do_POST(self) -> None:  # noqa: N802
+        self._measured(self._post)
 
     def do_OPTIONS(self) -> None:  # noqa: N802
         self.send_response(HTTPStatus.NO_CONTENT)
@@ -829,16 +898,24 @@ class GovernanceMcpRequestHandler(BaseHTTPRequestHandler):
         self.send_header("Access-Control-Allow-Methods", "POST, GET, OPTIONS")
         self.end_headers()
 
-    def do_GET(self) -> None:  # noqa: N802
+    def _get(self) -> None:
         path = urlparse(self.path).path
         if path == "/health":
             self._send_json(
                 HTTPStatus.OK, {"status": "ok", "server": SERVER_NAME, "version": SERVER_VERSION}
             )
             return
+        if path == METRICS_PATH:
+            body, content_type = self.server.metrics.exposition()
+            self.send_response(HTTPStatus.OK)
+            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
         self._send_json(HTTPStatus.NOT_FOUND, {"error": "not found"})
 
-    def do_POST(self) -> None:  # noqa: N802
+    def _post(self) -> None:
         if urlparse(self.path).path != "/mcp":
             self._send_json(HTTPStatus.NOT_FOUND, {"error": "not found"})
             return
@@ -938,6 +1015,7 @@ class GovernanceMcpHttpServer(ThreadingHTTPServer):
         self.service = service
         self.bearer_token = bearer_token
         self.callers = callers or {}
+        self.metrics = RequestMetrics()
         #: session id -> the name of the caller it was issued to (None: the primary bearer).
         self._sessions: dict[str, str | None] = {}
         self._sessions_lock = Lock()

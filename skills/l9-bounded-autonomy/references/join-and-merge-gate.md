@@ -1,5 +1,14 @@
 # Protocol C — Join and merge gate
 
+> **Merge-authority switch (CANONICAL_LAW §6.2.16).** While `ops/config/merge-authority.json`
+> says `"enforcement": "disabled"` (the shipped value), merge authorization is not checked:
+> when the operator asks for a merge or invokes `/l9-pr-remediation`, a ready PR is merged with
+> `stack_safe_merge.py --run`, with no grant and no MERGE_PENDING. What this page says about
+> human authorization, grants and `authorize_merge.py` applies unless the switch says
+> `disabled`. Two merges still need the operator's own instruction: one that starts a release
+> (§6.2.25 item 9) and one that changes a listed path of `Quantum-L9/.github` (§6.2.26).
+> Force-push, `--admin` and hard reset stay denied either way.
+
 Owned by `ops/autonomy/merge_gate.py` and `ops/autonomy/stack_safe_merge.py`. After `/l9-pr-remediation` reaches green + mergeable + resolved threads, a PR merges only under human authorization bound to the repo, PR and exact head — the operator's typed `/l9-pr-remediation` (CANONICAL_LAW §6.2.15), their recorded chat instruction, or a GitHub record — transcribed by the parent agent with `authorize_merge.py --operator-instruction` and merged with `stack_safe_merge.py --run` (or a human `L9_MERGE_AUTHORIZED=<reason>`); `merge_gate.py` consults no environment boolean and `--all-open` is never issuable.
 
 ## Join barrier

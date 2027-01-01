@@ -8,6 +8,8 @@ from autonomy.adapters.orchestrator import AdapterOrchestrator
 from autonomy.errors import PolicyViolation
 from autonomy.runtime.engine import AutonomyRuntime
 
+#: The registry of tool names and their capabilities. A name that is not here has
+#: no capability. Program Execution resolves its workers' tools through this map too.
 TOOL_CAPABILITY_MAP: dict[str, str] = {
     "Read": "repository.read",
     "read_file": "repository.read",
@@ -35,6 +37,11 @@ def infer_capability(
     tool_name: str,
     arguments: Mapping[str, Any] | None = None,
 ) -> str:
+    """The capability of a tool call, from the map or from a trusted caller.
+
+    An explicit ``arguments["capability"]`` is for trusted in-process callers; one
+    that passes on a worker's tool input strips it first.
+    """
     arguments = dict(arguments or {})
     explicit = arguments.get("capability")
     if isinstance(explicit, str) and explicit.strip():
@@ -42,18 +49,10 @@ def infer_capability(
     mapped = TOOL_CAPABILITY_MAP.get(tool_name)
     if mapped:
         return mapped
-    lowered = tool_name.lower()
-    if "merge" in lowered:
-        return "pr.merge"
-    if "commit" in lowered:
-        return "git.commit_local"
-    if "push" in lowered:
-        return "git.push_non_force_declared_branch"
-    if "write" in lowered or "edit" in lowered:
-        return "repository.write_scoped"
-    if "search" in lowered or "grep" in lowered:
-        return "repository.search"
-    return "repository.read"
+    raise PolicyViolation(
+        f"TOOL_UNMAPPED: {tool_name!r} is not in TOOL_CAPABILITY_MAP "
+        "(autonomy/adapters/tool_hook.py); an unmapped tool is refused"
+    )
 
 
 def infer_resource(
