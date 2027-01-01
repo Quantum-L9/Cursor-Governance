@@ -489,10 +489,8 @@ def test_a_container_without_the_state_client_is_told_how_to_get_one(
     monkeypatch.setattr(session_state, "CLIENT_MODULE", "l9_state_absent_for_this_test")
     out = str(_run(port, env, "UserPromptSubmit", prompt=_brief()))
     assert "The State client is not installed in this container" in out
-    assert "Quantum-L9/l9-state (add_repo, access read" in out
-    assert (
-        "install_state_client.py" in out and "retried on the next tool call after the client" in out
-    )
+    assert 'make -C "$HOME/.cursor-governance" venv' in out
+    assert "retried on the next tool call after the client" in out
     monkeypatch.setattr(session_state, "CLIENT_MODULE", "json")
     out = str(_run(port, env, "UserPromptSubmit", prompt=_brief(), session="has-client"))
     assert "UNAVAILABLE" in out and "not installed" not in out
