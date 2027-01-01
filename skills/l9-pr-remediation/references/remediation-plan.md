@@ -96,7 +96,7 @@ remediation_plan:
 
   commit_policy:
     commits: 1
-    publish: "make pr"   # or "PR_STACK=auto PR_REMEDIATE=0 make pr" when a file outside the PR is touched
+    publish: "make pr"   # or "PR_STACK=auto PR_REMEDIATE=0 make pr" when the fix conflicts with another open PR
     no_verify: false
 ```
 
@@ -145,7 +145,7 @@ python3 ops/autonomy/l4_local.py authorize-release
 ```
 
 - `publish_cycle.py` stages exactly the plan's fix paths and writes the message (finding ids, deferrals, trailer `Remediation-Cycle: {repo}#{pr}/cycle-{n}`). It refuses an unpublished commit, a repeated cycle trailer, a planned fix with no change and a foreign dirty path.
-- Exactly one remediator publish: the receipt's command. A fix that touches a file outside the PR goes to a `{branch}--fix` child and a stacked PR (ADR-0052).
+- Exactly one remediator publish: the receipt's command. Only a fix that conflicts with another open PR goes to a `{branch}--fix` child and a stacked PR (CANONICAL_LAW §6.2.24, ADR-0060).
 - Hook rewrites made by the `make pr` gate are committed by the gate; nothing to amend.
 - **Forbidden:** a hand-typed commit or push, commit-per-finding, publish-to-probe-CI, "wip" then fixup.
 

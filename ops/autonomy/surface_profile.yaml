@@ -9,8 +9,9 @@ updated: "2026-11-12"
 
 when:
   L9_AUTONOMY_ENABLED: true
-  # Cursor is excluded from ask-free push velocity — ask-first + campaign packet /
-  # make pr remain. L4 local-autonomy remote gate still applies on Cursor shell.
+  # Cursor is not an adapter surface, so it is not listed here. Its finish is the same
+  # as every surface's: authorize-release, then make pr, without asking (CANONICAL_LAW
+  # 2026-12-06 item 4). The L4 local-autonomy remote gate applies on Cursor shell too.
   L9_GOVERNANCE_SURFACE:
     - claude-code
     - codex
@@ -21,7 +22,7 @@ authorize:
   - scoped_local_commit_on_stacked_branch
   - scoped_commit_push # only after L4 release_authorized (see l4_local_autonomy)
   - create_update_pr_via_make_pr # only after L4 release_authorized; checkers must PASS
-  - pr_remediation_until_merge_pending # /l9-pr-remediation Converge; merge needs a human GitHub record or the operator's recorded prompt instruction (§6.2.13)
+  - pr_remediation_until_merge_pending # /l9-pr-remediation Converge; while the switch says `disabled` (as shipped) a merge outside Quantum-L9/.github (§6.2.26) needs the operator's request, in chat or by their own /l9-pr-remediation, never an agent's own call (§6.2.16 item 2); otherwise a GitHub record or the operator's recorded prompt instruction (§6.2.13)
   # Remediator velocity: already-open PR branch. Not a first publish. Effect
   # plane (git_guardrails) still denies force-push / protected-branch rewrite.
   - remediator_git_push_of_open_pr # git push + non-destructive git; not make pr
@@ -48,9 +49,9 @@ forbid:
   # doctrine but is not mechanically denied — see the git/gh note above.
   - mid_execution_push
   - mid_execution_pr_create
-  # Merge-authority chain (§6.2.12–§6.2.15): the next three apply only while
-  # ops/config/merge-authority.json `enforcement` is `strict` (CANONICAL_LAW
-  # §6.2.16). While it is `disabled` (the shipped value) merge authorization is
+  # Merge-authority chain (§6.2.12–§6.2.15): the next three apply unless
+  # ops/config/merge-authority.json `enforcement` is `disabled` (CANONICAL_LAW
+  # §6.2.16 item 1). While it is `disabled` (the shipped value) merge authorization is
   # not checked on any surface and an agent merges a ready PR when the operator
   # asks; the never-waive set below (admin_merge, force_push, hard_reset) and
   # auto-merge enablement stay denied in every mode (§6.2.16 item 3; §6.2.17 item 2).
@@ -528,7 +529,7 @@ session_start_block: |
     `stack_safe_merge.py --run` (or `gh pr merge`) when the operator asks or
     invokes `/l9-pr-remediation`, with no grant and no MERGE_PENDING.
     `--admin`, force-push and hard reset stay denied. The merge-authorization
-    statements below apply only when the switch says `strict`.
+    statements below apply unless the switch says `disabled`.
   - Merge stays denied by `ops/autonomy/merge_gate.py` on every transport
     until a human authorization — a GitHub record, or the operator's own
     recorded prompt instruction transcribed into a grant — binds the repo, PR
@@ -557,10 +558,18 @@ llm_rules_override: |
      checkers once, then push + PR; remediates=1). Campaign/make-pr end
      state is green + merge-ready. `PR_REMEDIATE=0` is opt-out only.
      Invoking `/l9-pr-remediation` then remediates all open PRs in the
-     target repo and merges each one under a human authorization per PR and
-     exact head — the operator's typed invocation itself (§6.2.15), their
-     recorded chat instruction, or a GitHub record — else MERGE_PENDING. Do **not** merge from the campaign
-     path.
+     target repo and merges each ready one. While
+     `ops/config/merge-authority.json` says `disabled` (as shipped), a merge
+     outside `Quantum-L9/.github` needs the operator's request, in chat or by
+     their own `/l9-pr-remediation`; an agent's own call is not one (§6.2.16 item
+     2). Into `Quantum-L9/.github`, a green pull request is then queued with no
+     instruction naming it (§6.2.26 item 2). In any other mode, the authorization
+     rules of that mode decide instead ("Post-push" below), else MERGE_PENDING. In
+     every mode, a listed path of `Quantum-L9/.github` needs the operator's
+     recorded instruction (§6.2.26), and a merge that starts a release needs the
+     operator's instruction to release that product, which also covers its version
+     pull request (CANONICAL_LAW §6.2.25 items 3 and 9). Do **not** merge from the
+     campaign path.
   2a. Campaign first publish is `make pr` (`l9 pr` / `make -C "$GOV" pr
      WS="$PWD"`). That is a PATH rule for opening a PR, not a remediator
      deny. `/l9-pr-remediation` publishes an already-open PR with
@@ -593,8 +602,10 @@ llm_rules_override: |
 
   ## L4 Local Autonomy (all surfaces; default ON)
 
-  - `L9_L4_LOCAL_AUTONOMY=1` (default): deny `git push`, `gh pr create`, and
-    `make pr` until `.l9/autonomy/l4-release-receipt.json` authorizes release.
+  - `L9_L4_LOCAL_AUTONOMY=1` (default): deny `make pr` until
+    `.l9/autonomy/l4-release-receipt.json` authorizes release. L4 never denies
+    `git` or `gh`; `first_publication_gate.py` denies a raw first `git push` or
+    `gh pr create` at every phase (§6.2.4, §6.2.8).
   - Shared-worktree isolation (default ON): deny `git revert`, `git reset`,
     branch `checkout`/`switch`, broad `git add -A/--all/./-u`, and
     `git diff --name-only | … git add` scoop loops that destroy parallel
@@ -607,15 +618,17 @@ llm_rules_override: |
     `L9_GIT_SWITCH_AUTHORIZED` / `L9_GIT_RESET_AUTHORIZED` /
     `L9_WORKTREE_ISOLATION=0`.
   - Post-push (all surfaces after L4 release): `PR_REMEDIATE=0 make pr` /
-    `l9 pr` to a green merge-ready PR. Merge only under a human
-    authorization bound to the repo, PR and exact head (CANONICAL_LAW
-    §6.2.13): a GitHub record, or the operator's recorded prompt instruction
+    `l9 pr` to a green merge-ready PR. While the switch says
+    `disabled`, a merge outside `Quantum-L9/.github` needs the operator's
+    request, never an agent's own call (item 2). Otherwise, merge only under a human authorization
+    bound to the repo, PR and exact head (§6.2.13): a GitHub record, or the
+    operator's recorded prompt instruction
     or typed `/l9-pr-remediation` (§6.2.15) transcribed by the parent agent
     with `authorize_merge.py --operator-instruction`, with the PR
     green + mergeable; remediation stops at MERGE_PENDING until that record
     exists. An authorized owner's chat instruction covers L9-ORG-007 paths
     and their own pull requests (§6.2.14).
-    Force-push / admin-merge stay forbidden.
+    In every mode force-push / admin-merge stay forbidden.
   - Stacked PRs are opt-in (`PR_STACK=auto`; empty by default): when you
     choose to stack and a PR is already open for the workstream, the next PR
     bases on the open PR's head (bottom-up merge order). Rebase and conflict

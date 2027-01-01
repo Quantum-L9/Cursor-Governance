@@ -11,7 +11,7 @@ the governance MCP's ``governance_session_start`` is. `autobind` means "no skill
 not "the host fires a hook" — a Manus session whose bootstrap did not run is unbound.
 
 The default binding is the admitted operating plane
-(`l9.projection/cursor-governance-operating-plane@2`), verified by its own consumer adapter in
+(`l9.projection/cursor-governance-operating-plane@3`), verified by its own consumer adapter in
 admitted mode. It is BOUND only when that adapter reports CURRENT; the session then reads its
 source classes through the adapter, which releases a class only after re-verifying it. Any
 other adapter status leaves the session NOT_BOUND with the exact reason, and nothing from the

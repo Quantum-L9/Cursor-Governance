@@ -56,7 +56,7 @@ context**, **reach shared memory** — without a human wiring step.
 ### Default projection binding (how it works)
 
 - `governance/host-bindings/claude-code.yaml` holds the binding: the operating plane
-  (`l9.projection/cursor-governance-operating-plane@2`) plus the coding-agent execution
+  (`l9.projection/cursor-governance-operating-plane@3`) plus the coding-agent execution
   projection (`l9.projection/coding-agent-execution@1`), by operator decision 2026-11-20,
   on both surfaces (cli and web). That is a host binding, not a default-on mode: modes
   stay opt-in, and a registered `/lcto` swarm child still runs `coding_agent_mode.py on`

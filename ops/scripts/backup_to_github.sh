@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Push the governance SSOT (GlobalCommands + CANONICAL_LAW) up to the GitHub remote.
-# SSOT: GitHub (the ~/.cursor-governance clone). This is the push side; session start
-# pulls via ops/scripts/governance_sync.sh. Remote is overridable via GOVERNANCE_GITHUB_REMOTE.
+# SSOT: GitHub (the ~/.cursor-governance clone). This is the operator's push;
+# session start never pulls and session end never pushes (CANONICAL_LAW §5.1).
+# Remote is overridable via GOVERNANCE_GITHUB_REMOTE.
 #
 # Usage:
 #   bash .cursor-commands/ops/scripts/backup_to_github.sh

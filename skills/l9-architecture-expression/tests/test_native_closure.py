@@ -11,7 +11,7 @@ import sys
 import unittest
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import yaml
 
@@ -20,13 +20,17 @@ TESTS = Path(__file__).resolve().parent
 
 def load(name: str, path: Path) -> Any:
     spec = importlib.util.spec_from_file_location(name, path)
+    assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = module
     spec.loader.exec_module(module)
     return module
 
 
-N = load("l9_native_qualification_tests", TESTS / "test_native_qualification.py")
+if TYPE_CHECKING:
+    import test_native_qualification as N
+else:  # the module, not its test class: a loader runs every test class it finds here
+    N = load("l9_native_qualification_tests", TESTS / "test_native_qualification.py")
 TOPOLOGY, REPOSITORY, CASES = N.TOPOLOGY, N.REPOSITORY, N.CASES
 BEHAVIOR, BEHAVIOR_REF = "behavior/tally.yaml", "disposable.tally.behavior/tally@1"
 REQUEST, RESULT = (f"urn:disposable:tally:Tally{part}:1.0" for part in ("Request", "Result"))
@@ -97,6 +101,8 @@ def behavior() -> dict[str, Any]:
 )
 class NativeClosureCase(N.TestNativeQualification):
     """The helpers of the native suite, without running its tests a second time."""
+
+    judges_behavior: bool
 
     @classmethod
     def setUpClass(cls) -> None:

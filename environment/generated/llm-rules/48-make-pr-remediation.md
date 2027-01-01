@@ -14,8 +14,8 @@ description: After make pr opens a PR, campaign path ends green + merge-ready; /
 > the one merge tool. No grant, no `authorize_merge.py`, no receipt, no
 > MERGE_PENDING. `--admin`, force-push and hard reset stay denied, and GitHub's
 > own required checks and thread resolution still apply. Everything below about
-> human authorization, grants and MERGE_PENDING applies only when the switch
-> says `strict`.
+> human authorization, grants and MERGE_PENDING applies unless the switch
+> says `disabled`.
 
 Default publish path on every surface (Cursor, Claude Code desktop,
 Claude Code Mobile) is `PR_REMEDIATE=0 make pr` / `l9 pr` (Autonomy

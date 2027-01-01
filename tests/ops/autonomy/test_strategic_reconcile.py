@@ -1544,11 +1544,13 @@ def test_a_source_nobody_supplied_is_named_so_absence_is_not_read_as_empty() -> 
         "merged_pull_request",
         "state_revision",
         "ceg_strategic_frontier",
+        "eie_field_evidence",
         "executive_intelligence_brief",
         "command_center_snapshot",
     ]
     assert bundle(state=state_snapshot())["sources_not_supplied"] == [
         "ceg_strategic_frontier",
+        "eie_field_evidence",
         "executive_intelligence_brief",
         "command_center_snapshot",
     ]
