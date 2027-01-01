@@ -196,6 +196,49 @@ class TestWhatAWitnessShows(unittest.TestCase):
             with self.subTest(why):
                 self.assertIsNot(self.shows(body, imports, **files)["uses_product"], False)
 
+    def test_state_kept_in_a_class_or_a_function_is_not_followed_either(self) -> None:
+        """Audit F2512-5. Each of these runs the product: what fills the state stands elsewhere."""
+        imported = "from disposable_tally import tally"
+        kept = "class Ports:\n    calls = {}\n"
+        cases = {
+            "a table of a class, filled below it": (
+                "Ports.calls['tally']({})",
+                f"{imported}\n{kept}Ports.calls['tally'] = tally",
+                {},
+            ),
+            "a table of a class, filled by another module": (
+                "Ports.calls['tally']({})",
+                "from ports import Ports\nimport wiring",
+                {
+                    "ports": kept,
+                    "wiring": f"from ports import Ports\n{imported}\nPorts.calls['tally'] = tally\n",
+                },
+            ),
+            "a class that registers what it decorates": (
+                "Ports.calls['ask']()",
+                f"{imported}\n{kept}    @classmethod\n    def add(cls, call):\n"
+                "        cls.calls[call.__name__] = call\n        return call\n"
+                "@Ports.add\ndef ask():\n    tally({})",
+                {},
+            ),
+            "a function with a case for each type": (
+                "ask(1)",
+                f"from functools import singledispatch\n{imported}\n"
+                "@singledispatch\ndef ask(value):\n    raise TypeError(value)\n"
+                "@ask.register\ndef ask_number(value: int):\n    tally({})",
+                {},
+            ),
+            "an attribute set by a function that is called": (
+                "Ports.ask({})",
+                f"{imported}\nclass Ports:\n    ask = None\n"
+                "def fill():\n    Ports.ask = tally\nfill()",
+                {},
+            ),
+        }
+        for why, (body, imports, files) in cases.items():
+            with self.subTest(why):
+                self.assertIsNot(self.shows(body, imports, **files)["uses_product"], False)
+
     def test_a_witness_that_shows_nothing_is_still_found(self) -> None:
         """The other side of leaving things open: code that only computes was followed to its end."""
         cases = {
