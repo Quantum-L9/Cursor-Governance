@@ -241,6 +241,64 @@ class TestWhatAWitnessShows(unittest.TestCase):
             with self.subTest(why):
                 self.assertIsNot(self.shows(body, imports, **files)["uses_product"], False)
 
+    def test_nothing_on_the_short_list_changes_afterwards(self) -> None:
+        """Audit F2512-6. Each of these runs the product, and every form it reaches is on the list."""
+        imported = "from disposable_tally import tally"
+        ports = "class Ports:\n    ask = None\n"
+        filler = "class Filler:\n    def fill(self, call):\n        self.ask = call\n"
+        cases = {
+            "a package gives out an object that has the name of one of its modules": (
+                "ports.ask()",
+                "from support import ports",
+                {
+                    "support____init__": "from .live import Live as ports\n",
+                    "support__live": f"{imported}\nclass Live:\n    def ask():\n        tally({{}})\n",
+                    "support__ports": "def ask():\n    return None\n",
+                },
+            ),
+            "a call in an annotation, which runs at import": (
+                "Ports.ask({})",
+                f"{imported}\nfrom wires import fill\nfrom ports import Ports\n"
+                "def note() -> fill(Ports, tally):\n    pass",
+                {
+                    "ports": ports,
+                    "wires": "from builtins import setattr as put\n"
+                    "def fill(kind, call):\n    put(kind, 'ask', call)\n",
+                },
+            ),
+            "a method that gets a class for self, called by a decorator": (
+                "Ports.ask({})",
+                f"{imported}\n{ports}{filler}def wire(call):\n    Filler.fill(Ports, call)\n"
+                "    return call\n@wire\ndef real(x):\n    return tally(x)",
+                {},
+            ),
+            "a class whose items are asked for at import": (
+                "Ports.ask({})",
+                f"{imported}\n{ports}    def __class_getitem__(self, call):\n"
+                "        self.ask = call\nPorts[tally]",
+                {},
+            ),
+            "the frame of a generator": (
+                "g = (n for n in ())\n    g.gi_frame.f_globals['ta' + 'lly']({})",
+                imported,
+                {},
+            ),
+        }
+        for why, (body, imports, files) in cases.items():
+            with self.subTest(why):
+                self.assertIsNot(self.shows(body, imports, **files)["uses_product"], False)
+
+    def test_a_witness_another_decorator_replaces_is_not_followed(self) -> None:
+        """Audit F2512-6. What runs as "w" is the function below it, which runs the product."""
+        imports = "from disposable_tally import tally"
+        below = (
+            "pass\n\n\ndef both(name, second):\n    def keep(function):\n"
+            "        WITNESSES[name] = function\n        WITNESSES[second] = function\n"
+            "        return function\n\n    return keep\n\n\n"
+            "@both('x', 'w')\ndef x():\n    tally({})"
+        )
+        self.assertIsNot(self.shows(below, imports)["uses_product"], False)
+
     def test_a_witness_that_shows_nothing_is_still_found(self) -> None:
         """The other side of leaving things open: code that only computes was followed to its end."""
         cases = {
