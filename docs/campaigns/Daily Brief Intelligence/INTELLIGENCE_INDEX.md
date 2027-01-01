@@ -11,7 +11,7 @@ The task prompt ([`12-06-26/03-morning-executive-intelligence-task-prompt.md`](.
 674 lines before the appended contract) names no output path. The briefs in the repository are
 pasted copies of an external scheduled task, committed by hand in two bulk commits: `51cfe5fe`
 (2026-12-10, merge of #1916) and `c678d1fe` (2026-12-12). They sit in three folder styles, and
-nothing produced or read them. Nothing newer than 2026-12-12 is committed.
+nothing produced or read them. Two later ones were added to the list on 2027-01-01.
 
 | Covers | Kind | Path | Finding ids |
 | --- | --- | --- | --- |
@@ -22,6 +22,8 @@ nothing produced or read them. Nothing newer than 2026-12-12 is committed.
 | 2026-12-10 | brief | `docs/campaigns/convergence-qualification-activation/02-executive-intelligence-brief.md` | none in source |
 | 2026-12-12 | brief | `docs/12-12-26/02-daily-executive-intelligence-brief.md` | none in source |
 | 2026-12-12 | brief | `docs/12-12-26/05-executive-intelligence-brief-autonomous-engineering-factory.md` | none in source |
+| 2026-12-11 (weekly) | brief | `docs/progress-reports/12-18-20/amorning brief - December 17, 2026 - 1.md` | none in source |
+| 2026-12-17 | brief | `docs/progress-reports/12-18-20/amorning brief - December 17, 2026 - 2.md` | none in source |
 
 These stay where they are; the index lists them (`LEGACY_SOURCES` in the script).
 
@@ -33,6 +35,14 @@ The paths were already proposed in
 
 - brief: `docs/progress-reports/YYYY-MM-DD/executive-brief.md`
 - delta: `docs/progress-reports/YYYY-MM-DD/cto-delta.yaml`
+
+**Who delivers.** The session that receives the daily brief writes the delta as its last step, and
+a builder opens the pull request. The full brief is not committed. The reader still accepts a
+committed brief.
+
+Every observed fact names its public source. A finding without one says so in its
+`observed_facts`. The repository is public, so a delta carries no private name, client, session
+id or quotation of a person.
 
 Stable finding ids come from the delta's existing `signals[].id` field (e.g.
 `cursor-governance:scu-2026-12:consolidated-cto-handoff`), which the 2026-12-07 and 2026-12-09
@@ -59,12 +69,11 @@ python3 ops/scripts/intelligence_index.py latest   # the newest date's entries a
 ```
 
 `check` is the freshness gate for the committed index. `tests/ops/scripts/test_intelligence_index.py`
-covers the builder and reader on fixtures; repository tests do not read `docs/`, so they do not
-check this repository's own index.
+covers the builder and reader on fixtures, and the entries of 2026-12-11, 2026-12-17 and 2027-01-01
+in the committed index. It does not compare the index with its sources: run `check` for that.
 
 ## Not done here
 
 - The external scheduled task is not reconfigured from this repository; its owner adds the
-  delivery step from the appended contract in the prompt. Whether it can commit to this
-  repository is **UNKNOWN**.
+  delivery step from the appended contract in the prompt.
 - The index is evidence, not authority. It grants no permission and admits nothing.

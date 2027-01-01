@@ -12,6 +12,8 @@ history instead of trusting a backfilled entry here.
   they are: they keep lease, grant and attempt count, and go on after `pec resume`.
 - The State client check is skipped, and says so, on a Dependabot pull request without the
   credential. A failed wheel download names the HTTP status, the requests left and their reset.
+- The mediated-write tests build their campaign once and give each test a fresh copy: 30 seconds
+  instead of 95, with the same 63 tests.
 
 ## [5.3.0] - 2027-01-01
 
