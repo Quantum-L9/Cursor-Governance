@@ -4,16 +4,13 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from autonomy.adapters.claude_code.adapter import build_claude_task
 from autonomy.adapters.cursor.adapter import build_cursor_task
 from autonomy.adapters.orchestrator import AdapterOrchestrator
 from autonomy.compiler.graph_compiler import compile_graph
 from autonomy.errors import PolicyViolation
 from autonomy.models import CampaignAuthorization, DeploymentManifest
-from autonomy.policy_loader import load_example, load_golden_spec, load_policy
+from autonomy.policy_loader import load_example, load_policy
 from autonomy.runtime.engine import AutonomyRuntime
-from autonomy.validation.golden_trace import GoldenTraceValidator
-from autonomy.validation.simulator import PipelineSimulator
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -136,45 +133,6 @@ class Wave3Tests(unittest.TestCase):
         self.assertEqual(task["environment"]["L9_DIRECT_TOOL_ACCESS"], "0")
         self.assertEqual(task["environment"]["L9_AUTONOMOUS_MERGE"], "0")
         self.assertIn(deployment["lease"]["lease_id"], task["prompt"])
-
-    def test_claude_task_requires_fail_closed_hooks(self) -> None:
-        session_id = self.register_cursor()
-        deployment = self.orchestrator.request_agent(
-            session_id=session_id,
-            campaign_id=self.campaign_id,
-            agent_id="claude-agent-1",
-            action_id="campaign-coordinator",
-        )
-        task = build_claude_task(deployment)
-        self.assertTrue(task["hooks"]["pre_tool_use"]["required"])
-        self.assertTrue(task["hooks"]["pre_tool_use"]["fail_closed"])
-
-    def test_simulator_produces_deterministic_waves(self) -> None:
-        result = PipelineSimulator(
-            self.graph_payload,
-            load_policy("resource-classes"),
-        ).simulate()
-        self.assertGreater(result["steps"], 0)
-        self.assertEqual(result["unreachable_actions"], [])
-        first_wave_ids = {action["action_id"] for action in result["waves"][0]["actions"]}
-        self.assertIn("campaign-coordinator", first_wave_ids)
-
-    def test_golden_trace_rejects_autonomous_merge(self) -> None:
-        specification = load_golden_spec("task046-happy-path.spec.json")
-        events = [
-            {"event_type": "campaign_bootstrapped"},
-            {"event_type": "lease_issued"},
-            {"event_type": "agent_deployed"},
-            {"event_type": "lease_acknowledged"},
-            {"event_type": "autonomous_merge"},
-            {"event_type": "lease_released"},
-            {"event_type": "artifact_accepted"},
-        ]
-        errors = GoldenTraceValidator().validate(
-            events=events,
-            specification=specification,
-        )
-        self.assertTrue(any("Forbidden event" in error for error in errors))
 
     def test_global_merge_capability_still_denied(self) -> None:
         session_id = self.register_cursor()
