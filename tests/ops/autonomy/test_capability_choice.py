@@ -70,3 +70,10 @@ def test_outside_a_session_or_with_logging_off_it_says_not_recorded(
     assert brain.main(argv) == 2
     assert capsys.readouterr().err.count("not recorded") == 2
     assert _rows() == []
+
+
+@pytest.mark.parametrize("stem", ["__init__", "_utils", "[id]", "a b;c", "$(x)", "..."])
+def test_the_command_a_denial_prints_is_accepted(stem: str) -> None:
+    subject = brain._subject(stem)
+    argv = ["choice", "--subject", subject, "--chose", "build", "--rejected", "adopt=unfit"]
+    assert brain.main(argv) == 0

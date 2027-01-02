@@ -245,3 +245,39 @@ def test_every_proxy_says_what_it_does_not_show() -> None:
     assert set(report.build([], [])["funnel"]["vault"]) <= set(claims)
     assert claims["effective"].startswith("proxy:")
     assert "value" in claims["not_measured"]
+
+
+def test_a_malformed_row_never_puts_its_text_in_the_counts() -> None:
+    bad = _choice("1", "a", "my private sentence", "2027-01-02T01:00:00Z", secretthing="why not")
+    result = {
+        "event": "capability_choice_result",
+        "session_id": "a",
+        "choice_id": "1",
+        "result": ["leak"],
+    }
+    choices = report.build([bad, result], [])["choices"]
+    assert choices["chose"] == {"other": 1}
+    assert choices["rejected"] == {"other:other": 1}
+    assert choices["results"] == {"other": 1}
+
+
+def test_effective_counts_failed_calls_and_its_claim_says_so() -> None:
+    denial = {
+        "event": "enforcement_decision",
+        "session_id": "a",
+        "decision": "deny",
+        "key": "reuse:x",
+        "ts": "2027-01-02T01:00:00Z",
+    }
+    call = {
+        "event": "capability_invocation",
+        "session_id": "a",
+        "capability": "graph",
+        "outcome": "failed",
+        "ts": "2027-01-02T01:00:05Z",
+    }
+    built = report.build([denial, call, call], [])
+    graph = built["funnel"]["graph"]
+    assert (graph["effective"], graph["consumed"]) == (2, 0)
+    assert "failed ones included" in built["claims"]["effective"]
+    assert "no denial" in built["claims"]["effective.skills"]

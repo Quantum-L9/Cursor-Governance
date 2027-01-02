@@ -261,7 +261,7 @@ REJECTIONS = (
     "costlier",
 )
 RESULTS = ("qualified", "failed", "abandoned")
-_REF_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_./@:#-]{0,159}$")
+_REF_RE = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_./@:#-]{0,159}$")
 
 
 def choice_record(
@@ -803,6 +803,11 @@ def _decision(payload: dict[str, Any], obligation: str, decision: str, key: str)
     )
 
 
+def _subject(stem: str) -> str:
+    """A file stem as a subject that ``choice`` accepts and a shell leaves alone."""
+    return re.sub(r"[^A-Za-z0-9_.-]+", "-", stem).strip("-.")[:80] or "file"
+
+
 def _check_route(subject: str) -> str:
     flag = "--for-host" if "." in subject else "--check"
     return f"{BIND_ROUTE} {flag} {subject}"
@@ -940,8 +945,8 @@ def _reuse_decision(payload: dict[str, Any]) -> tuple[str, str] | None:
         "name), then extend what exists or write the file again. One search settles this for "
         "this area for the whole session; if Topology cannot be reached, the attempt settles "
         "it too. If it finds something that could do this and you still write the file, record "
-        f"why: {CHOICE_ROUTE} choice --subject {stem} --chose build --rejected adopt=REASON "
-        f"({', '.join(REJECTIONS)}).",
+        f"why: {CHOICE_ROUTE} choice --subject {_subject(stem)} --chose build "
+        f"--rejected adopt=REASON ({', '.join(REJECTIONS)}).",
     )
 
 
