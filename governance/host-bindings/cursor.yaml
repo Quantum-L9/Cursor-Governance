@@ -47,6 +47,14 @@ base:
   binding: governance/authority-bindings/operating-plane-v2.yaml
   adapter: ops/scripts/operating_plane_v2_projection.py
   required: true
+  deliver:
+    # Exact records whose verified text reaches the session, not only a command that reads
+    # them. SessionStart prints it with the binding.
+    # L9-SCU-001 is approved for admission and not admitted (2027-01-02): it is reported as
+    # absent, and is delivered by itself once it is admitted and the bundle is rebound.
+    at: session_start
+    source_class: invariants
+    records: [L9-SCU-001, L9-AUTONOMY-001, L9-CAPABILITY-001, L9-SVQ-001]
 activations:
   always: loaded in every Cursor session once verified
   hosted_skill_requirement: loaded only while a hosted skill that requires it is running

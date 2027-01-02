@@ -498,3 +498,75 @@ def test_claude_hook_does_not_run_the_coding_classifier_twice() -> None:
         # It claims nothing: the bound status is the verified result below, never this line.
         assert "is bound by default" not in body
         assert "not bound in this session" not in body
+
+
+DELIVERED = ["L9-SCU-001", "L9-AUTONOMY-001", "L9-CAPABILITY-001", "L9-SVQ-001"]
+
+
+def _releasing(*ids: str):
+    """A base that verifies and releases these invariants, as the adapter prints them."""
+
+    def verify_base(base, _ws, _root) -> dict:
+        assert base["deliver"]["source_class"] == "invariants"
+        return {
+            "status": host_binding.BASE_CURRENT,
+            "authority_main": MAIN,
+            "source_classes": CLASSES,
+            "projection": {"invariants": [{"id": i, "statement": f"Text of\n {i}."} for i in ids]},
+        }
+
+    return verify_base
+
+
+@pytest.mark.parametrize(
+    "host, at", [("cursor", "session_start"), ("claude-code", "work_boundary")]
+)
+def test_host_contract_names_the_law_it_delivers(host: str, at: str) -> None:
+    deliver = host_binding.load_contract(host_binding.contract_path(host))["base"]["deliver"]
+    assert deliver["records"] == DELIVERED
+    assert deliver["at"] == at
+
+
+def test_a_record_that_is_not_admitted_is_absent_and_never_delivered() -> None:
+    report = _evaluate("cursor", verify_base=_releasing(*DELIVERED[1:], "L9-OTHER-001"))
+    law = report["default"]["law"]
+    assert [r["id"] for r in law["records"]] == DELIVERED[1:]
+    assert law["absent"] == ["L9-SCU-001"]
+    text = host_binding.markdown(report)
+    assert "  - L9-AUTONOMY-001: Text of L9-AUTONOMY-001." in text
+    assert "L9-OTHER-001" not in text
+    assert "not law here: L9-SCU-001" in text
+
+
+def test_an_admitted_record_is_delivered_with_no_contract_change() -> None:
+    law = _evaluate("cursor", verify_base=_releasing(*DELIVERED))["default"]["law"]
+    assert [r["id"] for r in law["records"]] == DELIVERED
+    assert law["absent"] == []
+
+
+def test_claude_code_says_when_the_text_comes_and_does_not_print_it_twice() -> None:
+    text = host_binding.line(_evaluate("claude-code", verify_base=_releasing(*DELIVERED)))
+    assert "its text arrives with your first tool result" in text
+    assert "Text of" not in text
+
+
+def test_an_unverified_base_delivers_no_law() -> None:
+    assert "law" not in _evaluate("cursor", verify_base=_base("STALE"))["default"]
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"records": []},
+        {"records": ["L9-X-001", "L9-X-001"]},
+        {"source_class": "contracts"},
+        {"at": "later"},
+    ],
+)
+def test_malformed_delivery_is_rejected(tmp_path: Path, change: dict) -> None:
+    doc = yaml.safe_load(host_binding.contract_path("cursor").read_text())
+    doc["base"]["deliver"].update(change)
+    path = tmp_path / "cursor.yaml"
+    path.write_text(yaml.safe_dump(doc))
+    report = _evaluate(path=path)
+    assert (report["status"], report["reason"]) == ("REJECTED", "BASE_DELIVER_MALFORMED")

@@ -68,6 +68,7 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import binding_law  # noqa: E402
 import projection_mode  # noqa: E402
 from projection_mode import (  # noqa: E402
     ADMITTED,  # noqa: F401 - read as host_binding.ADMITTED by this module's callers
@@ -104,6 +105,22 @@ def contract_path(host: str) -> Path:
     return REPO / "governance" / "host-bindings" / f"{host}.yaml"
 
 
+def _check_deliver(deliver: Any) -> None:
+    """``base.deliver`` is optional: exact records to put in context, and where."""
+    if deliver is None:
+        return
+    records = deliver.get("records") if isinstance(deliver, dict) else None
+    if (
+        not isinstance(records, list)
+        or not records
+        or not all(isinstance(r, str) and r for r in records)
+        or len(set(records)) != len(records)
+        or deliver.get("source_class") != "invariants"
+        or deliver.get("at") not in (binding_law.AT_SESSION_START, binding_law.AT_WORK_BOUNDARY)
+    ):
+        raise ContractError("BASE_DELIVER_MALFORMED")
+
+
 def load_contract(path: Path) -> dict[str, Any]:
     try:
         doc = yaml.safe_load(path.read_text(encoding="utf-8"))
@@ -127,6 +144,7 @@ def load_contract(path: Path) -> dict[str, Any]:
     for key in ("binding", "adapter"):
         if not isinstance(base.get(key), str) or not (REPO / base[key]).is_file():
             raise ContractError(f"BASE_{key.upper()}_UNRESOLVED")
+    _check_deliver(base.get("deliver"))
     domains = doc.get("domains")
     if not isinstance(domains, list):
         # An empty list is valid: the host binds the operating plane alone.
@@ -206,6 +224,10 @@ def run_base(
     """The base's own consumer adapter, admitted mode. No second verification lives here."""
     cmd = [sys.executable, str(REPO / base["adapter"]), "--mode", "admitted", "--format", "json"]
     cmd.append("--allow-prior-release")
+    if base.get("deliver"):
+        # The same run that verifies the base releases the class, so the text and the
+        # verdict are of one verification.
+        cmd += ["--source-class", base["deliver"]["source_class"]]
     if workspace is not None:
         cmd += ["--workspace", str(workspace)]
     if authority is not None:
@@ -225,6 +247,32 @@ def run_base(
             "exit": proc.returncode,
         }
     return report
+
+
+def delivered_law(base: dict[str, Any], result: dict[str, Any]) -> dict[str, Any] | None:
+    """The records ``base.deliver`` names, as the adapter released them in this run.
+
+    A named record the admitted projection does not hold is listed as ``absent``. It is
+    picked up on the first verification after it is admitted and the bundle is rebound.
+    """
+    deliver = base.get("deliver")
+    if not deliver:
+        return None
+    projection = result.get("projection")
+    released = projection.get(deliver["source_class"]) if isinstance(projection, dict) else None
+    held = {
+        item["id"]: item["statement"]
+        for item in (released if isinstance(released, list) else [])
+        if isinstance(item, dict)
+        and isinstance(item.get("id"), str)
+        and isinstance(item.get("statement"), str)
+    }
+    return {
+        "profile_ref": base["ref"],
+        "at": deliver["at"],
+        "records": [{"id": r, "statement": held[r]} for r in deliver["records"] if r in held],
+        "absent": [r for r in deliver["records"] if r not in held],
+    }
 
 
 def default_binding(
@@ -249,6 +297,9 @@ def default_binding(
     if authority is not None:
         # The checkout the binding was verified against, so a read cannot resolve another.
         read += ["--authority-root", str(authority)]
+    law = delivered_law(base, result)
+    if law and pending:
+        law["rebind_pending"] = pending
     return {
         "ref": base["ref"],
         "status": "BOUND",
@@ -258,6 +309,7 @@ def default_binding(
         # Releases one class (or one invariant/contract record) after re-verifying it.
         "read": [*read, "--source-class", "<class>"],
         **({"rebind_pending": pending} if pending else {}),
+        **({"law": law} if law else {}),
     }
 
 
@@ -403,6 +455,24 @@ def _behind(ref: Any, pending: dict[str, Any]) -> str:
     )
 
 
+def _law_items(law: dict[str, Any] | None) -> list[str]:
+    """The governing records: their text here, or where the session will receive it."""
+    if not law:
+        return []
+    items: list[str] = []
+    if law["records"] and law["at"] == binding_law.AT_SESSION_START:
+        items.append("  governing law for discretionary work (verified text; grants nothing):")
+        items += [f"    {line}" for line in binding_law.record_lines(law)]
+    elif law["records"]:
+        ids = ", ".join(record["id"] for record in law["records"])
+        items.append(f"  governing law {ids}: its text arrives with your first tool result")
+    if law["absent"]:
+        items.append(
+            f"  not in the admitted projection, so not law here: {', '.join(law['absent'])}"
+        )
+    return items
+
+
 def _items(report: dict[str, Any]) -> list[str]:
     """The binding as plain items; markdown prefixes them, line indents them."""
     items = [_headline(report)]
@@ -420,6 +490,7 @@ def _items(report: dict[str, Any]) -> list[str]:
         ]
         if default.get("rebind_pending"):
             items.append("  " + _behind(ref, default["rebind_pending"]))
+        items += _law_items(default.get("law"))
     elif default.get("status") == "NOT_BOUND":
         items.append(f"operating plane {ref}: NOT BOUND ({default['reason']})")
     else:
@@ -515,6 +586,7 @@ def write_result(path: Path, host: str, workspace: Path, report: dict[str, Any] 
         "recorded_at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "governance_revision": _governance_revision(),
         "authority_main": default.get("authority_main"),
+        "law": default.get("law"),
     }
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
