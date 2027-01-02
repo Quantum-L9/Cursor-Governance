@@ -184,3 +184,64 @@ def test_report_separates_who_recorded_a_read_and_counts_router_outcomes() -> No
     result = report.build(usage, [])
     assert result["read_source"] == {"reader": 1, "transcript": 1}
     assert result["router_outcomes"] == {"no_route": 2, "routed": 1}
+
+
+def _choice(choice_id: str, session: str, chose: str, ts: str, **rejected: str) -> dict:
+    return {
+        "event": "capability_choice",
+        "choice_id": choice_id,
+        "session_id": session,
+        "workspace": "/w/secret-place",
+        "subject": "lead-form",
+        "chose": chose,
+        "rejected": rejected,
+        "ts": ts,
+    }
+
+
+def test_a_choice_is_counted_apart_from_the_call_and_from_its_result() -> None:
+    read = {
+        "event": "capability_invocation",
+        "session_id": "a",
+        "capability": "graph",
+        "outcome": "succeeded",
+        "ts": "2027-01-02T01:00:00Z",
+    }
+    usage = [
+        read,
+        {**read, "session_id": "c", "outcome": "unavailable"},
+        _choice("1", "a", "adopt", "2027-01-02T01:05:00Z"),
+        _choice("2", "a", "build", "2027-01-02T00:30:00Z", adopt="unfit"),
+        _choice("3", "c", "build", "2027-01-02T01:05:00Z", adopt="none_found"),
+        {
+            "event": "capability_choice_result",
+            "session_id": "a",
+            "choice_id": "1",
+            "result": "failed",
+        },
+        {
+            "event": "capability_choice_result",
+            "session_id": "a",
+            "choice_id": "1",
+            "result": "qualified",
+        },
+    ]
+    built = report.build(usage, [])
+    assert built["choices"] == {
+        "recorded": 3,
+        "chose": {"adopt": 1, "build": 2},
+        "rejected": {"adopt:unfit": 1, "adopt:none_found": 1},
+        # Not the read that came after the choice, and not the read that gave no answer.
+        "after_discovery": 1,
+        "results": {"qualified": 1, "unreported": 2},
+    }
+    assert built["funnel"]["graph"]["effective"] == 0
+    shared = json.dumps(report.aggregate(built))
+    assert "lead-form" not in shared and "secret-place" not in shared
+
+
+def test_every_proxy_says_what_it_does_not_show() -> None:
+    claims = report.build([], [])["claims"]
+    assert set(report.build([], [])["funnel"]["vault"]) <= set(claims)
+    assert claims["effective"].startswith("proxy:")
+    assert "value" in claims["not_measured"]

@@ -21,7 +21,13 @@ network call. It separates four things the log used to blur:
   graph are one each), ``recommended`` what a router or a denial pointed at, ``invoked``
   what a session called, ``consumed`` the calls that returned an answer, and
   ``effective`` the calls that answered a denial, which is the only effect these
-  records can show. A count of zero is "not observed here".
+  records can show. A count of zero is "not observed here". ``effective`` is a proxy for
+  the check working. It does not say that the answer was used or was worth anything;
+* ``choices``: material choices the agents recorded themselves
+  (``capability_evidence.py choice``): what was chosen, why other options were not, how many
+  followed an organization read in the same session, and how many a named check later
+  qualified. They are statements, counted; an unrecorded choice is not seen;
+* ``claims``: the strongest statement each number supports, and what nothing here measures.
 
 ``--aggregate`` prints the counts with no session id, workspace, subject or key, for a
 consumer outside this machine. It is still this machine's sessions only.
@@ -47,6 +53,21 @@ ORGANIZATION_READERS = ("topology", "graph")
 # give the session anything to decide with; ``not_observed`` and ``partial`` did.
 CONSUMED_OUTCOMES = frozenset({"succeeded", "not_observed", "partial", "unknown_repository"})
 HOOKS = ("capability_utilization_pretool.py", "capability_utilization_stop.py")
+
+
+# The chain from a capability existing to it having been worth using, and the strongest thing
+# these records say at each step. A later step is never read off an earlier one.
+CLAIMS = {
+    "declared": "exists in a registry; not that it is available or permitted",
+    "recommended": "a router or a denial pointed at it",
+    "invoked": "a call was made",
+    "consumed": "a call returned an answer; not that the answer was used",
+    "effective": "proxy: a denied action was followed by the check; not value or a better choice",
+    "choices": "the agent's own statement of what it chose and rejected",
+    "choices.after_discovery": "an organization read came before the choice in that session",
+    "choices.results.qualified": "the agent named a check that passed; not an independent audit",
+    "not_measured": "whether a capability was the best option, and any later value of using it",
+}
 
 
 def _rows(path: Path) -> list[dict[str, Any]]:
@@ -114,6 +135,35 @@ def _funnel(
         "effective": len(recommended & invoked),
     }
     return rows
+
+
+def _choices(usage: list[dict[str, Any]], calls: list[dict[str, Any]]) -> dict[str, Any]:
+    """Recorded choices as counts. The latest result of a choice is the one that counts."""
+    made = [r for r in usage if r.get("event") == "capability_choice"]
+    results = {
+        (r.get("session_id"), r.get("choice_id")): str(r.get("result"))
+        for r in usage
+        if r.get("event") == "capability_choice_result"
+    }
+    came_to = [results.get((r.get("session_id"), r.get("choice_id")), "unreported") for r in made]
+    rejected = [r["rejected"] for r in made if isinstance(r.get("rejected"), dict)]
+    after = sum(
+        any(
+            c.get("session_id") == r.get("session_id")
+            and c.get("capability") in ORGANIZATION_READERS
+            and c.get("outcome") in CONSUMED_OUTCOMES
+            and str(c.get("ts") or "") <= str(r.get("ts") or "")
+            for c in calls
+        )
+        for r in made
+    )
+    return {
+        "recorded": len(made),
+        "chose": dict(Counter(str(r.get("chose")) for r in made)),
+        "rejected": dict(Counter(f"{o}:{why}" for row in rejected for o, why in row.items())),
+        "after_discovery": after,
+        "results": dict(Counter(came_to)),
+    }
 
 
 def declared_skill_count(registry: Path) -> int | None:
@@ -200,6 +250,8 @@ def build(
             Counter(str(r.get("status")) for r in usage if r.get("event") == "router_outcome")
         ),
         "funnel": _funnel(usage, calls, decisions, recommended, invoked, declared_skills),
+        "choices": _choices(usage, calls),
+        "claims": CLAIMS,
         "enforced": dict(Counter(f"{r.get('obligation')}:{r.get('decision')}" for r in decisions)),
         "denials_followed_by_the_check": corrected,
         "denials_with_no_check_after": released,
