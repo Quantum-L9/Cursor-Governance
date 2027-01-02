@@ -445,11 +445,7 @@ def _active_claims(record: Mapping[str, Any], campaign: str, repo: str) -> set[s
     try:
         store = choice.require()
         for lane in sorted(lanes):
-            held = store.read(
-                cto_state_backend.campaign_scope(campaign), cto_state_backend.lane_object(lane)
-            )
-            claim = ((held or {}).get("payload") or {}).get("claim") or {}
-            if claim.get("state") == "released":
+            if claims.is_released(claims.lane_claim(store.read, campaign, lane)):
                 lanes.discard(lane)
         found = store.read(
             cto_state_backend.repo_scope(repo), cto_state_backend.RESERVATIONS_OBJECT
@@ -1247,10 +1243,15 @@ def push_ledger(
     """
     campaign = load_campaign(workspace)
     decisions = load_decisions(workspace)["decisions"]
+    texts = not cto_state_backend.switch_on()
     # FP-2 item 7: the mirror carries the pool and the obligations, not only decisions.
-    obligations = packet_section(
-        transfer_packet(workspace, to_session="registry-mirror"), "OBLIGATIONS"
-    )
+    if texts:
+        obligations = packet_section(
+            transfer_packet(workspace, to_session="registry-mirror"), "OBLIGATIONS"
+        )
+    else:
+        document, ledger, sends, observations, _, _ = _packet_state(workspace, None)
+        obligations = _obligations(document, ledger, sends, observations, texts=False)
     client = rest or registry_rest()
     claims = _claims()
     done: list[str] = []
@@ -1266,7 +1267,7 @@ def push_ledger(
                 create=True,
                 pool=campaign.get("pool") or [],
                 obligations=obligations,
-                texts=not cto_state_backend.switch_on(),
+                texts=texts,
             )
             done.append(repo)
         except claims.ClaimsError as exc:
@@ -1389,20 +1390,13 @@ def restore_ledger(workspace: Path) -> dict[str, Any]:
     return document
 
 
-def _without_hold_record(
-    read: Callable[..., dict[str, Any]], client: Any, repo: str, campaign: str
-) -> str:
-    """What the CTO does when a HOLD has no record to stand in."""
-    if read(client, repo=repo, campaign=campaign)["status"] != "absent":
-        return ""
-    return (
-        ". A HOLD stands in the campaign's registry record, and there is none: launch nothing "
-        "and stop each child with a message"
-    )
-
-
 def set_campaign_hold(workspace: Path, *, held: bool, decision_id: str | None) -> list[str]:
-    """HOLD, or GO naming the answered operator decision that released it."""
+    """HOLD, or GO naming the answered operator decision that released it.
+
+    Every registry record the campaign has gets the change, whatever happens to another one;
+    one record that says HOLD holds the campaign. A repository without a record is named, and
+    it is an error only when none of them has one. Returns the repositories written to.
+    """
     if not held:
         if not decision_id:
             raise CampaignError("release needs --decision <id>")
@@ -1414,7 +1408,10 @@ def set_campaign_hold(workspace: Path, *, held: bool, decision_id: str | None) -
     campaign = load_campaign(workspace)
     client = registry_rest()
     claims = _claims()
+    what = "hold" if held else "release"
     done: list[str] = []
+    absent: list[str] = []
+    failed: list[str] = []
     for repo in campaign["repos"]:
         try:
             claims.set_hold(
@@ -1426,12 +1423,31 @@ def set_campaign_hold(workspace: Path, *, held: bool, decision_id: str | None) -
                 released_by=decision_id,
             )
         except claims.ClaimsError as exc:
-            raise CampaignError(
-                f"{'hold' if held else 'release'} not recorded on {repo}: {exc}"
-                + (f" (already recorded on {', '.join(done)})" if done else "")
-                + _without_hold_record(claims.read_records, client, repo, campaign["campaign"])
-            ) from exc
+            # Only an answer that there is no record is "absent"; an unreadable one is a failure.
+            record = claims.read_records(client, repo=repo, campaign=campaign["campaign"])
+            if record["status"] == "absent":
+                absent.append(repo)
+            else:
+                failed.append(f"{repo}: {exc}")
+            continue
         done.append(repo)
+    if failed:
+        raise CampaignError(
+            f"{what} not recorded on {'; '.join(failed)}"
+            + (f" (already recorded on {', '.join(done)})" if done else "")
+        )
+    if not done:
+        raise CampaignError(
+            f"{what} not recorded: campaign {campaign['campaign']} has no registry record on "
+            f"{', '.join(absent)}. A HOLD stands in the campaign's registry record, and there is "
+            "none: launch nothing and stop each child with a message"
+        )
+    if absent:
+        print(
+            f"cto_campaign: no registry record in {', '.join(absent)}; the {what} stands in "
+            f"{', '.join(done)}",
+            file=sys.stderr,
+        )
     return done
 
 
@@ -4286,6 +4302,46 @@ def _merge_bar_lines(campaign: dict[str, Any]) -> list[str]:
     return lines
 
 
+def _obligations(
+    campaign: Mapping[str, Any],
+    decisions: Sequence[Mapping[str, Any]],
+    sends: Sequence[Mapping[str, Any]],
+    observations: Mapping[str, Any],
+    *,
+    texts: bool = True,
+) -> list[str]:
+    """What the campaign still owes: open decisions, unacknowledged sends, red and merged PRs.
+
+    Without ``texts`` an open decision is its id and state; no word anyone wrote in it is used.
+    """
+    items: list[str] = []
+    for state in ("pending", "routed"):
+        for d in decisions:
+            if d.get("state") != state:
+                continue
+            line = f"decision {d['id']} {state}"
+            if texts:
+                to = f" to {d.get('routed_to')}" if state == "routed" else ""
+                line += f"{to}: {d['question']}"
+            items.append(line)
+    items.extend(
+        f"send {s.get('id')} {s.get('kind')} to {s.get('to')} at {s.get('sent_at_utc')}"
+        + (f" pr={s['pr']}" if s.get("pr") else "")
+        + " unacknowledged"
+        for s in sends
+        if not s.get("acked") and not s.get("aged_out")
+    )
+    single = campaign["repos"][0] if len(campaign["repos"]) == 1 else None
+    keys = [key for e in campaign.get("pool") or [] for key in entry_pr_keys(e, single)]
+    for key in dict.fromkeys(keys):
+        obs = observations.get(key) or {}
+        if obs.get("state") == "merged":
+            items.append(f"{key} satisfied: merged at {obs.get('merge_commit') or '-'}")
+        elif obs.get("failing"):
+            items.append(f"{key} red: {', '.join(obs['failing'])} (fix-first)")
+    return items
+
+
 def transfer_packet(
     workspace: Path,
     *,
@@ -4408,29 +4464,8 @@ def transfer_packet(
     if not in_force and not reserved:
         out.append("  (none recorded)")
     out.append("OBLIGATIONS:")
-    obligations: list[str] = []
-    obligations.extend(
-        f"  decision {d['id']} pending: {d['question']}"
-        for d in decisions
-        if d.get("state") == "pending"
-    )
-    obligations.extend(
-        f"  decision {d['id']} routed to {d.get('routed_to')}: {d['question']}" for d in reserved
-    )
-    obligations.extend(
-        f"  send {s.get('id')} {s.get('kind')} to {s.get('to')} at {s.get('sent_at_utc')}"
-        + (f" pr={s['pr']}" if s.get("pr") else "")
-        + " unacknowledged"
-        for s in sends
-        if not s.get("acked") and not s.get("aged_out")
-    )
-    for key in dict.fromkeys(keys):
-        obs = observations.get(key) or {}
-        if obs.get("state") == "merged":
-            obligations.append(f"  {key} satisfied: merged at {obs.get('merge_commit') or '-'}")
-        elif obs.get("failing"):
-            obligations.append(f"  {key} red: {', '.join(obs['failing'])} (fix-first)")
-    out.extend(obligations or ["  (none recorded)"])
+    obligations = _obligations(campaign, decisions, sends, observations)
+    out.extend([f"  {line}" for line in obligations] or ["  (none recorded)"])
     out.append("DIRECTIVES:")
     # FP-2 item 6: every send this CTO recorded (ASSIGN, ANSWER, DIRECTIVE, ...), acked or not.
     out.extend(

@@ -296,6 +296,39 @@ def test_a_private_issue_gets_no_text_of_a_decision(
     assert (kept[0]["note"], kept[1]["question"]) == (ANSWER, QUESTION)
 
 
+def test_a_private_issue_gets_no_line_of_a_long_question(
+    campaign: Path, rest: Any, state: Any
+) -> None:
+    # A question may hold anything, a line that looks like a heading of the packet included.
+    lines = ["Ship on friday?", "The client waits.", "OBLIGATIONS:", "  Price is 40.", "SENDS:"]
+    for name in ("D2", "D3"):
+        argv = ("--id", name, "--question", "\n".join(lines), "--option", "A:yes")
+        assert _drop._cli(campaign, "decide", "ask", *argv) == 0
+    assert (
+        _drop._cli(campaign, "decide", "route", "--id", "D3", "--to", "the Founder\nby mail") == 0
+    )
+    for repo in (HOME, OTHER):
+        assert _record(rest, repo)["obligations"] == [
+            "decision D1 pending",
+            "decision D2 pending",
+            "decision D3 routed",
+        ]
+        body = _bodies(rest, repo)
+        assert not [line for line in (*lines, "by mail", QUESTION) if line.strip() in body]
+    kept = _in_state(state)["decisions_record"]["decisions"]
+    assert kept[1]["question"] == "\n".join(lines)
+
+
+def test_with_state_off_a_private_issue_keeps_the_whole_question(campaign: Path, rest: Any) -> None:
+    argv = ("--id", "D2", "--question", "Ship?\n  On friday?", "--option", "A:yes")
+    assert _drop._cli(campaign, "decide", "ask", *argv) == 0
+    assert _record(rest, HOME)["obligations"] == [
+        "decision D1 pending: Ship?",
+        "decision D2 pending: Ship?",
+        "On friday?",
+    ]
+
+
 def test_a_copy_that_fails_does_not_undo_what_state_has(
     campaign: Path, rest: Any, state: Any, monkeypatch: pytest.MonkeyPatch, capsys: Any
 ) -> None:
@@ -361,6 +394,58 @@ def test_check_names_a_claim_in_both_places_once(
     assert _checked(rest, capsys) == (1, [("claim", "c1", "L1", None)], [])
 
 
+@pytest.fixture
+def stale(campaign: Path, rest: Any, state: Any, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """L1 and L2 are live in the record of a repository that is public now; State moves on."""
+    assert _drop._register(rest, HOME, "L1") == 0
+    assert _drop._register(rest, HOME, "L2") == 0
+    _show(rest, monkeypatch, "public")
+    assert _drop._claims_cli(rest, "release", HOME, *DOWN) == 0
+    assert [row["state"] for row in _record(rest, HOME)["lanes"]] == ["planned", "planned"]
+    return campaign
+
+
+def test_check_leaves_out_a_lane_that_state_has_released(
+    stale: Path, rest: Any, capsys: Any
+) -> None:
+    assert _checked(rest, capsys) == (1, [("claim", "c1", "L2", None)], [])
+    assert _drop._stand_down(rest, HOME, "L2") == 0
+    assert _checked(rest, capsys) == (0, [], [])
+
+
+def test_check_names_a_lane_that_was_registered_again(stale: Path, rest: Any, capsys: Any) -> None:
+    assert _drop._register(rest, HOME, "L1") == 0
+    code, rows, unknown = _checked(rest, capsys)
+    assert (code, sorted(row[2] for row in rows), unknown) == (1, ["L1", "L2"], [])
+
+
+@pytest.mark.parametrize("silent", ["lanes", "all"])
+def test_check_keeps_an_old_lane_while_state_does_not_answer(
+    stale: Path, rest: Any, monkeypatch: pytest.MonkeyPatch, capsys: Any, silent: str
+) -> None:
+    if silent == "all":
+        monkeypatch.setattr(cto_claims, "STATE_PORT_FACTORY", _drop._down)
+    else:
+        resolve = cto_claims.claims_backend
+
+        def backend_without_lanes(*args: Any) -> Any:
+            choice = resolve(*args)
+            read = choice.store.read
+
+            def refuse(scope: str, object_id: str) -> Any:
+                if object_id != backend.RESERVATIONS_OBJECT:
+                    raise backend.StateUnavailable("no answer")
+                return read(scope, object_id)
+
+            monkeypatch.setattr(choice.store, "read", refuse)
+            return choice
+
+        monkeypatch.setattr(cto_claims, "claims_backend", backend_without_lanes)
+    code, rows, unknown = _checked(rest, capsys)
+    assert (code, rows) == (2, [("claim", "c1", "L1", None), ("claim", "c1", "L2", None)])
+    assert len(unknown) == 1 and "claims in State unavailable" in unknown[0]
+
+
 def test_check_knows_the_pull_requests_of_claims_in_state(
     fresh: Path, rest: Any, monkeypatch: pytest.MonkeyPatch, capsys: Any
 ) -> None:
@@ -398,6 +483,75 @@ def test_a_hold_edits_the_record_it_stands_in(
     assert _answer(campaign) == 0
     assert _drop._cli(campaign, "release", "--decision", "D1") == 0
     assert _gate(campaign) == ("clear", "")
+
+
+@pytest.mark.parametrize("without", [HOME, OTHER], ids=["first", "later"])
+def test_a_hold_reaches_every_record_that_exists(
+    campaign: Path,
+    rest: Any,
+    state: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: Any,
+    without: str,
+) -> None:
+    assert _drop._repos(campaign) == [HOME, OTHER]
+    rest.repos.pop(without)
+    _show(rest, monkeypatch, "public")
+    (holds,) = {HOME, OTHER} - {without}
+    capsys.readouterr()
+    assert _drop._cli(campaign, "hold") == 0
+    said = capsys.readouterr()
+    assert said.out == f"HOLD recorded on {holds}\n"
+    assert f"no registry record in {without}" in said.err and "there is none" not in said.err
+    assert _gate(campaign) == ("held", f"c1|{holds}")
+    assert _answer(campaign) == 0
+    assert _drop._cli(campaign, "release", "--decision", "D1") == 0
+    assert _gate(campaign) == ("clear", "")
+    assert _record(rest, holds)["hold"]["released_by"] == "D1"
+    assert _drop._writes(rest, without) == []
+
+
+@pytest.mark.parametrize("command", ["hold", "release"])
+def test_a_hold_that_fails_on_a_record_is_loud_and_the_others_get_it(
+    campaign: Path,
+    rest: Any,
+    state: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: Any,
+    command: str,
+) -> None:
+    assert _drop._cli(campaign, "hold") == 0
+    assert _answer(campaign) == 0
+    send = rest.send
+
+    def refuse(method: str, path: str, body: dict[str, Any]) -> Any:
+        if path.startswith(f"repos/{HOME}/"):
+            raise cto_claims.ClaimsError("HTTP 502")
+        return send(method, path, body)
+
+    monkeypatch.setattr(rest, "send", refuse)
+    before = len(_drop._writes(rest, OTHER))
+    capsys.readouterr()
+    argv = ("release", "--decision", "D1") if command == "release" else ("hold",)
+    assert _drop._cli(campaign, *argv) == 1
+    err = capsys.readouterr().err
+    assert f"{command} not recorded on {HOME}: HTTP 502" in err
+    assert f"already recorded on {OTHER}" in err and "there is none" not in err
+    assert len(_drop._writes(rest, OTHER)) == before + 1
+    assert _gate(campaign)[0] == "held"
+
+
+def test_a_record_that_cannot_be_read_is_not_a_missing_one(
+    campaign: Path, rest: Any, state: Any, capsys: Any
+) -> None:
+    (comment,) = rest.repos[HOME].comments.values()
+    comment["body"] = comment["body"].replace('"cto_session"', '"somebody"')
+    assert cto_claims.read_records(rest, repo=HOME, campaign="c1")["status"] == "unknown"
+    capsys.readouterr()
+    assert _drop._cli(campaign, "hold") == 1
+    err = capsys.readouterr().err
+    assert f"hold not recorded on {HOME}" in err and "there is none" not in err
+    assert _record(rest, OTHER)["hold"]["held"] is True
 
 
 def test_a_hold_without_a_record_says_what_to_do(fresh: Path, rest: Any, capsys: Any) -> None:

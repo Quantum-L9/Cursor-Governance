@@ -1401,6 +1401,19 @@ def _overlapping(mine: Sequence[str], theirs: Sequence[str]) -> list[str]:
     return sorted({t for t in theirs if any(globs_overlap(m, t) for m in mine)})
 
 
+def lane_claim(
+    read: Callable[[str, str], Mapping[str, Any] | None], campaign: str, lane: str
+) -> dict[str, Any]:
+    """A lane's claim as State keeps it; {} when State has none. ``read`` is a store's."""
+    found = read(cto_state_backend.campaign_scope(campaign), cto_state_backend.lane_object(lane))
+    return ((found or {}).get("payload") or {}).get("claim") or {}
+
+
+def is_released(claim: Mapping[str, Any]) -> bool:
+    """State has the lane released, so a registry record that shows it live is out of date."""
+    return claim.get("state") == "released"
+
+
 class _StateClaims:
     """The lane claims State keeps for one repository, each record read at most once.
 
@@ -1417,26 +1430,24 @@ class _StateClaims:
         found = self._read(
             cto_state_backend.repo_scope(repo), cto_state_backend.RESERVATIONS_OBJECT
         )
-        self.reservations: list[dict[str, Any]] = found.get("reservations") or []
+        self.reservations: list[dict[str, Any]] = (found.get("payload") or {}).get(
+            "reservations"
+        ) or []
 
-    def _read(self, scope: str, object_id: str) -> dict[str, Any]:
+    def _read(self, scope: str, object_id: str) -> Mapping[str, Any]:
         if self._store is None:
             return {}
         try:
-            found = self._store.read(scope, object_id)
+            return self._store.read(scope, object_id) or {}
         except cto_state_backend.StateUnavailable as exc:
             self.unread.append(f"claims in State unavailable: {exc}")
             self._store = None
             return {}
-        return (found or {}).get("payload") or {}
 
     def claim(self, campaign: str, lane: str) -> dict[str, Any]:
         key = (campaign, lane)
         if key not in self._claims:
-            payload = self._read(
-                cto_state_backend.campaign_scope(campaign), cto_state_backend.lane_object(lane)
-            )
-            self._claims[key] = payload.get("claim") or {}
+            self._claims[key] = lane_claim(self._read, campaign, lane)
         return self._claims[key]
 
     def prs_of(self, campaign: str | None) -> set[int]:
@@ -1459,8 +1470,9 @@ def check(
 ) -> dict[str, Any]:
     """Who else works on ``paths``: claims in the registry and in State, and open PRs.
 
-    ``state`` is the claims backend when State is switched on (``claims_backend``). What cannot
-    be read makes the answer ``unknown``, never ``clear``.
+    ``state`` is the claims backend when State is switched on (``claims_backend``). A lane that
+    State has released is left out, although an old registry record may still show it live. What
+    cannot be read makes the answer ``unknown``, never ``clear``.
     """
     if not paths:
         raise ClaimsError("check needs at least one path")
@@ -1482,6 +1494,7 @@ def check(
         int(row["pr"]): (doc, row) for doc in docs for row in doc["lanes"] if row.get("pr")
     }
 
+    kept = _StateClaims(state, repo)
     overlaps: list[dict[str, Any]] = []
     for doc in docs:
         if campaign is not None and doc["campaign"] == campaign:
@@ -1490,7 +1503,7 @@ def check(
             if row["state"] not in LIVE_STATES:
                 continue
             shared = _overlapping(mine, row["paths"])
-            if shared:
+            if shared and not is_released(kept.claim(doc["campaign"], row["lane"])):
                 overlaps.append(
                     {
                         "source": "claim",
@@ -1504,7 +1517,6 @@ def check(
                     }
                 )
 
-    kept = _StateClaims(state, repo)
     if state is not None:
         known = {(row["campaign"], row["lane"]) for row in overlaps}
         for row in kept.reservations:
@@ -1860,10 +1872,6 @@ def _validate_decisions(decisions: Sequence[dict[str, Any]]) -> None:
         raise ClaimsError("decision ids repeat; the mirror holds each ledger entry once")
 
 
-#: An obligation line that quotes the question of an open decision (``transfer-packet``).
-_OBLIGATION_QUESTION = re.compile(r"^(decision \S+ (?:pending|routed to [^:]+)):.*", re.S)
-
-
 def _without_text(entry: Mapping[str, Any]) -> dict[str, Any]:
     """A decision as an issue shows it while State keeps its text: id, state and date."""
     date = entry.get("retracted_at") or entry.get("answered_at") or entry.get("asked_at")
@@ -1886,8 +1894,8 @@ def put_decisions(
 ) -> dict[str, Any]:
     """Replace the record's decisions with the ledger's, entry for entry.
 
-    Without ``texts`` (State keeps them) a decision is its id, state and date, and an
-    obligation names a decision without its question.
+    Without ``texts`` (State keeps them) a decision is its id, state and date. ``obligations``
+    are stored as given: their caller leaves the text of a decision out of them.
 
     With ``create`` a campaign that has no record on ``repo`` gets one, owned
     by ``session`` with an empty lane set, so the first decision of a campaign
@@ -1901,7 +1909,6 @@ def put_decisions(
     _validate_decisions(entries)
     if not texts:
         entries = [_without_text(entry) for entry in entries]
-        obligations = obligations and [_OBLIGATION_QUESTION.sub(r"\1", o) for o in obligations]
     stamp = now()
     if create:
         issue, comment, doc = _own_or_new_doc(rest, repo, campaign, session, base, stamp)
