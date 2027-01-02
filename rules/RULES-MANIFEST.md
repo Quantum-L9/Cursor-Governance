@@ -1,6 +1,6 @@
 # Cursor governance rules manifest
 
-Generated: `2027-01-01T02:59:04Z`. Source: `rules/*.mdc`.
+Generated: `2027-01-02T02:17:14Z`. Source: `rules/*.mdc`.
 
 ## Counts
 
@@ -18,16 +18,16 @@ Generated: `2027-01-01T02:59:04Z`. Source: `rules/*.mdc`.
 
 | File | ID | Scope | Domain | Activation | Lines | Digest |
 |---|---|---|---|---|---:|---|
-| `00-global.mdc` | `l9.rule.00.global` | global | governance | always | 41 | `d92b573ca45a` |
+| `00-global.mdc` | `l9.rule.00.global` | global | governance | always | 61 | `81959394a9e9` |
 | `01-authority-chain.mdc` | `l9.rule.01.authority.chain` | global | general | always | 73 | `42a3d1f1d8b4` |
 | `02-slash-commands.mdc` | `l9.rule.slash-commands` | global | governance | always | 139 | `3dba5eed2fcd` |
 | `03-graphiti-memory.mdc` | `l9.rule.graphiti.memory` | global | memory | always | 140 | `1491b404c7cd` |
 | `04-cursor-redis-session.mdc` | `l9.rule.04.cursor.redis.session` | global | memory | agent_requested | 72 | `97752a5553dd` |
 | `05-ask-mode.mdc` | `l9.rule.05.ask.mode` | global | governance | always | 65 | `bab10ed1adf9` |
 | `06-governance-ssot-paths.mdc` | `l9.rule.governance-ssot-paths` | global | git | always | 56 | `58fffb523343` |
-| `07-max-velocity-research.mdc` | `l9.rule.07.max.velocity.research` | global | governance | always | 48 | `6ea31975c138` |
+| `07-max-velocity-research.mdc` | `l9.rule.07.max.velocity.research` | global | governance | always | 52 | `92c9dc083660` |
 | `08-vps-ops.mdc` | `l9.rule.08.vps.ops` | global | git | agent_requested | 192 | `8ca195f6994d` |
-| `09-execute-as-instructed.mdc` | `l9.rule.09.execute.as.instructed` | global | general | always | 77 | `816d17326501` |
+| `09-execute-as-instructed.mdc` | `l9.rule.09.execute.as.instructed` | global | general | always | 95 | `d083eb86a05f` |
 | `10-lang-typescript.mdc` | `l9.rule.10.lang.typescript` | global | typescript | agent_requested | 182 | `bb98eadfc112` |
 | `20-lang-python.mdc` | `l9.rule.20.lang.python` | global | python | agent_requested | 190 | `fa976f39b458` |
 | `22-context7-auto-invoke.mdc` | `l9.rule.22.context7.auto.invoke` | global | git | always | 91 | `8a089dbb14ea` |
@@ -77,7 +77,7 @@ Generated: `2027-01-01T02:59:04Z`. Source: `rules/*.mdc`.
 | `88-l4-local-autonomy.mdc` | `l9.rule.l4.local-autonomy` | global | git | always | 120 | `866c4f25c544` |
 | `89-constellation-gate-workspace-session.mdc` | `l9.rule.89.constellation.gate.workspace.session` | global | governance | agent_requested | 40 | `3b1b5e0cfd03` |
 | `90-protected-core.mdc` | `l9.rule.90.protected.core` | global | governance | always | 106 | `0e67f1cc2c17` |
-| `91-existing-code-source-of-truth.mdc` | `l9.rule.91.existing.code.source.of.truth` | global | general | always | 70 | `5043e3374dca` |
+| `91-existing-code-source-of-truth.mdc` | `l9.rule.91.existing.code.source.of.truth` | global | general | always | 55 | `b40c21a3698a` |
 | `92-learned-lessons.mdc` | `l9.rule.learned.lessons` | global | general | always | 30 | `a90cefaa4b6d` |
 | `93-c1-server-protection.mdc` | `l9.rule.93.c1.server.protection` | global | git | always | 119 | `a895804f5529` |
 | `94-deployment-prohibition.mdc` | `l9.rule.94.deployment.prohibition` | global | deployment | always | 30 | `ca2e8a2d880f` |

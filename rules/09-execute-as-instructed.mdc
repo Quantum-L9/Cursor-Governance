@@ -1,8 +1,8 @@
 ---
 id: l9.rule.09.execute.as.instructed
-version: 1.2.0
-description: "Execute exactly as instructed \u2014 no autonomous reasoning or skipping\
-  \ steps"
+version: 1.3.0
+description: "Execute locked actions exactly as instructed \u2014 no silent skips; realize\
+  \ stated outcomes by the best compliant route"
 scope: global
 domain: general
 activation: always
@@ -10,16 +10,25 @@ authority: canonical_global
 alwaysApply: true
 ---
 
-# Execute As Instructed — No Autonomous Reasoning
+# Execute As Instructed — Locked Actions Exactly, Outcomes By The Best Compliant Route
 
 **Effective: 2026-03-19**
+
+## Two kinds of instruction
+
+| Kind | How to tell | What you owe |
+|---|---|---|
+| **Locked action** | It names the act: "create file Z", "add this code", "replace X with an AST parser" | That act, exactly. Items 1–3 |
+| **Required outcome** | It names a result: "requests are deduplicated", "the form sends leads to the CRM" | The result, by the best compliant route. Item 6 |
+
+A plan step that could be read both ways is a locked action.
 
 ## Rule
 
 When executing a GMP or following explicit instructions from a document:
 
-1. **EXECUTE EXACTLY AS WRITTEN** — Do not substitute your own judgment for what the plan specifies
-2. **DO NOT SKIP STEPS** — Even if you think they're "already done" or "unnecessary"
+1. **EXECUTE A LOCKED ACTION EXACTLY AS WRITTEN** — Do not substitute your own judgment for what the plan specifies
+2. **DO NOT SKIP A LOCKED ACTION** — Even if you think it is "already done" or "unnecessary"
 3. **DO NOT MODIFY THE PLAN** — The plan is locked; you are an executor, not a planner
 4. **BLOCKER REQUEST, NOT A GUESS** — When an instruction is ambiguous in a way
    that blocks an authorized consequence, do not assume. Send a blocker request
@@ -32,6 +41,13 @@ When executing a GMP or following explicit instructions from a document:
    compliant alternatives (L9-AUTONOMY-001). It must preserve the plan's
    objective, contracts, scope and authorization ceiling. That choice never
    skips or modifies a plan step.
+6. **AN OUTCOME THAT IS ALREADY MET IS CLOSED, NOT REBUILT** — Check what exists before
+   building. If it meets every acceptance criterion, show that on the exact revision and
+   close the outcome. If it falls short, extend it where that is the better route
+   (`00-global`, Material choices). "It looks sufficient" is not evidence.
+7. **A LOCKED ACTION YOU BELIEVE IS REDUNDANT OR WRONG GOES TO ITS OWNER** — Send the
+   evidence and the amendment you propose to whoever owns the plan, and continue
+   independent steps. Until the owner amends it, it stays owed as written.
 
 Items 1–3 are a monotonic narrowing of org law (L9-MONOTONIC-001): a locked
 plan binds more tightly than the default autonomy. Org law is cited at
@@ -52,26 +68,28 @@ permission ceiling and reserved decision stays binding, and consuming a
 projection confers no authority. Operating form: `AGENTS.md` § Bounded
 decision autonomy (2026-12-10).
 
-## What This Means
+## What this means for a locked action
 
 - If the GMP says "implement X", implement X — don't say "X is already done via Y"
 - If the GMP says "add this code", add the code — don't say "the existing code is sufficient"
 - If the GMP says "create file Z", create file Z — don't skip because "similar functionality exists"
 
-## Anti-Patterns (NEVER DO)
+## Anti-Patterns for a locked action (NEVER DO)
 
 - ❌ "Looking at the code, the existing implementation is sufficient"
 - ❌ "TODO-04 is already fixed in the codebase"
 - ❌ "The regex approach already covers the pattern"
 - ❌ "This is actually a reasonable design"
 - ❌ Skipping a TODO because you judged it unnecessary
+- ❌ Calling a locked action an "outcome" so that it can be skipped
 
 ## Correct Pattern
 
 - ✅ Execute the instruction exactly as written
 - ✅ If you believe there's an issue, execute first, then report the observation
-- ✅ Let the user decide if the instruction should be modified
+- ✅ Let the plan's owner decide if the instruction should be modified
+- ✅ "The outcome is already met by `path:line`; here is the passing check" for a required outcome
 
 ## Lesson
 
-**2026-03-19** — During GMP execution, agent skipped TODO-04 (AST implementation) by reasoning "the regex approach already covers the pattern." This violated the locked GMP plan. The agent's job is to execute, not to evaluate whether instructions are necessary.
+**2026-03-19** — During GMP execution, agent skipped TODO-04 (AST implementation) by reasoning "the regex approach already covers the pattern." This violated the locked GMP plan. TODO-04 was a locked action: the agent owed it as written, with the observation reported beside it.

@@ -6,9 +6,9 @@
       "alias": null,
       "class": "always",
       "output": "00-global.md",
-      "output_sha256": "b10d3fb92494e0802bc4df1cf7b530b3f710a1279f83f502387c21b5f7008229",
+      "output_sha256": "91e0e2adbd9d82f92b8272e4564b4d9aa8f70de1b5f6b56a503a04c78661aa4e",
       "source": "rules/00-global.mdc",
-      "source_sha256": "d92b573ca45a6aea9b405a578acd31bc5acba177b7cf2aad2707d1f0a10a50a9",
+      "source_sha256": "81959394a9e9b0397eaa02bc09c19743a523ac4b651cacf3dffd3e501277ef92",
       "stem": "00-global"
     },
     {
@@ -69,9 +69,9 @@
       "alias": null,
       "class": "always",
       "output": "07-max-velocity-research.md",
-      "output_sha256": "efe6697410bd22c79a76f1cdb28adffc4d893ff71acd951ee4583c51ca60f3ff",
+      "output_sha256": "4e7e9dc80ab7bc62bbef68f93d94126ac86d4c7f5e02f963f662e809863d75b1",
       "source": "rules/07-max-velocity-research.mdc",
-      "source_sha256": "6ea31975c138435889c47c67e3d479924dbbf1cdf14b933e2eba1f81a5c18ff1",
+      "source_sha256": "92c9dc083660cfdec3733f9859095c4c77d3e4364584cb0dd0ad9153f998b862",
       "stem": "07-max-velocity-research"
     },
     {
@@ -87,9 +87,9 @@
       "alias": null,
       "class": "always",
       "output": "09-execute-as-instructed.md",
-      "output_sha256": "04043b7961b90ab6680bab45a8808d1f8058d2bfcaeda7a68cc8c554e0d47e9e",
+      "output_sha256": "72ff9b31b14638e7345782b99f2ad06bfd9f346182ebd087f6c5713885ed05e8",
       "source": "rules/09-execute-as-instructed.mdc",
-      "source_sha256": "816d17326501f83e8f2182df5cb5574f0c236e7dd825861d34ab359a4b43e894",
+      "source_sha256": "d083eb86a05f58362859dc23de4f22027c663845f8f204a36f643e7e9fa36865",
       "stem": "09-execute-as-instructed"
     },
     {
@@ -537,9 +537,9 @@
       "alias": null,
       "class": "always",
       "output": "91-existing-code-source-of-truth.md",
-      "output_sha256": "0636b16608b55d6c8029499a71a4201ae0ec5e6c6edf0ef72ef03bd3706a592c",
+      "output_sha256": "b70072ea36cb2d78768c4245bdfc6413d6a3316c64e87b7f06b4b6d5ed565b72",
       "source": "rules/91-existing-code-source-of-truth.mdc",
-      "source_sha256": "5043e3374dca1b01239a5b52a128e659655d0a82a56045adec8581c4a7cd7b3c",
+      "source_sha256": "b40c21a3698a528b55d92865ee01aa3393e4468ee739da644a2a87af95d559be",
       "stem": "91-existing-code-source-of-truth"
     },
     {
@@ -632,5 +632,5 @@
     "skipped_agent_requested": 14,
     "source_mdc": 68
   },
-  "tree_sha256": "3cabef436e3f710891307f662329d2ac4ea7b56878902304b1de337415eb5c9c"
+  "tree_sha256": "25b98fda3661d966ec4c26b1cce5b1214abb8bc3c10e977fda92a20266bebecc"
 }
