@@ -2412,6 +2412,40 @@ def protected_path_refusal(repo: str, pr: str, head: str) -> dict[str, Any] | No
     return _pending(repo, pr, head, f"{refused['reason']}; not enqueued", **detail)
 
 
+def release_refusal(
+    repo: str, pr: str, head: str
+) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
+    """``(refusal, approval)`` for a merge that starts a release (CANONICAL_LAW 6.2.25 item 9).
+
+    ``(None, None)`` for every other merge. A merge that starts one, or may start one, needs
+    a recorded approval of that repository and version; without it nothing is changed.
+    """
+    try:
+        answer = merge_release_dispatch.merge_starts_release(repo, str(pr), head)
+        if not answer.starts:
+            return None, None
+        version, what = answer.version, f"this merge starts the release of {repo} {answer.version}"
+    except merge_release_dispatch.Undetermined as exc:
+        version = exc.version
+        what = f"whether this merge starts a release of {repo} {version or ''}".rstrip()
+        what += f" is unknown ({exc})"
+    approval, missing = merge_release_dispatch.recorded_approval(repo, str(pr), version)
+    if approval is not None:
+        return None, approval
+    return (
+        _pending(
+            repo,
+            pr,
+            head,
+            f"{what}, and no recorded approval covers it. Looked for: {'; '.join(missing)}. "
+            + merge_release_dispatch.approval_remedy(repo, version),
+            code="RELEASE_NEEDS_RECORDED_APPROVAL",
+            version=version or None,
+        ),
+        None,
+    )
+
+
 def _queue_method_refusal(
     repo: str, pr: str, head: str, rule: dict[str, Any], *, preserve_ancestry: bool = False
 ) -> dict[str, Any] | None:
@@ -3555,6 +3589,19 @@ def main(argv: list[str] | None = None) -> int:
         if on_queue:
             outcomes = run_queue(args.repo, [(str(args.pr), bound_sha)])
             return _report_queue(args.repo, outcomes)
+        # A merge that starts a release needs its recorded approval, before anything changes.
+        unapproved, approval = release_refusal(args.repo, args.pr, bound_sha)
+        if unapproved is not None:
+            print(
+                json.dumps({**unapproved, "method": selection["method"]}, indent=2, sort_keys=True)
+            )
+            print(
+                f"MERGE_PENDING: {args.repo}#{args.pr} not merged — {unapproved['reason']}",
+                file=sys.stderr,
+            )
+            return MERGE_PENDING_EXIT
+        if approval is not None:
+            selection["release_approval"] = approval
 
     plan = merge_commit_plan(args.repo, args.pr, selection) if (args.run or args.json) else None
     if plan is not None:
@@ -3656,6 +3703,11 @@ def main(argv: list[str] | None = None) -> int:
                     "method": selection["method"],
                     "authorization": selection["authorization"],
                     "release_dispatch": release_dispatch,
+                    **(
+                        {"release_approval": selection["release_approval"]}
+                        if selection.get("release_approval")
+                        else {}
+                    ),
                     **(
                         {"retargeted": selection["retargeted"]}
                         if selection.get("retargeted")

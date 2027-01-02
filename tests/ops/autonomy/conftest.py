@@ -209,6 +209,20 @@ def offline_release_planner(
     return OFFLINE_RELEASE_PLAN[0], dict(OFFLINE_RELEASE_PLAN[1]), OFFLINE_RELEASE_PLAN[2]
 
 
+def offline_pull_facts(repo: str, pr: str) -> dict[str, dict[str, str]]:
+    """Stand-in for the pull request ``--run`` reads before a merge: one into ``main``."""
+    return {"base": {"ref": "main"}}
+
+
+def offline_changed_files(repo: str, pr: str, count: int | None) -> list[str]:
+    """Stand-in for the changed-file read ``--run`` makes before a merge: nothing named."""
+    return []
+
+
+def offline_declaration(repo: str, ref: str) -> None:
+    """Stand-in for the base's ``.l9/release.json``: the repository declares no release."""
+
+
 @pytest.fixture(autouse=True)
 def _merge_release_dispatch_offline(monkeypatch: pytest.MonkeyPatch) -> None:
     """MC-A544: a merge read back by ``stack_safe_merge --run`` plans a release.
@@ -250,6 +264,11 @@ def _merge_release_dispatch_offline(monkeypatch: pytest.MonkeyPatch) -> None:
             pytrace=False,
         )
 
+    # Before the merge ``--run`` reads the pull request, its files and the declaration. Every
+    # merge-driving fixture stands for a repository without one, as the planner above does.
+    monkeypatch.setattr(merge_release_dispatch, "_pull_facts", offline_pull_facts)
+    monkeypatch.setattr(merge_release_dispatch, "_changed_files", offline_changed_files)
+    monkeypatch.setattr(merge_release_dispatch, "_declaration", offline_declaration)
     monkeypatch.setattr(release, "_gh", _no_github)
     monkeypatch.setattr(release, "released_pin", lambda pin: pin)
     monkeypatch.setattr(merge_release_dispatch, "live_plan", offline_release_planner)
