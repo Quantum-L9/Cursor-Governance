@@ -1,6 +1,6 @@
 # Cursor governance rules manifest
 
-Generated: `2027-01-02T02:17:14Z`. Source: `rules/*.mdc`.
+Generated: `2027-01-02T02:22:27Z`. Source: `rules/*.mdc`.
 
 ## Counts
 
@@ -18,7 +18,7 @@ Generated: `2027-01-02T02:17:14Z`. Source: `rules/*.mdc`.
 
 | File | ID | Scope | Domain | Activation | Lines | Digest |
 |---|---|---|---|---|---:|---|
-| `00-global.mdc` | `l9.rule.00.global` | global | governance | always | 61 | `81959394a9e9` |
+| `00-global.mdc` | `l9.rule.00.global` | global | governance | always | 62 | `c938c8092d16` |
 | `01-authority-chain.mdc` | `l9.rule.01.authority.chain` | global | general | always | 73 | `42a3d1f1d8b4` |
 | `02-slash-commands.mdc` | `l9.rule.slash-commands` | global | governance | always | 139 | `3dba5eed2fcd` |
 | `03-graphiti-memory.mdc` | `l9.rule.graphiti.memory` | global | memory | always | 140 | `1491b404c7cd` |

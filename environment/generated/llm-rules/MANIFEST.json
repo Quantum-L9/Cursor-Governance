@@ -6,9 +6,9 @@
       "alias": null,
       "class": "always",
       "output": "00-global.md",
-      "output_sha256": "91e0e2adbd9d82f92b8272e4564b4d9aa8f70de1b5f6b56a503a04c78661aa4e",
+      "output_sha256": "08d6a71d5e697be150906a625bc5eb940e9312b59750bff6f5102ec1023b3266",
       "source": "rules/00-global.mdc",
-      "source_sha256": "81959394a9e9b0397eaa02bc09c19743a523ac4b651cacf3dffd3e501277ef92",
+      "source_sha256": "c938c8092d16266bb24a6d2873a7bf88f71fd627c89ab28ea2b4967a7c8be38c",
       "stem": "00-global"
     },
     {
@@ -632,5 +632,5 @@
     "skipped_agent_requested": 14,
     "source_mdc": 68
   },
-  "tree_sha256": "25b98fda3661d966ec4c26b1cce5b1214abb8bc3c10e977fda92a20266bebecc"
+  "tree_sha256": "dd856354ae09f193784b4f129ae373b916f06446c0aa2f84c087b9cdeef27e66"
 }

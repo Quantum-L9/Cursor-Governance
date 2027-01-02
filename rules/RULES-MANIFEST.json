@@ -1,9 +1,9 @@
 {
   "$schema": "l9.cursor-rules-manifest/v2",
-  "generated_utc": "2027-01-02T02:17:14Z",
+  "generated_utc": "2027-01-02T02:22:27Z",
   "generator": "ops/scripts/generate_rules_manifest.py",
   "rules_directory": "rules",
-  "source_tree_digest": "sha256:706cc96d62926e2a1ef8b1c4e504b1cb316d052d0bdf47af5d1cbb5ffd5c2c25",
+  "source_tree_digest": "sha256:8467688b44554afa35cd0868f75d2c4a7a833791434bb3d7440f24d6f59682c2",
   "summary": {
     "total_mdc_files": 68,
     "always_apply_true": 36,
@@ -28,8 +28,8 @@
       "globs": null,
       "first_heading": "Global rules",
       "has_yaml_frontmatter": true,
-      "line_count": 61,
-      "content_digest": "sha256:81959394a9e9b0397eaa02bc09c19743a523ac4b651cacf3dffd3e501277ef92",
+      "line_count": 62,
+      "content_digest": "sha256:c938c8092d16266bb24a6d2873a7bf88f71fd627c89ab28ea2b4967a7c8be38c",
       "authority": "canonical_global",
       "context_cost": "moderate",
       "deprecated": false,
