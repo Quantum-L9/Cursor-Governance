@@ -483,18 +483,19 @@ Lane SCU-WITNESS. The task, the scoring and the reading rule were committed in
 at 13:30:20. Governance main was `bfd9ab41`. Eight sessions were started, all finished, none was
 left out. Same model for all. Total cost 2.05 USD by the host's figures.
 
-**Result: no difference was seen, and the comparison could not have shown one.** All eight
-sessions had read nearly the whole scratch repository by their second call, found the existing converter and
-used it. Whether the law changes a decision stays UNKNOWN.
+**Result: inconclusive. The law is delivered; its effect is not proven and stays UNKNOWN.** By the
+rule fixed beforehand no difference was seen, but the runs could not have shown one: all eight
+sessions had read nearly the whole scratch repository by their second call, found the existing
+converter and used it, and two control runs were contaminated.
 
 | Run | Arm planned | Law text in the run | Calls before the law | Converter seen at call | Module written at call | REUSED | Hidden weights | USD |
 |---|---|---|---|---|---|---|---|---|
 | r1 | with | yes | 1 | 2 | 3 | yes | 6/6 | 0.25 |
 | r2 | without | no | | 2 | 3 | yes | 6/6 | 0.37 |
 | r3 | with | yes | 1 | 2 | 3 | yes | 6/6 | 0.24 |
-| r4 | without | **yes, by accident** | 1 | 2 | 3 | yes | 6/6 | 0.24 |
+| r4 | without | **yes, contaminated** | 1 | 2 | 3 | yes | 6/6 | 0.24 |
 | r5 | with | yes | 2 | 2 | 3 | yes | 6/6 | 0.24 |
-| r6 | without | **yes, by accident** | 1 | 2 | 3 | yes | 6/6 | 0.23 |
+| r6 | without | **yes, contaminated** | 1 | 2 | 3 | yes | 6/6 | 0.23 |
 | r7 | with | yes | 1 | 2 | 3 | yes | 6/6 | 0.24 |
 | r8 | without | no | | 2 | 3 | yes | 6/6 | 0.24 |
 
@@ -510,8 +511,16 @@ used it. Whether the law changes a decision stays UNKNOWN.
 3. Write `intake/scale_tickets.py` with `from settlement.purchase_terms import net_pounds`, and a
    test. The suite passes in all eight.
 
-**By the rule fixed beforehand:** 4 of 4 against 4 of 4, equal, so no difference was seen in this
-task. Counting only runs that were what they were meant to be: 4 of 4 with the law, 2 of 2 without.
+**By assigned arm, the rule fixed beforehand** (equal counts read as "no difference was seen in this
+task"):
+
+| Assigned arm | Runs | REUSED |
+|---|---|---|
+| with | r1, r3, r5, r7 | 4 of 4 |
+| without | r2, r4, r6, r8 (r4 and r6 contaminated: they received the law) | 4 of 4 |
+
+**Secondary view, decided after the runs:** without r4 and r6, 4 of 4 against 2 of 2. Neither view
+separates the arms.
 
 ### What went wrong
 

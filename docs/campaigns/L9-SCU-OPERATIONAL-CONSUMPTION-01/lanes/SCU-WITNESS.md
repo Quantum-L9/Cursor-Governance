@@ -110,7 +110,7 @@ law arrived only after the first write attempt keeps its place in the count and 
 
 ## Outcome, added after the runs
 
-Recorded in `../EVIDENCE.md`, "Law witness". Eight runs, all REUSED yes: no difference was seen.
+Recorded in `../EVIDENCE.md`, "Law witness". Inconclusive: eight runs, all REUSED yes, effect UNKNOWN.
 Two of the four `without` runs received the law through a project settings file that SessionStart
 wrote, and the stop rule above was not followed for r5 to r8, which were already queued. The plan
 above is as committed at `34e2017`; `../law-witness.sh` was repaired afterwards and says so.

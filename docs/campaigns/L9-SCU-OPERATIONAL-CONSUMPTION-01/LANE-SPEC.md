@@ -240,9 +240,9 @@ deferred and nothing here builds it. This register continues the campaign; it op
 | S9, router phrase counted three times | **Closed** by #2548 (`cd755b40`) | `resolve.py` on a prompt with "across ordinary Claude Code sessions" answers `no_route`, 2027-01-02 |
 | S11 (D3), subject inside another unit | **Parked**, owner the domain lane that owns `topology_ceg.py` | `dependents` still has the `UNKNOWN_REPOSITORY` answer. #2575 is open, holds the file and does not touch that answer. **Restart:** #2575 lands. Until then read `UNKNOWN_REPOSITORY` as `NOT_OBSERVED` |
 | D2 and D6, reads that were not counted | **Closed** by #2555 (`5884a41b`) | The readers record their own reads. Two piped reads on 2027-01-02 each left a row with `source: reader` |
-| S3, a quoted variable or `$HOME` path is refused | Moved to lane SCU-S3 of this campaign | That lane carries the evidence and the result |
+| S3, a quoted variable or `$HOME` path is refused | **Closed** for the loop form, **parked** for `$HOME`; owner: execution gate | Observed 2027-01-02 at `bfd9ab41c`: a loop over literal values whose variable is an argument passes the execution gate. A command word taken from a variable that was set from `$HOME` is still refused (`GATE_WRAPPER_UNPARSEABLE`), by ruling. Workaround: write the path in the command itself, as in `"$HOME/.cursor-governance/.venv/bin/python" script.py`. **Restart:** a ruling that allows `$HOME` |
 | S12 (D4, D5) | Open, owners: the packet producer and the lowering tool | Not checked again in this lane |
-| Does receiving the law change what a session does? | Measured once; **no difference seen, effect UNKNOWN** | Lane SCU-WITNESS, EVIDENCE.md "Law witness". All eight runs reused the existing code, and two of the four control runs received the law by accident |
+| Does receiving the law change what a session does? | **Delivered, effect not proven** | Lane SCU-WITNESS, EVIDENCE.md "Law witness": inconclusive. All eight runs reused the existing code, and two of the four control runs were contaminated |
 | Agent access through L9-Ops-MCP | Waits for route parity | Owned by STATE-CONSUMPTION-CONVERGENCE. Nothing here selects a route. Hosted graph reads are already recognised as evidence (`capability_evidence.py` `_MCP_GRAPH_RE`) |
 
 ### Recording a choice
