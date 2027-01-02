@@ -58,8 +58,8 @@ Stay silent on anything these own. Exception: still flag logic that *defeats* ty
 **Audit & logging** (`00-global`)
 - Structured logging with context (`agent_id`, `task_id`, `thread_id`); no generic `print()` for tracing; state changes logged, not fire-and-forget.
 
-**Existing code is source of truth** (`91-existing-code-source-of-truth`)
-- New code adapts to established patterns. On a field-name/API mismatch the **older/established file wins** — don't cascade a rename in the wrong direction; reuse before reinventing.
+**The declared owner decides a mismatch** (`91-existing-code-source-of-truth`)
+- On a field-name/API mismatch the contract, schema or canonical source that owns the name wins, and a generated file never does. With no declared owner the **established name wins** — don't cascade a rename in the wrong direction; weigh reuse before building.
 
 **Tests** (`50-qa-testing`)
 - Changed behavior needs matching tests (happy / error / edge). Integration tests use **real drivers — do not mock the data driver**. Critical paths (approval gates, memory, orchestration) held to higher coverage.

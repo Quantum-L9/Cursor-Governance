@@ -1089,6 +1089,11 @@ def _git_out(root: Path, *args: str) -> str | None:
             ["git", "-C", str(root), *args],
             capture_output=True,
             text=True,
+            # git cuts a hunk header's context line at a byte count, which can split a
+            # character (a merge's `diff-tree --cc`). Only paths and ids are read from the
+            # output, so an undecodable byte is replaced, never a reason to fail the gate.
+            encoding="utf-8",
+            errors="replace",
             timeout=10,
             check=False,
             env=_history_env(),

@@ -27,6 +27,17 @@ Obligations, each bounded so it cannot loop:
 * at Stop, a plain-text credential request or a claim that the vault or Topology is
   unavailable is compared with the same evidence.
 
+**What was chosen.** A call and its answer show that something was asked. They do not show
+that an option was weighed or taken. An agent that makes a material choice may record it:
+
+    capability_evidence.py choice --subject NAME --chose build --rejected adopt=unfit
+    capability_evidence.py result CHOICE_ID --result qualified --by REF
+
+Both are voluntary and nothing blocks on them. Options and reasons are fixed words, so the
+record stays countable and holds no narrative; the reasoning belongs in the pull request or
+in ``session_state.py note --decision``. ``choice`` is the agent's own statement and proves
+nothing by itself. ``result`` names what checked it, and is still not evidence of later value.
+
 This module decides nothing about authority. A name that binds is not an action
 grant (AGENTS.md, "a declaration, never a grant"); a check that answers unbound or
 ``infisical-machine-absent`` makes the request to the operator legitimate.
@@ -37,10 +48,12 @@ outcomes only, never a value and never prompt text.
 
 from __future__ import annotations
 
+import argparse
 import importlib.util
 import json
 import os
 import re
+import secrets
 import shlex
 import sys
 import time
@@ -152,6 +165,7 @@ _GOV = "~/.cursor-governance"
 _PY = f"{_GOV}/.venv/bin/python"
 BIND_ROUTE = f"{_PY} {_GOV}/ops/secrets/capability_bind.py"
 TOPOLOGY_ROUTE = f"{_PY} {_GOV}/ops/scripts/topology_query.py"
+CHOICE_ROUTE = f"{_PY} {_GOV}/ops/autonomy/capability_evidence.py"
 
 _INVENTORY: tuple[frozenset[str], dict[str, tuple[str, ...]]] | None = None
 
@@ -224,6 +238,82 @@ def record_read(capability: str, action: str, subject: str, status: str) -> None
         )
     except Exception:  # noqa: BLE001
         pass
+
+
+#: What a material choice can come to, in the words of ``rules/00-global.mdc``.
+OPTIONS = (
+    "already_met",
+    "adopt",
+    "configure",
+    "compose",
+    "repair_owner",
+    "regenerate",
+    "build",
+)
+#: Why an option that was weighed was not taken.
+REJECTIONS = (
+    "none_found",
+    "unknown",
+    "unfit",
+    "unavailable",
+    "not_permitted",
+    "unproven",
+    "costlier",
+)
+RESULTS = ("qualified", "failed", "abandoned")
+_REF_RE = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_./@:#-]{0,159}$")
+
+
+def choice_record(
+    session_id: str, subject: str, chose: str, rejected: dict[str, str], provider: str = ""
+) -> dict[str, Any]:
+    """One material choice: names and fixed words only. Raises ``ValueError`` on anything else."""
+    if not session_id:
+        raise ValueError(f"no agent session: {SESSION_ENV} is not set")
+    for label, value in (("subject", subject), ("provider", provider)):
+        if (value or label == "subject") and not _REF_RE.match(value):
+            raise ValueError(f"{label} must be a name or a reference, not prose")
+    if chose not in OPTIONS:
+        raise ValueError(f"chose must be one of {', '.join(OPTIONS)}")
+    for option, reason in rejected.items():
+        if option not in OPTIONS or reason not in REJECTIONS:
+            raise ValueError(
+                f"rejected is OPTION=REASON: an option above and one of {', '.join(REJECTIONS)}"
+            )
+    if chose in rejected:
+        raise ValueError(f"{chose} is both chosen and rejected")
+    if chose == "build" and not rejected:
+        raise ValueError("build names at least one rejected option and why")
+    return {
+        "event": "capability_choice",
+        "choice_id": secrets.token_hex(6),
+        "session_id": session_id,
+        "workspace": os.getcwd(),
+        "subject": subject,
+        "chose": chose,
+        "provider": provider,
+        "rejected": dict(rejected),
+    }
+
+
+def result_record(session_id: str, choice_id: str, result: str, by: str) -> dict[str, Any]:
+    """What a recorded choice came to, and the reference of what checked it."""
+    if result not in RESULTS:
+        raise ValueError(f"result must be one of {', '.join(RESULTS)}")
+    if not _REF_RE.match(by):
+        raise ValueError("by names what checked it: a test, a run, a pull request or a commit")
+    held = session_records(session_id) if session_id else []
+    if not any(
+        r.get("event") == "capability_choice" and r.get("choice_id") == choice_id for r in held
+    ):
+        raise ValueError(f"this session recorded no choice {choice_id}")
+    return {
+        "event": "capability_choice_result",
+        "choice_id": choice_id,
+        "session_id": session_id,
+        "result": result,
+        "by": by,
+    }
 
 
 def session_records(session_id: str) -> list[dict[str, Any]]:
@@ -713,6 +803,11 @@ def _decision(payload: dict[str, Any], obligation: str, decision: str, key: str)
     )
 
 
+def _subject(stem: str) -> str:
+    """A file stem as a subject that ``choice`` accepts and a shell leaves alone."""
+    return re.sub(r"[^A-Za-z0-9_.-]+", "-", stem).strip("-.")[:80] or "file"
+
+
 def _check_route(subject: str) -> str:
     flag = "--for-host" if "." in subject else "--check"
     return f"{BIND_ROUTE} {flag} {subject}"
@@ -849,7 +944,9 @@ def _reuse_decision(payload: dict[str, Any]) -> tuple[str, str] | None:
         f'Run: {TOPOLOGY_ROUTE} find "{stem}" (and once more with the capability\'s plain '
         "name), then extend what exists or write the file again. One search settles this for "
         "this area for the whole session; if Topology cannot be reached, the attempt settles "
-        "it too.",
+        "it too. If it finds something that could do this and you still write the file, record "
+        f"why: {CHOICE_ROUTE} choice --subject {_subject(stem)} --chose build "
+        f"--rejected adopt=REASON ({', '.join(REJECTIONS)}).",
     )
 
 
@@ -935,3 +1032,42 @@ def stop_decision(payload: dict[str, Any]) -> dict[str, str] | None:
             "does not with the exact line. This is asked once."
         ),
     }
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Record a material choice and what it came to.")
+    sub = parser.add_subparsers(dest="command", required=True)
+    choice = sub.add_parser("choice", help="what was chosen, and why the others were not")
+    choice.add_argument("--subject", required=True, help="a name, not a sentence")
+    choice.add_argument("--chose", required=True, choices=OPTIONS)
+    choice.add_argument("--provider", default="", help="what was adopted, composed or repaired")
+    choice.add_argument("--rejected", action="append", default=[], metavar="OPTION=REASON")
+    result = sub.add_parser("result", help="what a recorded choice came to")
+    result.add_argument("choice_id")
+    result.add_argument("--result", required=True, choices=RESULTS)
+    result.add_argument("--by", required=True, help="the test, run, pull request or commit")
+    args = parser.parse_args(argv)
+    session_id = os.environ.get(SESSION_ENV, "")
+    try:
+        if args.command == "choice":
+            rejected = dict(item.partition("=")[::2] for item in args.rejected)
+            record = choice_record(session_id, args.subject, args.chose, rejected, args.provider)
+        else:
+            record = result_record(session_id, args.choice_id, args.result, args.by)
+    except ValueError as exc:
+        print(f"not recorded: {exc}", file=sys.stderr)
+        return 2
+    append_record(record)
+    written = any(
+        r.get("event") == record["event"] and r.get("choice_id") == record["choice_id"]
+        for r in session_records(session_id)
+    )
+    if not written:
+        print("not recorded: the usage log is off or cannot be written", file=sys.stderr)
+        return 1
+    print(f"recorded {record['event']} {record['choice_id']}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

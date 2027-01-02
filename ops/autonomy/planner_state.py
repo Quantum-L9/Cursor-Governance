@@ -216,6 +216,11 @@ def classify_failure(exc: BaseException) -> tuple[str, str]:
     while current is not None and current not in chain:
         chain.append(current)
         current = current.__cause__
+    for error in chain:
+        # The L9-Ops-MCP route names a refusal of authority by its own code, not an SDK type.
+        code = getattr(error, "code", None)
+        if type(error).__name__ == "OpsMcpRefused" and isinstance(code, str) and _CODE.match(code):
+            return FORBIDDEN, f"ops-mcp:{code}"
     types = _gate_error_types()
     if types is not None:
         authorization, http = types

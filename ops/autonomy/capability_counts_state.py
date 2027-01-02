@@ -387,7 +387,7 @@ def _live_store() -> Any:
     import cto_state_backend as backend  # noqa: PLC0415
 
     tenant = str(os.environ.get(backend.TENANT_ENV) or backend.DEFAULT_TENANT).strip()
-    return backend.CtoStateStore(backend.GateStatePort(tenant or backend.DEFAULT_TENANT))
+    return backend.CtoStateStore(backend.open_live_port(tenant or backend.DEFAULT_TENANT))
 
 
 def write_day(store: Any, repository: str, day: str, key: str, slot: Mapping[str, Any]) -> str:

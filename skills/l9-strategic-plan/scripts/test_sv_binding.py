@@ -509,7 +509,7 @@ class CurrentGenerationTests(BindingTests):
         self.assertEqual(self.lock["release"], "v3.55.0")
         # The authority the committed bundle was produced at; v3.55.0 admitted the profile pair.
         self.assertEqual(
-            self.lock["admission_revision"], "bd9cf6641f8cd11837c5abce220381539e862227"
+            self.lock["admission_revision"], "3b27df0db74b90e031eb4a4b31ca0bca5f26b01f"
         )
 
     def test_current_generation_is_v2_and_v1_is_historical_only(self):

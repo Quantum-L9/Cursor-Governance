@@ -3492,3 +3492,31 @@ Append-only. It states what `CANONICAL_LAW.md` already says and grants nothing n
   (`skills/l9-pr-remediation/references/converge-laws.md`).
 - **Superseded:** only "Do not run `make pr` or `make pr-check` from this skill", and only
   as far as it names `make pr`. The rest of that section stands.
+
+<!-- TEST_FAST_ROOT_BOUNDARY_V1 -->
+## The quick set also holds the root boundary test (2027-01-01) — amends the second bullet of TEST_FAST_QUICK_SET_V1 and the third bullet of TEST_FAST_SMOKE_BASELINE_V1
+
+Append-only. Law: `CANONICAL_LAW.md` TEST_FAST_ROOT_BOUNDARY_V1.
+
+- The quick set also holds `tests/ops/autonomy/test_root_pe_boundary.py`, because it reads
+  every root file and must hold whatever changed. Every other condition for an entry stays.
+- The last `REPO_TEST_QUICK_PATHS` assignment in `Repo.mk` is the live one, however many
+  there are.
+
+<!-- MATERIAL_CHOICES_V1 -->
+## Research and reuse are decided by the objective (2027-01-02) — amends the second and third bullets of MAX_VELOCITY_RESEARCH_V1
+
+Append-only. Live rules: `rules/00-global.mdc` (Material choices), `rules/07-max-velocity-research.mdc`,
+`rules/09-execute-as-instructed.mdc`, `rules/91-existing-code-source-of-truth.mdc`.
+
+- **Research.** Wide, independent research still launches as concurrent Tasks, and a denied
+  Task admission is still a gate defect to report. A lookup with a known target, or of a few
+  calls, is done in the session. The profile caps are ceilings and never a quota.
+- **Locked action or required outcome.** A step that names the act is executed exactly and is
+  never skipped; doubt about it goes to the plan's owner. A step that names a result may be
+  closed with evidence when something that exists already meets every acceptance criterion.
+- **Mismatch.** The declared owner decides, then the generator's source. Established code
+  decides only when neither exists.
+- **Unchanged:** the execution profile and its validator, the no-wait-for-merge latch, the
+  autonomy bounds L9-AUTONOMY-001 to L9-AUTONOMY-003, and every permission. Nothing here
+  grants one.

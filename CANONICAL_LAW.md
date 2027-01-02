@@ -3663,3 +3663,15 @@ not named here stands.
    for a release named under item 2.
 
 SSOT: this section; `skills/l9-release-publication/SKILL.md` step 4.
+
+<!-- TEST_FAST_ROOT_BOUNDARY_V1 -->
+## The quick set also holds the root boundary test (2027-01-01) — amends the first bullet of TEST_FAST_SMOKE_BASELINE_V1 and item 1 of TEST_FAST_QUICK_SET_V1
+
+Append-only. Both texts say what the quick set holds.
+
+- The quick set also holds `tests/ops/autonomy/test_root_pe_boundary.py`. That test reads
+  every root file, so any change can change its result, and it must hold whatever changed.
+- Every other condition for an entry stays: the set finishes in under a minute, and
+  `tests/ops/scripts/test_fast_quick_set.py` caps its entries.
+
+SSOT: this section; `Repo.mk` `REPO_TEST_QUICK_PATHS`.

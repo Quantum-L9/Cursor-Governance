@@ -68,5 +68,33 @@
         }
       }
     }
+  },
+  "agent_transport": {
+    "description": "Which route an agent surface reaches State by (STATE-CONSUMPTION-CONVERGENCE, founder decision 2027-01-01: Agent -> L9-Ops-MCP -> Gate SDK -> Gate -> State). gate-sdk: the surface signs its own packets with the key gate_identity.surfaces names. ops-mcp: the surface signs in to L9-Ops-MCP as its own machine client and L9-Ops-MCP signs with that surface's key and node, which it holds; the surface then needs no Gate SDK and no Gate signing key. One route at a time and no fallback between them (ops/autonomy/state_ops_port.py). The route stays gate-sdk until the L9-Ops-MCP release that serves state_call is deployed and each capability is qualified live on the ops-mcp route; the flip is this one word. The client id and secret are bound from Infisical project cursor-governance in-process and never written to the environment. Named callers (gate_identity.callers) are other Gate consumers and are not moved by this section. Grants nothing: L9-Ops-MCP's binding of the machine client and Gate's caller policy are the grant.",
+    "route": "gate-sdk",
+    "ops_mcp": {
+      "url": "https://ops.quantumaipartners.com/mcp",
+      "audience": "https://ops.quantumaipartners.com/mcp",
+      "token_url": "https://quantum-ai-partners.us.auth0.com/oauth/token",
+      "tenant": "quantum-l9",
+      "tool": "state_call",
+      "surfaces": {
+        "claude-code": {
+          "node": "claude-code",
+          "client_id_vault_name": "L9_OPS_MCP_CLIENT_ID_CLAUDE_CODE",
+          "client_secret_vault_name": "L9_OPS_MCP_CLIENT_SECRET_CLAUDE_CODE"
+        },
+        "cursor": {
+          "node": "cursor",
+          "client_id_vault_name": "L9_OPS_MCP_CLIENT_ID_CURSOR",
+          "client_secret_vault_name": "L9_OPS_MCP_CLIENT_SECRET_CURSOR"
+        },
+        "manus": {
+          "node": "manus",
+          "client_id_vault_name": "L9_OPS_MCP_CLIENT_ID_MANUS",
+          "client_secret_vault_name": "L9_OPS_MCP_CLIENT_SECRET_MANUS"
+        }
+      }
+    }
   }
 }

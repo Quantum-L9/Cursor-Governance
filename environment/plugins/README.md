@@ -65,7 +65,7 @@ deleted `rules/30-odoo-native.mdc`, `rules/95-plasticos-equipment-policy.mdc`,
 and `rules/98-odoo-sh-staging.mdc` from this repo and moved that content to the
 consumer repo's own repo-owned `.cursor/rules/` overlay instead — a different,
 already-committed resolution to the same problem. Per
-`91-existing-code-source-of-truth.mdc`, the established decision wins:
+`91-existing-code-source-of-truth.mdc`, with no other owner declared, the established decision wins:
 `render.cursor.json` renders `odoo-plasticos-rules` to `null` rather than
 resurrecting the deleted files into a competing governance-side addon. The
 classification in `exceptions.yaml` and the `workspaceOpen` hook's lookup logic
