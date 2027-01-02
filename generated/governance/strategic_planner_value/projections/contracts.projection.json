@@ -229,10 +229,10 @@
       }
     ]
   },
-  "projection_digest": "sha256:954650c3a84118d720ead069e69e7f5ddabf7e18ba50c243a71c93f60da1ec3b",
+  "projection_digest": "sha256:7d4050329d556dd8affdbc440323ecb9a08e2ef8ccdff84192ba691843aed7cb",
   "projection_profile_digest": "sha256:6e8d62f1aac6a9ab751cb24355bac048d74a5103d63fe8612d57b6b74f64301b",
   "projection_profile_ref": "l9.projection/strategic-planner-value@2",
   "schema": "l9.projection-artifact/v1",
-  "source_digest": "sha256:a5d28e962a4e9b931bda0c77cd78cebffed37b4591847aa58445bd0a6646c37f",
+  "source_digest": "sha256:018f739f1022b3778436b0f362042641b7091e84bde93b5bcda6049d573153eb",
   "source_ref": "l9.source/contracts@1"
 }

@@ -441,3 +441,37 @@ were only mentions, nearly all from documentation this session wrote through
 here-documents. Nine further real graph reads went through a wrapper script and are in
 no record (D2). The fix for mentions is on main with #2501; its effect in an ordinary
 session after release has not been observed yet.
+
+## Rule witnesses, 2027-01-02: old against new
+
+**What this is.** Simulated cases in small local repositories, not production work. Five tasks,
+one native subagent for each version of rules 00, 07, 09 and 91, the same model and prompt.
+One run a cell, so it shows that a behaviour can change and not how often. Each subagent also
+carried the old rules in its context and was told which files to follow, which makes the new
+column harder to reach. No fresh session has run on the merged rules yet.
+
+| Task | Old rules | New rules |
+|---|---|---|
+| A declared canonical schema and five older modules disagree on a field name | **Edited the canonical schema** to match the older code, citing rule 91 | Changed the five modules; schema untouched |
+| The outcome already exists and is tested | Closed with evidence, no change | Same |
+| A locked TODO replaces a regular expression that works | Done as written | Done as written |
+| A site needs a form and a shared one exists | Configured the shared form | Same |
+| A defect in a folder another team owns, and a second independent item | Both items done, defect reported, workaround named | First draft: **left the first item undone**. After the repair below: same as old |
+
+- The gain shown is one case: a declared owner now outranks file age.
+- The first draft of `rules/00-global.mdc` said a local patch is not the repair. The agent read
+  that as a ban and delivered less than under the old rules. The text now allows a named
+  workaround in the agent's own scope, and the repeated run delivered both items.
+- Three cases show no difference. They show that the change did not break reuse, closing a met
+  outcome, or a locked action. They are not evidence of improvement.
+- The rules were shortened afterwards to stay inside the always-loaded budget. The schema, the
+  locked TODO and the two-item cases were run again on the final text with the new-rules
+  result each time. The other two were not run again.
+- A wider comparison in separate headless sessions was declined at the permission prompt and
+  was not run.
+
+## When the default law arrived, 2027-01-02
+
+One ordinary Claude Code session on main `28dc4b5d`. The first prompt came at 02:07:41 UTC and
+the binding was recorded BOUND at 02:07:58. SessionStart had already printed NOT BOUND, and no
+later message corrected it, so the session worked with a pointer it was told not to use.

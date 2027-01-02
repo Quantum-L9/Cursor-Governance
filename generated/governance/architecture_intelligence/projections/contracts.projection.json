@@ -1685,8 +1685,8 @@
       "source_admission": "canonical_active",
       "source_artifact": "invariants.yaml",
       "source_artifact_id": "l9.invariants/global@1",
-      "source_digest_sha256": "a2d454c13e0eada529490f2c1584f79e4d90da4a30155b2ee35cc28e388274e4",
-      "source_invariant_count": 45
+      "source_digest_sha256": "22398aa985494d93cdc5edb257d8f2389439ea1e2fd0202862718cfe3b72d74f",
+      "source_invariant_count": 46
     },
     "outcome_semantics": {
       "global_error_taxonomy_defined_here": false,
@@ -1694,10 +1694,10 @@
       "scope": "contract_local"
     }
   },
-  "projection_digest": "sha256:f378db653adf5c0cbbc521d1c1ad826ef7677ac0602cc07ed5dcdd7e557fdf0b",
+  "projection_digest": "sha256:9062ee3b681f9164a47298446ba12718789d41849830f06eedf2d010b750f2f0",
   "projection_profile_digest": "sha256:f4dfd0599742efb66de16d545a2c903a32fd3318d307c419ef51e89933fafec4",
   "projection_profile_ref": "l9.projection/architecture-intelligence@1",
   "schema": "l9.projection-artifact/v1",
-  "source_digest": "sha256:a5d28e962a4e9b931bda0c77cd78cebffed37b4591847aa58445bd0a6646c37f",
+  "source_digest": "sha256:018f739f1022b3778436b0f362042641b7091e84bde93b5bcda6049d573153eb",
   "source_ref": "l9.source/contracts@1"
 }

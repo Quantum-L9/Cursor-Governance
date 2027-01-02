@@ -379,8 +379,9 @@ REPINNED = {
     ),
     # AUDITOR-REBIND-REPIN: auditor-execution@2 is the successor the owner admitted in v3.55.0
     # (ADR-046, Quantum-L9/.github#349 merged at 88f6f96c); its binding records that admission.
+    # The bundle is cut from a later release (v3.70.0); the admission did not move.
     "l9.projection/auditor-execution@2": (
-        "88f6f96c2c1d7b61d7be3ede05df603f2174110b",
+        "3b27df0db74b90e031eb4a4b31ca0bca5f26b01f",
         "governance/authority-bindings/auditor-execution.yaml",
     ),
     "l9.projection/evidence-provenance@1": (
@@ -388,7 +389,7 @@ REPINNED = {
         "governance/projection-bindings/evidence-provenance.yaml",
     ),
     "l9.projection/architecture-intelligence@1": (
-        "933c2f6cf70fc935e7a6a6d01a2782c4739485a5",
+        "3b27df0db74b90e031eb4a4b31ca0bca5f26b01f",
         "skills/l9-global-architect/integrations/ARCHITECTURE_INTELLIGENCE_BINDING.yaml",
     ),
     "l9.projection/technical-coordination@3": (
@@ -400,7 +401,7 @@ REPINNED = {
         "governance/projection-bindings/autonomy.yaml",
     ),
     "l9.projection/cursor-governance-operating-plane@3": (
-        "bd9cf6641f8cd11837c5abce220381539e862227",
+        "3b27df0db74b90e031eb4a4b31ca0bca5f26b01f",
         "governance/authority-bindings/operating-plane-v2.yaml",
     ),
     "l9.projection/identity-attribution@1": (
@@ -420,7 +421,7 @@ REPINNED = {
         "governance/projection-bindings/strategic-value.yaml",
     ),
     "l9.projection/strategic-planner-value@2": (
-        "bd9cf6641f8cd11837c5abce220381539e862227",
+        "3b27df0db74b90e031eb4a4b31ca0bca5f26b01f",
         "governance/projection-bindings/strategic-planner-value.yaml",
     ),
 }

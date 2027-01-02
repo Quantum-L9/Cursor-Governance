@@ -219,10 +219,10 @@
       "unresolved": "required semantics_authority_or_evidence_cannot_be_resolved"
     }
   },
-  "projection_digest": "sha256:9dba0682788b7004d7ca493cc1a04ab44f4864dd59648a0e8fd2d33358b2dbb2",
+  "projection_digest": "sha256:907e7c048d4409a9a7e27e6db59e8514564ec5fad9b21aea558e7a86716b5a85",
   "projection_profile_digest": "sha256:f4dfd0599742efb66de16d545a2c903a32fd3318d307c419ef51e89933fafec4",
   "projection_profile_ref": "l9.projection/architecture-intelligence@1",
   "schema": "l9.projection-artifact/v1",
-  "source_digest": "sha256:15fd37658973e4f074a5824e761a906b862b12fabe5c76309941e39ebecd4952",
+  "source_digest": "sha256:d237b9b9583250ea53aa3d064e98057a0428369eb9023ca40077c55c7d6e9c89",
   "source_ref": "l9.source/lifecycle@1"
 }

@@ -1686,10 +1686,10 @@
       "scope": "contract_local"
     }
   },
-  "projection_digest": "sha256:2e3bb3b6a8e0d44dee8fefcb42fcaa4a7454d8cf47dd8afc2c1ec5a39f704f34",
+  "projection_digest": "sha256:75d2845296ce5bbce7e8aff8a86057cc4772dd8984840686d5bf4953b702364a",
   "projection_profile_digest": "sha256:358c34a9c2adaa3faa9de6a3072ad44282f00047dfcbe0ce00e03148eeddc026",
   "projection_profile_ref": "l9.projection/cursor-governance-operating-plane@3",
   "schema": "l9.projection-artifact/v1",
-  "source_digest": "sha256:a5d28e962a4e9b931bda0c77cd78cebffed37b4591847aa58445bd0a6646c37f",
+  "source_digest": "sha256:018f739f1022b3778436b0f362042641b7091e84bde93b5bcda6049d573153eb",
   "source_ref": "l9.source/contracts@1"
 }

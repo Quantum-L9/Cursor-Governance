@@ -133,3 +133,12 @@ into `docs/`. A temporary directory or a string fixture that happens to
 contain the segment `docs` is not this repository's `docs/` tree.
 Authority: [`ops/scripts/validate_tests_no_docs.py`](ops/scripts/validate_tests_no_docs.py);
 suite [`tests/ops/scripts/test_validate_tests_no_docs.py`](tests/ops/scripts/test_validate_tests_no_docs.py).
+
+<!-- MAX_VELOCITY_PROPORTION_V1 -->
+## Maximum velocity is a ceiling, not a quota (2027-01-02)
+
+Additive index row only. It reads "Independent research launches as concurrent Tasks, not one
+in-session lane" in the table above, and the same words of MAX_VELOCITY_INVARIANT_V1, as:
+wide, independent research that a decision needs. A lookup of a few calls stays in the
+session (`rules/07-max-velocity-research.mdc`). The profile numbers and their validator
+(`ops/scripts/validate_max_velocity.py`) are unchanged.
