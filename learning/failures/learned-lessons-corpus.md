@@ -758,7 +758,7 @@ contain detection patterns like `postgresql://.*:.*@` to find violations.
 
 ## 🚨 ULTRA-CRITICAL: Existing Code Is Source of Truth
 
-**Effective: 2026-03-18** — Full rule in `91-existing-code-source-of-truth.mdc`
+**Effective: 2026-03-18** — Full rule in `91-existing-code-source-of-truth.mdc` (since 2027-01-02 a declared owner or generator decides first; established code decides when neither exists)
 
 **Lesson:** 2026-03-18 — Changed `workflow_automations.xml` field references (`carrier_id`, `supplier_ready`, `appointment_requested`) to match newer Python models instead of the reverse. User corrected: "why didn't you change the automation to match the codebase instead of butchering my codebase to match a new file!?" Required 3 rounds of corrections.
 
