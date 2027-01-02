@@ -14,7 +14,8 @@ is how a campaign's State reaches the agent before it works.
 ``L9_SESSION_STATE`` is OFF when unset; the governed Claude settings env sets it to ``1``
 (FO-16, 2026-12-21). Off, this hook prints nothing and does nothing: every
 other hook, and ``make pr``, behave exactly as before. On, any failure is one line and exit 0
-within the budget (10 s; 24 s at a cloud SessionStart). Nothing falls back to memory or a file.
+within the budget (10 s; 13 s when it hydrates a campaign, 24 s for a prompt that continues
+earlier work, 40 s at a cloud SessionStart). Nothing falls back to memory or a file.
 The hook never touches the publication path: a push is observed after it happened, never gated
 or altered.
 """

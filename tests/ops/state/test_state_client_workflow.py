@@ -11,6 +11,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import time
 from pathlib import Path
 from typing import Any
@@ -139,6 +140,110 @@ def test_no_credential_reaches_foreign_code_and_no_permission_is_wider() -> None
     assert str(DECIDE).count("secrets.") == 1
     named = {word.split(".")[1].split()[0] for word in TEXT.split("${{ ") if "secrets." in word[:8]}
     assert named == {"GH_TOKEN"}
+
+
+# --- which Gate SDK the proof installs ------------------------------------------------
+
+SDK_CONTENT = "made-up sdk"
+SDK_SHA = hashlib.sha256(SDK_CONTENT.encode()).hexdigest()
+PYPI = "https://pypi.org/simple"
+FILES = "https://files.pythonhosted.org/packages/aa/bb"
+
+
+def _lock(
+    version: str = "7.8.9",
+    source: str = f'registry = "{PYPI}"',
+    digest: str = f"sha256:{SDK_SHA}",
+    files: str = FILES,
+) -> str:
+    return (
+        f'[[package]]\nname = "constellation-node-sdk"\nversion = "{version}"\n'
+        f"source = {{ {source} }}\nwheels = [\n"
+        f'    {{ url = "{files}/constellation_node_sdk-7.8.9-py3-none-any.whl", '
+        f'hash = "{digest}" }},\n'
+        "]\n"
+    )
+
+
+def _gate(tmp_path: Path, lock: str, served: str = SDK_CONTENT) -> tuple[int, str, str, str]:
+    """(exit code, what it said, its outputs, the address it asked) of the Gate SDK step."""
+    step = _step(PROOF, "gate")
+    assert step["env"] == {"LOCK": "state-src/uv.lock"}
+    fake = tmp_path / "fake"
+    fake.mkdir()
+    curl = 'echo "${@: -1}" > "${FAKE}/asked"\nwhile [ "$1" != "-o" ]; do shift; done\n'
+    (fake / "curl").write_text(
+        f"#!/usr/bin/env bash\n{curl}printf '%s' '{served}' > \"$2\"\n", encoding="utf-8"
+    )
+    (fake / "curl").chmod(0o755)
+    (fake / "python").symlink_to(sys.executable)
+    (tmp_path / "uv.lock").write_text(lock, encoding="utf-8")
+    output = tmp_path / "output"
+    done = subprocess.run(
+        ["bash", "-e", "-c", step["run"]],
+        env={
+            "PATH": f"{fake}:{os.environ['PATH']}",
+            "FAKE": str(fake),
+            "LOCK": str(tmp_path / "uv.lock"),
+            "RUNNER_TEMP": str(tmp_path),
+            "GITHUB_OUTPUT": str(output),
+        },
+        capture_output=True,
+        text=True,
+    )
+    asked = fake / "asked"
+    return (
+        done.returncode,
+        done.stdout + done.stderr,
+        output.read_text(encoding="utf-8") if output.exists() else "",
+        asked.read_text(encoding="utf-8").strip() if asked.exists() else "",
+    )
+
+
+def test_the_gate_sdk_is_the_wheel_the_state_lock_names(tmp_path: Path) -> None:
+    code, said, output, asked = _gate(tmp_path, _lock())
+    name = "constellation_node_sdk-7.8.9-py3-none-any.whl"
+    assert (code, asked) == (0, f"{FILES}/{name}"), said
+    assert dict(line.split("=", 1) for line in output.splitlines()) == {
+        "wheelhouse": f"{tmp_path}/state-wheelhouse",
+        "path": f"{tmp_path}/state-wheelhouse/{name}",
+        "wheel": name,
+        "sha256": SDK_SHA,
+    }
+
+
+def test_other_bytes_than_the_locked_ones_are_refused(tmp_path: Path) -> None:
+    code, said, output, _ = _gate(tmp_path, _lock(), served="other bytes")
+    assert (code, output) == (1, "") and f"is not the locked {SDK_SHA}" in said
+
+
+@pytest.mark.parametrize(
+    ("lock", "reason"),
+    [
+        ('[[package]]\nname = "other"\nversion = "1"\n', "0 constellation-node-sdk entries"),
+        (_lock() + _lock(), "2 constellation-node-sdk entries"),
+        (_lock(source='git = "https://example.invalid/sdk.git?rev=v1"'), "not PyPI"),
+        (_lock(source='registry = "https://example.invalid/simple"'), "not PyPI"),
+        (_lock(files="https://example.invalid/packages"), "names 0 digest-bound"),
+        (_lock(digest=""), "names 0 digest-bound"),
+        (_lock(version="7.9.0"), "names 0 digest-bound"),
+    ],
+)
+def test_a_lock_without_one_exact_pypi_wheel_is_refused(
+    tmp_path: Path, lock: str, reason: str
+) -> None:
+    code, said, output, asked = _gate(tmp_path, lock)
+    assert (code, output, asked) == (1, "", "")
+    assert "::error::" in said and reason in said
+
+
+def test_the_lock_is_read_only_from_the_verified_commit() -> None:
+    names = [step.get("name") for step in PROOF["steps"]]
+    verified = names.index("Refuse a checkout that is not the bound commit")
+    assert verified < PROOF["steps"].index(_step(PROOF, "gate"))
+    (proof,) = [step for step in PROOF["steps"] if "pytest" in step.get("run", "")]
+    assert proof["env"]["L9_STATE_CLIENT_LOCK"] == _step(PROOF, "gate")["env"]["LOCK"]
+    assert proof["env"]["L9_STATE_CLIENT_REQUIRED"] == "1"
 
 
 # --- what a failed download says ------------------------------------------------------

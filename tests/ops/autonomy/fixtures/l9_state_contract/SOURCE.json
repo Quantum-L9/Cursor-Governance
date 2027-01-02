@@ -13,6 +13,8 @@
     "contracts/schemas/StateCreateRequest.schema.json": "b281504404b40835ca6c4c48464dbd72fa20012cd4cd7e8f77569d8a5ce64308",
     "contracts/schemas/StateEventPage.schema.json": "02971df26c87e4fd1785f376358e80366e688164fd689cc1382b45ba75000a82",
     "contracts/schemas/StateEventReadRequest.schema.json": "8986a278371e93da755be54ff61dc6189d122c4e7bf3e2ef516bc07064758d22",
+    "contracts/schemas/StateOperationInspectRequest.schema.json": "84242a7c8389da4afb7b7e6532fea5175e253d6a3b22e6f692b69d464a0bd0ee",
+    "contracts/schemas/StateOperationInspectResult.schema.json": "736c7158e49dc88433c4b47ff8fecb9674a01c3b7c6a28380e973c3cc0890caf",
     "contracts/schemas/StateProblem.schema.json": "299bdbea89220128eafc19be6af5e57c71692cc0a734dd8be9920c093ad51a9a",
     "contracts/schemas/StateReadRequest.schema.json": "5f0ae2cefb16147eb8b7548f9a6eb3f25790752f1d54cb851b7111583d89e0d0",
     "contracts/schemas/StateReadResult.schema.json": "5e9b000325725287ef8ac45c8f29218d13160262a6ede3663866db7daeffca50",

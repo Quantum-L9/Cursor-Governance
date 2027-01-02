@@ -73,6 +73,8 @@ bindings:
   # (ops/scripts/install_state_client.py). l9-state is private: Core admits this
   # consumer to read it (l9-ci-core .l9/binding-defaults.yaml private_producers).
   # The prose state.ref_note stays a human statement, as on the memory binding.
+  # `revision` also moves the Gate SDK the proof installs: it is the one l9-state's own
+  # uv.lock names at that commit, so the document carries no Gate SDK version to move.
   - id: state-client
     description: The l9-state release whose client Claude sessions install.
     producer: Quantum-L9/l9-state

@@ -362,12 +362,26 @@ PY
   return 0
 }
 
+# The same for the Gate SDK, the only package a State call needs: a venv that lost it
+# under an unchanged fingerprint was reported cached, so `make venv`, the advice a session
+# without it gets, installed nothing.
+_gate_sdk_installed() {
+  local pin="" found=""
+  pin="$(sed -n 's/^ *"constellation-node-sdk==\([^"]*\)".*/\1/p' "$GOV_ROOT/pyproject.toml" 2>/dev/null)"
+  [ -n "$pin" ] || return 0
+  found="$("$VENV_PYTHON" -B -I -c \
+    'from importlib import metadata; print(metadata.version("constellation-node-sdk"))' 2>/dev/null)"
+  [ "$found" = "$pin" ] && return 0
+  echo "UV: constellation-node-sdk ${found:-absent} installed, pyproject.toml pins $pin; synchronization required" >&2
+  return 1
+}
+
 # The pin is part of the cache-hit proof itself, not a check-only add-on: in
 # `check` a drifted venv falls through to "synchronization required", and in
 # `apply` (runtime_binding's environment heal) it re-synchronizes instead of
 # being reported cached and left unbound.
 if [ "$current" = "$expected" ] && [ -x "$VENV_PYTHON" ] && [ -z "$_arch_mismatch" ] \
-   && _memory_pin_installed; then
+   && _memory_pin_installed && _gate_sdk_installed; then
   # Diagnostic, not a machine result: stdout in this chain is the sessionStart
   # JSON payload, so every human-readable line must go to stderr (F-08).
   echo "UV: cached locked environment" >&2

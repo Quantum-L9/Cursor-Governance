@@ -6,7 +6,7 @@ description: >-
   need state to close the persistence and continuity loop"). Cursor-Governance owns the
   meaning of these record kinds; l9-state owns the mechanics (revisions, digests, fencing,
   journal, cursors, retention). Nothing here adds State semantics: every operation below is
-  an existing l9-state v1.0 action reached through StateClient over Gate and TransportPacket.
+  an existing l9-state v1.0 action reached through the public Gate SDK and TransportPacket.
 authority:
   meaning: Quantum-L9/Cursor-Governance (governance/cto-mode/)
   mechanics: Quantum-L9/l9-state (contracts/STATE_OPERATION_SEMANTICS.yaml, src/l9_state/models.py)
@@ -22,7 +22,7 @@ authority:
     off, so every other surface, Cursor included, keeps the local backend until it is
     provisioned and qualified.
 transport:
-  client: l9_state.client.StateClient
+  client: constellation_node_sdk.GateClient (public, locked in uv.lock)
   route: Gate (constellation_node_sdk GateClient) with TransportPacket payloads only
   forbidden:
     - a direct State URL or a State host in Cursor-Governance configuration
@@ -233,8 +233,11 @@ inbox:
     inbox ack moves the checkpoint to the cursor read returned, after the messages are handled.
     Both need the switch on: an inbox lives in State alone, never in a local file.
   read: >-
-    state.events with consumer_ref = the reading session's consumer principal; every event
-    is followed by state.get of its state_ref, because events carry no payload
+    state.events with consumer_ref = the reading session's consumer principal. Events
+    carry no payload, so state.get then reads the inbox before the page's first event (when it
+    has a prior revision) and at its newest event: at most three State calls for a page, however
+    many messages are unread. The messages only the newer one holds are the unread ones. If the
+    newer one lacks an earlier message, the read is refused
   checkpoint: >-
     state.ack of next_cursor after the messages are handled; resume reads from that per-session
     checkpoint as the same consumer principal. coverage resync_required means re-read the
@@ -330,7 +333,7 @@ switch:
   off_behaviour: memory cto-state snapshot, then the local ledger (unchanged)
   on_behaviour: >-
     State only (see backend_authority). No code change is needed to turn it on once State is live: the transport is
-    StateClient over GateClient from the platform's Gate environment (GATE_URL ...).
+    the public Gate SDK's GateClient from the platform's Gate environment (GATE_URL ...).
   qualification: >-
     Not a gate for State qualification (master M-ASN-CG-195): Cursor-Governance asks no
     change of State and blocks no State campaign; activation waits on State's admission of

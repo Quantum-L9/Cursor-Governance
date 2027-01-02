@@ -2668,8 +2668,8 @@ def note(
 ) -> list[str]:
     """Record continuation content in an existing session record; the lines to print.
 
-    Only ``CONTINUATION_KEYS``, ``blockers`` and ``holds`` change, on the payload State holds
-    now, so a hook's concurrent write is kept: a conflict is re-read and re-applied once.
+    Only ``CONTINUATION_KEYS``, ``blockers``, ``holds`` and the time change, on the payload State
+    holds now, so a hook's concurrent write is kept: a conflict is re-read and re-applied once.
     ``done`` removes an entry from whichever list has it; next action ``none`` says nothing is
     left. Raises on every failure.
     """
@@ -2727,6 +2727,8 @@ def note(
         if str(payload.get("end_reason") or "").startswith(ADOPTED_PREFIX):
             dropped.append(f"taken back: this session's work was {payload['end_reason']}")
             payload.update(ended_at=None, end_reason=None)
+        if payload != held:  # a repeated note stays "already says this"
+            payload["updated_at"] = _now()
         outcome = store.put(
             scope(session_id), OBJECT_ID, KIND, payload, label="session.note", current=current
         )

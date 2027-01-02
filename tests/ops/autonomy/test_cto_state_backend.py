@@ -58,6 +58,7 @@ REQUEST_SCHEMA = {
     "state.renew": "StateRenewRequest",
     "state.release": "StateReleaseRequest",
     "state.events": "StateEventReadRequest",
+    "state.operation.inspect": "StateOperationInspectRequest",
     "state.ack": "StateAckRequest",
 }
 
@@ -1397,6 +1398,7 @@ _ANSWERS = {
     "StateEventPage": "state.events",
     "StateAckReceipt": "state.ack",
     "StateProblem": "failed",
+    "StateOperationInspectResult": "state.operation.inspect",
 }
 
 

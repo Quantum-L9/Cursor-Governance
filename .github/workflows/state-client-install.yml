@@ -4,15 +4,17 @@
 # packages its CTO State backend needs (governance/cto-mode/state/), from the
 # sources ops/config/state-binding.json names:
 #
-#   1. read the binding: the private Quantum-L9/l9-state commit and the
-#      constellation-node-sdk release
+#   1. read the binding: the private Quantum-L9/l9-state commit
 #   2. check out l9-state at exactly that commit with the existing GH_TOKEN
 #      private-read route (the one memory-cross-repo.yml uses), credentials
 #      never persisted, and refuse any other commit
-#   3. build the State wheel with Core's python-uv recipe (uv build) in this
-#      isolated job; the governance environment itself stays wheels-only
+#   3. fetch the constellation-node-sdk wheel that commit's uv.lock names and
+#      refuse any other digest: the binding engine moves the commit, so the Gate
+#      SDK moves with the State client and has no pin of its own to fall behind
+#   4. fetch the released State wheel, or build it before a release with Core's
+#      python-uv recipe (uv build) in this isolated job; the governance
+#      environment itself stays wheels-only
 #      (ops/scripts/ensure_uv_environment.sh --no-build)
-#   4. fetch the bound constellation-node-sdk wheel and refuse any other digest
 #   5. install exactly those two wheels into a clean environment; a dependency
 #      that demands another source for either (a git URL) is refused
 #   6. run tests/ops/state/test_state_client_install.py with
@@ -123,9 +125,6 @@ jobs:
           binding=ops/config/state-binding.json
           repository="$(jq -er '.state.repository' "${binding}")"
           ref="$(jq -er '.state.ref' "${binding}")"
-          gate_url="$(jq -er '.gate_sdk.pypi_wheel_url' "${binding}")"
-          gate_wheel="$(jq -er '.gate_sdk.pypi_wheel' "${binding}")"
-          gate_sha256="$(jq -er '.gate_sdk.pypi_wheel_sha256' "${binding}")"
           if [ "${repository}" != "Quantum-L9/l9-state" ]; then
             echo "::error::binding repository ${repository} is not Quantum-L9/l9-state"
             exit 1
@@ -134,33 +133,7 @@ jobs:
             echo "::error::state.ref must be a full commit SHA, got ${ref}"
             exit 1
           fi
-          {
-            echo "ref=${ref}"
-            echo "gate_url=${gate_url}"
-            echo "gate_wheel=${gate_wheel}"
-            echo "gate_sha256=${gate_sha256}"
-          } >> "$GITHUB_OUTPUT"
-
-      - name: Fetch the bound Gate SDK wheel and verify its digest
-        id: gate
-        env:
-          URL: ${{ steps.binding.outputs.gate_url }}
-          WHEEL: ${{ steps.binding.outputs.gate_wheel }}
-          EXPECTED: ${{ steps.binding.outputs.gate_sha256 }}
-        run: |
-          set -euo pipefail
-          wheelhouse="${RUNNER_TEMP}/state-wheelhouse"
-          mkdir -p "${wheelhouse}"
-          curl -fsSL --retry 3 -o "${wheelhouse}/${WHEEL}" "${URL}"
-          actual="$(sha256sum "${wheelhouse}/${WHEEL}" | cut -d' ' -f1)"
-          if [ "${actual}" != "${EXPECTED}" ]; then
-            echo "::error::${WHEEL} sha256 ${actual} is not the bound ${EXPECTED}"
-            exit 1
-          fi
-          {
-            echo "wheelhouse=${wheelhouse}"
-            echo "path=${wheelhouse}/${WHEEL}"
-          } >> "$GITHUB_OUTPUT"
+          echo "ref=${ref}" >> "$GITHUB_OUTPUT"
 
       - name: Check out the bound State commit without persisting credentials
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -182,6 +155,54 @@ jobs:
             echo "::error::checked out ${actual}, the binding names ${EXPECTED}"
             exit 1
           fi
+
+      # No Gate SDK version is written in this repository's binding: the bound commit's own
+      # uv.lock names the wheel and its digest, so moving state.ref moves both together.
+      - name: Fetch the Gate SDK wheel the bound State commit locks and verify its digest
+        id: gate
+        env:
+          LOCK: state-src/uv.lock
+        run: |
+          set -euo pipefail
+          pin="$(python -I - "${LOCK}" <<'PY'
+          import re
+          import sys
+          import tomllib
+
+          with open(sys.argv[1], "rb") as handle:
+              packages = tomllib.load(handle)["package"]
+          found = [entry for entry in packages if entry["name"] == "constellation-node-sdk"]
+          if len(found) != 1:
+              sys.exit(f"::error::the State lock has {len(found)} constellation-node-sdk entries, not one")
+          if found[0]["source"] != {"registry": "https://pypi.org/simple"}:
+              sys.exit("::error::the State lock takes constellation-node-sdk from a source that is not PyPI")
+          name = f"constellation_node_sdk-{found[0]['version']}-py3-none-any.whl"
+          wheels = [
+              (wheel["url"], wheel["hash"])
+              for wheel in found[0].get("wheels", [])
+              if re.fullmatch(r"https://files\.pythonhosted\.org/[\w/.-]+/" + re.escape(name), wheel["url"])
+              and re.fullmatch(r"sha256:[0-9a-f]{64}", wheel.get("hash", ""))
+          ]
+          if len(wheels) != 1:
+              sys.exit(f"::error::the State lock names {len(wheels)} digest-bound PyPI wheels {name}, not one")
+          print(name, wheels[0][1].removeprefix("sha256:"), wheels[0][0])
+          PY
+          )"
+          read -r wheel expected url <<< "${pin}"
+          wheelhouse="${RUNNER_TEMP}/state-wheelhouse"
+          mkdir -p "${wheelhouse}"
+          curl -fsSL --retry 3 -o "${wheelhouse}/${wheel}" "${url}"
+          actual="$(sha256sum "${wheelhouse}/${wheel}" | cut -d' ' -f1)"
+          if [ "${actual}" != "${expected}" ]; then
+            echo "::error::${wheel} sha256 ${actual} is not the locked ${expected}"
+            exit 1
+          fi
+          {
+            echo "wheelhouse=${wheelhouse}"
+            echo "path=${wheelhouse}/${wheel}"
+            echo "wheel=${wheel}"
+            echo "sha256=${actual}"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Fetch the released State wheel, or build it before a release (Core python-uv recipe)
         id: wheel
@@ -279,6 +300,7 @@ jobs:
           L9_STATE_CLIENT_INTERPRETER: ${{ steps.env.outputs.interpreter }}
           L9_STATE_CLIENT_WHEELHOUSE: ${{ steps.gate.outputs.wheelhouse }}
           L9_STATE_WHEEL_SHA256: ${{ steps.wheel.outputs.sha256 }}
+          L9_STATE_CLIENT_LOCK: state-src/uv.lock
         run: uv run --locked --no-sync pytest -q tests/ops/state/test_state_client_install.py
 
       - name: Record the proof
@@ -286,8 +308,8 @@ jobs:
         env:
           REF: ${{ steps.binding.outputs.ref }}
           WHEEL_SHA256: ${{ steps.wheel.outputs.sha256 }}
-          GATE_WHEEL: ${{ steps.binding.outputs.gate_wheel }}
-          GATE_SHA256: ${{ steps.binding.outputs.gate_sha256 }}
+          GATE_WHEEL: ${{ steps.gate.outputs.wheel }}
+          GATE_SHA256: ${{ steps.gate.outputs.sha256 }}
           JOB_STATUS: ${{ job.status }}
         run: |
           {
