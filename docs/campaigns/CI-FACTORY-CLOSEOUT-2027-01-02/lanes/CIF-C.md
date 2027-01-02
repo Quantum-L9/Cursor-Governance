@@ -46,7 +46,9 @@ Cognitive.Engine.Graphs #996 then moved all six pin bindings. Nothing is left to
 
 ## Acceptance
 
-- The same rule, run over this tree, reports nothing. On the base it reports line 295.
+- Core's scan (`l9-ci semgrep run`, SDK `8d866bc0`, Core's policy and identity map) has one blocking
+  finding on the base, line 295, and none here. Both runs scanned the same files. The community
+  registry rules were left out of this local run; no finding of theirs blocked the release.
 - `test_no_script_runs_text_with_exec_or_eval` fails on the base and passes here.
 - `tests/test_native_weaker_rules.py`, which needs a real compiler, passes before and after the
   change with the same assertions and in the same time.
