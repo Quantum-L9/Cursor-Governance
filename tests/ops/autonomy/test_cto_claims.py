@@ -33,6 +33,7 @@ class FakeRest:
         self.comments: dict[int, dict[str, Any]] = {}
         self.labels: dict[int, list[str]] = {}
         self.calls: list[tuple[str, str]] = []
+        self.visibility: str | None = "private"
         self._next = 100
 
     def _id(self) -> int:
@@ -46,6 +47,8 @@ class FakeRest:
         if int(params.get("page", "1")) > 1:
             return []
         parts = route.split("/")
+        if len(parts) == 3:
+            return {"visibility": self.visibility} if self.visibility else {}
         if parts[-1] == "issues":
             label = params.get("labels")
             return [

@@ -445,11 +445,7 @@ def _active_claims(record: Mapping[str, Any], campaign: str, repo: str) -> set[s
     try:
         store = choice.require()
         for lane in sorted(lanes):
-            held = store.read(
-                cto_state_backend.campaign_scope(campaign), cto_state_backend.lane_object(lane)
-            )
-            claim = ((held or {}).get("payload") or {}).get("claim") or {}
-            if claim.get("state") == "released":
+            if claims.is_released(claims.lane_claim(store.read, campaign, lane)):
                 lanes.discard(lane)
         found = store.read(
             cto_state_backend.repo_scope(repo), cto_state_backend.RESERVATIONS_OBJECT
@@ -1232,20 +1228,30 @@ class MirrorError(CampaignError):
     """The local ledger was written but its registry mirror was not (exit 4)."""
 
 
-def push_ledger(workspace: Path, rest: Any | None = None) -> list[str]:
-    """Mirror decisions.json into the campaign's registry record on every repo.
+def push_ledger(
+    workspace: Path, rest: Any | None = None, *, skipped: list[str] | None = None
+) -> list[str]:
+    """Mirror decisions.json into the campaign's registry record on every private repo.
 
     A repository with no record for the campaign gets one, owned by this CTO
     session with no lanes, so the first decision is mirrored before any lane is
     registered. Raises MirrorError naming every repository whose mirror failed;
     the local ledger is never rolled back, so the operator's answer is never lost.
+
+    With State switched on, State keeps the text of each decision and the mirror names it. A
+    repository that is not private gets no mirror; ``skipped`` collects it with the reason.
     """
     campaign = load_campaign(workspace)
     decisions = load_decisions(workspace)["decisions"]
+    texts = not cto_state_backend.switch_on()
     # FP-2 item 7: the mirror carries the pool and the obligations, not only decisions.
-    obligations = packet_section(
-        transfer_packet(workspace, to_session="registry-mirror"), "OBLIGATIONS"
-    )
+    if texts:
+        obligations = packet_section(
+            transfer_packet(workspace, to_session="registry-mirror"), "OBLIGATIONS"
+        )
+    else:
+        document, ledger, sends, observations, _, _ = _packet_state(workspace, None)
+        obligations = _obligations(document, ledger, sends, observations, texts=False)
     client = rest or registry_rest()
     claims = _claims()
     done: list[str] = []
@@ -1261,9 +1267,13 @@ def push_ledger(workspace: Path, rest: Any | None = None) -> list[str]:
                 create=True,
                 pool=campaign.get("pool") or [],
                 obligations=obligations,
+                texts=texts,
             )
             done.append(repo)
         except claims.ClaimsError as exc:
+            if skipped is not None and isinstance(exc, claims.NotPrivateError):
+                skipped.append(f"{repo}: {exc.why}")
+                continue
             failed.append(f"{repo}: {exc}")
     if failed:
         raise MirrorError(
@@ -1274,14 +1284,63 @@ def push_ledger(workspace: Path, rest: Any | None = None) -> list[str]:
     return done
 
 
-def _mirror_after_write(workspace: Path) -> None:
-    """Every ask/answer is mirrored when a campaign exists; a bare ledger is local only."""
-    if campaign_path(workspace).exists():
-        push_ledger(workspace)
+def _mirror_after_write(workspace: Path, args: argparse.Namespace) -> None:
+    """Every ask/answer is mirrored when a campaign exists; a bare ledger is local only.
+
+    With State switched on, ``run`` writes State first and the mirror after it.
+    """
+    if not campaign_path(workspace).exists():
+        return
+    if cto_state_backend.switch_on():
+        args._mirror_after_state = True
+        return
+    push_ledger(workspace)
+
+
+def mirror_after_state(workspace: Path) -> list[str]:
+    """Copy the ledger to the private repositories once State has it; say what got no copy.
+
+    State has the record, so a copy that is not written never fails the command.
+    """
+    skipped: list[str] = []
+    done: list[str] = []
+    try:
+        done = push_ledger(workspace, skipped=skipped)
+    except MirrorError as exc:
+        print(f"cto_campaign: State has the ledger; {exc}", file=sys.stderr)
+    for line in skipped:
+        print(f"cto_campaign: State has the ledger; no copy in {line}", file=sys.stderr)
+    return done
+
+
+#: What ``remote_records`` names instead of a repository while State keeps the ledger.
+STATE_PLACE = "State"
+
+
+def _mirror_place(place: str) -> str:
+    return place if place == STATE_PLACE else f"the registry mirror on {place}"
+
+
+def _state_record(campaign: str) -> dict[str, Any]:
+    """The campaign's decisions as State has them, in the form of a registry record."""
+    choice = cto_state_backend.resolve_backend(port_factory=STATE_PORT_FACTORY)
+    try:
+        store = choice.require()
+        assert store is not None  # the switch is on, so ``require`` returned State or raised
+        found = store.read(cto_state_backend.campaign_scope(campaign), "campaign")
+    except cto_state_backend.StateUnavailable as exc:
+        return {"status": "unknown", "reason": str(exc)}
+    if found is None:
+        return {"status": "absent"}
+    ledger = (found.get("payload") or {}).get("decisions_record") or {}
+    return {"status": "ok", "decisions": list(ledger.get("decisions") or [])}
 
 
 def remote_records(workspace: Path, rest: Any | None = None) -> dict[str, dict[str, Any]]:
+    """The ledger as it is kept elsewhere: State's, or with State off each registry mirror."""
     campaign = load_campaign(workspace)
+    if cto_state_backend.switch_on():
+        return {STATE_PLACE: _state_record(campaign["campaign"])}
     client = rest or registry_rest()
     return {
         repo: _claims().read_records(client, repo=repo, campaign=campaign["campaign"])
@@ -1332,7 +1391,12 @@ def restore_ledger(workspace: Path) -> dict[str, Any]:
 
 
 def set_campaign_hold(workspace: Path, *, held: bool, decision_id: str | None) -> list[str]:
-    """HOLD, or GO naming the answered operator decision that released it."""
+    """HOLD, or GO naming the answered operator decision that released it.
+
+    Every registry record the campaign has gets the change, whatever happens to another one;
+    one record that says HOLD holds the campaign. A repository without a record is named, and
+    it is an error only when none of them has one. Returns the repositories written to.
+    """
     if not held:
         if not decision_id:
             raise CampaignError("release needs --decision <id>")
@@ -1344,7 +1408,10 @@ def set_campaign_hold(workspace: Path, *, held: bool, decision_id: str | None) -
     campaign = load_campaign(workspace)
     client = registry_rest()
     claims = _claims()
+    what = "hold" if held else "release"
     done: list[str] = []
+    absent: list[str] = []
+    failed: list[str] = []
     for repo in campaign["repos"]:
         try:
             claims.set_hold(
@@ -1356,11 +1423,31 @@ def set_campaign_hold(workspace: Path, *, held: bool, decision_id: str | None) -
                 released_by=decision_id,
             )
         except claims.ClaimsError as exc:
-            raise CampaignError(
-                f"{'hold' if held else 'release'} not recorded on {repo}: {exc}"
-                + (f" (already recorded on {', '.join(done)})" if done else "")
-            ) from exc
+            # Only an answer that there is no record is "absent"; an unreadable one is a failure.
+            record = claims.read_records(client, repo=repo, campaign=campaign["campaign"])
+            if record["status"] == "absent":
+                absent.append(repo)
+            else:
+                failed.append(f"{repo}: {exc}")
+            continue
         done.append(repo)
+    if failed:
+        raise CampaignError(
+            f"{what} not recorded on {'; '.join(failed)}"
+            + (f" (already recorded on {', '.join(done)})" if done else "")
+        )
+    if not done:
+        raise CampaignError(
+            f"{what} not recorded: campaign {campaign['campaign']} has no registry record on "
+            f"{', '.join(absent)}. A HOLD stands in the campaign's registry record, and there is "
+            "none: launch nothing and stop each child with a message"
+        )
+    if absent:
+        print(
+            f"cto_campaign: no registry record in {', '.join(absent)}; the {what} stands in "
+            f"{', '.join(done)}",
+            file=sys.stderr,
+        )
     return done
 
 
@@ -4215,6 +4302,46 @@ def _merge_bar_lines(campaign: dict[str, Any]) -> list[str]:
     return lines
 
 
+def _obligations(
+    campaign: Mapping[str, Any],
+    decisions: Sequence[Mapping[str, Any]],
+    sends: Sequence[Mapping[str, Any]],
+    observations: Mapping[str, Any],
+    *,
+    texts: bool = True,
+) -> list[str]:
+    """What the campaign still owes: open decisions, unacknowledged sends, red and merged PRs.
+
+    Without ``texts`` an open decision is its id and state; no word anyone wrote in it is used.
+    """
+    items: list[str] = []
+    for state in ("pending", "routed"):
+        for d in decisions:
+            if d.get("state") != state:
+                continue
+            line = f"decision {d['id']} {state}"
+            if texts:
+                to = f" to {d.get('routed_to')}" if state == "routed" else ""
+                line += f"{to}: {d['question']}"
+            items.append(line)
+    items.extend(
+        f"send {s.get('id')} {s.get('kind')} to {s.get('to')} at {s.get('sent_at_utc')}"
+        + (f" pr={s['pr']}" if s.get("pr") else "")
+        + " unacknowledged"
+        for s in sends
+        if not s.get("acked") and not s.get("aged_out")
+    )
+    single = campaign["repos"][0] if len(campaign["repos"]) == 1 else None
+    keys = [key for e in campaign.get("pool") or [] for key in entry_pr_keys(e, single)]
+    for key in dict.fromkeys(keys):
+        obs = observations.get(key) or {}
+        if obs.get("state") == "merged":
+            items.append(f"{key} satisfied: merged at {obs.get('merge_commit') or '-'}")
+        elif obs.get("failing"):
+            items.append(f"{key} red: {', '.join(obs['failing'])} (fix-first)")
+    return items
+
+
 def transfer_packet(
     workspace: Path,
     *,
@@ -4337,29 +4464,8 @@ def transfer_packet(
     if not in_force and not reserved:
         out.append("  (none recorded)")
     out.append("OBLIGATIONS:")
-    obligations: list[str] = []
-    obligations.extend(
-        f"  decision {d['id']} pending: {d['question']}"
-        for d in decisions
-        if d.get("state") == "pending"
-    )
-    obligations.extend(
-        f"  decision {d['id']} routed to {d.get('routed_to')}: {d['question']}" for d in reserved
-    )
-    obligations.extend(
-        f"  send {s.get('id')} {s.get('kind')} to {s.get('to')} at {s.get('sent_at_utc')}"
-        + (f" pr={s['pr']}" if s.get("pr") else "")
-        + " unacknowledged"
-        for s in sends
-        if not s.get("acked") and not s.get("aged_out")
-    )
-    for key in dict.fromkeys(keys):
-        obs = observations.get(key) or {}
-        if obs.get("state") == "merged":
-            obligations.append(f"  {key} satisfied: merged at {obs.get('merge_commit') or '-'}")
-        elif obs.get("failing"):
-            obligations.append(f"  {key} red: {', '.join(obs['failing'])} (fix-first)")
-    out.extend(obligations or ["  (none recorded)"])
+    obligations = _obligations(campaign, decisions, sends, observations)
+    out.extend([f"  {line}" for line in obligations] or ["  (none recorded)"])
     out.append("DIRECTIVES:")
     # FP-2 item 6: every send this CTO recorded (ASSIGN, ANSWER, DIRECTIVE, ...), acked or not.
     out.extend(
@@ -4789,14 +4895,14 @@ def mirror_id_check(workspace: Path) -> Callable[[str], None]:
         for repo, record in remote_records(workspace).items():
             if record["status"] == "unknown":
                 raise CampaignError(
-                    f"cannot check {decision_id} against the registry mirror on {repo}: "
+                    f"cannot check {decision_id} against {_mirror_place(repo)}: "
                     f"{record.get('reason') or 'unreadable'}"
                 )
             if record["status"] == "ok" and any(
                 d.get("id") == decision_id for d in record["decisions"] or []
             ):
                 raise CampaignError(
-                    f"decision {decision_id} already exists in the registry mirror on {repo}; "
+                    f"decision {decision_id} already exists in {_mirror_place(repo)}; "
                     "restore the ledger (`decide restore`) instead of re-asking"
                 )
 
@@ -8578,6 +8684,13 @@ def run(args: argparse.Namespace) -> int:
         code = _run(args)
         if consequential and code == 0 and args.command != "tick":
             write_state(workspace, str(args.command), getattr(args, "_recorded_send", None))
+            if getattr(args, "_mirror_after_state", False):
+                repos = mirror_after_state(workspace)
+                if getattr(args, "decide_command", None) == "push":
+                    if getattr(args, "json", False):
+                        _emit({"pushed": repos, "state": True})
+                    else:
+                        print("ledger written to " + ", ".join(["State", *repos]))
         return code
     finally:
         supersede_verify.ACTIVE.reset(token)
@@ -9174,7 +9287,7 @@ def _run(args: argparse.Namespace) -> int:
                 _emit({"decision": decision, "text": text})
             else:
                 print(text)
-            _mirror_after_write(workspace)
+            _mirror_after_write(workspace, args)
             return 0
         if command == "answer":
             decision = decide_answer(
@@ -9192,7 +9305,7 @@ def _run(args: argparse.Namespace) -> int:
             else:
                 print(f"{decision['id']} answered: {_answer_text(decision)}")
                 _report_snapshot(snap)
-            _mirror_after_write(workspace)
+            _mirror_after_write(workspace, args)
             return 0
         if command == "route":
             decision = decide_route(workspace, decision_id=args.decision_id, to=args.to)
@@ -9200,7 +9313,7 @@ def _run(args: argparse.Namespace) -> int:
                 _emit({"decision": decision})
             else:
                 print(f"{decision['id']} routed to {decision['routed_to']} (open, not answered)")
-            _mirror_after_write(workspace)
+            _mirror_after_write(workspace, args)
             return 0
         if command == "supersede":
             decision = decide_supersede(
@@ -9210,7 +9323,7 @@ def _run(args: argparse.Namespace) -> int:
                 _emit({"decision": decision})
             else:
                 print(f"{decision['id']} superseded by {decision['superseded_by']}")
-            _mirror_after_write(workspace)
+            _mirror_after_write(workspace, args)
             return 0
         if command == "retract":
             decision = decide_retract(workspace, decision_id=args.decision_id, reason=args.reason)
@@ -9220,7 +9333,7 @@ def _run(args: argparse.Namespace) -> int:
                 print(
                     f"{decision['id']} retracted (tombstone kept): {decision['retracted_reason']}"
                 )
-            _mirror_after_write(workspace)
+            _mirror_after_write(workspace, args)
             return 0
         if command == "pending":
             open_items = pending(workspace)
@@ -9250,6 +9363,9 @@ def _run(args: argparse.Namespace) -> int:
                 print(block)
             return 0
         if command == "push":
+            if cto_state_backend.switch_on():
+                _mirror_after_write(workspace, args)
+                return 0
             repos = push_ledger(workspace)
             if json_out:
                 _emit({"pushed": repos})
@@ -9261,14 +9377,16 @@ def _run(args: argparse.Namespace) -> int:
             if json_out:
                 _emit({"restored": document})
             else:
-                print(f"restored {len(document['decisions'])} decision(s) from the registry")
+                source = "State" if cto_state_backend.switch_on() else "the registry"
+                print(f"restored {len(document['decisions'])} decision(s) from {source}")
             return 0
         if args.remote:
             lines, records = ledger_mismatch(workspace)
             if json_out:
                 _emit({"mismatch": lines, "records": records})
             else:
-                print("\n".join(lines) if lines else "local ledger matches the registry mirror")
+                place = "State" if cto_state_backend.switch_on() else "the registry mirror"
+                print("\n".join(lines) if lines else f"local ledger matches {place}")
             return 5 if lines else 0
         _emit(load_decisions(workspace))
         return 0
