@@ -1,8 +1,8 @@
 $schema: l9.cursor-rules-manifest/v2
-generated_utc: '2027-01-02T02:25:38Z'
+generated_utc: '2027-01-02T02:30:33Z'
 generator: ops/scripts/generate_rules_manifest.py
 rules_directory: rules
-source_tree_digest: sha256:c5c0786d44fe1b229d84dc096ca7f93cfa22724587296011c7d49d8a97340a64
+source_tree_digest: sha256:d6c65ae1f7befe60d423e98c439d67afcbb9ab684269a2e448cd60a2874d0f9f
 summary:
   total_mdc_files: 68
   always_apply_true: 36
@@ -25,8 +25,8 @@ rules:
   globs: null
   first_heading: Global rules
   has_yaml_frontmatter: true
-  line_count: 62
-  content_digest: sha256:c938c8092d16266bb24a6d2873a7bf88f71fd627c89ab28ea2b4967a7c8be38c
+  line_count: 52
+  content_digest: sha256:8f77e4ffa925d852ffae4630d1ea4007d8ffa5f01390499cb5f006abaa364d0b
   authority: canonical_global
   context_cost: moderate
   deprecated: false
@@ -179,8 +179,8 @@ rules:
   globs: null
   first_heading: Maximum velocity + research fan-out
   has_yaml_frontmatter: true
-  line_count: 52
-  content_digest: sha256:92c9dc083660cfdec3733f9859095c4c77d3e4364584cb0dd0ad9153f998b862
+  line_count: 49
+  content_digest: sha256:ace58ccf9f99791adedca51433651a9c049e51e3db4320c5d1de9258cb4807d1
   authority: canonical_global
   context_cost: minimal
   deprecated: false
@@ -223,10 +223,10 @@ rules:
   globs: null
   first_heading: Execute As Instructed — Locked Actions Exactly, Outcomes By The Best Compliant Route
   has_yaml_frontmatter: true
-  line_count: 98
-  content_digest: sha256:ed36e20d2a96ea74f252a430d79098994954af5cd7fb38b3ef2867e1ca362fe0
+  line_count: 55
+  content_digest: sha256:b295ce3e3efa37773528958256adedc02ccdc2aad54fcc40e17620e1887a2610
   authority: canonical_global
-  context_cost: moderate
+  context_cost: minimal
   deprecated: false
   replacement: null
   removal_plan: null
@@ -1408,8 +1408,8 @@ rules:
   globs: null
   first_heading: The Owner Decides A Mismatch; History Is Evidence
   has_yaml_frontmatter: true
-  line_count: 55
-  content_digest: sha256:b40c21a3698a528b55d92865ee01aa3393e4468ee739da644a2a87af95d559be
+  line_count: 36
+  content_digest: sha256:c0cba5356569037f29a67b8d50bdc94680e7e3faf98465e7d903e5bc02dc438c
   authority: canonical_global
   context_cost: minimal
   deprecated: false
