@@ -464,6 +464,9 @@ column harder to reach. No fresh session has run on the merged rules yet.
   workaround in the agent's own scope, and the repeated run delivered both items.
 - Three cases show no difference. They show that the change did not break reuse, closing a met
   outcome, or a locked action. They are not evidence of improvement.
+- The rules were shortened afterwards to stay inside the always-loaded budget. The schema, the
+  locked TODO and the two-item cases were run again on the final text with the new-rules
+  result each time. The other two were not run again.
 - A wider comparison in separate headless sessions was declined at the permission prompt and
   was not run.
 
