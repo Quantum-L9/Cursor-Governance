@@ -37,9 +37,12 @@ When executing a GMP or following explicit instructions from a document:
    building. If it meets every acceptance criterion, show that on the exact revision and
    close the outcome. If it falls short, extend it where that is the better route
    (`00-global`, Material choices). "It looks sufficient" is not evidence.
+   With no stated criterion it cannot be closed this way: do the step, or ask its owner.
 7. **A LOCKED ACTION YOU BELIEVE IS REDUNDANT OR WRONG GOES TO ITS OWNER** — Send the
    evidence and the amendment you propose to whoever owns the plan, and continue
-   independent steps. Until the owner amends it, it stays owed as written.
+   independent steps. If no amendment has come when those are done, execute it as written
+   and report the observation beside it. If executing it would do harm that is hard to undo,
+   it is a blocker under item 4 instead.
 
 Items 1–3 are a monotonic narrowing of org law (L9-MONOTONIC-001): a locked
 plan binds more tightly than the default autonomy. Org law is cited at
@@ -78,7 +81,7 @@ decision autonomy (2026-12-10).
 ## Correct Pattern
 
 - ✅ Execute the instruction exactly as written
-- ✅ If you believe there's an issue, execute first, then report the observation
+- ✅ If you believe there's an issue, follow item 7: tell the owner, and the action stays owed
 - ✅ Let the plan's owner decide if the instruction should be modified
 - ✅ "The outcome is already met by `path:line`; here is the passing check" for a required outcome
 

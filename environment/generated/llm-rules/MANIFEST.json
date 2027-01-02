@@ -87,9 +87,9 @@
       "alias": null,
       "class": "always",
       "output": "09-execute-as-instructed.md",
-      "output_sha256": "72ff9b31b14638e7345782b99f2ad06bfd9f346182ebd087f6c5713885ed05e8",
+      "output_sha256": "8862c90350568aba50c49461edbf7f01dc51c5dfcaef1e4514f0761af2dc4e02",
       "source": "rules/09-execute-as-instructed.mdc",
-      "source_sha256": "d083eb86a05f58362859dc23de4f22027c663845f8f204a36f643e7e9fa36865",
+      "source_sha256": "ed36e20d2a96ea74f252a430d79098994954af5cd7fb38b3ef2867e1ca362fe0",
       "stem": "09-execute-as-instructed"
     },
     {
@@ -632,5 +632,5 @@
     "skipped_agent_requested": 14,
     "source_mdc": 68
   },
-  "tree_sha256": "dd856354ae09f193784b4f129ae373b916f06446c0aa2f84c087b9cdeef27e66"
+  "tree_sha256": "19511fe188ea2a66508e9846d1098edae8ca0c322c573b956d5b44291774b243"
 }

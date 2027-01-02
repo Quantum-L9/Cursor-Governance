@@ -1,9 +1,9 @@
 {
   "$schema": "l9.cursor-rules-manifest/v2",
-  "generated_utc": "2027-01-02T02:22:27Z",
+  "generated_utc": "2027-01-02T02:25:38Z",
   "generator": "ops/scripts/generate_rules_manifest.py",
   "rules_directory": "rules",
-  "source_tree_digest": "sha256:8467688b44554afa35cd0868f75d2c4a7a833791434bb3d7440f24d6f59682c2",
+  "source_tree_digest": "sha256:c5c0786d44fe1b229d84dc096ca7f93cfa22724587296011c7d49d8a97340a64",
   "summary": {
     "total_mdc_files": 68,
     "always_apply_true": 36,
@@ -244,8 +244,8 @@
       "globs": null,
       "first_heading": "Execute As Instructed — Locked Actions Exactly, Outcomes By The Best Compliant Route",
       "has_yaml_frontmatter": true,
-      "line_count": 95,
-      "content_digest": "sha256:d083eb86a05f58362859dc23de4f22027c663845f8f204a36f643e7e9fa36865",
+      "line_count": 98,
+      "content_digest": "sha256:ed36e20d2a96ea74f252a430d79098994954af5cd7fb38b3ef2867e1ca362fe0",
       "authority": "canonical_global",
       "context_cost": "moderate",
       "deprecated": false,

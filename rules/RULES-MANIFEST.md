@@ -1,6 +1,6 @@
 # Cursor governance rules manifest
 
-Generated: `2027-01-02T02:22:27Z`. Source: `rules/*.mdc`.
+Generated: `2027-01-02T02:25:38Z`. Source: `rules/*.mdc`.
 
 ## Counts
 
@@ -27,7 +27,7 @@ Generated: `2027-01-02T02:22:27Z`. Source: `rules/*.mdc`.
 | `06-governance-ssot-paths.mdc` | `l9.rule.governance-ssot-paths` | global | git | always | 56 | `58fffb523343` |
 | `07-max-velocity-research.mdc` | `l9.rule.07.max.velocity.research` | global | governance | always | 52 | `92c9dc083660` |
 | `08-vps-ops.mdc` | `l9.rule.08.vps.ops` | global | git | agent_requested | 192 | `8ca195f6994d` |
-| `09-execute-as-instructed.mdc` | `l9.rule.09.execute.as.instructed` | global | general | always | 95 | `d083eb86a05f` |
+| `09-execute-as-instructed.mdc` | `l9.rule.09.execute.as.instructed` | global | general | always | 98 | `ed36e20d2a96` |
 | `10-lang-typescript.mdc` | `l9.rule.10.lang.typescript` | global | typescript | agent_requested | 182 | `bb98eadfc112` |
 | `20-lang-python.mdc` | `l9.rule.20.lang.python` | global | python | agent_requested | 190 | `fa976f39b458` |
 | `22-context7-auto-invoke.mdc` | `l9.rule.22.context7.auto.invoke` | global | git | always | 91 | `8a089dbb14ea` |
