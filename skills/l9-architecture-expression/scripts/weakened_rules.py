@@ -17,6 +17,8 @@ from __future__ import annotations
 
 import copy
 import importlib
+import importlib.abc
+import importlib.util
 import json
 from collections.abc import Callable, Iterable, Iterator
 from typing import Any
@@ -269,6 +271,22 @@ def alternatives(
         yield replaced(document, path, value)
 
 
+class Rendered(importlib.abc.InspectLoader):
+    """One module the compiler rendered, loaded as a product loads it, but from memory.
+
+    Nothing is written and ``sys.modules`` is left alone, so the operations of two contracts never
+    share a file, its cached bytecode or a name. Only the selected compiler's own rendering comes
+    here. It writes each name as a checked identifier and each value as a literal, so a pack states
+    what an operation does and never Python of its own.
+    """
+
+    def __init__(self, source: bytes) -> None:
+        self.source = source
+
+    def get_source(self, fullname: str) -> str:
+        return self.source.decode("utf-8")
+
+
 class Compiler:
     """The compiler's own code for an operation, for a path into an answer and for a verdict.
 
@@ -290,10 +308,13 @@ class Compiler:
             contract_ref="weakened",
             contract_digest="weakened",
         )
-        space: dict[str, Any] = {"__name__": "generated"}
-        source = self.behavior.render_python_behavior(payload)
-        exec(compile(source, "<generated>", "exec", dont_inherit=True), space)  # noqa: S102
-        return space["operation"]
+        loader = Rendered(self.behavior.render_python_behavior(payload))
+        spec = importlib.util.spec_from_loader("generated", loader)
+        if spec is None:
+            raise ImportError("the generated operation has no module spec")
+        module = importlib.util.module_from_spec(spec)
+        loader.exec_module(module)
+        return module.operation
 
     def first_valid(self, made: Iterable[dict[str, Any]]) -> dict[str, Any]:
         """The first contract the compiler accepts. It renders one that breaks a rule as well, and a
