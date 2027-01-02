@@ -60,7 +60,10 @@ Role gates (G13, amendment 2026-12-02):
   newest auditor commit's bytes. A path whose authorship git cannot answer is refused.
   The Bash check reads the command text only; a write that names the file indirectly is
   not seen, and the CTO's byte-identity proof at audit remains the backstop.
-* An ``auditor`` writes only test paths (``tests/**``, ``**/tests/**``, ``**/test_*.py``).
+* An ``auditor`` writes only test paths (``tests/**``, ``**/tests/**``, ``**/test_*.py``). Its
+  shell commands are judged by what they write, with the check a CTO's commands get
+  (``auditor_bash_write_decision``), and may also write its evidence: its own session
+  scratchpad, with the throwaway clones and copies in it, and ``.l9/**``.
 * A registered ``cto`` writes only ``.l9/**`` (never ``.l9/cto-mode/campaign.json``), its own
   end-session briefs, and the paths its registered master granted it in the committed
   ``docs/campaigns/<campaign>/cto-grants.json`` at ``origin/main``.
@@ -4009,7 +4012,8 @@ def auditor_patch_route_decision(
 # * Stop: stop_backstop_decision compares the worktree's diff, untracked set and unpushed
 #   commits against the same predicate, so a write no PreToolUse rule saw is still reported.
 #
-# Non-CTO sessions are unaffected by both.
+# An auditor's commands get the first check with the auditor's paths
+# (auditor_bash_write_decision). Builders and sessions without a role are unaffected by both.
 
 #: Device and descriptor paths: writing them changes no file.
 _NON_FILE_TARGET = re.compile(r"^/dev/(?:null|zero|stdout|stderr|tty|fd/\d+)$|^/proc/self/fd/\d+$")
@@ -4022,6 +4026,7 @@ def is_allowed_write(
     cwd: Path | None = None,
     session_ids: tuple[str, ...] = (),
     roles: Any = None,
+    env: Any = None,
 ) -> bool:
     """True when a session of ``session_role`` may write ``path`` at all.
 
@@ -4030,7 +4035,8 @@ def is_allowed_write(
     auditor-authored predicate plugs into later (sibling conformance-auditor campaign,
     auditor-identity lane): that lane replaces this body, never its callers. A role with no
     write scope (builder, solo) is always allowed here; the binding and auditor-authorship
-    gates still judge it separately.
+    gates still judge it separately. An auditor also writes its evidence
+    (``auditor_evidence_path``).
     """
     roles = roles if roles is not None else _session_role()
     here = cwd if cwd is not None else Path.cwd()
@@ -4040,7 +4046,33 @@ def is_allowed_write(
     candidate = Path(os.path.normpath(candidate.as_posix()))
     if _NON_FILE_TARGET.match(candidate.as_posix()):
         return True
+    if session_role == roles.ROLE_AUDITOR and auditor_evidence_path(
+        candidate, roles, session_ids, env
+    ):
+        return True
     return role_scope_decision(candidate, session_role, roles, here, tuple(session_ids)) is None
+
+
+def auditor_evidence_path(
+    path: Path, roles: Any, session_ids: tuple[str, ...] = (), env: Any = None
+) -> bool:
+    """Where an auditor keeps its evidence: its own scratchpad, with the throwaway clones and
+    copies in it, and ``.l9/**``. Never the scratchpad claim store, and never the account's
+    role and assignment records (``~/.l9/cto/**``), which the host and the tools write."""
+    if in_claim_store(path):
+        return False
+    session = next((sid for sid in session_ids if sid), None)
+    if in_session_scratchpad(path, os.environ if env is None else env, session):
+        return True
+    records = [str(Path.home() / ".l9" / "cto"), os.path.realpath(Path.home() / ".l9" / "cto")]
+    # As written and as resolved: a link in `.l9` that leads to a product file is not evidence.
+    for form in {os.path.normpath(path.as_posix()), os.path.realpath(path.as_posix())}:
+        if any(form == base or form.startswith(base + "/") for base in records):
+            return False
+        rel = roles.scope_path(Path(form))
+        if not (rel == ".l9" or rel.startswith(".l9/") or "/.l9/" in f"/{rel}"):
+            return False
+    return True
 
 
 class _Undeterminable(Exception):
@@ -4235,8 +4267,11 @@ def _git_targets(
     stdin: str | None,
     deadline: float,
     clock: Callable[[], float],
+    throwaway: Callable[[Path], bool] | None = None,
 ) -> list[Path]:
-    """Files a git command writes in the work tree, as absolute paths; else raise."""
+    """Files a git command writes in the work tree, as absolute paths; else raise.
+
+    ``throwaway`` names repositories whose work tree the session may rewrite as it likes."""
     verb = _git_verb(words)
     if verb is None or (verb not in _GIT_WORKTREE_WRITERS and verb != "commit"):
         return []
@@ -4250,6 +4285,8 @@ def _git_targets(
             given = Path(words[index + 1])
             repo = given if given.is_absolute() else here / given
     args = words[words.index(verb) + 1 :]
+    if throwaway is not None and verb != "worktree" and throwaway(repo):
+        return []
     if verb == "commit":
         if "--dry-run" in args:
             return []
@@ -5075,6 +5112,7 @@ def _segment_write_targets(
     depth: int = 0,
     piped: str | None = None,
     fed: bool = False,
+    throwaway: Callable[[Path], bool] | None = None,
 ) -> list[Path]:
     """Every path one command segment writes, judged from ``here``; else raise.
 
@@ -5113,6 +5151,7 @@ def _segment_write_targets(
                     depth + 1,
                     piped=_literal_stdout(*previous) if previous and is_fed else None,
                     fed=is_fed,
+                    throwaway=throwaway,
                 )
             )
             previous = (inner_segment, inner_stdin)
@@ -5195,7 +5234,7 @@ def _segment_write_targets(
         elif program == "find":
             raw.extend(_find_targets(args))
         elif program == "git":
-            paths.extend(_git_targets(command, here, stdin, deadline, clock))
+            paths.extend(_git_targets(command, here, stdin, deadline, clock, throwaway))
     known = dict(variables)
     known.setdefault("HOME", [str(Path.home())])
     known.setdefault("PWD", [str(here)])
@@ -5761,6 +5800,194 @@ def _scratch_redirects(
     return found
 
 
+#: What an auditor's shell command may write, and what to do instead.
+AUDITOR_WRITE_LAW = (
+    "an auditor writes test paths (tests/**, **/tests/**, **/test_*.py) and its evidence (its "
+    "own session scratchpad, with throwaway clones and copies in it, and .l9/**), whichever "
+    "tool or shell command does the writing. To try a product change, clone or copy the "
+    f"repository into the scratchpad and change it there. {ROLE_LAW}."
+)
+
+
+#: Git settings that separate the work tree or the repository from the current directory.
+_GIT_ELSEWHERE = re.compile(
+    r"--work-tree\b|--git-dir\b|\bGIT_(?:WORK_TREE|DIR)=|\bcore\.worktree\b"
+)
+#: Path-like words of a command or program, for ``_stays_in_scratch``.
+_NAMED_PATH = re.compile(
+    r"(?<![\w./:@-])(?:~|\$HOME\b|\$\{HOME\}|\.\.)?(?:/[\w.@+%=-]+)+|(?<![\w./-])\.\.(?![\w.])"
+)
+#: Ways a program or a variable can lead out of the directory it runs in without naming one.
+_LEADS_OUT = re.compile(
+    r"\bexpanduser\b|\bPath\.home\b|\bhomedir\b|\bOLDPWD\b|\bcd\s*(?:-|$|[;&|\n])|(?<![\w./-])~(?![\w/])"
+)
+
+
+#: Attributes by which a Python program reaches a directory it does not spell out.
+_PY_LEADS_OUT = frozenset({"parent", "parents", "home", "expanduser", "environ", "getenv", "argv"})
+#: Modules whose calls can run another program; their strings are commands, not prose.
+_PY_RUNS = frozenset({"subprocess", "os.system", "os.popen", "pty", "ctypes", "importlib"})
+
+
+def _python_named_texts(program: str) -> list[str] | None:
+    """The strings of a Python program that can name a path; None when that cannot be told.
+
+    Text with a space in it is prose (the body of a verdict, say) unless it begins like a
+    path. Not told of a program that can run another one. One that reaches a directory
+    without spelling it out counts as naming a path outside the scratchpad."""
+    import ast  # noqa: PLC0415
+
+    try:
+        tree = ast.parse(program)
+    except SyntaxError:
+        return None
+    texts: list[str] = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import | ast.ImportFrom):
+            names = [alias.name for alias in node.names]
+            names.append(getattr(node, "module", None) or "")
+            if any(name.split(".")[0] in _PY_RUNS for name in names):
+                return None
+        elif isinstance(node, ast.Attribute):
+            if node.attr in _PY_LEADS_OUT:
+                return ["/a/computed/directory"]
+            if _py_name(node) in _PY_RUNS:
+                return None
+        elif isinstance(node, ast.Name) and node.id in _PY_OPAQUE:
+            return None
+        elif isinstance(node, ast.Constant) and isinstance(node.value, str):
+            text = node.value
+            if not re.search(r"\s", text.strip()) or text.lstrip().startswith(("/", "~", "..")):
+                texts.append(text)
+    return texts
+
+
+def _stays_in_scratch(
+    segment: str,
+    stdin: str | None,
+    here: Path,
+    variables: dict[str, list[str]],
+    scratch: Callable[[Path], bool],
+) -> bool:
+    """True when a segment whose writes cannot be read runs inside the auditor's scratchpad
+    and names nothing outside it, so what it changes is a throwaway copy.
+
+    Running a program is no write to it: the program word and the script an interpreter runs
+    may lie elsewhere (the account's own Python, for example). Every other path named, in the
+    words, in a program fed on stdin or in a variable the segment uses, has to be inside."""
+    if not scratch(here):
+        return False
+    try:
+        words = shlex.split(segment, comments=True)
+    except ValueError:
+        words = _tolerant_words(segment)
+    command = _peel_launchers(words)
+    if not command:
+        return False
+    rest = list(command[1:])
+    if _command_parse().is_interpreter(command[0]):
+        script = next((i for i, word in enumerate(rest) if not word.startswith("-")), None)
+        if script is not None and not {"-c", "-e", "-"}.intersection(rest[:script]):
+            rest.pop(script)
+    if stdin and Path(command[0]).name.startswith("python") and "-c" not in rest:
+        named_texts = _python_named_texts(stdin)
+        texts = [*rest, stdin] if named_texts is None else [*rest, *named_texts]
+    else:
+        texts = [*rest, stdin or ""]
+    for text in list(texts):
+        for match in _VARIABLE.finditer(text):
+            name = match.group(1) or match.group(2)
+            if name in {"HOME", "PWD"}:
+                continue
+            if name not in variables:
+                return False
+            texts.extend(variables[name])
+    for text in texts:
+        if _LEADS_OUT.search(text):
+            return False
+        for match in _NAMED_PATH.finditer(text):
+            named = match.group(0)
+            if "$" in named and "HOME" not in named:
+                return False
+            named = named.replace("${HOME}", "~").replace("$HOME", "~")
+            path = Path(os.path.expanduser(named))
+            path = path if path.is_absolute() else here / path
+            if not _NON_FILE_TARGET.match(path.as_posix()) and not scratch(path):
+                return False
+    return True
+
+
+#: ``NAME=$(command)`` standing on its own, without a nested substitution.
+_CAPTURE = re.compile(
+    r"(?<![\w$'\"-])(?P<name>[A-Za-z_]\w*)=\$\((?P<inner>(?:[^()'\"`\n]|\"[^\"()`]*\"|'[^']*')*)\)"
+    r"(?=[ \t]*(?:[;&|\n]|\Z))"
+)
+
+
+def _open_captures(command: str) -> tuple[str, set[str]]:
+    """``command`` with each ``NAME=$(inner)`` replaced by ``inner``, and those names.
+
+    What the line writes is the same; the shared parser reads ``inner`` as the command it is
+    instead of splitting the assignment into words. What the names hold is not known."""
+    names = {match.group("name") for match in _CAPTURE.finditer(command)}
+    return _CAPTURE.sub(lambda match: match.group("inner"), command), names
+
+
+def _runs_held_program(command: str, name: str) -> bool:
+    """True when ``command`` has ``$NAME`` where a program stands: first in a command, after
+    a shell keyword, or behind a word that runs its arguments."""
+    return bool(
+        re.search(
+            r"(?:\A|[;&|\n({`]|\$\(|\b(?:do|then|else|elif|if|while|until|eval|source|exec|command|env"
+            r"|nohup|time|sudo|nice|xargs|timeout|parallel|stdbuf|setsid)\b"
+            r"(?:\s+(?:-\S+|[\d.]+[smhd]?|[A-Za-z_]\w*=\S*))*"
+            r"|\s-(?:c|exec|execdir|ok|okdir))"
+            rf"\s*[\"']?\$(?:{name}\b|\{{{name}\}})",
+            command,
+        )
+    )
+
+
+def _entered_directory(command: str, cwd: Path) -> Path | None:
+    """The directory ``command`` works in after the settings and ``cd``s that open it.
+
+    ``_leading_cd`` takes one literal ``cd <dir> &&``. An auditor's commands open with
+    ``S=<dir>; cd $S;`` or ``cd <dir>`` and a newline: a ``cd`` into a directory that exists
+    does not fail, so what follows runs there. None when nothing opens the command that way
+    or when it can go back to where it started."""
+    here: Path | None = None
+    plain = _opening_values(command)
+    rest = command
+    while True:
+        setting = _OPENING_VALUE.match(rest)
+        if setting is not None:
+            rest = rest[setting.end() :]
+            continue
+        match = _OPENING_CD.match(rest)
+        if match is None:
+            break
+        text = next(v for v in match.group("dq", "sq", "bare") if v is not None)
+        text = _VARIABLE.sub(
+            lambda m: plain.get(m.group(1) or m.group(2), m.group(0)), os.path.expanduser(text)
+        )
+        if "$" in text or "`" in text:
+            break
+        target = Path(text) if Path(text).is_absolute() else (here or cwd) / text
+        target = Path(os.path.normpath(target))
+        if not _is_directory(target):
+            break
+        here = target
+        rest = rest[match.end() :]
+    return None if here is None or _RETURNS_TO_START.search(rest) else here
+
+
+#: ``cd <dir>`` opening a command line, ended by ``;``, ``&&`` or a newline.
+_OPENING_CD = re.compile(
+    r"\A\s*(?:cd|pushd)\s+(?:\"(?P<dq>[^\"]*)\"|'(?P<sq>[^']*)'|(?P<bare>(?!-)[^\s;&|<>()'\"\\*?\[\]]+))"
+    r"[ \t]*(?:;(?!;)|&&|\n|\|\|\s*(?:exit|return)(?:\s+\d+)?\s*(?:;(?!;)|\n))"
+)
+
+
 def cto_bash_write_decision(
     command: str,
     cwd: Path,
@@ -5771,6 +5998,7 @@ def cto_bash_write_decision(
     budget_s: float = BASH_DECISION_BUDGET_S,
     clock: Callable[[], float] = time.monotonic,
     env: Any = None,
+    auditor: bool = False,
 ) -> Decision | None:
     """Refuse a CTO Bash command that writes outside the CTO's scope (None = no ruling).
 
@@ -5782,9 +6010,12 @@ def cto_bash_write_decision(
     ``git merge --ff-only origin/main`` in the session's own clean clone (``cto_ff_sync``),
     and a command's output redirected into the session's own scratchpad
     (``in_session_scratchpad``). Every other write keeps its classification.
+
+    ``auditor`` runs the same check for an auditor's session instead, with the auditor's
+    paths (``auditor_bash_write_decision``).
     """
     env = os.environ if env is None else env
-    if role != roles.ROLE_CTO or not command.strip():
+    if role != (roles.ROLE_AUDITOR if auditor else roles.ROLE_CTO) or not command.strip():
         return None
     command = _expand_command_variables(command, cwd)
     deadline = clock() + budget_s
@@ -5793,6 +6024,35 @@ def cto_bash_write_decision(
         f"{END_SESSION_BRIEFS}/<session-id>/** and the paths its master granted it, whichever "
         f"tool or shell command does the writing (#1610). Dispatch a builder lane. {ROLE_LAW}."
     )
+    who = "a CTO"
+    scratch: Callable[[Path], bool] | None = None
+    throwaway: Callable[[Path], bool] | None = None
+    entered: Path | None = None
+    captured: set[str] = set()
+    if auditor:
+        who = "an auditor"
+        law = AUDITOR_WRITE_LAW
+        own = next((sid for sid in session_ids if sid), None)
+
+        def scratch(path: Path) -> bool:
+            return in_session_scratchpad(path, env, own)
+
+        throwaway = scratch
+        if _GIT_ELSEWHERE.search(command):
+
+            def throwaway(repo: Path) -> bool:
+                raise _Undeterminable(f"git is pointed at another work tree than {repo}")
+
+            scratch = None
+        entered = _entered_directory(command, cwd)
+        command, captured = _open_captures(command)
+        # A setting that starts with $HOME is known: `P="$HOME/…/python"; $P -m pytest`.
+        command = re.sub(
+            r"(?<![\w$'\"])([A-Za-z_]\w*=\"?)\$(?:HOME\b|\{HOME\})",
+            lambda match: match.group(1) + str(Path.home()),
+            command,
+        )
+
     try:
         judged = _executed_segments(command)
     except _TooDeep:
@@ -5807,7 +6067,9 @@ def cto_bash_write_decision(
         value = env.get(root_name) if hasattr(env, "get") else None
         if value and root_name not in variables:
             variables[root_name] = [value]
-    leading = _leading_cd(command, cwd)
+    leading = entered if auditor else _leading_cd(command, cwd)
+    for name in captured:
+        variables.pop(name, None)
     cwds: list[Path] = [leading or cwd]
     verdicts: dict[str, bool] = {}
     previous: tuple[str, str | None] | None = None
@@ -5821,6 +6083,25 @@ def cto_bash_write_decision(
         piped = _literal_stdout(*previous) if previous and is_fed else None
         previous = (segment, stdin)
         program = _peel_launchers(list(words))
+        if auditor and program and (held := _VARIABLE.fullmatch(program[0])):
+            # `P=<python>` set after the opening `cd`: judged as the program it holds.
+            name = held.group(1) or held.group(2)
+            home = str(Path.home())
+            values = [
+                value.replace("${HOME}", home).replace("$HOME", home)
+                for value in dict.fromkeys(variables.get(name, []))
+            ]
+            if len(values) == 1 and values[0].strip() and not _SHELL_META.search(values[0]):
+                words = [*shlex.split(values[0]), *program[1:]]
+                program = _peel_launchers(list(words))
+            elif name in {"PWD", "HOME"}:
+                continue  # a directory: nothing runs (an argument the parser also lists)
+            elif not _runs_held_program(command, name):
+                continue  # an argument, which the shared parser also lists as a command
+            elif program[1:2] == ["in"] and re.search(
+                rf"\bcase\s+\"?\$\{{?{name}\}}?\"?\s+in\b", command
+            ):
+                continue  # the subject of a `case`, which the shared parser also lists as a command
         if program and _VARIABLE.fullmatch(program[0]):
             # The program is whatever the shell holds in that variable when the line runs;
             # this line did not set it first (`_expand_command_variables`), so what it
@@ -5838,12 +6119,23 @@ def cto_bash_write_decision(
                 continue
             try:
                 targets = _segment_write_targets(
-                    segment, stdin, words, here, variables, deadline, clock, piped=piped, fed=is_fed
+                    segment,
+                    stdin,
+                    words,
+                    here,
+                    variables,
+                    deadline,
+                    clock,
+                    piped=piped,
+                    fed=is_fed,
+                    throwaway=throwaway,
                 )
             except _Undeterminable as exc:
+                if scratch and _stays_in_scratch(segment, stdin, here, variables, scratch):
+                    continue
                 return Decision(
                     False,
-                    f"cannot determine what {segment.strip()[:120]!r} writes ({exc}); a CTO "
+                    f"cannot determine what {segment.strip()[:120]!r} writes ({exc}); {who} "
                     f"session refuses an undeterminable write (fail closed). {law}",
                 )
             # Redirected output into the scratchpad: exempt once per redirect, so the same
@@ -5861,14 +6153,33 @@ def cto_bash_write_decision(
                     continue
                 if key not in verdicts:
                     verdicts[key] = is_allowed_write(
-                        role, target, cwd=here, session_ids=session_ids, roles=roles
+                        role, target, cwd=here, session_ids=session_ids, roles=roles, env=env
                     )
                 if not verdicts[key]:
                     return Decision(False, f"{segment.strip()[:120]!r} writes {key}; {law}")
-        for target in _cd_targets(words, cwds, variables):
+        moved = _cd_targets(words, cwds, variables)
+        if auditor and not moved and _command_words(list(words))[:1] in (["cd"], ["pushd"]):
+            moved = [cwd]  # a directory the text does not show: judge from where it started too
+        for target in moved:
             if target not in cwds:
                 cwds.append(target)
     return None
+
+
+def auditor_bash_write_decision(
+    command: str,
+    cwd: Path,
+    role: str | None,
+    roles: Any,
+    session_ids: tuple[str, ...] = (),
+    *,
+    env: Any = None,
+) -> Decision | None:
+    """Refuse an auditor's Bash command that writes a product file (None = no ruling).
+
+    One check for both roles: ``cto_bash_write_decision`` derives what the command writes,
+    and ``is_allowed_write`` judges it with the auditor's paths."""
+    return cto_bash_write_decision(command, cwd, role, roles, session_ids, env=env, auditor=True)
 
 
 # --- end-of-turn backstop (Stop) ------------------------------------------------------------
@@ -6255,6 +6566,8 @@ def _bash_chain(
     if grant_write is not None:
         return grant_write
     out_of_scope = cto_bash_write_decision(command, cwd, role, roles, own_ids, env=env)
+    if out_of_scope is None:
+        out_of_scope = auditor_bash_write_decision(command, cwd, role, roles, own_ids, env=env)
     if out_of_scope is not None:
         return out_of_scope
     forged = auditor_trailer_forge_decision(command, cwd, role, roles, chain=chain)

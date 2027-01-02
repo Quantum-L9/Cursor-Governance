@@ -240,6 +240,11 @@ SWARM_CHILD_MERGE_REASON = (
     "(governance/cto-mode/MODE.yaml roles.swarm); publish the lane and write "
     "CTO-STATUS — the CTO integrates and the operator approves merges."
 )
+AUDITOR_MERGE_REASON = (
+    "merge denied: this session is registered as an auditor (ops/autonomy/session_role.py). "
+    "An auditor holds no merge authority (governance/cto-mode/MODE.yaml auditor_system_prompt); "
+    "post the verdict on the pull request and write CTO-STATUS: audited — the CTO integrates."
+)
 NEVER_WAIVE_REASON = (
     "Autonomy Surface Profile never waives force-push, hard-reset, "
     "destructive clean, or admin-merge."
@@ -1695,6 +1700,17 @@ def _is_merge_attempt(tool_name: str, tool_input: dict[str, Any]) -> bool:
         or _script_argvs(command, "stack_safe_merge.py")
         or _script_argvs(command, "authorize_merge.py")
     )
+
+
+def _role_merge_reason(
+    tool_name: str, tool_input: dict[str, Any], session_id: str | None
+) -> str | None:
+    """Why this session's role never merges, or None: a swarm child and an auditor."""
+    if not _is_merge_attempt(tool_name, tool_input):
+        return None
+    if session_role.is_child(session_id):
+        return SWARM_CHILD_MERGE_REASON
+    return AUDITOR_MERGE_REASON if session_role.is_auditor(session_id) else None
 
 
 def _pinned_items(argv: list[str], flag: str) -> list[tuple[str, str]]:
@@ -3304,7 +3320,7 @@ def evaluate(
 ) -> str | None:
     """Return deny reason or None if allowed to proceed (no decision).
 
-    Order, in both switch modes: a registered swarm child is denied as before; an enqueue
+    Order, in both switch modes: a registered swarm child or auditor is denied; an enqueue
     route outside the merge tool is denied next (MQ-c), naming the sanctioned route, whatever
     the breakglass says; so is a direct merge of a Quantum-L9/.github pull request that touches an
     owner-authorized path without the operator's instruction (§6.2.26); merge authority
@@ -3313,8 +3329,9 @@ def evaluate(
     :func:`instruction_record_tripwire`, which no switch mode turns off.
     """
     session_id = str((event or {}).get("session_id") or "") or None
-    if _is_merge_attempt(tool_name, tool_input) and session_role.is_child(session_id):
-        return SWARM_CHILD_MERGE_REASON
+    role_reason = _role_merge_reason(tool_name, tool_input, session_id)
+    if role_reason:
+        return role_reason
     merge_async = _merge_async_reason(tool_name, tool_input)
     if merge_async:
         return merge_async
@@ -3350,12 +3367,13 @@ def _evaluate_authority(
     never-waive set is denied.
     """
 
-    # A registered swarm child never merges, whatever the switch says: the role
+    # A registered swarm child or auditor never merges, whatever the switch says: the role
     # narrows authority (L9-MONOTONIC-001), so it applies before the disabled
     # short-circuit that otherwise allows every merge outside the never-waive set.
     session_id = str((event or {}).get("session_id") or "") or None
-    if _is_merge_attempt(tool_name, tool_input) and session_role.is_child(session_id):
-        return SWARM_CHILD_MERGE_REASON
+    role_reason = _role_merge_reason(tool_name, tool_input, session_id)
+    if role_reason:
+        return role_reason
 
     if merge_authority_switch.disabled():
         command = str(tool_input.get("command") or tool_input.get("cmd") or "")
