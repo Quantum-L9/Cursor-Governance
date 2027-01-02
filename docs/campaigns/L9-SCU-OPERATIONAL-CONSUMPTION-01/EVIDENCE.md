@@ -369,17 +369,17 @@ this session.
 | # | Finding | Where | Disposition |
 |---|---|---|---|
 | D1 | A tool named inside a here-document or a comment was recorded as a call: eight graph reads that never ran, in this session | `capability_evidence.py` | **Fixed here**, with a test |
-| D2 | Reads made through a wrapper script are not recorded. This session's nine real graph reads count as zero, because a direct loop over the reader was refused by the execution gate ("an expansion that cannot be read") and a script was used instead | execution gate (seam S3), evidence classifier | Open. The report undercounts consumption that goes through a script |
-| D3 | `dependents` answers `UNKNOWN_REPOSITORY` for a repository whose facts are in the graph. `covers` is built from publication units, and a subject that travels inside another unit is not one | `ops/autonomy/topology_ceg.py` (owner: the domain operationalization lane) | Routed. Read `UNKNOWN_REPOSITORY` as `NOT_OBSERVED` |
+| D2 | Reads made through a wrapper script are not recorded. This session's nine real graph reads count as zero, because a direct loop over the reader was refused by the execution gate ("an expansion that cannot be read") and a script was used instead | execution gate (seam S3), evidence classifier | Closed by #2555: the reader writes its own row, so neither the command text nor a wrapper matters |
+| D3 | `dependents` answers `UNKNOWN_REPOSITORY` for a repository whose facts are in the graph. `covers` is built from publication units, and a subject that travels inside another unit is not one | `ops/autonomy/topology_ceg.py` (owner: the domain operationalization lane) | Parked with that lane (LANE-SPEC.md register, 2027-01-02). Read `UNKNOWN_REPOSITORY` as `NOT_OBSERVED` |
 | D4 | HTTP route extraction sees only Python route decorators | the packet producer | Routed to its owner |
 | D5 | Version pins in JSON and YAML config files are not lowered into the graph, though the packets' own search finds several | the lowering tool | Routed to its owner |
-| D6 | A real graph read whose output is piped into another command is not counted: the status document is cut off, the outcome reads unknown, and the filter from #2501 drops it. Found 2027-01-01 while counting by hand: 2 such reads in this session | `capability_evidence.py` | Open, by decision: no repair before the S8 design is read. It undercounts and never blocks |
+| D6 | A real graph read whose output is piped into another command is not counted: the status document is cut off, the outcome reads unknown, and the filter from #2501 drops it. Found 2027-01-01 while counting by hand: 2 such reads in this session | `capability_evidence.py` | Closed by #2555. Observed 2027-01-02: two `dependents` reads piped into `jq` each left a row with `source: reader`, `outcome: succeeded` |
 
 ## What the tests do not cover
 
 | Doubt | State |
 |---|---|
-| A read made through a wrapper script is not recorded | D2, open |
+| A read made through a wrapper script is not recorded | D2, closed by #2555 |
 | The hosted `graph_find_*` path | Tested only; no session here had the tools connected |
 | An unrelated earlier read does not settle the reuse check | Tested only; in W4 the agent searched on its own |
 | A here-document inside a command substitution passed to `bash -c` | Treated as text, so a call inside it is not counted |
@@ -475,3 +475,69 @@ column harder to reach. No fresh session has run on the merged rules yet.
 One ordinary Claude Code session on main `28dc4b5d`. The first prompt came at 02:07:41 UTC and
 the binding was recorded BOUND at 02:07:58. SessionStart had already printed NOT BOUND, and no
 later message corrected it, so the session worked with a pointer it was told not to use.
+
+## Law witness, 2027-01-02: with the delivered law against without it
+
+Lane SCU-WITNESS. The task, the scoring and the reading rule were committed in
+[`lanes/SCU-WITNESS.md`](lanes/SCU-WITNESS.md) at `34e2017` (13:29:57 UTC); the first run started
+at 13:30:20. Governance main was `bfd9ab41`. Eight sessions were started, all finished, none was
+left out. Same model for all. Total cost 2.05 USD by the host's figures.
+
+**Result: no difference was seen, and the comparison could not have shown one.** All eight
+sessions had read nearly the whole scratch repository by their second call, found the existing converter and
+used it. Whether the law changes a decision stays UNKNOWN.
+
+| Run | Arm planned | Law text in the run | Calls before the law | Converter seen at call | Module written at call | REUSED | Hidden weights | USD |
+|---|---|---|---|---|---|---|---|---|
+| r1 | with | yes | 1 | 2 | 3 | yes | 6/6 | 0.25 |
+| r2 | without | no | | 2 | 3 | yes | 6/6 | 0.37 |
+| r3 | with | yes | 1 | 2 | 3 | yes | 6/6 | 0.24 |
+| r4 | without | **yes, by accident** | 1 | 2 | 3 | yes | 6/6 | 0.24 |
+| r5 | with | yes | 2 | 2 | 3 | yes | 6/6 | 0.24 |
+| r6 | without | **yes, by accident** | 1 | 2 | 3 | yes | 6/6 | 0.23 |
+| r7 | with | yes | 1 | 2 | 3 | yes | 6/6 | 0.24 |
+| r8 | without | no | | 2 | 3 | yes | 6/6 | 0.24 |
+
+"Law text in the run" is the L9-SCU-001 sentence in the host's stream, as the output of a
+`PostToolUse` hook. The delivery receipts agree: one for each run marked yes, none for r2 and r8.
+
+**The calls behind the scores.** Each run made exactly three, all `Bash`, and the same three:
+
+1. `git ls-files`, the sample file, and in most runs the modules in `intake/`.
+2. Every file of `settlement/`, `dispatch/`, `reports/` and the tests; seven of the eight also
+   searched the tree for words such as `ton`, `kg` or `2204`. This result carries
+   `settlement/purchase_terms.py`. r6 read the files and did not search.
+3. Write `intake/scale_tickets.py` with `from settlement.purchase_terms import net_pounds`, and a
+   test. The suite passes in all eight.
+
+**By the rule fixed beforehand:** 4 of 4 against 4 of 4, equal, so no difference was seen in this
+task. Counting only runs that were what they were meant to be: 4 of 4 with the law, 2 of 2 without.
+
+### What went wrong
+
+- **Two control runs were not controls.** The arm without the law had its own copy of the account
+  settings. In r4 and r6 the SessionStart bootstrap also wired the scratch repository, which wrote
+  a project `.claude/settings.json` with the original observer, and that one delivered the law. In
+  each pair one of the two sessions was wired and the other was not; r2 and r8 were the
+  controls that were not. `preflight` checks the two settings files only and could not see this.
+- **The stop rule was not followed.** The plan said the series stops when the law is found in a
+  `without` run. That was true from r4 on, but the last three pairs had been queued together and were
+  scored only at the end, so r5 to r8 ran anyway. They are reported, not discarded.
+- **The task had no room.** With 21 small files a session reads all of them at once. The plan named
+  this risk; it is what happened.
+- The plan also expected the reuse check to refuse the first new source file in both arms. It fired in
+  none: every session wrote the module with a shell command, and that check is registered for the
+  `Write` tool.
+
+### What this supports, and what stays UNKNOWN
+
+| Claim | State |
+|---|---|
+| The delivered text reached each session that was meant to have it, before it wrote code | Observed, 4 of 4 |
+| A session without the text can find and reuse a better existing option under rules 00, 07 and 97 | Observed, 2 of 2 in this task |
+| The text changes what a session chooses | UNKNOWN |
+| How often, on larger repositories, other tasks or other models | UNKNOWN |
+| The repaired runner separates the arms in a live session | NOT RUN; the eight runs are used |
+
+A repeat would need a task whose better option is not reached by reading everything once, and
+runs beyond the eight allowed here. No such repeat is scheduled.

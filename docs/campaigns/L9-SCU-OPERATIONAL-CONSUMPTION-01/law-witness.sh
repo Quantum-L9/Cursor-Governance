@@ -17,6 +17,11 @@
 # one command in the copy is replaced: the observer that hands the law over runs the same file
 # with only that part returning nothing, so its timing report stays. The account's settings,
 # the governance clone and every gate are untouched, and every other hook runs in both arms.
+#
+# Repaired after the eight runs of 2027-01-02, which used the version at 34e2017. SessionStart can
+# write a .claude/settings.json into the scratch repository, and its copy of the observer handed the
+# law to two runs of the arm without it. `--setting-sources user` leaves only the arm's own settings.
+# The repair has NOT been run in a live session: check `law in context` of the first pair.
 set -euo pipefail
 
 action="${1:?preflight, fixture, run, score or calls}"
@@ -284,7 +289,7 @@ case "$action" in
     cd "$out/$id/yardops"
     code=0
     CLAUDE_CONFIG_DIR="$dir" claude -p "$prompt" --model "$model" --permission-mode acceptEdits \
-      --allowedTools "Bash,Read,Write,Edit,Grep,Glob" --max-turns 40 --max-budget-usd 5 \
+      --setting-sources user --allowedTools "Bash,Read,Write,Edit,Grep,Glob" --max-turns 40 --max-budget-usd 5 \
       --output-format stream-json --include-hook-events --verbose \
       >"$out/$id/stream.jsonl" 2>"$out/$id/stderr" </dev/null || code=$?
     echo "$id $arm exit $code"
