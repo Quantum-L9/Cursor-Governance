@@ -49,6 +49,7 @@ _NOT_SENT = frozenset(
         "ACTION_NOT_ADMITTED",
         "GATE_REFUSED",
         "INVALID_ARGUMENT",
+        "MACHINE_SIGN_IN_REQUIRED",
         "NOT_CONFIGURED",
         "NOT_SIGNED_IN",
         "PERMISSION_REQUIRED",
@@ -79,7 +80,13 @@ class OpsMcpRefused(backend.StateUnavailable):
 
 #: Codes that say "you may not", as opposed to "this was malformed" or "not configured".
 _AUTHORITY = frozenset(
-    {"GATE_REFUSED", "PERMISSION_REQUIRED", "SCOPE_NOT_READABLE", "SCOPE_NOT_WRITABLE"}
+    {
+        "GATE_REFUSED",
+        "MACHINE_SIGN_IN_REQUIRED",
+        "PERMISSION_REQUIRED",
+        "SCOPE_NOT_READABLE",
+        "SCOPE_NOT_WRITABLE",
+    }
 )
 
 
