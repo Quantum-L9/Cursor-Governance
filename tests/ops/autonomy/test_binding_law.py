@@ -29,6 +29,9 @@ def _result(home: Path, *, age: float = 60, now: float = NOW, **changes) -> dict
     record = {
         "status": "BOUND",
         "recorded_at": _stamp(now - age),
+        "governance_revision": subprocess.check_output(
+            ["git", "-C", str(REPO), "rev-parse", "HEAD"], text=True
+        ).strip(),
         "authority_main": "5d390a219ad8abec7e9824e110fc28b5094cc183",
         "law": {
             "profile_ref": "l9.projection/x@3",
@@ -56,7 +59,8 @@ def test_delivered_once_a_session_and_once_a_subagent(home: Path) -> None:
     assert first is not None
     assert "- L9-AUTONOMY-001: An agent must decide." in first
     assert "5d390a219ad8" in first and "grants no permission" in first
-    assert "L9-SCU-001" not in first
+    assert "not law here: L9-SCU-001." in first
+    assert "not verified again" not in first
     assert binding_law.pending({"session_id": "s1"}, now=NOW) is None
     assert binding_law.pending({"session_id": "s1", "agent_id": "a"}, now=NOW) is not None
     assert binding_law.pending({"session_id": "s1", "agent_id": "a"}, now=NOW) is None
@@ -66,11 +70,25 @@ def test_delivered_once_a_session_and_once_a_subagent(home: Path) -> None:
     assert all(r["records"] == ["L9-AUTONOMY-001"] for r in receipts)
 
 
-def test_a_new_verification_is_delivered_again(home: Path) -> None:
+def test_another_sessions_verification_repeats_nothing_and_a_restart_does(home: Path) -> None:
     _result(home, age=600)
+    child = {"session_id": "s1", "agent_id": "a"}
     assert binding_law.pending({"session_id": "s1"}, now=NOW)
+    assert binding_law.pending(child, now=NOW)
     _result(home, age=5)
+    assert binding_law.pending({"session_id": "s1"}, now=NOW) is None
+    binding_law.forget("s1")
     assert binding_law.pending({"session_id": "s1"}, now=NOW)
+    assert binding_law.pending(child, now=NOW) is None
+
+
+def test_another_governance_revision_delivers_no_text_and_says_so(home: Path) -> None:
+    _result(home, governance_revision="0" * 40)
+    said = str(binding_law.pending({"session_id": "s1"}, now=NOW))
+    assert "was not delivered" in said and "must decide" not in said
+    assert binding_law.pending({"session_id": "s1"}, now=NOW) is None
+    _result(home)
+    assert "must decide" in str(binding_law.pending({"session_id": "s1"}, now=NOW))
 
 
 @pytest.mark.parametrize("status", ["RUNNING", "NOT_BOUND", "REJECTED"])
@@ -83,9 +101,10 @@ def test_nothing_is_delivered_before_or_without_verification(home: Path, status:
     assert binding_law.pending({"session_id": "s1"}, now=NOW)
 
 
-def test_an_old_or_undated_or_empty_result_is_not_current(home: Path) -> None:
+def test_an_aged_result_says_so_and_an_undated_or_empty_one_is_nothing(home: Path) -> None:
     _result(home, age=binding_law.MAX_AGE_S + 1)
-    assert binding_law.pending({"session_id": "s1"}, now=NOW) is None
+    aged = str(binding_law.pending({"session_id": "late", "agent_id": "a"}, now=NOW))
+    assert "must decide" in aged and "not verified again" in aged
     _result(home, recorded_at="yesterday")
     assert binding_law.pending({"session_id": "s1"}, now=NOW) is None
     _result(home, law={"records": [], "absent": ["L9-SCU-001"]})

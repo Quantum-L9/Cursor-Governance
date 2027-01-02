@@ -616,7 +616,15 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--format", choices=("json", "markdown", "line"), default="json")
     parser.add_argument("--result-file", type=Path, help="also record this run's state here")
+    parser.add_argument(
+        "--session-id", default="", help="the session starting: it is given the law again"
+    )
     args = parser.parse_args(argv)
+    if args.session_id:
+        try:
+            binding_law.forget(args.session_id)
+        except OSError as exc:
+            print(f"host binding: delivery markers not cleared ({exc})", file=sys.stderr)
     if args.result_file:
         write_result(args.result_file, args.host, args.workspace.resolve(), None)
     rendering = args.format in ("markdown", "line")

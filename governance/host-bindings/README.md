@@ -88,8 +88,9 @@ whose verified text reaches every session of the host, and where:
   first prompt, so neither SessionStart nor the prompt could carry the text.
   `ops/autonomy/binding_law.py` hands it over through the observer that already runs after
   every tool call (`hook_timeout_posttool.py`).
-- The text comes from the run that verified the base. It is not copied into a rule, and a
-  result older than one hour is not delivered.
+- The text comes from the run that verified the base. It is not copied into a rule. After one
+  hour it says that it was not verified again. If the clone has moved to another governance
+  revision, one line says that no law was delivered and how to read it.
 - A named record that the admitted projection does not hold is reported as absent and is not
   cited. L9-SCU-001 is in that state until Quantum-L9/.github admits it and the bundle is
   rebound; then it is delivered with no change here.
