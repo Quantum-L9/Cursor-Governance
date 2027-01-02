@@ -14,7 +14,7 @@
       "ref": "l9.compiler/generic@1"
     },
     "compiler_manifest": {
-      "digest": "sha256:a8c496ff9f977f9500992e0691431636651413816b6c8f81b27d4260f877c799",
+      "digest": "sha256:ca58cce347023e38d9d5f6de31bcc36f1ccfbab2761a22cf22999e55d0182ac6",
       "path": "semantics/generic_compiler_manifest.yaml",
       "ref": "l9.generic-compiler/global@1"
     },
@@ -24,7 +24,7 @@
       "ref": "l9.compiler/projection-engine@1"
     },
     "profile_catalog": {
-      "digest": "sha256:93364901eb4877a910c02bd31bf30630d40e9465b8017ef7c52bd70c168b7df2",
+      "digest": "sha256:8dc727bd607fd2678e637dc5041ed490016be963e9057360b343c9e9702edb64",
       "path": "semantics/projection_profiles.yaml",
       "ref": "l9.projection-profile-catalog/global@1"
     },
@@ -34,29 +34,29 @@
       "ref": "l9.schema/compiler-receipt@1"
     },
     "repository": "Quantum-L9/.github",
-    "revision": "88f6f96c2c1d7b61d7be3ede05df603f2174110b",
+    "revision": "3b27df0db74b90e031eb4a4b31ca0bca5f26b01f",
     "selector_model": {
       "digest": "sha256:2c2e221c3e5455f3359723d0e1b4da2cdbd02542782b7cd4bb22bfb7cd5aad56",
       "path": "semantics/selector_model.yaml",
       "ref": "l9.selector-model/global@1"
     },
     "source_registry": {
-      "digest": "sha256:14aad6d2efa45010b062d576a1835c83c510a565f4b8ebd2f07827e56bfc6661",
+      "digest": "sha256:61f1cd5f375a350cb983398efe990fc8455d7f4cf0a413cf39b2da39aace6072",
       "path": "semantics/canonical_sources.yaml",
       "ref": "l9.canonical-sources/global@1"
     }
   },
   "inputs": [
     {
-      "digest": "sha256:6c3b72233ff41e9919bb186d2f1bd3efdabdb81cabd638956452b623bec8c700",
+      "digest": "sha256:018f739f1022b3778436b0f362042641b7091e84bde93b5bcda6049d573153eb",
       "path": "semantics/contracts.yaml",
       "ref": "l9.source/contracts@1",
-      "revision": "88f6f96c2c1d7b61d7be3ede05df603f2174110b"
+      "revision": "3b27df0db74b90e031eb4a4b31ca0bca5f26b01f"
     }
   ],
   "operation": "projection",
   "output": {
-    "digest": "sha256:2e50c4e348c53b6a22173ab4a6cea488c7bb7669af29d6b62922ad69cac54bed",
+    "digest": "sha256:1fcd3d69c462f8676d67ff1a98c242aa3611a536e69078bd180c7a6bc483500a",
     "ref": "l9.projection/auditor-execution@2#l9.source/contracts@1"
   },
   "producer_identity": {
@@ -67,8 +67,8 @@
     "digest": "sha256:aae9b046fe7d9f7cb2338e8c4d20db72c9489542335ce8807e573c0886f70ded",
     "ref": "l9.projection/auditor-execution@2"
   },
-  "receipt_digest": "sha256:48f98201c9082c2f22c16c8a2cbf1c72ddf5246c36eec47f2ec8742dcf87be57",
-  "receipt_identity": "l9.receipt-instance/b374aff047b518fb0b5c6ff57680e929bbe961cbecef2cbc041f0fc592cb29d0",
+  "receipt_digest": "sha256:1264cea83517ec633aaf523c7ff6274b22ff4a7061657c0d59ecfdbeb64ff0bb",
+  "receipt_identity": "l9.receipt-instance/d49cca1e86188122d94a94d2a813b9db1d676a87954561f4cf16e44655326963",
   "receipt_type": "l9.receipt/compilation@1",
   "result": "pass",
   "schema": "l9.compiler-receipt/v1",
@@ -101,7 +101,7 @@
         "status": "pass"
       },
       "delivered_bytes": {
-        "content_digest": "sha256:dfcac4aab47da0db935ee2e5b7faf79c1ec8ab15658fc0b3a768720b1348f2ca",
+        "content_digest": "sha256:f7e8b2176419c24a4ea2594ba18d154f017dc46c27d3c8c4cf3f9a950b5dd6f0",
         "path": "l9.projection_auditor-execution_2/l9.source_contracts_1.projection.json",
         "status": "pass"
       },
@@ -133,7 +133,7 @@
         "status": "pass"
       },
       "projection_digest": {
-        "digest": "sha256:2e50c4e348c53b6a22173ab4a6cea488c7bb7669af29d6b62922ad69cac54bed",
+        "digest": "sha256:1fcd3d69c462f8676d67ff1a98c242aa3611a536e69078bd180c7a6bc483500a",
         "status": "pass"
       },
       "selection_equivalence": {
@@ -141,8 +141,8 @@
         "status": "pass"
       },
       "source_currentness": {
-        "digest": "sha256:6c3b72233ff41e9919bb186d2f1bd3efdabdb81cabd638956452b623bec8c700",
-        "revision": "88f6f96c2c1d7b61d7be3ede05df603f2174110b",
+        "digest": "sha256:018f739f1022b3778436b0f362042641b7091e84bde93b5bcda6049d573153eb",
+        "revision": "3b27df0db74b90e031eb4a4b31ca0bca5f26b01f",
         "status": "pass"
       },
       "source_identity": {

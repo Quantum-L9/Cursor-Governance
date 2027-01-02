@@ -309,10 +309,10 @@
       "unresolved": "required semantics_authority_or_evidence_cannot_be_resolved"
     }
   },
-  "projection_digest": "sha256:b05a6c51c70ffb319ec1990f5a802137eee413d3ec1ebab77b053777a42a7142",
+  "projection_digest": "sha256:40373e8b25668c55747e9559419b8088e9fd0b35501f1908a62b864d5a7aacc9",
   "projection_profile_digest": "sha256:358c34a9c2adaa3faa9de6a3072ad44282f00047dfcbe0ce00e03148eeddc026",
   "projection_profile_ref": "l9.projection/cursor-governance-operating-plane@3",
   "schema": "l9.projection-artifact/v1",
-  "source_digest": "sha256:15fd37658973e4f074a5824e761a906b862b12fabe5c76309941e39ebecd4952",
+  "source_digest": "sha256:d237b9b9583250ea53aa3d064e98057a0428369eb9023ca40077c55c7d6e9c89",
   "source_ref": "l9.source/lifecycle@1"
 }

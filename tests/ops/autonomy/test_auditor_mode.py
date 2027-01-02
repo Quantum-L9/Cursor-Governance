@@ -221,6 +221,8 @@ AUDITOR_REF = "l9.projection/auditor-execution@2"
 AUDITOR_BINDING = "governance/authority-bindings/auditor-execution.yaml"
 CODING_BINDING = "governance/authority-bindings/coding-agent-execution.yaml"
 ADMITTED_AT = "88f6f96c2c1d7b61d7be3ede05df603f2174110b"
+# The release the committed bundle is cut from. A rebuild moves it; the admission stays.
+CUT_AT = "3b27df0db74b90e031eb4a4b31ca0bca5f26b01f"
 
 
 def _yaml(rel: str) -> dict:
@@ -245,7 +247,8 @@ def test_auditor_binding_has_the_sibling_shape_and_pins_the_committed_bundle() -
     assert binding["bundle"]["path"] == "generated/governance/auditor_execution"
     assert upstream["profile_ref"] == AUDITOR_REF == lock["projection_profile"]["ref"]
     assert upstream["profile_digest"] == lock["projection_profile"]["digest"]
-    assert upstream["admitted_revision"] == ADMITTED_AT == lock["authority"]["revision"]
+    assert upstream["admitted_revision"] == ADMITTED_AT
+    assert lock["authority"]["revision"] == CUT_AT
     assert upstream["source_classes"] == [c["source_class"] for c in lock["components"]]
     (decision,) = [
         d for d in binding["admission"]["decisions"] if d["candidate_ref"] == AUDITOR_REF
