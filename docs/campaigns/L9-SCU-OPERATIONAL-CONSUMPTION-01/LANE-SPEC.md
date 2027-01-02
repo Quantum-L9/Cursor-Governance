@@ -233,7 +233,7 @@ deferred and nothing here builds it. This register continues the campaign; it op
 | Verified law reaches an ordinary session | Published | #2579. Cursor at SessionStart, Claude Code with the first tool result. Manus and ChatGPT name no delivery yet |
 | Rules 00, 07, 09, 91 agree with a justified choice | Published | The rules pull request of this resume |
 | What was chosen, and what each count proves | This change | `capability_evidence.py choice` and `result`; `choices` and `claims` in the report |
-| Scoped intent in ordinary work | Exists, **not exercised** | `strategic_handoff.py` cuts one node for one campaign and `session_state.py hydrate` prints the recorded line to each participant. It needs an admitted Plan revision. With none named, `rules/00-global.mdc` has the agent say there is no Plan link |
+| Scoped intent in ordinary work | Exists, **not exercised** | `strategic_handoff.py` cuts one node for one campaign and `session_state.py hydrate` prints the recorded line to each participant. Memory holds an admission record for a Plan revision (2026-12-27), so what is missing is the act: a `/planner` session cuts the node for a campaign. A coding agent receives only that handoff and does not read the Plan. With no handoff, `rules/00-global.mdc` has the agent say there is no Plan link |
 | S6, production graph key | **Closed by observation** | `topology_ceg.py dependents Quantum-L9/Cursor-Governance` answered `status: OK`, `gate: prod`, from an ordinary session on 2027-01-02 |
 | S8, daily counts to State | Waits for its owners | #2578 and #2577 hold the State files. Then one `SCHEMAS` line, the `l9-state` admission and the switch, as listed above |
 | S9, router phrase counted three times | Open, skill-routing owner | Unchanged |
