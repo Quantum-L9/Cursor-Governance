@@ -221,3 +221,31 @@ ranking of agents or sessions. A score.
 
 Steps 3, 6 and 7 are the operator's. Steps 1, 2, 4 and 5 are reversible: setting
 `ENABLED` back to `False` stops every write, and the records already in State stay.
+
+## Work register, 2027-01-02 (resumed; converged direction of 2027-01-01)
+
+The converged direction keeps SCU as meaning plus default delivery. The dedicated SCU Node is
+deferred and nothing here builds it. This register continues the campaign; it opens none.
+
+| Obligation | Disposition | Evidence or blocker |
+|---|---|---|
+| L9-SCU-001 (S4) | Candidate published, **not admitted** | `Quantum-L9/.github#516`, v3.70.0, approved text unchanged. ADR-064 there compares it with the admitted law: none states the duty. Admission is the owner's word |
+| Verified law reaches an ordinary session | Published | #2579. Cursor at SessionStart, Claude Code with the first tool result. Manus and ChatGPT name no delivery yet |
+| Rules 00, 07, 09, 91 agree with a justified choice | Published | The rules pull request of this resume |
+| What was chosen, and what each count proves | This change | `capability_evidence.py choice` and `result`; `choices` and `claims` in the report |
+| Scoped intent in ordinary work | Exists, **not exercised** | `strategic_handoff.py` cuts one node for one campaign and `session_state.py hydrate` prints the recorded line to each participant. Memory holds an admission record for a Plan revision (2026-12-27), so what is missing is the act: a `/planner` session cuts the node for a campaign. A coding agent receives only that handoff and does not read the Plan. With no handoff, `rules/00-global.mdc` has the agent say there is no Plan link |
+| S6, production graph key | **Closed by observation** | `topology_ceg.py dependents Quantum-L9/Cursor-Governance` answered `status: OK`, `gate: prod`, from an ordinary session on 2027-01-02 |
+| S8, daily counts to State | Waits for its owners | #2578 and #2577 hold the State files. Then one `SCHEMAS` line, the `l9-state` admission and the switch, as listed above |
+| S9, router phrase counted three times | Open, skill-routing owner | Unchanged |
+| S11, subject inside another unit | Open, domain lane | #2575 holds `topology_ceg.py` |
+| S12, D2, D5 | Open | Unchanged |
+| Agent access through L9-Ops-MCP | Waits for route parity | Owned by STATE-CONSUMPTION-CONVERGENCE. Nothing here selects a route. Hosted graph reads are already recognised as evidence (`capability_evidence.py` `_MCP_GRAPH_RE`) |
+
+### Recording a choice
+
+    capability_evidence.py choice --subject NAME --chose OPTION [--provider REF] [--rejected OPTION=REASON]...
+    capability_evidence.py result CHOICE_ID --result qualified|failed|abandoned --by REF
+
+Options and reasons are fixed words; prose is refused, because the reasoning belongs in the
+pull request or in `session_state.py note --decision`. It is voluntary, nothing blocks on it,
+and routine work records nothing. The daily State schema is closed and does not carry choices.
