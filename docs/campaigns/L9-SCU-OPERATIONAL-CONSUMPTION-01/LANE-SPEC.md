@@ -229,10 +229,11 @@ deferred and nothing here builds it. This register continues the campaign; it op
 
 | Obligation | Disposition | Evidence or blocker |
 |---|---|---|
-| L9-SCU-001 (S4) | Candidate published, **not admitted** | `Quantum-L9/.github#516`, v3.70.0, approved text unchanged. ADR-064 there compares it with the admitted law: none states the duty. Admission is the owner's word |
+| L9-SCU-001 (S4) | **Admitted** in Foundation v3.70.0, 2027-01-02 | `Quantum-L9/.github#516`. v3.69.0 was admitted first by #517, because releases are decided in order. The bundles that select it are rebuilt at `3b27df0d` |
 | Verified law reaches an ordinary session | Published | #2579. Cursor at SessionStart, Claude Code with the first tool result. Manus and ChatGPT name no delivery yet |
 | Rules 00, 07, 09, 91 agree with a justified choice | Published | The rules pull request of this resume |
 | What was chosen, and what each count proves | This change | `capability_evidence.py choice` and `result`; `choices` and `claims` in the report |
+| S13, currency check and the source join selector | Open, `Quantum-L9/.github` (`check_admission_closure.py` `select_payload`) | `auditor-execution@2` and `strategic-planner-value@2` select `$.invariants[?(@.id in $sources.contracts[*].source_invariants)]`. The compiler evaluates it; the evaluator that the consumer's currency check loads refuses it (`SELECTOR_OUTSIDE_GRAMMAR`), so any change to `semantics/invariants.yaml` turns both bundles UNRESOLVED and `--apply` skips them. Workaround used here: rebuild them with `produce_projection_bundle.py`. It ends when the evaluator reads the selector |
 | Scoped intent in ordinary work | Exists, **not exercised** | `strategic_handoff.py` cuts one node for one campaign and `session_state.py hydrate` prints the recorded line to each participant. Memory holds an admission record for a Plan revision (2026-12-27), so what is missing is the act: a `/planner` session cuts the node for a campaign. A coding agent receives only that handoff and does not read the Plan. With no handoff, `rules/00-global.mdc` has the agent say there is no Plan link |
 | S6, production graph key | **Closed by observation** | `topology_ceg.py dependents Quantum-L9/Cursor-Governance` answered `status: OK`, `gate: prod`, from an ordinary session on 2027-01-02 |
 | S8, daily counts to State | Waits for its owners | #2578 and #2577 hold the State files. Then one `SCHEMAS` line, the `l9-state` admission and the switch, as listed above |

@@ -34,7 +34,7 @@
       "ref": "l9.schema/compiler-receipt@1"
     },
     "repository": "Quantum-L9/.github",
-    "revision": "933c2f6cf70fc935e7a6a6d01a2782c4739485a5",
+    "revision": "3b27df0db74b90e031eb4a4b31ca0bca5f26b01f",
     "selector_model": {
       "digest": "sha256:2c2e221c3e5455f3359723d0e1b4da2cdbd02542782b7cd4bb22bfb7cd5aad56",
       "path": "semantics/selector_model.yaml",
@@ -51,7 +51,7 @@
       "digest": "sha256:c4adbeff6e953404aaafe275a13a387e9fdd0d9bd8dbe3adfa46af88cfe2a323",
       "path": "semantics/architecture_patterns.yaml",
       "ref": "l9.source/architecture-patterns@1",
-      "revision": "933c2f6cf70fc935e7a6a6d01a2782c4739485a5"
+      "revision": "3b27df0db74b90e031eb4a4b31ca0bca5f26b01f"
     }
   ],
   "operation": "projection",
@@ -67,8 +67,8 @@
     "digest": "sha256:f4dfd0599742efb66de16d545a2c903a32fd3318d307c419ef51e89933fafec4",
     "ref": "l9.projection/architecture-intelligence@1"
   },
-  "receipt_digest": "sha256:e75f3aee62210d0a8742df4dea4e8550f3792da8119254f225dce9860267848d",
-  "receipt_identity": "l9.receipt-instance/e044083eb563a3c33135e738edecdb6d8c1bd7812bbdf948a03bd0eea2c2c23f",
+  "receipt_digest": "sha256:7e591151b053d6c95ccd9e1c236481ab41326ee841529af44a21ba74f464c42e",
+  "receipt_identity": "l9.receipt-instance/5178af45b04c57306099fa561ff09c401872b2b07f0ce4632ffd7c6b9a74da79",
   "receipt_type": "l9.receipt/compilation@1",
   "result": "pass",
   "schema": "l9.compiler-receipt/v1",
@@ -127,7 +127,7 @@
       },
       "source_currentness": {
         "digest": "sha256:c4adbeff6e953404aaafe275a13a387e9fdd0d9bd8dbe3adfa46af88cfe2a323",
-        "revision": "933c2f6cf70fc935e7a6a6d01a2782c4739485a5",
+        "revision": "3b27df0db74b90e031eb4a4b31ca0bca5f26b01f",
         "status": "pass"
       },
       "source_identity": {

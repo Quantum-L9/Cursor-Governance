@@ -8,17 +8,17 @@
       "source_ref": "l9.source/vocabulary@1"
     },
     {
-      "projection_digest": "sha256:95a07be0444bafcaf34c45c5d27a468fddc74be6fdd7cd1c05cb0f050b177a95",
+      "projection_digest": "sha256:6099cb7ddf7661f9ab07e98dcc013dae9d9969df3f3281c7f904641527af0a17",
       "projection_ref": "l9.projection/architecture-intelligence@1#l9.source/invariants@1",
       "source_class": "invariants",
-      "source_digest": "sha256:a2d454c13e0eada529490f2c1584f79e4d90da4a30155b2ee35cc28e388274e4",
+      "source_digest": "sha256:22398aa985494d93cdc5edb257d8f2389439ea1e2fd0202862718cfe3b72d74f",
       "source_ref": "l9.source/invariants@1"
     },
     {
-      "projection_digest": "sha256:f378db653adf5c0cbbc521d1c1ad826ef7677ac0602cc07ed5dcdd7e557fdf0b",
+      "projection_digest": "sha256:9062ee3b681f9164a47298446ba12718789d41849830f06eedf2d010b750f2f0",
       "projection_ref": "l9.projection/architecture-intelligence@1#l9.source/contracts@1",
       "source_class": "contracts",
-      "source_digest": "sha256:a5d28e962a4e9b931bda0c77cd78cebffed37b4591847aa58445bd0a6646c37f",
+      "source_digest": "sha256:018f739f1022b3778436b0f362042641b7091e84bde93b5bcda6049d573153eb",
       "source_ref": "l9.source/contracts@1"
     },
     {
@@ -92,10 +92,10 @@
       "source_ref": "l9.source/port-catalog@1"
     },
     {
-      "projection_digest": "sha256:09bcd5ed650b397f25ebbce94fdbf58c8cbf498c3efa01fb04917fb5117606fb",
+      "projection_digest": "sha256:e5e0f631f67f50d8b82fa5b5e004803316bffb5bde46286a5c5cef8b6bda443a",
       "projection_ref": "l9.projection/architecture-intelligence@1#l9.source/capabilities@1",
       "source_class": "capabilities",
-      "source_digest": "sha256:cec5a58f73ed07c26fe94367f37d7f7289e078b6bc4337742091c929b9d80588",
+      "source_digest": "sha256:3963e277a525f00d4ce2152c40d03362e2467d45ce8d6408d60c5f04a4bf7c43",
       "source_ref": "l9.source/capabilities@1"
     },
     {
@@ -127,10 +127,10 @@
       "source_ref": "l9.source/binding-catalog@1"
     },
     {
-      "projection_digest": "sha256:d2fab2958dea8dd32160d57837f2b808b13bd66a26bcce87f0d24c5a9cd44b41",
+      "projection_digest": "sha256:6103cb1c5dd685df5c84681492c5270512d4a1e38fab9348172f85d9765360ef",
       "projection_ref": "l9.projection/architecture-intelligence@1#l9.source/repository-registry@1",
       "source_class": "repository_registry",
-      "source_digest": "sha256:27276678b247d470d3380c31ae03389760be693225b926fc15aef9ee49ae0f97",
+      "source_digest": "sha256:3fd6f804328f0e28d7242e91fe0d6408457b628ca1087f9815d4c6b87df75ab7",
       "source_ref": "l9.source/repository-registry@1"
     },
     {
@@ -155,10 +155,10 @@
       "source_ref": "l9.source/authority-model@1"
     },
     {
-      "projection_digest": "sha256:9dba0682788b7004d7ca493cc1a04ab44f4864dd59648a0e8fd2d33358b2dbb2",
+      "projection_digest": "sha256:907e7c048d4409a9a7e27e6db59e8514564ec5fad9b21aea558e7a86716b5a85",
       "projection_ref": "l9.projection/architecture-intelligence@1#l9.source/lifecycle@1",
       "source_class": "lifecycle",
-      "source_digest": "sha256:15fd37658973e4f074a5824e761a906b862b12fabe5c76309941e39ebecd4952",
+      "source_digest": "sha256:d237b9b9583250ea53aa3d064e98057a0428369eb9023ca40077c55c7d6e9c89",
       "source_ref": "l9.source/lifecycle@1"
     },
     {
@@ -169,7 +169,7 @@
       "source_ref": "l9.source/semantic-dependency-model@1"
     }
   ],
-  "composition_digest": "sha256:3086bf6cbbb50f5ab3cb7b741f70db2840a382f79c8a87a247e24aa29504ecc8",
+  "composition_digest": "sha256:7c6528009ab23dff51b06b6358d77ddd3a315b7245638a55f8ee8b5ea898ffc2",
   "composition_profile": {
     "digest": "sha256:7b40fe358e3f1496a19389742874de622040fe124cb5139b8343680108df09c1",
     "ref": "l9.compose/architecture-intelligence@1"
@@ -2025,15 +2025,15 @@
             "admission": "canonical_active",
             "artifact": "invariants.yaml",
             "artifact_id": "l9.invariants/global@1",
-            "item_count": 45,
-            "sha256": "a2d454c13e0eada529490f2c1584f79e4d90da4a30155b2ee35cc28e388274e4"
+            "item_count": 46,
+            "sha256": "22398aa985494d93cdc5edb257d8f2389439ea1e2fd0202862718cfe3b72d74f"
           },
           {
             "admission": "canonical_active",
             "artifact": "contracts.yaml",
             "artifact_id": "l9.contracts/global@1",
             "item_count": 32,
-            "sha256": "a5d28e962a4e9b931bda0c77cd78cebffed37b4591847aa58445bd0a6646c37f"
+            "sha256": "018f739f1022b3778436b0f362042641b7091e84bde93b5bcda6049d573153eb"
           }
         ]
       },
@@ -3843,8 +3843,8 @@
         "source_admission": "canonical_active",
         "source_artifact": "invariants.yaml",
         "source_artifact_id": "l9.invariants/global@1",
-        "source_digest_sha256": "a2d454c13e0eada529490f2c1584f79e4d90da4a30155b2ee35cc28e388274e4",
-        "source_invariant_count": 45
+        "source_digest_sha256": "22398aa985494d93cdc5edb257d8f2389439ea1e2fd0202862718cfe3b72d74f",
+        "source_invariant_count": 46
       },
       "outcome_semantics": {
         "global_error_taxonomy_defined_here": false,
@@ -4415,6 +4415,12 @@
           "owner": "Quantum-L9/.github",
           "scope": "global",
           "statement": "An audit of a candidate change is performed by a party that did not produce the change and never audits its own work, against correctness criteria whose authority is independent of the candidate, and is bound to the exact subject: the repository, the change, and its exact revision or head. Every audit finding is expressed as an executable correctness criterion (a test) contributed to the subject's verification criteria, never to its product implementation, that fails on the audited revision. The producer resolves a finding only by changing the candidate until that criterion passes and never weakens, skips, or deletes it. The auditor never produces product implementation and never merges the change. An audit verdict is evidence bound to its exact subject and becomes stale when the subject changes; a missing, stale, or unresolved verdict precludes integration of the audited change. A verdict confers no merge, publication, admission, or execution authority."
+        },
+        {
+          "id": "L9-SCU-001",
+          "owner": "Quantum-L9/.github",
+          "scope": "global",
+          "statement": "An agent exercising discretion in pursuit of an authorized objective must proactively discover and evaluate available capabilities, and select and compose its course of action to maximize Strategic Value within applicable constraints and justified evaluation bounds. Materially superior feasible capability utilization must not be omitted without justification."
         }
       ]
     },
@@ -6151,6 +6157,7 @@
         "projection_runtime_state"
       ],
       "downstream_obligations": {
+        "derive_membership_from_active_l9_scope": true,
         "generated_views_are_non_authoritative": true,
         "preserve_class_ref_in_generated_views": true,
         "preserve_lifecycle_in_generated_views": true,
@@ -6164,6 +6171,8 @@
         "resolve_repository_class_against": "l9.repository-classes/global@1"
       },
       "global_rules": {
+        "active_l9_scope_is_recorded_in_this_registry_only": true,
+        "active_scope_consumers_must_derive_never_relist": true,
         "birth_profile_does_not_imply_repository_class": true,
         "credentials_are_not_recorded_here": true,
         "every_class_ref_must_resolve_in_repository_classes": true,

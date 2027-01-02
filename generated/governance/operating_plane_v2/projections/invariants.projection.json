@@ -268,13 +268,19 @@
         "owner": "Quantum-L9/.github",
         "scope": "global",
         "statement": "An audit of a candidate change is performed by a party that did not produce the change and never audits its own work, against correctness criteria whose authority is independent of the candidate, and is bound to the exact subject: the repository, the change, and its exact revision or head. Every audit finding is expressed as an executable correctness criterion (a test) contributed to the subject's verification criteria, never to its product implementation, that fails on the audited revision. The producer resolves a finding only by changing the candidate until that criterion passes and never weakens, skips, or deletes it. The auditor never produces product implementation and never merges the change. An audit verdict is evidence bound to its exact subject and becomes stale when the subject changes; a missing, stale, or unresolved verdict precludes integration of the audited change. A verdict confers no merge, publication, admission, or execution authority."
+      },
+      {
+        "id": "L9-SCU-001",
+        "owner": "Quantum-L9/.github",
+        "scope": "global",
+        "statement": "An agent exercising discretion in pursuit of an authorized objective must proactively discover and evaluate available capabilities, and select and compose its course of action to maximize Strategic Value within applicable constraints and justified evaluation bounds. Materially superior feasible capability utilization must not be omitted without justification."
       }
     ]
   },
-  "projection_digest": "sha256:31c80e7162467aa9901defd5000839dcfc7c34a4ea2bf58f07bddb5b3cfd542e",
+  "projection_digest": "sha256:c180332ac2a1a0524c857c0258dc000e0a18e2f5b5dc6d8e8fb229bcd70c88fd",
   "projection_profile_digest": "sha256:358c34a9c2adaa3faa9de6a3072ad44282f00047dfcbe0ce00e03148eeddc026",
   "projection_profile_ref": "l9.projection/cursor-governance-operating-plane@3",
   "schema": "l9.projection-artifact/v1",
-  "source_digest": "sha256:a2d454c13e0eada529490f2c1584f79e4d90da4a30155b2ee35cc28e388274e4",
+  "source_digest": "sha256:22398aa985494d93cdc5edb257d8f2389439ea1e2fd0202862718cfe3b72d74f",
   "source_ref": "l9.source/invariants@1"
 }

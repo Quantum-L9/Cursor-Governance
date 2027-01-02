@@ -50,8 +50,7 @@ base:
   deliver:
     # Exact records whose verified text reaches the session, not only a command that reads
     # them. SessionStart prints it with the binding.
-    # L9-SCU-001 is approved for admission and not admitted (2027-01-02): it is reported as
-    # absent, and is delivered by itself once it is admitted and the bundle is rebound.
+    # A record that is not in the admitted projection is reported as absent, never cited.
     at: session_start
     source_class: invariants
     records: [L9-SCU-001, L9-AUTONOMY-001, L9-CAPABILITY-001, L9-SVQ-001]

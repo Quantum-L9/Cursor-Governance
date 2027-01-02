@@ -92,8 +92,7 @@ whose verified text reaches every session of the host, and where:
   hour it says that it was not verified again. If the clone has moved to another governance
   revision, one line says that no law was delivered and how to read it.
 - A named record that the admitted projection does not hold is reported as absent and is not
-  cited. L9-SCU-001 is in that state until Quantum-L9/.github admits it and the bundle is
-  rebound; then it is delivered with no change here.
+  cited. L9-SCU-001 was in that state until Foundation v3.70.0 (2027-01-02).
 - `~/.l9/claude/law-delivered/` holds one receipt a delivery. A receipt shows delivery. It does
   not show that the agent used the text.
 - Manus and ChatGPT name no `deliver` yet: their hosts are still told how to read the law and

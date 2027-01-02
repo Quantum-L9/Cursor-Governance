@@ -55,8 +55,7 @@ base:
     # Exact records whose verified text reaches the session, not only a command that reads
     # them. SessionStart prints before the verification ends here, so the text
     # comes with the first tool result after it (ops/autonomy/binding_law.py).
-    # L9-SCU-001 is approved for admission and not admitted (2027-01-02): it is reported as
-    # absent, and is delivered by itself once it is admitted and the bundle is rebound.
+    # A record that is not in the admitted projection is reported as absent, never cited.
     at: work_boundary
     source_class: invariants
     records: [L9-SCU-001, L9-AUTONOMY-001, L9-CAPABILITY-001, L9-SVQ-001]

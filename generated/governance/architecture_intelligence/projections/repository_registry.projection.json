@@ -22,6 +22,7 @@
       "projection_runtime_state"
     ],
     "downstream_obligations": {
+      "derive_membership_from_active_l9_scope": true,
       "generated_views_are_non_authoritative": true,
       "preserve_class_ref_in_generated_views": true,
       "preserve_lifecycle_in_generated_views": true,
@@ -35,6 +36,8 @@
       "resolve_repository_class_against": "l9.repository-classes/global@1"
     },
     "global_rules": {
+      "active_l9_scope_is_recorded_in_this_registry_only": true,
+      "active_scope_consumers_must_derive_never_relist": true,
       "birth_profile_does_not_imply_repository_class": true,
       "credentials_are_not_recorded_here": true,
       "every_class_ref_must_resolve_in_repository_classes": true,
@@ -769,10 +772,10 @@
       "superseded": "Repository identity replaced by another canonical coordinate while retained for historical resolution.\n"
     }
   },
-  "projection_digest": "sha256:d2fab2958dea8dd32160d57837f2b808b13bd66a26bcce87f0d24c5a9cd44b41",
+  "projection_digest": "sha256:6103cb1c5dd685df5c84681492c5270512d4a1e38fab9348172f85d9765360ef",
   "projection_profile_digest": "sha256:f4dfd0599742efb66de16d545a2c903a32fd3318d307c419ef51e89933fafec4",
   "projection_profile_ref": "l9.projection/architecture-intelligence@1",
   "schema": "l9.projection-artifact/v1",
-  "source_digest": "sha256:27276678b247d470d3380c31ae03389760be693225b926fc15aef9ee49ae0f97",
+  "source_digest": "sha256:3fd6f804328f0e28d7242e91fe0d6408457b628ca1087f9815d4c6b87df75ab7",
   "source_ref": "l9.source/repository-registry@1"
 }
