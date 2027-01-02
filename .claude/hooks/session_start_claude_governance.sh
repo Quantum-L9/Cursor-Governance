@@ -1092,7 +1092,7 @@ start_operating_plane_projection() {
   setsid --wait flock -n -E 75 "$HOME/.l9/claude/host-binding.lock" \
     bash -c 'log="$1"; shift; exec "$@" >"$log" 2>"$log.err" </dev/null' _ "$_L9_BINDING_LOG" \
       "$py" "$control" --host claude-code --workspace "$WORKSPACE" --format line \
-      --result-file "$_L9_BINDING_RESULT" \
+      --result-file "$_L9_BINDING_RESULT" --session-id "${CLAUDE_CODE_SESSION_ID:-}" \
     </dev/null >/dev/null 2>&1 &
   _L9_BINDING_PID=$!
 }
@@ -1128,7 +1128,7 @@ emit_operating_plane_projection() {
     fi
     out="$(cat "$_L9_BINDING_LOG" 2>/dev/null)"
   else
-    out="$(_l9_bounded 2 "$py" "$control" --host claude-code --workspace "$WORKSPACE" --format line --result-file "$_L9_BINDING_RESULT" 2>/dev/null)"
+    out="$(_l9_bounded 2 "$py" "$control" --host claude-code --workspace "$WORKSPACE" --format line --result-file "$_L9_BINDING_RESULT" --session-id "${CLAUDE_CODE_SESSION_ID:-}" 2>/dev/null)"
     rc=$?
   fi
   case "$rc" in

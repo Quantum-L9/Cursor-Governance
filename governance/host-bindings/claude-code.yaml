@@ -51,6 +51,15 @@ base:
   binding: governance/authority-bindings/operating-plane-v2.yaml
   adapter: ops/scripts/operating_plane_v2_projection.py
   required: true
+  deliver:
+    # Exact records whose verified text reaches the session, not only a command that reads
+    # them. SessionStart prints before the verification ends here, so the text
+    # comes with the first tool result after it (ops/autonomy/binding_law.py).
+    # L9-SCU-001 is approved for admission and not admitted (2027-01-02): it is reported as
+    # absent, and is delivered by itself once it is admitted and the bundle is rebound.
+    at: work_boundary
+    source_class: invariants
+    records: [L9-SCU-001, L9-AUTONOMY-001, L9-CAPABILITY-001, L9-SVQ-001]
 activations:
   always: loaded in every Claude Code session once verified
 # Bound on both surfaces (cli and web): the contract is per host, and every Claude Code surface

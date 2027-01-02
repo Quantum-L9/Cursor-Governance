@@ -70,9 +70,34 @@ the release it is read at and the newer ones, until its bundle is rebuilt.
 When the base is bound, the session is told its eight source classes and the exact
 command that releases one (`operating_plane_v2_projection.py --mode admitted
 --source-class <class>`, pinned to the authority checkout it was verified against). The
-adapter re-verifies before it releases anything; projection content is never pasted
-into context up front. A bound domain is listed with the view(s) to read: a domain
+adapter re-verifies before it releases anything. Projection content is not pasted into
+context up front, except the few records `base.deliver` names (below). A bound domain is listed with the view(s) to read: a domain
 binding's composed view, or the coding projection's three source-class views.
+
+### The law a session is given, not only pointed at
+
+A pointer that nobody runs delivers nothing. `base.deliver` names the exact invariant records
+whose verified text reaches every session of the host, and where:
+
+| `at` | Host today | When the text arrives |
+|---|---|---|
+| `session_start` | Cursor | printed by SessionStart with the binding |
+| `work_boundary` | Claude Code | with the first tool result after the verification ended, once a session and once a native subagent |
+
+- Claude Code verifies in the background. On 2027-01-02 the verification ended 17 s after the
+  first prompt, so neither SessionStart nor the prompt could carry the text.
+  `ops/autonomy/binding_law.py` hands it over through the observer that already runs after
+  every tool call (`hook_timeout_posttool.py`).
+- The text comes from the run that verified the base. It is not copied into a rule. After one
+  hour it says that it was not verified again. If the clone has moved to another governance
+  revision, one line says that no law was delivered and how to read it.
+- A named record that the admitted projection does not hold is reported as absent and is not
+  cited. L9-SCU-001 is in that state until Quantum-L9/.github admits it and the bundle is
+  rebound; then it is delivered with no change here.
+- `~/.l9/claude/law-delivered/` holds one receipt a delivery. A receipt shows delivery. It does
+  not show that the agent used the text.
+- Manus and ChatGPT name no `deliver` yet: their hosts are still told how to read the law and
+  are not given it.
 
 ### Fail-open and honest
 
