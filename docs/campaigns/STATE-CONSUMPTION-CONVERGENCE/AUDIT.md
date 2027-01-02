@@ -36,7 +36,7 @@ All live State traffic of Cursor-Governance passes one class, `GateStatePort`
 | D4 | Campaign HOLD lives only in GitHub registry comments | `cto_claims.set_hold`; contract `record_kinds.campaign` | HOLD predates the State backend | REGISTRY-STATE part 2 (open lane, #2576 follow-up) | owned by that lane; not duplicated here |
 | D5 | Claims `adopt`, `reclaim`, `adopt-lanes`, notices change ownership only in GitHub | `cto_claims.py` | same | REGISTRY-STATE part 1, #2576 | in flight, audit failed at `80d9c0a` |
 | D6 | A failed GitHub mirror stops the State write of a decision | `cto_campaign.py:1277`, `:8573` | mirror ordered before State | #2576 | in flight |
-| D7 | Release authorization and receipt are Markdown in the l9-state source repository | CANONICAL_LAW §6.2.28 item 5; 13 files in `release-approvals/` | law names a git path | needs an admitted State schema, a law amendment, and #2536 to follow | blocked: section 7 |
+| D7 | Release authorization and receipt are Markdown in the l9-state source repository | CANONICAL_LAW §6.2.28 item 5; 13 files in `release-approvals/` | law names a git path | none here: no State consumer reads or writes them, so it does not block consumption | dispositioned separately (operator ruling 2027-01-01); §6.2.28 unchanged |
 | D8 | 36 "L9 CTO lane registry" issues in 26 repositories hold machine-written records; one repository is public | search of open issues; Cursor-Governance#1198 | registry was the first store | #2576 moves authority; archives l9-state #176/#177 keep history | in flight |
 | D9 | Registry archives are kept on a branch of the l9-state source repository | l9-state #174-#178 | no private place for history | history only, never a runtime authority; leave | accepted as archive |
 | D10 | `L9_STATE_MONGO_URI` is declared and bound on the agent surface | `ops/secrets/infisical-cursor-governance.yaml:111` | left from provisioning | remove the name from the agent project once no operator tool needs it | blocked: owner of the name UNKNOWN |
@@ -69,7 +69,10 @@ route is chosen in one place.
 ## 4. Capability parity, L9-Ops-MCP against the Gate SDK route
 
 `state_call` carries State's own request for the eleven actions this consumer or State's journal
-uses. Parity is therefore by action, and every record kind above rides on them unchanged.
+uses. Parity is therefore by action, and every record kind above rides on them unchanged. It is a
+State-only adapter: a fixed action list, each request checked against State's published request
+schema, identity and tenant taken from the sign-in binding, and offered only to a machine client.
+A person's sign-in keeps the typed tools and is never offered it.
 
 | Action | Gate SDK route | L9-Ops-MCP 0.8.0 | L9-Ops-MCP with `state_call` |
 |---|---|---|---|
@@ -79,6 +82,20 @@ uses. Parity is therefore by action, and every record kind above rides on them u
 | `state.ack` | yes | no | yes |
 | `state.tombstone`, `state.restore` | not used | no | no |
 
+### Smallest sufficient permissions
+
+State's scope policy (l9-state #173, format v2) gives a principal one access level over a list of
+areas. L9-Ops-MCP narrows further per call, reads and writes judged separately.
+
+| Principal | At State | Narrowed at L9-Ops-MCP |
+|---|---|---|
+| `claude-code` | read and write: campaign, inbox, repo, session, session index | same, `state_call` (machine client) |
+| `cursor` | as `claude-code`: it runs the same CLIs | same |
+| `manus` | read and write: the same five areas | reads all five; writes only session and session index |
+| `chatgpt` | read and write: campaign, inbox, repo, session (as drafted) | reads those four; writes only its own `chatgpt-*` sessions, typed tools only |
+| `command-center` | read: campaign, repo (as drafted) | not a caller of L9-Ops-MCP's State tools |
+| `quantum-l9` | as drafted, until nobody signs as the tenant | never used on the ops-mcp route |
+
 ## 5. Migration register
 
 | Legacy store | Authority now | Mechanism | Status |
@@ -86,7 +103,7 @@ uses. Parity is therefore by action, and every record kind above rides on them u
 | master ledger in local git | State record `#ledger` once migrated | `cto_campaign.py ledger migrate` (rerunnable, digest read-back, diverged copies refused) | exists; per-campaign live runs UNKNOWN |
 | lane registry comments | GitHub | #2576, then archives #176/#177 | in flight, not duplicated |
 | HOLD comments | GitHub | REGISTRY-STATE part 2 | planned by that lane |
-| release records | Markdown in l9-state | none yet | blocked (D7) |
+| release records | Markdown in l9-state | none | stays, by operator ruling (D7) |
 | `quantum-l9` claims and inbox checkpoints | State, under the tenant name | expire (claims, at most one hour) and re-read (checkpoints) at the route flip | planned with the flip |
 
 ## 6. What the route flip needs, in order
@@ -112,7 +129,6 @@ Steps 1 to 4 change production and each needs the operator's release or deploy i
 | Deploy of the L9-Ops-MCP change | release and deploy authority | operator |
 | Gate caller policy and new surface keys | Gate policy data is production configuration | operator, through l9-deploy |
 | l9-state grants for `cursor`, `manus` and the full `claude-code` areas | #168 and #173 are another session's held drafts | that session, then operator |
-| Release records in State (D7) | a new admitted schema needs an l9-state catalog change, release and deploy; §6.2.28 needs a dated amendment; #2536 enforces the file place | operator decision, then l9-state |
 | ChatGPT governance tools for other actors | governance MCP admits only `chatgpt` (`callers.v1.yaml`) | out of scope of State consumption |
 | Cursor and Manus live qualification | neither surface is provisioned at all | follows steps 2 to 4 |
 
