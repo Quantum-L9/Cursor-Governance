@@ -800,7 +800,7 @@ def _sync(
     backend = _backend()
     session_id = str(event.get("session_id") or "")
     tenant = str(env.get(backend.TENANT_ENV) or backend.DEFAULT_TENANT).strip()
-    port = _open_port(port_factory or backend.GateStatePort, tenant or "quantum-l9", wait_until)
+    port = _open_port(port_factory or backend.open_live_port, tenant or "quantum-l9", wait_until)
     store = backend.CtoStateStore(port)
     if held is not None:
         held["store"] = store
@@ -1709,7 +1709,7 @@ def _renew_on_tool_call(
         try:
             backend = _backend()
             tenant = str(env.get(backend.TENANT_ENV) or backend.DEFAULT_TENANT).strip()
-            port = (port_factory or backend.GateStatePort)(tenant or "quantum-l9")
+            port = (port_factory or backend.open_live_port)(tenant or "quantum-l9")
             store = backend.CtoStateStore(port)
             renewed = _renewed(store, session_id, env, binding, claim)
             if not renewed:
@@ -2635,7 +2635,7 @@ def _store_for(
         raise NoteRefused(f"no session: pass --session or set {SESSION_ID_ENV}")
     backend = _backend()
     tenant = str(env.get(backend.TENANT_ENV) or backend.DEFAULT_TENANT).strip()
-    return backend.CtoStateStore((port_factory or backend.GateStatePort)(tenant or "quantum-l9"))
+    return backend.CtoStateStore((port_factory or backend.open_live_port)(tenant or "quantum-l9"))
 
 
 def _add(entries: Sequence[Any], new: Sequence[str]) -> tuple[list[Any], list[Any]]:
