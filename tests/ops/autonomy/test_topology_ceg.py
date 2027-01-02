@@ -140,13 +140,32 @@ class FakeCeg:
         if entity in ("repositories", "capabilities"):
             for row in rows:
                 self.nodes[row.get("repository_id") or row["capability_id"]] = row
-            return {"status": "success"}
+            return {"status": "success", "synced_count": len(rows)}
         if any(row[end] not in self.nodes for row in rows for end in ("from_id", "to_id")):
             raise planner_ceg.CegFailure("ValidationError", "missing endpoint")
         new = [row for row in rows if row["evidence_ref"] not in self.edges]
         self.edges |= {row["evidence_ref"]: row for row in new}
         created, replayed = len(new), len(rows) - len(new)
-        return {"status": "success", "created_count": created, "replayed_count": replayed}
+        return {
+            "status": "success",
+            "synced_count": len(rows),
+            "created_count": created,
+            "replayed_count": replayed,
+        }
+
+
+class Answering(FakeCeg):
+    """The fake with other fields in its answers for one entity type; None leaves a field out."""
+
+    def __init__(self, entity: str, fields: dict[str, Any]) -> None:
+        super().__init__()
+        self.entity, self.fields = entity, fields
+
+    def call(self, action: str, payload: dict[str, Any]) -> dict[str, Any]:
+        answer = super().call(action, payload)
+        if action == "sync" and payload["entity_type"] == self.entity:
+            answer |= self.fields
+        return {key: value for key, value in answer.items() if value is not None}
 
 
 def test_without_live_no_client_is_opened(tmp_path: Path) -> None:
@@ -265,6 +284,59 @@ def test_an_answer_that_is_not_success_is_not_accepted(tmp_path: Path) -> None:
 
     out = topology_ceg.send(write_run(tmp_path), Odd, live=True)
     assert (out["status"], out["accepted"]) == ("CEG_UNAVAILABLE", [])
+
+
+#: What CEG's ``handle_sync`` can say under "success" although a row is not stored. The run sends
+#: two repositories and three ``provides``.
+NOT_ALL_STORED = {
+    "older than the stored row": ("repositories", {"synced_count": 1, "stale_count": 1}),
+    "no node, and counted as synced": ("repositories", {"unmatched_count": 1}),
+    "no node, not counted as synced": ("repositories", {"synced_count": 1, "unmatched_count": 1}),
+    "one refused for its writer": (
+        "repositories",
+        {"synced_count": 1, "stale_count": 0, "rows": [{"id": A, "outcome": "refused"}]},
+    ),
+    "all refused for their writer": ("repositories", {"synced_count": 0, "stale_count": 0}),
+    "one rejected": ("repositories", {"synced_count": 1, "rejected_count": 1}),
+    "no count": ("repositories", {"synced_count": None}),
+    "a count that is no number": ("repositories", {"synced_count": "2"}),
+    "a relation row that is not applied": (
+        "provides",
+        {
+            "created_count": 2,
+            "relationship_rows": [
+                {"outcome": "created"},
+                {"outcome": "created"},
+                {"outcome": "stale_evidence_version"},
+            ],
+        },
+    ),
+}
+
+
+@pytest.mark.parametrize("case", NOT_ALL_STORED)
+def test_a_success_that_did_not_store_every_row_is_not_ok(tmp_path: Path, case: str) -> None:
+    ceg = Answering(*NOT_ALL_STORED[case])
+    out = topology_ceg.send(write_run(tmp_path), lambda: ceg, live=True)
+    assert out["status"] not in (planner_ceg.OK, planner_ceg.DRY_RUN)
+
+
+@pytest.mark.parametrize(
+    ("entity", "fields"),
+    [
+        ("repositories", {"stale_count": 0, "unmatched_count": 0, "rows": []}),
+        ("provides", {"relationship_rows": [{"outcome": "replayed"}] * 3}),
+    ],
+)
+def test_a_repeated_load_is_ok_with_nothing_created(
+    tmp_path: Path, entity: str, fields: dict[str, Any]
+) -> None:
+    run, ceg = write_run(tmp_path), Answering(entity, fields)
+    topology_ceg.send(run, lambda: ceg, live=True)
+    again = topology_ceg.send(run, lambda: ceg, live=True)
+    assert again["status"] == planner_ceg.OK
+    assert sum(a.get("created_count", 0) for a in again["accepted"]) == 0
+    assert sum(a["rows"] for a in again["accepted"]) == 8
 
 
 def test_no_identity_is_unavailable(tmp_path: Path) -> None:
